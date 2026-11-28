@@ -250,6 +250,17 @@ export function processStripeEventHandler(env: Record<string, string | undefined
         if (eventType.startsWith("customer.subscription.") && objectId) {
           const subscription = await provider.retrieveSubscription(objectId)
           if (!subscription) return { ok: false, retryable: true, error: "Subscription could not be retrieved." }
+          const commercialClaim = Boolean(
+            subscription.metadata.commercialSubscriptionId || subscription.metadata.acceptanceId,
+          )
+          const guardClaim = Boolean(subscription.metadata.guardSubscriptionId)
+          if (commercialClaim && guardClaim) {
+            return { ok: false, retryable: false, error: "conflicting_metadata" }
+          }
+          // Commercial recurring lifecycle is reconciled by the commercial worker, not Guard.
+          if (commercialClaim) {
+            return { ok: false, retryable: true, error: "commercial_pending" }
+          }
           const result = await rpc.rpc<{ status?: string }>("guard_apply_subscription_event_v1", {
             p_event_id: eventId,
             p_type: eventType,

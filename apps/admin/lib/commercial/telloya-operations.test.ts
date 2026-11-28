@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { requestTelloyaCancellation, telloyaServiceView, telloyaVoiceAllowed } from "./telloya-operations"
+import {
+  confirmTelloyaCancelAtPeriodEnd,
+  requestTelloyaCancellation,
+  telloyaServiceView,
+  telloyaVoiceAllowed,
+} from "./telloya-operations"
 import type { TelloyaOfferVersion } from "./telloya-offer"
 
 const offer = {
@@ -21,10 +26,15 @@ describe("Telloya subscription operations", () => {
     expect(telloyaVoiceAllowed("cancelled")).toBe(false)
   })
 
-  it("records cancellation at period end and does not promise a refund", () => {
-    expect(requestTelloyaCancellation("initial_paid")).toEqual({ result: "recorded", billing: "cancel_at_period_end" })
+  it("records a cancellation request separately from provider-confirmed period-end cancel", () => {
+    expect(requestTelloyaCancellation("initial_paid")).toEqual({ result: "recorded", billing: "cancellation_requested" })
     expect(requestTelloyaCancellation("cancelled").result).toBe("closed")
+    expect(confirmTelloyaCancelAtPeriodEnd("cancellation_requested")).toEqual({ result: "confirmed", billing: "cancel_at_period_end" })
+    expect(telloyaServiceView({ offer, billing: "cancellation_requested", renewalDate: "2026-12-12" }).service).toBe("Cancellation requested")
+    expect(telloyaServiceView({ offer, billing: "cancel_at_period_end", renewalDate: "2026-12-12" }).service).toBe("Ends at period end")
+    expect(telloyaServiceView({ offer, billing: "past_due", renewalDate: null }).service).toBe("Payment needs attention")
     expect(telloyaServiceView({ offer, billing: "failed", renewalDate: null }).refund).toMatch(/does not promise a pro-rata refund/)
     expect(telloyaServiceView({ offer: null, billing: "none", renewalDate: null }).planLabel).toBe("Plan to be confirmed")
+    expect(telloyaVoiceAllowed("recurring_paid")).toBe(false)
   })
 })

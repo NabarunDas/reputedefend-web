@@ -1,6 +1,15 @@
 import type { TelloyaOfferVersion } from "./telloya-offer"
 
-export type TelloyaBillingState = "none" | "verifying" | "initial_paid" | "recurring_paid" | "failed" | "past_due" | "cancel_at_period_end" | "cancelled"
+export type TelloyaBillingState =
+  | "none"
+  | "verifying"
+  | "initial_paid"
+  | "recurring_paid"
+  | "failed"
+  | "past_due"
+  | "cancellation_requested"
+  | "cancel_at_period_end"
+  | "cancelled"
 
 export type TelloyaCheckoutIntent = {
   mode: "subscription"

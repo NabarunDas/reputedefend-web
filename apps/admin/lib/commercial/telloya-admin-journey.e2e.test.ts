@@ -131,11 +131,13 @@ describe("Telloya admin preview journey", () => {
     const view = telloyaServiceView({ offer: accepted.versions.find(version => version.current) ?? null, billing: "initial_paid", renewalDate: "2026-12-20" })
     expect(view.usage).toMatch(/not available/)
     expect(telloyaVoiceAllowed("initial_paid")).toBe(false)
-    expect(requestTelloyaCancellation("initial_paid").billing).toBe("cancel_at_period_end")
-    expect(migrationHead.filename).toBe("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(requestTelloyaCancellation("initial_paid").billing).toBe("cancellation_requested")
+    expect(migrationHead.filename).toBe("20261128120000_commercial_recurring_billing_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261128120000_commercial_recurring_billing_v1.sql",
+    ])
   })
 
   it("covers the other catalogue choices and the closed paths", () => {

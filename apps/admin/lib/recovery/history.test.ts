@@ -34,7 +34,9 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.filename)).toEqual([])
+    expect(pending.map(entry => entry.filename)).toEqual([
+      "20261128120000_commercial_recurring_billing_v1.sql",
+    ])
     expect(healthyRemote.slice(-20).map(entry => entry.version)).toEqual([
       "20261105120000",
       "20261105130000",

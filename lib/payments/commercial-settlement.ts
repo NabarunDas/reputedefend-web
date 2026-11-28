@@ -227,6 +227,21 @@ function suppliedInvoiceMetadataIssue(metadata: Record<string, string>, preparat
   return null
 }
 
+function preparationMatchesSubscription(preparation: PreparationFacts, subscription: SubscriptionFacts) {
+  return Boolean(
+    preparation.stripePriceId
+    && subscription.priceId
+    && preparation.stripePriceId === subscription.priceId
+    && preparation.stripeCustomerId
+    && subscription.customerId
+    && preparation.stripeCustomerId === subscription.customerId
+    && (
+      !preparation.stripeSubscriptionId
+      || preparation.stripeSubscriptionId === subscription.id
+    ),
+  )
+}
+
 export function classifyStripeEvent(input: {
   eventType: string
   checkout: CheckoutFacts | null
@@ -234,24 +249,32 @@ export function classifyStripeEvent(input: {
   preparation: PreparationFacts | null
   guardLinked: boolean
   recoveryLinked: boolean
+  subscription?: SubscriptionFacts | null
 }): { route: CommercialRoute; reason: string } {
   const checkoutMetadata = input.checkout?.metadata
   const invoiceMetadata = input.invoice?.metadata
+  const subscriptionMetadata = input.subscription?.metadata
   if (
     (claimsCommercial(checkoutMetadata) && claimsGuard(checkoutMetadata))
     || (claimsCommercial(invoiceMetadata) && claimsGuard(invoiceMetadata))
+    || (claimsCommercial(subscriptionMetadata) && claimsGuard(subscriptionMetadata))
   ) {
     return { route: "suspicious", reason: "conflicting_metadata" }
   }
   const preparedCheckout = Boolean(input.preparation && input.checkout && preparationMatchesCheckout(input.preparation, input.checkout))
   const preparedInvoice = Boolean(input.preparation && input.invoice && preparationMatchesInvoice(input.preparation, input.invoice))
-  if (preparedCheckout || preparedInvoice) {
-    if (hostileMetadata(checkoutMetadata) || hostileMetadata(invoiceMetadata)) {
+  const preparedSubscription = Boolean(
+    input.preparation
+    && input.subscription
+    && preparationMatchesSubscription(input.preparation, input.subscription),
+  )
+  if (preparedCheckout || preparedInvoice || preparedSubscription) {
+    if (hostileMetadata(checkoutMetadata) || hostileMetadata(invoiceMetadata) || hostileMetadata(subscriptionMetadata)) {
       return { route: "suspicious", reason: "conflicting_metadata" }
     }
     return { route: productRoute(input.preparation!.productCode), reason: "preparation" }
   }
-  if (claimsCommercial(checkoutMetadata) || claimsCommercial(invoiceMetadata)) {
+  if (claimsCommercial(checkoutMetadata) || claimsCommercial(invoiceMetadata) || claimsCommercial(subscriptionMetadata)) {
     return { route: "suspicious", reason: "metadata_without_preparation" }
   }
   if (input.guardLinked || (input.checkout?.mode === "subscription" && claimsGuard(input.checkout.metadata))) {
@@ -260,10 +283,17 @@ export function classifyStripeEvent(input: {
   if (input.invoice && (input.guardLinked || claimsGuard(input.invoice.metadata))) {
     return { route: "guard", reason: "guard_record" }
   }
+  if (input.subscription && (input.guardLinked || claimsGuard(input.subscription.metadata))) {
+    return { route: "guard", reason: "guard_record" }
+  }
   if (input.eventType.startsWith("payment_intent.") || input.checkout?.mode === "payment" || input.recoveryLinked) {
     return { route: "recovery", reason: "recovery_record" }
   }
-  if (input.checkout?.mode === "subscription" || input.eventType.startsWith("invoice.")) {
+  if (
+    input.checkout?.mode === "subscription"
+    || input.eventType.startsWith("invoice.")
+    || input.eventType.startsWith("customer.subscription.")
+  ) {
     return { route: "unmatched", reason: "unknown_subscription" }
   }
   return { route: "unmatched", reason: "unknown_event" }

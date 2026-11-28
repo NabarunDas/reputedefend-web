@@ -1,7 +1,7 @@
 # ADMIN-TY preview handover
 
-**Status:** ADMIN-TY-R8-D-01A allowlist applied on DEV (124 migrations, applied head `20261113120000`). `pendingMigrations()` empty. Applied / repository head is `20261113120000_telloya_offer_mail_test_allowlist_v1.sql` (70,342 characters; `appliedToDev: true`; `containsDataChange: false`; `safeToReplay: false`). Post-apply: allowlist/owner-grant tables empty; RLS on; grants revoked from anon/authenticated/service_role; RPCs service-role-only; 0 grants; 0 recipients; mail OFF; 0 subscriptions; `TELLOYA_OFFER` remains DRAFT. Automatic send still not operationally enabled; catalogue/send stay R8-D gated. Tip SHA `ceaf55a2f365f1dbe1bf49ea145dba18888203f4` (parent may refresh). Branch-scoped Preview keeps `TELLOYA_ADMIN_JOURNEY_ENABLED=true` for this PR only. This is not authorisation to launch, collect payment, send email, place a call, seed catalogue/agreements, merge the PR, or apply further hosted migrations.
-**Baseline:** `origin/develop` `c3ba97a19492eb2b7ae27ec906f77e740ef12cae`. Plan branch `plans/telloya-admin-e2e-preview-20261112` at `a9d925204e39a9e590e5fe964a0314f0679f83cf`.
+**Status:** ADMIN-TY-R9-02 recurring billing reconciliation is implemented in source on this branch. DEV remains at 124 applied migrations, applied head `20261113120000`. Repository migration head is `20261128120000_commercial_recurring_billing_v1.sql` (83,349 characters; MD5 `9021cb911a092f9ef24621d4ebcc26f3`; SHA-256 `837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4`; `appliedToDev: false`; `containsDataChange: false`; `safeToReplay: false`). `pendingMigrations()` lists that file only. Do not apply `20261128120000` to DEV or Production. Allowlist/owner-grant tables empty; mail OFF; 0 subscriptions; `TELLOYA_OFFER` remains DRAFT. R9-01 Guard settlement (£88.99 / £98.98) remains intact; initial settle stays `subscription_create` / `PAYMENT_PENDING` only. Tip SHA recorded in the phase table after the R9-02 commit. Branch-scoped Preview keeps `TELLOYA_ADMIN_JOURNEY_ENABLED=true` for this PR only. This is not authorisation to launch, collect payment, send email, place a call, seed catalogue/agreements, merge the PR, or apply further hosted migrations.
+**Baseline:** R9-01 verified tip `66f2dccbbc66e740caf5e13a431b62d94bc78c62` on `cursor/telloya-admin-e2e-preview-20261112` / draft PR #487 → `develop`.
 
 ## Phase labels (R8)
 
@@ -24,6 +24,20 @@
 | `20261112210000` | DONE applied once to DEV | Draft storage; 17,672 chars; do not replay or apply to Production |
 | `20261112223000` | DONE applied once to DEV | R8 approve/send + draft preview + published price match + composer contract V1; 45,006 chars; do not replay or apply to Production |
 | `20261113120000` | APPLIED once to DEV | R2-FINAL fail-closed allowlist + `telloya_offer_mail_provider_ready_v1` last-mile; tables empty; RLS on; grants revoked; RPCs service-role-only; 0 grants/recipients; mail OFF; TELLOYA_OFFER DRAFT; do not replay; do not apply to Production |
+| `20261128120000` | SOURCE-ONLY (pending) | R9-02 recurring renewal / failure / lifecycle; do not apply to DEV or Production |
+
+## R9-02 reuse matrix
+
+| Concern | Reused existing path | Not duplicated |
+| --- | --- | --- |
+| Signed webhook intake + worker | `dev-payment-events`, payment event fence/claim | No second webhook verifier or worker |
+| Provider verification | `commercial-verification` + Stripe retrieve helpers | No Telloya-only verifier |
+| Initial paid settle | `assessCommercialSettlement` + `commercial_payment_settle_initial_invoice_v1` | Unchanged; renewals rejected |
+| Recurring assessor | New `assessCommercialRecurringSettlement` | Separate fail-closed path |
+| Evidence / invoices / receipts | `commercial_payment_evidence` + existing Admin/Portal presentation | No second billing ledger |
+| Cancellation request vs CAPE | `requested_cancel_at_period_end` + provider lifecycle RPC; Telloya stubs mirror states | No real Stripe cancel API |
+| Guard pricing | Same accepted amount + Guard quantity gates (£88.99 / £98.98) | No catalogue rewrite |
+| Voice / Guard activation | Explicitly not opened by billing evidence | No Retell / coverage / entitlement writes |
 
 ## What is implemented
 
@@ -36,19 +50,21 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 - Customer amendment requests stored against `public.commercial_subscriptions`. The Customer Portal proxy classifies `POST /api/portal/onboarding/offer/amendment` as a portal-session mutation. A pending request blocks acceptance of that offer. A revised offer is created only when the approved plan or the confirmed Guard locations change, and the monthly total is recalculated from those records. An identical selection returns `unchanged`. A receptionist or greeting request can be noted without a second subscription. Decline leaves the offer unchanged. Amendments and mail require a Telloya enquiry, a TELLOYA onboarding request, and the matching customer.
 - Offer email through `public.communications` and the existing `SEND_EMAIL` outbox. The queued subject and body use the TY enquiry reference, the approved plan, the exact GBP monthly price, the included minutes, Guard add-on cost, and one Customer Portal review link. The VC subscription selector stays only in the authenticated link path. A first send also requires an APPROVED Telloya service agreement for the stored terms reference, `tax_behaviour = NOT_APPLICABLE`, verified business authority, and no REQUESTED amendment. An already queued message still returns the same row. The queue row stays `delivery_status = NONE` with a `QUEUED` delivery event. Queued is not provider-accepted and not delivered. The subscription is locked before the communication lookup, and a unique conflict returns the same row. The TELLOYA_OFFER template is inserted as DRAFT and must be approved through `admin_settings_command_v1`. The database mail control is empty, so the function queues nothing until that row is explicitly enabled.
 - Admin progress on the enquiry page reads the recorded demonstration, offer, agreement, payment and provision states. Marking a demonstration completed moves the next step off Demo. Preparing or queueing a Telloya offer before that demonstration returns `demonstration_not_completed` from the authenticated command.
-- Recurring-invoice classification after a provider verifier accepts the payload. The amount, currency and Stripe subscription id are compared with the stored commercial subscription. This does not create a Checkout session and does not mark the payment ledger paid. Applying a matched invoice remains the existing commercial settlement path.
+- Recurring-invoice classification after a provider verifier accepts the payload. The amount, currency and Stripe subscription id are compared with the stored commercial subscription. This does not create a Checkout session.
+- **ADMIN-TY-R9-02 (source-only):** separate fail-closed recurring reconciliation for verified `invoice.paid` + `subscription_cycle` renewals, `invoice.payment_failed` / past_due, provider-confirmed `cancel_at_period_end`, and terminal `customer.subscription.deleted`. Automatic ledger progress on verified events (no Admin “mark paid/failed”). Customer cancellation request is recorded separately from provider CAPE. One evidence row per paid cycle on the shared `commercial_payment_evidence` ledger. Initial settle remains initial-only. Voice, Guard coverage, entitlements and mail are not opened by renewals. Hosted apply of `20261128120000` remains blocked.
 
 ## What is mocked or display-only
 
 - The draft calculator total is a marketing-price estimate. It is not an approved commercial subscription amount. Official totals still come from approved `plan_versions` at `prepare_offer` time.
 - The catalogue illustration, including the £98.98 Growth plus two Guard locations figure. That figure is not written to a subscription until Admin prepares a commercial offer.
-- The in-memory offer, amendment and checkout helpers under `apps/admin/lib/commercial/telloya-offer.ts`, `telloya-offer-delivery.ts` and `telloya-checkout.ts`. They cover rules in unit tests. They are not the operating ledger.
-- `startTelloyaCheckout` returns `not_created`. Monthly Stripe Checkout, recurring subscription creation, renewal/failure/cancel handling are not operational on this branch. A return from a payment page stays “Payment being verified”.
+- The in-memory offer, amendment and checkout helpers under `apps/admin/lib/commercial/telloya-offer.ts`, `telloya-offer-delivery.ts` and `telloya-checkout.ts`. They cover rules in unit tests. They are not the operating ledger. Cancellation request / CAPE / “Payment needs attention” stubs mirror the recurring states for Preview UI tests only.
+- `startTelloyaCheckout` returns `not_created`. Monthly Stripe Checkout session creation and live Stripe API calls remain blocked. Recurring settle RPCs exist only as source/disposable-DB until `20261128120000` is owner-approved for apply. A return from a payment page stays “Payment being verified”.
 - The setup checklist and the operations view. They describe the existing step names and do not place a call, buy a number, or show usage.
 
 ## What is blocked
 
 - Replaying `20261112120000` or `20261112180000`, or applying either to Production.
+- Applying `20261128120000` to DEV or Production (source-only recurring billing).
 - Sending email. The journey flag is off, the mail control row is not inserted, and the new template is not approved in hosted databases.
 - Stripe products, prices, customers, Checkout sessions, and live mode.
 - Retell, number purchase, forwarding, and a real test call.
@@ -98,12 +114,17 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R8-D-01A-R2 | DONE in source | `c4eef5478f21dfe9ad298febfaf816bd150dfda9` | Grants bind `bound_customer_id` + `bound_email_hash`; automatic develop dispatcher leases TELLOYA_OFFER once; last-mile `communication_begin_provider_attempt_v1` recheck; Guided/Guard unchanged. Allowlist remains source-only. |
 | ADMIN-TY-R8-D-01A-R2-FINAL | DONE in source | `cdb4666590a7ebab9512dd5b1bc4240537decf42` | Adds `telloya_offer_mail_provider_ready_v1`; candidates/claim/begin_provider require NULL ready reason; rechecks membership for that business, mail_control, OFFERED, no pending amendment, allowlist, composer contract. |
 | ADMIN-TY-R8-D-01A-DEV-RECONCILE | DONE | `ceaf55a2f365f1dbe1bf49ea145dba18888203f4` | Manifest records 124 applied DEV migrations, head `20261113120000`; `pendingMigrations()` empty. Allowlist applied once; do not replay; do not apply to Production. Grants not seeded; send/catalogue still disabled. |
+| ADMIN-TY-R9-01 | DONE | `66f2dccbbc66e740caf5e13a431b62d94bc78c62` | Initial Telloya settlement accepts eligible Guard quantities; Growth £79 + 1 Guard (£88.99) and 2 Guards (£98.98); neither activates coverage or live receptionist. Initial settle stays `subscription_create` / `PAYMENT_PENDING` only. |
+| ADMIN-TY-R9-02 | DONE in source | _(tip SHA after commit)_ | Separate recurring assessor + source-only `20261128120000`; renewals/failures/CAPE/terminal cancel; one shared evidence ledger; cancel request ≠ provider CAPE; Checkout/mail/voice still blocked; do not apply migration to DEV/Production. |
 
 ## Test matrix
 
 | Behaviour | Where it is tested |
 | --- | --- |
-| Applied head is `20261113120000`; `pendingMigrations()` empty; applied count 124 | `apps/admin/lib/recovery/manifest.test.ts`, `history.test.ts`, `readiness.test.ts` |
+| Applied DEV head `20261113120000`; repository head `20261128120000`; pending lists recurring migration only; applied count 124 | `apps/admin/lib/recovery/manifest.test.ts`, `history.test.ts`, `readiness.test.ts` |
+| Recurring assessor: renewal, failure, CAPE, terminal cancel; Guard 8899/9898; initial settle rejects renewals | `lib/payments/commercial-recurring-settlement.test.ts` |
+| Disposable DB: renewal settle, fail→retry paid, cancel request→CAPE→terminal, mismatches, exclusive claim lease | `apps/admin/lib/payments/commercial-recurring.database.test.ts` |
+| Telloya billing stubs: cancellation_requested vs cancel_at_period_end; Payment needs attention | `apps/admin/lib/commercial/telloya-operations.test.ts`, `telloya-admin-journey.e2e.test.ts` |
 | Draft calculator pence totals, Custom £150 + Guard, invalid Custom amounts, unsaved equality | `apps/admin/lib/commercial/telloya-offer-draft.test.ts` |
 | Draft command parse rejects bad payloads | `apps/admin/lib/commercial/telloya-offer-draft-command.test.ts` |
 | Draft save/reload/stale version/lock after prepare_offer/cascade | `apps/admin/lib/commercial/telloya-offer-draft.database.test.ts` |
@@ -147,9 +168,13 @@ The verified DEV ledger previously contained 120 entries and ended at `202611121
 
 `supabase/migrations/20261112223000_telloya_approve_send_offer_v1.sql`
 
-`appliedToDev` is true. `containsDataChange` is true. `safeToReplay` is false. The repository file is 45,006 characters. MD5 `d8bdfefcb0bef55f8dcc8b62979e20bf`. SHA-256 `f5ba88fb55086cdbc409e53aa4d305864b729ebcf8a0905637c4f62c3fa8e6ea`. It adds approve/send orchestration including `public.telloya_prepare_offer_from_draft_v1`, `public.telloya_offer_preview_v1`, personalised `telloya_offer_mail_v1`, Admin delivery fields, and `admin_private.telloya_approve_send_receipts` with RLS. Verified post-apply: receipts RLS enabled; service-role-only RPCs; `TELLOYA_OFFER` still DRAFT at `record_version` 2; 0 approved templates; 0 mail-control enabled; 0 commercial subscriptions; 0 Telloya offer communications. Customer-facing send stays blocked and R8-D gated. Do not edit or replay `20261112223000`. Do not apply `20261112223000` to Production. Do not edit or replay `20261112210000`, `20261112180000`, or `20261112120000`. `pendingMigrations()` is empty. Repository / applied head is `20261113120000`.
+`appliedToDev` is true. `containsDataChange` is true. `safeToReplay` is false. The repository file is 45,006 characters. MD5 `d8bdfefcb0bef55f8dcc8b62979e20bf`. SHA-256 `f5ba88fb55086cdbc409e53aa4d305864b729ebcf8a0905637c4f62c3fa8e6ea`. It adds approve/send orchestration including `public.telloya_prepare_offer_from_draft_v1`, `public.telloya_offer_preview_v1`, personalised `telloya_offer_mail_v1`, Admin delivery fields, and `admin_private.telloya_approve_send_receipts` with RLS. Verified post-apply: receipts RLS enabled; service-role-only RPCs; `TELLOYA_OFFER` still DRAFT at `record_version` 2; 0 approved templates; 0 mail-control enabled; 0 commercial subscriptions; 0 Telloya offer communications. Customer-facing send stays blocked and R8-D gated. Do not edit or replay `20261112223000`. Do not apply `20261112223000` to Production. Do not edit or replay `20261112210000`, `20261112180000`, or `20261112120000`.
 
+## Source-only migration (recurring billing)
 
+`supabase/migrations/20261128120000_commercial_recurring_billing_v1.sql`
+
+`appliedToDev` is false. `containsDataChange` is false. `safeToReplay` is false. The repository file is 83,349 characters. MD5 `9021cb911a092f9ef24621d4ebcc26f3`. SHA-256 `837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4`. Adds `requested_cancel_at_period_end`, renewal settle, payment-failure recording, subscription lifecycle apply, and cancellation-request RPC (service-role-only). Initial settle stays initial-only. Does not insert entitlements, provisions, communications or Guard coverages. `pendingMigrations()` lists this file only. Repository migration head is `20261128120000`. Applied DEV head remains `20261113120000`. Do not apply `20261128120000` to DEV. Do not apply `20261128120000` to Production.
 
 ## Applied DEV migration (offer mail test allowlist)
 

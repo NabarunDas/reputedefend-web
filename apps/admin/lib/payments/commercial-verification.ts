@@ -13,6 +13,12 @@ import {
   type SettlementResult,
   type SubscriptionFacts,
 } from "../../../../lib/payments/commercial-settlement"
+import {
+  assessCommercialRecurringSettlement,
+  isRecurringCommercialInvoice,
+  recurringActionFor,
+  type RecurringAction,
+} from "../../../../lib/payments/commercial-recurring-settlement"
 import type { JobRpc } from "../jobs/model"
 
 type Snapshot = {
@@ -266,19 +272,36 @@ async function readCommercialInvoice(input: CommercialInvoiceReader): Promise<Co
     guardLinked: (claimsGuard(invoice.metadata) || claimsGuard(subscriptionFacts?.metadata)) && !preparation,
     recoveryLinked: false,
   })
+  const useRecurring = isRecurringCommercialInvoice({
+    eventType: input.eventType,
+    billingReason: invoiceFacts.billingReason,
+    subscriptionState: preparation?.subscriptionState,
+  })
   const result = classified.route === "guard" || classified.route === "recovery"
     ? { status: "pending" as const, route: classified.route, reason: classified.reason, retryable: false }
-    : assessCommercialSettlement({
-      enabled: true,
-      route: classified.route,
-      eventType: input.eventType,
-      receipt: receiptFrom(receipt, input.eventType, input.objectId),
-      preparation,
-      checkout: checkoutFacts,
-      invoice: invoiceFacts,
-      subscription: subscriptionFacts,
-      classificationReason: classified.reason,
-    })
+    : useRecurring
+      ? assessCommercialRecurringSettlement({
+        enabled: true,
+        route: classified.route,
+        eventType: input.eventType,
+        receipt: receiptFrom(receipt, input.eventType, input.objectId),
+        preparation,
+        checkout: checkoutFacts,
+        invoice: invoiceFacts,
+        subscription: subscriptionFacts,
+        classificationReason: classified.reason,
+      })
+      : assessCommercialSettlement({
+        enabled: true,
+        route: classified.route,
+        eventType: input.eventType,
+        receipt: receiptFrom(receipt, input.eventType, input.objectId),
+        preparation,
+        checkout: checkoutFacts,
+        invoice: invoiceFacts,
+        subscription: subscriptionFacts,
+        classificationReason: classified.reason,
+      })
   if (result.status !== "verified" || !checkout || !subscription || !preparation || !invoice.priceId || !invoice.customerId) {
     return { ok: false, result }
   }
@@ -303,81 +326,63 @@ function textOrNull(value: string | null | undefined) {
   return value ?? null
 }
 
-/** Fresh provider evidence for the settlement command. A verified status here is not sent to the database. */
-export async function retrieveCommercialSettlementFacts(input: {
-  rpc: JobRpc
-  provider: Pick<PaymentProvider, "retrieveRecurringInvoice" | "retrieveCheckout" | "retrieveSubscription">
+export type CommercialSettlementFactsBundle = CommercialSettlementFacts & {
+  action?: RecurringAction | null
+}
+
+function buildInvoiceFactsPayload(input: {
   eventId: string
-  invoiceId: string
-}): Promise<CommercialSettlementFacts> {
-  const read = await readCommercialInvoice({
-    rpc: input.rpc,
-    provider: input.provider,
-    eventId: input.eventId,
-    eventType: "invoice.paid",
-    objectId: input.invoiceId,
-  })
-  if (!read.ok || read.result.status !== "verified") {
-    const result = read.result
-    const providerGap = result.reason === "provider_timeout" || result.reason === "provider_incomplete"
-    return { ok: false, reason: result.reason, retryable: providerGap ? true : result.retryable }
-  }
-  const { invoice, checkout, subscription, preparation } = read
-  if (
-    checkout.mode !== "subscription"
-    || checkout.status !== "complete"
-    || checkout.paymentStatus !== "paid"
-    || checkout.livemode !== false
-    || checkout.id !== preparation.checkoutSessionId
-  ) {
-    return { ok: false, reason: "session", retryable: false }
-  }
-  const checkoutMetadata = checkout.metadata ?? {}
-  const invoiceMetadata = invoice.metadata ?? {}
-  const subscriptionMetadata = subscription.metadata ?? {}
+  invoice: NonNullable<RetrievedInvoice>
+  checkout: NonNullable<RetrievedCheckout>
+  subscription: NonNullable<RetrievedSubscription>
+  preparation: PreparationFacts
+}): Record<string, string | number | boolean | null> {
+  const checkoutMetadata = input.checkout.metadata ?? {}
+  const invoiceMetadata = input.invoice.metadata ?? {}
+  const subscriptionMetadata = input.subscription.metadata ?? {}
   const facts: Record<string, string | number | boolean | null> = {
     eventId: input.eventId,
-    invoiceId: invoice.id,
-    checkoutSessionId: checkout.id,
-    stripeCustomerId: invoice.customerId,
-    stripeSubscriptionId: invoice.subscriptionId ?? null,
-    checkoutSubscriptionId: checkout.subscriptionId ?? null,
-    stripePriceId: invoice.priceId ?? null,
-    currency: invoice.currency,
-    invoiceStatus: invoice.status,
-    amountDueMinor: invoice.amountDueMinor,
-    amountPaidMinor: invoice.amountPaidMinor,
-    quantity: invoice.quantity ?? null,
-    lineCount: invoice.lineCount ?? null,
-    discountMinor: invoice.discountMinor ?? null,
-    taxMinor: invoice.taxMinor ?? null,
-    periodStart: invoice.periodStart ?? null,
-    periodEnd: invoice.periodEnd ?? null,
-    billingReason: invoice.billingReason ?? null,
-    livemode: invoice.livemode,
-    automaticTax: invoice.automaticTax ?? null,
-    trial: subscription.status === "trialing" ? true : invoice.trial ?? null,
-    refunded: invoice.refunded ?? null,
-    disputed: invoice.disputed ?? null,
-    subscriptionStatus: subscription.status,
-    cancelAtPeriodEnd: subscription.cancelAtPeriodEnd === true,
-    schedulePresent: Boolean(subscription.scheduleId),
-    subscriptionLivemode: subscription.livemode,
-    subscriptionCustomerId: subscription.customerId,
-    subscriptionPriceId: subscription.priceId,
-    subscriptionQuantity: subscription.quantity,
-    subscriptionPeriodStart: subscription.currentPeriodStart,
-    subscriptionPeriodEnd: subscription.currentPeriodEnd,
-    checkoutMode: checkout.mode,
-    checkoutStatus: checkout.status,
-    checkoutPaymentStatus: checkout.paymentStatus,
-    checkoutLivemode: checkout.livemode,
-    checkoutCustomerId: checkout.customerId,
+    invoiceId: input.invoice.id,
+    checkoutSessionId: input.checkout.id,
+    stripeCustomerId: input.invoice.customerId,
+    stripeSubscriptionId: input.invoice.subscriptionId ?? null,
+    checkoutSubscriptionId: input.checkout.subscriptionId ?? null,
+    stripePriceId: input.invoice.priceId ?? null,
+    currency: input.invoice.currency,
+    invoiceStatus: input.invoice.status,
+    amountDueMinor: input.invoice.amountDueMinor,
+    amountPaidMinor: input.invoice.amountPaidMinor,
+    quantity: input.invoice.quantity ?? null,
+    lineCount: input.invoice.lineCount ?? null,
+    discountMinor: input.invoice.discountMinor ?? null,
+    taxMinor: input.invoice.taxMinor ?? null,
+    periodStart: input.invoice.periodStart ?? null,
+    periodEnd: input.invoice.periodEnd ?? null,
+    billingReason: input.invoice.billingReason ?? null,
+    livemode: input.invoice.livemode,
+    automaticTax: input.invoice.automaticTax ?? null,
+    trial: input.subscription.status === "trialing" ? true : input.invoice.trial ?? null,
+    refunded: input.invoice.refunded ?? null,
+    disputed: input.invoice.disputed ?? null,
+    subscriptionStatus: input.subscription.status,
+    cancelAtPeriodEnd: input.subscription.cancelAtPeriodEnd === true,
+    schedulePresent: Boolean(input.subscription.scheduleId),
+    subscriptionLivemode: input.subscription.livemode,
+    subscriptionCustomerId: input.subscription.customerId,
+    subscriptionPriceId: input.subscription.priceId,
+    subscriptionQuantity: input.subscription.quantity,
+    subscriptionPeriodStart: input.subscription.currentPeriodStart,
+    subscriptionPeriodEnd: input.subscription.currentPeriodEnd,
+    checkoutMode: input.checkout.mode,
+    checkoutStatus: input.checkout.status,
+    checkoutPaymentStatus: input.checkout.paymentStatus,
+    checkoutLivemode: input.checkout.livemode,
+    checkoutCustomerId: input.checkout.customerId,
     conflictingMetadata: metadataConflicts(checkoutMetadata) || metadataConflicts(invoiceMetadata) || metadataConflicts(subscriptionMetadata),
-    commercialCustomerId: preparation.customerId,
-    commercialSubscriptionId: preparation.commercialSubscriptionId,
-    acceptanceId: preparation.acceptanceId,
-    checkoutOperationId: preparation.checkoutOperationId,
+    commercialCustomerId: input.preparation.customerId,
+    commercialSubscriptionId: input.preparation.commercialSubscriptionId,
+    acceptanceId: input.preparation.acceptanceId,
+    checkoutOperationId: input.preparation.checkoutOperationId,
     checkoutMetadataCustomerId: textOrNull(checkoutMetadata.customerId),
     checkoutMetadataSubscriptionId: textOrNull(checkoutMetadata.commercialSubscriptionId),
     checkoutMetadataAcceptanceId: textOrNull(checkoutMetadata.acceptanceId),
@@ -398,6 +403,149 @@ export async function retrieveCommercialSettlementFacts(input: {
     facts.invoiceMetadataAcceptanceId = textOrNull(invoiceMetadata.acceptanceId)
     facts.invoiceMetadataOperationId = textOrNull(invoiceMetadata.providerOperationId)
   }
+  return facts
+}
+
+/** Fresh provider evidence for the settlement command. A verified status here is not sent to the database. */
+export async function retrieveCommercialSettlementFacts(input: {
+  rpc: JobRpc
+  provider: Pick<PaymentProvider, "retrieveRecurringInvoice" | "retrieveCheckout" | "retrieveSubscription">
+  eventId: string
+  invoiceId: string
+  eventType?: string
+}): Promise<CommercialSettlementFactsBundle> {
+  const eventType = input.eventType ?? "invoice.paid"
+  const read = await readCommercialInvoice({
+    rpc: input.rpc,
+    provider: input.provider,
+    eventId: input.eventId,
+    eventType,
+    objectId: input.invoiceId,
+  })
+  if (!read.ok || read.result.status !== "verified") {
+    const result = read.result
+    const providerGap = result.reason === "provider_timeout" || result.reason === "provider_incomplete"
+    return { ok: false, reason: result.reason, retryable: providerGap ? true : result.retryable }
+  }
+  const { invoice, checkout, subscription, preparation } = read
+  if (
+    checkout.mode !== "subscription"
+    || checkout.status !== "complete"
+    || checkout.livemode !== false
+    || checkout.id !== preparation.checkoutSessionId
+  ) {
+    return { ok: false, reason: "session", retryable: false }
+  }
+  const action = recurringActionFor(read.result)
+  // Initial settlement and renewals require a paid Checkout; failure recording does not.
+  if (action !== "payment_failed" && checkout.paymentStatus !== "paid") {
+    return { ok: false, reason: "session", retryable: false }
+  }
   if (!invoice.priceId || !invoice.customerId) return { ok: false, reason: "provider_incomplete", retryable: true }
-  return { ok: true, priceId: invoice.priceId, stripeCustomerId: invoice.customerId, facts }
+  return {
+    ok: true,
+    priceId: invoice.priceId,
+    stripeCustomerId: invoice.customerId,
+    action: action ?? null,
+    facts: buildInvoiceFactsPayload({
+      eventId: input.eventId,
+      invoice,
+      checkout,
+      subscription,
+      preparation,
+    }),
+  }
+}
+
+/** Provider facts for a commercial subscription lifecycle event. */
+export async function retrieveCommercialLifecycleFacts(input: {
+  rpc: JobRpc
+  provider: Pick<PaymentProvider, "retrieveSubscription">
+  eventId: string
+  eventType: string
+  subscriptionId: string
+}): Promise<CommercialSettlementFactsBundle> {
+  let subscription: RetrievedSubscription
+  try {
+    subscription = await input.provider.retrieveSubscription(input.subscriptionId)
+  } catch {
+    return { ok: false, reason: "provider_timeout", retryable: true }
+  }
+  if (!subscription) return { ok: false, reason: "provider_timeout", retryable: true }
+  const receipt = await input.rpc.rpc<Snapshot>("commercial_payment_receipt_v1", { p_event_id: input.eventId })
+  const snapshot = subscription.priceId && subscription.customerId
+    ? await input.rpc.rpc<Snapshot>("commercial_payment_preparation_for_price_v1", {
+      p_price_id: subscription.priceId,
+      p_stripe_customer_id: subscription.customerId,
+    })
+    : { status: "unmatched" }
+  const preparation = preparationFrom(snapshot)
+  const subscriptionFacts: SubscriptionFacts = {
+    id: subscription.id,
+    customerId: subscription.customerId,
+    priceId: subscription.priceId,
+    quantity: subscription.quantity,
+    livemode: subscription.livemode,
+    status: subscription.status,
+    currentPeriodStart: subscription.currentPeriodStart,
+    currentPeriodEnd: subscription.currentPeriodEnd,
+    cancelAtPeriodEnd: subscription.cancelAtPeriodEnd === true,
+    scheduleId: subscription.scheduleId,
+    metadata: subscription.metadata ?? {},
+  }
+  const classified = classifyStripeEvent({
+    eventType: input.eventType,
+    checkout: null,
+    invoice: null,
+    preparation,
+    subscription: subscriptionFacts,
+    guardLinked: claimsGuard(subscriptionFacts.metadata) && !preparation,
+    recoveryLinked: false,
+  })
+  if (classified.route === "guard" || classified.route === "recovery") {
+    return { ok: false, reason: classified.reason, retryable: false }
+  }
+  const assessed = assessCommercialRecurringSettlement({
+    enabled: true,
+    route: classified.route,
+    eventType: input.eventType,
+    receipt: receiptFrom(receipt, input.eventType, input.subscriptionId),
+    preparation,
+    checkout: null,
+    invoice: null,
+    subscription: subscriptionFacts,
+    classificationReason: classified.reason,
+  })
+  if (assessed.status !== "verified" || !preparation || !subscription.priceId || !subscription.customerId) {
+    const providerGap = assessed.reason === "provider_timeout" || assessed.reason === "provider_incomplete"
+    return { ok: false, reason: assessed.reason, retryable: providerGap ? true : assessed.retryable }
+  }
+  const subscriptionMetadata = subscription.metadata ?? {}
+  return {
+    ok: true,
+    priceId: subscription.priceId,
+    stripeCustomerId: subscription.customerId,
+    action: recurringActionFor(assessed),
+    facts: {
+      eventId: input.eventId,
+      eventType: input.eventType,
+      stripeSubscriptionId: subscription.id,
+      stripeCustomerId: subscription.customerId,
+      stripePriceId: subscription.priceId,
+      subscriptionStatus: subscription.status,
+      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd === true,
+      periodStart: subscription.currentPeriodStart,
+      periodEnd: subscription.currentPeriodEnd,
+      livemode: subscription.livemode,
+      conflictingMetadata: metadataConflicts(subscriptionMetadata),
+      commercialCustomerId: preparation.customerId,
+      commercialSubscriptionId: preparation.commercialSubscriptionId,
+      acceptanceId: preparation.acceptanceId,
+      checkoutOperationId: preparation.checkoutOperationId,
+      subscriptionMetadataCustomerId: textOrNull(subscriptionMetadata.customerId),
+      subscriptionMetadataSubscriptionId: textOrNull(subscriptionMetadata.commercialSubscriptionId),
+      subscriptionMetadataAcceptanceId: textOrNull(subscriptionMetadata.acceptanceId),
+      subscriptionMetadataOperationId: textOrNull(subscriptionMetadata.providerOperationId),
+    },
+  }
 }

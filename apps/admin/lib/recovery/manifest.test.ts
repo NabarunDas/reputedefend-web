@@ -24,9 +24,9 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")
-    expect(migrationHead.version).toBe("20261113120000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261128120000_commercial_recurring_billing_v1.sql")
+    expect(migrationHead.version).toBe("20261128120000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
@@ -41,8 +41,12 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
-    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261128120000_commercial_recurring_billing_v1.sql",
+    ])
+    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual([
+      "20261128120000_commercial_recurring_billing_v1.sql",
+    ])
     expect(findMigration("20261106120000_admin_commercial_verify_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -134,10 +138,15 @@ describe("the migration chain manifest", () => {
       category: "Telloya offer mail test allowlist",
       probe: "public.telloya_offer_mail_test_recipient_provision_v1",
     })
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Commercial recurring billing",
+      probe: "public.commercial_payment_settle_renewal_invoice_v1",
+    })
+    expect(findMigration("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")?.appliedToDev).toBe(true)
+    expect(findMigration("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")?.verification).toEqual({
       category: "Telloya offer mail test allowlist",
       probe: "public.telloya_offer_mail_test_recipient_provision_v1",
     })

@@ -1958,6 +1958,24 @@ export const migrationChain: readonly MigrationEntry[] = [
     safeToReplay: false,
     verification: { category: "Telloya offer mail test allowlist", probe: "public.telloya_offer_mail_test_recipient_provision_v1" },
   },
+  {
+    // ADMIN-TY-R9-02 source-only recurring billing. Repository file is 83,349
+    // characters. MD5 9021cb911a092f9ef24621d4ebcc26f3. SHA-256
+    // 837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4.
+    // Do not apply 20261128120000 to DEV. Do not apply 20261128120000 to
+    // Production. Do not edit or replay applied migrations. Schema and
+    // functions only. containsDataChange is false. Adds request-vs-provider
+    // cancel flag, renewal settle, payment-failure recording, and lifecycle
+    // apply. Initial settle stays subscription_create / PAYMENT_PENDING only.
+    version: "20261128120000",
+    filename: "20261128120000_commercial_recurring_billing_v1.sql",
+    step: "Commercial recurring billing reconciliation",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: { category: "Commercial recurring billing", probe: "public.commercial_payment_settle_renewal_invoice_v1" },
+  },
 ]
 
 /**
@@ -2113,10 +2131,13 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * `pendingMigrations()` is empty. The repository migration head is
- * `20261113120000`. `20261113120000` telloya_offer_mail_test_allowlist_v1 was
- * applied once to DEV. Repository file is 70,342 characters. MD5
- * 0ed68955835e7045e967f0f8882e3338. SHA-256
+ * Applied DEV head remains `20261113120000`. Repository migration head is
+ * `20261128120000` (source-only commercial recurring billing; `appliedToDev`
+ * false). `pendingMigrations()` lists
+ * `20261128120000_commercial_recurring_billing_v1.sql` only. Do not apply
+ * `20261128120000` to DEV or Production. `20261113120000`
+ * telloya_offer_mail_test_allowlist_v1 was applied once to DEV. Repository
+ * file is 70,342 characters. MD5 0ed68955835e7045e967f0f8882e3338. SHA-256
  * 107b3b7ec515626780ec3d4e8d90ed04b69f5628d67e966e667595b15838adc5.
  * containsDataChange is false. Allowlist and owner-grant tables have RLS enabled
  * with grants revoked from anon, authenticated and service_role. Provision and

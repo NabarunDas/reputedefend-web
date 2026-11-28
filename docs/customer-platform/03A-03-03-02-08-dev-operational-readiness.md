@@ -6,7 +6,7 @@ This is a DEV-only audit and runbook. It does not enable a feature flag, store a
 
 - GitHub PR #440 and PR #442 are merged. `develop` records the initiation migration as applied.
 - The repository migration head is `20261106200000_admin_commercial_initiate_agent_test_call_v1.sql`.
-- The confirmed hosted DEV ledger contains 124 applied migrations and ends at `20261113120000`. `pendingMigrations()` is empty. The repository migration head and applied-file head are `20261113120000`.
+- The confirmed hosted DEV ledger contains 124 applied migrations and ends at `20261113120000`. `pendingMigrations()` lists `20261128120000_commercial_recurring_billing_v1.sql` only. The repository migration head is `20261128120000`. The repository applied-file head is `20261113120000`. Do not apply `20261128120000` to DEV or Production.
 - `containsDataChange` is true and `safeToReplay` is false for `20261112223000`. Do not replay it. Do not apply it to Production.
 - The SQL file header still contains the earlier instruction not to apply `20261106200000` to hosted DEV. Leave that file unchanged. The manifest is the current ledger record.
 - The confirmed apply created zero test attempts.

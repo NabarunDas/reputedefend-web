@@ -52,11 +52,11 @@ function deps(provider: PaymentProvider, overrides: Partial<Parameters<typeof in
       customers.set(customerId, id)
       return id
     },
-    recordPrice: async (operationId, priceId, productId) => {
+    recordPrice: async (operationId: string, priceId: string, productId: string) => {
       prices.set(operationId, { priceId, productId })
       return true
     },
-    recordCheckout: async (operationId, sessionId) => {
+    recordCheckout: async (operationId: string, sessionId: string) => {
       checkouts.set(operationId, sessionId)
       return { ok: true, activated: false }
     },

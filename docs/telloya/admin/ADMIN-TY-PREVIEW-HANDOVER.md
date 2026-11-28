@@ -133,7 +133,7 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R9-01 | DONE | `66f2dccbbc66e740caf5e13a431b62d94bc78c62` | Initial Telloya settlement accepts eligible Guard quantities; Growth £79 + 1 Guard (£88.99) and 2 Guards (£98.98); neither activates coverage or live receptionist. Initial settle stays `subscription_create` / `PAYMENT_PENDING` only. |
 | ADMIN-TY-R9-02 | DONE in source | `c730121e096c7a914b899c4452513e0bf14cea24` | Separate recurring assessor + source-only `20261128120000`; renewals/failures/CAPE/terminal cancel; one shared evidence ledger; cancel request ≠ provider CAPE; Checkout/mail/voice still blocked; do not apply migration to DEV/Production. |
 | ADMIN-TY-R9-03 | DONE in source | `82b44cb25193d61e5126a58fbd86c478b4bfa62e` | Merged `origin/develop` after PR #490 into draft PR #487 (merge `82d2042b`); both tip migrations pending; R9-01/R9-02 + inbound ingest protections preserved; telloya smoke retries Next security nudge; no hosted apply. |
-| ADMIN-TY-R9-04 | DONE in source | *(tip after push)* | Gated Checkout initiation adapter + Telloya plan/Guard gates; portal reuses shared initiator; fake-provider unit + payment-replay disposable DB; `startTelloyaCheckout` still `not_created`; no Stripe network; no new migration. |
+| ADMIN-TY-R9-04 | DONE in source | `c7475cc6d083a07aaed0a70af214f3f3d410fccd` | Gated Checkout initiation adapter + Telloya plan/Guard gates; portal reuses shared initiator; fake-provider unit + payment-replay disposable DB; `startTelloyaCheckout` still `not_created`; no Stripe network; no new migration. |
 
 ## Test matrix
 

@@ -121,8 +121,9 @@ describe("commercial offer presentation", () => {
     }} paymentAction />)
     expect(screen.getByRole("button", { name: "Continue to secure payment" })).toBeTruthy()
     expect(screen.getByText("£9.99 for 1 location")).toBeTruthy()
-    expect(screen.queryByText(/Payment being verified/)).toBeNull()
+    expect(screen.queryByText(/We're checking your payment/)).toBeNull()
     expect(screen.queryByText(/Payment setup is being prepared/)).toBeNull()
+    expect(document.body.textContent).toMatch(/Nothing has been paid/)
     expect(document.body.innerHTML).not.toMatch(/cus_|sub_|price_|cs_/)
 
     cleanup()
@@ -134,8 +135,11 @@ describe("commercial offer presentation", () => {
       conditions: { ...ready.conditions, overageOptIn: false, overageCapMinor: null },
       payment: { state: "started", cadence: "MONTH", totalMinor: 9900, guardChargeMinor: 999 },
     }} paymentAction />)
-    expect(screen.getByText(/Payment being verified\. Returning from Checkout does not mark this offer as paid\. Nothing has been paid/)).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Continue to secure payment" })).toBeTruthy()
+    expect(screen.getByText(/We're checking your payment\. Your payment is not yet confirmed in your account/)).toBeTruthy()
+    expect(screen.getByText(/please don't start another payment while verification is in progress/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Continue to secure payment" })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Nothing has been paid/)
+    expect(document.body.textContent).not.toMatch(/Payment has not been completed/)
     expect(document.body.textContent).not.toMatch(/\bentitlement\b|workspace is live|marked as paid|subscription is active/i)
     expect(document.body.textContent).toMatch(/Relaunch Guard is not active/)
 

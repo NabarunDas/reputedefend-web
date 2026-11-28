@@ -156,8 +156,9 @@ describe("Telloya commercial Checkout initiation", () => {
     expect(startTelloyaCheckout(emptyTelloyaBilling(), prepared.intent!).result).toBe("not_created")
     expect(telloyaCommercialCheckoutReturnState()).toEqual({
       state: "verifying",
-      message: "Payment being verified",
+      message: "We're checking your payment. Your payment is not yet confirmed in your account, and your service hasn't started. If you completed Checkout, please don't start another payment while verification is in progress.",
     })
+    expect(telloyaCommercialCheckoutReturnState().message).not.toMatch(/Nothing has been paid/)
   })
 
   it("creates fake Checkout for Growth + one Guard and Growth + two Guards", async () => {

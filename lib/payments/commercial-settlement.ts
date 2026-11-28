@@ -6,8 +6,13 @@
  * change a subscription, grant an entitlement, or call Stripe.
  */
 
+/** Shown while Checkout may have succeeded but trusted invoice.paid evidence is not yet verified. Do not assert that nothing was paid. */
 export const COMMERCIAL_VERIFICATION_MESSAGE =
-  "Your payment is being verified. Nothing has been paid and the service has not started. We'll update your account when confirmation is complete."
+  "We're checking your payment. Your payment is not yet confirmed in your account, and your service hasn't started. If you completed Checkout, please don't start another payment while verification is in progress."
+
+/** Accepted offer with no Checkout initiation yet — safe to say nothing has been paid. */
+export const COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE =
+  "Payment has not been completed. Nothing has been paid and the service has not started."
 
 export type CommercialRoute = "recovery" | "guard" | "telloya" | "complete" | "unmatched" | "suspicious"
 

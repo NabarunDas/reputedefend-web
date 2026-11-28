@@ -1,3 +1,4 @@
+import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../lib/payments/commercial-settlement"
 import type { TelloyaOfferVersion } from "./telloya-offer"
 
 export type TelloyaBillingState =
@@ -49,7 +50,7 @@ export function prepareTelloyaCheckout(offer: TelloyaOfferVersion | undefined, a
 }
 
 export function telloyaCheckoutReturn(): { state: "verifying"; message: string } {
-  return { state: "verifying", message: "Payment being verified" }
+  return { state: "verifying", message: COMMERCIAL_VERIFICATION_MESSAGE }
 }
 
 const verifiedInvoice = Symbol("telloya-verified-invoice")

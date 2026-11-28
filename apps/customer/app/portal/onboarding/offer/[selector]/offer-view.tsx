@@ -2,6 +2,10 @@ import { commercialOfferAcceptEnabled } from "@/lib/portal/onboarding/flag"
 import type { AcceptedOffer, CommercialOfferRead, PricedOffer, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
+import {
+  COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE,
+  COMMERCIAL_VERIFICATION_MESSAGE,
+} from "../../../../../../../lib/payments/commercial-settlement"
 import { AcceptOfferForm } from "./accept-form"
 import { ContinueToSecurePayment } from "./payment-form"
 import { TelloyaAmendmentRequest } from "./telloya-amendment"
@@ -217,7 +221,11 @@ export function OfferView({
       {offer.status === "accepted" ? (
         <section aria-labelledby="offer-recorded">
           <h2 id="offer-recorded">What happens next</h2>
-          <p>This offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}. Payment has not been completed. Nothing has been paid and the service has not started.</p>
+          <p>This offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}. {
+            offer.payment?.state === "started"
+              ? "Your payment is not yet confirmed in your account, and your service hasn't started."
+              : COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE
+          }</p>
           <dl className="offer-facts">
             <div>
               <dt>Contractual charge</dt>
@@ -234,12 +242,12 @@ export function OfferView({
               </div>
             ) : null}
           </dl>
-          {offer.product === "Telloya" && offer.payment?.state === "started" ? (
-            <p>Payment being verified. Returning from Checkout does not mark this offer as paid. Nothing has been paid and the service has not started.</p>
+          {offer.payment?.state === "started" ? (
+            <p className="onboarding-banner" role="status">{COMMERCIAL_VERIFICATION_MESSAGE}</p>
           ) : null}
           {offer.payment?.state === "unsupported" ? (
             <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
-          ) : paymentAction && (offer.payment?.state === "preparing" || offer.payment?.state === "started") ? (
+          ) : offer.payment?.state === "started" ? null : paymentAction && offer.payment?.state === "preparing" ? (
             <ContinueToSecurePayment selector={offer.offerRef} />
           ) : (
             <p className="onboarding-banner">Payment setup is being prepared. Nothing has been paid and the service has not started.</p>

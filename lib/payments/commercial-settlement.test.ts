@@ -3,6 +3,8 @@ import {
   assessCommercialSettlement,
   classifyStripeEvent,
   COMMERCIAL_CHECKOUT_SESSION_ID,
+  COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE,
+  COMMERCIAL_VERIFICATION_MESSAGE,
   commercialPaymentSettlementEnabled,
   commercialPaymentVerificationEnabled,
   type CheckoutFacts,
@@ -248,6 +250,18 @@ describe("commercial Stripe classification", () => {
       guardLinked: false,
       recoveryLinked: false,
     }).route).toBe("suspicious")
+  })
+})
+
+describe("commercial customer payment messages", () => {
+  it("keeps not-initiated and verification-pending copy distinct", () => {
+    expect(COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE).toMatch(/Nothing has been paid/)
+    expect(COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE).toMatch(/service has not started/)
+    expect(COMMERCIAL_VERIFICATION_MESSAGE).toMatch(/We're checking your payment/)
+    expect(COMMERCIAL_VERIFICATION_MESSAGE).toMatch(/not yet confirmed/)
+    expect(COMMERCIAL_VERIFICATION_MESSAGE).toMatch(/don't start another payment/)
+    expect(COMMERCIAL_VERIFICATION_MESSAGE).not.toMatch(/Nothing has been paid/)
+    expect(COMMERCIAL_VERIFICATION_MESSAGE).not.toMatch(/\bPAID\b|activated|entitlement/i)
   })
 })
 

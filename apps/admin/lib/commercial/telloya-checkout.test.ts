@@ -45,7 +45,11 @@ describe("Telloya monthly checkout", () => {
     expect(prepareTelloyaCheckout(offer, { ...approval, taxApproval: "UNAPPROVED" }).result).toBe("legal_or_tax_unapproved")
     const prepared = prepareTelloyaCheckout(offer, approval)
     expect(prepared.intent).toMatchObject({ mode: "subscription", interval: "month", currency: "GBP", amountPence: 9898 })
-    expect(telloyaCheckoutReturn()).toEqual({ state: "verifying", message: "Payment being verified" })
+    expect(telloyaCheckoutReturn()).toEqual({
+      state: "verifying",
+      message: "We're checking your payment. Your payment is not yet confirmed in your account, and your service hasn't started. If you completed Checkout, please don't start another payment while verification is in progress.",
+    })
+    expect(telloyaCheckoutReturn().message).not.toMatch(/Nothing has been paid/)
     expect(startTelloyaCheckout(emptyTelloyaBilling(), prepared.intent!).result).toBe("not_created")
     expect(emptyTelloyaBilling().state).toBe("none")
   })

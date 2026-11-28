@@ -542,4 +542,27 @@ describe("payment amount headings", () => {
     expect(document.querySelector(".payments-order")).toBeNull()
     expect(document.querySelector(".payments-case-identity")).toBeNull()
   })
+
+  it("keeps commercial offer notices distinct for preparing vs verification-pending", () => {
+    const notice = {
+      offerRef: "VC-26-AB2347",
+      product: "Telloya" as const,
+      totalMinor: 4900,
+      cadence: "MONTH" as const,
+      guardChargeMinor: null,
+      state: "preparing" as const,
+    }
+    render(<PaymentsView cases={[]} focused={false} commercialNotices={[notice]} />)
+    expect(screen.getByRole("heading", { name: "Accepted offers" })).toBeTruthy()
+    expect(screen.getAllByText(/Nothing has been paid and the service has not started/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/We're checking your payment/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /Continue to secure payment|Pay/i })).toBeNull()
+
+    cleanup()
+    render(<PaymentsView cases={[]} focused={false} commercialNotices={[{ ...notice, state: "started" }]} />)
+    expect(screen.getByText(/We're checking your payment\. Your payment is not yet confirmed/)).toBeTruthy()
+    expect(screen.getAllByText(/don't start another payment/).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/Nothing has been paid/)
+    expect(screen.queryByRole("button", { name: /Continue to secure payment|Pay|Try/i })).toBeNull()
+  })
 })

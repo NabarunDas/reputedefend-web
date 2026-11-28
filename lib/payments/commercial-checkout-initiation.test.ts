@@ -139,7 +139,8 @@ describe("commercial checkout initiation adapter", () => {
     }, hooks)
     expect(succeeded.status).toBe("confirming")
     if (succeeded.status !== "confirming") throw new Error("expected confirming")
-    expect(succeeded.message).toMatch(/being verified/)
+    expect(succeeded.message).toMatch(/We're checking your payment/)
+    expect(succeeded.message).not.toMatch(/Nothing has been paid/)
 
     const opened = await initiateCommercialCheckout(basePrep(), hooks)
     expect(opened.status).toBe("ready")

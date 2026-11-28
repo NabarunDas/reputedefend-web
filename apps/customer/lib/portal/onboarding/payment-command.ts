@@ -21,12 +21,12 @@ import { OFFER_REF } from "./offer-types"
 const SIGN_IN = "Sign in again to continue."
 const NOT_READY = "Payment setup is being prepared. Nothing has been paid and the service has not started."
 const UNAVAILABLE = "We couldn't start secure payment for this offer just now. Nothing has been paid and the service has not started."
-const STALE = "This page is out of date. Refresh it and try again. Nothing has been paid."
+const STALE = "This page is out of date. Refresh it and try again."
 const UNSUPPORTED = "This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started."
 const RETURN_NOTE = "Returning from the payment page does not record a payment."
 const CONFIRMING = COMMERCIAL_VERIFICATION_MESSAGE
-const SESSION_CLOSED = "This payment session can no longer be used. Nothing has been paid and the service has not started."
-const SESSION_MISMATCH = "The recorded payment session does not match this offer. Nothing has been paid and the service has not started."
+const SESSION_CLOSED = "This payment session can no longer be used. If you completed Checkout, please don't start another payment while we check it. Your service hasn't started."
+const SESSION_MISMATCH = "The recorded payment session does not match this offer. Don't start another payment. Your service hasn't started."
 
 const reply = (message: string, http = 401) =>
   NextResponse.json({ message }, { status: http, headers: privateResponseHeaders })

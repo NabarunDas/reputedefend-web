@@ -419,8 +419,9 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
     }
     expect(telloyaCommercialCheckoutReturnState()).toEqual({
       state: "verifying",
-      message: "Payment being verified",
+      message: "We're checking your payment. Your payment is not yet confirmed in your account, and your service hasn't started. If you completed Checkout, please don't start another payment while verification is in progress.",
     })
+    expect(telloyaCommercialCheckoutReturnState().message).not.toMatch(/Nothing has been paid/)
     expect((await activation(row.id)).entitlements).toBe(0)
   })
 

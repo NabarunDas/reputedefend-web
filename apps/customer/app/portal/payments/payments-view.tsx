@@ -13,6 +13,7 @@ import {
 import type { CommercialPaymentNotice } from "@/lib/portal/onboarding/payment-notice"
 import type { PaymentAction, PaymentCase, PaymentObligation, PaymentOrder } from "@/lib/portal/payments/parse"
 import { formatPortalDate } from "@/lib/portal/cases/model"
+import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { assignTrustedStripeCheckout } from "../../../../../lib/payments/stripe-url"
 import styles from "./transaction.module.css"
 
@@ -87,10 +88,19 @@ function cadenceLabel(cadence: CommercialPaymentNotice["cadence"]) {
   return "One-time"
 }
 
+function commercialAcceptedSummary(notice: CommercialPaymentNotice) {
+  if (notice.state === "started") {
+    return "Offer accepted. Your payment is not yet confirmed in your account, and your service hasn't started."
+  }
+  return "Offer accepted. Payment has not been completed. Nothing has been paid and the service has not started."
+}
+
 function commercialNext(notice: CommercialPaymentNotice) {
-  if (notice.state === "unsupported") return "This billing arrangement is not ready for secure payment."
-  if (notice.state === "started") return "Payment has not been completed. Returning from a payment page does not record a payment."
-  return "Payment has not been completed. Payment setup is being prepared."
+  if (notice.state === "unsupported") {
+    return "This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started."
+  }
+  if (notice.state === "started") return COMMERCIAL_VERIFICATION_MESSAGE
+  return "Payment has not been completed. Payment setup is being prepared. Nothing has been paid and the service has not started."
 }
 
 export function PaymentsView({
@@ -176,7 +186,7 @@ export function PaymentsView({
             {commercialNotices.map(item => (
               <li key={item.offerRef}>
                 <p>{item.product} · {item.offerRef}</p>
-                <p>Offer accepted. Payment has not been completed.</p>
+                <p>{commercialAcceptedSummary(item)}</p>
                 <p>Contractual charge {moneyLabel(item.totalMinor, "GBP")}. {cadenceLabel(item.cadence)}.</p>
                 {item.guardChargeMinor != null ? <p>Included Relaunch Guard {moneyLabel(item.guardChargeMinor, "GBP")}.</p> : null}
                 <p>{commercialNext(item)}</p>

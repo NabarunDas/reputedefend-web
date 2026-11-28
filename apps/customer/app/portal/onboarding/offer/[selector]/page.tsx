@@ -28,6 +28,6 @@ export default async function CommercialOfferPage({ params }: { params: Promise<
     && (paymentsEnabled() || paymentLane() === "local")
     && loaded.cadence === "MONTH"
     && loaded.taxBehaviour === "NOT_APPLICABLE"
-    && (loaded.payment?.state === "preparing" || loaded.payment?.state === "started")
+    && loaded.payment?.state === "preparing"
   return <OfferView offer={loaded} paymentAction={paymentAction} amendmentEnabled={telloyaAmendmentEnabled()} />
 }

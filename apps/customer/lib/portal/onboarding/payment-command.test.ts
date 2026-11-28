@@ -225,9 +225,10 @@ describe("commercial payment preparation command", () => {
     const confirmingBody = await confirming.json()
     expect(confirmingBody).toMatchObject({
       status: "confirming",
-      message: "Your payment is being verified. Nothing has been paid and the service has not started. We'll update your account when confirmation is complete.",
+      message: "We're checking your payment. Your payment is not yet confirmed in your account, and your service hasn't started. If you completed Checkout, please don't start another payment while verification is in progress.",
     })
-    expect(JSON.stringify(confirmingBody)).toMatch(/Nothing has been paid/)
+    expect(JSON.stringify(confirmingBody)).not.toMatch(/Nothing has been paid/)
+    expect(JSON.stringify(confirmingBody)).toMatch(/don't start another payment/)
     expect(JSON.stringify(confirmingBody)).not.toMatch(/checkoutUrl|ACTIVE/)
     expect(mocks.priceIds).toHaveLength(before)
     expect(mocks.rpc.mock.calls.filter(call => call[0] === "commercial_payment_record_checkout_v1")).toHaveLength(1)
@@ -316,7 +317,10 @@ describe("commercial payment preparation command", () => {
     session!.status = "expired"
     const expired = await portalCommercialPaymentCommand(req({ selector }))
     expect(expired.status).toBe(409)
-    expect(await expired.json()).toMatchObject({ message: expect.stringMatching(/can no longer be used/) })
+    const expiredBody = await expired.json()
+    expect(expiredBody).toMatchObject({ message: expect.stringMatching(/can no longer be used/) })
+    expect(JSON.stringify(expiredBody)).not.toMatch(/Nothing has been paid/)
+    expect(JSON.stringify(expiredBody)).toMatch(/don't start another payment/)
     session!.status = "canceled"
     const cancelled = await portalCommercialPaymentCommand(req({ selector }, `${origin}/api/portal/onboarding/payment`, {
       "idempotency-key": "13131313-1313-4131-8131-131313131313",
@@ -329,9 +333,10 @@ describe("commercial payment preparation command", () => {
     expect(unsettled.status).toBe(200)
     expect(unsettledBody).toMatchObject({
       status: "confirming",
-      message: "Your payment is being verified. Nothing has been paid and the service has not started. We'll update your account when confirmation is complete.",
+      message: "We're checking your payment. Your payment is not yet confirmed in your account, and your service hasn't started. If you completed Checkout, please don't start another payment while verification is in progress.",
     })
-    expect(JSON.stringify(unsettledBody)).toMatch(/Nothing has been paid/)
+    expect(JSON.stringify(unsettledBody)).not.toMatch(/Nothing has been paid/)
+    expect(JSON.stringify(unsettledBody)).toMatch(/don't start another payment/)
     expect(JSON.stringify(unsettledBody)).not.toMatch(/checkoutUrl|ACTIVE/)
     session!.status = "open"
     session!.paymentStatus = "paid"

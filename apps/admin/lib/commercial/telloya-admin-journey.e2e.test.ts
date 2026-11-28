@@ -115,7 +115,8 @@ describe("Telloya admin preview journey", () => {
       taxApproval: "APPROVED",
     })
     expect(checkout.intent).toMatchObject({ mode: "subscription", interval: "month", amountPence: 8899 })
-    expect(telloyaCheckoutReturn().message).toBe("Payment being verified")
+    expect(telloyaCheckoutReturn().message).toMatch(/We're checking your payment/)
+    expect(telloyaCheckoutReturn().message).not.toMatch(/Nothing has been paid/)
     const stored = { amountMinor: 8899, currency: "GBP" as const, stripeSubscriptionId: "sub_stored" }
     const verified = verifyTelloyaProviderEvent("{\"id\":\"evt_test_invoice\"}", "signed", "secret", (raw, signature) => {
       if (signature !== "signed" || !raw.includes("evt_test_invoice")) throw new Error("signature mismatch")

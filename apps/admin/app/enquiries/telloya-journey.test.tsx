@@ -102,10 +102,23 @@ describe("Telloya journey panel", () => {
       scheduledAt: "2026-07-01T12:00:00.000Z",
       completedAt: null,
       timezone: "Europe/London",
+    }} demoHandoff={{
+      businessName: "Owner Yard",
+      locationHint: "London workshop",
+      country: "United Kingdom",
+      representativeName: "Alex Owner",
+      contactVerified: false,
+      emailVerified: false,
     }} />)
     expect(screen.getByText("Booked for 1 July 2026 at 13:00 (Europe/London).")).toBeTruthy()
-    expect(screen.queryByText(/Completed at/)).toBeNull()
     expect(screen.queryByText(/2026-07-01T12:00:00.000Z/)).toBeNull()
+    expect(screen.queryByText(/Completed at 1 July/)).toBeNull()
+    expect(screen.getByRole("button", { name: "Complete demo & confirm offer details" })).toBeTruthy()
+    expect(screen.getByLabelText("Completed at (UTC)")).toBeTruthy()
+    expect(screen.getByDisplayValue("London workshop")).toBeTruthy()
+    expect(screen.getByDisplayValue("Alex Owner")).toBeTruthy()
+    expect(screen.getByText(/Customer email\/phone is not verified yet/)).toBeTruthy()
+    expect(screen.getByText(/Relaunch Guard stays unticked/)).toBeTruthy()
   })
 
   it("follows a paid subscription into setup", () => {

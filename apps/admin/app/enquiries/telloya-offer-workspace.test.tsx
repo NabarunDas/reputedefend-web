@@ -392,6 +392,9 @@ describe("Telloya offer workspace", () => {
     expect(blocked?.textContent).not.toMatch(/Approved Telloya plan catalogue/)
     expect(blocked?.textContent).not.toMatch(/approved Telloya plan catalogue is not configured/)
     expect(blocked?.textContent).not.toMatch(/Confirm the operating location\. Enquiry location/)
+    expect(screen.queryByText(/An approved catalogue version matching the saved draft is required/)).toBeNull()
+    expect(screen.getByText(/Confirm an operating location before Approve & Send\. The approved catalogue already matches this saved draft/)).toBeTruthy()
+    expect(screen.getByText(/Customer needs to verify their email or phone before official offer\/acceptance/)).toBeTruthy()
   })
 
   it("keeps Approve & Send closed until a matching offerable Growth plan exists, then prices explicit Guard only", () => {

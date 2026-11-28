@@ -301,6 +301,34 @@ export function mapDraftTierToApprovedPlan<T extends {
   ) ?? null
 }
 
+/**
+ * Catalogue presence for Admin messaging. Treats location/tier/price blocks as
+ * still-present approved versions so missing location/authority is not mislabelled
+ * as a missing matching catalogue row.
+ */
+export function mapDraftTierToCataloguePresence<T extends {
+  tierCode: string | null
+  offerable: boolean
+  unavailableReason?: string | null
+  amountMinor?: number | null
+  includedMinutes?: number | null
+}>(
+  plans: T[],
+  planTier: TelloyaDraftPlanTier | null,
+  options: { customAmountPence?: number | null; customIncludedMinutes?: number | null } = {},
+): T | null {
+  const candidates = plans
+    .filter(plan =>
+      plan.offerable
+      || plan.unavailableReason === "locations"
+      || plan.unavailableReason === "tier"
+      || plan.unavailableReason === "price"
+      || plan.unavailableReason === "quotation"
+    )
+    .map(plan => ({ ...plan, offerable: true }))
+  return mapDraftTierToApprovedPlan(candidates, planTier, options)
+}
+
 export function guardQuantityForDraft(input: {
   proposedGuardQuantity: number
   guardLocationIds: string[]

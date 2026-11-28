@@ -11,6 +11,7 @@ import {
   estimateTelloyaDraft,
   formatCustomAmountGbpInput,
   mapDraftTierToApprovedPlan,
+  mapDraftTierToCataloguePresence,
   parseCustomAmountGbpInput,
   telloyaCatalogueConfigured,
   telloyaChecklistCoveredBlockers,
@@ -153,6 +154,12 @@ export function TelloyaOfferWorkspace({
     customAmountPence: persistedDraft.customAmountPence,
     customIncludedMinutes: persistedDraft.customIncludedMinutes,
   })
+  const matchedCatalogue = mapDraftTierToCataloguePresence(plans, persistedDraft.planTier, {
+    customAmountPence: persistedDraft.customAmountPence,
+    customIncludedMinutes: persistedDraft.customIncludedMinutes,
+  })
+  const contactVerified = supported?.contactVerified === true
+  const authorityPendingContact = supported?.membership === "pending" && !contactVerified
   const canApproveSend = Boolean(
     supported
     && request
@@ -372,6 +379,10 @@ export function TelloyaOfferWorkspace({
     {status === "error" && message && <div className="notice notice-warning" role="alert"><p>{message}</p><p><button type="button" onClick={resume}>Retry sales-context preparation</button></p></div>}
     {status === "done" && message && <p className="muted">{message}</p>}
 
+    {authorityPendingContact && <div className="notice notice-warning" role="status">
+      <p>Customer needs to verify their email or phone before official offer/acceptance. Attending a demonstration is not verified ownership.</p>
+    </div>}
+
     {supported && request && supported.step === "business" && usableBusinesses.length > 0 && <div>
       <h3>Confirm business</h3>
       <p>Choose the matching business or create a provisional one.</p>
@@ -400,9 +411,9 @@ export function TelloyaOfferWorkspace({
       </CommandForm>
     </div>}
 
-    {supported && request && (supported.step === "locations" || (selectedLocations.length === 0 && request.businessId)) && <div>
+    {supported && request && selectedLocations.length === 0 && (supported.step === "locations" || Boolean(request.businessId)) && <div>
       <h3>Confirm operating location</h3>
-      <p>Confirm one operating location before preparing an official offer.</p>
+      <p>Confirm one operating location before preparing an official offer. Prefer the location already confirmed at demo completion when it is listed here.</p>
       {supported.locations.map(location => <CommandForm
         key={location.id}
         endpoint="telloya-sales-context"
@@ -675,7 +686,17 @@ export function TelloyaOfferWorkspace({
       </CommandForm>
     </div>}
 
-    {!canApproveSend && draftSavedClean && matchedApproved == null && persistedDraft.planTier && persistedDraft.planTier !== "custom" && <p className="muted">An approved catalogue version matching the saved draft is required before Approve &amp; Send.</p>}
+    {!canApproveSend && draftSavedClean && matchedCatalogue == null && catalogueConfigured && selectedLocations.length > 0 && supported?.membership === "verified" && persistedDraft.planTier && persistedDraft.planTier !== "custom" && (
+      <p className="muted">An approved catalogue version matching the saved draft is required before Approve &amp; Send.</p>
+    )}
+    {!canApproveSend && draftSavedClean && matchedCatalogue != null && matchedApproved == null && selectedLocations.length === 0 && (
+      <p className="muted">Confirm an operating location before Approve &amp; Send. The approved catalogue already matches this saved draft.</p>
+    )}
+    {!canApproveSend && draftSavedClean && matchedCatalogue != null && matchedApproved == null && selectedLocations.length > 0 && supported?.membership !== "verified" && (
+      <p className="muted">{authorityPendingContact
+        ? "Customer needs to verify their email or phone before official offer/acceptance."
+        : "Verify business authority before Approve &amp; Send. The approved catalogue already matches this saved draft."}</p>
+    )}
     {!canApproveSend && unsavedChanges && persistedDraft.version > 0 && <p className="muted">Save or discard unsaved calculator changes before Approve &amp; Send.</p>}
 
     <div>

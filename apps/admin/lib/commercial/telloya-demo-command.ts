@@ -6,6 +6,7 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
 import { telloyaDemoWriteAvailable } from "./telloya-demo-status"
+import { parseTelloyaDemoHandoff } from "./telloya-demo-handoff"
 import { reconcileTelloyaSalesContextAfterDemo } from "./telloya-sales-context-command"
 
 const STATUSES = new Set(["NOT_BOOKED", "BOOKED", "COMPLETED"])
@@ -63,7 +64,7 @@ export async function telloyaDemoCommand(request: NextRequest) {
       const { done, value } = await reader.read()
       if (done) break
       size += value.byteLength
-      if (size > 8192) { await reader.cancel(); return reply("That request is too large.", 413) }
+      if (size > 16384) { await reader.cancel(); return reply("That request is too large.", 413) }
       raw += decoder.decode(value, { stream: true })
     }
     raw += decoder.decode()
@@ -71,6 +72,11 @@ export async function telloyaDemoCommand(request: NextRequest) {
     try { body = JSON.parse(raw) } catch { return reply("Please check the form and try again.", 400) }
     const args = telloyaDemoCommandArgs(body)
     if (!args) return reply("Check the demonstration time, time zone and note before saving.", 400)
+    const record = body as Record<string, unknown>
+    const handoff = parseTelloyaDemoHandoff(record, args.p_status)
+    if (args.p_status === "COMPLETED" && handoff === null) {
+      return reply("Confirm the operating location, representative details, and authority attestation before completing the demonstration.", 400)
+    }
     const result = await backend().rpc<{ status: string; version?: number }>("telloya_admin_demo_transition_v1", {
       ...args,
       p_token: tokenHash(token),
@@ -84,11 +90,13 @@ export async function telloyaDemoCommand(request: NextRequest) {
             token,
             enquiryId: args.p_enquiry_id,
             idempotencyKey: key,
+            handoff: handoff || undefined,
           })
-          if (bootstrap?.exception || bootstrap?.message) {
+          if (bootstrap) {
             return NextResponse.json({
-              message: "Saved. The demonstration record has been updated.",
+              message: bootstrap.message || "Saved. The demonstration record has been updated.",
               salesContext: bootstrap,
+              nextStep: bootstrap.nextStep,
             }, { status: 200, headers: privateResponseHeaders })
           }
         }

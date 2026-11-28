@@ -2,7 +2,7 @@ import { formatUkDateTime } from "@/lib/admin/activity"
 import { telloyaJourneyProgress, type TelloyaJourneySnapshot, type TelloyaOfferProgress, type TelloyaSetupProgress } from "@/lib/commercial/telloya-admin-journey"
 import { formatGbpPence, previewTelloyaOffer } from "@/lib/commercial/telloya-offer"
 import { telloyaSetupChecklist, type TelloyaSetupStep } from "@/lib/commercial/telloya-setup"
-import { TelloyaDemoForm } from "./telloya-demo-form"
+import { TelloyaDemoForm, type TelloyaDemoHandoffPrefill } from "./telloya-demo-form"
 import { TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
 
 function demoWhenLabel(iso: string | null, timezone: string): string | null {
@@ -62,7 +62,7 @@ export type TelloyaDemoPanel =
       timezone: string
     }
 
-export function TelloyaJourney({ snapshot, demo = { availability: "closed" }, offer = { availability: "closed" }, offerFirst = false }: { snapshot: TelloyaJourneySnapshot; demo?: TelloyaDemoPanel; offer?: TelloyaOfferPanel; offerFirst?: boolean }) {
+export function TelloyaJourney({ snapshot, demo = { availability: "closed" }, offer = { availability: "closed" }, offerFirst = false, demoHandoff }: { snapshot: TelloyaJourneySnapshot; demo?: TelloyaDemoPanel; offer?: TelloyaOfferPanel; offerFirst?: boolean; demoHandoff?: TelloyaDemoHandoffPrefill }) {
   const progress = telloyaJourneyProgress(persistedJourney(snapshot, demo, offer))
   if (!progress) return null
   const preview = previewTelloyaOffer(snapshot.planTier, snapshot.guardLocationCount)
@@ -92,7 +92,7 @@ export function TelloyaJourney({ snapshot, demo = { availability: "closed" }, of
       <p>Status {demo.status === "NOT_BOOKED" ? "not booked" : demo.status === "BOOKED" ? "booked" : "completed"}. Record version {demo.version}.</p>
       {bookedLabel && <p>Booked for {bookedLabel}{demoZone}.</p>}
       {completedLabel && <p>Completed at {completedLabel}{demoZone}.</p>}
-      <TelloyaDemoForm enquiryId={demo.enquiryId} version={demo.version} status={demo.status} timezone={demo.timezone} />
+      <TelloyaDemoForm enquiryId={demo.enquiryId} version={demo.version} status={demo.status} timezone={demo.timezone} handoff={demoHandoff} />
     </>}
     {demo.availability !== "ready" && <p><button type="button" disabled>Mark demo booked</button> <button type="button" disabled>Mark demo completed</button></p>}
     {!offerFirst && <>

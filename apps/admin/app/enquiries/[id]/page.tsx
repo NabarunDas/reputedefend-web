@@ -53,7 +53,14 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       assigned: e.assigned,
       nextAction: e.nextAction,
       nextActionAt: e.nextActionAt,
-    }} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} />
+    }} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} demoHandoff={{
+      businessName: p.businessName || "",
+      locationHint: (p.locations || "").trim(),
+      country: p.country || "United Kingdom",
+      representativeName: p.fullName || "",
+      contactVerified: onboarding.supported ? onboarding.contactVerified : false,
+      emailVerified: onboarding.supported ? onboarding.emailVerified : false,
+    }} />
     {salesWorkspace && demoStatus === "COMPLETED" && <TelloyaOfferWorkspace enquiryId={e.id} workspace={salesWorkspace} offer={offer} onboarding={onboarding} draft={draft} businessName={p.businessName} country={p.country} />}
     <section className="panel">
       <h2>Email status</h2>

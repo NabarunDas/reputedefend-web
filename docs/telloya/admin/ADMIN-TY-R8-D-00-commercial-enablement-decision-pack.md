@@ -1,8 +1,8 @@
 # ADMIN-TY-R8-D-00 — Commercial readiness and reuse (decision pack)
 
-**Status:** audit and owner decision preparation only.  
-**Baseline tip at pack authoring:** `43d8c815fb26e4481f09bd2c75bd08d21221346c` on draft PR #487.  
-**DEV ledger:** 124 migrations; applied head `20261113120000`; repository head `20261113120000`; `pendingMigrations()` empty. Allowlist applied once; do not replay; grants not seeded; send still disabled.  
+**Status:** audit and owner decision preparation; **R9-04A reconciled** to separate owner *policy* approval from technical activation.  
+**Baseline tip at pack authoring:** `43d8c815fb26e4481f09bd2c75bd08d21221346c` on draft PR #487; R9-04A map: `ADMIN-TY-R9-04A-approval-to-artifact-map.md`.  
+**DEV ledger:** 124 migrations; applied head `20261113120000`; repository head `20261128130000`; pending tips `20261128120000` then `20261128130000` (source-only; do not apply). Allowlist applied once; do not replay; grants not seeded; send still disabled.  
 **This pack does not** create or approve commercial rows, enable email, send messages, run hosted SQL, change Vercel, create Stripe objects, contact Retell, modify Production, or merge.
 
 Reuse ProfileRelaunch commercial mechanisms. Do not build a second Telloya sales stack. Do not re-ask decisions already recorded in `telloyaOwnerApprovedPolicy`, `telloyaLocationPolicy`, C-06A/C-06B, or `docs/telloya/phase-c/catalogue-proposal.md`.
@@ -25,6 +25,8 @@ Reuse ProfileRelaunch commercial mechanisms. Do not build a second Telloya sales
 | Caller data policy (commercial rule) | Structured summary only; no persistent transcript/audio in our platform; 90-day lead retention; no model training | Same |
 | International enquiries | Welcome; prices stored and billed in GBP | Same; draft agreement §11 |
 | Seller | ProfileRelaunch Ltd (Telloya is a service of that company) | Same |
+| UK VAT (seller not registered) | No UK VAT added while ProfileRelaunch Ltd remains not VAT-registered and that treatment applies | Owner 2026-11-28 (R9-04A); encode still pending |
+| International tax / payment eligibility | Welcome in principle; each country reviewed before a paid order | Owner 2026-11-28 (R9-04A); no blanket exemption |
 
 £150 / £250 / £98.98 figures in tests or UI illustrations are **not** customer prices.
 
@@ -43,35 +45,38 @@ Reuse ProfileRelaunch commercial mechanisms. Do not build a second Telloya sales
 
 Shared company identity and legal **mechanisms** apply. Published ProfileRelaunch Guided/Managed/Guard agreements and omnibus `PS-2026-10-14.2` stay untouched. Telloya needs a **Telloya-specific** paid Service Agreement version and privacy supplement before customers see terms.
 
-## 3. Outstanding approvals (only re-ask these)
+## 3. Outstanding *technical* activations (do not re-ask §1 policy)
 
-| ID | Decision | Accountable | Why it blocks R8-D |
+Owner commercial policy in §1 (including UK not-VAT-registered treatment and country-by-country international eligibility) is **approved**. The rows below are missing **documents, encodes, or ops switches** — not undecided price/company policy.
+
+| ID | Remaining work | Accountable | Why it still blocks a real offer / Checkout |
 | --- | --- | --- | --- |
-| D1 | Final paid Telloya Service Agreement text (liability, availability, remedies, overage rounding wording) | Owner + legal | `agreementStatus: LEGAL_REVIEW_REQUIRED`; no hosted APPROVED TELLOYA agreement |
-| D2 | Telloya privacy supplement, subprocessors, international transfers | Owner + legal | `PROVIDER_VERIFICATION_REQUIRED` / unpublished supplement |
-| D3 | Tax treatment for UK recurring GBP subscriptions **and** cross-border digital/voice customers | Owner + accountant (+ legal if needed) | `productionTaxBehaviour` is null; server `NOT_APPLICABLE` gate is **not** universal tax policy |
-| D4 | Authorise DEV seed of APPROVED Basic/Growth/Pro `plan_versions` + conditions citing D1 terms ref and D3 tax | Owner | Hosted DEV has 0 approved Telloya plans |
+| D1 | Final *versioned* paid Telloya Service Agreement text (liability, law, courts, remedies) + hosted APPROVED row | Owner + legal | Candidate `TELLOYA-CANDIDATE-2026-11-13` is NOT APPROVED/NOT PUBLISHED; 0 hosted TELLOYA APPROVED agreements |
+| D2 | Published Telloya privacy supplement + subprocessors/transfers evidence | Owner + legal | Candidate unpublished; `PROVIDER_VERIFICATION_REQUIRED` items remain |
+| D3 | Encode UK tax policy into APPROVED plan/subscription rows; keep country reviews for non-UK | Owner + accountant (+ legal if needed) | Policy approved; `productionTaxBehaviour` still null; do not treat `NOT_APPLICABLE` as universal international tax |
+| D4 | Authorise DEV seed of APPROVED Basic/Growth/Pro `plan_versions` + conditions citing D1 terms ref and encoded D3 | Owner | Hosted DEV has 0 approved Telloya plans |
 | D5 | Per-customer Custom quotation approval process (amount, minutes, locations/numbers) | Owner | Custom has no catalogue price; each quote needs written approval |
 | D6 | Approve immutable `TELLOYA_OFFER` template (composer contract V1 body) | Owner via settings approve | Template remains DRAFT |
 | D7 | Verified sender identity + Resend/domain readiness for DEV transactional mail | Owner / ops | Outgoing mail activation still deferred |
 | D8 | Named DEV-only test recipient mailbox and test business (authority verified) | Owner | Controlled offer-email test must not use fabricated identity |
 | D9 | Explicit DEV `telloya_offer_mail_control` enable for that test only | Owner | Mail control empty; send stays closed |
-| D10 | Recurring Stripe TEST Checkout dependencies after D1–D5 (R9, not R8-D send) | Owner | `startTelloyaCheckout` returns `not_created` |
+| D10 | Explicit `TELLOYA_STRIPE_TEST_CHECKOUT_AUTHORIZED=true` + Preview payment lane after D1–D5 | Owner | Portal refuses Telloya Stripe TEST without D10; `startTelloyaCheckout` stays `not_created`; no LIVE for Telloya |
 
 ## 4. Owner approval table (one page)
 
 | # | Item | Type | Status | Role | Technical action (later, not now) |
 | --- | --- | --- | --- | --- | --- |
 | A | Catalogue prices & commercial rules (§1) | Policy | **APPROVED** | — | None; reuse constants |
-| B | Telloya paid Service Agreement | Legal | **OPEN (D1)** | Owner + legal | Seed DRAFT → APPROVE `commercial_agreement_versions` TELLOYA row |
-| C | Privacy supplement / subprocessors | Legal | **OPEN (D2)** | Owner + legal | Publish supplement; verify provider settings |
-| D | UK + international tax | Tax | **OPEN (D3)** | Owner + accountant | Set plan/subscription `tax_behaviour`; do not treat `NOT_APPLICABLE` as default policy |
+| A2 | UK not-VAT-registered / international country-review tax *policy* | Policy | **APPROVED** | — | Encode into plans; country reviews before non-UK paid orders |
+| B | Telloya paid Service Agreement (versioned customer text) | Legal document | **OPEN (D1)** — policy framework reused; candidate text incomplete | Owner + legal | Seed DRAFT → APPROVE `commercial_agreement_versions` TELLOYA row after final wording |
+| C | Privacy supplement / subprocessors | Legal document | **OPEN (D2)** | Owner + legal | Publish supplement; verify provider settings |
+| D | Hosted tax encode + country eligibility records | Technical after A2 | **OPEN (D3)** | Owner + accountant | Set plan/subscription `tax_behaviour` for UK-eligible cases; never assume international = UK |
 | E | Hosted Basic/Growth/Pro catalogue | Technical after B+D | **OPEN (D4)** | Owner | Insert APPROVED `plan_versions` + conditions; Guard add-on pricing aligned |
 | F | Custom quotations | Policy process | **OPEN (D5)** | Owner | Approve each Custom GBP/minutes before official offer |
 | G | `TELLOYA_OFFER` template | Ops | **OPEN (D6)** | Owner | `admin_settings_command_v1` `approve_template_draft` |
 | H | Verified sender + DEV recipient | Ops | **OPEN (D7, D8)** | Owner / ops | Domain verify; name internal mailbox |
 | I | Mail-control enable (DEV test) | Ops | **OPEN (D9)** | Owner | Insert/enable singleton control for controlled test only |
-| J | Recurring Stripe TEST Checkout | Payment (R9) | **OPEN (D10)** | Owner | Product/price/session after catalogue+agreement+tax; keep live off |
+| J | Recurring Stripe TEST Checkout | Payment (R9) | **OPEN (D10)** | Owner | Set Telloya D10 env after catalogue+agreement+tax encode; keep Telloya live off |
 
 ## 5. Recommended DEV trial order (after owner sign-off)
 

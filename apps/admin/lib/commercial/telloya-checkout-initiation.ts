@@ -85,8 +85,8 @@ export function telloyaCheckoutPlanAmountAllowed(plan: TelloyaCheckoutPlanGate):
  * Server-side Telloya Checkout initiation with an injected provider.
  *
  * Fake provider is always allowed for disposable tests. Stripe TEST network
- * requires `deps.stripeTestNetworkAuthorized === true` (D10). Live is refused.
- * Operational `startTelloyaCheckout` remains `not_created` without this path.
+ * requires `deps.telloyaStripeTestCheckoutAuthorized === true` (D10). Live is
+ * refused. Operational `startTelloyaCheckout` remains `not_created`.
  */
 export async function initiateTelloyaCommercialCheckout(
   input: TelloyaCheckoutInitiationInput,
@@ -128,9 +128,12 @@ export async function initiateTelloyaCommercialCheckout(
   // Telloya Stripe TEST network stays closed unless the owner authorises D10.
   const deps: CommercialCheckoutInitiationDeps = {
     ...input.deps,
-    stripeTestNetworkAuthorized: input.deps.stripeTestNetworkAuthorized === true,
+    telloyaStripeTestCheckoutAuthorized: input.deps.telloyaStripeTestCheckoutAuthorized === true,
   }
-  if (deps.provider.mode !== "fake" && deps.stripeTestNetworkAuthorized !== true) {
+  if (deps.provider.mode === "stripe_live") {
+    return { status: "refused", reason: "live_mode_refused", billing }
+  }
+  if (deps.provider.mode !== "fake" && deps.telloyaStripeTestCheckoutAuthorized !== true) {
     return { status: "refused", reason: "stripe_test_network_unauthorised", billing }
   }
 

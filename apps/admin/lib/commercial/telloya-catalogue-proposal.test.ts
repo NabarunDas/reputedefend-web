@@ -47,9 +47,11 @@ describe("Telloya catalogue proposal", () => {
     expect(telloyaLocationPolicy.missingConstraints.map(item => item.id)).toEqual([
       "number-correction-keeps-previous-reservation",
     ])
-    expect(telloyaTaxDecision.status).toBe("OWNER DECISION REQUIRED")
+    expect(telloyaTaxDecision.status).toBe("OWNER_POLICY_APPROVED_TECHNICAL_PENDING")
     expect(telloyaTaxDecision.productionTaxBehaviour).toBeNull()
     expect(telloyaTaxDecision.localDraftPlaceholder).toBe("EXCLUSIVE")
+    expect(telloyaTaxDecision.ukNotVatRegisteredPolicy).toMatch(/not VAT-registered/)
+    expect(telloyaTaxDecision.internationalPolicy).toMatch(/country/)
     expect(telloyaTaxDecision.statement).not.toContain("NOT_APPLICABLE is the production")
   })
 

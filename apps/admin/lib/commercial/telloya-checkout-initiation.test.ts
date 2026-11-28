@@ -62,7 +62,7 @@ function hooks(provider = createFakePaymentProvider()) {
   return {
     provider,
     origin,
-    stripeTestNetworkAuthorized: false as boolean | undefined,
+    telloyaStripeTestCheckoutAuthorized: false as boolean | undefined,
     ensureStripeCustomer: async (customerId: string) => {
       const existing = customers.get(customerId)
       if (existing) return existing

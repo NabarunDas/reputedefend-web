@@ -51,6 +51,20 @@ export function commercialCheckoutEnabled() {
 }
 
 /**
+ * Independent Telloya Stripe TEST Checkout activation (D10).
+ *
+ * Exactly "true" allows the Customer Portal commercial Checkout path to use a
+ * lane stripe_test provider for a TELLOYA preparation returned by the backend.
+ * Every other value refuses Telloya Stripe TEST even when generic payments /
+ * commercial checkout flags are on. Does not authorise LIVE. Does not choose
+ * amounts, prices, or customers. Preview and Production do not inherit a DEV
+ * value. This task never enables the flag.
+ */
+export function telloyaStripeTestCheckoutAuthorized() {
+  return process.env.TELLOYA_STRIPE_TEST_CHECKOUT_AUTHORIZED === "true"
+}
+
+/**
  * Session-scoped post-payment setup handover.
  *
  * Exactly "true" reads customer_portal_setup_handover_v1 for the signed-in

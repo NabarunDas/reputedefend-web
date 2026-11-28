@@ -39,7 +39,7 @@ function deps(provider: PaymentProvider, overrides: Partial<Parameters<typeof in
   return {
     provider,
     origin,
-    stripeTestNetworkAuthorized: false,
+    telloyaStripeTestCheckoutAuthorized: false,
     ensureStripeCustomer: async (customerId: string) => {
       const existing = customers.get(customerId)
       if (existing) return existing
@@ -96,16 +96,21 @@ describe("commercial checkout initiation adapter", () => {
     expect(again).toMatchObject({ status: "ready", reused: true, checkoutUrl: first.checkoutUrl })
     expect(hooks._checkouts.size).toBe(1)
 
-    expect(commercialCheckoutProviderAllowed({ mode: "stripe_live" })).toEqual({
+    expect(commercialCheckoutProviderAllowed({ mode: "stripe_live" }, { productName: "Telloya" })).toEqual({
       ok: false,
       reason: "live_mode_refused",
     })
-    expect(commercialCheckoutProviderAllowed({ mode: "stripe_test" })).toEqual({
+    expect(commercialCheckoutProviderAllowed({ mode: "stripe_test" }, { productName: "Telloya" })).toEqual({
       ok: false,
       reason: "stripe_test_network_unauthorised",
     })
-    expect(commercialCheckoutProviderAllowed({ mode: "stripe_test" }, true)).toEqual({ ok: true })
-    expect(commercialCheckoutProviderAllowed(disabledPaymentProvider())).toEqual({
+    expect(commercialCheckoutProviderAllowed(
+      { mode: "stripe_test" },
+      { productName: "Telloya", telloyaStripeTestCheckoutAuthorized: true },
+    )).toEqual({ ok: true })
+    expect(commercialCheckoutProviderAllowed({ mode: "stripe_test" }, { productName: "Complete" })).toEqual({ ok: true })
+    expect(commercialCheckoutProviderAllowed({ mode: "stripe_live" }, { productName: "Complete" })).toEqual({ ok: true })
+    expect(commercialCheckoutProviderAllowed(disabledPaymentProvider(), { productName: "Complete" })).toEqual({
       ok: false,
       reason: "provider_disabled",
     })

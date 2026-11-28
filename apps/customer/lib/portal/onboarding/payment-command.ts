@@ -15,7 +15,7 @@ import { declaredLivemodeArgument, guardExternalPayment } from "../../../../../l
 import { paymentProviderWithLane } from "../../../../../lib/payments"
 import { PaymentsDisabledError, type PaymentProvider } from "../../../../../lib/payments/provider"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
-import { commercialCheckoutEnabled } from "./flag"
+import { commercialCheckoutEnabled, telloyaStripeTestCheckoutAuthorized } from "./flag"
 import { OFFER_REF } from "./offer-types"
 
 const SIGN_IN = "Sign in again to continue."
@@ -110,17 +110,17 @@ const confirming = () => NextResponse.json({
 
 /**
  * Opens the reserved commercial Checkout via the shared initiation adapter.
- * A returned URL is not payment evidence.
+ * Product identity comes from backend preparation only. Telloya Stripe TEST
+ * requires independent D10 activation; Complete keeps the existing payment
+ * lane (including governed stripe_live). A returned URL is not payment evidence.
  */
 export async function openCommercialCheckout(origin: string, prepared: Prepared, provider: PaymentProvider) {
   if (!preparedOk(prepared)) throw new PaymentsDisabledError(UNAVAILABLE)
+  const telloyaTestAuthorized = prepared.productName === "Telloya" && telloyaStripeTestCheckoutAuthorized()
   const result = await initiateCommercialCheckout(prepared, {
     provider,
     origin,
-    // Portal Complete/Telloya path may use the lane Stripe TEST provider when
-    // payments are already enabled. Telloya-specific R9-04 initiation keeps a
-    // separate D10 gate that refuses Stripe network by default.
-    stripeTestNetworkAuthorized: provider.mode === "stripe_test",
+    telloyaStripeTestCheckoutAuthorized: telloyaTestAuthorized,
     ensureStripeCustomer: customerId => ensureCustomer(customerId, provider),
     recordPrice: async (operationId, priceId, productId) => {
       const recorded = await backend().rpc<{ status?: string }>("commercial_payment_record_price_v1", {
@@ -148,6 +148,9 @@ export async function openCommercialCheckout(origin: string, prepared: Prepared,
   }
   if (result.reason === "session_mismatch") return reply(SESSION_MISMATCH, 409)
   if (result.reason === "session_closed") return reply(SESSION_CLOSED, 409)
+  if (result.reason === "live_mode_refused" || result.reason === "stripe_test_network_unauthorised") {
+    throw new PaymentsDisabledError(UNAVAILABLE)
+  }
   if (result.reason === "price_mismatch") {
     throw new PaymentsDisabledError("Stripe Price does not match the approved commercial amount.")
   }

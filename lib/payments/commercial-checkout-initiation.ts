@@ -52,10 +52,12 @@ export type CommercialCheckoutInitiationDeps = {
   recordPrice: (operationId: string, priceId: string, productId: string) => Promise<boolean>
   recordCheckout: (operationId: string, sessionId: string) => Promise<{ ok: boolean; activated: boolean }>
   /**
-   * Owner gate for real Stripe TEST network calls. False (default) permits only
-   * the fake provider. Live mode is always refused.
+   * Explicit Telloya D10 Stripe TEST Checkout activation. Required for Telloya
+   * when the provider mode is stripe_test. Never inferred from provider.mode.
+   * Ignored for Complete (lane-governed). Must stay false unless separately
+   * authorised; this phase does not enable the env flag.
    */
-  stripeTestNetworkAuthorized?: boolean
+  telloyaStripeTestCheckoutAuthorized?: boolean
 }
 
 export type CommercialCheckoutInitiationResult =
@@ -87,17 +89,33 @@ export function commercialCheckoutPreparationOk(value: unknown): value is Commer
   return true
 }
 
+export type CommercialCheckoutProviderGate = {
+  productName: "Telloya" | "Complete"
+  /** Telloya-only D10. Provider mode alone never authorises Telloya TEST. */
+  telloyaStripeTestCheckoutAuthorized?: boolean
+}
+
+/**
+ * Product-aware provider gate. Complete keeps lane-governed stripe_test and
+ * stripe_live. Telloya never uses LIVE. Telloya TEST requires independent D10.
+ */
 export function commercialCheckoutProviderAllowed(
   provider: Pick<PaymentProvider, "mode">,
-  stripeTestNetworkAuthorized = false,
+  gate: CommercialCheckoutProviderGate,
 ): { ok: true } | { ok: false; reason: string } {
   if (provider.mode === "fake") return { ok: true }
-  if (provider.mode === "stripe_live") return { ok: false, reason: "live_mode_refused" }
-  if (provider.mode === "stripe_test") {
-    if (!stripeTestNetworkAuthorized) return { ok: false, reason: "stripe_test_network_unauthorised" }
+  if (provider.mode === "disabled" || (provider.mode !== "stripe_test" && provider.mode !== "stripe_live")) {
+    return { ok: false, reason: "provider_disabled" }
+  }
+  if (gate.productName === "Telloya") {
+    if (provider.mode === "stripe_live") return { ok: false, reason: "live_mode_refused" }
+    if (gate.telloyaStripeTestCheckoutAuthorized !== true) {
+      return { ok: false, reason: "stripe_test_network_unauthorised" }
+    }
     return { ok: true }
   }
-  return { ok: false, reason: "provider_disabled" }
+  // Complete: existing payment-lane already selected stripe_test or stripe_live.
+  return { ok: true }
 }
 
 function sessionFactsMatch(
@@ -137,7 +155,10 @@ export async function initiateCommercialCheckout(
   if (!commercialCheckoutPreparationOk(prepared)) {
     return { status: "refused", reason: "preparation_invalid" }
   }
-  const allowed = commercialCheckoutProviderAllowed(deps.provider, deps.stripeTestNetworkAuthorized === true)
+  const allowed = commercialCheckoutProviderAllowed(deps.provider, {
+    productName: prepared.productName,
+    telloyaStripeTestCheckoutAuthorized: deps.telloyaStripeTestCheckoutAuthorized === true,
+  })
   if (!allowed.ok) return { status: "refused", reason: allowed.reason }
 
   if (prepared.providerOperationStatus === "SUCCEEDED") {

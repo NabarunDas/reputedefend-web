@@ -14,8 +14,8 @@ Short list only. Prices, Guard, overage opt-in/cap, no rollover, monthly renewal
 | 8 | Controller/processor roles for caller data; rights-request routing | Legal | Open in 05d-01 drafts. |
 | 9 | Provider data-storage setting and training terms for this account | Provider evidence + owner | `PROVIDER_VERIFICATION_REQUIRED`. |
 | 10 | International transfers / subprocessor schedule for Telloya | Legal + ops | Do not invent countries or safeguards. |
-| 11 | UK DEV tax treatment for not-VAT-registered seller | Accountant + owner | UK B2B no-VAT proposal only; not universal international tax. Current SQL still requires `NOT_APPLICABLE` until a designed change. |
-| 12 | International subscription tax | Accountant + legal | Remain disabled until reviewed. |
+| 11 | Encode UK not-VAT-registered seller policy into APPROVED plan/subscription rows | Owner + ops after policy | **Owner policy approved (R9-04A):** no UK VAT while unregistered and applicable. Still need hosted encode; SQL still requires `NOT_APPLICABLE` until seeded. Not a fresh policy question. |
+| 12 | International subscription tax / payment eligibility per country | Accountant + legal + owner | **Policy approved:** welcome in principle; each country reviewed before paid order. Remain operationally disabled until country-specific approval exists. |
 | 13 | Named DEV test recipient mailbox + verified membership on test business | Owner | Required before controlled send; allowlist + real verification. |
 | 14 | Exact DEV test-email permission (mail-control + allowlist enable) | Owner | Global mail switch alone is insufficient. |
 | 15 | Branch-specific trusted `CUSTOMER_ORIGIN` for portal links in test | Owner / ops | Preview origin must match allowlisted queue rules. |

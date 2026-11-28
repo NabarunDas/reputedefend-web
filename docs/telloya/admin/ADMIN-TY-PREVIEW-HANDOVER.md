@@ -1,7 +1,7 @@
 # ADMIN-TY preview handover
 
-**Status:** ADMIN-TY-R9-04 source-only gated Stripe TEST Checkout initiation on draft PR #487. Shared `initiateCommercialCheckout` + Telloya `initiateTelloyaCommercialCheckout` use an injected payment provider; fake-only by default; Stripe TEST network refused unless `stripeTestNetworkAuthorized` (D10). Portal `openCommercialCheckout` reuses the shared adapter. `startTelloyaCheckout` remains `not_created`. Success redirect stays “Payment being verified”; PAID only via verified invoice settlement. No new migration (existing tips unchanged). Both source-only tip migrations still coexist: `20261128120000_commercial_recurring_billing_v1.sql` then `20261128130000_telloya_inbound_admission_usage_ingest_v1.sql`. For both: `appliedToDev: false`; `containsDataChange: false`; `safeToReplay: false`. DEV remains at 124 applied migrations, applied head `20261113120000`. Repository migration head is `20261128130000`. Do not apply either tip. Allowlist/owner-grant empty; mail OFF; 0 subscriptions; `TELLOYA_OFFER` DRAFT. R9-01/R9-02/R9-03 protections preserved. Not authorisation to call Stripe, seed catalogue, send email, place a call, merge, or apply hosted migrations.
-**Baseline:** R9-03 tip `49b1ae894cad9db6b34a12d32a607dfc18893f7f` on `cursor/telloya-admin-e2e-preview-20261112` / draft PR #487 → `develop`.
+**Status:** ADMIN-TY-R9-04A on draft PR #487. Portal Checkout is product-aware: Telloya Stripe TEST requires independent `TELLOYA_STRIPE_TEST_CHECKOUT_AUTHORIZED` (D10, absent); Telloya LIVE refused; Complete keeps lane-governed TEST/LIVE. Owner commercial/tax *policy* reconciled as approved (UK not-VAT-registered; international country-by-country); versioned SA/privacy candidates and hosted catalogue remain technical blockers — see `ADMIN-TY-R9-04A-approval-to-artifact-map.md`. `startTelloyaCheckout` stays `not_created`. Success redirect stays verifying; PAID only via verified invoice. No new migration. Pending tips `20261128120000` then `20261128130000` unchanged (`appliedToDev: false`). DEV head `20261113120000` (124). Not authorisation to call Stripe, seed, send mail, place a call, merge, or apply hosted migrations.
+**Baseline:** R9-04 tip `74c5085af99f5ee6c77334912cfaeaea7f308983` on `cursor/telloya-admin-e2e-preview-20261112` / draft PR #487 → `develop`.
 
 ## Phase labels (R8)
 
@@ -17,7 +17,7 @@
 | Progress stages | DONE in source (R8-A) | Enquiry → Demo → Quote → Offer Sent → Customer Response → Agreement → Payment → Setup → Active |
 | Demo Completed → sales-context bootstrap | READY on DEV (composite applied) | `20261112180000` applied once to DEV; fail-closed when RPC unavailable |
 | Shared commercial agreement / portal accept / durable mail / payment evidence | REUSED | No second terms or payment architecture |
-| Monthly Stripe Checkout | SOURCE-READY / OPERATIONAL BLOCKED | Shared initiation adapter + Telloya gates in source with fake provider tests; `startTelloyaCheckout` still `not_created`; real Stripe TEST needs D1/D3/D4/D10 |
+| Monthly Stripe Checkout | SOURCE-READY / OPERATIONAL BLOCKED | Product-aware portal gate (R9-04A); Telloya TEST needs D10 env; Complete lane preserved; `startTelloyaCheckout` still `not_created` |
 | Hosted catalogue / Telloya service agreement / tax / mail enablement | BLOCKED (R8-D) | Official send stays not sendable until owner-approved catalogue, agreement, tax, template, and mail control. Decision pack: `ADMIN-TY-R8-D-00-commercial-enablement-decision-pack.md`. Bounded plan: `ADMIN-TY-R8-D-01-enablement-plan.md`. |
 | `20261112120000` | DONE applied once to DEV | Byte-identical; do not replay or apply to Production |
 | `20261112180000` | DONE applied once to DEV | Byte-identical 18,615 chars; do not replay or apply to Production |
@@ -50,8 +50,9 @@
 | Idempotent operations | `commercial_payment_record_price_v1` / `commercial_payment_record_checkout_v1` + prep keys | Same durable operation ids / metadata bind | No free-form amount or customer-supplied Stripe id |
 | Success redirect | Existing `/pay/return` + `COMMERCIAL_VERIFICATION_MESSAGE` | `telloyaCommercialCheckoutReturnState` → verifying | Never marks PAID from redirect |
 | Settlement | `assessCommercialSettlement` / recurring assessor; `checkout.session.*` → `checkout_not_payment` | Unchanged | PAID only after verified `invoice.paid` |
-| Operational stub | `startTelloyaCheckout` | Documented as closed; tests use initiation adapter | Remains `not_created` until D1/D3/D4/D10 |
-| Migration | Existing tips `20261128120000` then `20261128130000` | None required | Do not apply; no new SQL in R9-04 |
+| Operational stub | `startTelloyaCheckout` | Documented as closed; tests use initiation adapter | Remains `not_created` until D1 encode + D4 + D10 |
+| Portal Stripe TEST auth | Backend `productName` + `TELLOYA_STRIPE_TEST_CHECKOUT_AUTHORIZED` | R9-04A closes provider.mode bypass for Telloya | Complete lane TEST/LIVE unchanged; Telloya never LIVE |
+| Migration | Existing tips `20261128120000` then `20261128130000` | None in R9-04 / R9-04A | Do not apply |
 
 ## What is implemented
 
@@ -67,7 +68,8 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 - Recurring-invoice classification after a provider verifier accepts the payload. The amount, currency and Stripe subscription id are compared with the stored commercial subscription. This does not create a Checkout session.
 - **ADMIN-TY-R9-02 (source-only):** separate fail-closed recurring reconciliation for verified `invoice.paid` + `subscription_cycle` renewals, `invoice.payment_failed` / past_due, provider-confirmed `cancel_at_period_end`, and terminal `customer.subscription.deleted`. Automatic ledger progress on verified events (no Admin “mark paid/failed”). Customer cancellation request is recorded separately from provider CAPE. One evidence row per paid cycle on the shared `commercial_payment_evidence` ledger. Initial settle remains initial-only. Voice, Guard coverage, entitlements and mail are not opened by renewals. Hosted apply of `20261128120000` remains blocked.
 - **ADMIN-TY-R9-03 / PR #490 (source-only):** `commercial_usage_ingest_inbound_admission_v1` binds an admitted call and records call lifecycle usage in one transaction. Unmatched calls stay non-billable. An admitted call does not open a second reservation. Webhook remains unmounted; Retell live routing and usage flags stay off. Hosted apply of `20261128130000` remains blocked.
-- **ADMIN-TY-R9-04 (source-only):** gated commercial Checkout initiation. Shared adapter opens or reuses a reserved monthly Checkout from preparation facts with durable idempotency keys and commercial metadata. Telloya wrapper enforces ACCEPTED offer, APPROVED agreement+hash, tax approval, authority, customer match, Basic/Growth/Pro/Custom+Guard totals (£88.99 / £98.98), and refuses Stripe TEST network without D10. Portal Complete/Telloya `openCommercialCheckout` calls the shared adapter. Fake provider only in this phase. No new migration.
+- **ADMIN-TY-R9-04 (source-only):** gated commercial Checkout initiation. Shared adapter opens or reuses a reserved monthly Checkout from preparation facts with durable idempotency keys and commercial metadata. Telloya wrapper enforces ACCEPTED offer, APPROVED agreement+hash, tax approval, authority, customer match, Basic/Growth/Pro/Custom+Guard totals (£88.99 / £98.98).
+- **ADMIN-TY-R9-04A (source-only):** Portal route is product-aware. Telloya Stripe TEST requires `TELLOYA_STRIPE_TEST_CHECKOUT_AUTHORIZED===true` (absent). Provider mode alone never authorises Telloya. Telloya LIVE refused. Complete retains lane-governed stripe_test and stripe_live. Owner policy approvals reconciled; technical document/encode gaps listed in `ADMIN-TY-R9-04A-approval-to-artifact-map.md`. No new migration.
 
 ## What is mocked or display-only
 
@@ -134,14 +136,16 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R9-02 | DONE in source | `c730121e096c7a914b899c4452513e0bf14cea24` | Separate recurring assessor + source-only `20261128120000`; renewals/failures/CAPE/terminal cancel; one shared evidence ledger; cancel request ≠ provider CAPE; Checkout/mail/voice still blocked; do not apply migration to DEV/Production. |
 | ADMIN-TY-R9-03 | DONE in source | `82b44cb25193d61e5126a58fbd86c478b4bfa62e` | Merged `origin/develop` after PR #490 into draft PR #487 (merge `82d2042b`); both tip migrations pending; R9-01/R9-02 + inbound ingest protections preserved; telloya smoke retries Next security nudge; no hosted apply. |
 | ADMIN-TY-R9-04 | DONE in source | `c7475cc6d083a07aaed0a70af214f3f3d410fccd` | Gated Checkout initiation adapter + Telloya plan/Guard gates; portal reuses shared initiator; fake-provider unit + payment-replay disposable DB; `startTelloyaCheckout` still `not_created`; no Stripe network; no new migration. |
+| ADMIN-TY-R9-04A | DONE in source | *(tip after push)* | Portal product gate + Complete LIVE preserved; D1–D10 pack/handover policy-vs-technical reconcile; approval-to-artifact map; portal route gate tests. |
 
 ## Test matrix
 
 | Behaviour | Where it is tested |
 | --- | --- |
 | Applied DEV head `20261113120000`; repository head `20261128130000`; pending lists recurring then ingest; applied count 124 | `apps/admin/lib/recovery/manifest.test.ts`, `history.test.ts`, `readiness.test.ts` |
-| Checkout initiation: fake ready/reuse/concurrency; live/unauthorised TEST refused; timeout/URL/price/activated negatives; confirming on complete session | `lib/payments/commercial-checkout-initiation.test.ts` |
+| Checkout initiation: fake ready/reuse/concurrency; Telloya live/unauthorised TEST refused; Complete TEST/LIVE allowed; timeout/URL/price/activated negatives | `lib/payments/commercial-checkout-initiation.test.ts` |
 | Telloya gates: Basic/Growth/Pro/Custom + Guard £88.99/£98.98; tax/terms/authority/amendment/tamper; stub stays `not_created`; return verifying-only | `apps/admin/lib/commercial/telloya-checkout-initiation.test.ts` |
+| Portal route product gates: Telloya refuses TEST without D10; Telloya never LIVE; Complete TEST/LIVE; forged browser product ignored | `apps/customer/lib/portal/onboarding/payment-command-product-gate.test.ts` |
 | Portal `openCommercialCheckout` via shared adapter; replay/idempotency disposable DB | `apps/customer/lib/portal/onboarding/payment-command.test.ts`, `payment-replay.database.test.ts` |
 | `checkout.session.*` never settles commercial as paid (`checkout_not_payment`) | `lib/payments/commercial-settlement.test.ts` |
 | Inbound admission usage ingest: unmatched non-billable; admitted call no second reservation; period evidence preserved | `apps/admin/lib/commercial/inbound-usage-ingest.test.ts`, `supabase/tests/database/telloya-inbound-admission.database.test.ts` |
@@ -217,15 +221,17 @@ The verified DEV ledger previously contained 120 entries and ended at `202611121
 
 `TELLOYA_ENQUIRY_ENABLED`, `TELLOYA_USAGE_EVENTS_ENABLED`, and `TELLOYA_INBOUND_ADMISSION_ENABLED` were not enabled.
 
-## Remaining approval (D1–D10 blockers for real Checkout)
+## Remaining blockers (policy vs technical)
 
-- **D1** Owner/legal approval of the paid Telloya Service Agreement (hosted APPROVED version).
-- **D2** Privacy supplement / subprocessors where required.
-- **D3** Tax treatment for a recurring GBP subscription. International tax stays unsupported.
-- **D4** Approved hosted Telloya plan versions (Basic/Growth/Pro/Custom) and Guard catalogue before a real offer.
-- **D5–D9** Template approval, verified sender/recipient, mail-control enablement, controlled DEV send (offer mail path; not opened by Checkout initiation).
-- **D10** Independent owner authorisation for Stripe TEST network Checkout on DEV. This branch did not create a Stripe product, price, customer, or session and does not set `stripeTestNetworkAuthorized` in production code paths for Telloya.
-- Retell, number purchase, forwarding, and a real test call remain outside this work.
-- Production was not changed. Merge of PR #487 remains blocked pending review.
+**Owner policy already approved (do not re-ask):** prices, Guard, overage, renewal/cancel, ProfileRelaunch Ltd as operator, UK not-VAT-registered treatment (no UK VAT while unregistered and applicable), international welcome with country-by-country eligibility. Map: `ADMIN-TY-R9-04A-approval-to-artifact-map.md`.
+
+**Still blocking a real offer / Checkout (technical):**
+- **D1** Versioned paid Telloya SA (candidate incomplete; 0 hosted APPROVED TELLOYA agreements).
+- **D2** Published privacy supplement / subprocessors evidence.
+- **D3** Encode UK tax policy into APPROVED plans; country reviews before non-UK paid orders (`productionTaxBehaviour` still null).
+- **D4** Hosted APPROVED Basic/Growth/Pro (+ Guard) catalogue.
+- **D5–D9** Custom process, template, sender/recipient, mail-control.
+- **D10** Explicit `TELLOYA_STRIPE_TEST_CHECKOUT_AUTHORIZED=true` after the above; Telloya LIVE stays refused.
+- Retell / numbers / Production / merge of #487 remain out of scope.
 
 PR #457 and `20261107130000` were not edited.

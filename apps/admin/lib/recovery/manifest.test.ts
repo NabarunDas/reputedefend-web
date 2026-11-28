@@ -41,9 +41,19 @@ describe("the migration chain manifest", () => {
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261111120000_telloya_inbound_admission_usage_ingest_v1.sql",
       "20261111130000_telloya_marketing_enquiry_retention_v1.sql",
     ])
     expect(chainAfter(appliedMigrationHead.version)).toEqual(pendingMigrations())
+    expect(findMigration("20261111120000_telloya_inbound_admission_usage_ingest_v1.sql")).toMatchObject({
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+      verification: {
+        category: "Telloya inbound admission usage ingest",
+        probe: "public.commercial_usage_ingest_inbound_admission_v1",
+      },
+    })
     expect(findMigration("20261106120000_admin_commercial_verify_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,

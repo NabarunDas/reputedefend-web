@@ -1830,6 +1830,26 @@ export const migrationChain: readonly MigrationEntry[] = [
     verification: { category: "Telloya enquiry receptionist questions", probe: "admin_private.valid_enquiry_v1" },
   },
   {
+    // Telloya C-06B-04A / issue #489 reconcile of PR #457. Source only.
+    // Repository file is 24,298 characters. MD5 30fa1a13f4fd6c0075f6be6db165aabf.
+    // SHA-256 3bd012fdbf831dd95743e8591b4a8ee0c98eff7d32dcb8be335d6a952d2037dd.
+    // Original PR #457 used 20261107130000 (never applied). Renumbered to
+    // 20261111120000 so it sits after applied head 20261110170000 and before
+    // pending 20261111130000; chainAfter(appliedMigrationHead) stays complete.
+    // Compatible with draft PR #487 pending 20261128120000. Do not apply
+    // 20261111120000 to DEV or Production. Do not replay 20261107120000 or
+    // 20261107110000. Schema and functions only. containsDataChange false.
+    // Webhook unmounted. Both Telloya voice/usage flags stay off.
+    version: "20261111120000",
+    filename: "20261111120000_telloya_inbound_admission_usage_ingest_v1.sql",
+    step: "Telloya inbound admission usage ingest",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: { category: "Telloya inbound admission usage ingest", probe: "public.commercial_usage_ingest_inbound_admission_v1" },
+  },
+  {
     // Proposed retention for ordinary Telloya marketing enquiries.
     // Not applied to DEV. Do not apply 20261111130000 to DEV or Production.
     // Destructive deletion stays off and no schedule is created.
@@ -1991,7 +2011,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * `pendingMigrations()` contains only unapplied `20261111130000`.
+ * `pendingMigrations()` lists `20261111120000` then `20261111130000`.
+ * Do not apply `20261111120000` to DEV or Production.
  * Do not apply `20261111130000` to DEV or Production.
  * `20261110170000` was applied once to DEV.
  * Do not replay `20261110170000`. Do not apply `20261110170000` to Production.

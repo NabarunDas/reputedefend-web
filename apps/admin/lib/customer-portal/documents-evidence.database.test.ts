@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, applyUpgrade, migrationSql, preparePlatform } from "../recovery/harness"
+import { migrationHead } from "../recovery/manifest"
 
 const appliedHead = "20261003183002"
 const migration = "20261003194353_customer_portal_documents_evidence_v1.sql"

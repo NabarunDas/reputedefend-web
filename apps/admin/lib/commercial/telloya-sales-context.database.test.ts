@@ -29,6 +29,7 @@ const commercial = (operation: string, payload: object, version: number, key = r
 beforeAll(async () => {
   expect(pendingMigrations().map(entry => entry.filename)).toEqual([
     "20261128120000_commercial_recurring_billing_v1.sql",
+    "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
   ])
   expect(findMigration("20261112180000_telloya_sales_context_v1.sql")).toMatchObject({
     appliedToDev: true,

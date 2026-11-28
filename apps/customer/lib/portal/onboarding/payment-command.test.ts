@@ -225,9 +225,10 @@ describe("commercial payment preparation command", () => {
     const confirmingBody = await confirming.json()
     expect(confirmingBody).toMatchObject({
       status: "confirming",
-      message: "Your payment is being verified. We'll update your account when confirmation is complete.",
+      message: "Your payment is being verified. Nothing has been paid and the service has not started. We'll update your account when confirmation is complete.",
     })
-    expect(JSON.stringify(confirmingBody)).not.toMatch(/checkoutUrl|has not been completed|Nothing has been paid/)
+    expect(JSON.stringify(confirmingBody)).toMatch(/Nothing has been paid/)
+    expect(JSON.stringify(confirmingBody)).not.toMatch(/checkoutUrl|ACTIVE/)
     expect(mocks.priceIds).toHaveLength(before)
     expect(mocks.rpc.mock.calls.filter(call => call[0] === "commercial_payment_record_checkout_v1")).toHaveLength(1)
   })
@@ -328,9 +329,10 @@ describe("commercial payment preparation command", () => {
     expect(unsettled.status).toBe(200)
     expect(unsettledBody).toMatchObject({
       status: "confirming",
-      message: "Your payment is being verified. We'll update your account when confirmation is complete.",
+      message: "Your payment is being verified. Nothing has been paid and the service has not started. We'll update your account when confirmation is complete.",
     })
-    expect(JSON.stringify(unsettledBody)).not.toMatch(/checkoutUrl|has not been completed|Nothing has been paid|ACTIVE/)
+    expect(JSON.stringify(unsettledBody)).toMatch(/Nothing has been paid/)
+    expect(JSON.stringify(unsettledBody)).not.toMatch(/checkoutUrl|ACTIVE/)
     session!.status = "open"
     session!.paymentStatus = "paid"
     const paid = await portalCommercialPaymentCommand(req({ selector }))

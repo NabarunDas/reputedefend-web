@@ -7,7 +7,7 @@
  */
 
 export const COMMERCIAL_VERIFICATION_MESSAGE =
-  "Your payment is being verified. We'll update your account when confirmation is complete."
+  "Your payment is being verified. Nothing has been paid and the service has not started. We'll update your account when confirmation is complete."
 
 export type CommercialRoute = "recovery" | "guard" | "telloya" | "complete" | "unmatched" | "suspicious"
 

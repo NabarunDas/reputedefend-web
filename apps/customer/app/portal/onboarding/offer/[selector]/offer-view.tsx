@@ -205,6 +205,15 @@ export function OfferView({
       {offer.status === "conditions_pending" ? (
         <p className="onboarding-banner">The commercial terms for this offer are not available yet. It cannot be accepted until those terms are approved.</p>
       ) : null}
+      {offer.status === "withdrawn" ? (
+        <p className="onboarding-banner" role="status">This offer has been withdrawn and cannot be accepted.</p>
+      ) : null}
+      {offer.status === "expired" ? (
+        <p className="onboarding-banner" role="status">This offer has expired and cannot be accepted.</p>
+      ) : null}
+      {offer.status === "changed" || offer.status === "superseded" ? (
+        <p className="onboarding-banner" role="status">This offer is no longer current. Open the current offer instead.</p>
+      ) : null}
       {offer.status === "accepted" ? (
         <section aria-labelledby="offer-recorded">
           <h2 id="offer-recorded">What happens next</h2>
@@ -225,15 +234,15 @@ export function OfferView({
               </div>
             ) : null}
           </dl>
-          {offer.product === "Telloya" && (offer.payment?.state === "started" || offer.payment?.state === "preparing") ? (
-            <p>Payment being verified. Returning from Checkout does not mark this offer as paid.</p>
+          {offer.product === "Telloya" && offer.payment?.state === "started" ? (
+            <p>Payment being verified. Returning from Checkout does not mark this offer as paid. Nothing has been paid and the service has not started.</p>
           ) : null}
           {offer.payment?.state === "unsupported" ? (
-            <p className="onboarding-banner">This billing arrangement is not ready for secure payment.</p>
+            <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
           ) : paymentAction && (offer.payment?.state === "preparing" || offer.payment?.state === "started") ? (
             <ContinueToSecurePayment selector={offer.offerRef} />
           ) : (
-            <p className="onboarding-banner">Payment setup is being prepared.</p>
+            <p className="onboarding-banner">Payment setup is being prepared. Nothing has been paid and the service has not started.</p>
           )}
           <p className="onboarding-links"><a href="/portal/payments">Billing</a></p>
         </section>

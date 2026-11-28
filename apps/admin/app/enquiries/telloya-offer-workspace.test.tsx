@@ -335,4 +335,38 @@ describe("Telloya offer workspace", () => {
     expect(screen.queryByRole("button", { name: "Approve & Send Offer" })).toBeNull()
     expect(screen.getByRole("button", { name: "Preview email" })).toBeTruthy()
   })
+
+  it("shows Basic £49 and Pro £120 catalogue totals including Guard at £9.99", () => {
+    const { rerender } = render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel({ planTier: "basic", proposedGuardQuantity: 0 })}
+    />)
+    fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "basic" } })
+    expect(screen.getByDisplayValue("49.00")).toBeTruthy()
+    expect(screen.getByText("£49.00 / month")).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "pro" } })
+    expect(screen.getByDisplayValue("120.00")).toBeTruthy()
+    expect(screen.getByText("£120.00 / month")).toBeTruthy()
+
+    rerender(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{
+        ...onboarding,
+        locations: [
+          { id: voiceId, name: "London workshop", country: "United Kingdom", selected: true },
+          { id: guardOnlyId, name: "Second depot", country: "United Kingdom", selected: false },
+        ],
+      }}
+      draft={draftPanel({ planTier: "growth", proposedGuardQuantity: 0 })}
+    />)
+    fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "growth" } })
+    fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
+    expect(screen.getByText("£88.99 / month")).toBeTruthy()
+  })
 })

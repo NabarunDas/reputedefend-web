@@ -59,9 +59,10 @@ describe("upgrading a database that is already running", () => {
   it("applies only the migrations the running database had not received, in order", async () => {
     const pending = chainAfter(checkpoint)
     expect(pending[0].version).toBe("20260929210000")
-    // Repository tip is pending 20261111130000; pending also includes source-only
-    // 20261111120000_telloya_inbound_admission_usage_ingest_v1 (issue #489 / PR #457).
-    // Applied DEV head is 20261110170000. Do not apply pending files to DEV or Production.
+    // Repository tip is pending 20261128130000 ingest (issue #489 / PR #457).
+    // Pending also includes 20261111130000 retention. Tip sits after draft PR #487
+    // pending 20261128120000. Applied DEV head is 20261110170000.
+    // Do not apply pending files to DEV or Production.
     // Do not replay 20261107120000. Do not apply 20261107120000 to Production.
     // Do not replay 20261107110000. Do not apply 20261107110000 to Production.
     // 20261106200000 remains applied. Do not replay 20261106200000. Do not apply 20261106200000 to Production.
@@ -94,11 +95,11 @@ describe("upgrading a database that is already running", () => {
     // stay before the commercial foundation and must not be replayed on the live database. Payment
     // request 20261030200000 is applied on DEV and must not be replayed. This
     // disposable rebuild is not a live apply. Production remains at SEC-08.
-    expect(pending.at(-1)?.filename).toBe("20261111130000_telloya_marketing_enquiry_retention_v1.sql")
+    expect(pending.at(-1)?.filename).toBe("20261128130000_telloya_inbound_admission_usage_ingest_v1.sql")
     expect(pending.at(-1)?.appliedToDev).toBe(false)
     expect(pending.at(-1)?.containsDataChange).toBe(false)
     expect(pending.at(-1)?.safeToReplay).toBe(false)
-    expect(pending.at(-2)?.filename).toBe("20261111120000_telloya_inbound_admission_usage_ingest_v1.sql")
+    expect(pending.at(-2)?.filename).toBe("20261111130000_telloya_marketing_enquiry_retention_v1.sql")
     expect(pending.at(-2)?.appliedToDev).toBe(false)
     expect(pending.at(-2)?.containsDataChange).toBe(false)
     expect(pending.at(-2)?.safeToReplay).toBe(false)

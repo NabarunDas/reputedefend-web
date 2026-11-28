@@ -1,5 +1,5 @@
--- Source only. Do not apply 20261111120000 to hosted DEV.
--- Do not apply 20261111120000 to Production.
+-- Source only. Do not apply 20261128130000 to hosted DEV.
+-- Do not apply 20261128130000 to Production.
 -- Do not replay 20261107120000. Do not apply 20261107120000 to Production.
 -- Do not replay 20261107110000. Do not apply 20261107110000 to Production.
 -- One transaction binds an admitted call and records its later provider event.
@@ -15,11 +15,11 @@
 -- The admission row supplies the customer, business, location, subscription,
 -- Timestamp strategy (issue #489 / PR #457 reconcile):
 -- Original PR #457 used 20261107130000. That version was never applied.
--- It would sit between applied 20261107120000 and applied 20261110170000,
--- so chainAfter(appliedMigrationHead) would miss it. Renumbered to
--- 20261111120000 (after applied head 20261110170000, before pending
--- 20261111130000). SQL body otherwise unchanged. Compatible with draft
--- PR #487 pending 20261128120000. Do not apply to DEV or Production.
+-- Do not keep any stamp in (20261107120000, 20261113120000] — draft PR #487
+-- and hosted Admin-journey apply through 20261113120000. Renumbered to
+-- 20261128130000, after draft PR #487 pending 20261128120000, so
+-- chainAfter(appliedMigrationHead) stays complete whether this PR or #487
+-- lands first. SQL body otherwise unchanged. Do not apply to DEV or Production.
 -- period, and accepted terms. Caller-supplied tenant identifiers are compared
 -- and then discarded. They are never the billing identity.
 -- An existing usage event is compared with that admission before any bind or

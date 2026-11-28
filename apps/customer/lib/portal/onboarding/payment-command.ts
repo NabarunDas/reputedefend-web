@@ -4,14 +4,17 @@ import { backend, tokenHash, validToken } from "@/lib/backend"
 import { customerRequestOriginAllowed } from "@/lib/config"
 import { portalAvailable, portalSessionCookieName } from "@/lib/portal/config"
 import { isUuid } from "@/lib/uuid"
+import {
+  commercialCheckoutPreparationOk,
+  initiateCommercialCheckout,
+  type CommercialCheckoutPreparation,
+} from "../../../../../lib/payments/commercial-checkout-initiation"
 import { createFakePaymentProvider } from "../../../../../lib/payments/fake"
 import { paymentLane, paymentsEnabled } from "../../../../../lib/payments/config"
 import { declaredLivemodeArgument, guardExternalPayment } from "../../../../../lib/payments/lane-agreement"
-import type { CommercialMetadata, RetrievedCheckout } from "../../../../../lib/payments/model"
 import { paymentProviderWithLane } from "../../../../../lib/payments"
 import { PaymentsDisabledError, type PaymentProvider } from "../../../../../lib/payments/provider"
-import { trustedStripeUrl } from "../../../../../lib/payments/stripe-url"
-import { COMMERCIAL_CHECKOUT_SESSION_ID, COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
+import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { commercialCheckoutEnabled } from "./flag"
 import { OFFER_REF } from "./offer-types"
 
@@ -28,38 +31,15 @@ const SESSION_MISMATCH = "The recorded payment session does not match this offer
 const reply = (message: string, http = 401) =>
   NextResponse.json({ message }, { status: http, headers: privateResponseHeaders })
 
-type Prepared = {
+type Prepared = CommercialCheckoutPreparation & {
   status?: string
   reason?: string
   existing?: boolean
-  providerOperationId?: string
-  priceOperationId?: string
-  idempotencyKey?: string
-  priceIdempotencyKey?: string
-  stripeCustomerId?: string | null
-  stripePriceId?: string | null
-  stripeProductId?: string | null
-  checkoutSessionId?: string | null
-  amountMinor?: number
-  currency?: string
-  cadence?: string
-  customerId?: string
-  commercialSubscriptionId?: string
-  acceptanceId?: string
-  taxBehaviour?: string
-  guardQuantity?: number
-  guardChargeMinor?: number
-  overageOptIn?: boolean
-  overageCapMinor?: number | null
-  productName?: string
   providerOperationStatus?: string
 }
 
 const PROVIDER_REF = {
   customer: /^cus_[A-Za-z0-9]+$/,
-  price: /^price_[A-Za-z0-9]+$/,
-  product: /^prod_[A-Za-z0-9]+$/,
-  session: COMMERCIAL_CHECKOUT_SESSION_ID,
 }
 
 async function readJson(request: NextRequest, limit: number) {
@@ -83,43 +63,11 @@ function originOk(request: NextRequest) {
   return customerRequestOriginAllowed(request.headers.get("origin"), request.nextUrl.origin)
 }
 
-type ReservedPreparation = Prepared & {
-  providerOperationId: string
-  priceOperationId: string
-  idempotencyKey: string
-  priceIdempotencyKey: string
-  customerId: string
-  commercialSubscriptionId: string
-  acceptanceId: string
-  amountMinor: number
-  currency: "GBP"
-  cadence: "MONTH"
-  productName: "Telloya" | "Complete"
-  taxBehaviour: "NOT_APPLICABLE"
-  guardQuantity: number
-  guardChargeMinor: number
-  overageOptIn: boolean
-}
-
-function preparedOk(value: unknown): value is ReservedPreparation {
+function preparedOk(value: unknown): value is Prepared & CommercialCheckoutPreparation {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false
   const row = value as Prepared
   if (row.status !== "success") return false
-  if (!isUuid(row.providerOperationId) || !isUuid(row.priceOperationId) || !isUuid(row.idempotencyKey)) return false
-  if (!isUuid(row.priceIdempotencyKey) || !isUuid(row.customerId) || !isUuid(row.commercialSubscriptionId)) return false
-  if (!isUuid(row.acceptanceId)) return false
-  if (row.currency !== "GBP" || row.cadence !== "MONTH") return false
-  if (row.productName !== "Telloya" && row.productName !== "Complete") return false
-  if (row.taxBehaviour !== "NOT_APPLICABLE") return false
-  if (!Number.isInteger(row.amountMinor) || (row.amountMinor ?? 0) < 1) return false
-  if (!Number.isInteger(row.guardQuantity) || (row.guardQuantity ?? -1) < 0) return false
-  if (!Number.isInteger(row.guardChargeMinor) || (row.guardChargeMinor ?? -1) < 0) return false
-  if (typeof row.overageOptIn !== "boolean") return false
-  if (row.stripeCustomerId != null && !PROVIDER_REF.customer.test(row.stripeCustomerId)) return false
-  if (row.stripePriceId != null && !PROVIDER_REF.price.test(row.stripePriceId)) return false
-  if (row.stripeProductId != null && !PROVIDER_REF.product.test(row.stripeProductId)) return false
-  if (row.checkoutSessionId != null && !PROVIDER_REF.session.test(row.checkoutSessionId)) return false
-  return true
+  return commercialCheckoutPreparationOk(row)
 }
 
 async function providerForCheckout(): Promise<PaymentProvider> {
@@ -160,104 +108,53 @@ const confirming = () => NextResponse.json({
   message: CONFIRMING,
 }, { headers: privateResponseHeaders })
 
-function sessionFactsMatch(session: RetrievedCheckout, prepared: ReservedPreparation, stripeCustomer: string, metadata: CommercialMetadata) {
-  const keys = ["acceptanceId", "commercialSubscriptionId", "customerId", "providerOperationId"]
-  const recorded = Object.keys(session.metadata).sort()
-  if (session.id !== prepared.checkoutSessionId || session.mode !== "subscription") return false
-  if (session.customerId !== stripeCustomer) return false
-  if ((session.currency || "").toLowerCase() !== "gbp") return false
-  if (recorded.length !== keys.length || keys.some(key => session.metadata[key] !== metadata[key as keyof CommercialMetadata])) return false
-  if (typeof session.amountMinor !== "number" || session.amountMinor !== prepared.amountMinor) return false
-  return true
-}
-
-function recordedSessionOutcome(session: RetrievedCheckout) {
-  if (session.status === "complete" || session.paymentStatus === "paid" || session.paymentStatus === "processing") return "confirming" as const
-  if (session.status === "open" && (session.paymentStatus == null || session.paymentStatus === "unpaid")) return "open" as const
-  return "closed" as const
-}
-
 /**
- * Opens the reserved commercial Checkout. The amount, price, and customer come
- * from the preparation row. A returned URL is not payment evidence.
+ * Opens the reserved commercial Checkout via the shared initiation adapter.
+ * A returned URL is not payment evidence.
  */
 export async function openCommercialCheckout(origin: string, prepared: Prepared, provider: PaymentProvider) {
   if (!preparedOk(prepared)) throw new PaymentsDisabledError(UNAVAILABLE)
-  if (prepared.providerOperationStatus === "SUCCEEDED") return confirming()
-  const metadata: CommercialMetadata = {
-    customerId: prepared.customerId,
-    commercialSubscriptionId: prepared.commercialSubscriptionId,
-    acceptanceId: prepared.acceptanceId,
-    providerOperationId: prepared.providerOperationId,
-  }
-  const stripeCustomer = prepared.stripeCustomerId || await ensureCustomer(prepared.customerId, provider)
-  if (prepared.checkoutSessionId) {
-    const found = await provider.retrieveCheckout(prepared.checkoutSessionId)
-    const live = provider.mode === "stripe_live"
-    if (!found || found.livemode !== live || !sessionFactsMatch(found, prepared, stripeCustomer, metadata)) {
-      return reply(SESSION_MISMATCH, 409)
-    }
-    const outcome = recordedSessionOutcome(found)
-    if (outcome === "confirming") return confirming()
-    if (outcome !== "open") return reply(SESSION_CLOSED, 409)
-    const trusted = trustedStripeUrl(found.url, "checkout")
-    if (!trusted) throw new PaymentsDisabledError("Stripe Checkout URL was rejected.")
+  const result = await initiateCommercialCheckout(prepared, {
+    provider,
+    origin,
+    // Portal Complete/Telloya path may use the lane Stripe TEST provider when
+    // payments are already enabled. Telloya-specific R9-04 initiation keeps a
+    // separate D10 gate that refuses Stripe network by default.
+    stripeTestNetworkAuthorized: provider.mode === "stripe_test",
+    ensureStripeCustomer: customerId => ensureCustomer(customerId, provider),
+    recordPrice: async (operationId, priceId, productId) => {
+      const recorded = await backend().rpc<{ status?: string }>("commercial_payment_record_price_v1", {
+        p_operation: operationId,
+        p_price_id: priceId,
+        p_product_id: productId,
+      })
+      return recorded.status === "success"
+    },
+    recordCheckout: async (operationId, sessionId) => {
+      const recorded = await backend().rpc<{ status?: string; activated?: boolean }>("commercial_payment_record_checkout_v1", {
+        p_operation: operationId,
+        p_session_id: sessionId,
+      })
+      return { ok: recorded.status === "success", activated: recorded.activated === true }
+    },
+  })
+  if (result.status === "confirming") return confirming()
+  if (result.status === "ready") {
     return NextResponse.json({
       status: "ok",
-      checkoutUrl: trusted,
+      checkoutUrl: result.checkoutUrl,
       message: `Continue to secure payment. ${RETURN_NOTE} Nothing has been paid and the service has not started.`,
     }, { headers: privateResponseHeaders })
   }
-  let stripePriceId = prepared.stripePriceId
-  if (!stripePriceId) {
-    const price = await provider.createRecurringPrice({
-      idempotencyKey: prepared.priceIdempotencyKey,
-      amountMinor: prepared.amountMinor,
-      currency: "GBP",
-      priceVersionId: prepared.acceptanceId,
-      providerOperationId: prepared.priceOperationId,
-      commercial: {
-        productName: prepared.productName,
-        customerId: prepared.customerId,
-        commercialSubscriptionId: prepared.commercialSubscriptionId,
-        acceptanceId: prepared.acceptanceId,
-        taxBehaviour: "NOT_APPLICABLE",
-      },
-    })
-    if (price.amountMinor !== prepared.amountMinor || !PROVIDER_REF.price.test(price.priceId) || !PROVIDER_REF.product.test(price.productId)) {
-      throw new PaymentsDisabledError("Stripe Price does not match the approved commercial amount.")
-    }
-    const recorded = await backend().rpc<{ status?: string }>("commercial_payment_record_price_v1", {
-      p_operation: prepared.priceOperationId,
-      p_price_id: price.priceId,
-      p_product_id: price.productId,
-    })
-    if (recorded.status !== "success") throw new PaymentsDisabledError(UNAVAILABLE)
-    stripePriceId = price.priceId
+  if (result.reason === "session_mismatch") return reply(SESSION_MISMATCH, 409)
+  if (result.reason === "session_closed") return reply(SESSION_CLOSED, 409)
+  if (result.reason === "price_mismatch") {
+    throw new PaymentsDisabledError("Stripe Price does not match the approved commercial amount.")
   }
-  const checkout = await provider.createSubscriptionCheckout({
-    idempotencyKey: prepared.idempotencyKey,
-    stripeCustomerId: stripeCustomer,
-    stripePriceId,
-    successUrl: `${origin}/pay/return`,
-    cancelUrl: `${origin}/pay/return`,
-    metadata,
-  })
-  if (checkout.amountMinor !== 0 || checkout.livemode !== (provider.mode === "stripe_live")) {
-    throw new PaymentsDisabledError(UNAVAILABLE)
+  if (result.reason === "checkout_url_rejected") {
+    throw new PaymentsDisabledError("Stripe Checkout URL was rejected.")
   }
-  const recorded = await backend().rpc<{ status?: string; activated?: boolean }>("commercial_payment_record_checkout_v1", {
-    p_operation: prepared.providerOperationId,
-    p_session_id: checkout.id,
-  })
-  if (recorded.status !== "success" || recorded.activated === true) throw new PaymentsDisabledError(UNAVAILABLE)
-  const trusted = trustedStripeUrl(checkout.url, "checkout")
-  if (!trusted) throw new PaymentsDisabledError("Stripe Checkout URL was rejected.")
-  return NextResponse.json({
-    status: "ok",
-    checkoutUrl: trusted,
-    message: `Continue to secure payment. ${RETURN_NOTE} Nothing has been paid and the service has not started.`,
-  }, { headers: privateResponseHeaders })
+  throw new PaymentsDisabledError(UNAVAILABLE)
 }
 
 export async function portalCommercialPaymentCommand(request: NextRequest) {

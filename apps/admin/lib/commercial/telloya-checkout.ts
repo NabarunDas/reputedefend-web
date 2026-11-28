@@ -117,6 +117,11 @@ export function classifyStoredTelloyaInvoice(stored: StoredTelloyaSubscription, 
   return event.billingReason === "subscription_create" ? "matches_initial_invoice" : "matches_renewal_invoice"
 }
 
+/**
+ * Operational Preview stub. Real / TEST Stripe network Checkout stays closed
+ * until D1/D3/D4/D10 owner authorisation. Disposable tests use
+ * `initiateTelloyaCommercialCheckout` with an injected fake provider instead.
+ */
 export function startTelloyaCheckout(record: TelloyaBillingRecord, intent: TelloyaCheckoutIntent): { result: string; record: TelloyaBillingRecord } {
   void intent
   return { result: "not_created", record }

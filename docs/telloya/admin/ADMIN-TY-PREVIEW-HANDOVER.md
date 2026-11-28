@@ -118,7 +118,7 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R8-D-01A-DEV-RECONCILE | DONE | `ceaf55a2f365f1dbe1bf49ea145dba18888203f4` | Manifest records 124 applied DEV migrations, head `20261113120000`; `pendingMigrations()` empty. Allowlist applied once; do not replay; do not apply to Production. Grants not seeded; send/catalogue still disabled. |
 | ADMIN-TY-R9-01 | DONE | `66f2dccbbc66e740caf5e13a431b62d94bc78c62` | Initial Telloya settlement accepts eligible Guard quantities; Growth £79 + 1 Guard (£88.99) and 2 Guards (£98.98); neither activates coverage or live receptionist. Initial settle stays `subscription_create` / `PAYMENT_PENDING` only. |
 | ADMIN-TY-R9-02 | DONE in source | `c730121e096c7a914b899c4452513e0bf14cea24` | Separate recurring assessor + source-only `20261128120000`; renewals/failures/CAPE/terminal cancel; one shared evidence ledger; cancel request ≠ provider CAPE; Checkout/mail/voice still blocked; do not apply migration to DEV/Production. |
-| ADMIN-TY-R9-03 | DONE in source | (this merge commit) | Merged `origin/develop` after PR #490 into draft PR #487; both tip migrations pending; R9-01/R9-02 + inbound ingest protections preserved; no hosted apply. |
+| ADMIN-TY-R9-03 | DONE in source | `82d2042b8c8335bd5a83b46ead87bfc6865007b2` | Merged `origin/develop` after PR #490 into draft PR #487; both tip migrations pending; R9-01/R9-02 + inbound ingest protections preserved; no hosted apply. |
 
 ## Test matrix
 

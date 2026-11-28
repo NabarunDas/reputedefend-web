@@ -2,7 +2,7 @@
 
 **Purpose:** Map owner-approved commercial *policy* to repository evidence, and separate that from missing versioned customer-facing documents or hosted activation. Does not invent hashes, solicitor sign-off, or APPROVED database rows.
 
-**Baseline tip at authoring:** draft PR #487 after R9-04A; DEV applied head `20261113120000` (124); pending tips `20261128120000` then `20261128130000` (not applied).
+**Baseline tip at authoring:** draft PR #487 after R9-04A; DEV applied head `20261113120000` (124); pending tips `20261128120000` then `20261128130000` then (R9-05) `20261128140000` (not applied).
 
 ## Policy already approved — do not re-ask
 
@@ -18,8 +18,9 @@
 
 | Need | Artifact | Status |
 | --- | --- | --- |
-| Paid Telloya Service Agreement (customer-facing) | `ADMIN-TY-R8-D-01A-telloya-service-agreement-candidate.md` (`TELLOYA-CANDIDATE-2026-11-13`) | Candidate **NOT APPROVED / NOT PUBLISHED**; omits governing law, courts, liability/remedies |
+| Paid Telloya Service Agreement (customer-facing) | `ADMIN-TY-R8-D-01A-telloya-service-agreement-candidate.md` (`TELLOYA-CANDIDATE-2026-11-13`); redline `ADMIN-TY-R9-05-telloya-paid-agreement-redline.md` | Candidate **NOT APPROVED / NOT PUBLISHED**; redline lists omitted law/courts/liability for counsel |
 | Telloya privacy supplement | `ADMIN-TY-R8-D-01A-telloya-privacy-supplement-candidate.md` | Candidate **NOT APPROVED / NOT PUBLISHED**; controller/processor and transfers open |
+| DEV catalogue staging plan | `ADMIN-TY-R9-05-dev-catalogue-staging-plan.md` | Plan only — no hosted seed |
 | Wording still needing counsel | `ADMIN-TY-R8-D-01A-unresolved-confirmations.md` rows 1–10 | Legal text / provider verification — not owner commercial-price policy |
 | Hosted APPROVED TELLOYA agreement version | `commercial_agreement_versions` | 0 TELLOYA APPROVED on DEV |
 | Hosted APPROVED Basic/Growth/Pro (+ Guard conditions) | `plan_versions` / conditions | 0 on DEV |
@@ -35,6 +36,7 @@
 | Code `telloyaTaxDecision.productionTaxBehaviour` | `null` (technical pending) |
 | Offer/settlement SQL | Still requires `tax_behaviour = NOT_APPLICABLE` for eligible commercial path |
 | Cross-border paid order | Blocked until country-specific approval + encoded tax |
+| Telloya prepare country fence (R9-05) | Source-only `20261128140000`: verified establishment + seller VAT + `NOT_APPLICABLE`; international → `country_not_eligible` |
 
 ## Checkout activation (D10)
 

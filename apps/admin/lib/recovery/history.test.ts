@@ -37,6 +37,7 @@ describe("the migration history validator", () => {
     expect(pending.map(entry => entry.filename)).toEqual([
       "20261128120000_commercial_recurring_billing_v1.sql",
       "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
+      "20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql",
     ])
     expect(healthyRemote.slice(-20).map(entry => entry.version)).toEqual([
       "20261105120000",

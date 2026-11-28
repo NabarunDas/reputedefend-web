@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 
 const db = new PGlite()
 const admin = "c0b10000-0000-4000-8000-0000000000aa"
@@ -146,6 +147,12 @@ async function ready(email: string, locations: number, planTier = "growth") {
   const business = await command("match_business", {
     enquiryId, create: true, name: `${email} shop`, website: "", membership: "verified", reason,
   }, Number(matched.version))
+  const purchasingBusiness = (await rows<{ business_id: string }>(
+    `select business_id from public.onboarding_requests
+     where enquiry_id = $1 and state not in ('DECLINED','CLOSED')`,
+    [enquiryId],
+  ))[0].business_id
+  await db.exec(syntheticPurchasingEstablishmentSql(purchasingBusiness, admin, "GB"))
   let version = Number(business.version)
   const ids: string[] = []
   for (let index = 0; index < locations; index += 1) {

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
+import { syntheticPurchasingEstablishmentSql } from "../commercial/purchasing-establishment.fixture"
 import { applyChain, preparePlatform } from "../recovery/harness"
 
 const db = new PGlite()
@@ -294,6 +295,11 @@ beforeAll(async () => {
       ('${alex}', '${revokedShop}', 'verified', now(), '${actor}', 'Mailbox already proved before revocation'),
       ('${sam}', '${yard}', 'verified', now(), '${actor}', 'Mailbox already proved for Sam');
   `)
+  // Verified UK purchasing establishments for Telloya Checkout eligibility (R9-05).
+  await db.exec(syntheticPurchasingEstablishmentSql(bakery, actor, "GB"))
+  await db.exec(syntheticPurchasingEstablishmentSql(yard, actor, "GB"))
+  await db.exec(syntheticPurchasingEstablishmentSql(kitchen, actor, "GB"))
+  await db.exec(syntheticPurchasingEstablishmentSql(revokedShop, actor, "GB"))
   await db.query(
     `insert into public.product_catalogue(code, name, kind, status) values
       ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT'),

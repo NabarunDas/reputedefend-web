@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../../../../admin/lib/recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "../../../../admin/lib/commercial/purchasing-establishment.fixture"
 import { createFakePaymentProvider } from "../../../../../lib/payments/fake"
 import { openCommercialCheckout } from "./payment-command"
 
@@ -70,6 +71,7 @@ beforeAll(async () => {
     insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
       ('${alex}', '${bakery}', 'verified', now(), '${actor}', 'Mailbox already proved for Replay Bakery');
   `)
+  await db.exec(syntheticPurchasingEstablishmentSql(bakery, actor, "GB"))
   await q(
     `insert into public.product_catalogue(code, name, kind, status) values
       ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT')

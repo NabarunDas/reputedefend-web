@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "../commercial/purchasing-establishment.fixture"
 
 const db = new PGlite()
 const alex = "a033a000-0000-4000-8000-0000000000a1"
@@ -347,6 +348,7 @@ beforeAll(async () => {
     insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
       ('${alex}', '${bakery}', 'verified', now(), '${actor}', 'Mailbox already proved for Bakery');
   `)
+  await db.exec(syntheticPurchasingEstablishmentSql(bakery, actor, "GB"))
   await db.query(
     `insert into public.product_catalogue(code, name, kind, status) values
       ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT'),

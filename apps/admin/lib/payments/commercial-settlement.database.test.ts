@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "../commercial/purchasing-establishment.fixture"
 
 const db = new PGlite()
 const alex = "a033a000-0000-4000-8000-0000000000a1"
@@ -365,6 +366,8 @@ beforeAll(async () => {
       ('${alex}', '${bakery}', 'verified', now(), '${actor}', 'Mailbox already proved for Bakery'),
       ('${alex}', '${kitchen}', 'verified', now(), '${actor}', 'Mailbox already proved for Kitchen');
   `)
+  await db.exec(syntheticPurchasingEstablishmentSql(bakery, actor, "GB"))
+  await db.exec(syntheticPurchasingEstablishmentSql(kitchen, actor, "GB"))
   await db.query(
     `insert into public.product_catalogue(code, name, kind, status) values
       ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT'),
@@ -618,6 +621,8 @@ describe("atomic commercial payment settlement", () => {
         ($1, $4, 'verified', now(), $3, 'Mailbox already proved for the right counter')`,
       [alex, left, actor, right],
     )
+    await db.exec(syntheticPurchasingEstablishmentSql(left, actor, "GB"))
+    await db.exec(syntheticPurchasingEstablishmentSql(right, actor, "GB"))
     const telloya = await preparedCheckout({
       product: "TELLOYA", business: left, locations: [leftLocation], amount: 7900,
       priceId: "price_1P2abcDEF3ghiJKL", sessionId: "cs_test_a1B2c3D4e5F6g7H8i9J0k1L2",

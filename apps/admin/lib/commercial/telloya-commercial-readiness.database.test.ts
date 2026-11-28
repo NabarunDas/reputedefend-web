@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { appliedMigrationHead, chainAfter, findMigration, pendingMigrations } from "../recovery/manifest"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import {
   installTelloyaCatalogueFixture,
   telloyaCatalogueFixtureMarker,
@@ -38,6 +39,7 @@ describe("Telloya commercial migration chain", () => {
     expect(pending.map(entry => entry.filename)).toEqual([
       "20261128120000_commercial_recurring_billing_v1.sql",
       "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
+      "20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql",
     ])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
@@ -161,6 +163,12 @@ async function ready(email: string, locations: number, planTier: string) {
   const business = await command("match_business", {
     enquiryId, create: true, name: `${email} shop`, website: "", membership: "verified", reason,
   }, Number(matched.version))
+  const purchasingBusiness = (await rows<{ business_id: string }>(
+    `select business_id from public.onboarding_requests
+     where enquiry_id = $1 and state not in ('DECLINED','CLOSED')`,
+    [enquiryId],
+  ))[0].business_id
+  await db.exec(syntheticPurchasingEstablishmentSql(purchasingBusiness, admin, "GB"))
   let version = Number(business.version)
   const ids: string[] = []
   for (let index = 0; index < locations; index += 1) {

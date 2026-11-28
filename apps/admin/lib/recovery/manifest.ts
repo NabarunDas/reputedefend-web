@@ -1993,6 +1993,26 @@ export const migrationChain: readonly MigrationEntry[] = [
     safeToReplay: false,
     verification: { category: "Telloya inbound admission usage ingest", probe: "public.commercial_usage_ingest_inbound_admission_v1" },
   },
+  {
+    // ADMIN-TY-R9-05 / issue #493. Source only. Repository file is 13,612
+    // characters. MD5 b5b677b24e5ba1d63787ef143a46d40d. SHA-256
+    // 73036e714ca302e0051e9f665661b81bc12b5bdbc764d822a7af2164bfd4ec96.
+    // Sits after pending ingest 20261128130000. Do not apply to DEV or
+    // Production. Schema/functions only. containsDataChange false. Adds
+    // Telloya Checkout purchaser-country + seller VAT fence on prepare
+    // (retries included). Complete unchanged.
+    version: "20261128140000",
+    filename: "20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql",
+    step: "Telloya commercial Checkout country eligibility",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya commercial Checkout country eligibility",
+      probe: "public.customer_portal_commercial_payment_prepare_v1",
+    },
+  },
 ]
 
 /**
@@ -2149,11 +2169,12 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
  * Applied DEV head remains `20261113120000`. Repository migration head is
- * `20261128130000` (source-only inbound admission usage ingest after source-only
- * commercial recurring billing). `pendingMigrations()` lists
- * `20261128120000_commercial_recurring_billing_v1.sql` then
- * `20261128130000_telloya_inbound_admission_usage_ingest_v1.sql`. Do not apply
- * either pending file to DEV or Production. `20261113120000`
+ * `20261128140000` (source-only Telloya Checkout country eligibility after
+ * source-only recurring then ingest). `pendingMigrations()` lists
+ * `20261128120000_commercial_recurring_billing_v1.sql`, then
+ * `20261128130000_telloya_inbound_admission_usage_ingest_v1.sql`, then
+ * `20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql`.
+ * Do not apply any pending tip to DEV or Production. `20261113120000`
  * telloya_offer_mail_test_allowlist_v1 was applied once to DEV. Repository
  * file is 70,342 characters. MD5 0ed68955835e7045e967f0f8882e3338. SHA-256
  * 107b3b7ec515626780ec3d4e8d90ed04b69f5628d67e966e667595b15838adc5.

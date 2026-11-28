@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { installTelloyaCatalogueProposal } from "./telloya-catalogue-proposal.fixture"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import {
   telloyaCatalogueProposal,
   telloyaDraftAgreement,
@@ -95,6 +96,12 @@ async function ready(email: string, locations: number) {
   const business = await command("match_business", {
     enquiryId, create: true, name: `${email} shop`, website: "", membership: "verified", reason,
   }, Number(matched.version))
+  const purchasingBusiness = (await rows<{ business_id: string }>(
+    `select business_id from public.onboarding_requests
+     where enquiry_id = $1 and state not in ('DECLINED','CLOSED')`,
+    [enquiryId],
+  ))[0].business_id
+  await db.exec(syntheticPurchasingEstablishmentSql(purchasingBusiness, admin, "GB"))
   let version = Number(business.version)
   const ids: string[] = []
   for (let index = 0; index < locations; index += 1) {

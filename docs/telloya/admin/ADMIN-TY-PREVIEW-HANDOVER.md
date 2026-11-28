@@ -1,7 +1,7 @@
 # ADMIN-TY preview handover
 
-**Status:** ADMIN-TY-R9-02 recurring billing reconciliation is implemented in source on this branch. DEV remains at 124 applied migrations, applied head `20261113120000`. Repository migration head is `20261128120000_commercial_recurring_billing_v1.sql` (83,349 characters; MD5 `9021cb911a092f9ef24621d4ebcc26f3`; SHA-256 `837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4`; `appliedToDev: false`; `containsDataChange: false`; `safeToReplay: false`). `pendingMigrations()` lists that file only. Do not apply `20261128120000` to DEV or Production. Allowlist/owner-grant tables empty; mail OFF; 0 subscriptions; `TELLOYA_OFFER` remains DRAFT. R9-01 Guard settlement (£88.99 / £98.98) remains intact; initial settle stays `subscription_create` / `PAYMENT_PENDING` only. Tip SHA `c730121e096c7a914b899c4452513e0bf14cea24`. Branch-scoped Preview keeps `TELLOYA_ADMIN_JOURNEY_ENABLED=true` for this PR only. This is not authorisation to launch, collect payment, send email, place a call, seed catalogue/agreements, merge the PR, or apply further hosted migrations.
-**Baseline:** R9-01 verified tip `66f2dccbbc66e740caf5e13a431b62d94bc78c62` on `cursor/telloya-admin-e2e-preview-20261112` / draft PR #487 → `develop`.
+**Status:** ADMIN-TY-R9-03 reconciled draft PR #487 with squash-merged PR #490 (`55ad2eeb`). Both source-only tip migrations coexist: `20261128120000_commercial_recurring_billing_v1.sql` (83,349 characters; MD5 `9021cb911a092f9ef24621d4ebcc26f3`; SHA-256 `837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4`) then `20261128130000_telloya_inbound_admission_usage_ingest_v1.sql` (24,317 characters; MD5 `d5c3a40884fbdde9fdef4dcbd4d03d74`; SHA-256 `1c502e8537cc69fd7d29780aaa48fdd264e9dee34c9209f22ae866cb52397c29`). For both: `appliedToDev: false`; `containsDataChange: false`; `safeToReplay: false`. DEV remains at 124 applied migrations, applied head `20261113120000`. Repository migration head is `20261128130000`. `pendingMigrations()` lists both files in that order and equals `chainAfter(appliedMigrationHead)`. Do not apply either tip migration to DEV or Production. Allowlist/owner-grant tables empty; mail OFF; 0 subscriptions; `TELLOYA_OFFER` remains DRAFT. R9-01 Guard settlement (£88.99 / £98.98) and R9-02 recurring reconciliation remain intact; PR #490 inbound admission→usage protections are preserved. Branch-scoped Preview keeps `TELLOYA_ADMIN_JOURNEY_ENABLED=true` for this PR only. This is not authorisation to launch, collect payment, send email, place a call, seed catalogue/agreements, merge the PR, or apply further hosted migrations.
+**Baseline:** R9-02 tip `99465b7b1086294504a7ca9cf7e55c4052354a7f` on `cursor/telloya-admin-e2e-preview-20261112` / draft PR #487 → `develop`, merged with `origin/develop` after PR #490.
 
 ## Phase labels (R8)
 
@@ -25,6 +25,7 @@
 | `20261112223000` | DONE applied once to DEV | R8 approve/send + draft preview + published price match + composer contract V1; 45,006 chars; do not replay or apply to Production |
 | `20261113120000` | APPLIED once to DEV | R2-FINAL fail-closed allowlist + `telloya_offer_mail_provider_ready_v1` last-mile; tables empty; RLS on; grants revoked; RPCs service-role-only; 0 grants/recipients; mail OFF; TELLOYA_OFFER DRAFT; do not replay; do not apply to Production |
 | `20261128120000` | SOURCE-ONLY (pending) | R9-02 recurring renewal / failure / lifecycle; do not apply to DEV or Production |
+| `20261128130000` | SOURCE-ONLY (pending) | PR #490 inbound admission usage ingest; do not apply to DEV or Production |
 
 ## R9-02 reuse matrix
 
@@ -52,6 +53,7 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 - Admin progress on the enquiry page reads the recorded demonstration, offer, agreement, payment and provision states. Marking a demonstration completed moves the next step off Demo. Preparing or queueing a Telloya offer before that demonstration returns `demonstration_not_completed` from the authenticated command.
 - Recurring-invoice classification after a provider verifier accepts the payload. The amount, currency and Stripe subscription id are compared with the stored commercial subscription. This does not create a Checkout session.
 - **ADMIN-TY-R9-02 (source-only):** separate fail-closed recurring reconciliation for verified `invoice.paid` + `subscription_cycle` renewals, `invoice.payment_failed` / past_due, provider-confirmed `cancel_at_period_end`, and terminal `customer.subscription.deleted`. Automatic ledger progress on verified events (no Admin “mark paid/failed”). Customer cancellation request is recorded separately from provider CAPE. One evidence row per paid cycle on the shared `commercial_payment_evidence` ledger. Initial settle remains initial-only. Voice, Guard coverage, entitlements and mail are not opened by renewals. Hosted apply of `20261128120000` remains blocked.
+- **ADMIN-TY-R9-03 / PR #490 (source-only):** `commercial_usage_ingest_inbound_admission_v1` binds an admitted call and records call lifecycle usage in one transaction. Unmatched calls stay non-billable. An admitted call does not open a second reservation. Webhook remains unmounted; Retell live routing and usage flags stay off. Hosted apply of `20261128130000` remains blocked.
 
 ## What is mocked or display-only
 
@@ -64,15 +66,15 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 ## What is blocked
 
 - Replaying `20261112120000` or `20261112180000`, or applying either to Production.
-- Applying `20261128120000` to DEV or Production (source-only recurring billing).
+- Applying `20261128120000` or `20261128130000` to DEV or Production (both source-only tip migrations).
 - Sending email. The journey flag is off, the mail control row is not inserted, and the new template is not approved in hosted databases.
 - Stripe products, prices, customers, Checkout sessions, and live mode.
-- Retell, number purchase, forwarding, and a real test call.
+- Retell, number purchase, forwarding, inbound webhook mounting, and a real test call.
 - Going live. Voice stays off after any payment classification.
 - Owner and legal approval of the paid Telloya Service Agreement.
 - Tax treatment for a recurring GBP subscription. International tax is unsupported.
 - Hosted Telloya plan versions and commercial agreement versions. A real `prepare_offer` stays `terms_unconfigured` until those exist. This branch does not seed them.
-- Production, Vercel environment variables, and PR #457 / `20261107130000`.
+- Production and Vercel environment variables. Superseded PR #457 / never-applied `20261107130000` remain closed/absent; tip ingest is `20261128130000` only.
 
 ## Phase record
 
@@ -116,12 +118,14 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R8-D-01A-DEV-RECONCILE | DONE | `ceaf55a2f365f1dbe1bf49ea145dba18888203f4` | Manifest records 124 applied DEV migrations, head `20261113120000`; `pendingMigrations()` empty. Allowlist applied once; do not replay; do not apply to Production. Grants not seeded; send/catalogue still disabled. |
 | ADMIN-TY-R9-01 | DONE | `66f2dccbbc66e740caf5e13a431b62d94bc78c62` | Initial Telloya settlement accepts eligible Guard quantities; Growth £79 + 1 Guard (£88.99) and 2 Guards (£98.98); neither activates coverage or live receptionist. Initial settle stays `subscription_create` / `PAYMENT_PENDING` only. |
 | ADMIN-TY-R9-02 | DONE in source | `c730121e096c7a914b899c4452513e0bf14cea24` | Separate recurring assessor + source-only `20261128120000`; renewals/failures/CAPE/terminal cancel; one shared evidence ledger; cancel request ≠ provider CAPE; Checkout/mail/voice still blocked; do not apply migration to DEV/Production. |
+| ADMIN-TY-R9-03 | DONE in source | (this merge commit) | Merged `origin/develop` after PR #490 into draft PR #487; both tip migrations pending; R9-01/R9-02 + inbound ingest protections preserved; no hosted apply. |
 
 ## Test matrix
 
 | Behaviour | Where it is tested |
 | --- | --- |
-| Applied DEV head `20261113120000`; repository head `20261128120000`; pending lists recurring migration only; applied count 124 | `apps/admin/lib/recovery/manifest.test.ts`, `history.test.ts`, `readiness.test.ts` |
+| Applied DEV head `20261113120000`; repository head `20261128130000`; pending lists recurring then ingest; applied count 124 | `apps/admin/lib/recovery/manifest.test.ts`, `history.test.ts`, `readiness.test.ts` |
+| Inbound admission usage ingest: unmatched non-billable; admitted call no second reservation; period evidence preserved | `apps/admin/lib/commercial/inbound-usage-ingest.test.ts`, `supabase/tests/database/telloya-inbound-admission.database.test.ts` |
 | Recurring assessor: renewal, failure, CAPE, terminal cancel; Guard 8899/9898; initial settle rejects renewals | `lib/payments/commercial-recurring-settlement.test.ts` |
 | Disposable DB: renewal settle, fail→retry paid, cancel request→CAPE→terminal, mismatches, exclusive claim lease | `apps/admin/lib/payments/commercial-recurring.database.test.ts` |
 | Telloya billing stubs: cancellation_requested vs cancel_at_period_end; Payment needs attention | `apps/admin/lib/commercial/telloya-operations.test.ts`, `telloya-admin-journey.e2e.test.ts` |
@@ -174,7 +178,13 @@ The verified DEV ledger previously contained 120 entries and ended at `202611121
 
 `supabase/migrations/20261128120000_commercial_recurring_billing_v1.sql`
 
-`appliedToDev` is false. `containsDataChange` is false. `safeToReplay` is false. The repository file is 83,349 characters. MD5 `9021cb911a092f9ef24621d4ebcc26f3`. SHA-256 `837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4`. Adds `requested_cancel_at_period_end`, renewal settle, payment-failure recording, subscription lifecycle apply, and cancellation-request RPC (service-role-only). Initial settle stays initial-only. Does not insert entitlements, provisions, communications or Guard coverages. `pendingMigrations()` lists this file only. Repository migration head is `20261128120000`. Applied DEV head remains `20261113120000`. Do not apply `20261128120000` to DEV. Do not apply `20261128120000` to Production.
+`appliedToDev` is false. `containsDataChange` is false. `safeToReplay` is false. The repository file is 83,349 characters. MD5 `9021cb911a092f9ef24621d4ebcc26f3`. SHA-256 `837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4`. Adds `requested_cancel_at_period_end`, renewal settle, payment-failure recording, subscription lifecycle apply, and cancellation-request RPC (service-role-only). Initial settle stays initial-only. Does not insert entitlements, provisions, communications or Guard coverages. `pendingMigrations()` lists this file then the ingest tip. Applied DEV head remains `20261113120000`. Do not apply `20261128120000` to DEV. Do not apply `20261128120000` to Production.
+
+## Source-only migration (inbound admission usage ingest)
+
+`supabase/migrations/20261128130000_telloya_inbound_admission_usage_ingest_v1.sql`
+
+`appliedToDev` is false. `containsDataChange` is false. `safeToReplay` is false. The repository file is 24,317 characters. MD5 `d5c3a40884fbdde9fdef4dcbd4d03d74`. SHA-256 `1c502e8537cc69fd7d29780aaa48fdd264e9dee34c9209f22ae866cb52397c29`. Squash-merged via PR #490 as `55ad2eeb`. Adds `public.commercial_usage_ingest_inbound_admission_v1` (service-role-only). Webhook unmounted. Repository migration head is `20261128130000`. Do not apply `20261128130000` to DEV. Do not apply `20261128130000` to Production.
 
 ## Applied DEV migration (offer mail test allowlist)
 

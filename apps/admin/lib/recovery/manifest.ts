@@ -1976,6 +1976,23 @@ export const migrationChain: readonly MigrationEntry[] = [
     safeToReplay: false,
     verification: { category: "Commercial recurring billing", probe: "public.commercial_payment_settle_renewal_invoice_v1" },
   },
+  {
+    // Telloya C-06B-04A / PR #490 (issue #489). Source only. Repository file is
+    // 24,317 characters. MD5 d5c3a40884fbdde9fdef4dcbd4d03d74. SHA-256
+    // 1c502e8537cc69fd7d29780aaa48fdd264e9dee34c9209f22ae866cb52397c29.
+    // Squash-merged to develop as 55ad2eeb. Sits after pending recurring
+    // 20261128120000. Do not apply 20261128130000 to DEV or Production.
+    // Schema and functions only. containsDataChange false. Webhook unmounted.
+    // Both Telloya voice/usage flags stay off.
+    version: "20261128130000",
+    filename: "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
+    step: "Telloya inbound admission usage ingest",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: { category: "Telloya inbound admission usage ingest", probe: "public.commercial_usage_ingest_inbound_admission_v1" },
+  },
 ]
 
 /**
@@ -2132,10 +2149,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
  * Applied DEV head remains `20261113120000`. Repository migration head is
- * `20261128120000` (source-only commercial recurring billing; `appliedToDev`
- * false). `pendingMigrations()` lists
- * `20261128120000_commercial_recurring_billing_v1.sql` only. Do not apply
- * `20261128120000` to DEV or Production. `20261113120000`
+ * `20261128130000` (source-only inbound admission usage ingest after source-only
+ * commercial recurring billing). `pendingMigrations()` lists
+ * `20261128120000_commercial_recurring_billing_v1.sql` then
+ * `20261128130000_telloya_inbound_admission_usage_ingest_v1.sql`. Do not apply
+ * either pending file to DEV or Production. `20261113120000`
  * telloya_offer_mail_test_allowlist_v1 was applied once to DEV. Repository
  * file is 70,342 characters. MD5 0ed68955835e7045e967f0f8882e3338. SHA-256
  * 107b3b7ec515626780ec3d4e8d90ed04b69f5628d67e966e667595b15838adc5.

@@ -103,6 +103,7 @@ const upgradedFiles = [
   "20261112223000_telloya_approve_send_offer_v1.sql",
   "20261113120000_telloya_offer_mail_test_allowlist_v1.sql",
   "20261128120000_commercial_recurring_billing_v1.sql",
+  migrationHead.filename,
 ].join(",")
 const db = new PGlite()
 

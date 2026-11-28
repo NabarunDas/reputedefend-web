@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261128120000_commercial_recurring_billing_v1.sql")
-    expect(migrationHead.version).toBe("20261128120000")
+    expect(migrationHead.filename).toBe("20261128130000_telloya_inbound_admission_usage_ingest_v1.sql")
+    expect(migrationHead.version).toBe("20261128130000")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
@@ -43,10 +43,27 @@ describe("the migration chain manifest", () => {
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
       "20261128120000_commercial_recurring_billing_v1.sql",
+      "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
     ])
-    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual([
-      "20261128120000_commercial_recurring_billing_v1.sql",
-    ])
+    expect(chainAfter(appliedMigrationHead.version)).toEqual(pendingMigrations())
+    expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+      verification: {
+        category: "Commercial recurring billing",
+        probe: "public.commercial_payment_settle_renewal_invoice_v1",
+      },
+    })
+    expect(findMigration("20261128130000_telloya_inbound_admission_usage_ingest_v1.sql")).toMatchObject({
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+      verification: {
+        category: "Telloya inbound admission usage ingest",
+        probe: "public.commercial_usage_ingest_inbound_admission_v1",
+      },
+    })
     expect(findMigration("20261106120000_admin_commercial_verify_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -142,8 +159,8 @@ describe("the migration chain manifest", () => {
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Commercial recurring billing",
-      probe: "public.commercial_payment_settle_renewal_invoice_v1",
+      category: "Telloya inbound admission usage ingest",
+      probe: "public.commercial_usage_ingest_inbound_admission_v1",
     })
     expect(findMigration("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")?.verification).toEqual({

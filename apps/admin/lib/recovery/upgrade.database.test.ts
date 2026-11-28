@@ -94,15 +94,15 @@ describe("upgrading a database that is already running", () => {
     // request 20261030200000 is applied on DEV and must not be replayed. This
     // disposable rebuild is not a live apply. Production remains at SEC-08.
     expect(pending.at(-1)?.filename).toBe("20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql")
-    expect(pending.at(-1)?.appliedToDev).toBe(false)
+    expect(pending.at(-1)?.appliedToDev).toBe(true)
     expect(pending.at(-1)?.containsDataChange).toBe(false)
     expect(pending.at(-1)?.safeToReplay).toBe(false)
     expect(pending.at(-2)?.filename).toBe("20261128130000_telloya_inbound_admission_usage_ingest_v1.sql")
-    expect(pending.at(-2)?.appliedToDev).toBe(false)
+    expect(pending.at(-2)?.appliedToDev).toBe(true)
     expect(pending.at(-2)?.containsDataChange).toBe(false)
     expect(pending.at(-2)?.safeToReplay).toBe(false)
     expect(pending.at(-3)?.filename).toBe("20261128120000_commercial_recurring_billing_v1.sql")
-    expect(pending.at(-3)?.appliedToDev).toBe(false)
+    expect(pending.at(-3)?.appliedToDev).toBe(true)
     expect(pending.at(-3)?.containsDataChange).toBe(false)
     expect(pending.at(-3)?.safeToReplay).toBe(false)
     expect(pending.at(-4)?.filename).toBe("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")

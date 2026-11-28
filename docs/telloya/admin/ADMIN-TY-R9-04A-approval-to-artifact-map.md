@@ -2,7 +2,7 @@
 
 **Purpose:** Map owner-approved commercial *policy* to repository evidence, and separate that from missing versioned customer-facing documents or hosted activation. Does not invent hashes, solicitor sign-off, or APPROVED database rows.
 
-**Baseline tip at authoring:** draft PR #487 after R9-04A; DEV applied head `20261113120000` (124); pending tips `20261128120000` then `20261128130000` then (R9-05) `20261128140000` (not applied).
+**Baseline tip at authoring:** draft PR #487 after R9-04A; historical note — as of ADMIN-TY-R9-06, DEV applied head `20261128140000` (127); `pendingMigrations()` empty; tips applied once (do not replay; not Production).
 
 ## Policy already approved — do not re-ask
 

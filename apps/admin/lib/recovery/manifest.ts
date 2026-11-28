@@ -1959,53 +1959,56 @@ export const migrationChain: readonly MigrationEntry[] = [
     verification: { category: "Telloya offer mail test allowlist", probe: "public.telloya_offer_mail_test_recipient_provision_v1" },
   },
   {
-    // ADMIN-TY-R9-02 source-only recurring billing. Repository file is 83,349
+    // ADMIN-TY-R9-02 recurring billing. Applied once to DEV 2026-11-28
+    // (ADMIN-TY-R9-06 / issue #494). Repository file unchanged: 83,349
     // characters. MD5 9021cb911a092f9ef24621d4ebcc26f3. SHA-256
     // 837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4.
-    // Do not apply 20261128120000 to DEV. Do not apply 20261128120000 to
-    // Production. Do not edit or replay applied migrations. Schema and
-    // functions only. containsDataChange is false. Adds request-vs-provider
-    // cancel flag, renewal settle, payment-failure recording, and lifecycle
-    // apply. Initial settle stays subscription_create / PAYMENT_PENDING only.
+    // Do not replay 20261128120000. Do not apply 20261128120000 to Production.
+    // Schema and functions only. containsDataChange is false. Adds
+    // request-vs-provider cancel flag, renewal settle, payment-failure
+    // recording, and lifecycle apply. Initial settle stays
+    // subscription_create / PAYMENT_PENDING only.
     version: "20261128120000",
     filename: "20261128120000_commercial_recurring_billing_v1.sql",
     step: "Commercial recurring billing reconciliation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: { category: "Commercial recurring billing", probe: "public.commercial_payment_settle_renewal_invoice_v1" },
   },
   {
-    // Telloya C-06B-04A / PR #490 (issue #489). Source only. Repository file is
-    // 24,317 characters. MD5 d5c3a40884fbdde9fdef4dcbd4d03d74. SHA-256
+    // Telloya C-06B-04A / PR #490 (issue #489). Applied once to DEV 2026-11-28
+    // (ADMIN-TY-R9-06 / issue #494). Repository file unchanged: 24,317
+    // characters. MD5 d5c3a40884fbdde9fdef4dcbd4d03d74. SHA-256
     // 1c502e8537cc69fd7d29780aaa48fdd264e9dee34c9209f22ae866cb52397c29.
-    // Squash-merged to develop as 55ad2eeb. Sits after pending recurring
-    // 20261128120000. Do not apply 20261128130000 to DEV or Production.
-    // Schema and functions only. containsDataChange false. Webhook unmounted.
-    // Both Telloya voice/usage flags stay off.
+    // Squash-merged to develop as 55ad2eeb. Do not replay 20261128130000.
+    // Do not apply 20261128130000 to Production. Schema and functions only.
+    // containsDataChange false. Webhook unmounted. Both Telloya voice/usage
+    // flags stay off.
     version: "20261128130000",
     filename: "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
     step: "Telloya inbound admission usage ingest",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: { category: "Telloya inbound admission usage ingest", probe: "public.commercial_usage_ingest_inbound_admission_v1" },
   },
   {
-    // ADMIN-TY-R9-05 / issue #493. Source only. Repository file is 13,612
+    // ADMIN-TY-R9-05 / issue #493. Applied once to DEV 2026-11-28
+    // (ADMIN-TY-R9-06 / issue #494). Repository file unchanged: 13,612
     // characters. MD5 b5b677b24e5ba1d63787ef143a46d40d. SHA-256
     // 73036e714ca302e0051e9f665661b81bc12b5bdbc764d822a7af2164bfd4ec96.
-    // Sits after pending ingest 20261128130000. Do not apply to DEV or
-    // Production. Schema/functions only. containsDataChange false. Adds
-    // Telloya Checkout purchaser-country + seller VAT fence on prepare
-    // (retries included). Complete unchanged.
+    // Do not replay 20261128140000. Do not apply 20261128140000 to Production.
+    // Schema/functions only. containsDataChange false. Adds Telloya Checkout
+    // purchaser-country + seller VAT fence on prepare (retries included).
+    // Complete unchanged.
     version: "20261128140000",
     filename: "20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql",
     step: "Telloya commercial Checkout country eligibility",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2024,8 +2027,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261113120000`. The live DEV ledger contains 124 entries. The previous
- * ledger contained 123 entries and ended at `20261112223000`. The ledger
+ * `20261128140000`. The live DEV ledger contains 127 entries. The previous
+ * ledger contained 124 entries and ended at `20261113120000`. The ledger
+ * before that contained 123 entries and ended at `20261112223000`. The ledger
  * before that contained 122 entries and ended at `20261112210000`. The ledger
  * before that contained 121 entries and ended at `20261112180000`. The ledger
  * before that contained 120 entries and ended at `20261112120000`. The ledger
@@ -2036,12 +2040,15 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * before that contained 115 entries and ended at `20261106200000`. The ledger
  * before that contained 114 entries and ended at `20261106140000`. The ledger
  * before that contained 112 entries and ended at `20261106003939`.
- * `20261106120000` and `20261106140000` were applied once and must not be
- * replayed. Do not apply either file to Production. The seven
- * commercial migrations through admin_commercial_record_forwarding_instructions_v1
- * were applied once to DEV project rmzozuiamjcclvtgutgd. The previous ledger
- * contained 105 entries and ended at `20261105120000`. Telloya
- * voice persistence was applied once to DEV project rmzozuiamjcclvtgutgd.
+ * `20261128120000`, `20261128130000` and `20261128140000` were applied once to
+ * DEV on 2026-11-28 (ADMIN-TY-R9-06) and must not be replayed. Do not apply
+ * any of them to Production. `20261106120000` and `20261106140000` were applied
+ * once and must not be replayed. Do not apply either file to Production. The
+ * seven commercial migrations through
+ * admin_commercial_record_forwarding_instructions_v1 were applied once to DEV
+ * project rmzozuiamjcclvtgutgd. The previous ledger contained 105 entries and
+ * ended at `20261105120000`. Telloya voice persistence was applied once to DEV
+ * project rmzozuiamjcclvtgutgd.
  * The repository file is unchanged: 29,033 characters, MD5
  * e786c89df769c12f71d8815011a5c1b5, SHA-256
  * e1b7a9a5053b7002a2f0cc77cff1a76b4552b4da8eb25685258f32e89537b4e3,
@@ -2168,13 +2175,24 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head remains `20261113120000`. Repository migration head is
- * `20261128140000` (source-only Telloya Checkout country eligibility after
- * source-only recurring then ingest). `pendingMigrations()` lists
- * `20261128120000_commercial_recurring_billing_v1.sql`, then
- * `20261128130000_telloya_inbound_admission_usage_ingest_v1.sql`, then
- * `20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql`.
- * Do not apply any pending tip to DEV or Production. `20261113120000`
+ * Applied DEV head is `20261128140000`. Repository migration head is
+ * `20261128140000`. `pendingMigrations()` is empty. `20261128120000`
+ * commercial_recurring_billing_v1 was applied once to DEV and must not be
+ * replayed. Do not apply `20261128120000` to Production. Repository file is
+ * 83,349 characters. MD5 9021cb911a092f9ef24621d4ebcc26f3. SHA-256
+ * 837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4.
+ * containsDataChange is false. `20261128130000`
+ * telloya_inbound_admission_usage_ingest_v1 was applied once to DEV and must
+ * not be replayed. Do not apply `20261128130000` to Production. Repository
+ * file is 24,317 characters. MD5 d5c3a40884fbdde9fdef4dcbd4d03d74. SHA-256
+ * 1c502e8537cc69fd7d29780aaa48fdd264e9dee34c9209f22ae866cb52397c29.
+ * containsDataChange is false. Webhook remains unmounted. Voice/usage flags
+ * stay off. `20261128140000`
+ * telloya_commercial_checkout_country_eligibility_v1 was applied once to DEV
+ * and must not be replayed. Do not apply `20261128140000` to Production.
+ * Repository file is 13,612 characters. MD5 b5b677b24e5ba1d63787ef143a46d40d.
+ * SHA-256 73036e714ca302e0051e9f665661b81bc12b5bdbc764d822a7af2164bfd4ec96.
+ * containsDataChange is false. `20261113120000`
  * telloya_offer_mail_test_allowlist_v1 was applied once to DEV. Repository
  * file is 70,342 characters. MD5 0ed68955835e7045e967f0f8882e3338. SHA-256
  * 107b3b7ec515626780ec3d4e8d90ed04b69f5628d67e966e667595b15838adc5.

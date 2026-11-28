@@ -43,7 +43,7 @@ Existing Guided/Managed/Guard / omnibus agreement work already carries shared fo
 
 | Record | Source-only / DEV status |
 | --- | --- |
-| Purchaser-country Checkout fence | Source migration `20261128140000` (this phase); `appliedToDev: false` |
+| Purchaser-country Checkout fence | Migration `20261128140000` applied once to DEV (ADMIN-TY-R9-06); `appliedToDev: true`; do not replay; not applied to Production |
 | UK eligible path | Verified GB establishment + `seller_vat_status_v1() = NOT_VAT_REGISTERED` + acceptance `NOT_APPLICABLE` |
 | International paid Checkout | Fail-closed `country_not_eligible` until durable per-country decision rows exist |
 | Hosted TELLOYA APPROVED agreements / plans | Still **0** on DEV — not created in this phase |

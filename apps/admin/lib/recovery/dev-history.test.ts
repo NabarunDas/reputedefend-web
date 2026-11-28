@@ -94,11 +94,7 @@ function normalized(sql: string): string {
 
 describe("DEV-HISTORY-01 recovered statements", () => {
   it("locks the seven applied statements and recognises DEV-applied Step 10B", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      "20261128120000_commercial_recurring_billing_v1.sql",
-      "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
-      "20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql",
-    ])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,

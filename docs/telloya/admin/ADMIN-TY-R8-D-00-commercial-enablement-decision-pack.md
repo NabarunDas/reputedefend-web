@@ -2,7 +2,7 @@
 
 **Status:** audit and owner decision preparation; **R9-04A reconciled** to separate owner *policy* approval from technical activation.  
 **Baseline tip at pack authoring:** `43d8c815fb26e4481f09bd2c75bd08d21221346c` on draft PR #487; R9-04A map: `ADMIN-TY-R9-04A-approval-to-artifact-map.md`.  
-**DEV ledger:** 124 migrations; applied head `20261113120000`; repository head `20261128140000`; pending tips `20261128120000` then `20261128130000` then `20261128140000` (source-only; do not apply). Allowlist applied once; do not replay; grants not seeded; send still disabled.  
+**DEV ledger:** 127 migrations; applied head `20261128140000`; repository head `20261128140000`; `pendingMigrations()` empty. Tips `20261128120000`/`130000`/`140000` applied once (do not replay; not Production). Allowlist applied once; do not replay; grants not seeded; send still disabled.  
 **This pack does not** create or approve commercial rows, enable email, send messages, run hosted SQL, change Vercel, create Stripe objects, contact Retell, modify Production, or merge.
 
 Reuse ProfileRelaunch commercial mechanisms. Do not build a second Telloya sales stack. Do not re-ask decisions already recorded in `telloyaOwnerApprovedPolicy`, `telloyaLocationPolicy`, C-06A/C-06B, or `docs/telloya/phase-c/catalogue-proposal.md`.

@@ -29,19 +29,30 @@ const commercialTail = [
 
 describe("Telloya commercial migration chain", () => {
   it("records the commercial tail and allowlist migration as applied with nothing pending", () => {
-    expect(appliedMigrationHead.filename).toBe("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")
+    expect(appliedMigrationHead.filename).toBe("20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
     const pending = pendingMigrations()
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
-    expect(pending.map(entry => entry.filename)).toEqual([
-      "20261128120000_commercial_recurring_billing_v1.sql",
-      "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
-      "20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql",
-    ])
+    expect(pending.map(entry => entry.filename)).toEqual([])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
+    expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
+      appliedToDev: true,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
+    expect(findMigration("20261128130000_telloya_inbound_admission_usage_ingest_v1.sql")).toMatchObject({
+      appliedToDev: true,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
+    expect(findMigration("20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql")).toMatchObject({
+      appliedToDev: true,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
     expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: true,

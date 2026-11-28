@@ -40,7 +40,7 @@ Overage: £0.25/min only with opt-in + hard cap (stored on acceptance; not a cat
 ## Explicit non-goals of this plan
 
 - No Production seed.
-- No hosted apply of pending tips (`20261128120000`, `20261128130000`, `20261128140000`).
+- Tips `20261128120000`, `20261128130000`, `20261128140000` are already applied on DEV (ADMIN-TY-R9-06); do not replay; do not apply to Production. This staging plan still does not seed catalogue or legal rows.
 - No customer email, Retell activation, or website legal publication.
 - No fake verified business or mailbox.
 

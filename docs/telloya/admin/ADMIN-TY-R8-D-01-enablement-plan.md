@@ -12,7 +12,7 @@ Enable one **controlled DEV-only** official Telloya offer path that reuses exist
 
 ## Preconditions (must already be true)
 
-- DEV ledger applied head `20261113120000`; allowlist applied once (do not replay); R8 approve/send RPCs present; `pendingMigrations()` empty; grants not seeded; send/catalogue still disabled.
+- DEV ledger applied head `20261128140000` (127 entries); tips `20261128120000`/`130000`/`140000` applied once (do not replay; not Production); allowlist applied once (do not replay); R8 approve/send RPCs present; `pendingMigrations()` empty; grants not seeded; send/catalogue still disabled.
 - Owner policy prices and commercial rules unchanged (`telloyaOwnerApprovedPolicy`).
 - Written owner sign-off for D1–D9 in R8-D-00 (D10 is R9).
 

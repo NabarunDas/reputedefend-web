@@ -251,8 +251,9 @@ describe("commercial payment preparation command", () => {
       return { status: "success", activated: true }
     })
     const provider = { mode: "fake" } as PaymentProvider
-    await expect(openCommercialCheckout(origin, { ...prepared, taxBehaviour: "EXCLUSIVE" }, provider)).rejects.toBeInstanceOf(PaymentsDisabledError)
-    await expect(openCommercialCheckout(origin, { ...prepared, taxBehaviour: "INCLUSIVE" }, provider)).rejects.toBeInstanceOf(PaymentsDisabledError)
+    const asPrepared = (row: Record<string, unknown>) => row as unknown as Parameters<typeof openCommercialCheckout>[1]
+    await expect(openCommercialCheckout(origin, asPrepared({ ...prepared, taxBehaviour: "EXCLUSIVE" }), provider)).rejects.toBeInstanceOf(PaymentsDisabledError)
+    await expect(openCommercialCheckout(origin, asPrepared({ ...prepared, taxBehaviour: "INCLUSIVE" }), provider)).rejects.toBeInstanceOf(PaymentsDisabledError)
     mocks.rpc.mockClear()
     const blocked = await portalCommercialPaymentCommand(req({ selector }))
     expect(blocked.status).toBe(503)

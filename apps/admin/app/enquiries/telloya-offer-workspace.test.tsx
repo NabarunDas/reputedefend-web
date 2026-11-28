@@ -336,6 +336,134 @@ describe("Telloya offer workspace", () => {
     expect(screen.getByRole("button", { name: "Preview email" })).toBeTruthy()
   })
 
+  it("marks catalogue and terms ready when approved plans exist but location and authority are still pending", () => {
+    const unofferable = {
+      ...growthPlan,
+      offerable: false,
+      unavailableReason: "locations" as const,
+      selectedLocations: 0,
+    }
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({
+        needsReconciliation: false,
+        sendable: false,
+        blockers: [
+          { code: "business_authority_unverified", message: "Business authority must be verified before a sendable offer can be prepared." },
+          { code: "operating_location_unconfirmed", message: "An operating location must be confirmed before a sendable offer can be prepared." },
+        ],
+        exceptions: [{ code: "confirm_operating_location", message: "Confirm the operating location. Enquiry location text is not a verified service address, and a sole existing location is not selected automatically." }],
+      })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "pending",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: false }],
+        approvedPlans: [
+          unofferable,
+          { ...unofferable, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", tierCode: "BASIC", tierLabel: "Basic", amountMinor: 4900, baseAmountMinor: 4900, includedMinutes: 120 },
+          { ...unofferable, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1", tierCode: "PRO", tierLabel: "Pro", amountMinor: 12000, baseAmountMinor: 12000, includedMinutes: 500 },
+        ],
+      }}
+    />)
+
+    const checklist = screen.getByRole("heading", { name: "Before this can be sent" }).parentElement
+    expect(checklist?.textContent).toMatch(/✓ Approved Telloya plan catalogue/)
+    expect(checklist?.textContent).toMatch(/✓ Approved service agreement and tax treatment/)
+    expect(checklist?.textContent).toMatch(/○ Verified business authority/)
+    expect(checklist?.textContent).toMatch(/○ Confirmed operating location/)
+    expect(checklist?.textContent).toMatch(/○ Official offer prepared/)
+    expect(checklist?.textContent).toMatch(/○ Offer email controls approved/)
+
+    expect(screen.getByText("£79.00 / month")).toBeTruthy()
+    expect(screen.getByText(/Enquiry Guard interest is not a chargeable selection/)).toBeTruthy()
+    expect(screen.getAllByText(/Growth £79\.00/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: "Approve & Send Offer" })).toBeNull()
+    expect(screen.queryByText(/approved Telloya plan catalogue is not configured/)).toBeNull()
+    expect(screen.queryByText(/approved service agreement and tax treatment are not configured/)).toBeNull()
+
+    expect(screen.getByText(/Quote saved — cannot send yet/)).toBeTruthy()
+    const blocked = screen.getByText(/Quote saved — cannot send yet/).closest(".notice")
+    expect(blocked?.textContent).toMatch(/Verified business authority/)
+    expect(blocked?.textContent).toMatch(/Confirmed operating location/)
+    expect(blocked?.textContent).not.toMatch(/Approved Telloya plan catalogue/)
+    expect(blocked?.textContent).not.toMatch(/approved Telloya plan catalogue is not configured/)
+    expect(blocked?.textContent).not.toMatch(/Confirm the operating location\. Enquiry location/)
+  })
+
+  it("keeps Approve & Send closed until a matching offerable Growth plan exists, then prices explicit Guard only", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({
+        needsReconciliation: false,
+        exceptions: [],
+        blockers: [],
+        sendable: true,
+        primaryLabel: "Approve & Send Offer",
+        onboardingStep: "next",
+        guardInterestSummary: "Guard interest recorded for 1 location. Unticked until Admin chooses Guard locations.",
+      })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [
+          { id: voiceId, name: "London workshop", country: "United Kingdom", selected: true },
+          { id: guardOnlyId, name: "Second depot", country: "United Kingdom", selected: false },
+        ],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByRole("button", { name: "Approve & Send Offer" })).toBeTruthy()
+    expect(screen.getByText("£79.00 / month")).toBeTruthy()
+    expect(screen.getByText(/Official offer total £79\.00 per month for Telloya alone/)).toBeTruthy()
+    expect(screen.queryByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ })).toBeTruthy()
+    expect((screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }) as HTMLInputElement).checked).toBe(false)
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
+    expect(screen.getByText("£88.99 / month")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Review & approve" })).toBeNull()
+
+    cleanup()
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({
+        needsReconciliation: false,
+        exceptions: [],
+        blockers: [
+          { code: "approved_catalogue_missing", message: "Not sendable — approved Telloya plan catalogue is not configured." },
+          { code: "service_agreement_missing", message: "Not sendable — approved service agreement and tax treatment are not configured." },
+          { code: "tax_treatment_unconfigured", message: "Not sendable — tax treatment is not configured." },
+        ],
+        sendable: false,
+        onboardingStep: "next",
+      })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1, planTier: "growth" })}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: false,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [],
+      }}
+    />)
+    expect(screen.getByText(/○ Approved Telloya plan catalogue/)).toBeTruthy()
+    expect(screen.getByText(/Quote saved — cannot send yet/)).toBeTruthy()
+    const missing = screen.getByText(/Quote saved — cannot send yet/).closest(".notice")
+    expect(missing?.textContent).toMatch(/Approved Telloya plan catalogue/)
+    expect(missing?.textContent).toMatch(/Approved service agreement and tax treatment/)
+    expect(missing?.textContent).not.toMatch(/Not sendable — approved Telloya plan catalogue is not configured/)
+    expect(screen.queryByRole("button", { name: "Approve & Send Offer" })).toBeNull()
+  })
+
   it("shows Basic £49 and Pro £120 catalogue totals including Guard at £9.99", () => {
     const { rerender } = render(<TelloyaOfferWorkspace
       enquiryId={enquiryId}

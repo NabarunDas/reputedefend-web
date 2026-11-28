@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   draftChecklist,
+  telloyaCatalogueConfigured,
   draftSaveReady,
   draftSelectionsEqual,
   emptyTelloyaOfferDraft,
@@ -162,9 +163,31 @@ describe("Telloya offer draft calculator", () => {
       customAmountPence: 15000,
       customIncludedMinutes: 700,
     })).toBeNull()
+    expect(telloyaCatalogueConfigured([
+      { offerable: false, unavailableReason: "locations", conditionsStatus: "APPROVED" },
+      { offerable: false, unavailableReason: "locations", conditionsStatus: "APPROVED" },
+    ])).toBe(true)
+    expect(telloyaCatalogueConfigured([
+      { offerable: false, unavailableReason: "price", conditionsStatus: "APPROVED" },
+    ])).toBe(true)
+    expect(telloyaCatalogueConfigured([])).toBe(false)
+    expect(draftChecklist({
+      termsConfigured: true,
+      catalogueConfigured: true,
+      membershipVerified: false,
+      selectedLocations: 0,
+      offerReady: false,
+    })).toEqual([
+      { code: "catalogue", label: "Approved Telloya plan catalogue", ready: true },
+      { code: "terms", label: "Approved service agreement and tax treatment", ready: true },
+      { code: "authority", label: "Verified business authority", ready: false },
+      { code: "location", label: "Confirmed operating location", ready: false },
+      { code: "offer", label: "Official offer prepared", ready: false },
+      { code: "mail", label: "Offer email controls approved", ready: false },
+    ])
     expect(draftChecklist({
       termsConfigured: false,
-      offerablePlans: 0,
+      catalogueConfigured: false,
       membershipVerified: false,
       selectedLocations: 0,
       offerReady: false,

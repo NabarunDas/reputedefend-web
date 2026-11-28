@@ -12,6 +12,9 @@ import {
   formatCustomAmountGbpInput,
   mapDraftTierToApprovedPlan,
   parseCustomAmountGbpInput,
+  telloyaCatalogueConfigured,
+  telloyaChecklistCoveredBlockers,
+  telloyaChecklistCoveredExceptions,
   telloyaDraftPricingFacts,
   type TelloyaDraftPlanTier,
   type TelloyaOfferDraftPanel,
@@ -105,6 +108,7 @@ export function TelloyaOfferWorkspace({
   const version = request?.version ?? 0
   const plans = supported?.approvedPlans ?? []
   const offerable = plans.filter(plan => plan.offerable)
+  const catalogueConfigured = telloyaCatalogueConfigured(plans)
   const businessLocations = supported?.locations ?? []
   const selectedLocations = businessLocations.filter(item => item.selected)
   const usableBusinesses = supported?.businesses.filter(item => item.membership !== "revoked") ?? []
@@ -121,12 +125,25 @@ export function TelloyaOfferWorkspace({
   }), [draft])
   const checklist = draftChecklist({
     termsConfigured: supported?.termsConfigured === true,
-    offerablePlans: offerable.length,
+    catalogueConfigured,
     membershipVerified: supported?.membership === "verified",
     selectedLocations: selectedLocations.length,
     offerReady,
     mailReady: offer.availability === "ready",
   })
+  const incompleteChecklist = checklist.filter(item => !item.ready && item.code !== "offer" && item.code !== "mail")
+  const coveredBlockerCodes = new Set(
+    incompleteChecklist.flatMap(item =>
+      telloyaChecklistCoveredBlockers[item.code as keyof typeof telloyaChecklistCoveredBlockers] ?? [],
+    ),
+  )
+  const coveredExceptionCodes = new Set(
+    incompleteChecklist.flatMap(item =>
+      telloyaChecklistCoveredExceptions[item.code as keyof typeof telloyaChecklistCoveredExceptions] ?? [],
+    ),
+  )
+  const uniqueBlockers = workspace.blockers.filter(item => !(coveredBlockerCodes as Set<string>).has(item.code))
+  const uniqueExceptions = workspace.exceptions.filter(item => !(coveredExceptionCodes as Set<string>).has(item.code))
   const unsavedChanges = !draftSelectionsEqual(draft, persistedDraft)
   const draftSavedClean = persistedDraft.version > 0 && !unsavedChanges
   const savedGuardUnresolved = draftSavedClean
@@ -488,6 +505,11 @@ export function TelloyaOfferWorkspace({
 
       <h3>Relaunch Guard</h3>
       <p className="muted">Optional at {formatGbpPence(telloyaDraftPricingFacts.guardUnitPence)} per location / month. Off by default. Guard locations are chosen separately from the single Telloya receptionist operating location and do not add receptionist capacity.</p>
+      {workspace.guardInterestSummary.includes("Guard interest") && draft.guardLocationIds.length === 0 ? (
+        <p className="muted" role="note">
+          Enquiry Guard interest is not a chargeable selection. The saved draft estimate stays Telloya-only (for example Growth {formatGbpPence(7900)}) until Admin ticks explicit Guard locations ({formatGbpPence(telloyaDraftPricingFacts.guardUnitPence)} each — for example {formatGbpPence(8899)} with one Guard location).
+        </p>
+      ) : null}
       {businessLocations.length > 0
         ? <fieldset disabled={draftLocked}>
           <legend className="sr-only">Relaunch Guard locations</legend>
@@ -604,11 +626,14 @@ export function TelloyaOfferWorkspace({
     {quoteSavedBlocked && <div className="notice notice-warning" role="status">
       <p>Quote saved — cannot send yet.</p>
       <ul>
-        {checklist.filter(item => !item.ready && item.code !== "offer" && item.code !== "mail").map(item => <li key={item.code}>{item.label}</li>)}
-        {workspace.blockers.map(item => <li key={item.code}>{item.message}</li>)}
-        {workspace.exceptions.map(item => <li key={item.code}>{item.message}</li>)}
+        {incompleteChecklist.map(item => <li key={item.code}>{item.label}</li>)}
+        {uniqueBlockers.map(item => <li key={item.code}>{item.message}</li>)}
+        {uniqueExceptions.map(item => <li key={item.code}>{item.message}</li>)}
         {savedGuardUnresolved && <li>Confirm explicit Guard locations or clear the proposed quantity.</li>}
         {persistedDraft.planTier === "custom" && matchedApproved == null && <li>Custom draft still needs a matching approved catalogue version.</li>}
+        {catalogueConfigured && offerable.length === 0 && selectedLocations.length > 0 && matchedApproved == null && persistedDraft.planTier && persistedDraft.planTier !== "custom" && (
+          <li>No approved catalogue version matches this saved draft amount and minutes for the confirmed location quantity.</li>
+        )}
       </ul>
     </div>}
 

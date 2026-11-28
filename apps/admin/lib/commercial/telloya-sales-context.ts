@@ -2,6 +2,7 @@ import type { EnquiryPayload } from "../enquiries/model"
 import { telloyaPlanInterestLabel } from "./telloya-admin-journey"
 import type { OnboardingView } from "./onboarding"
 import type { TelloyaOfferPanel } from "../../app/enquiries/telloya-offer-actions"
+import { telloyaCatalogueConfigured } from "./telloya-offer-draft"
 import { formatGbpPence, previewTelloyaOffer } from "./telloya-offer"
 
 export type TelloyaSalesException =
@@ -159,11 +160,16 @@ export function buildTelloyaSalesWorkspace(input: {
 
   const plans = onboarding?.approvedPlans ?? []
   const offerable = plans.filter(plan => plan.offerable)
-  if (demoCompleted && (!onboarding?.termsConfigured || offerable.length === 0)) {
+  const catalogueConfigured = telloyaCatalogueConfigured(plans)
+  // Catalogue configured ≠ request offerable. Zero selected locations correctly
+  // makes plans unofferable without meaning the approved catalogue is missing.
+  if (demoCompleted && !catalogueConfigured) {
     blockers.push({
       code: "approved_catalogue_missing",
       message: "Not sendable — approved Telloya plan catalogue is not configured.",
     })
+  }
+  if (demoCompleted && !onboarding?.termsConfigured) {
     blockers.push({
       code: "service_agreement_missing",
       message: "Not sendable — approved service agreement and tax treatment are not configured.",

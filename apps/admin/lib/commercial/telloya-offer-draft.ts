@@ -214,16 +214,36 @@ export function estimateTelloyaDraft(input: {
   }
 }
 
+/**
+ * Catalogue is configured when approved plan versions exist, even if none are
+ * currently offerable for this request (for example zero selected locations).
+ * Offerable is a separate, stricter gate used only for send readiness.
+ */
+export function telloyaCatalogueConfigured(plans: ReadonlyArray<{
+  offerable: boolean
+  unavailableReason: string | null
+  conditionsStatus?: string | null
+}>): boolean {
+  return plans.some(plan =>
+    plan.offerable
+    || plan.conditionsStatus === "APPROVED"
+    || plan.unavailableReason === "locations"
+    || plan.unavailableReason === "tier"
+    || plan.unavailableReason === "price"
+    || plan.unavailableReason === "quotation"
+  )
+}
+
 export function draftChecklist(input: {
   termsConfigured: boolean
-  offerablePlans: number
+  catalogueConfigured: boolean
   membershipVerified: boolean
   selectedLocations: number
   offerReady: boolean
   mailReady?: boolean
 }): { code: string; label: string; ready: boolean }[] {
   return [
-    { code: "catalogue", label: "Approved Telloya plan catalogue", ready: input.offerablePlans > 0 },
+    { code: "catalogue", label: "Approved Telloya plan catalogue", ready: input.catalogueConfigured },
     { code: "terms", label: "Approved service agreement and tax treatment", ready: input.termsConfigured },
     { code: "authority", label: "Verified business authority", ready: input.membershipVerified },
     { code: "location", label: "Confirmed operating location", ready: input.selectedLocations > 0 },
@@ -231,6 +251,19 @@ export function draftChecklist(input: {
     { code: "mail", label: "Offer email controls approved", ready: input.mailReady === true },
   ]
 }
+
+/** Reasons already covered by the send checklist — keep Quote-saved warnings unique. */
+export const telloyaChecklistCoveredBlockers = {
+  catalogue: ["approved_catalogue_missing"],
+  terms: ["service_agreement_missing", "tax_treatment_unconfigured"],
+  authority: ["business_authority_unverified"],
+  location: ["operating_location_unconfirmed"],
+} as const
+
+export const telloyaChecklistCoveredExceptions = {
+  location: ["confirm_operating_location"],
+  authority: ["confirm_business_authority", "resolve_business", "revoked_membership"],
+} as const
 
 export function mapDraftTierToApprovedPlan<T extends {
   tierCode: string | null

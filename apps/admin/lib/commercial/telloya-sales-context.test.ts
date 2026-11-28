@@ -130,6 +130,120 @@ describe("buildTelloyaSalesWorkspace", () => {
     expect(workspace?.sendable).toBe(false)
   })
 
+  it("keeps approved catalogue configured when plans are unofferable only for missing locations", () => {
+    const unofferableGrowth = {
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      versionNumber: 1,
+      tierCode: "GROWTH" as const,
+      tierLabel: "Growth",
+      amountMinor: 7900,
+      currency: "GBP",
+      cadence: "month",
+      termsRef: "terms",
+      includedMinutes: 300,
+      baseAmountMinor: 7900,
+      guardUnitMinor: 999,
+      overageRateMinor: null,
+      conditionsStatus: "APPROVED",
+      telloyaQuantity: 1,
+      guardQuantity: null,
+      selectedLocations: 0,
+      guardAddonUnitMinor: 999,
+      offerable: false,
+      unavailableReason: "locations" as const,
+      matchesApprovedSchedule: true,
+    }
+    const workspace = buildTelloyaSalesWorkspace({
+      payload: payload(),
+      demoStatus: "COMPLETED",
+      onboarding: {
+        ...classifyView,
+        step: "next",
+        termsConfigured: true,
+        membership: "pending",
+        request: {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          product: "TELLOYA",
+          state: "MAILBOX_REQUIRED",
+          version: 3,
+          customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          declineReason: null,
+          subscriptionId: null,
+        },
+        customer: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: "Alex Owner", emailVerified: false, version: 1 },
+        businesses: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", name: "Owner Yard", membership: "pending", membershipVersion: 1 }],
+        locations: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "London workshop", country: "United Kingdom", selected: false }],
+        approvedPlans: [
+          unofferableGrowth,
+          { ...unofferableGrowth, id: "ffffffff-ffff-4fff-8fff-ffffffffffff", tierCode: "BASIC", tierLabel: "Basic", amountMinor: 4900, baseAmountMinor: 4900, includedMinutes: 120 },
+          { ...unofferableGrowth, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", tierCode: "PRO", tierLabel: "Pro", amountMinor: 12000, baseAmountMinor: 12000, includedMinutes: 500 },
+        ],
+      },
+      offer: { availability: "no_offer" },
+    })
+    expect(workspace?.sendable).toBe(false)
+    expect(workspace?.blockers.map(item => item.code)).toEqual([
+      "business_authority_unverified",
+      "operating_location_unconfirmed",
+    ])
+    expect(workspace?.blockers.some(item => item.code === "approved_catalogue_missing")).toBe(false)
+    expect(workspace?.blockers.some(item => item.code === "service_agreement_missing")).toBe(false)
+    expect(workspace?.blockers.some(item => item.code === "tax_treatment_unconfigured")).toBe(false)
+    expect(workspace?.exceptions.some(item => item.code === "confirm_operating_location")).toBe(true)
+    expect(workspace?.guardInterestSummary).toMatch(/Unticked until Admin chooses/)
+  })
+
+  it("does not claim catalogue missing when a plan is unofferable only for price or tier mismatch", () => {
+    const workspace = buildTelloyaSalesWorkspace({
+      payload: payload(),
+      demoStatus: "COMPLETED",
+      onboarding: {
+        ...classifyView,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        request: {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          product: "TELLOYA",
+          state: "IN_REVIEW",
+          version: 4,
+          customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          declineReason: null,
+          subscriptionId: null,
+        },
+        locations: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "Yard", country: "United Kingdom", selected: true }],
+        approvedPlans: [{
+          id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          versionNumber: 1,
+          tierCode: "GROWTH",
+          tierLabel: "Growth",
+          amountMinor: 8900,
+          currency: "GBP",
+          cadence: "month",
+          termsRef: "terms",
+          includedMinutes: 250,
+          baseAmountMinor: 8900,
+          guardUnitMinor: 999,
+          overageRateMinor: null,
+          conditionsStatus: "APPROVED",
+          telloyaQuantity: 1,
+          guardQuantity: null,
+          selectedLocations: 1,
+          guardAddonUnitMinor: 999,
+          offerable: false,
+          unavailableReason: "price",
+          matchesApprovedSchedule: false,
+        }],
+      },
+      offer: { availability: "no_offer" },
+    })
+    expect(workspace?.sendable).toBe(false)
+    expect(workspace?.blockers.some(item => item.code === "approved_catalogue_missing")).toBe(false)
+    expect(workspace?.blockers.some(item => item.code === "service_agreement_missing")).toBe(false)
+  })
+
   it("does not mark the offer sendable before authority, location and catalogue gates pass", () => {
     const workspace = buildTelloyaSalesWorkspace({
       payload: payload(),

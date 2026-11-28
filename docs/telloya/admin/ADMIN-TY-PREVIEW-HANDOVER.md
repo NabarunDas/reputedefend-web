@@ -141,7 +141,7 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R9-04A | DONE in source | `8f5094c8af33ed44676ab100eddbdc0dff5477da` | Portal product gate + Complete LIVE preserved; D1–D10 pack/handover policy-vs-technical reconcile; approval-to-artifact map; portal route gate tests. |
 | ADMIN-TY-R9-05 | DONE in source | `370001194c0f3468fdca92b875975da6665e28d4` | Source-only `20261128140000` Telloya Checkout country eligibility; UK verified path; international fail-closed; SA redline + DEV catalogue staging plan; disposable eligibility tests. |
 | ADMIN-TY-R9-06 | DONE (manifest reconcile) | `50d0a92ab218d652a0a298ef5c416d1f41984df3` | Reconcile after owner-authorised DEV apply of `20261128120000`/`130000`/`140000`; ledger 127; head `20261128140000`; `pendingMigrations()` empty; Production/activation gates unchanged; advisories documented only. |
-| ADMIN-TY-R9-07 | DONE in source | _(this tip)_ | Stale readiness/stopCondition DEV-head gate fixed; Telloya SA+privacy review pack; catalogue staging dry-run; R9-08 checklist; no hosted seed. |
+| ADMIN-TY-R9-07 | DONE in source | `7d0e0b505c1d677e4c251832d44718f8acff9909` | Stale readiness/stopCondition DEV-head gate fixed; Telloya SA+privacy review pack; catalogue staging dry-run; R9-08 checklist; no hosted seed. |
 
 ## Test matrix
 

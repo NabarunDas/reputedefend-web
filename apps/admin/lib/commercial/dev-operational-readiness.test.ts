@@ -20,7 +20,6 @@ describe("controlled Retell DEV operational readiness", () => {
     expect(readiness).toContain("`20261128120000`")
     expect(readiness).toContain("`20261128130000`")
     expect(readiness).toContain("`20261128140000`")
-    expect(readiness).toContain("`20261128140000`")
     expect(readiness).toContain("`20261113120000`")
     expect(readiness).toContain("I understand this controlled web call may incur a provider usage charge.")
     expect(readiness).toContain("max_call_duration_ms")

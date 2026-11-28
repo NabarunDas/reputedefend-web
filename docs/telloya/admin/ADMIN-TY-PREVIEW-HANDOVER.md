@@ -139,7 +139,7 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R9-03 | DONE in source | `82b44cb25193d61e5126a58fbd86c478b4bfa62e` | Merged `origin/develop` after PR #490 into draft PR #487 (merge `82d2042b`); both tip migrations pending; R9-01/R9-02 + inbound ingest protections preserved; telloya smoke retries Next security nudge; no hosted apply. |
 | ADMIN-TY-R9-04 | DONE in source | `c7475cc6d083a07aaed0a70af214f3f3d410fccd` | Gated Checkout initiation adapter + Telloya plan/Guard gates; portal reuses shared initiator; fake-provider unit + payment-replay disposable DB; `startTelloyaCheckout` still `not_created`; no Stripe network; no new migration. |
 | ADMIN-TY-R9-04A | DONE in source | `8f5094c8af33ed44676ab100eddbdc0dff5477da` | Portal product gate + Complete LIVE preserved; D1–D10 pack/handover policy-vs-technical reconcile; approval-to-artifact map; portal route gate tests. |
-| ADMIN-TY-R9-05 | DONE in source | *(tip after push)* | Source-only `20261128140000` Telloya Checkout country eligibility; UK verified path; international fail-closed; SA redline + DEV catalogue staging plan; disposable eligibility tests. |
+| ADMIN-TY-R9-05 | DONE in source | `370001194c0f3468fdca92b875975da6665e28d4` | Source-only `20261128140000` Telloya Checkout country eligibility; UK verified path; international fail-closed; SA redline + DEV catalogue staging plan; disposable eligibility tests. |
 
 ## Test matrix
 

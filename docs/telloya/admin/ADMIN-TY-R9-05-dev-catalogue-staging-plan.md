@@ -10,7 +10,7 @@
 2. Exact APPROVED `version_ref` + `content_hash` computed from that locked body.
 3. UK tax encode decision written into seed rows as `tax_behaviour = NOT_APPLICABLE` while seller remains `NOT_VAT_REGISTERED` (owner policy already approved — encode only).
 4. Separate owner authorisation to seed DEV (this document is not that authorisation).
-5. Pending source migrations remain unapplied until their own review; catalogue seed is independent of applying `20261128140000`.
+5. DEV migration ledger is reconciled at head `20261128140000` (127 applied; `pendingMigrations()` empty after ADMIN-TY-R9-06). Do not replay `20261128120000`, `20261128130000`, or `20261128140000`. Catalogue seed remains a separate owner authorisation and is independent of those already-applied schema tips.
 
 ## Proposed staging rows (placeholders — fill checksums only after final SA lock)
 

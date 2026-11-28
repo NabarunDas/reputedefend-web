@@ -1,7 +1,7 @@
 # ADMIN-TY preview handover
 
 **Status:** ADMIN-TY-R9-06 on draft PR #487. Owner-authorised DEV apply of `20261128120000`, `20261128130000`, and `20261128140000` reconciled in manifest (`appliedToDev: true`; exact SQL/checksums unchanged). DEV ledger 127 entries; applied head = repository head `20261128140000`; `pendingMigrations()` empty. Production not applied. Telloya Checkout country fence and recurring/ingest RPCs are on DEV schema only — commercial/mail/voice/Checkout launch gates remain BLOCKED (no Stripe/Retell/email/seed; D10 absent; Complete lane preserved). R9-05 SA redline + catalogue staging plan remain review-ready only. Supabase advisories (241 INFO `rls_enabled_no_policy`, WARN mutable `search_path` / public security-definer / Auth leaked-password) documented for separate audit — no DB change in this task. Not authorisation to call Stripe, seed, send mail, place a call, merge, change Production, or apply further hosted migrations.
-**Baseline:** R9-04A tip `f07ce56dbb1a01955a1111bae416d637e128ba16` on `cursor/telloya-admin-e2e-preview-20261112` / draft PR #487 → `develop`.
+**Baseline:** R9-06 tip `50d0a92ab218d652a0a298ef5c416d1f41984df3` on `cursor/telloya-admin-e2e-preview-20261112` / draft PR #487 → `develop`.
 
 ## Phase labels (R8)
 
@@ -140,7 +140,7 @@ These functions write or read the shared ProfileRelaunch records. They stay clos
 | ADMIN-TY-R9-04 | DONE in source | `c7475cc6d083a07aaed0a70af214f3f3d410fccd` | Gated Checkout initiation adapter + Telloya plan/Guard gates; portal reuses shared initiator; fake-provider unit + payment-replay disposable DB; `startTelloyaCheckout` still `not_created`; no Stripe network; no new migration. |
 | ADMIN-TY-R9-04A | DONE in source | `8f5094c8af33ed44676ab100eddbdc0dff5477da` | Portal product gate + Complete LIVE preserved; D1–D10 pack/handover policy-vs-technical reconcile; approval-to-artifact map; portal route gate tests. |
 | ADMIN-TY-R9-05 | DONE in source | `370001194c0f3468fdca92b875975da6665e28d4` | Source-only `20261128140000` Telloya Checkout country eligibility; UK verified path; international fail-closed; SA redline + DEV catalogue staging plan; disposable eligibility tests. |
-| ADMIN-TY-R9-06 | DONE (manifest reconcile) | _(this tip)_ | Reconcile after owner-authorised DEV apply of `20261128120000`/`130000`/`140000`; ledger 127; head `20261128140000`; `pendingMigrations()` empty; Production/activation gates unchanged; advisories documented only. |
+| ADMIN-TY-R9-06 | DONE (manifest reconcile) | `50d0a92ab218d652a0a298ef5c416d1f41984df3` | Reconcile after owner-authorised DEV apply of `20261128120000`/`130000`/`140000`; ledger 127; head `20261128140000`; `pendingMigrations()` empty; Production/activation gates unchanged; advisories documented only. |
 
 ## Test matrix
 

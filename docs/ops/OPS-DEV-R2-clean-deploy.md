@@ -40,17 +40,20 @@ Always pass `source_sha` = the 40-character #509 commit with 130 Telloya migrati
 1. Repo **Settings → Environments → New environment** named `ops-dev-r2-clean-dev`.
 2. Enable **Required reviewers** (owner/ChatGPT).
 3. **Add secret** `CLEAN_DEV_SUPABASE_DB_URL` (Postgres URI). Optional: `CLEAN_DEV_SUPABASE_ACCESS_TOKEN` (not used by `--db-url --skip-vault`).
-4. Do not store those values in issues, PR comments, or Cursor chat.
+4. **Add environment variable** `APPROVED_SOURCE_SHA` = the reviewed 40-char tip SHA before any `phase=apply` dispatch.
+5. Do not store secret values in issues, PR comments, or Cursor chat.
 
 ## Migration phases (workflow does not restore catalogue)
 
 | Phase | Who | What |
 | --- | --- | --- |
-| `dry-run` | GitHub workflow or local CLI | URL parse, empty preflight (0 public tables, 0 migration rows, 0 Auth users), pinned CLI `--version`, **mandatory** `db push --dry-run` |
-| `apply` | Separate dispatch after reviewing dry-run logs | Same preflight, dry-run again, then `db push` without `--dry-run`, then ledger postflight **130 / `20261128140000`** |
-| `verify-ledger` | Read-only | 130 versions / head only |
+| `dry-run` | GitHub workflow or local CLI | URL parse via validator **exit status**, empty preflight (0 public tables, **migration ledger table absent**, 0 Auth users), pinned CLI `--version`, **mandatory** `db push --dry-run` |
+| `apply` | Separate dispatch after reviewing dry-run logs | Same preflight, dry-run again, `source_sha` must equal environment `APPROVED_SOURCE_SHA`, then `db push` without `--dry-run`, then ledger postflight **130 / `20261128140000`** |
+| `verify-ledger` | Read-only | Ledger table present + 130 versions / head |
 
-`apply` requires `phase=apply`, `apply_migrations=true`, and `confirm_dry_run_reviewed=true`.
+`apply` requires `phase=apply`, `apply_migrations=true`, `confirm_dry_run_reviewed=true`, and `APPROVED_SOURCE_SHA`.
+
+Preflight SQL uses `pg_catalog` only for the migration ledger. It must **not** `SELECT` from `supabase_migrations.schema_migrations` while the table is absent (PostgreSQL 42P01).
 
 Hosted entrypoint: `scripts/ops-dev-r2-hosted.sh` (also invoked by both workflows).
 

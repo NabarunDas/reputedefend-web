@@ -12,6 +12,7 @@ AUTHORISE="${AUTHORISE_PROJECT_REF:-}"
 SOURCE_SHA="${SOURCE_SHA:-}"
 CONFIRM_DRY_RUN="${CONFIRM_DRY_RUN_REVIEWED:-false}"
 APPLY_MIGRATIONS="${APPLY_MIGRATIONS:-false}"
+APPROVED_SOURCE_SHA="${APPROVED_SOURCE_SHA:-}"
 
 cd "$ROOT"
 
@@ -41,13 +42,14 @@ fi
 
 : "${CLEAN_DEV_SUPABASE_DB_URL:?Missing CLEAN_DEV_SUPABASE_DB_URL}"
 
-printf '%s' "$CLEAN_DEV_SUPABASE_DB_URL" | node "$ROOT/scripts/ops-dev-r2-url.mjs" --stdin >/tmp/ops-dev-r2-url.json
-if [[ "$(node -e 'const fs=require("fs"); const j=JSON.parse(fs.readFileSync("/tmp/ops-dev-r2-url.json","utf8")); process.exit(j.ok?0:2)')" -ne 0 ]]; then
+# B1: rely on the validator process exit status (not empty command-substitution stdout).
+url_json="$(mktemp)"
+trap 'rm -f "$url_json"' EXIT
+if ! printf '%s' "$CLEAN_DEV_SUPABASE_DB_URL" | node "$ROOT/scripts/ops-dev-r2-url.mjs" --stdin >"$url_json"; then
   echo "Refused: database URL failed clean-dev host/user/ssl checks."
-  cat /tmp/ops-dev-r2-url.json
+  cat "$url_json" || true
   exit 2
 fi
-rm -f /tmp/ops-dev-r2-url.json
 
 if ! command -v supabase >/dev/null; then
   echo "Refused: supabase CLI is not installed."
@@ -63,15 +65,51 @@ if ! grep -q -- '--db-url' /tmp/ops-dev-r2-db-push-help.txt; then
   echo "Refused: pinned CLI db push help has no --db-url."
   exit 2
 fi
+if ! grep -q -- '--skip-vault' /tmp/ops-dev-r2-db-push-help.txt; then
+  echo "Refused: pinned CLI db push help has no --skip-vault."
+  exit 2
+fi
 
-preflight() {
+# B2: catalog-only. Do not name supabase_migrations.schema_migrations here.
+preflight_catalog() {
   psql "$CLEAN_DEV_SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -t -A -F $'\t' -c "
 select
-  (select count(*)::int from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE') as public_tables,
-  case when to_regclass('supabase_migrations.schema_migrations') is null then 0
-       else (select count(*)::int from supabase_migrations.schema_migrations) end as migration_rows,
-  case when to_regclass('auth.users') is null then 0
-       else (select count(*)::int from auth.users) end as auth_users;
+  (select count(*)::int
+     from information_schema.tables
+     where table_schema = 'public' and table_type = 'BASE TABLE') as public_tables,
+  coalesce((
+    select 1
+      from pg_catalog.pg_class c
+      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'supabase_migrations'
+       and c.relname = 'schema_migrations'
+       and c.relkind = 'r'
+  ), 0) as migration_ledger_present,
+  coalesce((
+    select 1
+      from pg_catalog.pg_class c
+      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'auth'
+       and c.relname = 'users'
+       and c.relkind = 'r'
+  ), 0) as auth_users_table_present;
+"
+}
+
+auth_user_count() {
+  psql "$CLEAN_DEV_SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -t -A -c "select count(*)::int from auth.users;"
+}
+
+ledger_present() {
+  psql "$CLEAN_DEV_SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -t -A -c "
+select coalesce((
+  select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'supabase_migrations'
+     and c.relname = 'schema_migrations'
+     and c.relkind = 'r'
+), 0);
 "
 }
 
@@ -89,6 +127,11 @@ if [[ "$PHASE" == "restore" || "$PHASE" == "approved-config-restore" ]]; then
 fi
 
 if [[ "$PHASE" == "verify-ledger" ]]; then
+  present="$(ledger_present | tr -d '[:space:]')"
+  if [[ "$present" != "1" ]]; then
+    echo "Refused: migration ledger table is absent."
+    exit 2
+  fi
   ledger="$(postflight_ledger | tr -d '[:space:]')"
   echo "ledger=$ledger"
   if [[ "$ledger" != "${EXPECTED_COUNT}${EXPECTED_HEAD}" ]]; then
@@ -99,10 +142,18 @@ if [[ "$PHASE" == "verify-ledger" ]]; then
   exit 0
 fi
 
-rows="$(preflight | tr -d '[:space:]')"
-echo "preflight=$rows"
-if [[ "$rows" != "000" ]]; then
-  echo "Refused: clean DEV is not empty (public tables / migrations / auth users)."
+catalog="$(preflight_catalog | tr -d '\r')"
+public_tables="$(printf '%s' "$catalog" | cut -f1 | tr -d '[:space:]')"
+migration_present="$(printf '%s' "$catalog" | cut -f2 | tr -d '[:space:]')"
+auth_present="$(printf '%s' "$catalog" | cut -f3 | tr -d '[:space:]')"
+if [[ "$auth_present" == "1" ]]; then
+  auth_users="$(auth_user_count | tr -d '[:space:]')"
+else
+  auth_users="0"
+fi
+echo "preflight public_tables=$public_tables migration_ledger_present=$migration_present auth_users=$auth_users"
+if [[ "$public_tables" != "0" || "$migration_present" != "0" || "$auth_users" != "0" ]]; then
+  echo "Refused: clean DEV is not empty (public tables / migration ledger / auth users)."
   exit 2
 fi
 
@@ -119,9 +170,20 @@ if [[ "$APPLY_MIGRATIONS" != "true" || "$CONFIRM_DRY_RUN_REVIEWED" != "true" ]];
   exit 2
 fi
 
+: "${APPROVED_SOURCE_SHA:?Missing APPROVED_SOURCE_SHA. Set the GitHub environment value to the reviewed tip SHA before apply.}"
+if [[ "$SOURCE_SHA" != "$APPROVED_SOURCE_SHA" ]]; then
+  echo "Refused: source_sha is not the operator-approved SHA."
+  exit 2
+fi
+
 echo "Operator-authorised apply to zxrpyhqjlkkyjphctiam via --db-url only."
 supabase db push --include-all --skip-vault --yes --workdir "$ROOT" --db-url "$CLEAN_DEV_SUPABASE_DB_URL"
 
+present="$(ledger_present | tr -d '[:space:]')"
+if [[ "$present" != "1" ]]; then
+  echo "Refused: migration ledger table missing after apply."
+  exit 2
+fi
 ledger="$(postflight_ledger | tr -d '[:space:]')"
 echo "ledger=$ledger"
 if [[ "$ledger" != "${EXPECTED_COUNT}${EXPECTED_HEAD}" ]]; then

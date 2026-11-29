@@ -161,8 +161,9 @@ describe("OPS-DEV-R2 database URL parser", () => {
 
 describe("OPS-DEV-R2 hosted evaluators", () => {
   it("requires an empty preflight and an exact 130-row ledger", () => {
-    expect(evaluateHostedPreflight({ publicTables: 0, migrationRows: 0, authUsers: 0 }).ok).toBe(true)
-    expect(evaluateHostedPreflight({ publicTables: 1, migrationRows: 0, authUsers: 0 }).ok).toBe(false)
+    expect(evaluateHostedPreflight({ publicTables: 0, migrationLedgerPresent: 0, authUsers: 0 }).ok).toBe(true)
+    expect(evaluateHostedPreflight({ publicTables: 1, migrationLedgerPresent: 0, authUsers: 0 }).ok).toBe(false)
+    expect(evaluateHostedPreflight({ publicTables: 0, migrationLedgerPresent: 1, authUsers: 0 }).ok).toBe(false)
     const versions = canonicalMigrationVersions()
     expect(evaluateHostedLedger({
       migrationRows: 130,

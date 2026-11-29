@@ -111,31 +111,57 @@ export function databaseUrlLooksSafe(dbUrl: string | null | undefined): { ok: bo
   return { ok: parsed.ok, reason: parsed.reason }
 }
 
+/**
+ * Empty-project preflight. Must not name `supabase_migrations.schema_migrations`
+ * in SQL text: PostgreSQL resolves CASE/ELSE relations before evaluating
+ * `to_regclass` and errors 42P01 on a brand-new clean DEV.
+ */
 export const HOSTED_PREFLIGHT_SQL = `
 select
   (select count(*)::int
      from information_schema.tables
      where table_schema = 'public' and table_type = 'BASE TABLE') as public_tables,
-  case
-    when to_regclass('supabase_migrations.schema_migrations') is null then 0
-    else (select count(*)::int from supabase_migrations.schema_migrations)
-  end as migration_rows,
-  case
-    when to_regclass('auth.users') is null then 0
-    else (select count(*)::int from auth.users)
-  end as auth_users
+  coalesce((
+    select 1
+      from pg_catalog.pg_class c
+      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'supabase_migrations'
+       and c.relname = 'schema_migrations'
+       and c.relkind = 'r'
+  ), 0) as migration_ledger_present,
+  coalesce((
+    select 1
+      from pg_catalog.pg_class c
+      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'auth'
+       and c.relname = 'users'
+       and c.relkind = 'r'
+  ), 0) as auth_users_table_present
 `.trim()
 
-export const HOSTED_LEDGER_SQL = `
-select
-  case
-    when to_regclass('supabase_migrations.schema_migrations') is null then 0
-    else (select count(*)::int from supabase_migrations.schema_migrations)
-  end as migration_rows,
-  case
-    when to_regclass('supabase_migrations.schema_migrations') is null then null
-    else (select version from supabase_migrations.schema_migrations order by version desc limit 1)
-  end as head
+/** Count auth.users only after catalog shows the table exists. */
+export const HOSTED_AUTH_USERS_SQL = `
+select count(*)::int as auth_users from auth.users
+`.trim()
+
+/** Count ledger rows only after catalog shows the table exists. */
+export const HOSTED_LEDGER_COUNT_SQL = `
+select count(*)::int as migration_rows from supabase_migrations.schema_migrations
+`.trim()
+
+export const HOSTED_LEDGER_HEAD_SQL = `
+select version as head from supabase_migrations.schema_migrations order by version desc limit 1
+`.trim()
+
+export const HOSTED_LEDGER_PRESENT_SQL = `
+select coalesce((
+  select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'supabase_migrations'
+     and c.relname = 'schema_migrations'
+     and c.relkind = 'r'
+), 0) as migration_ledger_present
 `.trim()
 
 export const HOSTED_VERSIONS_SQL = `
@@ -159,12 +185,14 @@ select
 
 export function evaluateHostedPreflight(input: {
   publicTables: number
-  migrationRows: number
+  migrationLedgerPresent: number
   authUsers: number
 }): { ok: boolean; reasons: string[] } {
   const reasons: string[] = []
   if (input.publicTables !== 0) reasons.push(`public tables expected 0, got ${input.publicTables}`)
-  if (input.migrationRows !== 0) reasons.push(`migration rows expected 0, got ${input.migrationRows}`)
+  if (input.migrationLedgerPresent !== 0) {
+    reasons.push(`migration ledger table expected absent, present=${input.migrationLedgerPresent}`)
+  }
   if (input.authUsers !== 0) reasons.push(`auth users expected 0, got ${input.authUsers}`)
   return { ok: reasons.length === 0, reasons }
 }

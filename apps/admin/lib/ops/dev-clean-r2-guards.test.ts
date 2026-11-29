@@ -72,8 +72,8 @@ describe("OPS-DEV-R2 missing credentials", () => {
 
 describe("OPS-DEV-R2 failed migrations", () => {
   it("rejects non-empty preflight and incomplete ledgers before/after apply", () => {
-    expect(evaluateHostedPreflight({ publicTables: 12, migrationRows: 0, authUsers: 0 }).ok).toBe(false)
-    expect(evaluateHostedPreflight({ publicTables: 0, migrationRows: 3, authUsers: 0 }).ok).toBe(false)
+    expect(evaluateHostedPreflight({ publicTables: 12, migrationLedgerPresent: 0, authUsers: 0 }).ok).toBe(false)
+    expect(evaluateHostedPreflight({ publicTables: 0, migrationLedgerPresent: 1, authUsers: 0 }).ok).toBe(false)
     const versions = canonicalMigrationVersions()
     expect(evaluateHostedLedger({
       migrationRows: 40,
@@ -250,6 +250,8 @@ describe("OPS-DEV-R2 rollback safety", () => {
     expect(hosted).toContain("zxrpyhqjlkkyjphctiam")
     expect(hosted).not.toContain("--project-ref")
     expect(hosted).toContain("confirm_dry_run_reviewed")
+    expect(hosted).toContain("APPROVED_SOURCE_SHA")
+    expect(hosted).toContain("migration_ledger_present")
     expect(hosted).toContain("profilerelaunch-dev is untouched")
 
     const workflow = readFileSync(new URL("../../../../.github/workflows/ops-dev-r2-clean-deploy.yml", import.meta.url), "utf8")

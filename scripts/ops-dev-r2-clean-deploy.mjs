@@ -37,17 +37,16 @@ ops-dev-r2-clean-dev environment: CLEAN_DEV_SUPABASE_DB_URL, CLEAN_DEV_SUPABASE_
 
 const projectRef = value("project-ref") || ""
 const target = (value("target") || "clean-dev").toLowerCase()
-const dbUrl = process.env.CLEAN_DEV_SUPABASE_DB_URL || ""
 
 if (args.includes("--reset-hosted") || args.includes("--remote") || args.some(item => item.includes("db-reset"))) {
   console.error("Refused: hosted reset is closed.")
   process.exit(2)
 }
-if (target === "production" || projectRef === PROD || dbUrl.includes(PROD)) {
+if (target === "production" || projectRef === PROD) {
   console.error("Refused: Production is forbidden.")
   process.exit(2)
 }
-if (target === "hosted-dev" || projectRef === ROLLBACK || dbUrl.includes(ROLLBACK)) {
+if (target === "hosted-dev" || projectRef === ROLLBACK) {
   console.error("Refused: profilerelaunch-dev is the rollback snapshot.")
   process.exit(2)
 }

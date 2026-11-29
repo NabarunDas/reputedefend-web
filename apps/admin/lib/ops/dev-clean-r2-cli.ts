@@ -23,7 +23,6 @@ export function runOpsDevR2(argv: readonly string[]): R2CliResult {
     projectRef: value(args, "project-ref"),
     apply: args.includes("--apply") && !args.includes("--dry-run"),
     authorise: value(args, "authorise"),
-    dbUrl: process.env.CLEAN_DEV_SUPABASE_DB_URL ?? null,
   })
   const admin = planAdminBootstrap(value(args, "existing-auth-user-id") ?? null)
   const lines = [

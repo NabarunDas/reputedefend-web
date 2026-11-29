@@ -395,6 +395,35 @@ describe("Telloya offer workspace", () => {
     expect(screen.queryByText(/An approved catalogue version matching the saved draft is required/)).toBeNull()
     expect(screen.getByText(/Confirm an operating location before Approve & Send\. The approved catalogue already matches this saved draft/)).toBeTruthy()
     expect(screen.getByText(/Customer needs to verify their email or phone before official offer\/acceptance/)).toBeTruthy()
+    expect(screen.getByText(/Authority evidence collected at demo completion stays pending/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Confirm authority from demo attestation" })).toBeNull()
+  })
+
+  it("offers demo-attestation confirmation once contact is verified while membership stays pending", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({
+        needsReconciliation: false,
+        sendable: false,
+        blockers: [{ code: "business_authority_unverified", message: "Business authority must be verified before a sendable offer can be prepared." }],
+        exceptions: [],
+      })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        contactVerified: true,
+        emailVerified: true,
+        membership: "pending",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByRole("button", { name: "Confirm authority from demo attestation" })).toBeTruthy()
+    expect(screen.getByText(/Uses the audited pending membership evidence/)).toBeTruthy()
+    expect(screen.queryByText(/Customer needs to verify their email or phone before official offer\/acceptance\. Attending/)).toBeNull()
   })
 
   it("keeps Approve & Send closed until a matching offerable Growth plan exists, then prices explicit Guard only", () => {

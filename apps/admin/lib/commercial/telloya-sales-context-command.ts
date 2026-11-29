@@ -8,6 +8,7 @@ import { isUuid } from "../records/model"
 import { telloyaSalesBootstrapAllowed } from "./telloya-sales-context"
 import {
   completeTelloyaDemoHandoff,
+  confirmTelloyaPendingAuthority,
   type TelloyaDemoHandoffResult,
 } from "./telloya-demo-handoff-complete"
 import {
@@ -18,14 +19,16 @@ import {
 export { reconcileTelloyaSalesContext }
 export type { TelloyaSalesContextOperation, TelloyaDemoHandoffResult }
 
+export type TelloyaSalesContextHttpOperation = TelloyaSalesContextOperation | "confirm_authority"
+
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
 
-const OPERATIONS = new Set(["bootstrap", "confirm_business", "confirm_location", "create_location"])
+const OPERATIONS = new Set(["bootstrap", "confirm_business", "confirm_location", "create_location", "confirm_authority"])
 
 export function parseTelloyaSalesContextCommand(body: unknown): {
   enquiryId: string
-  operation: TelloyaSalesContextOperation
+  operation: TelloyaSalesContextHttpOperation
   businessId?: string
   locationId?: string
   locationName?: string
@@ -44,7 +47,7 @@ export function parseTelloyaSalesContextCommand(body: unknown): {
   }
   return {
     enquiryId,
-    operation: operation as TelloyaSalesContextOperation,
+    operation: operation as TelloyaSalesContextHttpOperation,
     businessId: isUuid(record.businessId) ? record.businessId : undefined,
     locationId: isUuid(record.locationId) ? record.locationId : undefined,
     locationName: typeof record.locationName === "string" ? record.locationName : undefined,
@@ -81,6 +84,14 @@ export async function telloyaSalesContextCommand(request: NextRequest) {
     try { body = JSON.parse(raw) } catch { return reply("Please check the form and try again.", 400) }
     const parsed = parseTelloyaSalesContextCommand(body)
     if (!parsed) return reply("Check the enquiry before preparing the offer workspace.", 400)
+    if (parsed.operation === "confirm_authority") {
+      const result = await confirmTelloyaPendingAuthority({
+        token,
+        enquiryId: parsed.enquiryId,
+        idempotencyKey: key,
+      })
+      return reply(result.message, result.status)
+    }
     const result = await reconcileTelloyaSalesContext({
       token,
       enquiryId: parsed.enquiryId,

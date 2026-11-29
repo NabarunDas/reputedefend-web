@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
+  decideTelloyaLocationHandoff,
+  isTelloyaDemoAuthorityEvidence,
   parseTelloyaDemoHandoff,
   telloyaAuthorityEvidenceText,
   telloyaDemoDerivedRequestId,
   telloyaMembershipVersion,
+  telloyaSalesContextNorm,
 } from "./telloya-demo-handoff"
 import { mapDraftTierToCataloguePresence } from "./telloya-offer-draft"
 
@@ -44,14 +47,17 @@ describe("Telloya demo handoff helpers", () => {
       [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", membershipVersion: 2 }],
       "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     )).toBe(2)
-    expect(telloyaAuthorityEvidenceText({
+    const evidence = telloyaAuthorityEvidenceText({
       locationName: "London",
       country: "United Kingdom",
       representativeName: "Alex Owner",
       representativeRole: "Director",
       authorityAttested: true,
       authorityEvidence: "Confirmed during the completed demonstration.",
-    })).toContain("Alex Owner (Director)")
+    })
+    expect(evidence).toContain("Alex Owner (Director)")
+    expect(isTelloyaDemoAuthorityEvidence(evidence)).toBe(true)
+    expect(isTelloyaDemoAuthorityEvidence("Awaiting business authority evidence.")).toBe(false)
   })
 
   it("treats location-blocked catalogue rows as present for messaging", () => {
@@ -64,5 +70,42 @@ describe("Telloya demo handoff helpers", () => {
     }
     expect(mapDraftTierToCataloguePresence([plan], "growth")).toEqual({ ...plan, offerable: true })
     expect(mapDraftTierToCataloguePresence([plan], "basic")).toBeNull()
+  })
+
+  it("prefers confirming a unique existing location and avoids duplicate creates", () => {
+    expect(telloyaSalesContextNorm("  London   Workshop ")).toBe("london workshop")
+    const existing = [
+      { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "London workshop", country: "United Kingdom", selected: false },
+      { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", name: "Second depot", country: "United Kingdom", selected: false },
+    ]
+    expect(decideTelloyaLocationHandoff(existing, {
+      locationName: "London workshop",
+      country: "United Kingdom",
+    })).toEqual({ action: "confirm", locationId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" })
+    expect(decideTelloyaLocationHandoff([], {
+      locationName: "London workshop",
+      country: "United Kingdom",
+    })).toEqual({ action: "create" })
+    expect(decideTelloyaLocationHandoff(existing, {
+      locationName: "Brand new site",
+      country: "United Kingdom",
+    })).toEqual({ action: "choose", reason: "existing_unmatched" })
+    expect(decideTelloyaLocationHandoff(existing, {
+      locationName: "London workshop",
+      country: "Ireland",
+    })).toEqual({ action: "choose", reason: "country_mismatch" })
+    expect(decideTelloyaLocationHandoff([
+      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "London workshop", country: "United Kingdom", selected: false },
+      { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: "London  workshop", country: "United Kingdom", selected: false },
+    ], {
+      locationName: "London workshop",
+      country: "United Kingdom",
+    })).toEqual({ action: "choose", reason: "ambiguous" })
+    expect(decideTelloyaLocationHandoff([
+      { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "London workshop", country: "United Kingdom", selected: true },
+    ], {
+      locationName: "Other",
+      country: "United Kingdom",
+    })).toEqual({ action: "already_selected" })
   })
 })

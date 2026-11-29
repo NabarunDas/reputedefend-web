@@ -381,6 +381,19 @@ export function TelloyaOfferWorkspace({
 
     {authorityPendingContact && <div className="notice notice-warning" role="status">
       <p>Customer needs to verify their email or phone before official offer/acceptance. Attending a demonstration is not verified ownership.</p>
+      <p className="muted">Authority evidence collected at demo completion stays pending until that contact proof exists. It is not re-entered after verification.</p>
+    </div>}
+
+    {supported && request && supported.membership === "pending" && supported.contactVerified && <div className="notice" role="status">
+      <p>Customer contact is verified. Confirm business authority using the evidence saved at demo completion when that attestation was recorded.</p>
+      <CommandForm
+        endpoint="telloya-sales-context"
+        actionUrl="/api/enquiries/telloya-sales-context"
+        submitLabel="Confirm authority from demo attestation"
+        payload={() => ({ operation: "confirm_authority", enquiryId })}
+      >
+        <p className="muted">Uses the audited pending membership evidence from the completed demonstration. Does not send email or take payment.</p>
+      </CommandForm>
     </div>}
 
     {supported && request && supported.step === "business" && usableBusinesses.length > 0 && <div>

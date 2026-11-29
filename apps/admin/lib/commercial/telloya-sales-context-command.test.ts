@@ -98,4 +98,72 @@ describe("Telloya sales-context command", () => {
     expect(response.status).toBe(403)
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
+
+  it("promotes demo-attested pending membership after contact verification without re-entering evidence", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({
+        supported: true,
+        contactVerified: true,
+        membership: "pending",
+        request: {
+          customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        },
+        businesses: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", membershipVersion: 2 }],
+        locations: [],
+      })
+      .mockResolvedValueOnce({
+        record: { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
+        memberships: [{
+          customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          evidence: "Admin-attested business authority after completed offline demonstration. Representative: Alex Owner (Owner). Confirmed during the demo.",
+          status: "pending",
+          version: 2,
+          name: "Owner Yard",
+          verifiedAt: null,
+        }],
+        submittedBusinesses: [],
+        duplicates: [],
+        work: [],
+      })
+      .mockResolvedValueOnce({ status: "success" })
+    const response = await POST(req({ enquiryId, operation: "confirm_authority" }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      message: expect.stringContaining("evidence saved at demo completion"),
+    })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "admin_commercial_onboarding_v1",
+      "admin_record_detail_v1",
+      "admin_membership_save_v1",
+    ])
+    expect(mocks.rpc.mock.calls[2][1]).toMatchObject({
+      p_status: "verified",
+      p_evidence: expect.stringContaining("Admin-attested business authority"),
+      p_version: 2,
+    })
+  })
+
+  it("refuses confirm_authority when contact proof is still missing", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      supported: true,
+      contactVerified: false,
+      membership: "pending",
+      request: {
+        customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      },
+      businesses: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", membershipVersion: 1 }],
+      locations: [],
+    })
+    const response = await POST(req({ enquiryId, operation: "confirm_authority" }))
+    expect(response.status).toBe(403)
+    expect(await response.text()).toMatch(/verify their email or phone/i)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_onboarding_v1"])
+  })
+
+  it("accepts confirm_authority in the parser", () => {
+    expect(parseTelloyaSalesContextCommand({ enquiryId, operation: "confirm_authority" })?.operation).toBe("confirm_authority")
+  })
 })

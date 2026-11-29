@@ -136,7 +136,19 @@ describe("Telloya demonstration command", () => {
     expect(mocks.rpc.mock.calls[0][0]).toBe("telloya_admin_demo_transition_v1")
   })
 
-  it("chains location create after completed demo when bootstrap asks for location confirmation", async () => {
+  const onboardingPending = (locations: { id: string; name: string; country: string; selected: boolean }[]) => ({
+    supported: true,
+    contactVerified: false,
+    membership: "pending",
+    request: {
+      customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    },
+    businesses: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", membershipVersion: 1 }],
+    locations,
+  })
+
+  it("creates a location only when the business has none, and persists pending authority evidence", async () => {
     mocks.rpc
       .mockResolvedValueOnce({ status: "recorded", version: 2 })
       .mockResolvedValueOnce({
@@ -144,21 +156,15 @@ describe("Telloya demonstration command", () => {
         exception: "confirm_operating_location",
         message: "Confirm the operating location.",
       })
+      .mockResolvedValueOnce(onboardingPending([]))
       .mockResolvedValueOnce({
         status: "success",
         message: "Telloya offer workspace is ready for review. No offer email was sent.",
       })
-      .mockResolvedValueOnce({
-        supported: true,
-        contactVerified: false,
-        membership: "pending",
-        request: {
-          customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-          businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-        },
-        businesses: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", membershipVersion: 1 }],
-        locations: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", selected: true }],
-      })
+      .mockResolvedValueOnce(onboardingPending([
+        { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "London workshop", country: "United Kingdom", selected: true },
+      ]))
+      .mockResolvedValueOnce({ status: "success" })
     const response = await POST(req({
       ...completedHandoff,
       authorityAttested: true,
@@ -168,20 +174,133 @@ describe("Telloya demonstration command", () => {
     const json = await response.json()
     expect(json.nextStep).toMatch(/verify their email or phone/i)
     expect(json.salesContext.authorityStatus).toBe("pending")
+    expect(json.salesContext.authorityEvidencePersisted).toBe(true)
     expect(json.salesContext.locationConfirmed).toBe(true)
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "telloya_admin_demo_transition_v1",
       "telloya_sales_context_command_v1",
+      "admin_commercial_onboarding_v1",
       "telloya_sales_context_command_v1",
       "admin_commercial_onboarding_v1",
+      "admin_membership_save_v1",
     ])
-    expect(mocks.rpc.mock.calls[2][1]).toMatchObject({
+    expect(mocks.rpc.mock.calls[3][1]).toMatchObject({
       p_operation: "create_location",
       p_payload: expect.objectContaining({
         locationName: "London workshop",
         country: "United Kingdom",
       }),
     })
+    expect(mocks.rpc.mock.calls[5][1]).toMatchObject({
+      p_status: "pending",
+      p_evidence: expect.stringContaining("Confirmed authority with the attending owner"),
+    })
+  })
+
+  it("reuses an existing matching location instead of creating a duplicate", async () => {
+    const existing = {
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      name: "London workshop",
+      country: "United Kingdom",
+      selected: false,
+    }
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "recorded", version: 2 })
+      .mockResolvedValueOnce({
+        status: "success",
+        exception: "confirm_operating_location",
+        message: "Confirm the operating location.",
+      })
+      .mockResolvedValueOnce(onboardingPending([existing]))
+      .mockResolvedValueOnce({ status: "success", message: "Location confirmed." })
+      .mockResolvedValueOnce(onboardingPending([{ ...existing, selected: true }]))
+    const response = await POST(req(completedHandoff))
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.salesContext.locationConfirmed).toBe(true)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "telloya_admin_demo_transition_v1",
+      "telloya_sales_context_command_v1",
+      "admin_commercial_onboarding_v1",
+      "telloya_sales_context_command_v1",
+      "admin_commercial_onboarding_v1",
+    ])
+    expect(mocks.rpc.mock.calls[3][1]).toMatchObject({
+      p_operation: "confirm_location",
+      p_payload: expect.objectContaining({ locationId: existing.id }),
+    })
+  })
+
+  it("does not report location confirmed when business matching is ambiguous", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "recorded", version: 2 })
+      .mockResolvedValueOnce({
+        status: "success",
+        exception: "resolve_business",
+        message: "More than one business matches the enquiry evidence.",
+      })
+      .mockResolvedValueOnce({
+        supported: true,
+        contactVerified: false,
+        membership: null,
+        request: { customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", businessId: null },
+        businesses: [
+          { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", membershipVersion: 1 },
+          { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", membershipVersion: 1 },
+        ],
+        locations: [],
+      })
+    const response = await POST(req(completedHandoff))
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.salesContext.locationConfirmed).toBe(false)
+    expect(json.salesContext.exception).toBe("resolve_business")
+    expect(json.nextStep).toMatch(/customer and business/i)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "telloya_admin_demo_transition_v1",
+      "telloya_sales_context_command_v1",
+      "admin_commercial_onboarding_v1",
+    ])
+  })
+
+  it("does not create a duplicate when unmatched existing locations remain", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "recorded", version: 2 })
+      .mockResolvedValueOnce({
+        status: "success",
+        exception: "confirm_operating_location",
+        message: "Confirm the operating location.",
+      })
+      .mockResolvedValueOnce(onboardingPending([
+        { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "Other yard", country: "United Kingdom", selected: false },
+      ]))
+    const response = await POST(req(completedHandoff))
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.salesContext.locationConfirmed).toBe(false)
+    expect(json.nextStep).toMatch(/already has locations/i)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "telloya_admin_demo_transition_v1",
+      "telloya_sales_context_command_v1",
+      "admin_commercial_onboarding_v1",
+    ])
+  })
+
+  it("reports location unconfirmed when create_location fails and supports retry without forging confirmation", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "recorded", version: 2 })
+      .mockResolvedValueOnce({
+        status: "success",
+        exception: "confirm_operating_location",
+        message: "Confirm the operating location.",
+      })
+      .mockResolvedValueOnce(onboardingPending([]))
+      .mockResolvedValueOnce({ status: "conflict", message: "Location write failed." })
+    const response = await POST(req(completedHandoff))
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.salesContext.locationConfirmed).toBe(false)
+    expect(json.nextStep).toMatch(/operating location/i)
   })
 
   it("verifies membership only when contact is already verified and Admin attested", async () => {
@@ -197,7 +316,7 @@ describe("Telloya demonstration command", () => {
           businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         },
         businesses: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", membershipVersion: 1 }],
-        locations: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", selected: true }],
+        locations: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "London workshop", country: "United Kingdom", selected: true }],
       })
       .mockResolvedValueOnce({ status: "success" })
     const response = await POST(req({
@@ -208,6 +327,8 @@ describe("Telloya demonstration command", () => {
     expect(response.status).toBe(200)
     const json = await response.json()
     expect(json.salesContext.authorityStatus).toBe("verified")
+    expect(json.salesContext.authorityEvidencePersisted).toBe(true)
+    expect(json.salesContext.locationConfirmed).toBe(true)
     expect(json.nextStep).toBeUndefined()
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "telloya_admin_demo_transition_v1",

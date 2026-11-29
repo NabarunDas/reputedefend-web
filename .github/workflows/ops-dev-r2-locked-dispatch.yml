@@ -48,8 +48,8 @@ jobs:
     environment: ops-dev-r2-clean-dev
     env:
       # Only this reviewed immutable SHA may run code with DB credentials.
-      SOURCE_SHA: cbff90a364c6027b139af70d1dd803c2d8fc2964
-      APPROVED_SOURCE_SHA: cbff90a364c6027b139af70d1dd803c2d8fc2964
+      SOURCE_SHA: c778f6339d61a3f20e0503c5d352df0f18646cc0
+      APPROVED_SOURCE_SHA: c778f6339d61a3f20e0503c5d352df0f18646cc0
       AUTHORISE_PROJECT_REF: ${{ inputs.authorise_project_ref }}
       PHASE: ${{ inputs.phase }}
       APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
@@ -67,7 +67,7 @@ jobs:
       - name: "Checkout exact reviewed PR #509 source"
         uses: actions/checkout@v5
         with:
-          ref: cbff90a364c6027b139af70d1dd803c2d8fc2964
+          ref: c778f6339d61a3f20e0503c5d352df0f18646cc0
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:

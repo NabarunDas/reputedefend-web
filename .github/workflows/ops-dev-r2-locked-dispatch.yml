@@ -1,0 +1,82 @@
+# DEV-only one-time dispatcher. Pinned to ChatGPT-reviewed PR #509 commit.
+# This workflow is inert unless a human manually dispatches it and the
+# GitHub environment ops-dev-r2-clean-dev approves access to its secret.
+#
+# Do not merge any Telloya/Admin feature PR to main to enable this workflow.
+# This dispatcher changes no application source and has no push/PR triggers.
+name: OPS clean DEV R2 — pinned migration dispatch
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorise_project_ref:
+        description: "Type the new clean DEV project ref zxrpyhqjlkkyjphctiam"
+        required: true
+        type: string
+      phase:
+        description: "Start with dry-run; apply requires separately reviewed dry-run"
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - apply
+          - verify-ledger
+        default: dry-run
+      apply_migrations:
+        description: "Explicit apply authorisation, only after a successful reviewed dry-run"
+        required: false
+        type: boolean
+        default: false
+      confirm_dry_run_reviewed:
+        description: "I reviewed the previous dry-run output for this exact source commit"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-dev-r2-clean-dev
+  cancel-in-progress: false
+
+jobs:
+  locked-dispatch:
+    name: "Clean DEV migration, manually approved"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ops-dev-r2-clean-dev
+    env:
+      # Only this reviewed immutable SHA may run code with DB credentials.
+      SOURCE_SHA: cbff90a364c6027b139af70d1dd803c2d8fc2964
+      APPROVED_SOURCE_SHA: cbff90a364c6027b139af70d1dd803c2d8fc2964
+      AUTHORISE_PROJECT_REF: ${{ inputs.authorise_project_ref }}
+      PHASE: ${{ inputs.phase }}
+      APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
+      CONFIRM_DRY_RUN_REVIEWED: ${{ inputs.confirm_dry_run_reviewed }}
+      CLEAN_DEV_SUPABASE_DB_URL: ${{ secrets.CLEAN_DEV_SUPABASE_DB_URL }}
+    steps:
+      - name: "Refuse a different database project before checkout"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$AUTHORISE_PROJECT_REF" != "zxrpyhqjlkkyjphctiam" ]]; then
+            echo "Refused: this dispatcher targets only the new clean DEV."
+            exit 2
+          fi
+      - name: "Checkout exact reviewed PR #509 source"
+        uses: actions/checkout@v5
+        with:
+          ref: cbff90a364c6027b139af70d1dd803c2d8fc2964
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.119.0
+      - name: "Install Postgres client"
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: "Run audited, fail-closed clean-DEV migration phase"
+        shell: bash
+        run: bash scripts/ops-dev-r2-hosted.sh

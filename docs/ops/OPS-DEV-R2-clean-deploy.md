@@ -64,38 +64,50 @@ node scripts/ops-dev-r2-clean-deploy.mjs --target=clean-dev --project-ref=zxrpyh
 printf '%s' "$CLEAN_DEV_SUPABASE_DB_URL" | node scripts/ops-dev-r2-url.mjs --stdin
 ```
 
-## Approved configuration restore (separate hosted procedure)
+## Approved configuration restore (authenticated Admin procedure)
 
-The migration workflow **does not** restore Telloya or shared agreements. After a clean 130-row ledger those rows are absent or still `SOLICITOR_REVIEW` until this operator phase.
+The migration workflow **does not** restore Telloya or shared agreements. After a clean 130-row ledger those rows are absent or still `SOLICITOR_REVIEW` until this operator phase. Do **not** invent solicitor approval. Do **not** impersonate an Admin session.
 
-Plan printer (no socket):
+Plan printer (no socket; still refuses `--apply`):
 
 ```
 node scripts/ops-dev-r2-restore-catalogue.mjs --authorise=zxrpyhqjlkkyjphctiam
 ```
-
-`--apply` is refused by that script. Cursor never fires the restore.
 
 ### Preconditions (all required)
 
 1. Hosted ledger is exactly 130 / `20261128140000`.
 2. Real Auth user `admin@profilerelaunch.com` on the **new** project with Auth-set `email_confirmed_at` (no SQL forgery, no copied password hashes).
 3. `scripts/admin/bind-admin.sql` against clean DEV only.
-4. Admin OTP sign-in validated.
-5. Source package fingerprints match:
+4. Admin OTP sign-in validated on an isolated clean-DEV Preview (`ADMIN_CLEAN_DEV_PREVIEW_AUTH=true`, branch pin, `SUPABASE_URL=https://zxrpyhqjlkkyjphctiam.supabase.co`).
+5. Communications send/inbound, Stripe live, and Retell keys remain unset/disabled on that Preview.
+6. Source package fingerprints match:
    - body 9,986 UTF-8 bytes / SHA-256 `9e6df517277bd030ff61f557d2778654ab2cfc6ebc59b7205db0980944c4fb26`
    - cancellation 888 chars / SHA-256 `b6216e17ec52c2e9a34a127c80d2172495ae5b17b1b7af7970678d198c3e2cf1`
    - `version_ref` `TELLOYA-REVIEW-2026-11-28-B`
    - composite `content_hash` `3594efd8dea748f4dd311daccd294c3040ee98d468eb6681353173a3e4b9dfd4`
 
-### Operator restore steps (after Auth bind)
+### Operator restore steps (after Auth bind) — do not run until ChatGPT authorises
 
-1. `installApprovedTelloyaCatalogue` — sets `public.product_catalogue` TELLOYA to **APPROVED**, inserts Basic/Growth/Pro (£49/£79/£120, 120/300/500 min, LOCATION cap 1, Guard £9.99) with new-environment `approved_by` = bound Admin UUID. Owner attribution only; not solicitor sign-off.
-2. `restoreSharedAgreementApprovals` — re-approve the six SQL-seeded ProfileRelaunch agreements via existing RPCs with **new-environment evidence** (20–500 chars, unique). Do not copy old DEV approval timestamps. Do not invent solicitor confirmation.
-3. Confirm five approved prices (Guided Relaunch £99, Guided Review £59, Managed Relaunch £299, Managed Review £149, Guard £9.99) and seller VAT `NOT_VAT_REGISTERED`.
-4. Verify with read-only SQL: catalogue APPROVED, hashes above, 3 plans, 6 operative shared agreements, 5 prices, zero customers/enquiries/cases/quotes/subscriptions, **no** `TELLOYA-OPS-DEV-R1-DISPOSABLE`.
+1. On clean DEV only, apply the operator SQL once (not part of the locked 130 migration inventory):
 
-Module: `apps/admin/lib/ops/dev-clean-approved-config.ts` (PGlite-proven). Hosted execute remains ChatGPT/operator-owned.
+```
+psql "$CLEAN_DEV_SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/ops/ops-dev-r2-restore-rpc.sql
+```
+
+2. On the isolated clean-DEV Admin Preview only, set `ADMIN_CLEAN_DEV_CATALOGUE_RESTORE=true` (keep Stripe/Resend/Retell off).
+3. Sign in as the bound Admin with the real 8-digit OTP session cookie.
+4. `POST /api/operations/clean-dev-catalogue-restore` with:
+   - same-origin browser `Origin`
+   - `Idempotency-Key` UUID
+   - JSON `{ "confirm": true, "targetProjectRef": "zxrpyhqjlkkyjphctiam" }`
+5. The command calls `admin_ops_dev_r2_restore_approved_catalogue_v1` with the hashed Admin session. That function atomically:
+   - installs `TELLOYA-REVIEW-2026-11-28-B` + Basic/Growth/Pro plans/conditions (owner `approved_by` only)
+   - re-approves the six shared agreements via existing RPCs with **new-environment evidence**
+   - refuses disposable fixtures and hash mismatches
+6. Verify read-only: catalogue APPROVED, hashes above, 3 plans, 6 operative shared agreements, 5 prices, seller VAT `NOT_VAT_REGISTERED`, zero customers/enquiries/cases/quotes/subscriptions, **no** `TELLOYA-OPS-DEV-R1-DISPOSABLE`.
+
+Library: `apps/admin/lib/ops/dev-clean-approved-config.ts` (PGlite-proven). Hosted mutate remains ChatGPT/operator-owned; Cursor does not execute it.
 
 ## Admin authentication
 

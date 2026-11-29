@@ -1,6 +1,7 @@
 /**
  * Restore owner-approved Telloya + shared ProfileRelaunch catalogue on a disposable DB.
- * Hosted execution is operator-only. Never installs TELLOYA-OPS-DEV-R1-DISPOSABLE.
+ * Hosted Admin execution uses the authenticated command + operator-applied restore RPC.
+ * Never installs TELLOYA-OPS-DEV-R1-DISPOSABLE. Never invents solicitor sign-off.
  */
 
 import { randomUUID } from "node:crypto"
@@ -14,6 +15,14 @@ import {
   loadApprovedTelloyaPackage,
 } from "./dev-clean-r2"
 import { type Sql } from "./dev-clean-catalogue"
+
+/** New-environment attribution for the omnibus row. Not a solicitor confirmation sentence. */
+export const OMNIBUS_RESTORE_EVIDENCE =
+  "OPS-DEV-R2 restore of already solicitor-approved PS-2026-10-14.2 on profilerelaunch-clean-dev. New environment attribution."
+
+export function ownerRestoreEvidence(versionId: string): string {
+  return `OPS-DEV-R2 restore of already owner-approved ${versionId} wording on profilerelaunch-clean-dev. Not solicitor confirmation.`
+}
 
 const planIds = {
   BASIC: "34a60592-d948-4f11-9f11-731ff93bf011",
@@ -121,26 +130,50 @@ export async function restoreSharedAgreementApprovals(db: Sql, adminToken: strin
   const statuses: string[] = []
   const omnibus = await db.query<{ value: { status: string } }>(
     `select public.admin_confirm_paid_service_agreement_v1($1, $2::uuid, $3) as value`,
-    [
-      adminToken,
-      randomUUID(),
-      "OPS-DEV-R2 restore of already solicitor-approved PS-2026-10-14.2 on profilerelaunch-clean-dev. New environment attribution.",
-    ],
+    [adminToken, randomUUID(), OMNIBUS_RESTORE_EVIDENCE],
   )
   statuses.push(omnibus.rows[0]?.value.status ?? "missing")
   for (const row of SHARED_AGREEMENT_VERSIONS.filter(item => item.kind === "owner")) {
     const result = await db.query<{ value: { status: string } }>(
       `select public.admin_record_owner_paid_service_agreement_approval_v1($1, $2::uuid, $3, $4) as value`,
-      [
-        adminToken,
-        randomUUID(),
-        row.versionId,
-        `OPS-DEV-R2 restore of already owner-approved ${row.versionId} wording on profilerelaunch-clean-dev. Not solicitor confirmation.`,
-      ],
+      [adminToken, randomUUID(), row.versionId, ownerRestoreEvidence(row.versionId)],
     )
     statuses.push(result.rows[0]?.value.status ?? "missing")
   }
   return { statuses }
+}
+
+/**
+ * Atomic disposable restore: one transaction for Telloya install + shared RPC re-approvals.
+ * On any failure the whole unit rolls back. Safe to retry (idempotent inserts + RPC replay).
+ */
+export async function runApprovedCatalogueRestore(
+  db: Sql,
+  actorId: string,
+  adminToken: string,
+): Promise<{
+  contentHash: string
+  bodySha256: string
+  statuses: string[]
+  snapshot: Awaited<ReturnType<typeof collectApprovedConfigValidation>>
+  failures: string[]
+}> {
+  await db.query("begin")
+  try {
+    const catalogue = await installApprovedTelloyaCatalogue(db, actorId)
+    const shared = await restoreSharedAgreementApprovals(db, adminToken)
+    const snapshot = await collectApprovedConfigValidation(db)
+    const failures = assertApprovedConfig(snapshot)
+    if (failures.length > 0) {
+      await db.query("rollback")
+      return { ...catalogue, statuses: shared.statuses, snapshot, failures }
+    }
+    await db.query("commit")
+    return { ...catalogue, statuses: shared.statuses, snapshot, failures: [] }
+  } catch (error) {
+    try { await db.query("rollback") } catch { /* already aborted */ }
+    throw error
+  }
 }
 
 export async function collectApprovedConfigValidation(db: Sql) {

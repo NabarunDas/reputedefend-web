@@ -227,7 +227,7 @@ export const HOSTED_RESTORE_PHASES = [
   {
     id: "approved-config-restore",
     workflow: false,
-    connects: "PGlite-proven installer after bound Admin; operator hosted run only",
+    connects: "Authenticated Admin POST /api/operations/clean-dev-catalogue-restore after operator installs scripts/ops/ops-dev-r2-restore-rpc.sql; PGlite-proven library remains for disposable proof",
     deliversApprovedCatalogue: true,
   },
   {

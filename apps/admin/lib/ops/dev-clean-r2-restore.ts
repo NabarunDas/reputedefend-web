@@ -57,8 +57,9 @@ export function buildHostedRestorePlan(input: RestoreGateInput = {}): RestorePla
     "Create admin@profilerelaunch.com in the NEW project Auth UI and complete real confirmation.",
     "Run scripts/admin/bind-admin.sql against zxrpyhqjlkkyjphctiam only.",
     "Sign in once with Admin OTP; do not invent email_confirmed_at.",
-    "Call installApprovedTelloyaCatalogue (sets product_catalogue TELLOYA = APPROVED, stores TELLOYA-REVIEW-2026-11-28-B).",
-    "Call restoreSharedAgreementApprovals with new-environment evidence (not copied old-DEV timestamps).",
+    "Apply scripts/ops/ops-dev-r2-restore-rpc.sql once on clean DEV (not a migration inventory change).",
+    "On isolated clean-DEV Preview with ADMIN_CLEAN_DEV_CATALOGUE_RESTORE=true, sign in and POST /api/operations/clean-dev-catalogue-restore.",
+    "RPC installs Telloya -B + plans and re-approves shared agreements with new-environment evidence (not copied old-DEV timestamps).",
     "Run catalogue verify SQL: content_hash 3594efd8…, body SHA 9e6df517…, 3 plans, 6 shared, 5 prices.",
   ]
   const verify = [

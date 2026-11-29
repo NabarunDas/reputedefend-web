@@ -3,9 +3,7 @@ import { type Sql } from "./dev-clean-catalogue"
 import { linkDisposableAdmin } from "./dev-clean-catalogue"
 import {
   assertApprovedConfig,
-  collectApprovedConfigValidation,
-  installApprovedTelloyaCatalogue,
-  restoreSharedAgreementApprovals,
+  runApprovedCatalogueRestore,
 } from "./dev-clean-approved-config"
 
 export type DisposableDatabase = MigrationExecutor & Sql
@@ -23,14 +21,12 @@ export async function applyDisposableApprovedBoot(
      values ($1, $2, now())`,
     [adminToken, adminAuthUserId],
   )
-  const catalogue = await installApprovedTelloyaCatalogue(db, adminAuthUserId)
-  const shared = await restoreSharedAgreementApprovals(db, adminToken)
-  const snapshot = await collectApprovedConfigValidation(db)
+  const restored = await runApprovedCatalogueRestore(db, adminAuthUserId, adminToken)
   return {
     chain,
-    catalogue,
-    shared,
-    snapshot,
-    failures: assertApprovedConfig(snapshot),
+    catalogue: { contentHash: restored.contentHash, bodySha256: restored.bodySha256 },
+    shared: { statuses: restored.statuses },
+    snapshot: restored.snapshot,
+    failures: restored.failures.length > 0 ? restored.failures : assertApprovedConfig(restored.snapshot),
   }
 }

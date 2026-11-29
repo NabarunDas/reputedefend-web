@@ -8,7 +8,7 @@ const CLEAN = "zxrpyhqjlkkyjphctiam"
 const ROLLBACK = "rmzozuiamjcclvtgutgd"
 const PROD = "cxwwekdzkkjjbiyofrov"
 const DIRECT = `db.${CLEAN}.supabase.co`
-const POOLER = "aws-0-eu-west-2.pooler.supabase.com"
+const POOLER = "aws-1-eu-west-2.pooler.supabase.com"
 const POOLER_USER = `postgres.${CLEAN}`
 
 function refuse(reason) {
@@ -60,7 +60,7 @@ export function parseCleanDevDatabaseUrl(raw) {
   if (host === POOLER) {
     if (port !== 5432 && port !== 6543) return refuse("Pooler port must be 5432 or 6543.")
     if (user !== POOLER_USER) return refuse("Pooler username must be postgres.zxrpyhqjlkkyjphctiam.")
-    return { ok: true, reason: "Pooler host aws-0-eu-west-2.pooler.supabase.com with postgres.zxrpyhqjlkkyjphctiam.", mode: "pooler", host, port, database, user, sslmode }
+    return { ok: true, reason: "Pooler host aws-1-eu-west-2.pooler.supabase.com with postgres.zxrpyhqjlkkyjphctiam.", mode: "pooler", host, port, database, user, sslmode }
   }
   return refuse("Hostname is not the authorised clean DEV database or pooler.")
 }

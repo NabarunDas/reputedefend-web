@@ -9,6 +9,7 @@ import {
   APPROVED_TELLOYA_CANCELLATION_SHA256,
   CANONICAL_LEDGER_HEAD,
   CANONICAL_MIGRATION_COUNT,
+  CLEAN_DEV_POOLER_HOST,
   CLEAN_DEV_PROJECT_REF,
   HOSTED_RESTORE_PHASES,
   HOSTED_TELLOYA_AGREEMENT,
@@ -114,22 +115,49 @@ describe("OPS-DEV-R2 fail-closed plan", () => {
 })
 
 describe("OPS-DEV-R2 database URL parser", () => {
-  it("accepts only the clean-dev direct host or eu-west-2 pooler", () => {
+  it("accepts only the clean-dev direct host or the confirmed aws-1 eu-west-2 pooler", () => {
+    expect(CLEAN_DEV_POOLER_HOST).toBe("aws-1-eu-west-2.pooler.supabase.com")
     expect(parseCleanDevDatabaseUrl(directUrl()).ok).toBe(true)
+    const pooler = directUrl({
+      user: `postgres.${CLEAN_DEV_PROJECT_REF}`,
+      host: CLEAN_DEV_POOLER_HOST,
+      port: "5432",
+      password: "dummy-secret",
+    })
+    const poolerParsed = parseCleanDevDatabaseUrl(pooler)
+    expect(poolerParsed.ok).toBe(true)
+    expect(poolerParsed.mode).toBe("pooler")
+    expect(poolerParsed.host).toBe(CLEAN_DEV_POOLER_HOST)
     expect(parseCleanDevDatabaseUrl(directUrl({
       user: `postgres.${CLEAN_DEV_PROJECT_REF}`,
-      host: "aws-0-eu-west-2.pooler.supabase.com",
+      host: CLEAN_DEV_POOLER_HOST,
       port: "6543",
     })).ok).toBe(true)
     expect(databaseUrlLooksSafe(directUrl()).ok).toBe(true)
+    expect(databaseUrlLooksSafe(pooler).ok).toBe(true)
   })
 
-  it("rejects misleading substring matches, localhost, missing ssl, and wrong ports", () => {
+  it("rejects stale aws-0 pooler, lookalikes, wrong user, old DEV, Production, and unsafe SSL", () => {
     const rejected = [
+      directUrl({
+        user: `postgres.${CLEAN_DEV_PROJECT_REF}`,
+        host: "aws-0-eu-west-2.pooler.supabase.com",
+      }),
+      directUrl({
+        user: `postgres.${CLEAN_DEV_PROJECT_REF}`,
+        host: "aws-1-eu-west-2.pooler.supabase.com.evil.example",
+      }),
+      directUrl({
+        user: `postgres.${CLEAN_DEV_PROJECT_REF}`,
+        host: "aws-2-eu-west-2.pooler.supabase.com",
+      }),
+      directUrl({ user: "postgres", host: CLEAN_DEV_POOLER_HOST }),
+      directUrl({ user: `postgres.${ROLLBACK_DEV_PROJECT_REF}`, host: CLEAN_DEV_POOLER_HOST }),
       directUrl({ password: CLEAN_DEV_PROJECT_REF, host: `db.${ROLLBACK_DEV_PROJECT_REF}.supabase.co` }),
       directUrl({ host: "evil.example", query: `sslmode=require&application_name=${CLEAN_DEV_PROJECT_REF}` }),
       directUrl({ user: `postgres.${CLEAN_DEV_PROJECT_REF}`, host: "localhost" }),
       directUrl({ query: "" }).replace(/\?$/, ""),
+      directUrl({ query: "sslmode=disable" }),
       directUrl({ port: "6543" }),
       directUrl({ db: "other" }),
       directUrl({ host: `db.${PROD_FORBIDDEN_PROJECT_REF}.supabase.co` }),
@@ -142,11 +170,16 @@ describe("OPS-DEV-R2 database URL parser", () => {
         input: url,
       })
       expect(spawned.status).toBe(2)
+      expect(spawned.stdout).not.toMatch(/dummy-secret|super-secret|password/i)
     }
   })
 
-  it("agrees with the Actions stdin parser and never echoes credentials", () => {
-    const url = directUrl({ password: "super-secret-value" })
+  it("agrees with the Actions stdin parser for aws-1 pooler and never echoes credentials", () => {
+    const url = directUrl({
+      user: `postgres.${CLEAN_DEV_PROJECT_REF}`,
+      host: CLEAN_DEV_POOLER_HOST,
+      password: "super-secret-value",
+    })
     const spawned = spawnSync(process.execPath, ["scripts/ops-dev-r2-url.mjs", "--stdin"], {
       cwd: repoPath,
       encoding: "utf8",
@@ -155,6 +188,7 @@ describe("OPS-DEV-R2 database URL parser", () => {
     expect(spawned.status).toBe(0)
     expect(spawned.stdout).not.toContain("super-secret-value")
     expect(JSON.parse(spawned.stdout).ok).toBe(true)
+    expect(JSON.parse(spawned.stdout).host).toBe(CLEAN_DEV_POOLER_HOST)
     expect(JSON.parse(spawned.stdout).host).toBe(parseCleanDevDatabaseUrl(url).host)
   })
 })

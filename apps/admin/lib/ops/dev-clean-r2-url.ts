@@ -7,7 +7,7 @@ export const CLEAN_DEV_PROJECT_REF = "zxrpyhqjlkkyjphctiam"
 export const ROLLBACK_DEV_PROJECT_REF = "rmzozuiamjcclvtgutgd"
 export const PROD_FORBIDDEN_PROJECT_REF = "cxwwekdzkkjjbiyofrov"
 export const CLEAN_DEV_DIRECT_HOST = `db.${CLEAN_DEV_PROJECT_REF}.supabase.co`
-export const CLEAN_DEV_POOLER_HOST = "aws-0-eu-west-2.pooler.supabase.com"
+export const CLEAN_DEV_POOLER_HOST = "aws-1-eu-west-2.pooler.supabase.com"
 export const CLEAN_DEV_POOLER_USER = `postgres.${CLEAN_DEV_PROJECT_REF}`
 export const SECRET_CLEAN_DEV_DB_URL = "CLEAN_DEV_SUPABASE_DB_URL"
 
@@ -93,7 +93,7 @@ export function parseCleanDevDatabaseUrl(raw: string | null | undefined): CleanD
     }
     return {
       ok: true,
-      reason: "Pooler host aws-0-eu-west-2.pooler.supabase.com with postgres.zxrpyhqjlkkyjphctiam.",
+      reason: "Pooler host aws-1-eu-west-2.pooler.supabase.com with postgres.zxrpyhqjlkkyjphctiam.",
       mode: "pooler",
       host,
       port,

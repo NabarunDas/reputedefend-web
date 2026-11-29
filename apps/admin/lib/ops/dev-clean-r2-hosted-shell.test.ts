@@ -8,7 +8,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { CLEAN_DEV_PROJECT_REF, ROLLBACK_DEV_PROJECT_REF } from "./dev-clean-r2-url"
+import {
+  CLEAN_DEV_POOLER_HOST,
+  CLEAN_DEV_PROJECT_REF,
+  ROLLBACK_DEV_PROJECT_REF,
+} from "./dev-clean-r2-url"
 
 const repoPath = fileURLToPath(new URL("../../../../", import.meta.url))
 const hosted = join(repoPath, "scripts/ops-dev-r2-hosted.sh")
@@ -44,6 +48,8 @@ describe("OPS-DEV-R2 hosted shell URL gate", () => {
       `postgresql://postgres:secret@db.${ROLLBACK_DEV_PROJECT_REF}.supabase.co:5432/postgres?sslmode=require`,
       `postgresql://postgres:secret@evil.example:5432/postgres?sslmode=require&application_name=${CLEAN_DEV_PROJECT_REF}`,
       `postgresql://postgres.${CLEAN_DEV_PROJECT_REF}:secret@localhost:5432/postgres?sslmode=require`,
+      `postgresql://postgres.${CLEAN_DEV_PROJECT_REF}:secret@aws-0-eu-west-2.pooler.supabase.com:5432/postgres?sslmode=require`,
+      `postgresql://postgres:secret@${CLEAN_DEV_POOLER_HOST}:5432/postgres?sslmode=require`,
     ]
     for (const url of bad) {
       const result = runUrlGate(url)
@@ -54,12 +60,17 @@ describe("OPS-DEV-R2 hosted shell URL gate", () => {
     }
   })
 
-  it("accepts the clean-dev direct host URL shape", () => {
-    const url = `postgresql://postgres:secret@db.${CLEAN_DEV_PROJECT_REF}.supabase.co:5432/postgres?sslmode=require`
-    const result = runUrlGate(url)
-    expect(result.status).toBe(0)
-    expect(result.stdout).toContain("URL_GATE_OK")
-    expect(result.stdout).not.toContain("secret")
+  it("accepts the clean-dev direct host and confirmed aws-1 pooler URL shapes", () => {
+    const urls = [
+      `postgresql://postgres:secret@db.${CLEAN_DEV_PROJECT_REF}.supabase.co:5432/postgres?sslmode=require`,
+      `postgresql://postgres.${CLEAN_DEV_PROJECT_REF}:secret@${CLEAN_DEV_POOLER_HOST}:5432/postgres?sslmode=require`,
+    ]
+    for (const url of urls) {
+      const result = runUrlGate(url)
+      expect(result.status).toBe(0)
+      expect(result.stdout).toContain("URL_GATE_OK")
+      expect(result.stdout).not.toContain("secret")
+    }
   })
 
   it("keeps the hosted script on the fixed exit-status check and catalog-only preflight", () => {

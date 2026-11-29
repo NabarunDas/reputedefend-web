@@ -23,7 +23,7 @@ supabase db push --include-all --skip-vault --dry-run --db-url "$CLEAN_DEV_SUPAB
 `--db-url` must parse as:
 
 - host `db.zxrpyhqjlkkyjphctiam.supabase.co` port `5432`, user `postgres` (or `postgres.zxrpyhqjlkkyjphctiam`), database `postgres`, `sslmode=require` or `verify-full`
-- or pooler `aws-0-eu-west-2.pooler.supabase.com` port `5432`/`6543`, user **exactly** `postgres.zxrpyhqjlkkyjphctiam`
+- or pooler `aws-1-eu-west-2.pooler.supabase.com` port `5432`/`6543`, user **exactly** `postgres.zxrpyhqjlkkyjphctiam` (exact host equality only; `aws-0-…` and other pooler regions are refused)
 
 A project ref in the password or query string is not accepted as the target.
 

@@ -1,5 +1,13 @@
 # OPS-DEV-R2 — manual bootstrap of profilerelaunch-clean-dev.
-# Never runs on push or pull_request. ChatGPT/operator dispatch only.
+# Never runs on push or pull_request. Operator dispatch only.
+#
+# GitHub's Actions UI only lists workflow_dispatch files that exist on the
+# default branch. Do not merge #487/#507/#509 into Production to expose a
+# button. Until a tiny dispatcher (ops-dev-r2-dispatch.yml) lands on develop,
+# run this file from this branch:
+#   gh workflow run ops-dev-r2-clean-deploy.yml --ref <this-branch> ...
+# or use the local operator path in docs/ops/OPS-DEV-R2-clean-deploy.md.
+# Checkout is always the operator-supplied SHA, never develop HEAD migrations.
 name: OPS-DEV-R2 clean DEV deploy
 
 on:
@@ -9,8 +17,26 @@ on:
         description: Must equal zxrpyhqjlkkyjphctiam
         required: true
         type: string
+      source_sha:
+        description: 40-char commit SHA from this PR (130 Telloya migrations). Never develop HEAD.
+        required: true
+        type: string
+      phase:
+        description: dry-run (default), apply after a reviewed dry-run, or verify-ledger
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - apply
+          - verify-ledger
+        default: dry-run
       apply_migrations:
-        description: Apply migrations (default dry-run)
+        description: Must be true together with confirm_dry_run_reviewed for phase=apply
+        required: false
+        type: boolean
+        default: false
+      confirm_dry_run_reviewed:
+        description: Operator confirms the previous dry-run log was reviewed
         required: false
         type: boolean
         default: false
@@ -29,59 +55,28 @@ jobs:
     environment: ops-dev-r2-clean-dev
     env:
       CLEAN_DEV_SUPABASE_DB_URL: ${{ secrets.CLEAN_DEV_SUPABASE_DB_URL }}
-      CLEAN_DEV_SUPABASE_ACCESS_TOKEN: ${{ secrets.CLEAN_DEV_SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.CLEAN_DEV_SUPABASE_ACCESS_TOKEN }}
+      AUTHORISE_PROJECT_REF: ${{ github.event.inputs.authorise_project_ref }}
+      SOURCE_SHA: ${{ github.event.inputs.source_sha }}
+      PHASE: ${{ github.event.inputs.phase }}
+      APPLY_MIGRATIONS: ${{ github.event.inputs.apply_migrations }}
+      CONFIRM_DRY_RUN_REVIEWED: ${{ github.event.inputs.confirm_dry_run_reviewed }}
     steps:
       - uses: actions/checkout@v5
-
-      - name: Fail closed unless the authorised clean DEV project is named
-        shell: bash
-        run: |
-          set -euo pipefail
-          expected=zxrpyhqjlkkyjphctiam
-          rollback=rmzozuiamjcclvtgutgd
-          prod=cxwwekdzkkjjbiyofrov
-          if [[ "${{ github.event.inputs.authorise_project_ref }}" != "$expected" ]]; then
-            echo "Refused: authorise_project_ref is not the clean DEV project."
-            exit 2
-          fi
-          : "${CLEAN_DEV_SUPABASE_DB_URL:?Missing CLEAN_DEV_SUPABASE_DB_URL in environment ops-dev-r2-clean-dev}"
-          if [[ "$CLEAN_DEV_SUPABASE_DB_URL" == *"$rollback"* || "$CLEAN_DEV_SUPABASE_DB_URL" == *"$prod"* ]]; then
-            echo "Refused: database URL names rollback DEV or Production."
-            exit 2
-          fi
-          if [[ "$CLEAN_DEV_SUPABASE_DB_URL" != *"$expected"* ]]; then
-            echo "Refused: database URL does not name profilerelaunch-clean-dev."
-            exit 2
-          fi
-          count="$(find supabase/migrations -name '*.sql' | wc -l | tr -d ' ')"
-          if [[ "$count" != "130" ]]; then
-            echo "Refused: source migration count is $count, expected 130."
-            exit 2
-          fi
+        with:
+          ref: ${{ github.event.inputs.source_sha }}
 
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
 
-      - name: Install pinned Supabase CLI
+      - name: Install pinned Supabase CLI and psql
         uses: supabase/setup-cli@v1
         with:
           version: 2.119.0
 
-      - name: Dry-run official db push
-        if: ${{ github.event.inputs.apply_migrations != 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Dry-run only. profilerelaunch-dev is untouched."
-          supabase --version
-          supabase db push --include-all --dry-run --yes --workdir "$GITHUB_WORKSPACE" --project-ref=zxrpyhqjlkkyjphctiam --db-url "$CLEAN_DEV_SUPABASE_DB_URL"
+      - name: Install psql
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
 
-      - name: Apply official db push to clean DEV only
-        if: ${{ github.event.inputs.apply_migrations == 'true' }}
+      - name: Hosted phase (fail closed)
         shell: bash
-        run: |
-          set -euo pipefail
-          echo "Operator-authorised apply to zxrpyhqjlkkyjphctiam. This job does not run from Cursor."
-          supabase db push --include-all --yes --workdir "$GITHUB_WORKSPACE" --project-ref=zxrpyhqjlkkyjphctiam --db-url "$CLEAN_DEV_SUPABASE_DB_URL"
+        run: bash scripts/ops-dev-r2-hosted.sh

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
@@ -6,22 +7,46 @@ import {
   APPROVED_TELLOYA_BODY_SHA256,
   APPROVED_TELLOYA_CANCELLATION_CHARS,
   APPROVED_TELLOYA_CANCELLATION_SHA256,
+  CANONICAL_LEDGER_HEAD,
   CANONICAL_MIGRATION_COUNT,
   CLEAN_DEV_PROJECT_REF,
+  HOSTED_RESTORE_PHASES,
   HOSTED_TELLOYA_AGREEMENT,
   PINNED_SUPABASE_CLI,
   ROLLBACK_DEV_PROJECT_REF,
   SECRET_CLEAN_DEV_DB_URL,
   assertApprovedTelloyaPackage,
+  assertCanonicalMigrationInventory,
   buildOfficialPushCommand,
   buildR2Plan,
+  canonicalMigrationVersions,
   databaseUrlLooksSafe,
   loadApprovedTelloyaPackage,
+  parseCleanDevDatabaseUrl,
+  workflowDeliversApprovedCatalogue,
 } from "./dev-clean-r2"
 import { runOpsDevR2 } from "./dev-clean-r2-cli"
 import { PROD_FORBIDDEN_PROJECT_REF } from "./dev-clean-boot"
+import {
+  assertPinnedDbPushHelp,
+  assertSourceSha,
+  evaluateHostedCatalogue,
+  evaluateHostedLedger,
+  evaluateHostedPreflight,
+} from "./dev-clean-r2-url"
 
 const repoRoot = new URL("../../../../", import.meta.url)
+const repoPath = fileURLToPath(repoRoot)
+
+function directUrl(overrides: { user?: string; host?: string; port?: string; db?: string; query?: string; password?: string } = {}) {
+  const user = overrides.user ?? "postgres"
+  const password = overrides.password ?? "not-a-secret"
+  const host = overrides.host ?? `db.${CLEAN_DEV_PROJECT_REF}.supabase.co`
+  const port = overrides.port ?? "5432"
+  const db = overrides.db ?? "postgres"
+  const query = overrides.query ?? "sslmode=require"
+  return `postgresql://${user}:${password}@${host}:${port}/${db}?${query}`
+}
 
 describe("OPS-DEV-R2 approved Telloya package", () => {
   it("loads the issue #497 Section A bytes with the hosted composite hash", () => {
@@ -43,16 +68,21 @@ describe("OPS-DEV-R2 fail-closed plan", () => {
     expect(dry.allowed).toBe(true)
     expect(dry.executeHosted).toBe(false)
     expect(dry.inventoryFiles).toBe(CANONICAL_MIGRATION_COUNT)
+    expect(assertCanonicalMigrationInventory()).toEqual([])
+    expect(canonicalMigrationVersions()).toHaveLength(130)
+    expect(canonicalMigrationVersions().at(-1)).toBe(CANONICAL_LEDGER_HEAD)
     expect(dry.command).toEqual(buildOfficialPushCommand({ apply: false }))
     expect(dry.command).toContain("--dry-run")
-    expect(dry.command.join(" ")).toContain(CLEAN_DEV_PROJECT_REF)
+    expect(dry.command).toContain("--skip-vault")
     expect(dry.command.join(" ")).toContain("--db-url=$CLEAN_DEV_SUPABASE_DB_URL")
+    expect(dry.command.join(" ")).not.toContain("--project-ref")
+    expect(dry.command.join(" ")).not.toContain("--linked")
     expect(dry.command.join(" ")).not.toContain(ROLLBACK_DEV_PROJECT_REF)
+    expect(workflowDeliversApprovedCatalogue()).toBe(true)
+    expect(HOSTED_RESTORE_PHASES.find(phase => phase.id === "approved-config-restore")?.workflow).toBe(false)
 
     expect(buildR2Plan({ projectRef: ROLLBACK_DEV_PROJECT_REF, apply: true }).allowed).toBe(false)
     expect(buildR2Plan({ projectRef: PROD_FORBIDDEN_PROJECT_REF }).target).toBe("production")
-    expect(databaseUrlLooksSafe(`postgres://postgres.${CLEAN_DEV_PROJECT_REF}@db.example/postgres`).ok).toBe(true)
-    expect(databaseUrlLooksSafe(`postgres://postgres.${ROLLBACK_DEV_PROJECT_REF}@db.example/postgres`).ok).toBe(false)
     expect(SECRET_CLEAN_DEV_DB_URL).toBe("CLEAN_DEV_SUPABASE_DB_URL")
     expect(PINNED_SUPABASE_CLI).toBe("2.119.0")
   })
@@ -61,19 +91,117 @@ describe("OPS-DEV-R2 fail-closed plan", () => {
     const dry = runOpsDevR2(["--target=clean-dev", `--project-ref=${CLEAN_DEV_PROJECT_REF}`])
     expect(dry.exitCode).toBe(0)
     expect(dry.stdout).toContain("did not open a database socket")
+    expect(dry.stdout).toContain("approved-config-restore workflow=false")
     const rollback = runOpsDevR2(["--target=hosted-dev", `--project-ref=${ROLLBACK_DEV_PROJECT_REF}`, "--apply"])
     expect(rollback.exitCode).toBe(2)
     const wrapped = spawnSync(process.execPath, ["scripts/ops-dev-r2-clean-deploy.mjs", "--project-ref=" + ROLLBACK_DEV_PROJECT_REF], {
-      cwd: fileURLToPath(repoRoot),
+      cwd: repoPath,
       encoding: "utf8",
     })
     expect(wrapped.status).toBe(2)
     const ok = spawnSync(process.execPath, ["scripts/ops-dev-r2-clean-deploy.mjs", "--target=clean-dev"], {
-      cwd: fileURLToPath(repoRoot),
+      cwd: repoPath,
       encoding: "utf8",
     })
     expect(ok.status).toBe(0)
     expect(ok.stdout).toContain("files=130")
     expect(ok.stdout).toContain("--dry-run")
+    expect(ok.stdout).not.toContain("--project-ref")
   })
+})
+
+describe("OPS-DEV-R2 database URL parser", () => {
+  it("accepts only the clean-dev direct host or eu-west-2 pooler", () => {
+    expect(parseCleanDevDatabaseUrl(directUrl()).ok).toBe(true)
+    expect(parseCleanDevDatabaseUrl(directUrl({
+      user: `postgres.${CLEAN_DEV_PROJECT_REF}`,
+      host: "aws-0-eu-west-2.pooler.supabase.com",
+      port: "6543",
+    })).ok).toBe(true)
+    expect(databaseUrlLooksSafe(directUrl()).ok).toBe(true)
+  })
+
+  it("rejects misleading substring matches, localhost, missing ssl, and wrong ports", () => {
+    const rejected = [
+      directUrl({ password: CLEAN_DEV_PROJECT_REF, host: `db.${ROLLBACK_DEV_PROJECT_REF}.supabase.co` }),
+      directUrl({ host: "evil.example", query: `sslmode=require&application_name=${CLEAN_DEV_PROJECT_REF}` }),
+      directUrl({ user: `postgres.${CLEAN_DEV_PROJECT_REF}`, host: "localhost" }),
+      directUrl({ query: "" }).replace(/\?$/, ""),
+      directUrl({ port: "6543" }),
+      directUrl({ db: "other" }),
+      directUrl({ host: `db.${PROD_FORBIDDEN_PROJECT_REF}.supabase.co` }),
+    ]
+    for (const url of rejected) {
+      expect(parseCleanDevDatabaseUrl(url).ok).toBe(false)
+      const spawned = spawnSync(process.execPath, ["scripts/ops-dev-r2-url.mjs", "--stdin"], {
+        cwd: repoPath,
+        encoding: "utf8",
+        input: url,
+      })
+      expect(spawned.status).toBe(2)
+    }
+  })
+
+  it("agrees with the Actions stdin parser and never echoes credentials", () => {
+    const url = directUrl({ password: "super-secret-value" })
+    const spawned = spawnSync(process.execPath, ["scripts/ops-dev-r2-url.mjs", "--stdin"], {
+      cwd: repoPath,
+      encoding: "utf8",
+      input: url,
+    })
+    expect(spawned.status).toBe(0)
+    expect(spawned.stdout).not.toContain("super-secret-value")
+    expect(JSON.parse(spawned.stdout).ok).toBe(true)
+    expect(JSON.parse(spawned.stdout).host).toBe(parseCleanDevDatabaseUrl(url).host)
+  })
+})
+
+describe("OPS-DEV-R2 hosted evaluators", () => {
+  it("requires an empty preflight and an exact 130-row ledger", () => {
+    expect(evaluateHostedPreflight({ publicTables: 0, migrationRows: 0, authUsers: 0 }).ok).toBe(true)
+    expect(evaluateHostedPreflight({ publicTables: 1, migrationRows: 0, authUsers: 0 }).ok).toBe(false)
+    const versions = canonicalMigrationVersions()
+    expect(evaluateHostedLedger({
+      migrationRows: 130,
+      head: CANONICAL_LEDGER_HEAD,
+      versions,
+      expectedVersions: versions,
+    }).ok).toBe(true)
+    expect(evaluateHostedLedger({
+      migrationRows: 127,
+      head: CANONICAL_LEDGER_HEAD,
+      expectedVersions: versions,
+    }).ok).toBe(false)
+    expect(evaluateHostedCatalogue({
+      telloyaCatalogueStatus: "DRAFT",
+      telloyaContentHash: HOSTED_TELLOYA_AGREEMENT.contentHash,
+      telloyaBodySha: APPROVED_TELLOYA_BODY_SHA256,
+      telloyaPlans: 3,
+      sharedApproved: 6,
+      sharedPrices: 5,
+      expectedContentHash: HOSTED_TELLOYA_AGREEMENT.contentHash,
+      expectedBodySha: APPROVED_TELLOYA_BODY_SHA256,
+    }).ok).toBe(false)
+    expect(assertSourceSha("a".repeat(40), "a".repeat(40))).toEqual([])
+    expect(assertSourceSha("a".repeat(40), "b".repeat(40)).length).toBeGreaterThan(0)
+  })
+})
+
+describe("OPS-DEV-R2 pinned CLI syntax", () => {
+  it("executes supabase@2.119.0 db push --help without credentials", () => {
+    const help = spawnSync("npx", ["--yes", `supabase@${PINNED_SUPABASE_CLI}`, "db", "push", "--help"], {
+      cwd: repoPath,
+      encoding: "utf8",
+      timeout: 120000,
+    })
+    expect(help.status).toBe(0)
+    const text = `${help.stdout}\n${help.stderr}`
+    expect(assertPinnedDbPushHelp(text)).toEqual([])
+    expect(text).toContain("2.119.0")
+    const hosted = readFileSync(new URL("../../../../scripts/ops-dev-r2-hosted.sh", import.meta.url), "utf8")
+    expect(hosted).toContain("--db-url")
+    expect(hosted).toContain("--skip-vault")
+    expect(hosted).not.toContain("--project-ref")
+    expect(hosted).toContain("approved-configuration restore is not a GitHub Actions phase")
+  }, 120000)
 })

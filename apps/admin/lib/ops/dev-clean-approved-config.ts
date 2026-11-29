@@ -31,8 +31,10 @@ export async function installApprovedTelloyaCatalogue(db: Sql, actorId: string):
   const confirmationsJson = JSON.stringify(pack.confirmations)
   await db.query(
     `insert into public.product_catalogue(code, name, kind, status)
-     values ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT')
-     on conflict (code) do nothing`,
+     values ('TELLOYA', 'Telloya', 'STANDALONE', 'APPROVED')
+     on conflict (code) do update
+       set status = 'APPROVED', updated_at = now()
+       where public.product_catalogue.status <> 'RETIRED'`,
   )
   await db.query(
     `insert into public.commercial_agreement_versions(
@@ -167,6 +169,9 @@ export async function collectApprovedConfigValidation(db: Sql) {
     disposableAgreements: await n(
       "select count(*)::int as n from public.commercial_agreement_versions where version_ref = 'TELLOYA-OPS-DEV-R1-DISPOSABLE'",
     ),
+    telloyaCatalogueStatus: (await db.query<{ status: string }>(
+      "select status from public.product_catalogue where code = 'TELLOYA'",
+    )).rows[0]?.status ?? null,
     telloyaApproved: await n(
       "select count(*)::int as n from public.commercial_agreement_versions where product_code = 'TELLOYA' and status = 'APPROVED' and version_ref = $1",
       [HOSTED_TELLOYA_AGREEMENT.versionRef],
@@ -201,6 +206,9 @@ export function assertApprovedConfig(snapshot: Awaited<ReturnType<typeof collect
   ]
   for (const [name, value] of zeros) {
     if (value !== 0) failures.push(`${name} expected 0, got ${value}`)
+  }
+  if (snapshot.telloyaCatalogueStatus !== "APPROVED") {
+    failures.push(`product_catalogue('TELLOYA') expected APPROVED, got ${snapshot.telloyaCatalogueStatus}`)
   }
   if (snapshot.telloyaApproved !== 1) failures.push(`approved Telloya -B expected 1, got ${snapshot.telloyaApproved}`)
   if (snapshot.telloyaBodySha !== APPROVED_TELLOYA_BODY_SHA256) failures.push("Telloya body SHA-256 mismatch on stored row")

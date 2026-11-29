@@ -1,5 +1,6 @@
 import {
   CLEAN_DEV_PROJECT_REF,
+  HOSTED_RESTORE_PHASES,
   PINNED_SUPABASE_CLI,
   R2_FORBIDDEN,
   ROLLBACK_DEV_PROJECT_REF,
@@ -33,6 +34,10 @@ export function runOpsDevR2(argv: readonly string[]): R2CliResult {
     `rollbackDev=${ROLLBACK_DEV_PROJECT_REF} cleanDev=${CLEAN_DEV_PROJECT_REF}`,
     "command:",
     `  ${plan.command.join(" ")}`,
+    "hostedPhases:",
+    ...HOSTED_RESTORE_PHASES.map(
+      phase => `  - ${phase.id} workflow=${phase.workflow} catalogue=${phase.deliversApprovedCatalogue}`,
+    ),
     "forbidden:",
     ...R2_FORBIDDEN.map(item => `  - ${item}`),
     "reasons:",

@@ -31,6 +31,7 @@ describe("OPS-DEV-R2 disposable approved boot", () => {
     const snapshot = await collectApprovedConfigValidation(db)
     expect(assertApprovedConfig(snapshot)).toEqual([])
     expect(snapshot.telloyaBodySha).toBe(APPROVED_TELLOYA_BODY_SHA256)
+    expect(snapshot.telloyaCatalogueStatus).toBe("APPROVED")
     const refs = await db.query<{ version_ref: string }>(
       "select version_ref from public.commercial_agreement_versions where product_code = 'TELLOYA'",
     )

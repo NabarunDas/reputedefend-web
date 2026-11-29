@@ -10,11 +10,29 @@ import { readFileSync } from "node:fs"
 import { telloyaR907ProposedConfirmations } from "../commercial/telloya-r9-07-review-agreement"
 import { inventorySourceMigrations } from "./dev-clean-boot"
 import { CLEAN_BOOT_CATALOGUE, HOSTED_TELLOYA_AGREEMENT, PROD_FORBIDDEN_PROJECT_REF } from "./dev-clean-boot"
+import { migrationChain } from "../recovery/manifest"
+import { repositoryMigrationFilenames } from "../recovery/harness"
+import {
+  CLEAN_DEV_PROJECT_REF,
+  ROLLBACK_DEV_PROJECT_REF,
+  SECRET_CLEAN_DEV_DB_URL,
+  databaseUrlLooksSafe,
+} from "./dev-clean-r2-url"
 
-export const CLEAN_DEV_PROJECT_REF = "zxrpyhqjlkkyjphctiam"
+export {
+  CLEAN_DEV_PROJECT_REF,
+  CLEAN_DEV_DIRECT_HOST,
+  CLEAN_DEV_POOLER_HOST,
+  CLEAN_DEV_POOLER_USER,
+  ROLLBACK_DEV_PROJECT_REF,
+  SECRET_CLEAN_DEV_DB_URL,
+  databaseUrlLooksSafe,
+  parseCleanDevDatabaseUrl,
+} from "./dev-clean-r2-url"
+
 export const CLEAN_DEV_PROJECT_NAME = "profilerelaunch-clean-dev"
-export const ROLLBACK_DEV_PROJECT_REF = "rmzozuiamjcclvtgutgd"
 export const CANONICAL_MIGRATION_COUNT = 130
+export const CANONICAL_LEDGER_HEAD = "20261128140000"
 export const PINNED_SUPABASE_CLI = "2.119.0"
 export const APPROVED_TELLOYA_TITLE = "Telloya — Paid Service Agreement"
 export const APPROVED_TELLOYA_BODY_SHA256 = "9e6df517277bd030ff61f557d2778654ab2cfc6ebc59b7205db0980944c4fb26"
@@ -23,7 +41,6 @@ export const APPROVED_TELLOYA_CANCELLATION_SHA256 = "b6216e17ec52c2e9a34a127c80d
 export const APPROVED_TELLOYA_CANCELLATION_CHARS = 888
 export const APPROVED_TELLOYA_AGREEMENT_ID = "34a60592-d948-4f11-9f11-731ff93bf5ef"
 export const GITHUB_ENVIRONMENT = "ops-dev-r2-clean-dev"
-export const SECRET_CLEAN_DEV_DB_URL = "CLEAN_DEV_SUPABASE_DB_URL"
 export const SECRET_SUPABASE_ACCESS_TOKEN = "CLEAN_DEV_SUPABASE_ACCESS_TOKEN"
 export const SHARED_PRICE_SEEDS = [
   { serviceCode: "GUIDED_RELAUNCH", displayName: "Guided Relaunch", amountMinor: 9900 },
@@ -136,27 +153,93 @@ export function classifyR2Target(input: { target?: string; projectRef?: string }
   return { target: "unknown", allowed: false, reason: "Unknown target. Use clean-dev, disposable, or an explicit project ref." }
 }
 
-export function databaseUrlLooksSafe(dbUrl: string | null | undefined): { ok: boolean; reason: string } {
-  if (!dbUrl) return { ok: false, reason: `${SECRET_CLEAN_DEV_DB_URL} is not set. Do not invent it.` }
-  if (dbUrl.includes(ROLLBACK_DEV_PROJECT_REF)) return { ok: false, reason: "Database URL names the rollback DEV project." }
-  if (dbUrl.includes(PROD_FORBIDDEN_PROJECT_REF)) return { ok: false, reason: "Database URL names Production." }
-  if (!dbUrl.includes(CLEAN_DEV_PROJECT_REF)) {
-    return { ok: false, reason: "Database URL does not name profilerelaunch-clean-dev." }
-  }
-  return { ok: true, reason: "Database URL names the authorised clean DEV project." }
-}
-
+/**
+ * Pinned CLI 2.119.0 `db push` help lists --project-ref, --linked and --db-url.
+ * OPS-DEV-R2 uses validated --db-url only. Do not mix --project-ref or --linked
+ * with --db-url (mixed targeting).
+ */
 export function buildOfficialPushCommand(input: { apply: boolean }): string[] {
   return [
     "supabase",
     "db",
     "push",
     "--include-all",
+    "--skip-vault",
     ...(input.apply ? [] : ["--dry-run"]),
-    `--project-ref=${CLEAN_DEV_PROJECT_REF}`,
     `--db-url=$${SECRET_CLEAN_DEV_DB_URL}`,
     "--yes",
   ]
+}
+
+export function canonicalMigrationVersions(): string[] {
+  return repositoryMigrationFilenames().map(name => name.slice(0, 14))
+}
+
+export function assertCanonicalMigrationInventory(): string[] {
+  const failures: string[] = []
+  const files = repositoryMigrationFilenames()
+  const versions = files.map(name => name.slice(0, 14))
+  if (files.length !== CANONICAL_MIGRATION_COUNT) {
+    failures.push(`source files ${files.length} !== ${CANONICAL_MIGRATION_COUNT}`)
+  }
+  if (migrationChain.length !== CANONICAL_MIGRATION_COUNT) {
+    failures.push(`manifest ${migrationChain.length} !== ${CANONICAL_MIGRATION_COUNT}`)
+  }
+  if (versions[0] !== "20260915120000") failures.push("first version is not 20260915120000")
+  if (versions.at(-1) !== CANONICAL_LEDGER_HEAD) failures.push(`head is not ${CANONICAL_LEDGER_HEAD}`)
+  for (let i = 0; i < files.length; i += 1) {
+    const expected = migrationChain[i]
+    if (!expected) {
+      failures.push(`extra file ${files[i]}`)
+      break
+    }
+    if (expected.filename !== files[i] || expected.version !== versions[i]) {
+      failures.push(`inventory mismatch at ${i}: ${files[i]}`)
+      break
+    }
+    if (i > 0 && versions[i] <= versions[i - 1]) {
+      failures.push(`versions are not strictly increasing at ${versions[i]}`)
+      break
+    }
+  }
+  return failures
+}
+
+export const HOSTED_RESTORE_PHASES = [
+  {
+    id: "migrations-dry-run",
+    workflow: true,
+    connects: "read-only preflight plus CLI dry-run",
+    deliversApprovedCatalogue: false,
+  },
+  {
+    id: "migrations-apply",
+    workflow: true,
+    connects: "CLI db push --db-url after a reviewed dry-run",
+    deliversApprovedCatalogue: false,
+  },
+  {
+    id: "admin-auth-bind",
+    workflow: false,
+    connects: "owner Auth confirmation then scripts/admin/bind-admin.sql",
+    deliversApprovedCatalogue: false,
+  },
+  {
+    id: "approved-config-restore",
+    workflow: false,
+    connects: "PGlite-proven installer after bound Admin; operator hosted run only",
+    deliversApprovedCatalogue: true,
+  },
+  {
+    id: "hosted-verify-catalogue",
+    workflow: false,
+    connects: "read-only SQL after restore",
+    deliversApprovedCatalogue: true,
+  },
+] as const
+
+export function workflowDeliversApprovedCatalogue(): boolean {
+  return HOSTED_RESTORE_PHASES.filter(phase => phase.workflow).every(phase => !phase.deliversApprovedCatalogue)
 }
 
 export type R2Plan = {
@@ -181,8 +264,10 @@ export function buildR2Plan(input: {
   const inventory = inventorySourceMigrations()
   const reasons = [classified.reason]
   const command = buildOfficialPushCommand({ apply: false })
-  if (inventory.repositoryFileCount !== CANONICAL_MIGRATION_COUNT) {
-    reasons.push(`Source migration count ${inventory.repositoryFileCount} is not ${CANONICAL_MIGRATION_COUNT}.`)
+  const inventoryFailures = assertCanonicalMigrationInventory()
+  reasons.push(...inventoryFailures)
+  if (command.includes(`--project-ref=${CLEAN_DEV_PROJECT_REF}`) || command.includes("--linked")) {
+    reasons.push("Official command must not mix --project-ref or --linked with --db-url.")
   }
   if (input.apply && classified.target !== "disposable") {
     reasons.push("Hosted apply is not executed by this process. Print the official CLI and stop.")
@@ -208,7 +293,7 @@ export function buildR2Plan(input: {
     }
   }
   return {
-    allowed: !blocked && classified.target !== "unknown",
+    allowed: !blocked && classified.target !== "unknown" && inventoryFailures.length === 0,
     executeHosted: false,
     target: classified.target,
     reasons,

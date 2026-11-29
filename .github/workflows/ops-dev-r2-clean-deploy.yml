@@ -1,0 +1,87 @@
+# OPS-DEV-R2 — manual bootstrap of profilerelaunch-clean-dev.
+# Never runs on push or pull_request. ChatGPT/operator dispatch only.
+name: OPS-DEV-R2 clean DEV deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorise_project_ref:
+        description: Must equal zxrpyhqjlkkyjphctiam
+        required: true
+        type: string
+      apply_migrations:
+        description: Apply migrations (default dry-run)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-dev-r2-clean-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ops-dev-r2-clean-dev
+    env:
+      CLEAN_DEV_SUPABASE_DB_URL: ${{ secrets.CLEAN_DEV_SUPABASE_DB_URL }}
+      CLEAN_DEV_SUPABASE_ACCESS_TOKEN: ${{ secrets.CLEAN_DEV_SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.CLEAN_DEV_SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fail closed unless the authorised clean DEV project is named
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=zxrpyhqjlkkyjphctiam
+          rollback=rmzozuiamjcclvtgutgd
+          prod=cxwwekdzkkjjbiyofrov
+          if [[ "${{ github.event.inputs.authorise_project_ref }}" != "$expected" ]]; then
+            echo "Refused: authorise_project_ref is not the clean DEV project."
+            exit 2
+          fi
+          : "${CLEAN_DEV_SUPABASE_DB_URL:?Missing CLEAN_DEV_SUPABASE_DB_URL in environment ops-dev-r2-clean-dev}"
+          if [[ "$CLEAN_DEV_SUPABASE_DB_URL" == *"$rollback"* || "$CLEAN_DEV_SUPABASE_DB_URL" == *"$prod"* ]]; then
+            echo "Refused: database URL names rollback DEV or Production."
+            exit 2
+          fi
+          if [[ "$CLEAN_DEV_SUPABASE_DB_URL" != *"$expected"* ]]; then
+            echo "Refused: database URL does not name profilerelaunch-clean-dev."
+            exit 2
+          fi
+          count="$(find supabase/migrations -name '*.sql' | wc -l | tr -d ' ')"
+          if [[ "$count" != "130" ]]; then
+            echo "Refused: source migration count is $count, expected 130."
+            exit 2
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.119.0
+
+      - name: Dry-run official db push
+        if: ${{ github.event.inputs.apply_migrations != 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Dry-run only. profilerelaunch-dev is untouched."
+          supabase --version
+          supabase db push --include-all --dry-run --yes --workdir "$GITHUB_WORKSPACE" --project-ref=zxrpyhqjlkkyjphctiam --db-url "$CLEAN_DEV_SUPABASE_DB_URL"
+
+      - name: Apply official db push to clean DEV only
+        if: ${{ github.event.inputs.apply_migrations == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Operator-authorised apply to zxrpyhqjlkkyjphctiam. This job does not run from Cursor."
+          supabase db push --include-all --yes --workdir "$GITHUB_WORKSPACE" --project-ref=zxrpyhqjlkkyjphctiam --db-url "$CLEAN_DEV_SUPABASE_DB_URL"

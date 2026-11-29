@@ -14,7 +14,7 @@ Apply the **full 130** canonical files. Do not invent 127-row parity. Do not use
 
 ## Official CLI (pinned `2.119.0`)
 
-`supabase db push --help` on 2.119.0 lists `--db-url`, `--linked`, and `--project-ref`. OPS-DEV-R2 uses **validated `--db-url` only**. Do not mix `--project-ref` or `--linked` with `--db-url`.
+Canonical flags come from `npx supabase@2.119.0 db push --help` (CI runs this). That help lists `--db-url`, `--linked`, `--skip-vault`, and may also list `--project-ref`. OPS-DEV-R2 uses **validated `--db-url` + `--skip-vault` only**. Do not mix `--project-ref` or `--linked` with `--db-url`.
 
 ```
 supabase db push --include-all --skip-vault --dry-run --db-url "$CLEAN_DEV_SUPABASE_DB_URL" --yes
@@ -29,14 +29,11 @@ A project ref in the password or query string is not accepted as the target.
 
 ## GitHub dispatch vs default branch
 
-GitHub's Actions UI only lists `workflow_dispatch` workflows that exist on the **default branch**. Do **not** merge draft PRs #487/#507/#509 into Production to expose a button.
+See `docs/ops/OPS-DEV-R2-dispatcher-landing.md`. Default branch is `main`. Do **not** merge #487/#507/#509 to expose a button. Land only `.github/workflows/ops-dev-r2-dispatch.yml` in a tiny PR against `main`; it checkouts the operator `source_sha` from #509.
 
-Until ChatGPT lands the tiny file `.github/workflows/ops-dev-r2-dispatch.yml` on `develop` (dispatcher only; it checkouts the operator SHA and never applies develop's migration tree):
+Until then: local operator commands, or `gh workflow run ops-dev-r2-clean-deploy.yml --ref cursor/ops-dev-r2-clean-deploy-414e`.
 
-1. Preferred: local operator commands below (secrets stay in your shell).
-2. Optional: `gh workflow run ops-dev-r2-clean-deploy.yml --ref cursor/ops-dev-r2-clean-deploy-414e` with the same inputs, if that API is available to you.
-
-Always pass `source_sha` = the 40-character commit that contains the 130 Telloya migrations. Never pass `develop` HEAD.
+Always pass `source_sha` = the 40-character #509 commit with 130 Telloya migrations. Never pass `main`/`develop` HEAD as the migration source.
 
 ### GitHub environment (operator UI, no values in chat)
 
@@ -45,52 +42,57 @@ Always pass `source_sha` = the 40-character commit that contains the 130 Telloya
 3. **Add secret** `CLEAN_DEV_SUPABASE_DB_URL` (Postgres URI). Optional: `CLEAN_DEV_SUPABASE_ACCESS_TOKEN` (not used by `--db-url --skip-vault`).
 4. Do not store those values in issues, PR comments, or Cursor chat.
 
-## Phases (workflow does not restore catalogue)
+## Migration phases (workflow does not restore catalogue)
 
 | Phase | Who | What |
 | --- | --- | --- |
 | `dry-run` | GitHub workflow or local CLI | URL parse, empty preflight (0 public tables, 0 migration rows, 0 Auth users), pinned CLI `--version`, **mandatory** `db push --dry-run` |
 | `apply` | Separate dispatch after reviewing dry-run logs | Same preflight, dry-run again, then `db push` without `--dry-run`, then ledger postflight **130 / `20261128140000`** |
 | `verify-ledger` | Read-only | 130 versions / head only |
-| Admin bind | Owner | Real Auth confirmation, then `scripts/admin/bind-admin.sql` |
-| Approved catalogue restore | Owner, **not** the workflow | PGlite-proven installer after bind. See below. |
-| Catalogue verify | Owner | `product_catalogue('TELLOYA') = APPROVED`, body SHA `9e6df517…`, composite `3594efd8…`, 3 plans, 6 shared agreements, 5 prices |
 
 `apply` requires `phase=apply`, `apply_migrations=true`, and `confirm_dry_run_reviewed=true`.
+
+Hosted entrypoint: `scripts/ops-dev-r2-hosted.sh` (also invoked by both workflows).
 
 ## Local dry-run (no socket)
 
 ```
 node scripts/ops-dev-r2-clean-deploy.mjs --target=clean-dev --project-ref=zxrpyhqjlkkyjphctiam
-```
-
-URL check (stdin; does not print the URI):
-
-```
 printf '%s' "$CLEAN_DEV_SUPABASE_DB_URL" | node scripts/ops-dev-r2-url.mjs --stdin
 ```
 
-## Approved configuration (phase after migrations + Admin bind)
+## Approved configuration restore (separate hosted procedure)
 
-The migration workflow **does not** restore Telloya or shared agreements. After a clean 130-row ledger, those rows are absent or still `SOLICITOR_REVIEW` until this phase.
+The migration workflow **does not** restore Telloya or shared agreements. After a clean 130-row ledger those rows are absent or still `SOLICITOR_REVIEW` until this operator phase.
 
-Do **not** install `TELLOYA-OPS-DEV-R1-DISPOSABLE`.
+Plan printer (no socket):
 
-Source of truth:
+```
+node scripts/ops-dev-r2-restore-catalogue.mjs --authorise=zxrpyhqjlkkyjphctiam
+```
 
-- `docs/ops/TELLOYA-REVIEW-2026-11-28-B.body.txt` — 9,986 UTF-8 bytes, SHA-256 `9e6df517277bd030ff61f557d2778654ab2cfc6ebc59b7205db0980944c4fb26`
-- cancellation — 888 characters, SHA-256 `b6216e17ec52c2e9a34a127c80d2172495ae5b17b1b7af7970678d198c3e2cf1`
-- `version_ref` `TELLOYA-REVIEW-2026-11-28-B`
-- composite `content_hash` `3594efd8dea748f4dd311daccd294c3040ee98d468eb6681353173a3e4b9dfd4`
-- Owner approval of wording; not solicitor sign-off. New-environment `approved_by` is the bound Admin UUID.
+`--apply` is refused by that script. Cursor never fires the restore.
 
-`installApprovedTelloyaCatalogue` sets `public.product_catalogue` TELLOYA to **APPROVED** (not DRAFT). Shared six agreements are re-approved with **new-environment evidence** via existing RPCs. Historic solicitor/owner wording hashes stay in SQL; timestamps are not copied from old DEV.
+### Preconditions (all required)
 
-Hosted restore is operator-run after Admin sign-in. Cursor/PGlite already proves the installer. Do not stamp approvals onto fake records.
+1. Hosted ledger is exactly 130 / `20261128140000`.
+2. Real Auth user `admin@profilerelaunch.com` on the **new** project with Auth-set `email_confirmed_at` (no SQL forgery, no copied password hashes).
+3. `scripts/admin/bind-admin.sql` against clean DEV only.
+4. Admin OTP sign-in validated.
+5. Source package fingerprints match:
+   - body 9,986 UTF-8 bytes / SHA-256 `9e6df517277bd030ff61f557d2778654ab2cfc6ebc59b7205db0980944c4fb26`
+   - cancellation 888 chars / SHA-256 `b6216e17ec52c2e9a34a127c80d2172495ae5b17b1b7af7970678d198c3e2cf1`
+   - `version_ref` `TELLOYA-REVIEW-2026-11-28-B`
+   - composite `content_hash` `3594efd8dea748f4dd311daccd294c3040ee98d468eb6681353173a3e4b9dfd4`
 
-Plans: Basic/Growth/Pro £49/£79/£120, 120/300/500 minutes, one LOCATION, Guard £9.99.
+### Operator restore steps (after Auth bind)
 
-Shared prices: Guided Relaunch £99, Guided Review £59, Managed Relaunch £299, Managed Review £149, Guard £9.99. Seller VAT `NOT_VAT_REGISTERED`.
+1. `installApprovedTelloyaCatalogue` — sets `public.product_catalogue` TELLOYA to **APPROVED**, inserts Basic/Growth/Pro (£49/£79/£120, 120/300/500 min, LOCATION cap 1, Guard £9.99) with new-environment `approved_by` = bound Admin UUID. Owner attribution only; not solicitor sign-off.
+2. `restoreSharedAgreementApprovals` — re-approve the six SQL-seeded ProfileRelaunch agreements via existing RPCs with **new-environment evidence** (20–500 chars, unique). Do not copy old DEV approval timestamps. Do not invent solicitor confirmation.
+3. Confirm five approved prices (Guided Relaunch £99, Guided Review £59, Managed Relaunch £299, Managed Review £149, Guard £9.99) and seller VAT `NOT_VAT_REGISTERED`.
+4. Verify with read-only SQL: catalogue APPROVED, hashes above, 3 plans, 6 operative shared agreements, 5 prices, zero customers/enquiries/cases/quotes/subscriptions, **no** `TELLOYA-OPS-DEV-R1-DISPOSABLE`.
+
+Module: `apps/admin/lib/ops/dev-clean-approved-config.ts` (PGlite-proven). Hosted execute remains ChatGPT/operator-owned.
 
 ## Admin authentication
 
@@ -110,12 +112,12 @@ Cutover after migration + catalogue + Admin sign-in:
 2. Set Preview-only URL to `https://zxrpyhqjlkkyjphctiam.supabase.co` and the new secret key.
 3. Redeploy. Confirm zero customers/enquiries/cases and Admin sign-in.
 
-Rollback: restore the recorded `rmzozuiamjcclvtgutgd` Preview variables and redeploy.
+Rollback: restore the recorded `rmzozuiamjcclvtgutgd` Preview variables and redeploy. Old DEV data is unchanged.
 
 ## Missing operator work (not this PR)
 
 - Create GitHub environment + secrets + required reviewers
-- Optionally land `ops-dev-r2-dispatch.yml` on the default branch (tiny PR, not #487)
+- Tiny dispatcher PR to `main` (file only)
 - Dispatch dry-run, review logs, dispatch apply
 - Auth user + bind-admin + hosted catalogue restore
 - Hosted catalogue verify (real pgcrypto `3594efd8…`)

@@ -1,11 +1,12 @@
-# Tiny dispatcher intended for the default branch so GitHub's Actions UI can
-# show a run button without merging draft PRs #487/#507/#509.
+# Tiny dispatcher intended for the default branch (main) so GitHub's Actions UI
+# can show a run button without merging draft PRs #487/#507/#509.
 #
-# It never applies develop's migration tree. It checkouts the operator SHA
+# It never applies main/develop migration trees. It checkouts the operator SHA
 # (must contain the 130-file Telloya chain) and runs scripts/ops-dev-r2-hosted.sh
 # from that SHA. Required reviewers: GitHub environment ops-dev-r2-clean-dev.
 #
-# Do not add this file's job to push/pull_request.
+# Do not add this file's job to push/pull_request. See
+# docs/ops/OPS-DEV-R2-dispatcher-landing.md.
 name: OPS-DEV-R2 dispatcher
 
 on:

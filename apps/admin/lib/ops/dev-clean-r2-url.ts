@@ -229,7 +229,22 @@ export function assertPinnedDbPushHelp(help: string): string[] {
   if (!flags.includes("--dry-run")) failures.push("db push FLAGS missing --dry-run")
   if (!flags.includes("--include-all")) failures.push("db push FLAGS missing --include-all")
   if (!flags.includes("--linked")) failures.push("db push FLAGS missing --linked")
+  if (!flags.includes("--skip-vault")) failures.push("db push FLAGS missing --skip-vault")
   if (!help.includes("--yes")) failures.push("db push help missing --yes")
+  // 2.119.0 help may also list --project-ref. OPS-DEV-R2 still must not mix it with --db-url.
+  return failures
+}
+
+/** Official OPS-DEV-R2 argv must be --db-url mode only. */
+export function assertOfficialPushArgv(argv: readonly string[]): string[] {
+  const failures: string[] = []
+  if (!argv.includes("db") || !argv.includes("push")) failures.push("expected supabase db push")
+  if (!argv.includes("--include-all")) failures.push("missing --include-all")
+  if (!argv.includes("--skip-vault")) failures.push("missing --skip-vault")
+  if (!argv.includes("--yes")) failures.push("missing --yes")
+  if (!argv.some(item => item.startsWith("--db-url="))) failures.push("missing --db-url")
+  if (argv.some(item => item.startsWith("--project-ref"))) failures.push("must not pass --project-ref with --db-url")
+  if (argv.includes("--linked")) failures.push("must not pass --linked with --db-url")
   return failures
 }
 

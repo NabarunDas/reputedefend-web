@@ -21,6 +21,7 @@
     "rehearse:recovery": "npm run test --workspace=@profilerelaunch/admin -- lib/recovery/",
     "ops:dev-clean-boot": "node scripts/ops-dev-clean-boot.mjs",
     "ops:dev-r2-clean-deploy": "node scripts/ops-dev-r2-clean-deploy.mjs",
+    "ops:dev-r2-restore-catalogue": "node scripts/ops-dev-r2-restore-catalogue.mjs",
     "release:admin-check": "node scripts/release-admin-check.mjs",
     "release:customer-check": "node scripts/release-customer-check.mjs",
     "smoke:admin": "node scripts/smoke-admin.mjs",

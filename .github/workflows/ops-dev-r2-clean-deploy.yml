@@ -2,12 +2,12 @@
 # Never runs on push or pull_request. Operator dispatch only.
 #
 # GitHub's Actions UI only lists workflow_dispatch files that exist on the
-# default branch. Do not merge #487/#507/#509 into Production to expose a
-# button. Until a tiny dispatcher (ops-dev-r2-dispatch.yml) lands on develop,
-# run this file from this branch:
+# default branch (main). Do not merge #487/#507/#509 into Production to expose
+# a button. Land only ops-dev-r2-dispatch.yml via a tiny PR against main
+# (see docs/ops/OPS-DEV-R2-dispatcher-landing.md). Until then:
 #   gh workflow run ops-dev-r2-clean-deploy.yml --ref <this-branch> ...
 # or use the local operator path in docs/ops/OPS-DEV-R2-clean-deploy.md.
-# Checkout is always the operator-supplied SHA, never develop HEAD migrations.
+# Checkout is always the operator-supplied SHA, never main/develop HEAD.
 name: OPS-DEV-R2 clean DEV deploy
 
 on:

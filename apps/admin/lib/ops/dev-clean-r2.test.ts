@@ -28,6 +28,7 @@ import {
 import { runOpsDevR2 } from "./dev-clean-r2-cli"
 import { PROD_FORBIDDEN_PROJECT_REF } from "./dev-clean-boot"
 import {
+  assertOfficialPushArgv,
   assertPinnedDbPushHelp,
   assertSourceSha,
   evaluateHostedCatalogue,
@@ -72,6 +73,8 @@ describe("OPS-DEV-R2 fail-closed plan", () => {
     expect(canonicalMigrationVersions()).toHaveLength(130)
     expect(canonicalMigrationVersions().at(-1)).toBe(CANONICAL_LEDGER_HEAD)
     expect(dry.command).toEqual(buildOfficialPushCommand({ apply: false }))
+    expect(assertOfficialPushArgv(dry.command)).toEqual([])
+    expect(assertOfficialPushArgv(buildOfficialPushCommand({ apply: true }))).toEqual([])
     expect(dry.command).toContain("--dry-run")
     expect(dry.command).toContain("--skip-vault")
     expect(dry.command.join(" ")).toContain("--db-url=$CLEAN_DEV_SUPABASE_DB_URL")

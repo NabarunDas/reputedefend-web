@@ -113,4 +113,61 @@ describe("admin OTP routes",()=> {
     expect(failed.status).toBe(503);expect(failed.headers.get("set-cookie")).toBeNull()
   })
   it("bounds request size",async()=>expect((await call("send",{large:"x".repeat(1100)})).status).toBe(413))
+  it("sends OTP on an explicitly authorised clean-DEV Preview deployment", async()=> {
+    const deploymentOrigin = "https://profilerelaunch-admin-random-clientcove.vercel.app"
+    vi.stubEnv("VERCEL_ENV","preview")
+    vi.stubEnv("VERCEL_BRANCH_URL","profilerelaunch-admin-git-preview-clientcove.vercel.app")
+    vi.stubEnv("VERCEL_URL","profilerelaunch-admin-random-clientcove.vercel.app")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF","ops/clean-dev-admin-auth-preview")
+    vi.stubEnv("ADMIN_CLEAN_DEV_PREVIEW_AUTH","true")
+    vi.stubEnv("ADMIN_CLEAN_DEV_PREVIEW_BRANCH","ops/clean-dev-admin-auth-preview")
+    vi.stubEnv("SUPABASE_URL","https://zxrpyhqjlkkyjphctiam.supabase.co")
+    const request = new NextRequest(`${deploymentOrigin}/auth/send`, {
+      method:"POST",
+      headers:{origin:deploymentOrigin,"content-type":"application/json"},
+      body:"{}",
+    })
+    const result = await POST(request,{params:Promise.resolve({action:"send"})})
+    expect(result.status).toBe(200)
+    expect(mocks.send).toHaveBeenCalledWith({email:"admin@profilerelaunch.com",options:{shouldCreateUser:false}})
+  })
+  it("verifies OTP and issues a session on authorised clean-DEV Preview", async()=> {
+    const deploymentOrigin = "https://profilerelaunch-admin-random-clientcove.vercel.app"
+    vi.stubEnv("VERCEL_ENV","preview")
+    vi.stubEnv("VERCEL_BRANCH_URL","profilerelaunch-admin-git-preview-clientcove.vercel.app")
+    vi.stubEnv("VERCEL_URL","profilerelaunch-admin-random-clientcove.vercel.app")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF","ops/clean-dev-admin-auth-preview")
+    vi.stubEnv("ADMIN_CLEAN_DEV_PREVIEW_AUTH","true")
+    vi.stubEnv("ADMIN_CLEAN_DEV_PREVIEW_BRANCH","ops/clean-dev-admin-auth-preview")
+    vi.stubEnv("SUPABASE_URL","https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockResolvedValueOnce(uid).mockResolvedValueOnce(true)
+    const request = new NextRequest(`${deploymentOrigin}/auth/verify`, {
+      method:"POST",
+      headers:{
+        origin:deploymentOrigin,
+        "content-type":"application/json",
+        cookie:`${challengeCookie}=${"a".repeat(64)}`,
+      },
+      body:JSON.stringify({code:"12345678"}),
+    })
+    const result = await POST(request,{params:Promise.resolve({action:"verify"})})
+    expect(result.status).toBe(200)
+    expect(result.headers.get("set-cookie")).toMatch(new RegExp(`${sessionCookie}=[a-f0-9]{64}`))
+    expect(mocks.revoke).toHaveBeenCalledWith("provider-token")
+  })
+  it("fails closed on Preview when clean DEV is set without the opt-in", async()=> {
+    const deploymentOrigin = "https://profilerelaunch-admin-random-clientcove.vercel.app"
+    vi.stubEnv("VERCEL_ENV","preview")
+    vi.stubEnv("VERCEL_BRANCH_URL","profilerelaunch-admin-git-preview-clientcove.vercel.app")
+    vi.stubEnv("VERCEL_URL","profilerelaunch-admin-random-clientcove.vercel.app")
+    vi.stubEnv("SUPABASE_URL","https://zxrpyhqjlkkyjphctiam.supabase.co")
+    const request = new NextRequest(`${deploymentOrigin}/auth/send`, {
+      method:"POST",
+      headers:{origin:deploymentOrigin,"content-type":"application/json"},
+      body:"{}",
+    })
+    const result = await POST(request,{params:Promise.resolve({action:"send"})})
+    expect(result.status).toBe(503)
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
 })

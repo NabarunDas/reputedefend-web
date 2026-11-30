@@ -445,6 +445,97 @@ describe("ADMIN-TY-R9-15 offer after demo end-to-end", () => {
       [prospect.customer_id, strayBusiness],
     ))[0].status).toBe("pending")
   })
+
+  it("withdraws an unaccepted Telloya offer before mailbox OTP", async () => {
+    const email = "r915.withdraw@example.test"
+    const prospect = await unverifiedProspect(email)
+
+    expect(await rpc<Record<string, unknown>>("telloya_offer_draft_command_v1", [
+      token, randomUUID(), "save", {
+        enquiryId: prospect.enquiryId,
+        expectedVersion: 0,
+        planTier: "growth",
+        customAmountPence: null,
+        customIncludedMinutes: null,
+        customRequirements: "",
+        proposedGuardQuantity: 0,
+        guardLocationIds: [],
+        overageOptIn: false,
+        overageCapPence: null,
+        notes: "Withdraw before OTP.",
+      },
+    ])).toMatchObject({ status: "success", version: 1 })
+
+    const prepared = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), prospect.enquiryId, 1, reason,
+    ])
+    expect(prepared).toMatchObject({ status: "success" })
+    expect((await rows<{ state: string }>(
+      `select state from public.commercial_subscriptions where id = $1`,
+      [prepared.subscriptionId],
+    ))[0].state).toBe("OFFERED")
+    expect((await rows<{ status: string }>(
+      `select status from public.business_memberships where customer_id = $1 and business_id = $2`,
+      [prospect.customer_id, prospect.business_id],
+    ))[0].status).toBe("pending")
+    expect((await rows<{ n: number }>(
+      `select count(*)::int as n from public.customer_contact_verifications where customer_id = $1`,
+      [prospect.customer_id],
+    ))[0].n).toBe(0)
+
+    const requestVersion = Number(prepared.requestVersion)
+    expect(requestVersion).toBeGreaterThan(0)
+    expect(await rpc<Record<string, unknown>>("admin_commercial_command_v1", [
+      token, randomUUID(), "decline", { enquiryId: prospect.enquiryId, reason }, requestVersion,
+    ])).toMatchObject({ status: "success" })
+    expect((await rows<{ state: string; canceled_at: string | null }>(
+      `select state, canceled_at from public.commercial_subscriptions where id = $1`,
+      [prepared.subscriptionId],
+    ))[0]).toMatchObject({ state: "CANCELED" })
+    expect((await rows<{ state: string }>(
+      `select state from public.onboarding_requests where id = $1`,
+      [prospect.requestId],
+    ))[0].state).toBe("DECLINED")
+  })
+
+  it("refuses non-Telloya OFFERED when membership is only demo-attested pending", async () => {
+    const email = "r915.nontelloya@example.test"
+    const prospect = await unverifiedProspect(email)
+    const completePlan = randomUUID()
+    await db.exec(`
+      update public.product_catalogue set status = 'APPROVED' where code = 'COMPLETE';
+      insert into public.plan_versions(
+        id, product_code, version_number, status, effective_from, billing_cadence, currency, terms_ref
+      ) values (
+        '${completePlan}', 'COMPLETE', 915, 'DRAFT', now() - interval '1 day', 'MONTH', 'GBP', 'COMPLETE-R915-1'
+      );
+      insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope) values
+        ('${completePlan}', 'TELLOYA', 1, 'LOCATION'),
+        ('${completePlan}', 'GUARD', 1, 'LOCATION');
+      update public.plan_versions
+        set status = 'APPROVED', approved_by = '${admin}', approved_at = now()
+        where id = '${completePlan}';
+    `)
+    const subId = randomUUID()
+    await db.query(
+      `insert into public.commercial_subscriptions(
+         id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+         amount_minor, currency, cadence_snapshot, terms_ref, pilot_ends_at
+       ) values (
+         $1, 'VC-26-NT2349', $2, $3, 'VOICE', $4, 'NON_BILLABLE_PILOT', 'DRAFT',
+         null, 'GBP', 'MONTH', 'COMPLETE-R915-1', now() + interval '14 days'
+       )`,
+      [subId, prospect.customer_id, prospect.business_id, completePlan],
+    )
+    await expect(db.query(
+      `update public.commercial_subscriptions set state = 'OFFERED' where id = $1`,
+      [subId],
+    )).rejects.toThrow(/verified membership/i)
+    expect((await rows<{ state: string }>(
+      `select state from public.commercial_subscriptions where id = $1`,
+      [subId],
+    ))[0].state).toBe("DRAFT")
+  })
 })
 
 function isUuid(value: string) {

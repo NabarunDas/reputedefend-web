@@ -2429,8 +2429,10 @@ BEGIN
     END IF;
   END IF;
 
-  -- R9-15: OFFERED may use demo-attested pending authority. Acceptance/payment
-  -- states still require a verified membership.
+  -- R9-15: Telloya-only OFFERED may use demo-attested pending authority.
+  -- Unaccepted Telloya OFFERED may withdraw to CANCELED without mailbox proof.
+  -- Acceptance/payment/active states still require a verified membership.
+  -- Other products stay verified-only for every non-DRAFT state.
   IF NEW.state <> 'DRAFT' THEN
     IF EXISTS (
       SELECT 1
@@ -2441,7 +2443,13 @@ BEGIN
     ) THEN
       NULL;
     ELSIF NEW.state = 'OFFERED'
-      AND admin_private.telloya_offer_issuance_authority_ok_v1(NEW.customer_id, NEW.business_id) IS TRUE THEN
+      AND plan.product_code = 'TELLOYA'
+      AND admin_private.telloya_demo_attested_request_ok_v1(NEW.customer_id, NEW.business_id) IS TRUE THEN
+      NULL;
+    ELSIF NEW.state = 'CANCELED'
+      AND TG_OP = 'UPDATE'
+      AND OLD.state = 'OFFERED'
+      AND plan.product_code = 'TELLOYA' THEN
       NULL;
     ELSE
       RAISE EXCEPTION 'billing customer needs a verified membership before the subscription leaves draft';

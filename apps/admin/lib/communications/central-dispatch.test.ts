@@ -17,7 +17,12 @@ vi.mock("./mail", async () => {
 })
 
 import { readFileSync } from "node:fs"
-import { centralDispatchCommand, dispatchPublishedPackMail, dispatchQueuedMailRequest } from "./central-dispatch"
+import {
+  centralDispatchCommand,
+  dispatchPublishedPackMail,
+  dispatchQueuedMailRequest,
+  dispatchQueuedTelloyaOfferMail,
+} from "./central-dispatch"
 
 const portal = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
 const requestId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -254,6 +259,42 @@ describe("central mail dispatch", () => {
     expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("job_fail_v1")
     vi.stubEnv("VERCEL_ENV", "production")
     expect(await dispatchPublishedPackMail(packId)).toBe("disabled")
+  })
+
+  it("leases one queued TELLOYA_OFFER communication and settles with the shared SEND_EMAIL handler", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "dev_mail_dispatch_claim_telloya_offer_v1") return claim()
+      if (name === "communication_load_send_v1") {
+        return {
+          ...loaded(),
+          templateKey: "TELLOYA_OFFER",
+          subject: "Telloya offer",
+          bodyText: "Offer body",
+          bodyHtml: "<p>Offer body</p>",
+        }
+      }
+      if (name === "communication_begin_provider_attempt_v1") {
+        return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: "2026-11-30T12:00:00.000Z" }
+      }
+      if (name === "communication_mark_provider_accepted_v1" || name === "job_complete_v1") return { status: "success" }
+      throw new Error(`unexpected ${name}`)
+    })
+    expect(await dispatchQueuedTelloyaOfferMail(communicationId)).toBe("accepted")
+    expect(mocks.rpc.mock.calls[0]).toEqual(["dev_mail_dispatch_claim_telloya_offer_v1", {
+      p_communication: communicationId,
+      p_customer_origin: portal,
+    }])
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    mocks.send.mockClear()
+    mocks.rpc.mockReset()
+    mocks.rpc.mockResolvedValue({ status: "denied", reason: "already_processed" })
+    expect(await dispatchQueuedTelloyaOfferMail(communicationId)).toBe("accepted")
+    expect(mocks.send).not.toHaveBeenCalled()
+    mocks.rpc.mockResolvedValue({ status: "conflict", reason: "leased" })
+    expect(await dispatchQueuedTelloyaOfferMail(communicationId)).toBe("conflict")
+    expect(process.env.DEV_MAIL_DISPATCH_WORKER_ENABLED).toBe("")
+    vi.stubEnv("VERCEL_ENV", "production")
+    expect(await dispatchQueuedTelloyaOfferMail(communicationId)).toBe("disabled")
   })
 
   it("accepts only a Customer preview token and stays closed off the develop lane", async () => {

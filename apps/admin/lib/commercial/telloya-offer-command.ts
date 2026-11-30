@@ -6,9 +6,61 @@ import { authConfig, sessionCookie } from "../auth/config"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
+import {
+  dispatchQueuedTelloyaOfferMail,
+  type CentralDispatchStatus,
+} from "../communications/central-dispatch"
 import { devAdminOutgoingMailLane, devCustomerPortalOrigin } from "../communications/dev-lane"
+import type { OutgoingMailProvider } from "../communications/mail"
 import { telloyaDemoWriteAvailable } from "./telloya-demo-status"
 import { prepareInvitationHashes } from "./invitation-dispatch"
+
+const queuedOnlyMessage =
+  "The offer email is queued. Queued does not mean the provider accepted it or that it was delivered."
+const providerAcceptedMessage =
+  "Provider accepted the offer email. That is not delivered."
+
+async function settleQueuedTelloyaOffer(input: {
+  communicationId: string | undefined
+  provider?: OutgoingMailProvider
+}): Promise<{ message: string; queued: boolean; delivered: boolean; deliveryStatus: string; dispatch: CentralDispatchStatus | "skipped" }> {
+  if (!isUuid(input.communicationId)) {
+    return {
+      message: queuedOnlyMessage,
+      queued: true,
+      delivered: false,
+      deliveryStatus: "NONE",
+      dispatch: "skipped",
+    }
+  }
+  try {
+    const status = await dispatchQueuedTelloyaOfferMail(input.communicationId, input.provider)
+    if (status === "accepted") {
+      return {
+        message: providerAcceptedMessage,
+        queued: true,
+        delivered: false,
+        deliveryStatus: "PROVIDER_ACCEPTED",
+        dispatch: status,
+      }
+    }
+    return {
+      message: queuedOnlyMessage,
+      queued: true,
+      delivered: false,
+      deliveryStatus: "NONE",
+      dispatch: status,
+    }
+  } catch {
+    return {
+      message: queuedOnlyMessage,
+      queued: true,
+      delivered: false,
+      deliveryStatus: "NONE",
+      dispatch: "unavailable",
+    }
+  }
+}
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
@@ -263,7 +315,12 @@ export async function telloyaOfferCommand(request: NextRequest) {
 
       const mailKey = commercialRequestUuid(key!, "mail")
       const invitationHashes = prepareInvitationHashes(onboardingRequestId)
-      const mailed = await backend().rpc<{ status: string; reason?: string; deliveryStatus?: string }>("telloya_offer_mail_v1", {
+      const mailed = await backend().rpc<{
+        status: string
+        reason?: string
+        deliveryStatus?: string
+        communicationId?: string
+      }>("telloya_offer_mail_v1", {
         p_token: tokenHash(token),
         p_request: mailKey,
         p_subscription: subscriptionId,
@@ -272,11 +329,16 @@ export async function telloyaOfferCommand(request: NextRequest) {
         p_invitation_hashes: invitationHashes,
       })
       if (mailed.status === "queued" || mailed.status === "replay") {
-        return reply("The offer email is queued. Queued does not mean the provider accepted it or that it was delivered.", 200, {
-          queued: true,
-          delivered: false,
-          deliveryStatus: mailed.deliveryStatus ?? "NONE",
+        const settled = await settleQueuedTelloyaOffer({ communicationId: mailed.communicationId })
+        return reply(settled.message, 200, {
+          queued: settled.queued,
+          delivered: settled.delivered,
+          deliveryStatus: settled.deliveryStatus === "PROVIDER_ACCEPTED"
+            ? settled.deliveryStatus
+            : (mailed.deliveryStatus ?? settled.deliveryStatus),
           subscriptionId,
+          communicationId: mailed.communicationId,
+          dispatch: settled.dispatch,
         })
       }
       const denial = mapMailDenial(mailed.status, mailed.reason)
@@ -309,7 +371,12 @@ export async function telloyaOfferCommand(request: NextRequest) {
         return reply("Customer Portal invitation access could not be prepared for the offer email. Nothing was queued.", 403)
       }
       const invitationHashes = prepareInvitationHashes(invitationContext.onboardingRequestId)
-      const result = await backend().rpc<{ status: string; reason?: string }>("telloya_offer_mail_v1", {
+      const result = await backend().rpc<{
+        status: string
+        reason?: string
+        deliveryStatus?: string
+        communicationId?: string
+      }>("telloya_offer_mail_v1", {
         p_token: tokenHash(token),
         p_request: key,
         p_subscription: body.subscriptionId,
@@ -317,7 +384,18 @@ export async function telloyaOfferCommand(request: NextRequest) {
         p_origin: origin,
         p_invitation_hashes: invitationHashes,
       })
-      if (result.status === "queued" || result.status === "replay") return reply("The offer email is queued. Queued does not mean the provider accepted it or that it was delivered.", 200)
+      if (result.status === "queued" || result.status === "replay") {
+        const settled = await settleQueuedTelloyaOffer({ communicationId: result.communicationId })
+        return reply(settled.message, 200, {
+          queued: settled.queued,
+          delivered: settled.delivered,
+          deliveryStatus: settled.deliveryStatus === "PROVIDER_ACCEPTED"
+            ? settled.deliveryStatus
+            : (result.deliveryStatus ?? settled.deliveryStatus),
+          communicationId: result.communicationId,
+          dispatch: settled.dispatch,
+        })
+      }
       const denial = mapMailDenial(result.status, result.reason)
       if (denial) return reply(denial.message, denial.code)
       return reply("This deployment cannot queue that email. Nothing was sent.", 503)

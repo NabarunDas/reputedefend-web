@@ -2017,7 +2017,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // ADMIN-TY-R9-15 / issue #524. Not yet applied to DEV. ChatGPT applies after merge.
+    // ADMIN-TY-R9-15 / issue #524. Applied once to clean DEV. Do not replay.
     // Repository file: 113503 characters. MD5 781e0ac50b311cffde9102f303bf9d68. SHA-256 b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664.
     // Schema/functions only. containsDataChange false. Do not apply to Production.
     // Issues Telloya offers after demo attestation; binds portal invite into offer email;
@@ -2026,12 +2026,30 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261130140000_telloya_r9_15_offer_after_demo_v1.sql",
     step: "Telloya offer after demo attestation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Telloya offer after demo attestation",
       probe: "public.telloya_demo_authority_status_v1",
+    },
+  },
+  {
+    // ADMIN-TY / issue #528. Not yet applied to DEV. ChatGPT applies after merge.
+    // Repository file: 23366 characters. MD5 69e2a6fd687fff34d7374f87c63933ab.
+    // SHA-256 f0248fee7bfd6d394a6191d7a1332ec279520ce183e392dccef9f780fefe1590.
+    // Immediate shared claim for queued TELLOYA_OFFER without activation / worker.
+    // Schema/functions only. containsDataChange false. Do not apply to Production.
+    version: "20261130150000",
+    filename: "20261130150000_telloya_offer_immediate_dispatch_v1.sql",
+    step: "Telloya offer immediate shared mail dispatch",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya offer immediate shared mail dispatch",
+      probe: "public.dev_mail_dispatch_claim_telloya_offer_v1",
     },
   },
 ]
@@ -2045,7 +2063,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261128140000`. The live DEV ledger contains 127 entries. The previous
+ * `20261130140000`. The live DEV ledger contains 131 entries. The previous
+ * ledger contained 127 entries and ended at `20261128140000`. The previous
  * ledger contained 124 entries and ended at `20261113120000`. The ledger
  * before that contained 123 entries and ended at `20261112223000`. The ledger
  * before that contained 122 entries and ended at `20261112210000`. The ledger
@@ -2193,10 +2212,14 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261128140000`. Repository migration head is
- * `20261130140000`. `pendingMigrations()` contains
- * `20261130140000_telloya_r9_15_offer_after_demo_v1.sql` (113503 characters;
- * MD5 781e0ac50b311cffde9102f303bf9d68; SHA-256 b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664). `20261128120000`
+ * Applied DEV head is `20261130140000`. Repository migration head is
+ * `20261130150000`. `pendingMigrations()` contains
+ * `20261130150000_telloya_offer_immediate_dispatch_v1.sql`.
+ * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV
+ * (113503 characters; MD5 781e0ac50b311cffde9102f303bf9d68; SHA-256
+ * b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664) and must
+ * not be replayed. Do not apply `20261130140000` to Production.
+ * `20261128120000`
  * commercial_recurring_billing_v1 was applied once to DEV and must not be
  * replayed. Do not apply `20261128120000` to Production. Repository file is
  * 83,349 characters. MD5 9021cb911a092f9ef24621d4ebcc26f3. SHA-256

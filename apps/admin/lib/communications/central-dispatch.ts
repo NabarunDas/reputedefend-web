@@ -118,6 +118,21 @@ export function dispatchPublishedPackMail(packId: string, provider?: OutgoingMai
   return dispatchCentralClaim("dev_mail_dispatch_claim_pack_v1", { p_pack: packId }, provider)
 }
 
+/**
+ * Exact queued TELLOYA_OFFER communication from approve_send / mail retry.
+ * Uses the shared lease + SEND_EMAIL handler. Activation and the sweep worker stay closed.
+ */
+export function dispatchQueuedTelloyaOfferMail(
+  communicationId: string,
+  provider?: OutgoingMailProvider,
+): Promise<CentralDispatchStatus> {
+  return dispatchCentralClaim(
+    "dev_mail_dispatch_claim_telloya_offer_v1",
+    { p_communication: communicationId },
+    provider,
+  )
+}
+
 function requestIdFrom(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null
   const record = body as Record<string, unknown>

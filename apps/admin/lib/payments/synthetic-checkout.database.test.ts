@@ -551,7 +551,7 @@ describe("synthetic order-linked Stripe Checkout", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
     vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-clientcove.vercel.app")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("SUPABASE_SECRET_KEY", "test-secret")
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test-publishable")
     vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-dev-01")

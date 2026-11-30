@@ -1,7 +1,12 @@
 import "server-only"
 
-const DEV_SUPABASE_PROJECT_REF = "rmzozuiamjcclvtgutgd"
-const PROD_SUPABASE_PROJECT_REF = "cxwwekdzkkjjbiyofrov"
+import {
+  DEV_SUPABASE_PROJECT_REF,
+  PROD_SUPABASE_PROJECT_REF,
+  isDevSupabaseHostname,
+  isProdSupabaseHostname,
+} from "../../../lib/supabase/projects"
+
 export const PROD_CUSTOMER_ORIGIN = "https://customer.profilerelaunch.com"
 
 function parseOrigin(value: string | undefined): string | null {
@@ -32,9 +37,9 @@ function customerOrigins(): string[] {
 
 function supabaseMatchesVercelEnvironment(url: URL) {
   const environment = process.env.VERCEL_ENV
-  if (environment === "production") return url.hostname === `${PROD_SUPABASE_PROJECT_REF}.supabase.co`
+  if (environment === "production") return isProdSupabaseHostname(url.hostname)
   if (environment === "preview" || environment === "development") {
-    return url.hostname === `${DEV_SUPABASE_PROJECT_REF}.supabase.co`
+    return isDevSupabaseHostname(url.hostname)
   }
   return true
 }
@@ -83,3 +88,6 @@ export function customerConfig() {
 export const sessionCookie = process.env.NODE_ENV === "production" ? "__Host-pr-action" : "pr-action-dev"
 export const pendingCookie = process.env.NODE_ENV === "production" ? "__Host-pr-action-pending" : "pr-action-pending-dev"
 export const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const, path: "/" }
+
+// Re-exported for tests and diagnostics that previously inlined the DEV pin.
+export { DEV_SUPABASE_PROJECT_REF, PROD_SUPABASE_PROJECT_REF }

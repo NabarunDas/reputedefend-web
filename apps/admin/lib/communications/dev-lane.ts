@@ -1,6 +1,6 @@
+import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 import type { EnvMap } from "../jobs/config"
 
-const DEV_SUPABASE_URL = "https://rmzozuiamjcclvtgutgd.supabase.co"
 const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 const DEVELOP_ADMIN_BRANCH = /^profilerelaunch-admin-git-develop-([a-z0-9-]+)\.vercel\.app$/
 
@@ -22,22 +22,20 @@ export function devCustomerPortalOrigin(env: EnvMap = process.env): string | nul
  * Production and every other preview are outside this lane.
  */
 export function devAdminOutgoingMailLane(env: EnvMap = process.env): boolean {
-  const url = (env.SUPABASE_URL ?? "").trim().replace(/\/$/, "")
   return env.VERCEL_ENV === "preview"
     && env.VERCEL_GIT_COMMIT_REF === "develop"
-    && url === DEV_SUPABASE_URL
+    && isDevSupabaseUrl(env.SUPABASE_URL)
     && branchTeam(env.VERCEL_BRANCH_URL) !== null
 }
 
 /** DEV portal origin and DEV evidence bucket, both required before a send is offered. */
 export function devPreviewMailConfigured(env: EnvMap = process.env): boolean {
-  const url = (env.SUPABASE_URL ?? "").trim().replace(/\/$/, "")
   const team = branchTeam(env.VERCEL_BRANCH_URL)
   if (!team) return false
   const portal = `https://profilerelaunch-customer-git-develop-${team}.vercel.app`
   return env.VERCEL_ENV === "preview"
     && env.VERCEL_GIT_COMMIT_REF === "develop"
-    && url === DEV_SUPABASE_URL
+    && isDevSupabaseUrl(env.SUPABASE_URL)
     && env.CUSTOMER_ORIGIN === portal
     && env.AWS_EVIDENCE_BUCKET === DEV_EVIDENCE_BUCKET
 }
@@ -46,9 +44,8 @@ export function devPreviewMailConfigured(env: EnvMap = process.env): boolean {
  * DEV restrictions concern resource separation, not a single customer mailbox.
  */
 export function devEvidenceUploadOriginAllowed(env: EnvMap, origin: string | null | undefined): boolean {
-  const url = (env.SUPABASE_URL ?? "").trim().replace(/\/$/, "")
   const team = branchTeam(env.VERCEL_BRANCH_URL)
-  if (!(env.VERCEL_ENV === "preview" && env.VERCEL_GIT_COMMIT_REF === "develop" && url === DEV_SUPABASE_URL && team)) {
+  if (!(env.VERCEL_ENV === "preview" && env.VERCEL_GIT_COMMIT_REF === "develop" && isDevSupabaseUrl(env.SUPABASE_URL) && team)) {
     return true
   }
   return origin === `https://profilerelaunch-customer-git-develop-${team}.vercel.app`

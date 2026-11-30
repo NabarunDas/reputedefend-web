@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.stubEnv("VERCEL_URL", new URL(deployment).hostname)
   vi.stubEnv("VERCEL_BRANCH_URL", new URL(branch).hostname)
   vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
-  vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   mocks.rpc.mockReset()
@@ -156,7 +156,7 @@ describe("business establishment origin", () => {
     }
     expect(mocks.rpc).not.toHaveBeenCalled()
 
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     expect(authConfig()).toBeNull()
     expect((await recordBusinessEstablishment(req(production))).status).toBe(503)
   })

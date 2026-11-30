@@ -1,11 +1,15 @@
 import "server-only"
 
+import {
+  CLEAN_DEV_SUPABASE_PROJECT_REF,
+  PROD_SUPABASE_PROJECT_REF,
+  ROLLBACK_DEV_SUPABASE_PROJECT_REF,
+  isDevSupabaseHostname,
+  isProdSupabaseHostname,
+} from "../../../../lib/supabase/projects"
+
 export const ADMIN_EMAIL = "admin@profilerelaunch.com"
-/** Original Preview/DEV project. Kept as the default when clean-DEV opt-in is off. */
-export const ROLLBACK_DEV_SUPABASE_PROJECT_REF = "rmzozuiamjcclvtgutgd"
-/** Clean DEV rebuilt for OPS-DEV-R2. Preview Auth only, behind an explicit opt-in. */
-export const CLEAN_DEV_SUPABASE_PROJECT_REF = "zxrpyhqjlkkyjphctiam"
-export const PROD_SUPABASE_PROJECT_REF = "cxwwekdzkkjjbiyofrov"
+export { ROLLBACK_DEV_SUPABASE_PROJECT_REF, CLEAN_DEV_SUPABASE_PROJECT_REF, PROD_SUPABASE_PROJECT_REF }
 export const PROD_ADMIN_ORIGIN = "https://admin.profilerelaunch.com"
 export const isProductionAdminEnvironment = () => process.env.VERCEL_ENV === "production"
 const PROD_CUSTOMER_ORIGIN = "https://customer.profilerelaunch.com"
@@ -30,9 +34,10 @@ export function customerPortalOrigin(): string | null {
 }
 
 /**
- * Fail-closed Preview-only gate for clean DEV Auth.
- * Requires exact "true", Vercel Preview, and an exact branch pin against
- * VERCEL_GIT_COMMIT_REF. No wildcards. Ignored on Production.
+ * Legacy Preview-only opt-in from OPS-DEV-R2 (#519).
+ * After OPS-DEV-R3, Preview Auth accepts clean DEV (and rollback DEV for
+ * emergency remaps) without this flag. Kept for env-contract inventory and
+ * any still-set Vercel Preview variables; it no longer gates authConfig().
  */
 export function cleanDevPreviewAuthEnabled(): boolean {
   if (process.env.ADMIN_CLEAN_DEV_PREVIEW_AUTH !== "true") return false
@@ -50,13 +55,10 @@ function supabaseMatchesVercelEnvironment(url: URL) {
   if (process.env.NODE_ENV === "test" && url.hostname === "example.supabase.co") return true
   const environment = process.env.VERCEL_ENV
   if (environment === "production") {
-    return url.hostname === `${PROD_SUPABASE_PROJECT_REF}.supabase.co`
+    return isProdSupabaseHostname(url.hostname)
   }
   if (environment === "preview" || environment === "development") {
-    if (environment === "preview" && cleanDevPreviewAuthEnabled()) {
-      return url.hostname === `${CLEAN_DEV_SUPABASE_PROJECT_REF}.supabase.co`
-    }
-    return url.hostname === `${ROLLBACK_DEV_SUPABASE_PROJECT_REF}.supabase.co`
+    return isDevSupabaseHostname(url.hostname)
   }
   return true
 }

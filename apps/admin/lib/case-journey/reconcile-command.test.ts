@@ -11,7 +11,7 @@ import { POST } from "@/app/api/cases/journey/reconcile/route"
 import { sessionCookie } from "@/lib/auth/config"
 
 const origin = "https://admin-git-develop.vercel.app"
-const devUrl = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const devUrl = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const caseId = "22222222-2222-4222-8222-222222222222"
 const key = "33333333-3333-4333-8333-333333333333"
 

@@ -9,11 +9,12 @@
  * nine-phase cockpit stays available as case details.
  */
 
-const DEV_SUPABASE_URL = "https://rmzozuiamjcclvtgutgd.supabase.co"
+import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 
 export function devCaseJourneyPreviewEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const url = (env.SUPABASE_URL ?? "").trim().replace(/\/$/, "")
-  return env.VERCEL_ENV === "preview" && env.VERCEL_GIT_COMMIT_REF === "develop" && url === DEV_SUPABASE_URL
+  return env.VERCEL_ENV === "preview"
+    && env.VERCEL_GIT_COMMIT_REF === "develop"
+    && isDevSupabaseUrl(env.SUPABASE_URL)
 }
 
 export type CaseWorkspaceChoice = "workflow" | "details"

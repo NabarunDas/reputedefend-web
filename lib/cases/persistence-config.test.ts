@@ -9,7 +9,7 @@ import {
   observeIntakeMailRuntime,
 } from "./persistence-config"
 
-const DEV_URL = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const DEV_URL = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const PROD_URL = "https://cxwwekdzkkjjbiyofrov.supabase.co"
 
 describe("case persistence flag", () => {

@@ -63,7 +63,7 @@ const devEnv = {
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "develop",
   VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app",
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
   CUSTOMER_ORIGIN: "https://profilerelaunch-customer-git-develop-clientcove.vercel.app",
 }
 

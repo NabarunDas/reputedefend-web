@@ -68,7 +68,7 @@ function post(url: string, body: unknown, headers?: Record<string, string>) {
 beforeEach(() => {
   vi.resetAllMocks()
   useSharedPublicRateLimit()
-  vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", secret)
   vi.stubEnv("MONITORING_PERSISTENCE_ENABLED", "true")
   mocks.general.mockResolvedValue({ ok: true, persisted: true, message: "Your enquiry has been received." })

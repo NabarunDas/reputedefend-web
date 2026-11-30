@@ -1358,7 +1358,7 @@ describe("DEV SEND_EMAIL claim", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
     vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-clientcove.vercel.app")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("COMMUNICATIONS_LINK_SECRET", linkSecretValue)
     try {
       expect(await settleDevSendEmailClaim({ rpc: namedRpc(), claim: claimed!, provider })).toBe("succeeded")
@@ -1418,7 +1418,7 @@ describe("DEV SEND_EMAIL claim", () => {
       VERCEL_ENV: "preview",
       VERCEL_GIT_COMMIT_REF: "develop",
       VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app",
-      SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
       COMMUNICATIONS_LINK_SECRET: linkSecretValue,
     }
     const sent = await sendEmailHandler(devEnv, provider).execute({
@@ -1464,7 +1464,7 @@ describe("DEV SEND_EMAIL claim", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
     vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-clientcove.vercel.app")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("COMMUNICATIONS_LINK_SECRET", linkSecretValue)
     try {
       expect(await settleDevSendEmailClaim({ rpc: namedRpc(), claim: second!, provider })).toBe("succeeded")
@@ -1546,7 +1546,7 @@ describe("DEV SEND_EMAIL claim", () => {
       VERCEL_ENV: "preview",
       VERCEL_GIT_COMMIT_REF: "develop",
       VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app",
-      SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
       COMMUNICATIONS_LINK_SECRET: linkSecretValue,
     }
     const sent = await sendEmailHandler(devEnv, provider).execute({

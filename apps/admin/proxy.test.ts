@@ -6,7 +6,7 @@ import { devMailDispatchWorkerBlock, devMailScheduleInstalled } from "./lib/jobs
 
 describe("DEV public webhook-only hostname", () => {
   const host = "https://dev-hooks.profilerelaunch.com"
-  const devProject = "https://rmzozuiamjcclvtgutgd.supabase.co"
+  const devProject = "https://zxrpyhqjlkkyjphctiam.supabase.co"
   async function withPreview<T>(fn: () => Promise<T>): Promise<T> {
     const previous = process.env.VERCEL_ENV
     process.env.VERCEL_ENV = "preview"

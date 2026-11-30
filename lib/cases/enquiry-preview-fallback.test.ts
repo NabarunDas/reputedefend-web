@@ -41,7 +41,7 @@ const validCase = {
 } satisfies EnquiryInput
 
 const SUBMISSION_KEY = "11111111-2222-4333-8444-555555555555"
-const DEV_URL = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const DEV_URL = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 
 function request() {
   return new Request("http://localhost/api/enquiry", {

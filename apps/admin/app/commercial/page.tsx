@@ -31,6 +31,8 @@ export default async function CommercialPage({ searchParams }: { searchParams: P
       <Link href="/commercial?tab=orders" aria-current={tab === "orders" ? "page" : undefined}>Orders</Link>
       {" · "}
       <Link href="/commercial/solicitor-approval">Solicitor approval</Link>
+      {" · "}
+      <Link href="/operations/clean-dev-catalogue-restore">Clean DEV catalogue restore</Link>
     </p>
     {tab === "catalogue" && <>
       <section className="panel">

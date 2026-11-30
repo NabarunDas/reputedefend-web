@@ -5,10 +5,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  dispatchTelloya: vi.fn<(...args: unknown[]) => Promise<string>>(async () => "disabled"),
+}))
 vi.mock("@/lib/auth/backend", async original => ({
   ...await original<typeof import("@/lib/auth/backend")>(),
   backend: () => mocks,
+}))
+vi.mock("@/lib/communications/central-dispatch", async original => ({
+  ...await original<typeof import("@/lib/communications/central-dispatch")>(),
+  dispatchQueuedTelloyaOfferMail: (...args: unknown[]) => mocks.dispatchTelloya(...args),
 }))
 
 import { POST } from "@/app/api/enquiries/offer/route"
@@ -59,6 +66,8 @@ beforeEach(() => {
   vi.stubEnv("COMMUNICATIONS_LINK_SECRET", "c".repeat(32))
   vi.stubEnv("COMMUNICATIONS_LINK_KEY_VERSION", "1")
   mocks.rpc.mockReset()
+  mocks.dispatchTelloya.mockReset()
+  mocks.dispatchTelloya.mockResolvedValue("disabled")
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -108,9 +117,10 @@ describe("Telloya offer HTTP command", () => {
   })
 
   it("approve_send prepares then queues once when mail succeeds", async () => {
+    const communicationId = "66666666-6666-4666-8666-666666666666"
     mocks.rpc
       .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
-      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE" })
+      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
     const response = await POST(req({
       operation: "approve_send",
       enquiryId,
@@ -121,7 +131,10 @@ describe("Telloya offer HTTP command", () => {
     expect(await response.json()).toMatchObject({
       queued: true,
       delivered: false,
+      deliveryStatus: "NONE",
       subscriptionId,
+      communicationId,
+      dispatch: "disabled",
     })
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "telloya_prepare_offer_from_draft_v1",
@@ -131,6 +144,52 @@ describe("Telloya offer HTTP command", () => {
       p_origin: customer,
       p_invitation_hashes: [expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/)],
     }))
+    expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
+  })
+
+  it("approve_send and mail retry report provider acceptance through shared dispatch", async () => {
+    const communicationId = "66666666-6666-4666-8666-666666666666"
+    stubDevelopLane()
+    const previewAdmin = `https://${developAdminHost}`
+    mocks.dispatchTelloya.mockResolvedValue("accepted")
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
+      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
+    const approve = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }, {}, previewAdmin))
+    expect(approve.status).toBe(200)
+    expect(await approve.json()).toMatchObject({
+      queued: true,
+      delivered: false,
+      deliveryStatus: "PROVIDER_ACCEPTED",
+      dispatch: "accepted",
+      message: expect.stringMatching(/Provider accepted/),
+    })
+    expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
+
+    mocks.rpc.mockReset()
+    mocks.dispatchTelloya.mockReset()
+    mocks.dispatchTelloya.mockResolvedValue("accepted")
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "ready", onboardingRequestId })
+      .mockResolvedValueOnce({ status: "replay", deliveryStatus: "NONE", communicationId })
+    const mail = await POST(req({
+      operation: "mail",
+      subscriptionId,
+      expectedVersion: 3,
+    }, {}, previewAdmin))
+    expect(mail.status).toBe(200)
+    expect(await mail.json()).toMatchObject({
+      queued: true,
+      delivered: false,
+      deliveryStatus: "PROVIDER_ACCEPTED",
+      dispatch: "accepted",
+    })
+    expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
   })
 
   it("accepts the trusted develop Customer Portal origin for preview, approve_send, and mail retry", async () => {
@@ -151,10 +210,11 @@ describe("Telloya offer HTTP command", () => {
       p_origin: developPortal,
     }))
 
+    const communicationId = "66666666-6666-4666-8666-666666666666"
     mocks.rpc.mockReset()
     mocks.rpc
       .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
-      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE" })
+      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
     const approve = await POST(req({
       operation: "approve_send",
       enquiryId,
@@ -163,11 +223,13 @@ describe("Telloya offer HTTP command", () => {
     }, {}, previewAdmin))
     expect(approve.status).toBe(200)
     expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
+    expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
 
     mocks.rpc.mockReset()
+    mocks.dispatchTelloya.mockClear()
     mocks.rpc
       .mockResolvedValueOnce({ status: "ready", onboardingRequestId })
-      .mockResolvedValueOnce({ status: "queued" })
+      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
     const mail = await POST(req({
       operation: "mail",
       subscriptionId,
@@ -179,6 +241,7 @@ describe("Telloya offer HTTP command", () => {
       "telloya_offer_mail_v1",
     ])
     expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
+    expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
   })
 
   it("refuses mismatched, production, and arbitrary vercel.app origins on the develop lane", async () => {

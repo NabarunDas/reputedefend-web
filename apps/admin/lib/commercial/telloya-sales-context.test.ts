@@ -103,6 +103,72 @@ describe("buildTelloyaSalesWorkspace", () => {
     expect(missing?.exceptions.some(item => item.code === "plan_interest_missing")).toBe(true)
   })
 
+  it("treats a saved Admin draft plan as authoritative when enquiry plan interest is missing", () => {
+    const workspace = buildTelloyaSalesWorkspace({
+      payload: payload({ planTier: undefined }),
+      demoStatus: "COMPLETED",
+      onboarding: unsupported,
+      offer: { availability: "closed" },
+      draftPlanTier: "basic",
+    })
+    expect(workspace?.exceptions.some(item => item.code === "plan_interest_missing")).toBe(false)
+    expect(workspace?.planTier).toBe("basic")
+    expect(workspace?.planInterest).toBe("Basic")
+  })
+
+  it("treats demo-attested pending membership as issuance-ready", () => {
+    const workspace = buildTelloyaSalesWorkspace({
+      payload: payload(),
+      demoStatus: "COMPLETED",
+      onboarding: {
+        ...classifyView,
+        step: "next",
+        termsConfigured: true,
+        membership: "pending",
+        request: {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          product: "TELLOYA",
+          state: "IN_REVIEW",
+          version: 4,
+          customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          declineReason: null,
+          subscriptionId: null,
+        },
+        customer: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: "Alex Owner", emailVerified: false, version: 1 },
+        locations: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", name: "Yard", country: "United Kingdom", selected: true }],
+        approvedPlans: [{
+          id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          versionNumber: 1,
+          tierCode: "GROWTH",
+          tierLabel: "Growth",
+          amountMinor: 7900,
+          currency: "GBP",
+          cadence: "month",
+          termsRef: "terms",
+          includedMinutes: 300,
+          baseAmountMinor: 7900,
+          guardUnitMinor: 999,
+          overageRateMinor: null,
+          conditionsStatus: "APPROVED",
+          telloyaQuantity: 1,
+          guardQuantity: null,
+          selectedLocations: 1,
+          guardAddonUnitMinor: 999,
+          offerable: true,
+          unavailableReason: null,
+          matchesApprovedSchedule: true,
+        }],
+      },
+      offer: { availability: "no_offer" },
+      authorityStatus: "attested_pending",
+    })
+    expect(workspace?.authorityAttested).toBe(true)
+    expect(workspace?.exceptions.some(item => item.code === "confirm_business_authority")).toBe(false)
+    expect(workspace?.blockers.some(item => item.code === "business_authority_unverified")).toBe(false)
+    expect(workspace?.sendable).toBe(true)
+  })
+
   it("keeps Guard interest unselected and requires confirmation for a sole unrelated business", () => {
     const workspace = buildTelloyaSalesWorkspace({
       payload: payload({ guardInterested: true, guardLocationCount: 1 }),

@@ -72,34 +72,45 @@ export async function telloyaDemoCommand(request: NextRequest) {
     try { body = JSON.parse(raw) } catch { return reply("Please check the form and try again.", 400) }
     const args = telloyaDemoCommandArgs(body)
     if (!args) return reply("Check the demonstration time, time zone and note before saving.", 400)
+    const sessionToken = token!
+    const requestKey = key!
+    const enquiryId = args.p_enquiry_id
+    const demoStatus = args.p_status
     const record = body as Record<string, unknown>
-    const handoff = parseTelloyaDemoHandoff(record, args.p_status)
-    if (args.p_status === "COMPLETED" && handoff === null) {
+    const handoff = parseTelloyaDemoHandoff(record, demoStatus)
+    if (demoStatus === "COMPLETED" && handoff === null) {
       return reply("Confirm the operating location, representative details, and authority attestation before completing the demonstration.", 400)
     }
+    const attestationOnly = record.attestationOnly === true
+    async function saveHandoff() {
+      const bootstrap = await reconcileTelloyaSalesContextAfterDemo({
+        token: sessionToken,
+        enquiryId,
+        idempotencyKey: requestKey,
+        handoff: handoff || undefined,
+      })
+      if (!bootstrap) return reply("Saved. The demonstration record has been updated.", 200)
+      return NextResponse.json({
+        message: bootstrap.message || "Saved. Offer details from the demonstration are recorded.",
+        salesContext: bootstrap,
+        nextStep: bootstrap.nextStep,
+      }, { status: 200, headers: privateResponseHeaders })
+    }
+
+    // R9-15: already-completed demos can record authority/location once without rebooking.
+    if (attestationOnly && demoStatus === "COMPLETED" && handoff) {
+      return saveHandoff()
+    }
+
     const result = await backend().rpc<{ status: string; version?: number }>("telloya_admin_demo_transition_v1", {
       ...args,
-      p_token: tokenHash(token),
-      p_idempotency_key: key,
+      p_token: tokenHash(sessionToken),
+      p_idempotency_key: requestKey,
     })
     switch (result.status) {
       case "recorded":
       case "replay":
-        if (args.p_status === "COMPLETED") {
-          const bootstrap = await reconcileTelloyaSalesContextAfterDemo({
-            token,
-            enquiryId: args.p_enquiry_id,
-            idempotencyKey: key,
-            handoff: handoff || undefined,
-          })
-          if (bootstrap) {
-            return NextResponse.json({
-              message: bootstrap.message || "Saved. The demonstration record has been updated.",
-              salesContext: bootstrap,
-              nextStep: bootstrap.nextStep,
-            }, { status: 200, headers: privateResponseHeaders })
-          }
-        }
+        if (demoStatus === "COMPLETED") return saveHandoff()
         return reply("Saved. The demonstration record has been updated.", 200)
       case "unauthorized":
         return reply("Your session has ended. Please sign in again.", 401)
@@ -113,6 +124,8 @@ export async function telloyaDemoCommand(request: NextRequest) {
         return reply("Choose a recognised time zone before booking the demonstration.", 400)
       case "invalid":
       case "invalid_transition":
+        // Completed demos reject COMPLETED→COMPLETED; still allow one-shot attestation handoff.
+        if (demoStatus === "COMPLETED" && handoff) return saveHandoff()
         return reply("That demonstration change is not available from the current status.", 400)
       default:
         return reply("This deployment does not have the demonstration record. Nothing was saved.", 503)

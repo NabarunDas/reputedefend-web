@@ -24,9 +24,9 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261128140000_telloya_commercial_checkout_country_eligibility_v1.sql")
-    expect(migrationHead.version).toBe("20261128140000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")
+    expect(migrationHead.version).toBe("20261130140000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
@@ -41,9 +41,13 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
-    expect(chainAfter(appliedMigrationHead.version)).toEqual([])
-    expect(pendingMigrations()).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261130140000_telloya_r9_15_offer_after_demo_v1.sql"])
+    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual(["20261130140000_telloya_r9_15_offer_after_demo_v1.sql"])
+    expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -162,12 +166,12 @@ describe("the migration chain manifest", () => {
       category: "Telloya commercial Checkout country eligibility",
       probe: "public.customer_portal_commercial_payment_prepare_v1",
     })
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Telloya commercial Checkout country eligibility",
-      probe: "public.customer_portal_commercial_payment_prepare_v1",
+      category: "Telloya offer after demo attestation",
+      probe: "public.telloya_demo_authority_status_v1",
     })
     expect(findMigration("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261113120000_telloya_offer_mail_test_allowlist_v1.sql")?.verification).toEqual({

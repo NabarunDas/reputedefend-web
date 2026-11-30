@@ -10,6 +10,7 @@ import type { InvitationMail } from "../commercial/invitation-mail"
 import { invitationDispatchEnabled } from "../commercial/invitation-dispatch"
 import { telloyaDemoWriteAvailable } from "../commercial/telloya-demo-status"
 import { emptyTelloyaOfferDraft, parseTelloyaDraftPlanTier, type TelloyaOfferDraftPanel } from "../commercial/telloya-offer-draft"
+import type { TelloyaAuthorityStatus } from "../commercial/telloya-sales-context"
 import type { TelloyaDemoPanel } from "../../app/enquiries/telloya-journey"
 import type { TelloyaOfferLocation, TelloyaOfferPanel, TelloyaOfferPlan } from "../../app/enquiries/telloya-offer-actions"
 import type { EnquiryDetail, EnquiryFilters, EnquiryRow } from "./model"
@@ -77,6 +78,28 @@ export async function getTelloyaDemo(id: string): Promise<TelloyaDemoPanel> {
   } catch (error) {
     if (controlFlow(error)) throw error
     return { availability: "unavailable" }
+  }
+}
+
+export async function getTelloyaDemoAuthorityStatus(id: string): Promise<TelloyaAuthorityStatus> {
+  if (!telloyaDemoWriteAvailable() || !isUuid(id)) return null
+  try {
+    const result = await read<{ status?: string } | null>("telloya_demo_authority_status_v1", { p_enquiry: id })
+    const status = result?.status
+    if (
+      status === "verified"
+      || status === "attested_pending"
+      || status === "missing"
+      || status === "revoked"
+      || status === "unauthorized"
+      || status === "invalid"
+    ) {
+      return status
+    }
+    return null
+  } catch (error) {
+    if (controlFlow(error)) throw error
+    return null
   }
 }
 

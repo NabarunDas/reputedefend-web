@@ -34,6 +34,7 @@ const workspace = (overrides: Partial<TelloyaSalesWorkspace> = {}): TelloyaSales
     { code: "service_agreement_missing", message: "Not sendable — approved service agreement and tax treatment are not configured." },
   ],
   sendable: false,
+  authorityAttested: false,
   needsReconciliation: true,
   onboardingStep: "locations",
   ...overrides,
@@ -394,51 +395,49 @@ describe("Telloya offer workspace", () => {
     expect(blocked?.textContent).not.toMatch(/Confirm the operating location\. Enquiry location/)
     expect(screen.queryByText(/An approved catalogue version matching the saved draft is required/)).toBeNull()
     expect(screen.getByText(/Confirm an operating location before Approve & Send\. The approved catalogue already matches this saved draft/)).toBeTruthy()
-    expect(screen.getByText(/Customer needs to verify their email or phone before official offer\/acceptance/)).toBeTruthy()
-    expect(screen.getByText(/Authority evidence collected at demo completion stays pending/)).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Next step: customer contact verification" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Mark ready for customer invitation" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Next step: customer contact verification" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Mark ready for customer invitation" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Confirm authority from demo attestation" })).toBeNull()
   })
 
-  it("surfaces the existing invitation send path once the request is invitation-ready", () => {
+  it("does not show a separate invitation gate when demo attestation is recorded", () => {
     render(<TelloyaOfferWorkspace
       enquiryId={enquiryId}
-      workspace={workspace({ needsReconciliation: false, exceptions: [], blockers: [] })}
+      workspace={workspace({
+        needsReconciliation: false,
+        exceptions: [],
+        blockers: [],
+        sendable: true,
+        authorityAttested: true,
+      })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
       onboarding={{
         ...onboarding,
         step: "next",
         termsConfigured: true,
-        invitationReady: true,
+        invitationReady: false,
         contactVerified: false,
         emailVerified: false,
         membership: "pending",
         locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
         approvedPlans: [growthPlan],
       }}
-      dispatchEnabled
-      invitationMail={{
-        status: "none",
-        detail: "No customer invitation has been sent.",
-        canSend: true,
-        canResend: false,
-        canProcess: false,
-        canRevoke: false,
-      }}
     />)
-    expect(screen.getByRole("button", { name: "Send customer invitation" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Send customer invitation" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Mark ready for customer invitation" })).toBeNull()
+    expect(screen.getByText(/Approve & Send includes Customer Portal access/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Approve & Send Offer" })).toBeTruthy()
   })
 
-  it("offers demo-attestation confirmation once contact is verified while membership stays pending", () => {
+  it("allows Approve & Send with attested pending membership without a second Admin authority click", () => {
     render(<TelloyaOfferWorkspace
       enquiryId={enquiryId}
       workspace={workspace({
         needsReconciliation: false,
-        sendable: false,
-        blockers: [{ code: "business_authority_unverified", message: "Business authority must be verified before a sendable offer can be prepared." }],
+        sendable: true,
+        authorityAttested: true,
+        blockers: [],
         exceptions: [],
       })}
       offer={{ availability: "no_offer" }}
@@ -447,16 +446,15 @@ describe("Telloya offer workspace", () => {
         ...onboarding,
         step: "next",
         termsConfigured: true,
-        contactVerified: true,
-        emailVerified: true,
+        contactVerified: false,
+        emailVerified: false,
         membership: "pending",
         locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
         approvedPlans: [growthPlan],
       }}
     />)
-    expect(screen.getByRole("button", { name: "Confirm authority from demo attestation" })).toBeTruthy()
-    expect(screen.getByText(/Uses the audited pending membership evidence/)).toBeTruthy()
-    expect(screen.queryByText(/Customer needs to verify their email or phone before official offer\/acceptance\. Attending/)).toBeNull()
+    expect(screen.getByRole("button", { name: "Approve & Send Offer" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Confirm authority from demo attestation" })).toBeNull()
   })
 
   it("keeps Approve & Send closed until a matching offerable Growth plan exists, then prices explicit Guard only", () => {

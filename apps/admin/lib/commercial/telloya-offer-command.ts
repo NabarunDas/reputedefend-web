@@ -7,6 +7,7 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
 import { telloyaDemoWriteAvailable } from "./telloya-demo-status"
+import { prepareInvitationHashes } from "./invitation-dispatch"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
@@ -50,7 +51,12 @@ function mapPrepareDenial(status: string, reason?: string): { message: string; c
   if (status === "denied" && reason === "onboarding_missing") return { message: "Prepare the Telloya sales context before approving the offer.", code: 409 }
   if (status === "denied" && reason === "identity") return { message: "Confirm the customer and business before approving the offer.", code: 409 }
   if (status === "denied" && reason === "authority") return { message: "Business authority must be verified before approving the offer.", code: 403 }
-  if (status === "denied" && reason === "recipient_unverified") return { message: "The customer email must be verified before the offer can be sent.", code: 403 }
+  if (status === "denied" && reason === "recipient_unverified") {
+    return { message: "The customer email must be verified, or Approve & Send must include portal invitation access hashes.", code: 403 }
+  }
+  if (status === "denied" && reason === "invitation_hashes") {
+    return { message: "Customer Portal invitation access could not be prepared for the offer email. Check COMMUNICATIONS_LINK_SECRET and try again.", code: 403 }
+  }
   if (status === "denied" && reason === "operating_location") return { message: "Confirm an operating location before approving the offer.", code: 409 }
   if (status === "denied" && reason === "guard_unresolved") return { message: "Confirm explicit Guard locations or clear the proposed quantity before approving the offer.", code: 409 }
   if (status === "denied" && reason === "guard") return { message: "One or more Guard locations are not linked to this business.", code: 409 }
@@ -74,7 +80,12 @@ function mapMailDenial(status: string, reason?: string): { message: string; code
   if (status === "amendment_pending") return { message: "A change request is open. Resolve it before queueing the offer email.", code: 409 }
   if (status === "offer_not_open") return { message: "That offer is no longer open for email. Nothing was queued.", code: 409 }
   if (status === "denied" && reason === "authority") return { message: "Business authority is no longer verified. Nothing was queued.", code: 403 }
-  if (status === "denied" && reason === "recipient_unverified") return { message: "The customer email must be verified before the offer can be queued. Nothing was queued.", code: 403 }
+  if (status === "denied" && reason === "recipient_unverified") {
+    return { message: "The customer email must be verified, or the offer email must carry Customer Portal invitation access. Nothing was queued.", code: 403 }
+  }
+  if (status === "denied" && reason === "invitation_hashes") {
+    return { message: "Customer Portal invitation access could not be prepared for the offer email. Nothing was queued.", code: 403 }
+  }
   if (status === "terms_unconfigured" && reason === "agreement") return { message: "The Telloya service agreement is not approved. Nothing was queued.", code: 409 }
   if (status === "terms_unconfigured" && reason === "tax") return { message: "This tax treatment is not ready for a customer offer email. Nothing was queued.", code: 409 }
   if (status === "terms_unconfigured") return { message: "The commercial terms are not ready for a customer offer email. Nothing was queued.", code: 409 }
@@ -221,12 +232,14 @@ export async function telloyaOfferCommand(request: NextRequest) {
       }
 
       const mailKey = commercialRequestUuid(key!, "mail")
+      const invitationHashes = prepareInvitationHashes(mailKey)
       const mailed = await backend().rpc<{ status: string; reason?: string; deliveryStatus?: string }>("telloya_offer_mail_v1", {
         p_token: tokenHash(token),
         p_request: mailKey,
         p_subscription: subscriptionId,
         p_expected_version: expectedVersion,
         p_origin: origin,
+        p_invitation_hashes: invitationHashes,
       })
       if (mailed.status === "queued" || mailed.status === "replay") {
         return reply("The offer email is queued. Queued does not mean the provider accepted it or that it was delivered.", 200, {
@@ -255,12 +268,14 @@ export async function telloyaOfferCommand(request: NextRequest) {
       const origin = customerOrigin()
       if (!origin) return reply("The customer portal address is not configured. No email was queued.", 403)
       if (!isUuid(body.subscriptionId) || !Number.isInteger(body.expectedVersion)) return reply("Reload the offer before queueing email.", 400)
+      const invitationHashes = prepareInvitationHashes(key!)
       const result = await backend().rpc<{ status: string; reason?: string }>("telloya_offer_mail_v1", {
         p_token: tokenHash(token),
         p_request: key,
         p_subscription: body.subscriptionId,
         p_expected_version: body.expectedVersion,
         p_origin: origin,
+        p_invitation_hashes: invitationHashes,
       })
       if (result.status === "queued" || result.status === "replay") return reply("The offer email is queued. Queued does not mean the provider accepted it or that it was delivered.", 200)
       const denial = mapMailDenial(result.status, result.reason)

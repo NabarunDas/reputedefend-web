@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { requireStaff } from "@/lib/require-staff"
-import { getEnquiry, getInvitationMail, getOnboarding, getTelloyaDemo, getTelloyaOffer, getTelloyaOfferDraft } from "@/lib/enquiries/queries"
+import { getEnquiry, getInvitationMail, getOnboarding, getTelloyaDemo, getTelloyaDemoAuthorityStatus, getTelloyaOffer, getTelloyaOfferDraft } from "@/lib/enquiries/queries"
 import { invitationDispatchEnabled } from "@/lib/commercial/invitation-dispatch"
 import { buildTelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-context"
 import { enquiryStates, emailStates } from "@/lib/enquiries/model"
@@ -22,13 +22,27 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   const draft = p.source === "telloya" ? await getTelloyaOfferDraft(id, p.planTier) : { availability: "closed" as const }
   const demoStatus = demo.availability === "ready" ? demo.status : null
   const telloyaSource = p.source === "telloya"
+  const authorityStatus = telloyaSource && demoStatus === "COMPLETED"
+    ? await getTelloyaDemoAuthorityStatus(id)
+    : null
   const invitationMail = dispatchEnabled && onboarding.supported && onboarding.invitationReady && !onboarding.emailVerified
     ? await getInvitationMail(id)
     : null
-  const salesWorkspace = buildTelloyaSalesWorkspace({ payload: p, demoStatus, onboarding, offer })
+  const draftPlanTier = draft.availability === "ready" ? draft.planTier : null
+  const salesWorkspace = buildTelloyaSalesWorkspace({
+    payload: p,
+    demoStatus,
+    onboarding,
+    offer,
+    draftPlanTier,
+    authorityStatus,
+  })
   const telloyaOfferFirst = Boolean(salesWorkspace && demoStatus === "COMPLETED")
   /** Telloya sales journey is primary; the Product→… wizard stays available only as advanced recovery. */
   const demoteLegacyOnboarding = telloyaSource
+  const needsAttestation = demoStatus === "COMPLETED"
+    && (authorityStatus === "missing" || authorityStatus === null)
+    && !(onboarding.supported && onboarding.membership === "verified")
   return <section className="page">
     <Link className="back-link" href="/enquiries">Back to enquiries</Link>
     <PageHeader 
@@ -63,6 +77,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       representativeName: p.fullName || "",
       contactVerified: onboarding.supported ? onboarding.contactVerified : false,
       emailVerified: onboarding.supported ? onboarding.emailVerified : false,
+      needsAttestation,
     }} />
     {salesWorkspace && demoStatus === "COMPLETED" && <TelloyaOfferWorkspace
       enquiryId={e.id}
@@ -72,8 +87,6 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       draft={draft}
       businessName={p.businessName}
       country={p.country}
-      dispatchEnabled={dispatchEnabled}
-      invitationMail={invitationMail}
     />}
     <section className="panel">
       <h2>Email status</h2>

@@ -96,7 +96,9 @@ export function sendEmailHandler(env: EnvMap = process.env, provider?: OutgoingM
         text = nextText
         html = nextHtml
       }
-      if (loaded.templateKey === "CUSTOMER_PORTAL_INVITATION") {
+      const inviteTemplate = loaded.templateKey === "CUSTOMER_PORTAL_INVITATION"
+        || (loaded.templateKey === "TELLOYA_OFFER" && Boolean(loaded.invitationRequestId) && Boolean(loaded.invitationTokenHash))
+      if (inviteTemplate) {
         const origin = loaded.customerOrigin
         const requestId = loaded.invitationRequestId
         const generation = integerVersion(loaded.invitationGeneration)

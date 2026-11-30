@@ -6,17 +6,37 @@ import { authConfig, sessionCookie } from "../auth/config"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
+import { devAdminOutgoingMailLane, devCustomerPortalOrigin } from "../communications/dev-lane"
 import { telloyaDemoWriteAvailable } from "./telloya-demo-status"
 import { prepareInvitationHashes } from "./invitation-dispatch"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
 
-function customerOrigin() {
-  const value = process.env.CUSTOMER_ORIGIN ?? ""
-  if (!/^https:\/\/[a-z0-9.-]+$/.test(value)) return null
-  if (!/^https:\/\/([a-z0-9-]+\.)*(profilerelaunch\.com|telloya\.com)$/.test(value) && value !== "https://localhost") return null
-  return value
+/**
+ * Trusted Customer Portal origin for Telloya offer preview / queue / retry.
+ * Reuses the shared develop-lane helpers: on Admin develop + clean DEV Supabase,
+ * CUSTOMER_ORIGIN must exactly equal the derived same-team customer develop URL.
+ * Outside that lane, keep the existing production-host rules (no arbitrary vercel.app).
+ */
+export function customerOrigin(): string | null {
+  const configured = (process.env.CUSTOMER_ORIGIN ?? "").trim().replace(/\/$/, "")
+  if (!configured) return null
+
+  if (devAdminOutgoingMailLane()) {
+    const trusted = devCustomerPortalOrigin()
+    if (!trusted || configured !== trusted) return null
+    return trusted
+  }
+
+  if (!/^https:\/\/[a-z0-9.-]+$/.test(configured)) return null
+  if (
+    !/^https:\/\/([a-z0-9-]+\.)*(profilerelaunch\.com|telloya\.com)$/.test(configured)
+    && configured !== "https://localhost"
+  ) {
+    return null
+  }
+  return configured
 }
 
 /** Deterministic UUID matching admin_private.commercial_request_uuid_v1. */

@@ -1,5 +1,5 @@
 /**
- * ADMIN-TY-R9-09 — Admin HTTP contracts for offer preview / approve_send.
+ * ADMIN-TY-R9-09 / R9-16 — Admin HTTP contracts for offer preview / approve_send / mail.
  * Mocked backend.rpc only. No email, Stripe, or hosted writes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -13,19 +13,32 @@ vi.mock("@/lib/auth/backend", async original => ({
 
 import { POST } from "@/app/api/enquiries/offer/route"
 import { sessionCookie } from "@/lib/auth/config"
+import { customerOrigin } from "@/lib/commercial/telloya-offer-command"
 
 const origin = "https://admin.profilerelaunch.com"
 const customer = "https://customer.profilerelaunch.com"
+const developPortal = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
+const developAdminHost = "profilerelaunch-admin-git-develop-clientcove.vercel.app"
+const cleanDevSupabase = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const enquiryId = "22222222-2222-4222-8222-222222222222"
 const subscriptionId = "44444444-4444-4444-8444-444444444444"
 const key = "33333333-3333-4333-8333-333333333333"
 const token = "a".repeat(64)
+const onboardingRequestId = "55555555-5555-4555-8555-555555555555"
 
-function req(payload: unknown, headers: Record<string, string> = {}) {
-  return new NextRequest(`${origin}/api/enquiries/offer`, {
+function stubDevelopLane(customerOriginValue = developPortal) {
+  vi.stubEnv("VERCEL_ENV", "preview")
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+  vi.stubEnv("VERCEL_BRANCH_URL", developAdminHost)
+  vi.stubEnv("SUPABASE_URL", cleanDevSupabase)
+  vi.stubEnv("CUSTOMER_ORIGIN", customerOriginValue)
+}
+
+function req(payload: unknown, headers: Record<string, string> = {}, requestOrigin = origin) {
+  return new NextRequest(`${requestOrigin}/api/enquiries/offer`, {
     method: "POST",
     headers: {
-      origin,
+      origin: requestOrigin,
       "content-type": "application/json",
       "idempotency-key": key,
       cookie: `${sessionCookie}=${token}`,
@@ -95,7 +108,6 @@ describe("Telloya offer HTTP command", () => {
   })
 
   it("approve_send prepares then queues once when mail succeeds", async () => {
-    const onboardingRequestId = "55555555-5555-4555-8555-555555555555"
     mocks.rpc
       .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
       .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE" })
@@ -116,8 +128,98 @@ describe("Telloya offer HTTP command", () => {
       "telloya_offer_mail_v1",
     ])
     expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({
+      p_origin: customer,
       p_invitation_hashes: [expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/)],
     }))
+  })
+
+  it("accepts the trusted develop Customer Portal origin for preview, approve_send, and mail retry", async () => {
+    stubDevelopLane()
+    expect(customerOrigin()).toBe(developPortal)
+    const previewAdmin = `https://${developAdminHost}`
+
+    mocks.rpc.mockResolvedValueOnce({
+      status: "ready",
+      previewMode: "offer",
+      subject: "Offer",
+      text: "Body",
+      html: "<p>Body</p>",
+    })
+    const preview = await POST(req({ operation: "preview", enquiryId }, {}, previewAdmin))
+    expect(preview.status).toBe(200)
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_offer_preview_v1", expect.objectContaining({
+      p_origin: developPortal,
+    }))
+
+    mocks.rpc.mockReset()
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
+      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE" })
+    const approve = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }, {}, previewAdmin))
+    expect(approve.status).toBe(200)
+    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
+
+    mocks.rpc.mockReset()
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "ready", onboardingRequestId })
+      .mockResolvedValueOnce({ status: "queued" })
+    const mail = await POST(req({
+      operation: "mail",
+      subscriptionId,
+      expectedVersion: 3,
+    }, {}, previewAdmin))
+    expect(mail.status).toBe(200)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "telloya_offer_invitation_context_v1",
+      "telloya_offer_mail_v1",
+    ])
+    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
+  })
+
+  it("refuses mismatched, production, and arbitrary vercel.app origins on the develop lane", async () => {
+    const previewAdmin = `https://${developAdminHost}`
+    stubDevelopLane("https://customer.profilerelaunch.com")
+    expect(customerOrigin()).toBeNull()
+    expect((await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }, {}, previewAdmin))).status).toBe(403)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+
+    stubDevelopLane("https://evil-team-customer-git-develop-other.vercel.app")
+    expect(customerOrigin()).toBeNull()
+
+    stubDevelopLane("https://profilerelaunch-customer-git-feature-clientcove.vercel.app")
+    expect(customerOrigin()).toBeNull()
+
+    stubDevelopLane("https://arbitrary.vercel.app")
+    expect(customerOrigin()).toBeNull()
+    expect((await POST(req({
+      operation: "mail",
+      subscriptionId,
+      expectedVersion: 3,
+    }, {}, previewAdmin))).status).toBe(403)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("keeps production-host allowlist rules outside the develop mail lane", async () => {
+    vi.stubEnv("CUSTOMER_ORIGIN", customer)
+    expect(customerOrigin()).toBe(customer)
+    vi.stubEnv("CUSTOMER_ORIGIN", "https://portal.telloya.com")
+    expect(customerOrigin()).toBe("https://portal.telloya.com")
+    vi.stubEnv("CUSTOMER_ORIGIN", "https://localhost")
+    expect(customerOrigin()).toBe("https://localhost")
+    vi.stubEnv("CUSTOMER_ORIGIN", developPortal)
+    expect(customerOrigin()).toBeNull()
+    vi.stubEnv("CUSTOMER_ORIGIN", "https://evil.example")
+    expect(customerOrigin()).toBeNull()
   })
 
   it("keeps a prepared offer when mail is disabled and does not invent delivery", async () => {

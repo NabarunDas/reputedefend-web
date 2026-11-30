@@ -227,6 +227,14 @@ describe("OPS-DEV-R2 hosted evaluators", () => {
 
 describe("OPS-DEV-R2 pinned CLI syntax", () => {
   it("executes supabase@2.119.0 db push --help without credentials", () => {
+    const version = spawnSync("npx", ["--yes", `supabase@${PINNED_SUPABASE_CLI}`, "--version"], {
+      cwd: repoPath,
+      encoding: "utf8",
+      timeout: 120000,
+    })
+    expect(version.status).toBe(0)
+    expect(`${version.stdout}\n${version.stderr}`).toContain(PINNED_SUPABASE_CLI)
+
     const help = spawnSync("npx", ["--yes", `supabase@${PINNED_SUPABASE_CLI}`, "db", "push", "--help"], {
       cwd: repoPath,
       encoding: "utf8",
@@ -234,12 +242,12 @@ describe("OPS-DEV-R2 pinned CLI syntax", () => {
     })
     expect(help.status).toBe(0)
     const text = `${help.stdout}\n${help.stderr}`
+    // Help text no longer embeds the CLI version string; pin is checked via --version above.
     expect(assertPinnedDbPushHelp(text)).toEqual([])
-    expect(text).toContain("2.119.0")
     const hosted = readFileSync(new URL("../../../../scripts/ops-dev-r2-hosted.sh", import.meta.url), "utf8")
     expect(hosted).toContain("--db-url")
     expect(hosted).toContain("--skip-vault")
     expect(hosted).not.toContain("--project-ref")
     expect(hosted).toContain("approved-configuration restore is not a GitHub Actions phase")
-  }, 120000)
+  }, 180000)
 })

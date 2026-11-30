@@ -129,6 +129,8 @@ describe("authenticated clean DEV catalogue restore command", () => {
     expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
     mocks.rpc.mockResolvedValue({ status: "partial_state", field: "telloya_agreement" })
     expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
+    mocks.rpc.mockResolvedValue({ status: "stale_config", field: "telloya_plans" })
+    expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
     mocks.rpc.mockResolvedValue({ status: "busy" })
     expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
     mocks.rpc.mockResolvedValue({ status: "ledger_mismatch" })

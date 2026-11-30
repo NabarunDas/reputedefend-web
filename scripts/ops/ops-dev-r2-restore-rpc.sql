@@ -3,12 +3,29 @@
 -- ledger and real Admin Auth bind. Do not run against rollback DEV or Production.
 -- Pins approved Telloya fingerprints inside the function. Caller-supplied hashes are
 -- not trusted alone. Re-approvals use new-environment attribution only.
+--
+-- Fail-closed target guard (required):
+--   psql "$CLEAN_DEV_SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
+--     -c "select set_config('ops.dev_r2_target_project_ref','zxrpyhqjlkkyjphctiam', false)" \
+--     -f scripts/ops/ops-dev-r2-restore-rpc.sql
+
+DO $guard$
+DECLARE
+  claimed text := nullif(current_setting('ops.dev_r2_target_project_ref', true), '');
+BEGIN
+  IF claimed IS DISTINCT FROM 'zxrpyhqjlkkyjphctiam' THEN
+    RAISE EXCEPTION
+      'OPS-DEV-R2 restore install refused: set ops.dev_r2_target_project_ref=zxrpyhqjlkkyjphctiam before running (got %). Never run against rollback DEV or Production.',
+      coalesce(claimed, '<unset>');
+  END IF;
+END
+$guard$;
 
 BEGIN;
 
--- Drop any prior overload that trusted caller-supplied expected hashes.
 DROP FUNCTION IF EXISTS public.admin_ops_dev_r2_restore_approved_catalogue_v1(text, uuid, text, text, text, text, text, jsonb);
 DROP FUNCTION IF EXISTS public.admin_ops_dev_r2_restore_approved_catalogue_v1(text, uuid, text, text, jsonb);
+DROP FUNCTION IF EXISTS admin_private.ops_dev_r2_assert_exact_approved_catalogue_v1();
 
 CREATE TABLE IF NOT EXISTS admin_private.ops_dev_r2_restore_receipts (
   request_id uuid PRIMARY KEY,
@@ -34,6 +51,126 @@ REVOKE ALL ON TABLE admin_private.ops_dev_r2_restore_receipts FROM PUBLIC, anon,
 REVOKE ALL ON TABLE admin_private.ops_dev_r2_restore_lock FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE admin_private.ops_dev_r2_restore_receipts TO service_role;
 GRANT ALL ON TABLE admin_private.ops_dev_r2_restore_lock TO service_role;
+
+-- Returns NULL when the live catalogue matches the pinned approved configuration.
+-- Otherwise returns a short field name for fail-closed responses.
+CREATE OR REPLACE FUNCTION admin_private.ops_dev_r2_assert_exact_approved_catalogue_v1()
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  telloya_version constant text := 'TELLOYA-REVIEW-2026-11-28-B';
+  pinned_content_hash constant text := '3594efd8dea748f4dd311daccd294c3040ee98d468eb6681353173a3e4b9dfd4';
+  pinned_body_sha constant text := '9e6df517277bd030ff61f557d2778654ab2cfc6ebc59b7205db0980944c4fb26';
+  pinned_cancel_sha constant text := 'b6216e17ec52c2e9a34a127c80d2172495ae5b17b1b7af7970678d198c3e2cf1';
+  plan_basic constant uuid := '34a60592-d948-4f11-9f11-731ff93bf011';
+  plan_growth constant uuid := '34a60592-d948-4f11-9f11-731ff93bf012';
+  plan_pro constant uuid := '34a60592-d948-4f11-9f11-731ff93bf013';
+  n integer;
+  body_sha text;
+  cancel_sha text;
+BEGIN
+  SELECT count(*)::int INTO n
+  FROM public.commercial_agreement_versions
+  WHERE product_code = 'TELLOYA' AND version_ref = telloya_version
+    AND status = 'APPROVED' AND content_hash = pinned_content_hash
+    AND title = 'Telloya — Paid Service Agreement';
+  IF n <> 1 THEN RETURN 'telloya_agreement'; END IF;
+
+  SELECT encode(sha256(convert_to(body_text, 'UTF8')), 'hex'),
+         encode(sha256(convert_to(cancellation_text, 'UTF8')), 'hex')
+    INTO body_sha, cancel_sha
+  FROM public.commercial_agreement_versions
+  WHERE version_ref = telloya_version;
+  IF body_sha IS DISTINCT FROM pinned_body_sha OR cancel_sha IS DISTINCT FROM pinned_cancel_sha THEN
+    RETURN 'telloya_fingerprints';
+  END IF;
+
+  -- Exact tier → price → minutes mappings with no rollover and matching condition fingerprints.
+  SELECT count(*)::int INTO n FROM public.plan_versions pv
+  JOIN public.commercial_plan_conditions c ON c.plan_version_id = pv.id
+  JOIN public.plan_components pc ON pc.plan_version_id = pv.id
+    AND pc.component_code = 'TELLOYA' AND pc.quantity_limit = 1 AND pc.scope = 'LOCATION'
+  WHERE pv.product_code = 'TELLOYA' AND pv.status = 'APPROVED' AND c.status = 'APPROVED'
+    AND c.minutes_rollover = false
+    AND pv.billing_cadence = 'MONTH' AND pv.currency = 'GBP' AND pv.tax_behaviour = 'NOT_APPLICABLE'
+    AND pv.terms_ref = telloya_version
+    AND (
+      (pv.id = plan_basic AND pv.tier_code = 'BASIC' AND pv.amount_minor = 4900
+        AND c.tier_code = 'BASIC' AND c.included_minutes = 120 AND c.base_amount_minor = 4900
+        AND c.guard_unit_amount_minor = 999 AND c.overage_rate_minor = 25
+        AND c.content_hash = admin_private.commercial_plan_conditions_hash_v1('BASIC', 120, false, 4900, 999, 25))
+      OR (pv.id = plan_growth AND pv.tier_code = 'GROWTH' AND pv.amount_minor = 7900
+        AND c.tier_code = 'GROWTH' AND c.included_minutes = 300 AND c.base_amount_minor = 7900
+        AND c.guard_unit_amount_minor = 999 AND c.overage_rate_minor = 25
+        AND c.content_hash = admin_private.commercial_plan_conditions_hash_v1('GROWTH', 300, false, 7900, 999, 25))
+      OR (pv.id = plan_pro AND pv.tier_code = 'PRO' AND pv.amount_minor = 12000
+        AND c.tier_code = 'PRO' AND c.included_minutes = 500 AND c.base_amount_minor = 12000
+        AND c.guard_unit_amount_minor = 999 AND c.overage_rate_minor = 25
+        AND c.content_hash = admin_private.commercial_plan_conditions_hash_v1('PRO', 500, false, 12000, 999, 25))
+    );
+  IF n <> 3 THEN RETURN 'telloya_plans'; END IF;
+
+  SELECT count(*)::int INTO n FROM public.plan_versions
+  WHERE product_code = 'TELLOYA' AND status = 'APPROVED';
+  IF n <> 3 THEN RETURN 'telloya_plans'; END IF;
+
+  -- Shared agreements: exact hashes + approval evidence (solicitor for omnibus, owner for service-specific).
+  SELECT count(*)::int INTO n FROM public.paid_service_agreement_catalogue
+  WHERE status = 'APPROVED' AND operative
+    AND (
+      (version_id = 'PS-2026-10-14.2' AND content_hash = '0a8da28dfddcbab53daf037ba952b2f55c5cbf1d4122bebfbcdc285e36c43bc4'
+        AND solicitor_confirmed_at IS NOT NULL)
+      OR (version_id = 'PS-2026-10-22.GR' AND content_hash = '705a8fe4aa51242ed3d01102a920a2ca22391fa4aa6f60e2c449d14b437f8eb3'
+        AND owner_approved_at IS NOT NULL)
+      OR (version_id = 'PS-2026-10-22.GV' AND content_hash = '56334ee14bb3c31b4144e339738cefbd28039c5a163785cc9aa7c9f8b85bbbe9'
+        AND owner_approved_at IS NOT NULL)
+      OR (version_id = 'PS-2026-10-22.MR' AND content_hash = '725e0d769943852cef1ffe9dc12a0282bdd6c9ac7a7b2ef4c0fa16cbf637a269'
+        AND owner_approved_at IS NOT NULL)
+      OR (version_id = 'PS-2026-10-22.MV' AND content_hash = '62a1ee6fbd1cc196103c1ae281592ed857c84df4e13a5158aa7334794ebbc784'
+        AND owner_approved_at IS NOT NULL)
+      OR (version_id = 'PS-2026-10-22.GD' AND content_hash = '51da445b47ea6f2cc4671b3192c068c78ce81548a7f36a38e6ccc92607905f23'
+        AND owner_approved_at IS NOT NULL)
+    );
+  IF n <> 6 THEN RETURN 'shared_agreements'; END IF;
+
+  SELECT count(*)::int INTO n FROM public.paid_service_agreement_catalogue
+  WHERE status = 'APPROVED' AND operative;
+  IF n <> 6 THEN RETURN 'shared_agreements'; END IF;
+
+  SELECT count(*)::int INTO n FROM public.price_versions
+  WHERE status = 'APPROVED' AND (
+    (service_code = 'GUIDED_RELAUNCH' AND amount_minor = 9900)
+    OR (service_code = 'GUIDED_REVIEW' AND amount_minor = 5900)
+    OR (service_code = 'MANAGED_RELAUNCH' AND amount_minor = 29900)
+    OR (service_code = 'MANAGED_REVIEW' AND amount_minor = 14900)
+    OR (service_code = 'RELAUNCH_GUARD' AND amount_minor = 999)
+  );
+  IF n <> 5 THEN RETURN 'shared_prices'; END IF;
+
+  SELECT count(*)::int INTO n FROM public.price_versions WHERE status = 'APPROVED';
+  IF n <> 5 THEN RETURN 'shared_prices'; END IF;
+
+  IF (SELECT status FROM public.seller_vat_position ORDER BY effective_from DESC LIMIT 1)
+     IS DISTINCT FROM 'NOT_VAT_REGISTERED'
+  THEN
+    RETURN 'seller_vat';
+  END IF;
+
+  IF (SELECT status FROM public.product_catalogue WHERE code = 'TELLOYA') IS DISTINCT FROM 'APPROVED' THEN
+    RETURN 'telloya_catalogue';
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.ops_dev_r2_assert_exact_approved_catalogue_v1()
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_private.ops_dev_r2_assert_exact_approved_catalogue_v1()
+  TO service_role;
 
 CREATE OR REPLACE FUNCTION public.admin_ops_dev_r2_restore_approved_catalogue_v1(
   p_token text,
@@ -61,7 +198,6 @@ DECLARE
   plans_approved integer;
   conditions_approved integer;
   shared_operative integer;
-  shared_review integer;
   prices_approved integer;
   customers_n integer;
   businesses_n integer;
@@ -72,6 +208,9 @@ DECLARE
   subs_n integer;
   receipts_n integer;
   disposable_n integer;
+  communications_n integer;
+  jobs_n integer;
+  pending_outbox_n integer;
   telloya_id constant uuid := '34a60592-d948-4f11-9f11-731ff93bf5ef';
   plan_basic constant uuid := '34a60592-d948-4f11-9f11-731ff93bf011';
   plan_growth constant uuid := '34a60592-d948-4f11-9f11-731ff93bf012';
@@ -92,6 +231,7 @@ DECLARE
   snapshot jsonb;
   already boolean;
   lock_ok boolean;
+  stale_field text;
 BEGIN
   s := public.admin_session_v1(p_token);
   IF s IS NULL OR s->>'userId' IS NULL THEN
@@ -102,7 +242,6 @@ BEGIN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
 
-  -- Transaction-level concurrency for multi-session hosts.
   SELECT pg_try_advisory_xact_lock(hashtext('ops-dev-r2-restore-catalogue')) INTO lock_ok;
   IF NOT lock_ok THEN
     RETURN jsonb_build_object('status', 'busy');
@@ -112,6 +251,10 @@ BEGIN
   IF prior.request_id IS NOT NULL THEN
     IF prior.actor_id IS DISTINCT FROM actor THEN
       RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    stale_field := admin_private.ops_dev_r2_assert_exact_approved_catalogue_v1();
+    IF stale_field IS NOT NULL THEN
+      RETURN jsonb_build_object('status', 'stale_config', 'field', stale_field);
     END IF;
     RETURN prior.result || jsonb_build_object('status', 'replay');
   END IF;
@@ -127,7 +270,6 @@ BEGIN
     );
   END IF;
 
-  -- Use core sha256(), not extensions.digest: PGlite rehearsals stub digest.
   body_sha := encode(sha256(convert_to(p_body, 'UTF8')), 'hex');
   cancel_sha := encode(sha256(convert_to(p_cancellation, 'UTF8')), 'hex');
   IF body_sha IS DISTINCT FROM pinned_body_sha THEN
@@ -161,10 +303,16 @@ BEGIN
   SELECT count(*)::int INTO orders_n FROM public.service_orders;
   SELECT count(*)::int INTO subs_n FROM public.commercial_subscriptions;
   SELECT count(*)::int INTO receipts_n FROM public.payment_receipts;
+  SELECT count(*)::int INTO communications_n FROM public.communications;
+  SELECT count(*)::int INTO jobs_n FROM admin_private.jobs;
+  SELECT count(*)::int INTO pending_outbox_n
+    FROM admin_private.job_outbox WHERE promoted_at IS NULL;
   SELECT count(*)::int INTO disposable_n
     FROM public.commercial_agreement_versions WHERE version_ref = 'TELLOYA-OPS-DEV-R1-DISPOSABLE';
   IF customers_n <> 0 OR businesses_n <> 0 OR enquiries_n <> 0 OR cases_n <> 0
-    OR quotes_n <> 0 OR orders_n <> 0 OR subs_n <> 0 OR receipts_n <> 0 OR disposable_n <> 0
+    OR quotes_n <> 0 OR orders_n <> 0 OR subs_n <> 0 OR receipts_n <> 0
+    OR communications_n <> 0 OR jobs_n <> 0 OR pending_outbox_n <> 0
+    OR disposable_n <> 0
   THEN
     RETURN jsonb_build_object('status', 'baseline_not_empty');
   END IF;
@@ -180,12 +328,9 @@ BEGIN
     FROM public.commercial_plan_conditions WHERE status = 'APPROVED';
   SELECT count(*)::int INTO shared_operative
     FROM public.paid_service_agreement_catalogue WHERE status = 'APPROVED' AND operative;
-  SELECT count(*)::int INTO shared_review
-    FROM public.paid_service_agreement_catalogue WHERE status <> 'APPROVED' OR NOT operative;
   SELECT count(*)::int INTO prices_approved
     FROM public.price_versions WHERE status = 'APPROVED';
 
-  -- Partial / corrupt configuration fails closed until an operator remediates.
   IF telloya_rows > 0 AND telloya_approved <> 1 THEN
     RETURN jsonb_build_object('status', 'partial_state', 'field', 'telloya_agreement');
   END IF;
@@ -206,6 +351,10 @@ BEGIN
 
   already := (telloya_approved = 1 AND plans_approved = 3 AND conditions_approved = 3 AND shared_operative = 6);
   IF already THEN
+    stale_field := admin_private.ops_dev_r2_assert_exact_approved_catalogue_v1();
+    IF stale_field IS NOT NULL THEN
+      RETURN jsonb_build_object('status', 'stale_config', 'field', stale_field);
+    END IF;
     snapshot := jsonb_build_object(
       'telloyaApproved', 1,
       'telloyaPlans', 3,
@@ -233,7 +382,6 @@ BEGIN
     );
   END IF;
 
-  -- Cooperative lock row: another in-flight restore fails closed.
   IF EXISTS (
     SELECT 1 FROM admin_private.ops_dev_r2_restore_lock
     WHERE singleton
@@ -333,8 +481,6 @@ BEGIN
     RAISE EXCEPTION 'stored Telloya content_hash mismatch';
   END IF;
 
-  -- Existing solicitor/owner approval provenance stays on catalogue rows.
-  -- These RPCs record new-environment restoration attribution only.
   omnibus := public.admin_confirm_paid_service_agreement_v1(
     p_token,
     gen_random_uuid(),
@@ -386,26 +532,9 @@ BEGIN
     RAISE EXCEPTION 'owner restore refused: %', owner->>'status';
   END IF;
 
-  IF (SELECT count(*)::int FROM public.plan_versions WHERE product_code = 'TELLOYA' AND status = 'APPROVED'
-        AND amount_minor IN (4900, 7900, 12000)) <> 3 THEN
-    RAISE EXCEPTION 'Telloya plan amounts mismatch';
-  END IF;
-  IF (SELECT count(*)::int FROM public.plan_components WHERE plan_version_id IN (plan_basic, plan_growth, plan_pro)
-        AND component_code = 'TELLOYA' AND quantity_limit = 1 AND scope = 'LOCATION') <> 3 THEN
-    RAISE EXCEPTION 'Telloya plan components mismatch';
-  END IF;
-  IF (SELECT count(*)::int FROM public.commercial_plan_conditions WHERE status = 'APPROVED'
-        AND included_minutes IN (120, 300, 500)
-        AND base_amount_minor IN (4900, 7900, 12000)
-        AND guard_unit_amount_minor = 999
-        AND overage_rate_minor = 25) <> 3 THEN
-    RAISE EXCEPTION 'Telloya conditions mismatch';
-  END IF;
-  IF (SELECT count(*)::int FROM public.paid_service_agreement_catalogue WHERE status = 'APPROVED' AND operative) <> 6 THEN
-    RAISE EXCEPTION 'shared agreements not operative';
-  END IF;
-  IF (SELECT count(*)::int FROM public.price_versions WHERE status = 'APPROVED') <> 5 THEN
-    RAISE EXCEPTION 'approved prices missing';
+  stale_field := admin_private.ops_dev_r2_assert_exact_approved_catalogue_v1();
+  IF stale_field IS NOT NULL THEN
+    RAISE EXCEPTION 'post-restore catalogue validation failed: %', stale_field;
   END IF;
 
   snapshot := jsonb_build_object(

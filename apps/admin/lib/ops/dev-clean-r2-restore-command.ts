@@ -92,8 +92,11 @@ export async function cleanDevCatalogueRestoreCommand(request: NextRequest): Pro
     if (result.status === "ledger_mismatch" || result.status === "baseline_not_empty") {
       return reply("Clean DEV baseline is not ready for catalogue restore. Nothing was restored.", 409, { status: result.status })
     }
-    if (result.status === "partial_state") {
-      return reply("Catalogue is in a partial state. Restore refused until an operator remediates.", 409, { field: result.field })
+    if (result.status === "partial_state" || result.status === "stale_config") {
+      return reply("Catalogue is incomplete or inconsistent with the approved configuration. Restore refused until an operator remediates.", 409, {
+        status: result.status,
+        field: result.field,
+      })
     }
     if (result.status === "hash_mismatch" || result.status === "forbidden_fixture") {
       return reply("Approved catalogue fingerprints could not be verified. Nothing was restored.", 409, { field: result.field })

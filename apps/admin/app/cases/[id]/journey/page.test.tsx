@@ -71,7 +71,7 @@ import CaseJourneyPage, { metadata } from "./page"
 const open = {
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "develop",
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
 }
 
 function facts(): CaseFlowFacts {

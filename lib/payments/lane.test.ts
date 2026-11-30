@@ -79,7 +79,7 @@ import { createStripePaymentProvider } from "./stripe"
 const testKey = "sk_test_placeholdernotarealkey"
 const liveKey = "sk_live_placeholdernotarealkey"
 const devPins = {
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
   AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
 }
 const prodPins = {

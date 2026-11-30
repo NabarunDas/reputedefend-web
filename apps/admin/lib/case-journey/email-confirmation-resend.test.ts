@@ -146,7 +146,7 @@ describe("exceptional staff confirmation resend", () => {
   it("uses the case-bound recipient on develop DEV Preview without a mailbox allowlist", async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("VERCEL_URL", "profilerelaunch-admin-git-develop-clientcove.vercel.app")
     vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-clientcove.vercel.app")
     vi.stubEnv("COMMUNICATIONS_LINK_SECRET", secret)

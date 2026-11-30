@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllEnvs())
 function openPreviewLane() {
   vi.stubEnv("VERCEL_ENV", "preview")
   vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
-  vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
 }
 
 describe("email confirmation CSRF endpoint", () => {

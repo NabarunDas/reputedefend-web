@@ -117,7 +117,7 @@ describe("email confirmation commands", () => {
   it("resends to the original case customer on trusted Preview, without a single-address allowlist", async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("VERCEL_URL", "reputedefend-web-git-develop.example.com")
     vi.stubEnv("DEV_MAIL_ALLOWED_RECIPIENTS", "a-different-address@example.com")
     vi.stubEnv("COMMUNICATIONS_LINK_SECRET", secret)

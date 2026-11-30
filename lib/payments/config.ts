@@ -1,3 +1,9 @@
+import {
+  DEV_SUPABASE_PROJECT_REF,
+  PROD_SUPABASE_PROJECT_REF,
+  isDevSupabaseHostname,
+  isProdSupabaseHostname,
+} from "../supabase/projects"
 import { PAYMENT_PROVIDER_MODES, type PaymentProviderMode } from "./model"
 
 export type PaymentEnv = Record<string, string | undefined>
@@ -5,8 +11,7 @@ export type PaymentEnv = Record<string, string | undefined>
 /** The only value that arms Production live payments. A secret is not enough. */
 export const STRIPE_LIVE_ACTIVATION_VALUE = "enabled"
 
-export const DEV_SUPABASE_PROJECT_REF = "rmzozuiamjcclvtgutgd"
-export const PROD_SUPABASE_PROJECT_REF = "cxwwekdzkkjjbiyofrov"
+export { DEV_SUPABASE_PROJECT_REF, PROD_SUPABASE_PROJECT_REF }
 export const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 export const PROD_EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
 
@@ -73,7 +78,8 @@ export function paymentDataLaneMatches(env: PaymentEnv = process.env): boolean {
   if (lane === "unrecognised") return false
   const production = lane === "production"
   const host = hostname(env.SUPABASE_URL)
-  if (host !== `${production ? PROD_SUPABASE_PROJECT_REF : DEV_SUPABASE_PROJECT_REF}.supabase.co`) return false
+  if (!host) return false
+  if (production ? !isProdSupabaseHostname(host) : !isDevSupabaseHostname(host)) return false
   const bucket = env.AWS_EVIDENCE_BUCKET
   if (bucket !== (production ? PROD_EVIDENCE_BUCKET : DEV_EVIDENCE_BUCKET)) return false
   return true

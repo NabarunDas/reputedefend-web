@@ -4,13 +4,13 @@ import { caseDetailsHref, caseWorkflowHref, caseWorkspaceChoice, devCaseJourneyP
 const open = {
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "develop",
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
 }
 
 describe("the case journey preview gate", () => {
   it("opens only on the develop Preview against the DEV project", () => {
     expect(devCaseJourneyPreviewEnabled(open)).toBe(true)
-    expect(devCaseJourneyPreviewEnabled({ ...open, SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co/" })).toBe(true)
+    expect(devCaseJourneyPreviewEnabled({ ...open, SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co/" })).toBe(true)
   })
 
   it("denies Production, other Preview branches, and any other database", () => {

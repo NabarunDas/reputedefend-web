@@ -16,7 +16,7 @@ import { marketingDevelopOrigin, marketingIntakeUnauthorized } from "./command"
 
 const branchHost = "profilerelaunch-admin-git-develop-clientcove.vercel.app"
 const origin = `https://${branchHost}`
-const devUrl = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const devUrl = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const caseId = "11111111-1111-4111-8111-111111111111"
 const key = "33333333-3333-4333-8333-333333333333"
 const token = "a".repeat(64)

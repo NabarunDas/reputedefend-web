@@ -53,7 +53,7 @@ function openLane() {
   vi.stubEnv("VERCEL_ENV", "preview")
   vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
   vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-customer-git-develop-clientcove.vercel.app")
-  vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("CUSTOMER_ORIGIN", "")
   vi.stubEnv("COMMUNICATIONS_SEND_ENABLED", "")
   vi.stubEnv("COMMUNICATIONS_FROM_EMAIL", "")

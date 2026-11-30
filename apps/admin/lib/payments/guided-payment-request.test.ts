@@ -11,7 +11,7 @@ import { POST } from "@/app/api/cases/journey/payment-request/route"
 import { sessionCookie } from "@/lib/auth/config"
 
 const origin = "https://admin-git-develop.vercel.app"
-const devUrl = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const devUrl = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const portal = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
 const orderId = "66666666-6666-4666-8666-666666666666"
 const key = "33333333-3333-4333-8333-333333333333"

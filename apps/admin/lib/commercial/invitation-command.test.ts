@@ -63,7 +63,7 @@ describe("customer invitation command", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
     vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-preview.vercel.app")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "admin_enquiry_detail_v1") return { caseRef: null }
       if (name === "admin_commercial_onboarding_v1") return { supported: true, request: { id: requestId } }
@@ -96,7 +96,7 @@ describe("customer invitation command", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
     vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-preview.vercel.app")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     mocks.laneOpen = true
     const original = "66666666-6666-4666-8666-666666666666"
     mocks.rpc.mockImplementation(async (name: string) => {

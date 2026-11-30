@@ -275,7 +275,7 @@ describe("persistGetHelpCase", () => {
   it("reports feature-preview suppression without sending or calling it an unexpected failure", async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/pr")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     const send = vi.fn(async () => ({ ok: true as const, id: "email_should_not_send" }))
     const updates: Array<Database["public"]["Tables"]["communications"]["Update"]> = []
     try {
@@ -300,7 +300,7 @@ describe("persistGetHelpCase", () => {
   it("keeps an already sent receipt as sent on a feature preview", async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/pr")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     const send = vi.fn(async () => ({ ok: true as const, id: "email_should_not_send" }))
     try {
       const result = await persistGetHelpCase(validCase, SUBMISSION_KEY, {
@@ -494,7 +494,7 @@ describe("persistGetHelpCase", () => {
   })
 })
 
-const DEV_URL = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const DEV_URL = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const CASE_ID = "11111111-1111-4111-8111-111111111111"
 
 function stubPreview(overrides: Record<string, string | undefined> = {}) {

@@ -379,7 +379,7 @@ describe("the case workspace below the cockpit", () => {
 const devPreview = {
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "develop",
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
 }
 
 function useEnv(env: Record<string, string>) {

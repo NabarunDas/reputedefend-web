@@ -33,7 +33,7 @@ const secret = "d".repeat(32)
 const preview = {
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "develop",
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
   AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
   DEV_PAYMENT_EVENT_WORKER_ENABLED: "true",
   DEV_PAYMENT_EVENT_WORKER_SECRET: secret,

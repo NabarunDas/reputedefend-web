@@ -341,7 +341,7 @@ describe.skipIf(!pgBin || !postgrestBin)("intake mail claim against PostgREST", 
   beforeEach(async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("SUPABASE_SECRET_KEY", "")
     vi.stubEnv("RESEND_API_KEY", "")
     seenUrls.length = 0

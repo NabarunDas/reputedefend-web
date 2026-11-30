@@ -1,8 +1,15 @@
 import "server-only"
 
+import {
+  CLEAN_DEV_SUPABASE_PROJECT_REF,
+  PROD_SUPABASE_PROJECT_REF,
+  ROLLBACK_DEV_SUPABASE_PROJECT_REF,
+  isDevSupabaseHostname,
+  isProdSupabaseHostname,
+} from "../../../../lib/supabase/projects"
+
 export const ADMIN_EMAIL = "admin@profilerelaunch.com"
-const DEV_SUPABASE_PROJECT_REF = "rmzozuiamjcclvtgutgd"
-const PROD_SUPABASE_PROJECT_REF = "cxwwekdzkkjjbiyofrov"
+export { ROLLBACK_DEV_SUPABASE_PROJECT_REF, CLEAN_DEV_SUPABASE_PROJECT_REF, PROD_SUPABASE_PROJECT_REF }
 export const PROD_ADMIN_ORIGIN = "https://admin.profilerelaunch.com"
 export const isProductionAdminEnvironment = () => process.env.VERCEL_ENV === "production"
 const PROD_CUSTOMER_ORIGIN = "https://customer.profilerelaunch.com"
@@ -26,12 +33,32 @@ export function customerPortalOrigin(): string | null {
   return parseOrigin(process.env.CUSTOMER_ORIGIN)
 }
 
+/**
+ * Legacy Preview-only opt-in from OPS-DEV-R2 (#519).
+ * After OPS-DEV-R3, Preview Auth accepts clean DEV (and rollback DEV for
+ * emergency remaps) without this flag. Kept for env-contract inventory and
+ * any still-set Vercel Preview variables; it no longer gates authConfig().
+ */
+export function cleanDevPreviewAuthEnabled(): boolean {
+  if (process.env.ADMIN_CLEAN_DEV_PREVIEW_AUTH !== "true") return false
+  if (process.env.VERCEL_ENV !== "preview") return false
+  const allowedBranch = process.env.ADMIN_CLEAN_DEV_PREVIEW_BRANCH?.trim() ?? ""
+  const deployBranch = process.env.VERCEL_GIT_COMMIT_REF?.trim() ?? ""
+  if (!allowedBranch || !deployBranch) return false
+  // Reject glob/wildcard forms and anything outside a conservative git-ref charset.
+  if (allowedBranch.includes("*") || allowedBranch.includes("?")) return false
+  if (!/^[A-Za-z0-9._/-]+$/.test(allowedBranch)) return false
+  return allowedBranch === deployBranch
+}
+
 function supabaseMatchesVercelEnvironment(url: URL) {
   if (process.env.NODE_ENV === "test" && url.hostname === "example.supabase.co") return true
   const environment = process.env.VERCEL_ENV
-  if (environment === "production") return url.hostname === `${PROD_SUPABASE_PROJECT_REF}.supabase.co`
+  if (environment === "production") {
+    return isProdSupabaseHostname(url.hostname)
+  }
   if (environment === "preview" || environment === "development") {
-    return url.hostname === `${DEV_SUPABASE_PROJECT_REF}.supabase.co`
+    return isDevSupabaseHostname(url.hostname)
   }
   return true
 }

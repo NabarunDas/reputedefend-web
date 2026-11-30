@@ -1,0 +1,103 @@
+# Incremental DEV-only migration dispatcher; main workflow is unchanged.
+name: OPS clean DEV R2 — pinned migration dispatch
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorise_project_ref:
+        description: "Enter zxrpyhqjlkkyjphctiam (clean DEV only)"
+        required: true
+        type: string
+      phase:
+        description: "Apply runs mandatory exact-file dry-run first"
+        required: true
+        type: choice
+        options: [dry-run, apply, verify-ledger]
+        default: dry-run
+      apply_migrations:
+        description: "Authorise this one DEV migration"
+        type: boolean
+        default: false
+      confirm_dry_run_reviewed:
+        description: "Legacy input; incremental workflow validates its own dry-run"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-dev-r2-clean-dev
+  cancel-in-progress: false
+
+jobs:
+  incremental:
+    if: github.ref == 'refs/heads/ops/dev-r9-15-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ops-dev-r2-clean-dev
+    env:
+      AUTHORISE_PROJECT_REF: ${{ inputs.authorise_project_ref }}
+      PHASE: ${{ inputs.phase }}
+      APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
+      SOURCE_SHA: c392ac1c56b9e255dba60f17bb1d6a2aa41b39a2
+      MIGRATION_FILE: 20261130140000_telloya_r9_15_offer_after_demo_v1.sql
+    steps:
+      - name: Checkout exact reviewed migration source
+        uses: actions/checkout@v5
+        with:
+          ref: c392ac1c56b9e255dba60f17bb1d6a2aa41b39a2
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.119.0
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Validate, dry-run and optionally apply exactly one migration
+        shell: bash
+        env:
+          CLEAN_DEV_SUPABASE_DB_URL: ${{ secrets.CLEAN_DEV_SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          test "$AUTHORISE_PROJECT_REF" = zxrpyhqjlkkyjphctiam
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit, parse_qs
+          u = urlsplit(os.environ.get("CLEAN_DEV_SUPABASE_DB_URL", ""))
+          if not (u.scheme in ("postgresql", "postgres") and u.hostname == "aws-1-eu-west-2.pooler.supabase.com" and u.port == 5432 and u.username == "postgres.zxrpyhqjlkkyjphctiam" and u.password and u.path == "/postgres" and parse_qs(u.query).get("sslmode") == ["require"]):
+              raise SystemExit("Refused: connection must target the approved clean DEV session pooler")
+          PY
+          printf '%s  %s\n' b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664 "supabase/migrations/$MIGRATION_FILE" | sha256sum -c -
+          supabase db push --help | grep -q -- '--skip-vault'
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          find supabase/migrations -maxdepth 1 -name '*.sql' -printf '%f\n' | LC_ALL=C sort | cut -c1-14 > "$work/source"
+          test "$(wc -l < "$work/source")" -eq 131
+          test "$(tail -n 1 "$work/source")" = 20261130140000
+          test "$(tail -n 2 "$work/source" | head -n 1)" = 20261128140000
+          psql "$CLEAN_DEV_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -Atc 'select version from supabase_migrations.schema_migrations order by version' > "$work/remote"
+          if cmp -s "$work/source" "$work/remote"; then
+            echo 'Canonical 131-version ledger already matches; no change needed.'
+            exit 0
+          fi
+          head -n 130 "$work/source" > "$work/expected"
+          if ! cmp -s "$work/expected" "$work/remote"; then
+            echo 'Refused: remote ledger is not the expected exact 130-version prefix.'
+            exit 2
+          fi
+          if [[ "$PHASE" == verify-ledger ]]; then
+            echo 'Migration 20261130140000 remains pending.'
+            exit 2
+          fi
+          supabase db push --db-url "$CLEAN_DEV_SUPABASE_DB_URL" --skip-vault --dry-run --yes 2>&1 | tee "$work/dryrun"
+          grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' "$work/dryrun" | sort -u > "$work/pending"
+          test "$(cat "$work/pending")" = "$MIGRATION_FILE"
+          echo 'Dry-run verified: exactly the reviewed R9-15 migration.'
+          if [[ "$PHASE" == dry-run ]]; then exit 0; fi
+          test "$PHASE" = apply
+          test "$APPLY_MIGRATIONS" = true
+          supabase db push --db-url "$CLEAN_DEV_SUPABASE_DB_URL" --skip-vault --yes
+          psql "$CLEAN_DEV_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -Atc 'select version from supabase_migrations.schema_migrations order by version' > "$work/after"
+          cmp "$work/source" "$work/after"
+          echo 'Verified: canonical 131 migration versions, head 20261130140000. DEV only.'

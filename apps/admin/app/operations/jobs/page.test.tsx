@@ -17,7 +17,7 @@ import JobsPage from "./page"
 const preview = {
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "develop",
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
   AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
   PAYMENTS_PROVIDER_MODE: "stripe_test",
   STRIPE_SECRET_KEY: "sk_test_placeholdernotarealkey",

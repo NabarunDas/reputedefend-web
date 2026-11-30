@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+import { isDevSupabaseHostname } from "../supabase/projects"
 
 /**
  * Case-receipt email confirmation.
@@ -11,7 +12,6 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 const TOKEN_CONTEXT = "email-confirmation"
 const CHALLENGE_NAMESPACE = "9c1e0a11-c0ff-5ee1-8a11-000000000280"
 const CHALLENGE_NAME = "email-confirmation-challenge"
-const DEV_DATABASE_HOST = "rmzozuiamjcclvtgutgd.supabase.co"
 const HEX = "0123456789abcdef"
 
 export const EMAIL_CONFIRM_BUTTON = "Confirm my email address"
@@ -119,7 +119,7 @@ function devDatabase(url: string | undefined): boolean {
   if (!raw) return false
   try {
     const parsed = new URL(raw)
-    return parsed.protocol === "https:" && parsed.hostname === DEV_DATABASE_HOST
+    return parsed.protocol === "https:" && isDevSupabaseHostname(parsed.hostname)
   } catch {
     return false
   }

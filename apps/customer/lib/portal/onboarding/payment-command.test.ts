@@ -393,7 +393,7 @@ describe("commercial payment preparation command", () => {
     const preview = "https://commercial-pay.vercel.app"
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_URL", "commercial-pay.vercel.app")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     const response = await portalCommercialPaymentCommand(req({ selector }, `${preview}/api/portal/onboarding/payment`))
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ message: expect.stringMatching(/Payment setup is being prepared/) })

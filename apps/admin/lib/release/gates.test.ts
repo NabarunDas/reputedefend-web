@@ -163,7 +163,7 @@ describe("release safety: each capability needs its own deliberate action", () =
     const preview = {
       NODE_ENV: "production",
       VERCEL_ENV: "preview",
-      SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
       AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
       PAYMENTS_PROVIDER_MODE: "stripe_test",
       STRIPE_SECRET_KEY: "sk_test_placeholdernotarealkey",
@@ -197,7 +197,7 @@ describe("release safety: each capability needs its own deliberate action", () =
     expect(liveCapabilityIds({ ...production, AWS_EVIDENCE_BUCKET: undefined })).toEqual([])
     expect(liveCapabilityIds({ ...production, STRIPE_LIVE_ACTIVATION: undefined })).toEqual([])
     expect(liveCapabilityIds({ ...production, PAYMENTS_PROVIDER_MODE: "stripe_test", STRIPE_SECRET_KEY: "sk_test_placeholdernotarealkey" })).toEqual([])
-    expect(liveCapabilityIds({ ...production, SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co" })).toEqual([])
+    expect(liveCapabilityIds({ ...production, SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co" })).toEqual([])
     expect(liveCapabilityIds({ ...production, AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01" })).toEqual([])
   })
 
@@ -228,7 +228,7 @@ describe("release safety: each capability needs its own deliberate action", () =
       VERCEL_ENV: "preview",
       VERCEL_GIT_COMMIT_REF: "develop",
       VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app",
-      SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
       CUSTOMER_ORIGIN: "https://profilerelaunch-customer-git-develop-clientcove.vercel.app",
       AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
       COMMUNICATIONS_SEND_ENABLED: "true",

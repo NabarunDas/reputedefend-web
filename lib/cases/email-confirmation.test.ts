@@ -14,7 +14,7 @@ import {
 
 const caseId = "11111111-1111-4111-8111-111111111111"
 const secret = "email-confirmation-test-secret-32ch"
-const devHost = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const devHost = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 
 afterEach(() => {
   vi.unstubAllEnvs()

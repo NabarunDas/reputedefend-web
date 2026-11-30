@@ -1,8 +1,8 @@
 import "server-only"
 import { getVercelOidcToken } from "@vercel/oidc"
+import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 import type { PaymentHandoverReason } from "./handover"
 
-const DEV_SUPABASE_URL = "https://rmzozuiamjcclvtgutgd.supabase.co"
 const DEVELOP_CUSTOMER_BRANCH = /^profilerelaunch-customer-git-develop-([a-z0-9-]+)\.vercel\.app$/
 const DISPATCH_HEADER = "x-vercel-trusted-oidc-idp-token"
 
@@ -25,10 +25,9 @@ function branchTeam(host: string | undefined): string | null {
 
 /** Develop customer Preview pinned to the DEV database, before the origin check. */
 export function customerDispatchPreview(): boolean {
-  const url = (process.env.SUPABASE_URL ?? "").trim().replace(/\/$/, "")
   return process.env.VERCEL_ENV === "preview"
     && process.env.VERCEL_GIT_COMMIT_REF === "develop"
-    && url === DEV_SUPABASE_URL
+    && isDevSupabaseUrl(process.env.SUPABASE_URL)
 }
 
 /** Develop customer Preview pinned to the DEV database. This does not send mail and does not read a mail setting. */

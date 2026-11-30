@@ -1,32 +1,45 @@
 import "server-only"
 
+import {
+  isDevSupabaseHostname,
+  isProdSupabaseHostname,
+} from "./projects"
+
 export type SupabaseServerConfig = {
   url: string
   secretKey: string
   ready: boolean
 }
 
-export const DEV_SUPABASE_PROJECT_REF = "rmzozuiamjcclvtgutgd"
-export const PROD_SUPABASE_PROJECT_REF = "cxwwekdzkkjjbiyofrov"
-
-function expectedProjectRef(vercelEnv: string | undefined): string | null {
-  if (vercelEnv === "production") return PROD_SUPABASE_PROJECT_REF
-  if (vercelEnv === "preview" || vercelEnv === "development") return DEV_SUPABASE_PROJECT_REF
-  return null
-}
+export {
+  CLEAN_DEV_SUPABASE_PROJECT_REF,
+  DEV_SUPABASE_PROJECT_REF,
+  DEV_SUPABASE_URL,
+  PROD_SUPABASE_PROJECT_REF,
+  ROLLBACK_DEV_SUPABASE_PROJECT_REF,
+} from "./projects"
 
 export function supabaseUrlMatchesEnvironment(
   value: string,
   vercelEnv: string | undefined,
 ): boolean {
-  const expected = expectedProjectRef(vercelEnv)
-  if (!expected) return true
-  try {
-    const url = new URL(value)
-    return url.protocol === "https:" && url.hostname === `${expected}.supabase.co`
-  } catch {
-    return false
+  if (vercelEnv === "production") {
+    try {
+      const url = new URL(value)
+      return url.protocol === "https:" && isProdSupabaseHostname(url.hostname)
+    } catch {
+      return false
+    }
   }
+  if (vercelEnv === "preview" || vercelEnv === "development") {
+    try {
+      const url = new URL(value)
+      return url.protocol === "https:" && isDevSupabaseHostname(url.hostname)
+    } catch {
+      return false
+    }
+  }
+  return true
 }
 
 function trimEnv(value: string | undefined) {

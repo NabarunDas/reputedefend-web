@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { devEstablishmentEditorEnabled } from "./dev-establishment-gate"
 
-const valid={VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"develop",SUPABASE_URL:"https://rmzozuiamjcclvtgutgd.supabase.co",DEV_BUSINESS_ESTABLISHMENT_EDITOR_ENABLED:"true"}
+const valid={VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"develop",SUPABASE_URL:"https://zxrpyhqjlkkyjphctiam.supabase.co",DEV_BUSINESS_ESTABLISHMENT_EDITOR_ENABLED:"true"}
 describe("the former establishment editor flag",()=>{
   it("stays true only for the develop preview on the DEV project",()=>{
     expect(devEstablishmentEditorEnabled(valid)).toBe(true)

@@ -12,7 +12,7 @@ import { sessionCookie } from "@/lib/auth/config"
 import { intakeDecisionArgs, verificationDecisionArgs } from "./decisions"
 
 const origin = "https://admin-git-develop.vercel.app"
-const devUrl = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const devUrl = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const caseId = "22222222-2222-4222-8222-222222222222"
 const key = "33333333-3333-4333-8333-333333333333"
 const intake = { caseId, version: 1, kind: "intake", data: { outcome: "REVIEWED", nextAction: "", note: "Read the enquiry and the business name." } }

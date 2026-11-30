@@ -99,7 +99,7 @@ describe("communications admin commands", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
     vi.stubEnv("VERCEL_BRANCH_URL", new URL(branch).hostname)
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("CUSTOMER_ORIGIN", "https://customer.profilerelaunch.com")
     const response = await communicationsCommand(req({
       operation: "draft", templateKey: "EVIDENCE_REQUEST", caseId, evidenceRequestId: key,

@@ -2,7 +2,7 @@
  * develop DEV Preview. Any other Vercel Preview persists nothing to Resend. */
 import "server-only"
 
-const DEV_SUPABASE_HOST = "rmzozuiamjcclvtgutgd.supabase.co"
+import { isDevSupabaseProjectUrl } from "../supabase/projects"
 
 function trimEnv(value: string | undefined) {
   return value?.trim() ?? ""
@@ -10,14 +10,7 @@ function trimEnv(value: string | undefined) {
 
 /** The DEV project, matched the same way case persistence matches it: https on that hostname. */
 export function isDevSupabaseProject(url: string | undefined) {
-  const raw = url?.trim() ?? ""
-  if (!raw) return false
-  try {
-    const parsed = new URL(raw)
-    return parsed.protocol === "https:" && parsed.hostname === DEV_SUPABASE_HOST
-  } catch {
-    return false
-  }
+  return isDevSupabaseProjectUrl(url)
 }
 
 /**

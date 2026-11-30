@@ -74,7 +74,7 @@ const workerEnv: Record<string, string> = {
   VERCEL_GIT_COMMIT_REF: "develop",
   VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app",
   VERCEL_DEPLOYMENT_ID: "dpl_dev_payment_worker",
-  SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+  SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
   AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
   CUSTOMER_ORIGIN: "https://profilerelaunch-customer-git-develop-clientcove.vercel.app",
   DEV_PAYMENT_EVENT_WORKER_ENABLED: "true",

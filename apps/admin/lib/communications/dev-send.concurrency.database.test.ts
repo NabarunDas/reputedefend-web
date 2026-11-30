@@ -199,7 +199,7 @@ describe.skipIf(!pgBin)("DEV SEND_EMAIL claim under two PostgreSQL sessions", ()
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
     vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-clientcove.vercel.app")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("COMMUNICATIONS_LINK_SECRET", linkSecret)
     try {
       expect(await settleDevSendEmailClaim({ rpc: namedRpc(), claim: fresh[0], provider })).toBe("succeeded")

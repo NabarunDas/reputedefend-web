@@ -12,7 +12,7 @@ import { sessionCookie } from "@/lib/auth/config"
 import { evidenceWording } from "./wording-text"
 
 const origin = "https://admin-git-develop.vercel.app"
-const devUrl = "https://rmzozuiamjcclvtgutgd.supabase.co"
+const devUrl = "https://zxrpyhqjlkkyjphctiam.supabase.co"
 const key = "33333333-3333-4333-8333-333333333333"
 const communicationId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 const message = "Please send the shop licence and the suspension notice. A photo of the shop front is enough."

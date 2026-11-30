@@ -65,7 +65,7 @@ describe("stripe webhook", () => {
     const response = await handleStripeWebhook(req("{\"id\":\"evt_live\"}"), {
       NODE_ENV: "production",
       VERCEL_ENV: "preview",
-      SUPABASE_URL: "https://rmzozuiamjcclvtgutgd.supabase.co",
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
       AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
       PAYMENTS_PROVIDER_MODE: "stripe_test",
       STRIPE_SECRET_KEY: "sk_test_placeholdernotarealkey",
@@ -79,7 +79,7 @@ describe("stripe webhook", () => {
   it("drains the DEV payment queue after a signed settlement event is stored", async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-dev-01")
     vi.stubEnv("DEV_PAYMENT_EVENT_WORKER_ENABLED", "true")
     vi.stubEnv("DEV_PAYMENT_EVENT_WORKER_SECRET", "d".repeat(32))
@@ -107,7 +107,7 @@ describe("stripe webhook", () => {
   it("still accepts the webhook when the payment worker fails after the event is stored", async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
-    vi.stubEnv("SUPABASE_URL", "https://rmzozuiamjcclvtgutgd.supabase.co")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-dev-01")
     vi.stubEnv("DEV_PAYMENT_EVENT_WORKER_ENABLED", "true")
     vi.stubEnv("DEV_PAYMENT_EVENT_WORKER_SECRET", "d".repeat(32))

@@ -108,7 +108,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "authConfig() keeps the original DEV project allowlist for Preview and Development. Production is unaffected and still pins to the production project only.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/auth/config.ts"],
+    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/ops/dev-clean-r2-restore-gate.ts"],
   },
   {
     name: "ADMIN_CLEAN_DEV_PREVIEW_BRANCH",
@@ -121,7 +121,20 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Clean DEV Preview Auth stays closed even when ADMIN_CLEAN_DEV_PREVIEW_AUTH is true. Rollback DEV Preview Auth continues unchanged.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/auth/config.ts"],
+    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/ops/dev-clean-r2-restore-gate.ts"],
+  },
+  {
+    name: "ADMIN_CLEAN_DEV_CATALOGUE_RESTORE",
+    apps: ["admin"],
+    classification: "FEATURE_GATE",
+    secret: false,
+    scope: "PREVIEW_AND_DEVELOPMENT_ONLY",
+    atAdminCutover: "ABSENT",
+    controls: "Preview-only opt-in for the authenticated clean DEV approved-catalogue restore command. Exactly \"true\" plus clean-DEV Auth opt-in, clean DEV SUPABASE_URL, and disabled communications/Stripe live/Retell keys opens POST /api/operations/clean-dev-catalogue-restore.",
+    whenAbsent: "The clean DEV catalogue restore endpoint refuses every request. Production and rollback DEV Previews cannot restore through this path.",
+    blocksAdminLaunch: false,
+    blocksOptionalCapabilityOnly: true,
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts"],
   },
   {
     name: "SUPABASE_URL",
@@ -134,7 +147,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "authConfig() and customerBackendConfig() are null, so customer actions and the Customer Portal both stay closed. The marketing site falls back to its email-only intake path.",
     blocksAdminLaunch: true,
     blocksOptionalCapabilityOnly: false,
-    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/config.ts", "apps/customer/lib/payments/central-dispatch.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts", "lib/payments/config.ts", "lib/supabase/config.ts"],
+    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/proxy.ts", "apps/customer/lib/config.ts", "apps/customer/lib/payments/central-dispatch.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts", "lib/payments/config.ts", "lib/supabase/config.ts"],
   },
   {
     name: "SUPABASE_SECRET_KEY",
@@ -449,7 +462,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "The conversation-test command records that provider evidence is unavailable. It does not record a pass. A controlled web call is not opened.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/commercial/agent-test-call-provider.ts"],
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/lib/commercial/agent-test-call-provider.ts"],
   },
   {
     name: "TELLOYA_RETELL_PRODUCTION_API_KEY",
@@ -462,7 +475,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "The conversation-test command records that provider evidence is unavailable. It does not record a pass. A controlled web call is not opened.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/commercial/agent-test-call-provider.ts"],
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/lib/commercial/agent-test-call-provider.ts"],
   },
   {
     name: "CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED",
@@ -555,7 +568,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Environment-specific resource pinning is not applied outside Vercel; production-only provider capabilities remain off or fail their own gates.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: false,
-    readBy: [
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", 
       "apps/admin/lib/auth/config.ts",
       "apps/admin/lib/case-journey/gate.ts",
       "apps/admin/lib/commercial/dev-establishment-gate.ts",
@@ -651,7 +664,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Those develop-only controls refuse the request. The guided case workflow is not served, Marketing Preview case email stays closed, and clean-DEV Preview Auth stays closed.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/payments/central-dispatch.ts", "apps/telloya/lib/customer-portal.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts"],
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/payments/central-dispatch.ts", "apps/telloya/lib/customer-portal.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts"],
   },
 
   {
@@ -862,7 +875,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "communicationsSendEnabled() is false, the Admin queue command refuses and neither the scheduled worker nor the develop DEV runner sends. A customer acceptance can still queue a payment email from the stored quotation.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/communications/gate.ts"],
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/lib/communications/gate.ts"],
   },
   {
     name: "COMMUNICATIONS_INBOUND_ENABLED",
@@ -875,7 +888,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "communicationsInboundEnabled() is false and the inbound webhook answers 503.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/conversations/gate.ts"],
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/lib/conversations/gate.ts"],
   },
   {
     name: "COMMUNICATIONS_FROM_EMAIL",
@@ -1026,7 +1039,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Payment provider mode is \"disabled\" and no Stripe object can be created.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "lib/payments/config.ts"],
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "lib/payments/config.ts"],
   },
   {
     name: "STRIPE_LIVE_ACTIVATION",
@@ -1039,7 +1052,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Production stays disabled even if a live key and stripe_live are present.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "lib/payments/config.ts", "lib/payments/stripe.ts"],
+    readBy: ["apps/admin/lib/ops/dev-clean-r2-restore-gate.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "lib/payments/config.ts", "lib/payments/stripe.ts"],
   },
   {
     name: "DEV_STRIPE_ONE_SHOT_ENABLED",

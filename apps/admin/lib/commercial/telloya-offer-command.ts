@@ -209,6 +209,7 @@ export async function telloyaOfferCommand(request: NextRequest) {
         subscriptionId?: string
         version?: number
         existing?: boolean
+        onboardingRequestId?: string
       }>("telloya_prepare_offer_from_draft_v1", {
         p_token: tokenHash(token),
         p_request: key,
@@ -230,9 +231,18 @@ export async function telloyaOfferCommand(request: NextRequest) {
       ) {
         return reply("This offer has changed. Reload it before approving email.", 409)
       }
+      const onboardingRequestId = prepared.onboardingRequestId
+      if (!isUuid(onboardingRequestId)) {
+        return reply("Customer Portal invitation access could not be prepared for the offer email. Check COMMUNICATIONS_LINK_SECRET and try again.", 403, {
+          prepared: true,
+          queued: false,
+          subscriptionId,
+          version: expectedVersion,
+        })
+      }
 
       const mailKey = commercialRequestUuid(key!, "mail")
-      const invitationHashes = prepareInvitationHashes(mailKey)
+      const invitationHashes = prepareInvitationHashes(onboardingRequestId)
       const mailed = await backend().rpc<{ status: string; reason?: string; deliveryStatus?: string }>("telloya_offer_mail_v1", {
         p_token: tokenHash(token),
         p_request: mailKey,
@@ -268,7 +278,17 @@ export async function telloyaOfferCommand(request: NextRequest) {
       const origin = customerOrigin()
       if (!origin) return reply("The customer portal address is not configured. No email was queued.", 403)
       if (!isUuid(body.subscriptionId) || !Number.isInteger(body.expectedVersion)) return reply("Reload the offer before queueing email.", 400)
-      const invitationHashes = prepareInvitationHashes(key!)
+      const invitationContext = await backend().rpc<{
+        status: string
+        onboardingRequestId?: string
+      }>("telloya_offer_invitation_context_v1", {
+        p_token: tokenHash(token),
+        p_subscription: body.subscriptionId,
+      })
+      if (invitationContext.status !== "ready" || !isUuid(invitationContext.onboardingRequestId)) {
+        return reply("Customer Portal invitation access could not be prepared for the offer email. Nothing was queued.", 403)
+      }
+      const invitationHashes = prepareInvitationHashes(invitationContext.onboardingRequestId)
       const result = await backend().rpc<{ status: string; reason?: string }>("telloya_offer_mail_v1", {
         p_token: tokenHash(token),
         p_request: key,

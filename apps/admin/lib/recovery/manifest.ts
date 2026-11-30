@@ -2018,7 +2018,7 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // ADMIN-TY-R9-15 / issue #524. Not yet applied to DEV. ChatGPT applies after merge.
-    // Repository file: 89870 characters. MD5 ed2b5ba855386fab647787d56a6313da. SHA-256 caa8cba4ab184111e693315f78c3257dd37005ea9ae9647f0717be72a0f5d348.
+    // Repository file: 113151 characters. MD5 43b72c7d0f3e2f6f3ba3c039dccf4686. SHA-256 31ffdff746ff41e142684b675e87ba7acbd0cc4276301be43b4b6a77356a1cac.
     // Schema/functions only. containsDataChange false. Do not apply to Production.
     // Issues Telloya offers after demo attestation; binds portal invite into offer email;
     // auto-finalises pending demo-attested membership after MAILBOX_OTP.
@@ -2195,8 +2195,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * Do not replay them. Do not apply them to Production.
  * Applied DEV head is `20261128140000`. Repository migration head is
  * `20261130140000`. `pendingMigrations()` contains
- * `20261130140000_telloya_r9_15_offer_after_demo_v1.sql` (89870 characters;
- * MD5 ed2b5ba855386fab647787d56a6313da; SHA-256 caa8cba4ab184111e693315f78c3257dd37005ea9ae9647f0717be72a0f5d348). `20261128120000`
+ * `20261130140000_telloya_r9_15_offer_after_demo_v1.sql` (113151 characters;
+ * MD5 43b72c7d0f3e2f6f3ba3c039dccf4686; SHA-256 31ffdff746ff41e142684b675e87ba7acbd0cc4276301be43b4b6a77356a1cac). `20261128120000`
  * commercial_recurring_billing_v1 was applied once to DEV and must not be
  * replayed. Do not apply `20261128120000` to Production. Repository file is
  * 83,349 characters. MD5 9021cb911a092f9ef24621d4ebcc26f3. SHA-256

@@ -83,7 +83,7 @@ BEGIN
         'MEMBERSHIP_CHANGED',
         'success',
         membership.business_id,
-        NULL,
+        gen_random_uuid(),
         'business',
         membership.evidence,
         jsonb_build_object(
@@ -1064,7 +1064,8 @@ BEGIN
       'version', v_sub.record_version,
       'amountMinor', v_sub.amount_minor,
       'planVersionId', v_sub.plan_version_id,
-      'draftVersion', v_draft.record_version
+      'draftVersion', v_draft.record_version,
+      'onboardingRequestId', v_req.id
     );
     BEGIN
       INSERT INTO admin_private.telloya_approve_send_receipts(request_id, actor_id, fingerprint, response)
@@ -1109,7 +1110,8 @@ BEGIN
     'amountMinor', v_sub.amount_minor,
     'planVersionId', v_sub.plan_version_id,
     'draftVersion', v_draft.record_version,
-    'requestVersion', v_req.record_version
+    'requestVersion', v_req.record_version,
+    'onboardingRequestId', v_req.id
   );
   BEGIN
     INSERT INTO admin_private.telloya_approve_send_receipts(request_id, actor_id, fingerprint, response)
@@ -1962,3 +1964,607 @@ REVOKE ALL ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, t
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, text, text)
   TO service_role;
+
+
+-- ---------------------------------------------------------------------------
+-- R9-15 correction: break circular dependency between offer mail eligibility
+-- and mailbox verification. Owner-bound allowlisting and exact customer/email
+-- matching stay. Acceptance and payment remain verified-only.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION admin_private.telloya_demo_attested_request_ok_v1(
+  p_customer uuid,
+  p_business uuid
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.onboarding_requests AS request
+    JOIN admin_private.telloya_admin_demos AS demo
+      ON demo.enquiry_id = request.enquiry_id
+     AND demo.status = 'COMPLETED'
+    WHERE request.customer_id = p_customer
+      AND request.business_id = p_business
+      AND request.product_code = 'TELLOYA'
+      AND request.state NOT IN ('CLOSED', 'DECLINED')
+      AND admin_private.telloya_offer_issuance_authority_ok_v1(request.customer_id, request.business_id)
+      AND EXISTS (
+        SELECT 1
+        FROM admin_private.onboarding_request_locations AS selected
+        JOIN public.locations AS location ON location.id = selected.location_id
+        WHERE selected.onboarding_request_id = request.id
+          AND location.business_id = request.business_id
+      )
+  );
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_demo_attested_request_ok_v1(uuid, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_private.telloya_demo_attested_request_ok_v1(uuid, uuid)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.telloya_offer_mail_test_recipient_authority_ok_v1(
+  p_customer_id uuid
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    (
+      admin_private.contact_verified_v1(p_customer_id, 'email') IS TRUE
+      AND EXISTS (
+        SELECT 1
+        FROM public.business_memberships AS membership
+        WHERE membership.customer_id = p_customer_id
+          AND membership.status = 'verified'
+      )
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.onboarding_requests AS request
+      WHERE request.customer_id = p_customer_id
+        AND request.product_code = 'TELLOYA'
+        AND request.state NOT IN ('CLOSED', 'DECLINED')
+        AND request.business_id IS NOT NULL
+        AND admin_private.telloya_demo_attested_request_ok_v1(request.customer_id, request.business_id)
+    );
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_offer_mail_test_recipient_authority_ok_v1(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_private.telloya_offer_mail_test_recipient_authority_ok_v1(uuid)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.telloya_offer_mail_test_recipient_permitted_v1(
+  p_customer_id uuid,
+  p_email_normalized text
+) RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_customer_email text;
+BEGIN
+  IF p_customer_id IS NULL OR p_email_normalized IS NULL THEN
+    RETURN false;
+  END IF;
+  SELECT admin_private.normalize_email_v1(c.email) INTO v_customer_email
+  FROM public.customers AS c
+  WHERE c.id = p_customer_id;
+  IF v_customer_email IS NULL OR v_customer_email IS DISTINCT FROM p_email_normalized THEN
+    RETURN false;
+  END IF;
+  IF admin_private.telloya_offer_mail_test_recipient_authority_ok_v1(p_customer_id) IS DISTINCT FROM true THEN
+    RETURN false;
+  END IF;
+  RETURN EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_offer_mail_test_recipients AS allowed
+    WHERE allowed.enabled IS TRUE
+      AND allowed.customer_id = p_customer_id
+      AND allowed.email_normalized = p_email_normalized
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_offer_mail_test_recipient_permitted_v1(uuid, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.telloya_offer_mail_test_recipient_provision_v1(
+  p_grant_ref text,
+  p_request uuid,
+  p_customer_id uuid,
+  p_email text,
+  p_note text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_grant admin_private.telloya_offer_mail_test_owner_grants;
+  v_email text;
+  v_customer_email text;
+  v_note text;
+  v_row admin_private.telloya_offer_mail_test_recipients;
+  v_email_hash text;
+BEGIN
+  IF p_grant_ref IS NULL OR p_request IS NULL OR p_customer_id IS NULL OR p_email IS NULL THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  SELECT * INTO v_grant
+  FROM admin_private.telloya_offer_mail_test_owner_grants AS grants
+  WHERE grants.grant_ref = p_grant_ref
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'grant_not_found');
+  END IF;
+  IF v_grant.enabled IS DISTINCT FROM true OR v_grant.consumed_at IS NOT NULL OR v_grant.expires_at <= pg_catalog.now() THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'grant_unusable');
+  END IF;
+  IF v_grant.bound_customer_id IS DISTINCT FROM p_customer_id THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'grant_customer_mismatch');
+  END IF;
+  v_email := admin_private.normalize_email_v1(p_email);
+  IF v_email IS NULL OR v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' THEN
+    RETURN jsonb_build_object('status', 'invalid', 'reason', 'email');
+  END IF;
+  SELECT admin_private.normalize_email_v1(c.email) INTO v_customer_email
+  FROM public.customers AS c
+  WHERE c.id = p_customer_id;
+  IF v_customer_email IS NULL THEN
+    RETURN jsonb_build_object('status', 'invalid', 'reason', 'customer_missing');
+  END IF;
+  IF v_customer_email IS DISTINCT FROM v_email THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'email_mismatch');
+  END IF;
+  IF md5(v_email) IS DISTINCT FROM v_grant.bound_email_hash THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'grant_email_mismatch');
+  END IF;
+  IF admin_private.telloya_offer_mail_test_recipient_authority_ok_v1(p_customer_id) IS DISTINCT FROM true THEN
+    IF admin_private.contact_verified_v1(p_customer_id, 'email') IS DISTINCT FROM true THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'recipient_unverified');
+    END IF;
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'authority');
+  END IF;
+  v_note := coalesce(left(p_note, 200), '');
+  v_email_hash := md5(v_email);
+  INSERT INTO admin_private.telloya_offer_mail_test_recipients AS allowed(
+    customer_id, email_normalized, enabled, note, grant_ref, authorized_at, record_version
+  ) VALUES (
+    p_customer_id, v_email, true, v_note, p_grant_ref, pg_catalog.now(), 1
+  )
+  ON CONFLICT (customer_id) DO UPDATE
+    SET email_normalized = EXCLUDED.email_normalized,
+        enabled = true,
+        note = EXCLUDED.note,
+        grant_ref = EXCLUDED.grant_ref,
+        authorized_at = pg_catalog.now(),
+        record_version = allowed.record_version + 1
+  RETURNING * INTO v_row;
+  UPDATE admin_private.telloya_offer_mail_test_owner_grants AS grants
+    SET consumed_at = pg_catalog.now(),
+        consumed_customer_id = p_customer_id,
+        enabled = false
+    WHERE grants.id = v_grant.id;
+  PERFORM admin_private.write_record_audit_v1(
+    NULL, 'SETTINGS_CHANGED', 'success', v_row.id, p_request, 'telloya_offer_mail_test_recipient',
+    'Owner-grant provisioned a Telloya offer mail test recipient. This does not send email.',
+    jsonb_build_object(
+      'operation', 'provision_telloya_offer_mail_test_recipient',
+      'customerId', p_customer_id,
+      'emailHash', v_email_hash,
+      'grantRef', p_grant_ref,
+      'enabled', true
+    )
+  );
+  RETURN jsonb_build_object(
+    'status', 'success',
+    'id', v_row.id,
+    'customerId', v_row.customer_id,
+    'enabled', v_row.enabled,
+    'version', v_row.record_version
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.telloya_offer_mail_test_recipient_provision_v1(text, uuid, uuid, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telloya_offer_mail_test_recipient_provision_v1(text, uuid, uuid, text, text)
+  TO service_role;
+
+-- Telloya demo-attested requests are invitation-ready without a separate mark_ready click.
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_invitation_ready_v1(p_request uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.onboarding_requests AS req
+    JOIN public.customers AS customer ON customer.id = req.customer_id
+    JOIN public.businesses AS business ON business.id = req.business_id
+    JOIN public.business_memberships AS membership
+      ON membership.customer_id = req.customer_id
+     AND membership.business_id = req.business_id
+    WHERE req.id = p_request
+      AND req.state NOT IN ('DECLINED', 'CLOSED')
+      AND lower(customer.email) = req.email_snapshot
+      AND lower(customer.email) <> 'admin@profilerelaunch.com'
+      AND membership.status IS DISTINCT FROM 'revoked'
+      AND EXISTS (
+        SELECT 1
+        FROM admin_private.onboarding_request_locations AS selected
+        JOIN public.locations AS location ON location.id = selected.location_id
+        WHERE selected.onboarding_request_id = req.id
+          AND location.business_id = req.business_id
+      )
+      AND (
+        EXISTS (
+          SELECT 1
+          FROM admin_private.onboarding_request_events AS ready
+          WHERE ready.onboarding_request_id = req.id
+            AND ready.operation = 'mark_ready'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM admin_private.onboarding_request_events AS later
+              WHERE later.onboarding_request_id = req.id
+                AND later.id > ready.id
+                AND later.operation IN ('match_customer', 'match_business', 'select_locations', 'decline')
+            )
+        )
+        OR (
+          req.product_code = 'TELLOYA'
+          AND req.enquiry_id IS NOT NULL
+          AND admin_private.telloya_demo_attested_request_ok_v1(req.customer_id, req.business_id)
+        )
+      )
+  );
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_invitation_ready_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Auto-finalise only matching Telloya demo-attested memberships after genuine mailbox proof.
+CREATE OR REPLACE FUNCTION admin_private.telloya_finalise_demo_authority_after_mailbox_v1(
+  p_customer uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  membership public.business_memberships;
+  updated integer := 0;
+BEGIN
+  IF p_customer IS NULL THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF admin_private.contact_verified_v1(p_customer, 'email') IS DISTINCT FROM true
+     AND admin_private.contact_verified_v1(p_customer, 'phone') IS DISTINCT FROM true THEN
+    RETURN jsonb_build_object('status', 'pending_contact');
+  END IF;
+
+  FOR membership IN
+    SELECT * FROM public.business_memberships
+    WHERE customer_id = p_customer
+      AND status = 'pending'
+      AND evidence LIKE admin_private.telloya_demo_authority_prefix_v1() || '%'
+    FOR UPDATE
+  LOOP
+    IF admin_private.telloya_demo_attested_request_ok_v1(membership.customer_id, membership.business_id)
+       IS DISTINCT FROM true THEN
+      CONTINUE;
+    END IF;
+    UPDATE public.business_memberships
+      SET status = 'verified',
+          verified_at = now(),
+          verified_by = NULL,
+          record_version = record_version + 1,
+          updated_at = now()
+      WHERE customer_id = membership.customer_id
+        AND business_id = membership.business_id
+        AND status = 'pending'
+        AND evidence LIKE admin_private.telloya_demo_authority_prefix_v1() || '%';
+    IF FOUND THEN
+      updated := updated + 1;
+      PERFORM admin_private.write_record_audit_v1(
+        NULL,
+        'MEMBERSHIP_CHANGED',
+        'success',
+        membership.business_id,
+        gen_random_uuid(),
+        'business',
+        membership.evidence,
+        jsonb_build_object(
+          'customerId', membership.customer_id,
+          'previousStatus', 'pending',
+          'status', 'verified',
+          'source', 'telloya_mailbox_otp_auto_finalise'
+        )
+      );
+    END IF;
+  END LOOP;
+
+  RETURN jsonb_build_object('status', 'ok', 'finalised', updated);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_finalise_demo_authority_after_mailbox_v1(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_private.telloya_finalise_demo_authority_after_mailbox_v1(uuid)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.telloya_offer_invitation_context_v1(
+  p_token text,
+  p_subscription uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_actor uuid;
+  v_req public.onboarding_requests;
+BEGIN
+  v_actor := admin_private.telloya_admin_demo_actor_v1(p_token);
+  IF v_actor IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF p_subscription IS NULL THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  SELECT * INTO v_req
+  FROM public.onboarding_requests AS request
+  WHERE request.commercial_subscription_id = p_subscription
+    AND request.product_code = 'TELLOYA'
+    AND request.state NOT IN ('CLOSED', 'DECLINED')
+  ORDER BY request.created_at DESC
+  LIMIT 1;
+  IF v_req.id IS NULL THEN
+    RETURN jsonb_build_object('status', 'missing');
+  END IF;
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'onboardingRequestId', v_req.id,
+    'enquiryId', v_req.enquiry_id,
+    'customerId', v_req.customer_id,
+    'businessId', v_req.business_id
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.telloya_offer_invitation_context_v1(text, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telloya_offer_invitation_context_v1(text, uuid)
+  TO service_role;
+
+-- R9-15: allow Telloya demo-attested pending membership to reach OFFERED only.
+CREATE OR REPLACE FUNCTION admin_private.guard_commercial_subscription_v1()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  plan public.plan_versions;
+  occupying uuid;
+  cancel_undo boolean := false;
+BEGIN
+  NEW.updated_at := pg_catalog.now();
+  IF TG_OP = 'UPDATE' THEN
+    NEW.record_version := OLD.record_version + 1;
+    IF OLD.state <> 'DRAFT' AND (
+      NEW.amount_minor IS DISTINCT FROM OLD.amount_minor
+      OR NEW.currency IS DISTINCT FROM OLD.currency
+      OR NEW.tax_behaviour IS DISTINCT FROM OLD.tax_behaviour
+      OR NEW.tax_amount_minor IS DISTINCT FROM OLD.tax_amount_minor
+      OR NEW.cadence_snapshot IS DISTINCT FROM OLD.cadence_snapshot
+      OR NEW.terms_ref IS DISTINCT FROM OLD.terms_ref
+      OR NEW.grant_kind IS DISTINCT FROM OLD.grant_kind
+      OR NEW.plan_version_id IS DISTINCT FROM OLD.plan_version_id
+      OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+      OR NEW.business_id IS DISTINCT FROM OLD.business_id
+      OR NEW.plan_family IS DISTINCT FROM OLD.plan_family
+      OR NEW.public_ref IS DISTINCT FROM OLD.public_ref
+    ) THEN
+      RAISE EXCEPTION 'accepted commercial snapshots are immutable';
+    END IF;
+    IF OLD.current_period_end IS NOT NULL AND (
+      NEW.current_period_end IS NULL OR NEW.current_period_end < OLD.current_period_end
+    ) THEN
+      RAISE EXCEPTION 'evidenced commercial period cannot be shortened';
+    END IF;
+  END IF;
+
+  SELECT * INTO plan FROM public.plan_versions WHERE id = NEW.plan_version_id;
+  IF NEW.state <> 'DRAFT' AND (
+    TG_OP = 'INSERT'
+    OR (TG_OP = 'UPDATE' AND (OLD.state = 'DRAFT' OR NEW.plan_version_id IS DISTINCT FROM OLD.plan_version_id))
+  ) THEN
+    IF plan.status <> 'APPROVED' OR plan.terms_ref IS NULL OR char_length(btrim(plan.terms_ref)) = 0 THEN
+      RAISE EXCEPTION 'unapproved plan cannot be offered';
+    END IF;
+    IF NEW.currency IS DISTINCT FROM plan.currency
+      OR NEW.cadence_snapshot IS DISTINCT FROM plan.billing_cadence
+      OR NEW.terms_ref IS DISTINCT FROM plan.terms_ref
+    THEN
+      RAISE EXCEPTION 'commercial snapshot must match the approved plan';
+    END IF;
+    IF NEW.grant_kind = 'BILLABLE' AND (plan.amount_minor IS NULL OR plan.tax_behaviour IS NULL) THEN
+      RAISE EXCEPTION 'unpriced plan cannot be offered as billable';
+    END IF;
+    IF NEW.grant_kind = 'BILLABLE' AND (
+      NEW.tax_behaviour IS DISTINCT FROM plan.tax_behaviour
+      OR NEW.amount_minor IS DISTINCT FROM admin_private.commercial_billable_amount_v1(NEW.id)
+    ) THEN
+      RAISE EXCEPTION 'billable snapshot must match the approved plan';
+    END IF;
+    IF NEW.grant_kind = 'NON_BILLABLE_PILOT' AND (
+      NEW.amount_minor IS NOT NULL
+      OR NEW.tax_behaviour IS NOT NULL
+      OR NEW.tax_amount_minor IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'non-billable pilot cannot carry a price';
+    END IF;
+  END IF;
+
+  IF NEW.grant_kind = 'NON_BILLABLE_PILOT'
+    AND NEW.state NOT IN ('DRAFT', 'CANCELED', 'ENDED')
+    AND (NEW.pilot_ends_at IS NULL OR NEW.pilot_ends_at <= pg_catalog.now())
+  THEN
+    IF TG_OP = 'INSERT' THEN
+      RAISE EXCEPTION 'non-billable pilot requires a future end';
+    ELSIF OLD.state IS DISTINCT FROM NEW.state OR OLD.pilot_ends_at IS DISTINCT FROM NEW.pilot_ends_at THEN
+      RAISE EXCEPTION 'non-billable pilot requires a future end';
+    END IF;
+  END IF;
+
+  -- R9-15: OFFERED may use demo-attested pending authority. Acceptance/payment
+  -- states still require a verified membership.
+  IF NEW.state <> 'DRAFT' THEN
+    IF EXISTS (
+      SELECT 1
+      FROM public.business_memberships membership
+      WHERE membership.customer_id = NEW.customer_id
+        AND membership.business_id = NEW.business_id
+        AND membership.status = 'verified'
+    ) THEN
+      NULL;
+    ELSIF NEW.state = 'OFFERED'
+      AND admin_private.telloya_offer_issuance_authority_ok_v1(NEW.customer_id, NEW.business_id) IS TRUE THEN
+      NULL;
+    ELSE
+      RAISE EXCEPTION 'billing customer needs a verified membership before the subscription leaves draft';
+    END IF;
+  END IF;
+
+  SELECT id INTO occupying
+  FROM public.commercial_subscriptions existing
+  WHERE existing.business_id = NEW.business_id
+    AND existing.id IS DISTINCT FROM NEW.id
+    AND existing.state IN ('ACTIVE', 'PAUSED', 'PAST_DUE', 'CANCEL_AT_PERIOD_END')
+  FOR UPDATE;
+
+  IF NEW.state IN ('OFFERED', 'ACCEPTED', 'PAYMENT_PENDING') THEN
+    IF occupying IS NOT NULL AND NEW.succeeds_subscription_id IS DISTINCT FROM occupying THEN
+      RAISE EXCEPTION 'incoming subscription must succeed the occupying subscription';
+    END IF;
+    IF occupying IS NULL AND NEW.succeeds_subscription_id IS NOT NULL THEN
+      RAISE EXCEPTION 'succeeds_subscription_id requires an occupying subscription';
+    END IF;
+  END IF;
+
+  IF NEW.succeeds_subscription_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM public.commercial_subscriptions predecessor
+    WHERE predecessor.id = NEW.succeeds_subscription_id
+      AND predecessor.business_id = NEW.business_id
+      AND predecessor.id <> NEW.id
+  ) THEN
+    RAISE EXCEPTION 'replacement must stay on the same business';
+  END IF;
+
+  IF NEW.stripe_customer_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM public.stripe_customer_maps mapped
+    WHERE mapped.customer_id = NEW.customer_id
+      AND mapped.stripe_customer_id = NEW.stripe_customer_id
+  ) THEN
+    RAISE EXCEPTION 'commercial stripe customer must match stripe_customer_maps';
+  END IF;
+
+  IF NEW.stripe_subscription_id IS NOT NULL AND EXISTS (
+    SELECT 1
+    FROM public.guard_subscriptions guard_row
+    WHERE guard_row.stripe_subscription_id = NEW.stripe_subscription_id
+  ) THEN
+    RAISE EXCEPTION 'commercial stripe subscription must not reuse a Guard subscription';
+  END IF;
+
+  IF NEW.grant_kind = 'BILLABLE' AND NEW.state = 'ACTIVE' AND (TG_OP = 'INSERT' OR OLD.state IS DISTINCT FROM 'ACTIVE') THEN
+    cancel_undo := TG_OP = 'UPDATE'
+      AND OLD.state = 'CANCEL_AT_PERIOD_END'
+      AND OLD.cancel_at_period_end
+      AND NEW.cancel_at_period_end IS FALSE
+      AND NEW.current_period_start IS NOT NULL
+      AND NEW.current_period_end IS NOT NULL
+      AND NEW.current_period_end > NEW.current_period_start
+      AND NEW.stripe_customer_id IS NOT NULL
+      AND NEW.stripe_subscription_id IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM public.commercial_payment_evidence evidence
+        WHERE evidence.subscription_id = NEW.id
+          AND evidence.amount_minor = NEW.amount_minor
+          AND evidence.currency = NEW.currency
+          AND evidence.period_start = NEW.current_period_start
+          AND evidence.period_end = NEW.current_period_end
+      );
+    IF NOT cancel_undo AND (
+      coalesce(current_setting('admin_private.commercial_settlement_lease', true), '') = ''
+      OR coalesce(current_setting('admin_private.commercial_settlement_event', true), '') = ''
+      OR NEW.current_period_start IS NULL
+      OR NEW.current_period_end IS NULL
+      OR NEW.current_period_end <= NEW.current_period_start
+      OR NEW.stripe_customer_id IS NULL
+      OR NEW.stripe_subscription_id IS NULL
+      OR NEW.cancel_at_period_end
+      OR NOT EXISTS (
+        SELECT 1
+        FROM public.commercial_payment_evidence evidence
+        WHERE evidence.subscription_id = NEW.id
+          AND evidence.provider_event_id = current_setting('admin_private.commercial_settlement_event', true)
+          AND evidence.amount_minor = NEW.amount_minor
+          AND evidence.currency = NEW.currency
+          AND evidence.period_start = NEW.current_period_start
+          AND evidence.period_end = NEW.current_period_end
+      )
+      OR NOT EXISTS (
+        SELECT 1
+        FROM admin_private.jobs job
+        JOIN admin_private.job_outbox outbox ON outbox.id = job.outbox_id
+        WHERE job.status = 'RUNNING'
+          AND job.lease_owner = 'dev-payment-events'
+          AND job.lease_token::text = current_setting('admin_private.commercial_settlement_lease', true)
+          AND job.lease_expires_at >= pg_catalog.now()
+          AND outbox.topic = 'PROCESS_STRIPE_EVENT'
+          AND outbox.payload->>'eventId' = current_setting('admin_private.commercial_settlement_event', true)
+          AND outbox.payload->>'eventType' = 'invoice.paid'
+          AND outbox.payload->>'livemode' = 'false'
+      )
+    ) THEN
+      RAISE EXCEPTION 'billable subscription cannot become active until trusted payment evidence exists';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 3. Evidence guard: allow renewal evidence while occupying (invoice.paid + lease)
+-- ---------------------------------------------------------------------------
+
+
+REVOKE ALL ON FUNCTION admin_private.guard_commercial_subscription_v1() FROM PUBLIC, anon, authenticated, service_role;
+
+-- R9-15: mailbox OTP may verify demo-attested membership without an Admin actor.
+ALTER TABLE public.business_memberships
+  DROP CONSTRAINT business_memberships_check;
+
+ALTER TABLE public.business_memberships
+  ADD CONSTRAINT business_memberships_check CHECK (
+    (status = 'pending' AND verified_at IS NULL AND verified_by IS NULL)
+    OR (status = 'revoked' AND verified_at IS NULL AND verified_by IS NULL)
+    OR (status = 'verified' AND verified_at IS NOT NULL)
+  );

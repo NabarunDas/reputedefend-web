@@ -95,8 +95,9 @@ describe("Telloya offer HTTP command", () => {
   })
 
   it("approve_send prepares then queues once when mail succeeds", async () => {
+    const onboardingRequestId = "55555555-5555-4555-8555-555555555555"
     mocks.rpc
-      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false })
+      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
       .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE" })
     const response = await POST(req({
       operation: "approve_send",
@@ -121,7 +122,12 @@ describe("Telloya offer HTTP command", () => {
 
   it("keeps a prepared offer when mail is disabled and does not invent delivery", async () => {
     mocks.rpc
-      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 2 })
+      .mockResolvedValueOnce({
+        status: "success",
+        subscriptionId,
+        version: 2,
+        onboardingRequestId: "55555555-5555-4555-8555-555555555555",
+      })
       .mockResolvedValueOnce({ status: "mail_disabled" })
     const response = await POST(req({
       operation: "approve_send",

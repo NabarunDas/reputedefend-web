@@ -6,8 +6,8 @@ This is a DEV-only audit and runbook. It does not enable a feature flag, store a
 
 - GitHub PR #440 and PR #442 are merged. `develop` records the initiation migration as applied.
 - The repository migration head is `20261106200000_admin_commercial_initiate_agent_test_call_v1.sql`.
-- The confirmed hosted DEV ledger contains 115 applied migrations and ends at `20261106200000`. `pendingMigrations()` is empty.
-- `containsDataChange` is false and `safeToReplay` is false for that file. Do not replay it. Do not apply it to Production.
+- The confirmed hosted DEV ledger contains 127 applied migrations and ends at `20261128140000`. `pendingMigrations()` is empty. The repository migration head is `20261128140000`. The repository applied-file head is `20261128140000`. The previous applied head was `20261113120000` (124 entries). `20261128120000`, `20261128130000`, and `20261128140000` were applied once to DEV on 2026-11-28 (ADMIN-TY-R9-06). Do not replay them. Do not apply them to Production.
+- `containsDataChange` is true and `safeToReplay` is false for `20261112223000`. Do not replay it. Do not apply it to Production.
 - The SQL file header still contains the earlier instruction not to apply `20261106200000` to hosted DEV. Leave that file unchanged. The manifest is the current ledger record.
 - The confirmed apply created zero test attempts.
 - All four Vercel deployments for that baseline were Ready.

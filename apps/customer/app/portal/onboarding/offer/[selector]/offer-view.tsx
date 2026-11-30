@@ -2,8 +2,13 @@ import { commercialOfferAcceptEnabled } from "@/lib/portal/onboarding/flag"
 import type { AcceptedOffer, CommercialOfferRead, PricedOffer, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
+import {
+  COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE,
+  COMMERCIAL_VERIFICATION_MESSAGE,
+} from "../../../../../../../lib/payments/commercial-settlement"
 import { AcceptOfferForm } from "./accept-form"
 import { ContinueToSecurePayment } from "./payment-form"
+import { TelloyaAmendmentRequest } from "./telloya-amendment"
 
 function pounds(minor: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -144,10 +149,12 @@ export function OfferView({
   offer,
   acceptEnabled = commercialOfferAcceptEnabled(),
   paymentAction = false,
+  amendmentEnabled = false,
 }: {
   offer: Exclude<CommercialOfferRead, { status: "unauthenticated" }>
   acceptEnabled?: boolean
   paymentAction?: boolean
+  amendmentEnabled?: boolean
 }) {
   if (offer.status === "unavailable") {
     return <OfferUnavailable message={offer.reason === "authority" ? offer.nextStep : undefined} />
@@ -202,10 +209,23 @@ export function OfferView({
       {offer.status === "conditions_pending" ? (
         <p className="onboarding-banner">The commercial terms for this offer are not available yet. It cannot be accepted until those terms are approved.</p>
       ) : null}
+      {offer.status === "withdrawn" ? (
+        <p className="onboarding-banner" role="status">This offer has been withdrawn and cannot be accepted.</p>
+      ) : null}
+      {offer.status === "expired" ? (
+        <p className="onboarding-banner" role="status">This offer has expired and cannot be accepted.</p>
+      ) : null}
+      {offer.status === "changed" || offer.status === "superseded" ? (
+        <p className="onboarding-banner" role="status">This offer is no longer current. Open the current offer instead.</p>
+      ) : null}
       {offer.status === "accepted" ? (
         <section aria-labelledby="offer-recorded">
           <h2 id="offer-recorded">What happens next</h2>
-          <p>This offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}. Payment has not been completed. Nothing has been paid and the service has not started.</p>
+          <p>This offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}. {
+            offer.payment?.state === "started"
+              ? "Your payment is not yet confirmed in your account, and your service hasn't started."
+              : COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE
+          }</p>
           <dl className="offer-facts">
             <div>
               <dt>Contractual charge</dt>
@@ -222,12 +242,15 @@ export function OfferView({
               </div>
             ) : null}
           </dl>
+          {offer.payment?.state === "started" ? (
+            <p className="onboarding-banner" role="status">{COMMERCIAL_VERIFICATION_MESSAGE}</p>
+          ) : null}
           {offer.payment?.state === "unsupported" ? (
-            <p className="onboarding-banner">This billing arrangement is not ready for secure payment.</p>
-          ) : paymentAction && (offer.payment?.state === "preparing" || offer.payment?.state === "started") ? (
+            <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
+          ) : offer.payment?.state === "started" ? null : paymentAction && offer.payment?.state === "preparing" ? (
             <ContinueToSecurePayment selector={offer.offerRef} />
           ) : (
-            <p className="onboarding-banner">Payment setup is being prepared.</p>
+            <p className="onboarding-banner">Payment setup is being prepared. Nothing has been paid and the service has not started.</p>
           )}
           <p className="onboarding-links"><a href="/portal/payments">Billing</a></p>
         </section>
@@ -236,6 +259,7 @@ export function OfferView({
       {ready && !acceptEnabled ? (
         <p className="onboarding-banner">You can read this offer. Accepting it is not available from this page yet.</p>
       ) : null}
+      {ready && offer.product === "Telloya" ? <TelloyaAmendmentRequest enabled={amendmentEnabled} selector={offer.offerRef} /> : null}
       <p className="onboarding-links">
         <a className="portal-button secondary" href="/portal/onboarding">Setup progress</a>
         <a className="portal-button secondary" href="/portal/products">Back to My Products</a>

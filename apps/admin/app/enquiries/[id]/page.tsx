@@ -1,22 +1,34 @@
 import Link from "next/link"
 import { requireStaff } from "@/lib/require-staff"
-import { getEnquiry, getInvitationMail, getOnboarding } from "@/lib/enquiries/queries"
+import { getEnquiry, getInvitationMail, getOnboarding, getTelloyaDemo, getTelloyaOffer, getTelloyaOfferDraft } from "@/lib/enquiries/queries"
 import { invitationDispatchEnabled } from "@/lib/commercial/invitation-dispatch"
+import { buildTelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-context"
 import { enquiryStates, emailStates } from "@/lib/enquiries/model"
 import { ukDate } from "@/lib/admin/activity"
 import { safeWebUrl } from "@/lib/records/model"
 import { TriageForm, ConversionForm } from "../forms"
 import { OnboardingPanel } from "../onboarding"
 import { TelloyaEnquiryInterest } from "../telloya-interest"
+import { TelloyaJourney } from "../telloya-journey"
+import { TelloyaOfferWorkspace } from "../telloya-offer-workspace"
 import { Badge, PageHeader } from "../../ui"
 
 export const metadata = { title: "Enquiry" }
 export default async function Enquiry({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff(); const { id } = await params, e = await getEnquiry(id), onboarding = await getOnboarding(id), p = e.payload
   const dispatchEnabled = invitationDispatchEnabled()
+  const demo = p.source === "telloya" ? await getTelloyaDemo(id) : { availability: "closed" as const }
+  const offer = p.source === "telloya" ? await getTelloyaOffer(id) : { availability: "closed" as const }
+  const draft = p.source === "telloya" ? await getTelloyaOfferDraft(id, p.planTier) : { availability: "closed" as const }
+  const demoStatus = demo.availability === "ready" ? demo.status : null
+  const telloyaSource = p.source === "telloya"
   const invitationMail = dispatchEnabled && onboarding.supported && onboarding.invitationReady && !onboarding.emailVerified
     ? await getInvitationMail(id)
     : null
+  const salesWorkspace = buildTelloyaSalesWorkspace({ payload: p, demoStatus, onboarding, offer })
+  const telloyaOfferFirst = Boolean(salesWorkspace && demoStatus === "COMPLETED")
+  /** Telloya sales journey is primary; the Product→… wizard stays available only as advanced recovery. */
+  const demoteLegacyOnboarding = telloyaSource
   return <section className="page">
     <Link className="back-link" href="/enquiries">Back to enquiries</Link>
     <PageHeader 
@@ -36,6 +48,33 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       {([["Website", p.websiteUrl], ["Business Profile", p.businessProfileUrl], ["Review", p.reviewUrl]] as const).map(([label, value]) => { const url = safeWebUrl(value); return url ? <p key={label}><a href={url} target="_blank" rel="noopener noreferrer">Open {label} (new tab)</a></p> : null })}
     </section>
     <TelloyaEnquiryInterest payload={p} enquiryRef={e.enquiryRef} />
+    <TelloyaJourney snapshot={{
+      source: p.source,
+      requestIntent: p.requestIntent,
+      planTier: p.planTier,
+      guardLocationCount: p.guardLocationCount,
+      assigned: e.assigned,
+      nextAction: e.nextAction,
+      nextActionAt: e.nextActionAt,
+    }} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} demoHandoff={{
+      businessName: p.businessName || "",
+      locationHint: (p.locations || "").trim(),
+      country: p.country || "United Kingdom",
+      representativeName: p.fullName || "",
+      contactVerified: onboarding.supported ? onboarding.contactVerified : false,
+      emailVerified: onboarding.supported ? onboarding.emailVerified : false,
+    }} />
+    {salesWorkspace && demoStatus === "COMPLETED" && <TelloyaOfferWorkspace
+      enquiryId={e.id}
+      workspace={salesWorkspace}
+      offer={offer}
+      onboarding={onboarding}
+      draft={draft}
+      businessName={p.businessName}
+      country={p.country}
+      dispatchEnabled={dispatchEnabled}
+      invitationMail={invitationMail}
+    />}
     <section className="panel">
       <h2>Email status</h2>
       <p>Internal notification: {emailStates[e.internalStatus]}<br />Customer acknowledgement: {emailStates[e.ackStatus]}</p>
@@ -46,7 +85,12 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       <p>{e.nextAction || "No next action recorded."}{e.nextActionAt && <> · {ukDate(e.nextActionAt)}</>}</p>
       {e.status !== "converted" && <TriageForm key={e.version} enquiry={e} />}
     </section>
-    {onboarding.supported && <OnboardingPanel view={onboarding} enquiryId={e.id} open={["new", "open", "waiting"].includes(e.status)} businessName={p.businessName} country={p.country} dispatchEnabled={dispatchEnabled} invitationMail={invitationMail} />}
+    {onboarding.supported && demoteLegacyOnboarding && <details className="panel">
+      <summary>Advanced / Internal onboarding details</summary>
+      <p className="muted">The Product → Customer → Business → Locations wizard is not the normal Telloya journey. Use Mark demo booked and Complete demo above, then the personalised offer workspace. Open this only for exceptional manual recovery.</p>
+      <OnboardingPanel view={onboarding} enquiryId={e.id} open={["new", "open", "waiting"].includes(e.status)} businessName={p.businessName} country={p.country} dispatchEnabled={dispatchEnabled} invitationMail={invitationMail} />
+    </details>}
+    {onboarding.supported && !demoteLegacyOnboarding && <OnboardingPanel view={onboarding} enquiryId={e.id} open={["new", "open", "waiting"].includes(e.status)} businessName={p.businessName} country={p.country} dispatchEnabled={dispatchEnabled} invitationMail={invitationMail} />}
     {e.status === "converted" ? <section className="panel"><h2>Linked work</h2><p>{e.caseRef ? <Link href={`/cases/${e.caseId}`}>Case {e.caseRef}</Link> : `Relaunch Guard request ${e.monitoringId}`}</p><p>Continue this work through the case or monitoring workflow. This enquiry stays linked for its history.</p></section> : !onboarding.supported && ["new", "open", "waiting"].includes(e.status) && <details className="panel"><summary>Create work from this enquiry</summary><ConversionForm key={e.version} enquiry={e} /></details>}
     <section className="panel">
       <h2>History</h2>

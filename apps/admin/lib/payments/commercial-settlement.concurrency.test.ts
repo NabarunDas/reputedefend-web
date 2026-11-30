@@ -7,6 +7,7 @@ import { createServer } from "node:net"
 import { Client } from "pg"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { applyChain, preparePlatform, type MigrationExecutor } from "../recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "../commercial/purchasing-establishment.fixture"
 
 function postgresBin() {
   const versions = readdirSync("/usr/lib/postgresql").sort()
@@ -286,6 +287,7 @@ beforeAll(async () => {
     insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
       ('${alex}', '${bakery}', 'verified', now(), '${actor}', 'Mailbox already proved for Bakery');
   `)
+  await admin.query(syntheticPurchasingEstablishmentSql(bakery, actor, "GB"))
   await admin.query(
     `insert into public.product_catalogue(code, name, kind, status) values
       ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT'),

@@ -8,7 +8,7 @@ describe("Telloya commercial agreement decision pack", () => {
   it("keeps the proposal unapproved and the prices unchanged", () => {
     expect(telloyaDraftAgreement.versionRef).toBe("TELLOYA-DRAFT-2026-11-1")
     expect(telloyaTaxDecision.productionTaxBehaviour).toBeNull()
-    expect(telloyaTaxDecision.status).toBe("OWNER DECISION REQUIRED")
+    expect(telloyaTaxDecision.status).toBe("OWNER_POLICY_APPROVED_TECHNICAL_PENDING")
     expect(pack).toContain("TELLOYA-PROPOSED-2026-11-1")
     expect(pack).toContain("PROPOSED — OWNER OR LEGAL APPROVAL REQUIRED")
     expect(pack).toContain("£49")

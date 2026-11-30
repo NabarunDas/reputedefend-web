@@ -1,0 +1,182 @@
+/**
+ * ADMIN-TY-R9-09 — Admin HTTP contracts for offer preview / approve_send.
+ * Mocked backend.rpc only. No email, Stripe, or hosted writes.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { NextRequest } from "next/server"
+
+const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock("@/lib/auth/backend", async original => ({
+  ...await original<typeof import("@/lib/auth/backend")>(),
+  backend: () => mocks,
+}))
+
+import { POST } from "@/app/api/enquiries/offer/route"
+import { sessionCookie } from "@/lib/auth/config"
+
+const origin = "https://admin.profilerelaunch.com"
+const customer = "https://customer.profilerelaunch.com"
+const enquiryId = "22222222-2222-4222-8222-222222222222"
+const subscriptionId = "44444444-4444-4444-8444-444444444444"
+const key = "33333333-3333-4333-8333-333333333333"
+const token = "a".repeat(64)
+
+function req(payload: unknown, headers: Record<string, string> = {}) {
+  return new NextRequest(`${origin}/api/enquiries/offer`, {
+    method: "POST",
+    headers: {
+      origin,
+      "content-type": "application/json",
+      "idempotency-key": key,
+      cookie: `${sessionCookie}=${token}`,
+      ...headers,
+    },
+    body: JSON.stringify(payload),
+  })
+}
+
+beforeEach(() => {
+  vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
+  vi.stubEnv("ADMIN_ORIGIN", origin)
+  vi.stubEnv("CUSTOMER_ORIGIN", customer)
+  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("SUPABASE_SECRET_KEY", "test")
+  vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
+  vi.stubEnv("TELLOYA_ADMIN_JOURNEY_ENABLED", "true")
+  mocks.rpc.mockReset()
+})
+afterEach(() => vi.unstubAllEnvs())
+
+describe("Telloya offer HTTP command", () => {
+  it("previews a draft estimate without queueing mail", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      status: "ready",
+      previewOnly: true,
+      previewMode: "draft_estimate",
+      sendable: false,
+      subject: "[Draft estimate] Telloya offer",
+      text: "Hello",
+      html: "<p>Hello</p>",
+      recipient: null,
+      composerVersion: 1,
+    })
+    const response = await POST(req({ operation: "preview", enquiryId }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      message: "Illustrative draft — not an approved offer; no email sent.",
+      previewOnly: true,
+      sendable: false,
+      subject: "[Draft estimate] Telloya offer",
+    })
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_offer_preview_v1", expect.objectContaining({
+      p_enquiry: enquiryId,
+      p_origin: customer,
+    }))
+    expect(mocks.rpc.mock.calls[0][1].p_token).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it("previews without CUSTOMER_ORIGIN and still does not send", async () => {
+    vi.stubEnv("CUSTOMER_ORIGIN", "")
+    mocks.rpc.mockResolvedValueOnce({
+      status: "ready",
+      previewMode: "draft_estimate",
+      subject: "Draft",
+      text: "Body",
+      html: "<p>Body</p>",
+    })
+    const response = await POST(req({ operation: "preview", enquiryId }))
+    expect(response.status).toBe(200)
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_offer_preview_v1", expect.objectContaining({
+      p_origin: "",
+    }))
+  })
+
+  it("approve_send prepares then queues once when mail succeeds", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false })
+      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE" })
+    const response = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      queued: true,
+      delivered: false,
+      subscriptionId,
+    })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "telloya_prepare_offer_from_draft_v1",
+      "telloya_offer_mail_v1",
+    ])
+  })
+
+  it("keeps a prepared offer when mail is disabled and does not invent delivery", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 2 })
+      .mockResolvedValueOnce({ status: "mail_disabled" })
+    const response = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }))
+    expect(response.status).toBe(403)
+    const body = await response.json()
+    expect(body.message).toMatch(/mail control is enabled/)
+    expect(body).toMatchObject({ prepared: true, queued: false, subscriptionId })
+    expect(body.message).not.toMatch(/delivered|provider accepted/i)
+  })
+
+  it.each([
+    ["catalogue", "approved Telloya plan catalogue is not configured"],
+    ["agreement", "approved service agreement is not configured"],
+    ["custom_approval", "Custom draft saved — approval required"],
+    ["standard_mismatch", "approved catalogue no longer matches"],
+  ] as const)("maps prepare terms_unconfigured/%s fail-closed", async (reason, fragment) => {
+    mocks.rpc.mockResolvedValueOnce({ status: "terms_unconfigured", reason })
+    const response = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }))
+    expect(response.status).toBe(409)
+    expect(await response.text()).toContain(fragment)
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc.mock.calls[0][0]).toBe("telloya_prepare_offer_from_draft_v1")
+  })
+
+  it("refuses approve_send without CUSTOMER_ORIGIN and refuses forged origins", async () => {
+    vi.stubEnv("CUSTOMER_ORIGIN", "")
+    const missing = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }))
+    expect(missing.status).toBe(403)
+    expect(await missing.text()).toMatch(/customer portal address is not configured/)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+
+    vi.stubEnv("CUSTOMER_ORIGIN", customer)
+    expect((await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }, { origin: "https://evil.example" }))).status).toBe(403)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("stays closed when the admin journey flag is off", async () => {
+    vi.stubEnv("TELLOYA_ADMIN_JOURNEY_ENABLED", "false")
+    const response = await POST(req({ operation: "preview", enquiryId }))
+    expect(response.status).toBe(403)
+    expect(await response.text()).toMatch(/flag is not enabled/)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+})

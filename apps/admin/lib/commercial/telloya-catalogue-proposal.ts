@@ -95,12 +95,24 @@ export const telloyaUnapprovedCustomRehearsal = {
  * every tax behaviour other than NOT_APPLICABLE, so this placeholder cannot
  * be offered. NOT_APPLICABLE is not the production tax policy.
  */
+/**
+ * Owner tax *policy* (R9-04A): ProfileRelaunch Ltd is not UK VAT-registered;
+ * no UK VAT is added while that status remains valid and applicable. International
+ * customers are welcome in principle, but payment eligibility and tax treatment
+ * are reviewed country by country. `productionTaxBehaviour` stays null until
+ * hosted APPROVED plan/subscription rows encode that policy — do not treat
+ * policy approval as catalogue seed or universal international exemption.
+ */
 export const telloyaTaxDecision = {
-  status: "OWNER DECISION REQUIRED" as const,
-  productionTaxBehaviour: null,
+  status: "OWNER_POLICY_APPROVED_TECHNICAL_PENDING" as const,
+  productionTaxBehaviour: null as null,
   localDraftPlaceholder: "EXCLUSIVE" as const,
+  ukNotVatRegisteredPolicy:
+    "No UK VAT is added while ProfileRelaunch Ltd remains not VAT-registered and that treatment applies to the eligible GBP subscription.",
+  internationalPolicy:
+    "International B2B enquiries are welcome; each country requires specific payment and tax eligibility before a paid order.",
   statement:
-    "An accountant has not chosen inclusive VAT, exclusive VAT, or no VAT. International customers may sit outside UK VAT. The local draft rows use EXCLUSIVE only so they stay unofferable under the current command.",
+    "Owner policy: UK not-VAT-registered seller — no UK VAT added while that status remains valid. International customers need country-by-country eligibility. Hosted productionTaxBehaviour is still null; local draft rows use EXCLUSIVE only so they stay unofferable until APPROVED catalogue rows exist.",
 }
 
 export const telloyaDraftAgreement = {

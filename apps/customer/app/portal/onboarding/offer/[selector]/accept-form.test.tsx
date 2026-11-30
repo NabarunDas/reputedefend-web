@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import React from "react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import "@testing-library/jest-dom/vitest"
+import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+
+const push = vi.fn()
+const refresh = vi.fn()
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }))
+
+import { AcceptOfferForm } from "./accept-form"
+
+const offer: ReadyOffer = {
+  status: "ready",
+  offerRef: "VC-26-AB2347",
+  offerVersion: 2,
+  product: "Telloya",
+  businessName: "Harbour Bakery",
+  locations: ["High Street"],
+  guardLocations: [],
+  services: ["Telloya"],
+  priceMinor: 4900,
+  currency: "GBP",
+  taxBehaviour: "NOT_APPLICABLE",
+  taxMinor: null,
+  totalMinor: 4900,
+  cadence: "MONTH",
+  recurring: true,
+  agreement: {
+    title: "Telloya service agreement",
+    body: "Agreement body.",
+    cancellation: "Cancel in writing before the next billing date.",
+    versionRef: "TELLOYA-TERMS-1",
+    confirmations: [{ key: "business_authority", label: "I can accept this offer for the business." }],
+  },
+  conditions: {
+    tier: "Basic",
+    includedMinutes: 120,
+    minutesRollover: false,
+    baseAmountMinor: 4900,
+    guardIncluded: false,
+    guardUnitMinor: null,
+    guardQuantity: 0,
+    overagePermitted: true,
+    overageRateMinor: 25,
+  },
+  nextStep: "Accept the agreement to record this offer.",
+}
+
+const fetchMock = vi.fn()
+
+beforeEach(() => {
+  push.mockReset()
+  refresh.mockReset()
+  fetchMock.mockReset()
+  vi.stubGlobal("fetch", fetchMock)
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe("AcceptOfferForm", () => {
+  it("posts explicit agreement, recurring consent, and overage opt-in with a spending cap", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
+    render(<AcceptOfferForm offer={offer} />)
+
+    expect(screen.getByText(/does not take a payment or start the service/)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
+    fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
+    fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
+    fireEvent.click(screen.getByLabelText(/I agree to additional usage at £0\.25 per minute/))
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "25.00" } })
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/portal/onboarding/offer")
+    expect(init.method).toBe("POST")
+    expect((init.headers as Record<string, string>)["idempotency-key"]).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    )
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      selector: "VC-26-AB2347",
+      offerVersion: 2,
+      priceMinor: 4900,
+      agreementRef: "TELLOYA-TERMS-1",
+      agreementAccepted: true,
+      recurringConsent: true,
+      confirmations: { business_authority: true },
+      conditions: {
+        tier: "Basic",
+        overageOptIn: true,
+        overageCapMinor: 2500,
+      },
+    })
+    expect(push).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-AB2347")
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it("blocks overage opt-in without a spending cap and shows API failures without inventing acceptance", async () => {
+    render(<AcceptOfferForm offer={offer} />)
+    fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
+    fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
+    fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
+    fireEvent.click(screen.getByLabelText(/I agree to additional usage at £0\.25 per minute/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Enter a monthly spending cap/)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    cleanup()
+    fetchMock.mockResolvedValue({
+      ok: false,
+      json: async () => ({ message: "This offer changed. Refresh and try again." }),
+    })
+    render(<AcceptOfferForm offer={offer} />)
+    fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
+    fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
+    fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(/This offer changed/)
+    expect(push).not.toHaveBeenCalled()
+  })
+})

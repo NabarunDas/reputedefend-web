@@ -47,9 +47,11 @@ describe("Telloya catalogue proposal", () => {
     expect(telloyaLocationPolicy.missingConstraints.map(item => item.id)).toEqual([
       "number-correction-keeps-previous-reservation",
     ])
-    expect(telloyaTaxDecision.status).toBe("OWNER DECISION REQUIRED")
+    expect(telloyaTaxDecision.status).toBe("OWNER_POLICY_APPROVED_TECHNICAL_PENDING")
     expect(telloyaTaxDecision.productionTaxBehaviour).toBeNull()
     expect(telloyaTaxDecision.localDraftPlaceholder).toBe("EXCLUSIVE")
+    expect(telloyaTaxDecision.ukNotVatRegisteredPolicy).toMatch(/not VAT-registered/)
+    expect(telloyaTaxDecision.internationalPolicy).toMatch(/country/)
     expect(telloyaTaxDecision.statement).not.toContain("NOT_APPLICABLE is the production")
   })
 
@@ -113,10 +115,7 @@ describe("Telloya catalogue proposal", () => {
     expect(migrations).toContain("20261106140000_telloya_standard_location_cap_v1.sql")
     expect(migrations).not.toContain("proposed-location-number-constraint.sql")
     expect(migrations).toContain("20261106120000_admin_commercial_verify_agent_test_call_v1.sql")
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      "20261111130000_telloya_marketing_enquiry_retention_v1.sql",
-      "20261128130000_telloya_inbound_admission_usage_ingest_v1.sql",
-    ])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,

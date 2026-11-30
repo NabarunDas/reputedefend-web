@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { migrationSql } from "../recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "../commercial/purchasing-establishment.fixture"
 import { migrationChain } from "../recovery/manifest"
 
 const execFile = promisify(execFileCb)
@@ -93,6 +94,9 @@ describe.skipIf(!pgBin)("simultaneous commercial checkout preparation", () => {
         ('${dock}', '${bakery}', 'GB', 'Dock');
       insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
         ('${alex}', '${bakery}', 'verified', now(), '${actor}', 'Mailbox already proved for Bakery');
+  `)
+    await psql(syntheticPurchasingEstablishmentSql(bakery, actor, "GB"))
+    await psql(`
       insert into public.product_catalogue(code, name, kind, status) values ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT');
       insert into public.plan_versions(
         id, product_code, version_number, status, effective_from, billing_cadence, currency,

@@ -5,7 +5,12 @@ import type { PaymentProvider } from "../../../../lib/payments/provider"
 import { commercialPaymentSettlementEnabled, commercialPaymentVerificationEnabled } from "../../../../lib/payments/commercial-settlement"
 import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 import { processStripeEventHandler } from "../payments/handlers"
-import { observeCommercialCheckout, observeCommercialInvoice, retrieveCommercialSettlementFacts } from "../payments/commercial-verification"
+import {
+  observeCommercialCheckout,
+  observeCommercialInvoice,
+  retrieveCommercialLifecycleFacts,
+  retrieveCommercialSettlementFacts,
+} from "../payments/commercial-verification"
 import { customerPortalOrigin } from "../auth/config"
 import { backend } from "../auth/backend"
 import { privateResponseHeaders } from "../access"
@@ -81,6 +86,9 @@ const allowedRpc = new Set([
   "commercial_payment_invoice_candidates_v1",
   "commercial_payment_invoice_claim_v1",
   "commercial_payment_settle_initial_invoice_v1",
+  "commercial_payment_settle_renewal_invoice_v1",
+  "commercial_payment_record_payment_failure_v1",
+  "commercial_payment_apply_subscription_lifecycle_v1",
 ])
 
 export function fenceDevPaymentRpc(rpc: JobRpc): JobRpc {
@@ -241,18 +249,29 @@ async function failCommercialLease(
   return "skipped"
 }
 
+function settleRpcForAction(action: string | null | undefined): string {
+  if (action === "renewal_paid") return "commercial_payment_settle_renewal_invoice_v1"
+  if (action === "payment_failed") return "commercial_payment_record_payment_failure_v1"
+  if (action === "cancel_at_period_end" || action === "subscription_canceled") {
+    return "commercial_payment_apply_subscription_lifecycle_v1"
+  }
+  return "commercial_payment_settle_initial_invoice_v1"
+}
+
 async function settleVerifiedCommercialInvoice(input: {
   rpc: JobRpc
   fenced: JobRpc
   provider: PaymentProvider
   eventId: string
   invoiceId: string
+  eventType: string
 }): Promise<{ claimed: boolean; result: "succeeded" | "retry" | "dead_letter" | "skipped" }> {
   const prepared = await retrieveCommercialSettlementFacts({
     rpc: input.fenced,
     provider: input.provider,
     eventId: input.eventId,
     invoiceId: input.invoiceId,
+    eventType: input.eventType,
   })
   if (!prepared.ok) return { claimed: false, result: "skipped" }
   const claim = await input.fenced.rpc<ClaimResult>("commercial_payment_invoice_claim_v1", {
@@ -266,6 +285,7 @@ async function settleVerifiedCommercialInvoice(input: {
     provider: input.provider,
     eventId: input.eventId,
     invoiceId: input.invoiceId,
+    eventType: input.eventType,
   })
   if (!latest.ok) {
     const providerGap = latest.reason === "provider_timeout" || latest.reason === "provider_incomplete"
@@ -282,9 +302,10 @@ async function settleVerifiedCommercialInvoice(input: {
       ),
     }
   }
+  const settleName = settleRpcForAction(latest.action)
   let settled: { status?: string; retryable?: boolean }
   try {
-    settled = await input.fenced.rpc<{ status?: string; retryable?: boolean }>("commercial_payment_settle_initial_invoice_v1", {
+    settled = await input.fenced.rpc<{ status?: string; retryable?: boolean }>(settleName, {
       p_job: claim.jobId,
       p_lease: claim.leaseToken,
       p_facts: latest.facts,
@@ -306,6 +327,79 @@ async function settleVerifiedCommercialInvoice(input: {
       claim.jobId,
       claim.leaseToken,
       "Commercial invoice settlement was not applied.",
+      retryable,
+    ),
+  }
+}
+
+async function settleVerifiedCommercialLifecycle(input: {
+  rpc: JobRpc
+  fenced: JobRpc
+  provider: PaymentProvider
+  eventId: string
+  eventType: string
+  subscriptionId: string
+}): Promise<{ claimed: boolean; result: "succeeded" | "retry" | "dead_letter" | "skipped" }> {
+  const prepared = await retrieveCommercialLifecycleFacts({
+    rpc: input.fenced,
+    provider: input.provider,
+    eventId: input.eventId,
+    eventType: input.eventType,
+    subscriptionId: input.subscriptionId,
+  })
+  if (!prepared.ok) return { claimed: false, result: "skipped" }
+  const claim = await input.fenced.rpc<ClaimResult>("commercial_payment_invoice_claim_v1", {
+    p_event_id: input.eventId,
+    p_price_id: prepared.priceId,
+    p_stripe_customer_id: prepared.stripeCustomerId,
+  })
+  if (claim.status !== "success" || !claim.jobId || !claim.leaseToken) return { claimed: false, result: "skipped" }
+  const latest = await retrieveCommercialLifecycleFacts({
+    rpc: input.fenced,
+    provider: input.provider,
+    eventId: input.eventId,
+    eventType: input.eventType,
+    subscriptionId: input.subscriptionId,
+  })
+  if (!latest.ok) {
+    const providerGap = latest.reason === "provider_timeout" || latest.reason === "provider_incomplete"
+    return {
+      claimed: true,
+      result: await failCommercialLease(
+        input.rpc,
+        claim.jobId,
+        claim.leaseToken,
+        providerGap
+          ? "Commercial subscription evidence was not available."
+          : "Commercial subscription identity changed before settlement.",
+        latest.retryable,
+      ),
+    }
+  }
+  let settled: { status?: string; retryable?: boolean }
+  try {
+    settled = await input.fenced.rpc<{ status?: string; retryable?: boolean }>("commercial_payment_apply_subscription_lifecycle_v1", {
+      p_job: claim.jobId,
+      p_lease: claim.leaseToken,
+      p_facts: latest.facts,
+    })
+  } catch {
+    return {
+      claimed: true,
+      result: await failCommercialLease(input.rpc, claim.jobId, claim.leaseToken, "Commercial subscription lifecycle failed before commit.", true),
+    }
+  }
+  if (settled.status === "settled") return { claimed: true, result: "succeeded" }
+  if (settled.status === "already_processed") return { claimed: true, result: "skipped" }
+  if (settled.status === "denied") return { claimed: true, result: "skipped" }
+  const retryable = settled.status === "pending" || settled.retryable === true
+  return {
+    claimed: true,
+    result: await failCommercialLease(
+      input.rpc,
+      claim.jobId,
+      claim.leaseToken,
+      "Commercial subscription lifecycle was not applied.",
       retryable,
     ),
   }
@@ -413,8 +507,32 @@ export async function runDevPaymentEventWorker(options: {
           const eventType = event.eventType || ""
           const objectId = event.objectId || ""
           if (!eventId || !eventType || !objectId) continue
+          if (!commercialPaymentSettlementEnabled()) {
+            counts.skipped += 1
+            continue
+          }
+          if (eventType.startsWith("customer.subscription.")) {
+            const settled = await settleVerifiedCommercialLifecycle({
+              rpc: options.rpc,
+              fenced,
+              provider,
+              eventId,
+              eventType,
+              subscriptionId: objectId,
+            })
+            if (settled.claimed) counts.claimed += 1
+            if (settled.result === "succeeded") counts.succeeded += 1
+            else if (settled.result === "retry") counts.retried += 1
+            else if (settled.result === "dead_letter") counts.deadLettered += 1
+            else counts.skipped += 1
+            continue
+          }
+          if (!eventType.startsWith("invoice.")) {
+            counts.skipped += 1
+            continue
+          }
           const observed = await observeCommercialInvoice({ rpc: fenced, provider, eventId, eventType, objectId })
-          if (!commercialPaymentSettlementEnabled() || observed.status !== "verified" || eventType !== "invoice.paid") {
+          if (observed.status !== "verified") {
             counts.skipped += 1
             continue
           }
@@ -424,6 +542,7 @@ export async function runDevPaymentEventWorker(options: {
             provider,
             eventId,
             invoiceId: objectId,
+            eventType,
           })
           if (settled.claimed) counts.claimed += 1
           if (settled.result === "succeeded") counts.succeeded += 1

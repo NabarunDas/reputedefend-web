@@ -29,20 +29,33 @@ function assertMarketingPolicy(csp) {
 async function testLaunchState(launched, description) {
   console.log(`Building Telloya with TELLOYA_LAUNCHED=${launched ? "true" : "false"}...`)
   
-  // Rebuild with the correct environment variable
-  try {
-    execSync("npm run build", {
-      cwd: telloyaDir,
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        NEXT_TELEMETRY_DISABLED: "1",
-        VERCEL_ENV: "production",
-        TELLOYA_LAUNCHED: launched ? "true" : "false",
-      },
-    })
-  } catch (error) {
-    throw new Error(`Build failed: ${error.message}`)
+  // Rebuild with the correct environment variable. Next.js may abort the first
+  // build with SecurityFatalError to surface an upgrade nudge; retry once.
+  const buildEnv = {
+    ...process.env,
+    NEXT_TELEMETRY_DISABLED: "1",
+    VERCEL_ENV: "production",
+    TELLOYA_LAUNCHED: launched ? "true" : "false",
+  }
+  let lastError = null
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      execSync("npm run build", {
+        cwd: telloyaDir,
+        stdio: "inherit",
+        env: buildEnv,
+      })
+      lastError = null
+      break
+    } catch (error) {
+      lastError = error
+      if (attempt === 1) {
+        console.warn("Telloya build failed once; retrying after Next.js security nudge.")
+      }
+    }
+  }
+  if (lastError) {
+    throw new Error(`Build failed: ${lastError.message}`)
   }
 
   const server = spawn(

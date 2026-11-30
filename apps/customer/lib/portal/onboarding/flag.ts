@@ -32,6 +32,11 @@ export function commercialOfferAcceptEnabled() {
   return process.env.CUSTOMER_COMMERCIAL_OFFER_ACCEPT_ENABLED === "true"
 }
 
+/** Exactly "true" lets a signed-in customer request a change to an open Telloya offer. */
+export function telloyaAmendmentEnabled() {
+  return process.env.TELLOYA_ADMIN_JOURNEY_ENABLED === "true"
+}
+
 /**
  * Session-scoped commercial checkout preparation.
  *
@@ -43,6 +48,20 @@ export function commercialOfferAcceptEnabled() {
  */
 export function commercialCheckoutEnabled() {
   return process.env.CUSTOMER_COMMERCIAL_CHECKOUT_ENABLED === "true"
+}
+
+/**
+ * Independent Telloya Stripe TEST Checkout activation (D10).
+ *
+ * Exactly "true" allows the Customer Portal commercial Checkout path to use a
+ * lane stripe_test provider for a TELLOYA preparation returned by the backend.
+ * Every other value refuses Telloya Stripe TEST even when generic payments /
+ * commercial checkout flags are on. Does not authorise LIVE. Does not choose
+ * amounts, prices, or customers. Preview and Production do not inherit a DEV
+ * value. This task never enables the flag.
+ */
+export function telloyaStripeTestCheckoutAuthorized() {
+  return process.env.TELLOYA_STRIPE_TEST_CHECKOUT_AUTHORIZED === "true"
 }
 
 /**

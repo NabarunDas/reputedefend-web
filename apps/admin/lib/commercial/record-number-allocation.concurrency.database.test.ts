@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { migrationSql } from "../recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import { migrationChain } from "../recovery/manifest"
 
 const execFile = promisify(execFileCb)
@@ -426,6 +427,11 @@ describe.skipIf(!pgBin)("simultaneous telephone number allocation", () => {
         ('${alex}', '${lane}', 'verified', now(), '${actor}', 'Mailbox already proved for Lane'),
         ('${alex}', '${gate}', 'verified', now(), '${actor}', 'Mailbox already proved for Gate'),
         ('${blake}', '${kiln}', 'verified', now(), '${actor}', 'Mailbox already proved for Kiln');
+    `)
+    for (const businessId of [bakery, mill, pier, loft, quay, hearth, north, south, lane, gate, kiln]) {
+      await psql(syntheticPurchasingEstablishmentSql(businessId, actor, "GB"))
+    }
+    await psql(`
       insert into public.product_catalogue(code, name, kind, status) values ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT')
         on conflict (code) do nothing;
       insert into public.stripe_customer_maps(customer_id, stripe_customer_id) values

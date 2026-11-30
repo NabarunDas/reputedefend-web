@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { migrationSql } from "../recovery/harness"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import { migrationChain } from "../recovery/manifest"
 
 const execFile = promisify(execFileCb)
@@ -365,6 +366,10 @@ describe.skipIf(!pgBin)("simultaneous confirm business preferences", () => {
       insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
         ('${alex}', '${bakery}', 'verified', now(), '${actor}', 'Mailbox already proved for Bakery'),
         ('${alex}', '${mill}', 'verified', now(), '${actor}', 'Mailbox already proved for Mill');
+    `)
+    await psql(syntheticPurchasingEstablishmentSql(bakery, actor, "GB"))
+    await psql(syntheticPurchasingEstablishmentSql(mill, actor, "GB"))
+    await psql(`
       insert into public.product_catalogue(code, name, kind, status) values ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT')
         on conflict (code) do nothing;
       insert into public.stripe_customer_maps(customer_id, stripe_customer_id) values ('${alex}', '${stripeCustomer}');

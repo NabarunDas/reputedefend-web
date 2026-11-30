@@ -22,6 +22,7 @@ import {
   type TelloyaOfferDraftSelection,
 } from "@/lib/commercial/telloya-offer-draft"
 import { formatGbpPence } from "@/lib/commercial/telloya-offer"
+import type { InvitationMail } from "@/lib/commercial/invitation-mail"
 import { CommandForm, Reason } from "../records/forms"
 import { TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
 
@@ -72,6 +73,8 @@ export function TelloyaOfferWorkspace({
   draft: draftPanel,
   businessName = "",
   country = "",
+  dispatchEnabled = false,
+  invitationMail = null,
 }: {
   enquiryId: string
   workspace: TelloyaSalesWorkspace
@@ -80,6 +83,8 @@ export function TelloyaOfferWorkspace({
   draft: TelloyaOfferDraftPanel
   businessName?: string
   country?: string
+  dispatchEnabled?: boolean
+  invitationMail?: InvitationMail | null
 }) {
   const router = useRouter()
   const key = useRef(newKey())
@@ -379,9 +384,50 @@ export function TelloyaOfferWorkspace({
     {status === "error" && message && <div className="notice notice-warning" role="alert"><p>{message}</p><p><button type="button" onClick={resume}>Retry sales-context preparation</button></p></div>}
     {status === "done" && message && <p className="muted">{message}</p>}
 
-    {authorityPendingContact && <div className="notice notice-warning" role="status">
+    {authorityPendingContact && supported && request && <div className="notice notice-warning" role="status">
+      <h3>Next step: customer contact verification</h3>
       <p>Customer needs to verify their email or phone before official offer/acceptance. Attending a demonstration is not verified ownership.</p>
-      <p className="muted">Authority evidence collected at demo completion stays pending until that contact proof exists. It is not re-entered after verification.</p>
+      <p className="muted">Authority evidence collected at demo completion stays pending until that contact proof exists. It is not re-entered after verification. Draft pricing and location confirmation can continue meanwhile.</p>
+      {!supported.invitationReady && <CommandForm endpoint="onboarding" actionUrl="/api/enquiries/onboarding" submitLabel="Mark ready for customer invitation" payload={form => ({
+        operation: "mark_ready",
+        version,
+        enquiryId,
+        reason: form.get("reason"),
+      })}>
+        <p>Records that the linked customer and business are ready for the existing Customer Portal invitation. Does not send email, verify contact, or take payment.</p>
+        <Reason label="Why is this ready for a customer invitation?" />
+      </CommandForm>}
+      {supported.invitationReady && !dispatchEnabled && <p className="muted">Invitation is ready, but invitation dispatch is not enabled on this deployment. Enable the existing invitation mail path before sending.</p>}
+      {supported.invitationReady && dispatchEnabled && invitationMail && <>
+        <p>{invitationMail.detail}</p>
+        {invitationMail.canSend && <CommandForm endpoint="invitation" actionUrl="/api/enquiries/invitation" submitLabel="Send customer invitation" payload={form => ({
+          operation: "issue_invitation",
+          version,
+          enquiryId,
+          reason: form.get("reason"),
+        })}>
+          <p>Queues one Customer Portal invitation through the existing verification path. Does not claim business authority or activate Telloya.</p>
+          <Reason label="Why is this invitation being sent?" />
+        </CommandForm>}
+        {invitationMail.canProcess && <CommandForm endpoint="invitation" actionUrl="/api/enquiries/invitation" submitLabel="Process queued invitation now" payload={form => ({
+          operation: "process_invitation",
+          version,
+          enquiryId,
+          reason: form.get("reason"),
+        })}>
+          <p>Sends the invitation already queued. Queued is not delivered until the provider accepts it.</p>
+          <Reason label="Why is this queued invitation being sent now?" />
+        </CommandForm>}
+        {invitationMail.canResend && <CommandForm endpoint="invitation" actionUrl="/api/enquiries/invitation" submitLabel="Send a new invitation" payload={form => ({
+          operation: "resend_invitation",
+          version,
+          enquiryId,
+          reason: form.get("reason"),
+        })}>
+          <p>Withdraws the current invitation and queues a replacement. The previous link stops working.</p>
+          <Reason label="Why is a new invitation needed?" />
+        </CommandForm>}
+      </>}
     </div>}
 
     {supported && request && supported.membership === "pending" && supported.contactVerified && <div className="notice" role="status">

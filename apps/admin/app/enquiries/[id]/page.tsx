@@ -20,12 +20,15 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   const demo = p.source === "telloya" ? await getTelloyaDemo(id) : { availability: "closed" as const }
   const offer = p.source === "telloya" ? await getTelloyaOffer(id) : { availability: "closed" as const }
   const draft = p.source === "telloya" ? await getTelloyaOfferDraft(id, p.planTier) : { availability: "closed" as const }
+  const demoStatus = demo.availability === "ready" ? demo.status : null
+  const telloyaSource = p.source === "telloya"
   const invitationMail = dispatchEnabled && onboarding.supported && onboarding.invitationReady && !onboarding.emailVerified
     ? await getInvitationMail(id)
     : null
-  const demoStatus = demo.availability === "ready" ? demo.status : null
   const salesWorkspace = buildTelloyaSalesWorkspace({ payload: p, demoStatus, onboarding, offer })
   const telloyaOfferFirst = Boolean(salesWorkspace && demoStatus === "COMPLETED")
+  /** Telloya sales journey is primary; the Product→… wizard stays available only as advanced recovery. */
+  const demoteLegacyOnboarding = telloyaSource
   return <section className="page">
     <Link className="back-link" href="/enquiries">Back to enquiries</Link>
     <PageHeader 
@@ -61,7 +64,17 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       contactVerified: onboarding.supported ? onboarding.contactVerified : false,
       emailVerified: onboarding.supported ? onboarding.emailVerified : false,
     }} />
-    {salesWorkspace && demoStatus === "COMPLETED" && <TelloyaOfferWorkspace enquiryId={e.id} workspace={salesWorkspace} offer={offer} onboarding={onboarding} draft={draft} businessName={p.businessName} country={p.country} />}
+    {salesWorkspace && demoStatus === "COMPLETED" && <TelloyaOfferWorkspace
+      enquiryId={e.id}
+      workspace={salesWorkspace}
+      offer={offer}
+      onboarding={onboarding}
+      draft={draft}
+      businessName={p.businessName}
+      country={p.country}
+      dispatchEnabled={dispatchEnabled}
+      invitationMail={invitationMail}
+    />}
     <section className="panel">
       <h2>Email status</h2>
       <p>Internal notification: {emailStates[e.internalStatus]}<br />Customer acknowledgement: {emailStates[e.ackStatus]}</p>
@@ -72,12 +85,12 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       <p>{e.nextAction || "No next action recorded."}{e.nextActionAt && <> · {ukDate(e.nextActionAt)}</>}</p>
       {e.status !== "converted" && <TriageForm key={e.version} enquiry={e} />}
     </section>
-    {onboarding.supported && telloyaOfferFirst && <details className="panel">
+    {onboarding.supported && demoteLegacyOnboarding && <details className="panel">
       <summary>Advanced / Internal onboarding details</summary>
-      <p className="muted">The Product → Customer → Business → Locations wizard is not the normal Telloya journey after a completed demonstration. Use this only for exceptional manual recovery.</p>
+      <p className="muted">The Product → Customer → Business → Locations wizard is not the normal Telloya journey. Use Mark demo booked and Complete demo above, then the personalised offer workspace. Open this only for exceptional manual recovery.</p>
       <OnboardingPanel view={onboarding} enquiryId={e.id} open={["new", "open", "waiting"].includes(e.status)} businessName={p.businessName} country={p.country} dispatchEnabled={dispatchEnabled} invitationMail={invitationMail} />
     </details>}
-    {onboarding.supported && !telloyaOfferFirst && <OnboardingPanel view={onboarding} enquiryId={e.id} open={["new", "open", "waiting"].includes(e.status)} businessName={p.businessName} country={p.country} dispatchEnabled={dispatchEnabled} invitationMail={invitationMail} />}
+    {onboarding.supported && !demoteLegacyOnboarding && <OnboardingPanel view={onboarding} enquiryId={e.id} open={["new", "open", "waiting"].includes(e.status)} businessName={p.businessName} country={p.country} dispatchEnabled={dispatchEnabled} invitationMail={invitationMail} />}
     {e.status === "converted" ? <section className="panel"><h2>Linked work</h2><p>{e.caseRef ? <Link href={`/cases/${e.caseId}`}>Case {e.caseRef}</Link> : `Relaunch Guard request ${e.monitoringId}`}</p><p>Continue this work through the case or monitoring workflow. This enquiry stays linked for its history.</p></section> : !onboarding.supported && ["new", "open", "waiting"].includes(e.status) && <details className="panel"><summary>Create work from this enquiry</summary><ConversionForm key={e.version} enquiry={e} /></details>}
     <section className="panel">
       <h2>History</h2>

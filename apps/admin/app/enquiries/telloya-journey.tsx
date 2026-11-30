@@ -86,7 +86,7 @@ export function TelloyaJourney({ snapshot, demo = { availability: "closed" }, of
     <p>{progress.owner} · {progress.followUp}</p>
     <h3>Offline demonstration</h3>
     <p>Status starts at not booked. A completed demonstration is recorded only after it has actually finished. This does not book, place, or provision a Retell demonstration.</p>
-    {demo.availability === "closed" && <p>Recording stays off. The admin journey flag is not enabled.</p>}
+    {demo.availability === "closed" && <p>Mark demo booked and Complete demo stay closed until <code>TELLOYA_ADMIN_JOURNEY_ENABLED</code> is exactly <code>true</code> on this Preview. The legacy Product → Customer wizard is not the normal Telloya path.</p>}
     {demo.availability === "unavailable" && <p>This deployment does not have the demonstration record. Nothing was saved.</p>}
     {demo.availability === "ready" && <>
       <p>Status {demo.status === "NOT_BOOKED" ? "not booked" : demo.status === "BOOKED" ? "booked" : "completed"}. Record version {demo.version}.</p>
@@ -94,7 +94,7 @@ export function TelloyaJourney({ snapshot, demo = { availability: "closed" }, of
       {completedLabel && <p>Completed at {completedLabel}{demoZone}.</p>}
       <TelloyaDemoForm enquiryId={demo.enquiryId} version={demo.version} status={demo.status} timezone={demo.timezone} handoff={demoHandoff} />
     </>}
-    {demo.availability !== "ready" && <p><button type="button" disabled>Mark demo booked</button> <button type="button" disabled>Mark demo completed</button></p>}
+    {demo.availability !== "ready" && <p><button type="button" disabled>Mark demo booked</button> <button type="button" disabled>Complete demo &amp; confirm offer details</button></p>}
     {!offerFirst && <>
       <h3>Offer preview</h3>
       <p>Preview / test only, not available to customers</p>

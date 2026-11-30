@@ -172,7 +172,7 @@ describe("Telloya demonstration command", () => {
     }))
     expect(response.status).toBe(200)
     const json = await response.json()
-    expect(json.nextStep).toMatch(/verify their email or phone/i)
+    expect(json.nextStep).toMatch(/Approve & Send|Customer Portal access|mailbox proof/i)
     expect(json.salesContext.authorityStatus).toBe("pending")
     expect(json.salesContext.authorityEvidencePersisted).toBe(true)
     expect(json.salesContext.locationConfirmed).toBe(true)

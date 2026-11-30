@@ -43,6 +43,8 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   vi.stubEnv("TELLOYA_ADMIN_JOURNEY_ENABLED", "true")
+  vi.stubEnv("COMMUNICATIONS_LINK_SECRET", "c".repeat(32))
+  vi.stubEnv("COMMUNICATIONS_LINK_KEY_VERSION", "1")
   mocks.rpc.mockReset()
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -93,8 +95,9 @@ describe("Telloya offer HTTP command", () => {
   })
 
   it("approve_send prepares then queues once when mail succeeds", async () => {
+    const onboardingRequestId = "55555555-5555-4555-8555-555555555555"
     mocks.rpc
-      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false })
+      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
       .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE" })
     const response = await POST(req({
       operation: "approve_send",
@@ -112,11 +115,19 @@ describe("Telloya offer HTTP command", () => {
       "telloya_prepare_offer_from_draft_v1",
       "telloya_offer_mail_v1",
     ])
+    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({
+      p_invitation_hashes: [expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/)],
+    }))
   })
 
   it("keeps a prepared offer when mail is disabled and does not invent delivery", async () => {
     mocks.rpc
-      .mockResolvedValueOnce({ status: "success", subscriptionId, version: 2 })
+      .mockResolvedValueOnce({
+        status: "success",
+        subscriptionId,
+        version: 2,
+        onboardingRequestId: "55555555-5555-4555-8555-555555555555",
+      })
       .mockResolvedValueOnce({ status: "mail_disabled" })
     const response = await POST(req({
       operation: "approve_send",

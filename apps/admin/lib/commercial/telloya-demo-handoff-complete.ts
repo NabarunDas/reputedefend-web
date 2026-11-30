@@ -266,7 +266,7 @@ export async function completeTelloyaDemoHandoff(input: {
         authorityStatus = "pending"
         authorityEvidencePersisted = true
         if (!nextStep) {
-          nextStep = "Customer needs to verify their email or phone before official offer/acceptance. Attending a demonstration is not verified ownership."
+          nextStep = "Prepare and Approve & Send the personalised offer. The offer email includes Customer Portal access; mailbox proof happens when the customer signs in."
         }
       } else if (saved.status === "reauth_required") {
         authorityStatus = "pending"
@@ -274,13 +274,13 @@ export async function completeTelloyaDemoHandoff(input: {
       } else {
         authorityStatus = "pending"
         if (!nextStep) {
-          nextStep = "Authority evidence could not be saved. Reload the enquiry and confirm authority after contact verification."
+          nextStep = "Authority evidence could not be saved. Reload the enquiry and confirm offer details from the completed demonstration."
         }
       }
     } catch {
       authorityStatus = "pending"
       if (!nextStep) {
-        nextStep = "Authority evidence could not be saved. Reload the enquiry and confirm authority after contact verification."
+        nextStep = "Authority evidence could not be saved. Reload the enquiry and confirm offer details from the completed demonstration."
       }
     }
   }

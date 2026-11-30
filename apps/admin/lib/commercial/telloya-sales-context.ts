@@ -23,6 +23,15 @@ export type TelloyaSalesBlocker =
   | "operating_location_unconfirmed"
   | "offer_already_prepared"
 
+export type TelloyaAuthorityStatus =
+  | "verified"
+  | "attested_pending"
+  | "missing"
+  | "revoked"
+  | "unauthorized"
+  | "invalid"
+  | null
+
 export type TelloyaSalesWorkspace = {
   available: boolean
   primaryAction: "prepare_review" | "approve_send" | "wait" | "none"
@@ -38,11 +47,13 @@ export type TelloyaSalesWorkspace = {
   exceptions: { code: TelloyaSalesException; message: string }[]
   blockers: { code: TelloyaSalesBlocker; message: string }[]
   sendable: boolean
+  /** Demo attestation recorded; mailbox may still be unverified. */
+  authorityAttested: boolean
   needsReconciliation: boolean
   onboardingStep: string | null
 }
 
-const tierOf = (value: string | undefined) => {
+const tierOf = (value: string | undefined | null) => {
   const tier = (value ?? "").trim().toLowerCase()
   return tier === "basic" || tier === "growth" || tier === "pro" || tier === "custom" ? tier : null
 }
@@ -59,12 +70,24 @@ export function buildTelloyaSalesWorkspace(input: {
   demoStatus: "NOT_BOOKED" | "BOOKED" | "COMPLETED" | null
   onboarding: OnboardingView
   offer: TelloyaOfferPanel
+  /** Saved Admin draft plan when present — authoritative over original enquiry preference. */
+  draftPlanTier?: string | null
+  authorityStatus?: TelloyaAuthorityStatus
 }): TelloyaSalesWorkspace | null {
   if (input.payload.source !== "telloya") return null
   const demoCompleted = input.demoStatus === "COMPLETED"
-  const planTier = tierOf(input.payload.planTier)
+  const enquiryPlanTier = tierOf(input.payload.planTier)
+  const draftPlanTier = tierOf(input.draftPlanTier)
+  const planTier = draftPlanTier ?? enquiryPlanTier
   const exceptions: TelloyaSalesWorkspace["exceptions"] = []
   const blockers: TelloyaSalesWorkspace["blockers"] = []
+  const membershipVerified = Boolean(input.onboarding.supported && input.onboarding.membership === "verified")
+  const authorityAttested = input.authorityStatus === "attested_pending"
+    || input.authorityStatus === "verified"
+    || membershipVerified
+  const issuanceAuthorityOk = membershipVerified
+    || input.authorityStatus === "attested_pending"
+    || input.authorityStatus === "verified"
 
   if (!demoCompleted) {
     blockers.push({
@@ -83,10 +106,11 @@ export function buildTelloyaSalesWorkspace(input: {
     || onboarding?.step === "locations"
   )
 
+  // Original enquiry preference is optional once Admin has saved a valid draft plan.
   if (!planTier) {
     exceptions.push({
       code: "plan_interest_missing",
-      message: "The enquiry did not record a Basic, Growth, Pro or Custom preference. Confirm the plan before preparing a sendable offer.",
+      message: "Choose a Basic, Growth, Pro or Custom plan on the quote draft before preparing a sendable offer.",
     })
   } else if (planTier === "custom") {
     exceptions.push({
@@ -102,15 +126,15 @@ export function buildTelloyaSalesWorkspace(input: {
     })
   }
 
-  if (onboarding?.membership === "revoked") {
+  if (onboarding?.membership === "revoked" || input.authorityStatus === "revoked") {
     exceptions.push({
       code: "revoked_membership",
       message: "Business authority has been withdrawn. Matching does not restore it.",
     })
-  } else if (onboarding?.membership === "pending" || (request?.businessId && !onboarding?.membership)) {
+  } else if (!issuanceAuthorityOk && (onboarding?.membership === "pending" || (request?.businessId && !onboarding?.membership))) {
     exceptions.push({
       code: "confirm_business_authority",
-      message: "Confirm business authority. Pending membership is not verified authority.",
+      message: "Confirm business authority at demo completion before Approve & Send.",
     })
   } else if (onboarding?.businesses.some(item => item.membership === "revoked") && !onboarding.membership) {
     exceptions.push({
@@ -126,7 +150,7 @@ export function buildTelloyaSalesWorkspace(input: {
         code: "resolve_business",
         message: "More than one business could apply. Confirm the matching business before continuing.",
       })
-    } else if (usable.length === 1) {
+    } else if (usable.length === 1 && !issuanceAuthorityOk) {
       exceptions.push({
         code: "confirm_business_authority",
         message: "Confirm the business. A sole existing membership is not selected without matching enquiry evidence.",
@@ -161,8 +185,6 @@ export function buildTelloyaSalesWorkspace(input: {
   const plans = onboarding?.approvedPlans ?? []
   const offerable = plans.filter(plan => plan.offerable)
   const catalogueConfigured = telloyaCatalogueConfigured(plans)
-  // Catalogue configured ≠ request offerable. Zero selected locations correctly
-  // makes plans unofferable without meaning the approved catalogue is missing.
   if (demoCompleted && !catalogueConfigured) {
     blockers.push({
       code: "approved_catalogue_missing",
@@ -179,10 +201,10 @@ export function buildTelloyaSalesWorkspace(input: {
       message: "Not sendable — tax treatment is not configured.",
     })
   }
-  if (onboarding?.membership !== "verified") {
+  if (!issuanceAuthorityOk) {
     blockers.push({
       code: "business_authority_unverified",
-      message: "Business authority must be verified before a sendable offer can be prepared.",
+      message: "Record demo attestation of business authority before a sendable offer can be prepared.",
     })
   }
   if (selectedLocations.length === 0) {
@@ -223,9 +245,9 @@ export function buildTelloyaSalesWorkspace(input: {
   const blockingException = exceptions.length > 0
   const sendable = demoCompleted
     && !blockingException
-    && onboarding?.membership === "verified"
+    && Boolean(issuanceAuthorityOk)
     && selectedLocations.length > 0
-    && Boolean(onboarding.termsConfigured)
+    && Boolean(onboarding?.termsConfigured)
     && offerable.length > 0
     && input.offer.availability !== "ready"
 
@@ -260,6 +282,7 @@ export function buildTelloyaSalesWorkspace(input: {
     exceptions,
     blockers: [...new Map(blockers.map(item => [item.code, item])).values()],
     sendable,
+    authorityAttested: Boolean(issuanceAuthorityOk),
     needsReconciliation: Boolean(needsReconciliation),
     onboardingStep: onboarding?.step ?? null,
   }

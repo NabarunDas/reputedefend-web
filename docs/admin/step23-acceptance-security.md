@@ -70,6 +70,7 @@ exercised. Rendering a component is not acceptance and was not accepted as such.
 | Guard manual checks | `/guard/checks`, `/guard/checks/[obligationId]` | PASS |
 | Guard alerts | `/guard/alerts`, `/guard/alerts/[alertId]` | PASS |
 | Jobs and outbox | `/operations/jobs` | PASS |
+| Clean DEV catalogue restore | `/operations/clean-dev-catalogue-restore` | PASS |
 | Reports | `/reports`, `/reports/[key]` | PASS |
 | Settings and operational policy | `/settings` | PASS |
 | Message templates | `/settings/templates` | PASS |

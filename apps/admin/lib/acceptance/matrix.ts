@@ -520,6 +520,27 @@ export const acceptanceMatrix: AcceptanceRow[] = [
     status: "PASS",
   },
   {
+    area: "Clean DEV catalogue restore",
+    routes: ["/operations/clean-dev-catalogue-restore"],
+    surfaces: ["/api/operations/clean-dev-catalogue-restore"],
+    action: "One-time authenticated restore of the approved Telloya catalogue on profilerelaunch-clean-dev from a gated Admin Preview.",
+    expected:
+      "The page stays closed unless the Preview restore opt-in, clean-DEV Auth opt-in, clean DEV SUPABASE_URL and disabled external capabilities all match. A confirmed same-origin POST with an Idempotency-Key calls the operator-installed restore RPC, which pins fingerprints and exact catalogue mappings and refuses stale replay.",
+    authorization: staffAndSession + " Preview-only ADMIN_CLEAN_DEV_CATALOGUE_RESTORE=true with matching clean-DEV Auth branch pin; absent by default.",
+    persistence:
+      "Operator-applied restore receipts and lock rows in admin_private; Telloya agreement/plans/conditions and shared agreement re-attribution via existing approval RPCs. No Stripe/Resend/Retell activation.",
+    negative:
+      "Wrong environment, missing restore opt-in, Production or rollback DEV URL, live communications/Stripe/Retell flags, cross-origin requests, missing session, hash mismatches, partial or stale catalogue state and concurrent restores are refused without mutating Production.",
+    evidence: [
+      "lib/ops/dev-clean-r2-restore-command.test.ts",
+      "lib/ops/dev-clean-r2-restore-gate.test.ts",
+      "lib/ops/approved-catalogue-package.test.ts",
+      "lib/ops/ops-dev-r2-restore-sql.test.ts",
+      "app/operations/clean-dev-catalogue-restore/page.test.tsx",
+    ],
+    status: "PASS",
+  },
+  {
     area: "Reports",
     routes: ["/reports", "/reports/[key]"],
     surfaces: ["/api/operations/reports/export", "/api/operations/reports/filters"],

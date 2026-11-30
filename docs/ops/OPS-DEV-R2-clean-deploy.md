@@ -101,13 +101,16 @@ psql "$CLEAN_DEV_SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/ops/ops-dev-r2-r
    - same-origin browser `Origin`
    - `Idempotency-Key` UUID
    - JSON `{ "confirm": true, "targetProjectRef": "zxrpyhqjlkkyjphctiam" }`
-5. The command calls `admin_ops_dev_r2_restore_approved_catalogue_v1` with the hashed Admin session. That function atomically:
+5. The command calls `admin_ops_dev_r2_restore_approved_catalogue_v1` with the hashed Admin session. That function:
+   - independently pins body / cancellation / composite hashes (caller-supplied expected hashes are not trusted)
+   - validates ledger `130` / head `20261128140000` and the empty operational-data baseline
    - installs `TELLOYA-REVIEW-2026-11-28-B` + Basic/Growth/Pro plans/conditions (owner `approved_by` only)
-   - re-approves the six shared agreements via existing RPCs with **new-environment evidence**
-   - refuses disposable fixtures and hash mismatches
+   - re-approves the six shared agreements via existing RPCs with **new-environment evidence** (distinct from original solicitor approval)
+   - fails closed on concurrency, partial state, disposable fixtures, and hash mismatches
 6. Verify read-only: catalogue APPROVED, hashes above, 3 plans, 6 operative shared agreements, 5 prices, seller VAT `NOT_VAT_REGISTERED`, zero customers/enquiries/cases/quotes/subscriptions, **no** `TELLOYA-OPS-DEV-R1-DISPOSABLE`.
+7. After success: unset `ADMIN_CLEAN_DEV_CATALOGUE_RESTORE` and apply `scripts/ops/ops-dev-r2-restore-rpc-uninstall.sql`.
 
-Library: `apps/admin/lib/ops/dev-clean-approved-config.ts` (PGlite-proven). Hosted mutate remains ChatGPT/operator-owned; Cursor does not execute it.
+Library: `apps/admin/lib/ops/approved-catalogue-package.ts` (runtime-safe) + `dev-clean-approved-config.ts` (PGlite-proven). Hosted mutate remains ChatGPT/operator-owned; Cursor does not execute it.
 
 ## Admin authentication
 

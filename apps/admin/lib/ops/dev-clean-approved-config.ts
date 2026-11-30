@@ -5,15 +5,15 @@
  */
 
 import { randomUUID } from "node:crypto"
-import { CLEAN_BOOT_CATALOGUE } from "./dev-clean-boot"
 import {
   APPROVED_TELLOYA_AGREEMENT_ID,
   APPROVED_TELLOYA_BODY_SHA256,
+  CLEAN_BOOT_CATALOGUE,
   HOSTED_TELLOYA_AGREEMENT,
   SHARED_AGREEMENT_VERSIONS,
   SHARED_PRICE_SEEDS,
   loadApprovedTelloyaPackage,
-} from "./dev-clean-r2"
+} from "./approved-catalogue-package"
 import { type Sql } from "./dev-clean-catalogue"
 
 /** New-environment attribution for the omnibus row. Not a solicitor confirmation sentence. */

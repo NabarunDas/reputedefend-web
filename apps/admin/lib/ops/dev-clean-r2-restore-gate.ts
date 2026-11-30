@@ -3,8 +3,11 @@
  * Production, rollback DEV, and any Preview with live external capabilities stay closed.
  */
 
-import { CLEAN_DEV_PROJECT_REF, ROLLBACK_DEV_PROJECT_REF } from "./dev-clean-r2-url"
-import { PROD_FORBIDDEN_PROJECT_REF } from "./dev-clean-boot"
+import {
+  CLEAN_DEV_PROJECT_REF,
+  PROD_FORBIDDEN_PROJECT_REF,
+  ROLLBACK_DEV_PROJECT_REF,
+} from "./dev-clean-r2-url"
 
 export const CLEAN_DEV_SUPABASE_URL = `https://${CLEAN_DEV_PROJECT_REF}.supabase.co`
 export const ROLLBACK_DEV_SUPABASE_URL = `https://${ROLLBACK_DEV_PROJECT_REF}.supabase.co`

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import { sessionCookie } from "../auth/config"
-import { APPROVED_TELLOYA_BODY_SHA256, HOSTED_TELLOYA_AGREEMENT } from "./dev-clean-r2"
+import { APPROVED_TELLOYA_BODY_SHA256, HOSTED_TELLOYA_AGREEMENT } from "./approved-catalogue-package"
 import { CLEAN_DEV_SUPABASE_URL, ROLLBACK_DEV_SUPABASE_URL } from "./dev-clean-r2-restore-gate"
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
@@ -75,13 +75,13 @@ describe("authenticated clean DEV catalogue restore command", () => {
     expect(mocks.rpc).toHaveBeenCalledWith(RESTORE_RPC, expect.objectContaining({
       p_token: `hash:${token}`,
       p_request: key,
-      p_expected_body_sha: APPROVED_TELLOYA_BODY_SHA256,
-      p_expected_content_hash: HOSTED_TELLOYA_AGREEMENT.contentHash,
     }))
-    const args = mocks.rpc.mock.calls[0][1] as { p_body: string; p_cancellation: string }
-    expect(Buffer.byteLength(args.p_body, "utf8")).toBe(9986)
-    expect(args.p_cancellation).toHaveLength(888)
-    expect(args.p_body).not.toContain("TELLOYA-OPS-DEV-R1-DISPOSABLE")
+    const args = mocks.rpc.mock.calls[0][1] as Record<string, unknown>
+    expect(args).not.toHaveProperty("p_expected_body_sha")
+    expect(args).not.toHaveProperty("p_expected_content_hash")
+    expect(Buffer.byteLength(args.p_body as string, "utf8")).toBe(9986)
+    expect(args.p_cancellation as string).toHaveLength(888)
+    expect(args.p_body as string).not.toContain("TELLOYA-OPS-DEV-R1-DISPOSABLE")
   })
 
   it("treats repeated execution as already restored or replay", async () => {
@@ -126,6 +126,12 @@ describe("authenticated clean DEV catalogue restore command", () => {
 
   it("fails closed on partial/hash mismatch responses", async () => {
     mocks.rpc.mockResolvedValue({ status: "hash_mismatch", field: "body" })
+    expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
+    mocks.rpc.mockResolvedValue({ status: "partial_state", field: "telloya_agreement" })
+    expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
+    mocks.rpc.mockResolvedValue({ status: "busy" })
+    expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
+    mocks.rpc.mockResolvedValue({ status: "ledger_mismatch" })
     expect((await cleanDevCatalogueRestoreCommand(req(validBody))).status).toBe(409)
     mocks.rpc.mockResolvedValue({
       status: "restored",

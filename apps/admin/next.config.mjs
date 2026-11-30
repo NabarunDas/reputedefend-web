@@ -6,6 +6,13 @@ const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url))
 const config = {
   poweredByHeader: false,
   outputFileTracingRoot: repositoryRoot,
+  // Keep approved Telloya body/cancellation bytes inside the Admin serverless
+  // bundle. Restore must not pull offline migration inventory into the build.
+  outputFileTracingIncludes: {
+    "/api/operations/clean-dev-catalogue-restore": [
+      "./lib/ops/approved-docs/**",
+    ],
+  },
   turbopack: { root: repositoryRoot },
   async headers() {
     return [{

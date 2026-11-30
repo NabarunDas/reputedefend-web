@@ -9,7 +9,7 @@ import {
   HOSTED_TELLOYA_AGREEMENT,
   assertApprovedTelloyaPackage,
   loadApprovedTelloyaPackage,
-} from "./dev-clean-r2"
+} from "./approved-catalogue-package"
 import { cleanDevCatalogueRestoreBlock } from "./dev-clean-r2-restore-gate"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
@@ -77,18 +77,24 @@ export async function cleanDevCatalogueRestoreCommand(request: NextRequest): Pro
   }
 
   try {
+    // Hashes are pinned inside the RPC. Caller-supplied expected hashes are not trusted alone.
     const result = await backend().rpc<RestoreRpcResult>(RESTORE_RPC, {
       p_token: tokenHash(token),
       p_request: requestId,
       p_body: pack.body,
       p_cancellation: pack.cancellation,
       p_confirmations: pack.confirmations,
-      p_expected_body_sha: APPROVED_TELLOYA_BODY_SHA256,
-      p_expected_content_hash: HOSTED_TELLOYA_AGREEMENT.contentHash,
     })
     if (result.status === "unauthorised") return reply("Admin session not authorised.", 401)
     if (result.status === "invalid") return reply("Restore request was not accepted.", 400)
+    if (result.status === "busy") return reply("Another catalogue restore is already in progress. Retry shortly.", 409)
     if (result.status === "conflict") return reply("Restore request differs from an earlier request.", 409)
+    if (result.status === "ledger_mismatch" || result.status === "baseline_not_empty") {
+      return reply("Clean DEV baseline is not ready for catalogue restore. Nothing was restored.", 409, { status: result.status })
+    }
+    if (result.status === "partial_state") {
+      return reply("Catalogue is in a partial state. Restore refused until an operator remediates.", 409, { field: result.field })
+    }
     if (result.status === "hash_mismatch" || result.status === "forbidden_fixture") {
       return reply("Approved catalogue fingerprints could not be verified. Nothing was restored.", 409, { field: result.field })
     }

@@ -36,7 +36,7 @@ describe("Telloya commercial migration chain", () => {
     const pending = pendingMigrations()
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
-    expect(pending.map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql"])
+    expect(pending.map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql", "20261201120000_telloya_offer_premium_email_v2.sql"])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -589,6 +589,7 @@ describe("Telloya commercial readiness rehearsal", () => {
       }),
     ])
     expect(staleSetup).toMatchObject({ status: "conflict", reason: "version" })
+    await db.query("update public.admin_sessions set created_at = now() where token_hash = $1", [token])
     const startedSetup = await rpc<Result>("admin_commercial_begin_setup_v1", [
       token, randomUUID(), pinned.id, refreshed[0].subscription_version,
       JSON.stringify({
@@ -802,10 +803,16 @@ describe("Telloya commercial readiness rehearsal", () => {
     ])).toMatchObject({ status: "mail_disabled" })
     expect((await rows<{ n: number }>("select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'"))[0].n).toBe(0)
     await db.query("update public.enquiries set source = 'telloya', public_ref = 'TY-26-MAIL2A' where id = $1", [mailed.enquiryId])
-    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true)")
-    expect((await rows<{ status: string; approval_source: string | null }>(
-      "select status, approval_source from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and version = 1",
-    ))[0]).toEqual({ status: "DRAFT", approval_source: null })
+    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true")
+    const contractDraft = (await rows<{ id: string; record_version: number; status: string; approval_source: string | null }>(
+      `select id, record_version, status, approval_source
+       from admin_private.communication_templates
+       where template_key = 'TELLOYA_OFFER'
+         and body_text_template = admin_private.telloya_offer_composer_contract_body_v1()
+       order by version desc
+       limit 1`,
+    ))[0]
+    expect(contractDraft).toMatchObject({ status: "DRAFT", approval_source: null })
     expect(await rpc<Result>("telloya_offer_mail_v1", [
       token, randomUUID(), mailOffer.id, mailOffer.record_version + 1, "https://customer.profilerelaunch.com",
     ])).toMatchObject({ status: "stale_version" })
@@ -825,15 +832,12 @@ describe("Telloya commercial readiness rehearsal", () => {
       token, randomUUID(), mailOffer.id, mailOffer.record_version, "https://customer.profilerelaunch.com",
     ])).toMatchObject({ status: "template_unapproved" })
     await db.query("update public.admin_sessions set created_at = now() where token_hash = $1", [token])
-    const draft = (await rows<{ id: string; record_version: number }>(
-      "select id, record_version from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and version = 1",
-    ))[0]
     expect(await rpc<Result>("admin_settings_command_v1", [
-      token, randomUUID(), "approve_template_draft", { id: draft.id }, draft.record_version,
+      token, randomUUID(), "approve_template_draft", { id: contractDraft.id }, contractDraft.record_version,
     ])).toMatchObject({ status: "success" })
     expect((await rows<{ status: string; approval_source: string }>(
       "select status, approval_source from admin_private.communication_templates where id = $1",
-      [draft.id],
+      [contractDraft.id],
     ))[0]).toEqual({ status: "APPROVED", approval_source: "ADMIN" })
     const queued = await rpc<Result>("telloya_offer_mail_v1", [
       token, randomUUID(), mailOffer.id, mailOffer.record_version, "https://customer.profilerelaunch.com",
@@ -856,7 +860,7 @@ describe("Telloya commercial readiness rehearsal", () => {
     expect(stored.subject).toBe("Your Telloya proposal — TY-26-MAIL2A")
     expect(stored.subject).not.toContain(mailOffer.public_ref)
     expect(stored.body_text).toContain("Telloya — a ProfileRelaunch company")
-    expect(stored.body_text).toContain("Enquiry TY-26-MAIL2A")
+    expect(stored.body_text).toContain("Enquiry: TY-26-MAIL2A")
     expect(stored.body_text).toContain("Plan: Growth")
     expect(stored.body_text).toContain("Monthly Telloya amount: £79.00")
     expect(stored.body_text).toContain("Recurring monthly total: £79.00")
@@ -867,7 +871,8 @@ describe("Telloya commercial readiness rehearsal", () => {
     expect(stored.body_text.split(mailOffer.public_ref)).toHaveLength(2)
     expect(stored.body_html).toContain(">Review your offer</a>")
     expect(stored.body_html).toContain("Telloya — a ProfileRelaunch company")
-    expect(stored.body_html.match(/<a /g)).toHaveLength(1)
+    expect(stored.body_html).toContain('href="https://telloya.com"')
+    expect(stored.body_html.match(/<a /g)).toHaveLength(2)
     expect(stored.body_html).not.toContain("<script")
     expect((await rows<{ event_type: string }>(
       "select event_type from admin_private.communication_delivery_events where communication_id = $1",
@@ -890,7 +895,7 @@ describe("Telloya commercial readiness rehearsal", () => {
   })
 
   it("persists the approved plan, price, minutes and Guard cost for every Telloya plan", async () => {
-    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true)")
+    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true")
     const cases = [
       { email: "mail.basic@example.test", ref: "TY-26-BASIC2", plan: telloyaCataloguePlans.basicCap1, guard: false, lines: ["Plan: Basic", "Monthly Telloya amount: £49.00", "Recurring monthly total: £49.00", "Included minutes: 120", "Relaunch Guard: not included"] },
       { email: "mail.pro@example.test", ref: "TY-26-PRO2AA", plan: telloyaCataloguePlans.proCap1, guard: false, lines: ["Plan: Pro", "Monthly Telloya amount: £120.00", "Recurring monthly total: £120.00", "Included minutes: 500", "Relaunch Guard: not included"] },
@@ -918,12 +923,14 @@ describe("Telloya commercial readiness rehearsal", () => {
       expect(stored.subject).toBe(`Your Telloya proposal — ${item.ref}`)
       expect(stored.subject).not.toContain(offer.public_ref)
       expect(stored.delivery_status).toBe("NONE")
-      expect(stored.body_text).toContain(`Enquiry ${item.ref}`)
+      expect(stored.body_text).toContain(`Enquiry: ${item.ref}`)
       for (const line of item.lines) expect(stored.body_text).toContain(line)
-      expect(stored.body_text.split("https://")).toHaveLength(2)
-      expect(stored.body_html.match(/<a /g)).toHaveLength(1)
+      expect(stored.body_text.split("https://")).toHaveLength(3)
+      expect(stored.body_html.match(/<a /g)).toHaveLength(2)
       expect(stored.body_html).toContain(`/portal/onboarding/offer/${offer.public_ref}`)
+      expect(stored.body_html).toContain('href="https://telloya.com"')
       expect(stored.body_text).not.toContain(`Enquiry ${offer.public_ref}`)
+      expect(stored.body_text).not.toContain(`Enquiry: ${offer.public_ref}`)
     }
     await db.query("delete from admin_private.telloya_offer_mail_control")
   })
@@ -953,7 +960,7 @@ describe("Telloya commercial readiness rehearsal", () => {
       enquiryId: phone.enquiryId, planVersionId: telloyaCataloguePlans.growthCap1, guardLocationIds: [], reason,
     }, phone.version)).status).toBe("success")
     const phoneOffer = await offerRow(phone.enquiryId)
-    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true)")
+    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true")
     const before = (await rows<{ n: number }>("select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'"))[0].n
     expect(await rpc<Result>("telloya_offer_mail_v1", [
       token, randomUUID(), phoneOffer.id, phoneOffer.record_version, "https://customer.profilerelaunch.com",
@@ -967,7 +974,7 @@ describe("Telloya commercial readiness rehearsal", () => {
   })
 
   it("refuses a new offer email when agreement, tax, authority or an amendment block it", async () => {
-    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true)")
+    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true")
     const counts = async (subscriptionId: string) => (await rows<{ communications: number; outbox: number }>(
       `select
          (select count(*)::int from public.communications where commercial_subscription_id = $1) as communications,

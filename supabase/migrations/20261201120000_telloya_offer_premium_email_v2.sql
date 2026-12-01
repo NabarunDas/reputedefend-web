@@ -1032,5 +1032,239 @@ REVOKE ALL ON FUNCTION public.telloya_offer_compose_context_v1(text, uuid, text)
 GRANT EXECUTE ON FUNCTION public.telloya_offer_compose_context_v1(text, uuid, text)
   TO service_role;
 
+-- Premium branded TELLOYA_OFFER bodies include https://telloya.com in the legal footer.
+-- Allow that exact brand URL through shared dispatch link validation without widening origin checks.
+-- Invite-path TELLOYA_OFFER bodies use /login/invite/ready without embedding VC- public_ref.
+-- Keep subscription public_ref validation for the offer-URL branch only.
+CREATE OR REPLACE FUNCTION admin_private.dev_mail_link_reason_v1(
+  p_template text, p_text text, p_html text, p_origin text, p_case_ref text
+) RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  body text := coalesce(p_text, '') || ' ' || coalesce(p_html, '');
+  url text;
+  action_id text;
+  text_action text;
+  html_action text;
+  text_actions integer;
+  html_actions integer;
+  ref text;
+  needs_portal boolean;
+  offer_text text;
+  offer_html text;
+  offer_count_text integer;
+  offer_count_html integer;
+  invite_count_text integer;
+  invite_count_html integer;
+  invite_text text;
+  invite_html text;
+BEGIN
+  IF position('#t=' in coalesce(p_text, '')) > 0 OR position('#t=' in coalesce(p_html, '')) > 0 THEN
+    RETURN 'origin';
+  END IF;
+  FOR url IN
+    SELECT m[1] FROM regexp_matches(body, 'https?://[^[:space:]<>"]+', 'g') AS m
+  LOOP
+    IF position('?' in url) > 0 OR position('#' in url) > 0 OR left(url, 8) IS DISTINCT FROM 'https://' THEN
+      RETURN 'origin';
+    END IF;
+    -- Exact branding only. Not a path, subdomain, token, or action link.
+    IF url IN (
+      'https://profilerelaunch.com',
+      'https://profilerelaunch.com/',
+      'https://www.profilerelaunch.com',
+      'https://www.profilerelaunch.com/',
+      'https://profilerelaunch.com/brand/profile-relaunch-logo.png',
+      'https://telloya.com',
+      'https://telloya.com/',
+      'https://www.telloya.com',
+      'https://www.telloya.com/'
+    ) THEN
+      CONTINUE;
+    END IF;
+    IF p_origin IS NULL THEN
+      IF url !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app(/|$)' THEN
+        RETURN 'foreign_link';
+      END IF;
+    ELSIF NOT (url = p_origin OR left(url, length(p_origin) + 1) = p_origin || '/') THEN
+      RETURN 'foreign_link';
+    END IF;
+    IF position('/portal/cases/' IN url) > 0 THEN
+      IF p_case_ref IS NULL
+        OR (
+          position('/portal/cases/' || p_case_ref || '/' IN url) = 0
+          AND right(url, length('/portal/cases/' || p_case_ref)) IS DISTINCT FROM '/portal/cases/' || p_case_ref
+        )
+      THEN
+        RETURN 'origin';
+      END IF;
+    END IF;
+    IF position('/action/' IN url) > 0 THEN
+      IF p_template IN (
+        'CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT',
+        'GUIDED_PAYMENT_REQUEST', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION'
+      ) THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NULL THEN
+        IF url !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+          RETURN 'origin';
+        END IF;
+      ELSE
+        IF left(url, length(p_origin) + 8) IS DISTINCT FROM p_origin || '/action/' THEN
+          RETURN 'origin';
+        END IF;
+        action_id := substring(url FROM length(p_origin) + 9);
+        IF action_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+          RETURN 'origin';
+        END IF;
+      END IF;
+    END IF;
+  END LOOP;
+  IF p_template IN ('CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT') THEN
+    IF position('/action/' in body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF p_template = 'TELLOYA_OFFER' THEN
+    IF p_case_ref IS NULL OR p_case_ref !~ '^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+      RETURN 'origin';
+    END IF;
+    IF position('/action/' IN body) > 0 OR position('/portal/cases/' IN body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    -- Invite-placeholder TELLOYA_OFFER bodies do not embed the VC- public_ref; the offer-URL
+    -- branch still requires the href to end with p_case_ref. Do not require VC- in invite bodies.
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    SELECT count(*) INTO offer_count_text
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
+    SELECT count(*) INTO offer_count_html
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
+    invite_count_text := (length(coalesce(p_text, '')) - length(replace(coalesce(p_text, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
+    invite_count_html := (length(coalesce(p_html, '')) - length(replace(coalesce(p_html, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
+    offer_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
+    offer_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
+    invite_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    invite_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    IF invite_count_text = 1 AND invite_count_html = 1 AND offer_count_text = 0 AND offer_count_html = 0 THEN
+      IF invite_text IS DISTINCT FROM invite_html OR invite_text IS NULL THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NOT NULL AND left(invite_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NULL AND invite_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/login/invite/ready$' THEN
+        RETURN 'origin';
+      END IF;
+      RETURN NULL;
+    END IF;
+    IF offer_count_text IS DISTINCT FROM 1
+      OR offer_count_html IS DISTINCT FROM 1
+      OR offer_text IS DISTINCT FROM offer_html
+      OR offer_text IS NULL
+      OR right(offer_text, length(p_case_ref)) IS DISTINCT FROM p_case_ref
+      OR invite_count_text IS DISTINCT FROM 0
+      OR invite_count_html IS DISTINCT FROM 0
+    THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND left(offer_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND offer_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+  needs_portal := p_template IN (
+    'EVIDENCE_REQUEST', 'QUOTE_OFFER', 'GUIDED_PAYMENT_REQUEST', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION'
+  );
+  IF NOT needs_portal THEN
+    RETURN 'origin';
+  END IF;
+  IF p_case_ref IS NOT NULL THEN
+    IF position(p_case_ref IN coalesce(p_text, '')) = 0 OR position(p_case_ref IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    FOR ref IN
+      SELECT m[1] FROM regexp_matches(body, '((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})', 'g') AS m
+    LOOP
+      IF ref IS DISTINCT FROM p_case_ref THEN
+        RETURN 'origin';
+      END IF;
+    END LOOP;
+  END IF;
+  IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template IN ('EVIDENCE_REQUEST', 'QUOTE_OFFER') THEN
+    SELECT count(*) INTO text_actions
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g');
+    SELECT count(*) INTO html_actions
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g');
+    text_action := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    html_action := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    IF text_actions IS DISTINCT FROM 1 OR html_actions IS DISTINCT FROM 1 OR text_action IS DISTINCT FROM html_action THEN
+      RETURN 'origin';
+    END IF;
+  END IF;
+  IF p_template = 'GUIDED_PACK_READY'
+    AND (
+      admin_private.fulfilment_page_count_v1(p_text, 'documents') IS DISTINCT FROM 1
+      OR admin_private.fulfilment_page_count_v1(p_html, 'documents') IS DISTINCT FROM 1
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template = 'GUIDED_COMPLETION'
+    AND (
+      position('/portal/cases/' IN coalesce(p_text, '')) = 0
+      OR position('/documents' IN coalesce(p_text, '')) = 0
+      OR position('/portal/cases/' IN coalesce(p_html, '')) = 0
+      OR position('/documents' IN coalesce(p_html, '')) = 0
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template = 'GUIDED_PAYMENT_REQUEST'
+    AND (
+      position('/portal/cases/' IN coalesce(p_text, '')) = 0
+      OR position('/payments' IN coalesce(p_text, '')) = 0
+      OR position('/portal/cases/' IN coalesce(p_html, '')) = 0
+      OR position('/payments' IN coalesce(p_html, '')) = 0
+      OR position('/action/' IN body) > 0
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, text, text)
+  TO service_role;
 NOTIFY pgrst, 'reload schema';
 COMMIT;

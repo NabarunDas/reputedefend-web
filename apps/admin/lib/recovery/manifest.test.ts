@@ -60,8 +60,8 @@ describe("the migration chain manifest", () => {
     })
     const premiumSql = readFileSync(new URL("20261201120000_telloya_offer_premium_email_v2.sql", directory), "utf8")
     expect(premiumSql).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
-    expect(createHash("md5").update(premiumSql).digest("hex")).toBe("4f216c8de6db4303528f795316959da9")
-    expect(createHash("sha256").update(premiumSql).digest("hex")).toBe("fe2ccbacadae91c95be0a58e47d3192331a43d96fe93bcad09c8aa9e3f2f38c3")
+    expect(createHash("md5").update(premiumSql).digest("hex")).toBe("d0e6492196d529c8a28e6f3e86512c36")
+    expect(createHash("sha256").update(premiumSql).digest("hex")).toBe("6c5d68f9651970dc77d11577566e21af9f8fdc445cf9a603baf6dd8bd90dccee")
 
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,

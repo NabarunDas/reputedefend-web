@@ -25,7 +25,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql"])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql", "20261201120000_telloya_offer_premium_email_v2.sql"])
   expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: true,
@@ -269,7 +269,9 @@ describe("Telloya approve-and-send from saved draft", () => {
     expect(String(preview.html)).toContain("Telloya — a ProfileRelaunch company")
     expect(String(preview.html)).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
     expect(String(preview.html)).toContain("Illustrative draft")
-    expect(String(preview.html)).not.toContain('href="https://')
+    expect(String(preview.html)).toContain('href="https://telloya.com"')
+    expect(String(preview.html)).not.toContain("/portal/onboarding/offer/")
+    expect(String(preview.html)).not.toContain(">Review your offer</a>")
     expect(String(preview.text)).toContain("Hello Alex Owner")
     expect(String(preview.text)).not.toContain("TELLOYA_OFFER_COMPOSER")
     expect(String(preview.subject)).toContain("[Draft estimate]")
@@ -295,7 +297,7 @@ describe("Telloya approve-and-send from saved draft", () => {
     ])
     expect(mailDisabled).toMatchObject({ status: "mail_disabled" })
 
-    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true)")
+    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true")
     const beforeAllow = (await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
     ))[0].n
@@ -425,7 +427,9 @@ describe("Telloya approve-and-send from saved draft", () => {
     expect(String(preview.text)).toContain("£150.00")
     expect(String(preview.text)).toContain("2 locations")
     expect(String(preview.html)).not.toContain("VC-PREVIEW")
-    expect(String(preview.html)).not.toContain('href="https://')
+    expect(String(preview.html)).toContain('href="https://telloya.com"')
+    expect(String(preview.html)).not.toContain("/portal/onboarding/offer/")
+    expect(String(preview.html)).not.toContain(">Review your offer</a>")
     expect((await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
     ))[0].n).toBe(beforeMail)

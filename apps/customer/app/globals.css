@@ -3645,18 +3645,18 @@ button.guided-submit { margin: 0.25rem 0 0; }
 }
 .offer-cap-control {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: stretch;
   min-width: 0;
   width: 100%;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  overflow: hidden;
 }
 .offer-cap-prefix {
-  display: block;
-  padding: 0.45rem 0.75rem 0;
+  display: grid;
+  place-items: center;
+  padding: 0 0.15rem 0 0.85rem;
   color: var(--green-dark);
   font-weight: 700;
 }
@@ -3666,8 +3666,7 @@ button.guided-submit { margin: 0.25rem 0 0; }
   min-width: 0;
   min-height: 44px;
   border: 0;
-  border-top: 1px solid var(--line);
-  padding: 0.55rem 0.75rem;
+  padding: 0.55rem 0.75rem 0.55rem 0.35rem;
   font: inherit;
   background: transparent;
 }

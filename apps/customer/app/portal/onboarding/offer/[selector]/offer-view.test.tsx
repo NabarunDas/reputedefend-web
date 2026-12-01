@@ -171,13 +171,13 @@ describe("commercial offer presentation", () => {
   })
 
   it("shows fail-closed banners for withdrawn, expired, and superseded offers", () => {
-    for (const [status, copy] of [
-      ["withdrawn", /withdrawn and cannot be accepted/],
-      ["expired", /expired and cannot be accepted/],
-      ["changed", /no longer current/],
-      ["superseded", /no longer current/],
-      ["terms_pending", /agreement for this offer is not available yet/],
-      ["conditions_pending", /commercial terms for this offer are not available yet/],
+    for (const [status, copy, badge] of [
+      ["withdrawn", /withdrawn and cannot be accepted/, "Withdrawn — cannot be accepted"],
+      ["expired", /expired and cannot be accepted/, "Expired — cannot be accepted"],
+      ["changed", /no longer current/, "No longer current"],
+      ["superseded", /no longer current/, "No longer current"],
+      ["terms_pending", /agreement for this offer is not available yet/, "Agreement pending"],
+      ["conditions_pending", /commercial terms for this offer are not available yet/, "Terms pending"],
     ] as const) {
       cleanup()
       render(<OfferView offer={{
@@ -188,6 +188,9 @@ describe("commercial offer presentation", () => {
         nextStep: "This offer cannot be accepted from this page.",
       }} />)
       expect(screen.getByText(copy)).toBeTruthy()
+      expect(screen.getByText(badge)).toBeTruthy()
+      expect(screen.queryByText("Ready to review")).toBeNull()
+      expect(screen.queryByRole("list", { name: "Customer journey" })).toBeNull()
       expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
       expect(screen.queryByRole("button", { name: "Continue to secure payment" })).toBeNull()
     }

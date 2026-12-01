@@ -187,6 +187,20 @@ function BusinessSection({ offer }: { offer: ShownOffer | Extract<CommercialOffe
   )
 }
 
+function offerStatusLabel(
+  offer: Exclude<CommercialOfferRead, { status: "unauthenticated" | "unavailable" }>,
+  accepted: boolean,
+): string {
+  if (accepted) return "Accepted — payment and setup follow separately"
+  if (offer.status === "ready") return "Ready to review"
+  if (offer.status === "withdrawn") return "Withdrawn — cannot be accepted"
+  if (offer.status === "expired") return "Expired — cannot be accepted"
+  if (offer.status === "changed" || offer.status === "superseded") return "No longer current"
+  if (offer.status === "terms_pending") return "Agreement pending"
+  if (offer.status === "conditions_pending") return "Terms pending"
+  return "Unavailable"
+}
+
 function OfferHero({
   offer,
   accepted,
@@ -220,7 +234,7 @@ function OfferHero({
             : offer.nextStep}
         </p>
         <p className="offer-hero-status" role="status">
-          {accepted ? "Accepted — payment and setup follow separately" : "Ready to review"}
+          {offerStatusLabel(offer, accepted)}
         </p>
       </div>
     </header>
@@ -254,14 +268,12 @@ export function OfferView({
   const accepted = offer.status === "accepted"
   const ready = offer.status === "ready"
   const pendingTerms = offer.status === "terms_pending"
-  const journeyStage = accepted
-    ? (offer.payment?.state === "started" || offer.payment?.state === "preparing" || paymentAction ? "payment" : "payment")
-    : "review"
+  const journeyStage = accepted ? "payment" : ready ? "review" : null
 
   return (
     <div className="onboarding-page offer-page">
       <OfferHero offer={offer} accepted={accepted} />
-      <JourneyProgress stage={journeyStage} />
+      {journeyStage ? <JourneyProgress stage={journeyStage} /> : null}
 
       {ready || accepted ? (
         <div className="offer-layout">

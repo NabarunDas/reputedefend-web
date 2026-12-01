@@ -38,7 +38,7 @@ import { POST as commandPost } from "@/app/api/action/command/route"
 import { POST as exchangePost } from "@/app/api/action/exchange/route"
 import { pendingCookie, sessionCookie } from "@/lib/config"
 import { PORTAL_LOGIN_MESSAGE, PORTAL_VERIFY_ERROR } from "@/lib/portal/email"
-import { portalInviteCookieName, portalInviteHandoffCookieName, portalPendingCookieName, portalSessionCookieName } from "@/lib/portal/config"
+import { portalInviteCookieName, portalPendingCookieName, portalSessionCookieName } from "@/lib/portal/config"
 
 const origin = "https://customer.profilerelaunch.com"
 const customerId = "22222222-2222-4222-8222-222222222222"
@@ -329,7 +329,6 @@ describe("portal login verify", () => {
     expect(state.rpc.mock.calls[1][1].p_session_hash).not.toBe(hash(pending))
     expect(state.rpc.mock.calls[1][1].p_email).toBe("alex@example.com")
     expect(response.cookies.get(portalPendingCookieName())?.value).toBe("")
-    expect(response.cookies.get(portalInviteHandoffCookieName())?.value).toBe("")
     const setCookie = response.headers.getSetCookie().join("\n")
     expect(setCookie).toMatch(/HttpOnly/i)
     expect(setCookie).toMatch(/SameSite=Strict/i)
@@ -338,27 +337,6 @@ describe("portal login verify", () => {
     expect(setCookie).not.toMatch(/Domain=/i)
     expect(setCookie).not.toContain(sessionCookie)
     expect(setCookie).not.toContain(pendingCookie)
-  })
-
-  it("clears a stale invitation handoff during ordinary login", async () => {
-    state.rpc
-      .mockResolvedValueOnce({ status: "ok", email: "alex@example.com", customerId })
-      .mockResolvedValueOnce({ status: "ok" })
-      .mockResolvedValueOnce({ customerId, authUserId: authUser, email: "alex@example.com", authenticatedAt: "t", expiresAt: "t" })
-    state.verifyOtp.mockResolvedValue({
-      data: {
-        session: { access_token: "jwt" },
-        user: { id: authUser, email: "alex@example.com", email_confirmed_at: "2026-09-28T12:00:00.000Z" },
-      },
-      error: null,
-    })
-    const stale = "ab".repeat(32)
-    const response = await verifyPost(req("/api/portal/auth/verify", { code: "12345678" }, {
-      cookie: `${portalPendingCookieName()}=${pending}; ${portalInviteHandoffCookieName()}=${stale}`,
-    }))
-    expect(response.status).toBe(200)
-    expect(response.cookies.get(portalInviteHandoffCookieName())?.value).toBe("")
-    expect(response.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${portalInviteHandoffCookieName()}=;`))
   })
 
   it("uses a Secure __Host- portal cookie in production", async () => {
@@ -398,7 +376,6 @@ describe("portal sign-out", () => {
       expect(response.cookies.get(portalSessionCookieName())?.value).toBe("")
       expect(response.cookies.get(portalPendingCookieName())?.value).toBe("")
       expect(response.cookies.get(portalInviteCookieName())?.value).toBe("")
-      expect(response.cookies.get(portalInviteHandoffCookieName())?.value).toBe("")
     }
   })
 

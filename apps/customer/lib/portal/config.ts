@@ -33,13 +33,6 @@ export function portalInviteCookieName() {
   return process.env.NODE_ENV === "production" ? "__Host-pr-portal-invite" : "pr-portal-invite-dev"
 }
 
-/** Stores the just-consumed invitation hash so the handoff route may resolve one eligible offer. */
-export function portalInviteHandoffCookieName() {
-  return process.env.NODE_ENV === "production" ? "__Host-pr-portal-invite-handoff" : "pr-portal-invite-handoff-dev"
-}
-
-export const PORTAL_INVITE_HANDOFF_SECONDS = 120
-
 export function portalCookieOptions() {
   return {
     httpOnly: true as const,

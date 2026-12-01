@@ -82,7 +82,7 @@ describe("Telloya offer HTTP command", () => {
       text: "Hello",
       html: "<p>Hello</p>",
       recipient: null,
-      composerVersion: 1,
+      composerVersion: 2,
     })
     const response = await POST(req({ operation: "preview", enquiryId }))
     expect(response.status).toBe(200)
@@ -120,6 +120,19 @@ describe("Telloya offer HTTP command", () => {
     const communicationId = "66666666-6666-4666-8666-666666666666"
     mocks.rpc
       .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
+      .mockResolvedValueOnce({
+        status: "ready",
+        enquiryRef: "TY-26-Z8MUE7",
+        customerName: "Alex",
+        planLabel: "Basic",
+        minutesText: "120",
+        basePrice: "£49.00",
+        guardText: "not included",
+        totalPrice: "£49.00",
+        customNotes: "",
+        draftEstimate: false,
+        reviewHref: `${customer}/portal/onboarding/offer/VC-26-W6WUPJ`,
+      })
       .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
     const response = await POST(req({
       operation: "approve_send",
@@ -138,11 +151,14 @@ describe("Telloya offer HTTP command", () => {
     })
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "telloya_prepare_offer_from_draft_v1",
+      "telloya_offer_compose_context_v1",
       "telloya_offer_mail_v1",
     ])
-    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({
+    expect(mocks.rpc.mock.calls[2][1]).toEqual(expect.objectContaining({
       p_origin: customer,
       p_invitation_hashes: [expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/), expect.stringMatching(/^[a-f0-9]{64}$/)],
+      p_subject: expect.stringContaining("Telloya proposal"),
+      p_html: expect.stringContaining("TELLOYA_OFFER_COMPOSER_CONTRACT_V2"),
     }))
     expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
   })
@@ -152,8 +168,22 @@ describe("Telloya offer HTTP command", () => {
     stubDevelopLane()
     const previewAdmin = `https://${developAdminHost}`
     mocks.dispatchTelloya.mockResolvedValue("accepted")
+    const composeReady = {
+      status: "ready",
+      enquiryRef: "TY-26-Z8MUE7",
+      customerName: "Alex",
+      planLabel: "Basic",
+      minutesText: "120",
+      basePrice: "£49.00",
+      guardText: "not included",
+      totalPrice: "£49.00",
+      customNotes: "",
+      draftEstimate: false,
+      reviewHref: `${developPortal}/portal/onboarding/offer/VC-26-W6WUPJ`,
+    }
     mocks.rpc
       .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
+      .mockResolvedValueOnce(composeReady)
       .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
     const approve = await POST(req({
       operation: "approve_send",
@@ -176,6 +206,7 @@ describe("Telloya offer HTTP command", () => {
     mocks.dispatchTelloya.mockResolvedValue("accepted")
     mocks.rpc
       .mockResolvedValueOnce({ status: "ready", onboardingRequestId })
+      .mockResolvedValueOnce(composeReady)
       .mockResolvedValueOnce({ status: "replay", deliveryStatus: "NONE", communicationId })
     const mail = await POST(req({
       operation: "mail",
@@ -211,9 +242,23 @@ describe("Telloya offer HTTP command", () => {
     }))
 
     const communicationId = "66666666-6666-4666-8666-666666666666"
+    const composeReady = {
+      status: "ready",
+      enquiryRef: "TY-26-Z8MUE7",
+      customerName: "Alex",
+      planLabel: "Basic",
+      minutesText: "120",
+      basePrice: "£49.00",
+      guardText: "not included",
+      totalPrice: "£49.00",
+      customNotes: "",
+      draftEstimate: false,
+      reviewHref: `${developPortal}/portal/onboarding/offer/VC-26-W6WUPJ`,
+    }
     mocks.rpc.mockReset()
     mocks.rpc
       .mockResolvedValueOnce({ status: "success", subscriptionId, version: 3, existing: false, onboardingRequestId })
+      .mockResolvedValueOnce(composeReady)
       .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
     const approve = await POST(req({
       operation: "approve_send",
@@ -222,13 +267,14 @@ describe("Telloya offer HTTP command", () => {
       reason: "Customer confirmed Growth after the offline demo.",
     }, {}, previewAdmin))
     expect(approve.status).toBe(200)
-    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
+    expect(mocks.rpc.mock.calls[2][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
     expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
 
     mocks.rpc.mockReset()
     mocks.dispatchTelloya.mockClear()
     mocks.rpc
       .mockResolvedValueOnce({ status: "ready", onboardingRequestId })
+      .mockResolvedValueOnce(composeReady)
       .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
     const mail = await POST(req({
       operation: "mail",
@@ -238,9 +284,10 @@ describe("Telloya offer HTTP command", () => {
     expect(mail.status).toBe(200)
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "telloya_offer_invitation_context_v1",
+      "telloya_offer_compose_context_v1",
       "telloya_offer_mail_v1",
     ])
-    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
+    expect(mocks.rpc.mock.calls[2][1]).toEqual(expect.objectContaining({ p_origin: developPortal }))
     expect(mocks.dispatchTelloya).toHaveBeenCalledWith(communicationId, undefined)
   })
 
@@ -292,6 +339,16 @@ describe("Telloya offer HTTP command", () => {
         subscriptionId,
         version: 2,
         onboardingRequestId: "55555555-5555-4555-8555-555555555555",
+      })
+      .mockResolvedValueOnce({
+        status: "ready",
+        enquiryRef: "TY-26-Z8MUE7",
+        planLabel: "Basic",
+        minutesText: "120",
+        basePrice: "£49.00",
+        guardText: "not included",
+        totalPrice: "£49.00",
+        reviewHref: `${customer}/portal/onboarding/offer/VC-26-W6WUPJ`,
       })
       .mockResolvedValueOnce({ status: "mail_disabled" })
     const response = await POST(req({

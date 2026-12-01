@@ -241,7 +241,7 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     expect(stored.case_id).toBeNull()
     expect(stored.body_text).toContain(`${developOrigin}/portal/onboarding/offer/${publicRef}`)
     expect(stored.body_html).toContain(`${developOrigin}/portal/onboarding/offer/${publicRef}`)
-    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V1")
+    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
 
     const listed = await rpc<Json>("dev_mail_dispatch_candidates_v1", [20, developOrigin])
     expect(listed.communications?.map(row => row.communicationId)).toContain(communicationId)
@@ -294,7 +294,7 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     const wrongOrigin = "https://profilerelaunch-customer-git-develop-other.vercel.app"
     const wrongVc = "VC-26-AAAAA2"
     const caseLink = `${developOrigin}/portal/cases/PR-26-MALL2A/documents`
-    const composerMarker = "TELLOYA_OFFER_COMPOSER_CONTRACT_V1"
+    const composerMarker = "TELLOYA_OFFER_COMPOSER_CONTRACT_V2"
     await db.exec(`
       alter table public.communications disable trigger communications_fulfilment_email_guard;
       alter table public.communications disable trigger communications_protect_snapshot;

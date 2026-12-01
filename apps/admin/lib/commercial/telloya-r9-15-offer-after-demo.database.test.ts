@@ -245,7 +245,7 @@ describe("ADMIN-TY-R9-15 offer after demo end-to-end", () => {
     expect(stored.recipient).toBe(email)
     expect(stored.body_text).toContain(`${origin}/login/invite/ready`)
     expect(stored.body_html).toContain(`${origin}/login/invite/ready`)
-    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V1")
+    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
     expect(stored.body_text).not.toMatch(/\/login\/invite\/[a-f0-9]{64}/)
 
     const invitation = (await rows<{

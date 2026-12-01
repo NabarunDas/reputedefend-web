@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { brandAssets, brandColors, brandName, brandSiteUrl } from "@/lib/brand"
-import { customerEmailLogoUrl, customerEmailSecurityNote, renderCustomerEmail, trustedActionUrl } from "@/lib/email/customer-message"
+import {
+  customerEmailLogoUrl,
+  customerEmailSecurityNote,
+  renderCustomerEmail,
+  trustedActionUrl,
+  trustedCustomerLink,
+} from "@/lib/email/customer-message"
 
 const upload = "https://customer.profilerelaunch.com/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
@@ -59,5 +65,20 @@ describe("shared customer email", () => {
       title: "Update",
       blocks: [{ type: "button", label: "Open", url: `${upload}#t=abcdef` }],
     })).toBeNull()
+  })
+
+  it("trusts invitation and Telloya offer review links without changing the default ProfileRelaunch chrome", () => {
+    const invite = "https://customer.profilerelaunch.com/login/invite/ready"
+    const offer = "https://customer.profilerelaunch.com/portal/onboarding/offer/VC-26-W6WUPJ"
+    expect(trustedCustomerLink(invite)).toBe(true)
+    expect(trustedCustomerLink(offer)).toBe(true)
+    expect(trustedCustomerLink(`${offer}?x=1`)).toBe(false)
+    const rendered = renderCustomerEmail({
+      title: "Your quotation",
+      blocks: [{ type: "paragraph", text: "Hello," }],
+    })
+    expect(rendered?.html).toContain(customerEmailLogoUrl)
+    expect(rendered?.html).toContain(`alt="${brandName}"`)
+    expect(rendered?.html).not.toContain('bgcolor="#10261F"')
   })
 })

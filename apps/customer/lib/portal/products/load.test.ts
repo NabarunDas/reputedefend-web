@@ -56,12 +56,15 @@ describe("My Products commercial read", () => {
     if (loaded.status !== "ready") return
     expect(loaded.products).toHaveLength(3)
     expect(loaded.products.map(product => product.key)).toEqual(["recovery", "guard", "telloya"])
-    expect(loaded.products[2].unavailableReason).toBe("Telloya is not open in your portal yet.")
+    expect(loaded.products[2].unavailableReason).toBeNull()
     expect(loaded.products[2].statusLabel).toBeUndefined()
-    expect(loaded.products[2].actions).toEqual([{ label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com" }])
+    expect(loaded.products[2].actions).toEqual([
+      { label: "Learn more", href: "https://telloya.com", kind: "discover" },
+      { label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com", kind: "enquire" },
+    ])
     expect(loaded.products[2].actions.map(action => action.href).join(" ")).not.toMatch(/\/portal\/telloya|telloya\.com\/enquire/)
-    expect(loaded.products[1].actions).toContainEqual({ label: "Open dashboard", href: "/portal/guard" })
-    expect(loaded.products[0].actions).toContainEqual({ label: "Open dashboard", href: "/portal/recovery" })
+    expect(loaded.products[1].actions).toContainEqual({ label: "Open dashboard", href: "/portal/guard", kind: "open_workspace" })
+    expect(loaded.products[0].actions).toContainEqual({ label: "Open dashboard", href: "/portal/recovery", kind: "open_workspace" })
     expect(rpc).not.toHaveBeenCalled()
     expect(rpc).not.toHaveBeenCalledWith("customer_portal_products_v1", expect.anything())
     expect(JSON.stringify(loaded.products)).not.toMatch(/Not subscribed|Subscribe|\/portal\/telloya/)
@@ -84,10 +87,10 @@ describe("My Products commercial read", () => {
     expect(rpc).toHaveBeenCalledWith("customer_portal_onboarding_status_v1", { p_token_hash: hash })
     expect(rpc.mock.calls.every(call => Object.keys(call[1]).join() === "p_token_hash")).toBe(true)
     expect(failed.products[0].status).toBe("open")
-    expect(failed.products[0].actions).toContainEqual({ label: "Open dashboard", href: "/portal/recovery" })
+    expect(failed.products[0].actions).toContainEqual({ label: "Open dashboard", href: "/portal/recovery", kind: "open_workspace" })
     expect(failed.products[1].statusLabel).toBeUndefined()
     expect(failed.products[1].context).toContain("Status temporarily unavailable.")
-    expect(failed.products[1].actions).toContainEqual({ label: "Open dashboard", href: "/portal/guard" })
+    expect(failed.products[1].actions).toContainEqual({ label: "Open dashboard", href: "/portal/guard", kind: "open_workspace" })
     expect(failed.products[1].context).toContain("Monitoring is recorded for 1 location.")
     expect(failed.products[1].unavailableReason).toBe("Some extra details are temporarily unavailable. Monitoring already recorded is unchanged.")
     expect(JSON.stringify(failed.products[1])).not.toMatch(/stopped|no longer/)
@@ -129,7 +132,7 @@ describe("My Products commercial read", () => {
     if (closed.status !== "ready") return
     expect(rpc).toHaveBeenCalledTimes(1)
     expect(rpc).toHaveBeenCalledWith("customer_portal_products_v1", { p_token_hash: hash })
-    expect(closed.products[2].statusLabel).toBe("Not subscribed")
+    expect(closed.products[2].statusLabel).toBeUndefined()
     expect(closed.products[2].group).toBe("explore")
     expect(closed.products[2].actions.map(action => action.label)).not.toContain("Track setup")
 
@@ -146,7 +149,7 @@ describe("My Products commercial read", () => {
     expect(open.products[2].statusLabel).toBe("Request in progress")
     expect(open.products[2].group).toBe("yours")
     expect(open.products[2].statusLabel).not.toBe("Active")
-    expect(open.products[2].actions).toEqual([{ label: "Track setup", href: "/portal/onboarding" }])
+    expect(open.products[2].actions).toEqual([{ label: "View progress", href: "/portal/onboarding", kind: "track_progress" }])
   })
 
   it("does not turn a missing or unreadable onboarding read into Not subscribed", async () => {

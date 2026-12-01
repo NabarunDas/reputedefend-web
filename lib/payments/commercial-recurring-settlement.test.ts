@@ -14,9 +14,9 @@ import {
 } from "./commercial-recurring-settlement"
 
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2026-12-01T00:00:00.000Z"
-const renewalStart = "2026-12-01T00:00:00.000Z"
-const renewalEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
+const renewalStart = "2027-01-01T00:00:00.000Z"
+const renewalEnd = "2027-02-01T00:00:00.000Z"
 const customerId = "6f0c1a20-1c3e-4a7b-9d11-0a1b2c3d4e5f"
 const commercialSubscriptionId = "7a1d2b30-2d4f-4b8c-8e22-1b2c3d4e5f60"
 const acceptanceId = "8b2e3c40-3e50-4c9d-9f33-2c3d4e5f6071"

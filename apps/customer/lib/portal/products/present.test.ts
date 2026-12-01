@@ -5,11 +5,19 @@ import type { OnboardingRequestView } from "@/lib/portal/onboarding/types"
 import { presentProducts, type ProductCard, type ProductKey, type ProductSources } from "./present"
 
 const submittedAt = "2026-10-08T12:00:00.000Z"
-const assessment = { label: "Start an assessment", href: "https://profilerelaunch.com/get-help" }
-const guardEnquiry = { label: "Enquire about Relaunch Guard", href: "https://profilerelaunch.com/get-help" }
-const telloyaEmail = { label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com" }
-const openRecovery = { label: "Open dashboard", href: "/portal/recovery" }
-const openGuard = { label: "Open dashboard", href: "/portal/guard" }
+const learnMore = { label: "Learn more", href: "https://profilerelaunch.com", kind: "discover" as const }
+const telloyaLearnMore = { label: "Learn more", href: "https://telloya.com", kind: "discover" as const }
+const assessment = { label: "Start an assessment", href: "https://profilerelaunch.com/get-help", kind: "enquire" as const }
+const guardEnquiry = { label: "Enquire about Relaunch Guard", href: "https://profilerelaunch.com/get-help", kind: "enquire" as const }
+const telloyaEmail = { label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com", kind: "enquire" as const }
+const openRecovery = { label: "Open dashboard", href: "/portal/recovery", kind: "open_workspace" as const }
+const openGuard = { label: "Open dashboard", href: "/portal/guard", kind: "open_workspace" as const }
+const exploreRecovery = [learnMore, assessment]
+const exploreGuard = [learnMore, guardEnquiry]
+const exploreTelloya = [telloyaLearnMore, telloyaEmail]
+const trackSetup = { label: "View progress", href: "/portal/onboarding", kind: "track_progress" as const }
+const viewProgress = { label: "View progress", href: "/portal/onboarding", kind: "track_progress" as const }
+const viewPrevious = { label: "View previous request", href: "/portal/onboarding", kind: "track_progress" as const }
 
 function row(overrides: Partial<CustomerCaseRow> = {}): CustomerCaseRow {
   return {
@@ -74,11 +82,11 @@ describe("product launcher", () => {
     expect(tile(cards, "recovery").group).toBe("yours")
     expect(tile(cards, "recovery").actions).toEqual([openRecovery])
     expect(tile(cards, "guard").group).toBe("explore")
-    expect(tile(cards, "guard").actions).toEqual([guardEnquiry])
+    expect(tile(cards, "guard").actions).toEqual(exploreGuard)
     expect(tile(cards, "guard").statusLabel).toBeUndefined()
     expect(tile(cards, "telloya").group).toBe("explore")
-    expect(tile(cards, "telloya").actions).toEqual([telloyaEmail])
-    expect(tile(cards, "telloya").unavailableReason).toBe("Telloya is not open in your portal yet.")
+    expect(tile(cards, "telloya").actions).toEqual(exploreTelloya)
+    expect(tile(cards, "telloya").unavailableReason).toBeNull()
     expect(text(cards)).not.toMatch(/\b(Active|Paid|Trial|Subscribed|Not subscribed)\b/)
     expect(text(cards)).not.toContain("/portal/telloya")
     const source = readFileSync(new URL("./present.ts", import.meta.url), "utf8")
@@ -129,9 +137,9 @@ describe("product launcher", () => {
 
     const none = tile(presentProducts(sources({ recovery: emptyRecovery })), "recovery")
     expect(none.group).toBe("explore")
-    expect(none.actions).toEqual([assessment])
+    expect(none.actions).toEqual(exploreRecovery)
     expect(none.statusLabel).toBeUndefined()
-    expect(none.context).toBe("No cases are open on this account.")
+    expect(none.context).toBeNull()
     expect(labels(none)).not.toContain("Open dashboard")
 
     const missing = tile(presentProducts(sources({
@@ -148,15 +156,14 @@ describe("product launcher", () => {
   it("does not open Guard just because the monitoring query succeeds", () => {
     const empty = tile(presentProducts(sources()), "guard")
     expect(empty.group).toBe("explore")
-    expect(empty.actions).toEqual([guardEnquiry])
-    expect(empty.context).toContain("No covered locations are on file.")
-    expect(empty.context).not.toMatch(/Monitoring is recorded/)
+    expect(empty.actions).toEqual(exploreGuard)
+    expect(empty.context).toBeNull()
     expect(empty.statusLabel).toBeUndefined()
 
     const quiet = tile(presentProducts(sources({
       guard: { status: "ready", locations: [{ businessName: "Harbour Bakery", monitoringActive: false }] },
     })), "guard")
-    expect(quiet.actions).toEqual([guardEnquiry])
+    expect(quiet.actions).toEqual(exploreGuard)
     expect(quiet.context).toContain("Harbour Bakery")
     expect(quiet.context).not.toMatch(/Monitoring is recorded/)
 
@@ -181,14 +188,14 @@ describe("product launcher", () => {
     expect(tile(missing, "guard").group).toBe("unconfirmed")
     expect(tile(missing, "guard").actions).toEqual([])
     expect(tile(missing, "guard").statusLabel).toBe("Status temporarily unavailable")
-    expect(tile(missing, "recovery").actions).toEqual([assessment])
+    expect(tile(missing, "recovery").actions).toEqual(exploreRecovery)
   })
 
   it("leaves commercial labels off when no projection is supplied", () => {
     const cards = presentProducts(sources())
     expect(cards.map(card => card.statusLabel)).toEqual(["Cases open", undefined, undefined])
-    expect(tile(cards, "telloya").actions).toEqual([telloyaEmail])
-    expect(tile(cards, "telloya").unavailableReason).toBe("Telloya is not open in your portal yet.")
+    expect(tile(cards, "telloya").actions).toEqual(exploreTelloya)
+    expect(tile(cards, "telloya").unavailableReason).toBeNull()
     expect(text(cards)).not.toMatch(/Not subscribed|Status temporarily unavailable|Subscribe/)
   })
 
@@ -221,8 +228,8 @@ describe("product launcher", () => {
     expect(telloya.attention).toBe("This location is waiting for provider verification.")
     expect(text([telloya])).not.toMatch(/\bPaid\b|Subscribe|\/portal\/telloya/)
     expect(tile(cards, "guard").group).toBe("explore")
-    expect(tile(cards, "guard").statusLabel).toBe("Not subscribed")
-    expect(tile(cards, "guard").actions).toEqual([guardEnquiry])
+    expect(tile(cards, "guard").statusLabel).toBeUndefined()
+    expect(tile(cards, "guard").actions).toEqual(exploreGuard)
   })
 
   it("labels a pilot as a pilot and an expired pilot as expired", () => {
@@ -379,8 +386,8 @@ describe("product launcher", () => {
       },
     })), "telloya")
     expect(absent.group).toBe("explore")
-    expect(absent.statusLabel).toBe("Not subscribed")
-    expect(absent.actions).toEqual([telloyaEmail])
+    expect(absent.statusLabel).toBeUndefined()
+    expect(absent.actions).toEqual(exploreTelloya)
     expect(absent.attention).toBeNull()
 
     const mixed = tile(presentProducts(sources({
@@ -428,10 +435,10 @@ describe("product launcher", () => {
     expect(tile(recoveryOnly, "recovery").actions).toEqual([openRecovery])
     expect(tile(recoveryOnly, "recovery").statusLabel).not.toBe("Not subscribed")
     expect(tile(recoveryOnly, "guard").group).toBe("explore")
-    expect(tile(recoveryOnly, "guard").statusLabel).toBe("Not subscribed")
-    expect(tile(recoveryOnly, "guard").actions).toEqual([guardEnquiry])
+    expect(tile(recoveryOnly, "guard").statusLabel).toBeUndefined()
+    expect(tile(recoveryOnly, "guard").actions).toEqual(exploreGuard)
     expect(tile(recoveryOnly, "telloya").group).toBe("explore")
-    expect(tile(recoveryOnly, "telloya").actions).toEqual([telloyaEmail])
+    expect(tile(recoveryOnly, "telloya").actions).toEqual(exploreTelloya)
 
     const telloyaOnly = presentProducts(sources({
       recovery: emptyRecovery,
@@ -450,7 +457,7 @@ describe("product launcher", () => {
     expect(tile(telloyaOnly, "telloya").actions).toEqual([])
     expect(tile(telloyaOnly, "guard").group).toBe("explore")
     expect(tile(telloyaOnly, "recovery").group).toBe("explore")
-    expect(tile(telloyaOnly, "recovery").actions).toEqual([assessment])
+    expect(tile(telloyaOnly, "recovery").actions).toEqual(exploreRecovery)
     expect(text([tile(telloyaOnly, "telloya")])).not.toContain("/portal/telloya")
 
     const guardOnly = presentProducts(sources({
@@ -500,10 +507,10 @@ describe("product launcher", () => {
       commercial: { reads: { telloya: "ok", guard: "ok" }, businesses: [] },
     }))
     expect(none.every(card => card.group === "explore")).toBe(true)
-    expect(tile(none, "guard").statusLabel).toBe("Not subscribed")
-    expect(tile(none, "telloya").statusLabel).toBe("Not subscribed")
-    expect(tile(none, "recovery").actions).toEqual([assessment])
-    expect(tile(none, "guard").actions).toEqual([guardEnquiry])
+    expect(tile(none, "guard").statusLabel).toBeUndefined()
+    expect(tile(none, "telloya").statusLabel).toBeUndefined()
+    expect(tile(none, "recovery").actions).toEqual(exploreRecovery)
+    expect(tile(none, "guard").actions).toEqual(exploreGuard)
     expect(labels(tile(none, "guard"))).not.toContain("Open dashboard")
     expect(text(none)).not.toMatch(/\/portal\/telloya|checkout/)
   })
@@ -641,11 +648,11 @@ describe("product launcher", () => {
       onboarding: { status: "ready", requests: [progress()] },
     }))
     expect(tile(shown, "recovery").actions).toEqual([openRecovery])
-    expect(tile(shown, "guard").statusLabel).toBe("Not subscribed")
-    expect(tile(shown, "guard").actions).toEqual([guardEnquiry])
+    expect(tile(shown, "guard").statusLabel).toBeUndefined()
+    expect(tile(shown, "guard").actions).toEqual(exploreGuard)
     expect(tile(shown, "telloya").group).toBe("yours")
     expect(tile(shown, "telloya").statusLabel).toBe("Request in progress")
-    expect(tile(shown, "telloya").actions).toEqual([{ label: "Track setup", href: "/portal/onboarding" }])
+    expect(tile(shown, "telloya").actions).toEqual([trackSetup])
     expect(tile(shown, "telloya").context).toContain("Harbour Bakery")
     expect(text(shown)).not.toContain("/portal/telloya")
     expect(tile(shown, "telloya").actions.map(action => action.label)).not.toContain("Open dashboard")
@@ -656,8 +663,8 @@ describe("product launcher", () => {
     }))
     expect(tile(complete, "telloya").statusLabel).toBe("Offer being prepared")
     expect(tile(complete, "telloya").context).toContain("Complete for Harbour Bakery")
-    expect(tile(complete, "guard").statusLabel).toBe("Not subscribed")
-    expect(tile(complete, "guard").actions).toEqual([guardEnquiry])
+    expect(tile(complete, "guard").statusLabel).toBeUndefined()
+    expect(tile(complete, "guard").actions).toEqual(exploreGuard)
 
     const both = presentProducts(sources({
       commercial,
@@ -691,7 +698,7 @@ describe("product launcher", () => {
       onboarding: { status: "ready", requests: [progress({ stage: "ready", statusLabel: "Ready for use" })] },
     }))
     expect(tile(active, "telloya").statusLabel).toBe("Active")
-    expect(tile(active, "telloya").actions).toEqual([{ label: "View progress", href: "/portal/onboarding" }])
+    expect(tile(active, "telloya").actions).toEqual([viewProgress])
     expect(tile(active, "telloya").actions.map(action => action.label)).not.toContain("Open dashboard")
 
     const missed = presentProducts(sources({ commercial, onboarding: { status: "unavailable" } }))
@@ -702,7 +709,7 @@ describe("product launcher", () => {
     const closed = presentProducts(sources({ onboarding: { status: "unavailable" } }))
     expect(tile(closed, "telloya").group).toBe("explore")
     expect(tile(closed, "telloya").statusLabel).toBeUndefined()
-    expect(tile(closed, "telloya").actions).toEqual([telloyaEmail])
+    expect(tile(closed, "telloya").actions).toEqual(exploreTelloya)
     expect(text([tile(closed, "telloya")])).not.toMatch(/\bActive\b|Not subscribed/)
 
     const unknownService = presentProducts(sources({
@@ -712,7 +719,7 @@ describe("product launcher", () => {
     expect(tile(unknownService, "telloya").statusLabel).toBe("Awaiting verification")
     expect(tile(unknownService, "telloya").statusLabel).not.toBe("Not subscribed")
     expect(tile(unknownService, "telloya").statusLabel).not.toBe("Active")
-    expect(tile(unknownService, "telloya").actions).toEqual([{ label: "Track setup", href: "/portal/onboarding" }])
+    expect(tile(unknownService, "telloya").actions).toEqual([trackSetup])
   })
 
   it("keeps a closed request out of Your services and does not infer Active", () => {
@@ -745,14 +752,11 @@ describe("product launcher", () => {
       onboarding: { status: "ready", requests: [progress({ stage: "declined" })] },
     }))
     expect(tile(closed, "telloya").group).toBe("explore")
-    expect(tile(closed, "telloya").statusLabel).toBe("Not subscribed")
-    expect(tile(closed, "telloya").actions).toEqual([
-      telloyaEmail,
-      { label: "View previous request", href: "/portal/onboarding" },
-    ])
+    expect(tile(closed, "telloya").statusLabel).toBeUndefined()
+    expect(tile(closed, "telloya").actions).toEqual([viewPrevious, ...exploreTelloya])
     expect(tile(closed, "telloya").context).toContain("Request closed")
-    expect(tile(closed, "guard").statusLabel).toBe("Not subscribed")
-    expect(tile(closed, "guard").actions).toEqual([guardEnquiry])
+    expect(tile(closed, "guard").statusLabel).toBeUndefined()
+    expect(tile(closed, "guard").actions).toEqual(exploreGuard)
 
     const mixed = presentProducts(sources({
       commercial,
@@ -773,7 +777,7 @@ describe("product launcher", () => {
     expect(tile(mixed, "telloya").statusLabel).toBe("Request in progress")
     expect(tile(mixed, "telloya").statusLabel).not.toBe("Active")
     expect(tile(mixed, "telloya").context).not.toContain("Request closed")
-    expect(tile(mixed, "telloya").actions).toEqual([{ label: "Track setup", href: "/portal/onboarding" }])
+    expect(tile(mixed, "telloya").actions).toEqual([trackSetup])
 
     const setup = presentProducts(sources({
       commercial: {
@@ -787,7 +791,7 @@ describe("product launcher", () => {
       onboarding: { status: "ready", requests: [progress()] },
     }))
     expect(tile(setup, "telloya").statusLabel).toBe("Setup in progress")
-    expect(tile(setup, "telloya").actions).toEqual([{ label: "View previous request", href: "/portal/onboarding" }])
+    expect(tile(setup, "telloya").actions).toEqual([viewPrevious])
 
     const claimed = presentProducts(sources({
       commercial: {
@@ -1011,7 +1015,7 @@ describe("product launcher", () => {
         }],
       },
     })), "telloya")
-    expect(linked.actions).toEqual([{ label: "View setup steps", href: "/portal/onboarding/setup" }])
+    expect(linked.actions).toEqual([{ label: "View setup steps", href: "/portal/onboarding/setup", kind: "view_setup" }])
     vi.unstubAllEnvs()
   })
 })

@@ -16,7 +16,7 @@ const dock = "a033a000-0000-4000-8000-000000000022"
 const oven = "a033a000-0000-4000-8000-000000000024"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2026-12-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
 
 type Row = Record<string, unknown>
 let session = ""
@@ -819,7 +819,7 @@ describe("atomic commercial payment settlement", () => {
     const later = facts({
       eventId: secondEvent, invoiceId: "in_1P2abcDEF3ghiJKN", priceId: armed.priceId, sessionId: armed.sessionId,
       amount: armed.amount, identity: commercialIdentity(armed),
-      overrides: { periodStart: "2026-12-01T00:00:00.000Z", periodEnd: "2027-01-01T00:00:00.000Z", subscriptionPeriodStart: "2026-12-01T00:00:00.000Z", subscriptionPeriodEnd: "2027-01-01T00:00:00.000Z" },
+      overrides: { periodStart: "2027-01-01T00:00:00.000Z", periodEnd: "2027-02-01T00:00:00.000Z", subscriptionPeriodStart: "2027-01-01T00:00:00.000Z", subscriptionPeriodEnd: "2027-02-01T00:00:00.000Z" },
     })
     expect(await settle(second.jobId, second.leaseToken, later)).toMatchObject({ status: "mismatch", reason: "prior_settlement" })
     expect(await evidenceCount()).toBe(1)

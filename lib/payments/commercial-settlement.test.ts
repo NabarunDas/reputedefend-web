@@ -15,7 +15,7 @@ import {
 } from "./commercial-settlement"
 
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2026-12-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
 const customerId = "6f0c1a20-1c3e-4a7b-9d11-0a1b2c3d4e5f"
 const commercialSubscriptionId = "7a1d2b30-2d4f-4b8c-8e22-1b2c3d4e5f60"
 const acceptanceId = "8b2e3c40-3e50-4c9d-9f33-2c3d4e5f6071"
@@ -471,7 +471,7 @@ describe("commercial settlement verification", () => {
     expect(assess({ subscription: subscription({ priceId: "price_1PotherDEF3ghiKLM" }) })).toMatchObject({ status: "mismatch", reason: "subscription_price" })
     expect(assess({ subscription: subscription({ quantity: 2 }) })).toMatchObject({ status: "unsupported", reason: "subscription_quantity" })
     expect(assess({ subscription: subscription({ livemode: true }) })).toMatchObject({ status: "mismatch", reason: "livemode" })
-    expect(assess({ subscription: subscription({ currentPeriodEnd: "2027-01-01T00:00:00.000Z" }) })).toMatchObject({ status: "mismatch", reason: "period" })
+    expect(assess({ subscription: subscription({ currentPeriodEnd: "2027-02-01T00:00:00.000Z" }) })).toMatchObject({ status: "mismatch", reason: "period" })
     expect(assess({ subscription: subscription({ scheduleId: "sub_sched_1P2abcDEF" }) })).toMatchObject({ status: "mismatch", reason: "subscription_change" })
     expect(assess({ subscription: subscription({ metadata: { ...commercialMetadata, guardSubscriptionId: "4d5e6f70-5a72-4e1f-b155-4e5f60718293" } }) })).toMatchObject({ status: "mismatch", route: "suspicious", reason: "conflicting_metadata" })
     expect(assess({ subscription: subscription({ metadata: {} }) })).toMatchObject({ status: "pending", reason: "provider_incomplete", retryable: true })

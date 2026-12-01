@@ -32,7 +32,19 @@ jobs:
           getent hosts archive.ubuntu.com security.ubuntu.com azure.archive.ubuntu.com
           sudo apt-get update
           sudo apt-get install -y postgresql poppler-utils
-          curl -fsSL -o /tmp/postgrest.tar.xz https://github.com/PostgREST/postgrest/releases/download/v16.5/postgrest-v16.5-linux-static-x86-64.tar.xz
+          # GitHub release downloads occasionally return transient 5xx/618; retry before failing the job.
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
+              -o /tmp/postgrest.tar.xz \
+              https://github.com/PostgREST/postgrest/releases/download/v16.5/postgrest-v16.5-linux-static-x86-64.tar.xz; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "PostgREST download failed after ${attempt} attempts" >&2
+              exit 1
+            fi
+            sleep $((attempt * 4))
+          done
           sudo tar -xJf /tmp/postgrest.tar.xz -C /usr/local/bin
           postgrest --version
           find /usr/lib/postgresql -name initdb

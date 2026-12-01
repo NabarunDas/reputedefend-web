@@ -43,6 +43,8 @@ describe("product hub routes", () => {
     expect(source).toContain("unauthenticated")
     expect(source).toContain("productsHubEnabled()")
     expect(source).toContain('redirect("/portal/products")')
+    expect(source).not.toContain("invite/handoff")
+    expect(source).not.toContain("hasInviteHandoffCookie")
     expect(source).toContain("<PortalHome")
     const casePage = readFileSync(new URL("../cases/[reference]/page.tsx", import.meta.url), "utf8")
     expect(casePage).not.toContain("/portal/products")

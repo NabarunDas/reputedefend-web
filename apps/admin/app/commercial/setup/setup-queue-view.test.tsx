@@ -31,7 +31,7 @@ const item: SetupQueueItem = {
   financialStatus: "verified",
   paymentScope: "initial_settlement",
   periodStart: "2026-11-01T00:00:00.000Z",
-  periodEnd: "2026-12-01T00:00:00.000Z",
+  periodEnd: "2027-01-01T00:00:00.000Z",
   operationalStatus: "not_started",
   customerDisplay: "Payment received — setup pending",
   message: "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.",
@@ -202,7 +202,7 @@ describe("paid setup queue", () => {
     fireEvent.change(within(panel).getByLabelText("Customer confirmed at"), { target: { value: "" } })
     fireEvent.click(within(panel).getByRole("button", { name: "Review confirmation" }))
     expect(screen.getByRole("alert")).toHaveTextContent("Enter the date and time the customer confirmed these preferences.")
-    fireEvent.change(within(panel).getByLabelText("Customer confirmed at"), { target: { value: "2026-12-01T12:00" } })
+    fireEvent.change(within(panel).getByLabelText("Customer confirmed at"), { target: { value: "2099-01-01T12:00" } })
     fireEvent.click(within(panel).getByRole("button", { name: "Review confirmation" }))
     expect(screen.getByRole("alert")).toHaveTextContent("The confirmation time cannot be in the future.")
     fireEvent.change(within(panel).getByLabelText("Customer confirmed at"), { target: { value: "2026-11-04T15:00" } })

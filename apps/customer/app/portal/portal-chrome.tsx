@@ -19,13 +19,14 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
   const heading = workspaceHeading(pathname, shell)
   const navMode = shell === "guard" || shell === "recovery" || shell === "account"
     ? shell
-    : shell === "onboarding"
+    : shell === "onboarding" || shell === "telloya"
       ? "account"
       : "legacy"
-  const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding"
+  const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
+  const telloyaWorkspace = shell === "telloya"
 
   return (
-    <div className={shell === "launcher" ? "portal-shell portal-shell-launcher" : "portal-shell"}>
+    <div className={shell === "launcher" ? "portal-shell portal-shell-launcher" : telloyaWorkspace ? "portal-shell portal-shell-telloya" : "portal-shell"}>
       {shell === "launcher" ? null : (
         <div className="portal-bar">
           <div className="portal-context">

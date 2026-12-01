@@ -294,6 +294,7 @@ describe("invited portal login routes", () => {
     expect(cookies).toContain(`${portalSessionCookieName()}=`)
     expect(cookies).toMatch(new RegExp(`${portalPendingCookieName()}=;`))
     expect(cookies).toMatch(new RegExp(`${portalInviteCookieName()}=;`))
+    expect(cookies).not.toMatch(/invite-handoff/)
     expect(JSON.stringify(body)).not.toMatch(/alex@example.com|Bakery/)
     expect(JSON.stringify(body)).not.toContain(token)
     expect(state.updateUserById).not.toHaveBeenCalled()

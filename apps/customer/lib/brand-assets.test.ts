@@ -7,6 +7,9 @@ const repoRoot = new URL("../../../", import.meta.url)
 const pairs = [
   ["public/brand/profile-relaunch-logo.png", "apps/customer/public/brand/profile-relaunch-logo.png"],
   ["public/brand/profile-relaunch-logo-light.png", "apps/customer/public/brand/profile-relaunch-logo-light.png"],
+  ["apps/telloya/public/brand/telloya-connected-t-icon.webp", "apps/customer/public/brand/telloya-connected-t-icon.webp"],
+  ["apps/telloya/public/brand/telloya-connected-t-lockup.webp", "apps/customer/public/brand/telloya-connected-t-lockup.webp"],
+  ["apps/telloya/public/brand/telloya-connected-t-lockup-dark.webp", "apps/customer/public/brand/telloya-connected-t-lockup-dark.webp"],
   ["public/icon.png", "apps/customer/public/icon.png"],
   ["public/apple-icon.png", "apps/customer/public/apple-icon.png"],
 ] as const

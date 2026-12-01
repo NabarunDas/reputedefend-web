@@ -1,7 +1,7 @@
 import type { CustomerDashboard } from "@/lib/portal/cases/parse"
 import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import type { OnboardingRead, OnboardingRequestView } from "@/lib/portal/onboarding/types"
-import { requestAccessAction } from "./enquiry"
+import { discoverAction, requestAccessAction } from "./enquiry"
 
 /**
  * My Products launcher.
@@ -13,6 +13,9 @@ import { requestAccessAction } from "./enquiry"
  * unavailable and is not treated as unpurchased. A Guard query that succeeds
  * is not coverage and does not open a dashboard. No purchase path and no
  * Telloya workspace are linked.
+ *
+ * Action priority is structured by `kind`, never by parsing display labels.
+ * Eligible offer review outranks progress and discovery actions.
  */
 
 export type ProductKey = "recovery" | "guard" | "telloya"
@@ -21,9 +24,19 @@ export type ProductGroup = "yours" | "explore" | "unconfirmed"
 
 export type ProductPresentationStatus = "open" | "exploring" | "unavailable"
 
+export type ProductActionKind =
+  | "review_offer"
+  | "view_accepted_offer"
+  | "track_progress"
+  | "open_workspace"
+  | "view_setup"
+  | "enquire"
+  | "discover"
+
 export type ProductAction = {
   label: string
   href: string
+  kind: ProductActionKind
 }
 
 export type ProductCard = {
@@ -39,6 +52,12 @@ export type ProductCard = {
   actions: readonly ProductAction[]
   attention: string | null
   unavailableReason: string | null
+  /**
+   * True when an authoritative commercial read confirmed no subscription.
+   * Used only so a failed onboarding read can stay unconfirmed instead of
+   * exploring; never shown as customer-facing "Not subscribed" copy.
+   */
+  absenceConfirmed?: boolean
 }
 
 export type CommercialStatus =
@@ -110,11 +129,6 @@ const STATUS_UNAVAILABLE = "Status temporarily unavailable"
 const GUARD_DETAILS_UNAVAILABLE = "Some extra details are temporarily unavailable. Monitoring already recorded is unchanged."
 const TELLOYA_NOT_ACTIVE = "Telloya is not active yet."
 const TELLOYA_NO_WORKSPACE = "There is no Telloya workspace to open yet."
-const TELLOYA_CLOSED = "Telloya is not open in your portal yet."
-const PARTIALLY_ACTIVE = "Partially active"
-const STATUS_VARIES = "Status varies by location"
-const OPEN_DASHBOARD: ProductAction = { label: "Open dashboard", href: "" }
-
 const STATUS_LABEL: Record<CommercialStatus, string> = {
   not_subscribed: "Not subscribed",
   pending: "Pending",
@@ -126,6 +140,16 @@ const STATUS_LABEL: Record<CommercialStatus, string> = {
   expired: "Expired",
   cancelled: "Cancelled",
   unavailable: STATUS_UNAVAILABLE,
+}
+
+const ACTION_PRIORITY: Record<ProductActionKind, number> = {
+  review_offer: 10,
+  open_workspace: 20,
+  view_setup: 30,
+  view_accepted_offer: 40,
+  track_progress: 50,
+  discover: 70,
+  enquire: 80,
 }
 
 function businessContext(names: readonly string[]): string | null {
@@ -162,8 +186,8 @@ function summaryLabel(statuses: readonly CommercialStatus[]): string {
   if (statuses.some(status => status === "unavailable")) return STATUS_UNAVAILABLE
   const distinct = new Set(statuses)
   if (distinct.size === 1) return STATUS_LABEL[statuses[0]]
-  if (statuses.includes("active")) return PARTIALLY_ACTIVE
-  return STATUS_VARIES
+  if (statuses.includes("active")) return "Partially active"
+  return "Status varies by location"
 }
 
 function hasCases(dashboard: CustomerDashboard): boolean {
@@ -181,15 +205,44 @@ function joinParts(parts: readonly (string | null | undefined)[]): string | null
   return text.length > 0 ? text : null
 }
 
+function sortActions(actions: readonly ProductAction[]): ProductAction[] {
+  return [...actions].sort((left, right) => {
+    const byKind = ACTION_PRIORITY[left.kind] - ACTION_PRIORITY[right.kind]
+    if (byKind !== 0) return byKind
+    return left.label.localeCompare(right.label)
+  })
+}
+
+function uniqueActions(actions: readonly ProductAction[]): ProductAction[] {
+  const seen = new Set<string>()
+  const ordered: ProductAction[] = []
+  for (const action of sortActions(actions)) {
+    const key = `${action.kind}:${action.href}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    ordered.push(action)
+  }
+  return ordered
+}
+
 function openDashboard(href: "/portal/recovery" | "/portal/guard"): ProductAction {
-  return { label: OPEN_DASHBOARD.label, href }
+  return { label: "Open dashboard", href, kind: "open_workspace" }
+}
+
+function exploreActions(key: ProductKey): ProductAction[] {
+  const discover = discoverAction[key]
+  const enquire = requestAccessAction[key]
+  return uniqueActions([
+    discover,
+    ...(enquire ? [enquire] : []),
+  ])
 }
 
 function recoveryTile(sources: ProductSources): ProductCard {
   const base = {
     key: "recovery" as const,
     name: "Recovery & Review Support",
-    description: "Cases, documents and review help for your Google Business Profile.",
+    description: "Get expert help restoring and protecting your Google Business Profile.",
     mark: "recovery" as const,
   }
   if (sources.recovery.status !== "ready") {
@@ -210,8 +263,8 @@ function recoveryTile(sources: ProductSources): ProductCard {
       ...base,
       group: "explore",
       status: "exploring",
-      context: "No cases are open on this account.",
-      actions: [requestAccessAction.recovery],
+      context: null,
+      actions: exploreActions("recovery"),
       attention: null,
       unavailableReason: null,
     }
@@ -244,7 +297,7 @@ function operationalGuardContext(sources: ProductSources): string | null {
   const locations = sources.guard.locations
   const names = businessContext(locations.map(location => location.businessName))
   const recorded = locations.filter(location => location.monitoringActive).length
-  if (locations.length === 0) return "No covered locations are on file."
+  if (locations.length === 0) return null
   const recordedText = recorded > 0
     ? `Monitoring is recorded for ${recorded} ${recorded === 1 ? "location" : "locations"}.`
     : null
@@ -283,7 +336,7 @@ function guardTile(sources: ProductSources): ProductCard {
   const base = {
     key: "guard" as const,
     name: "Relaunch Guard",
-    description: "Monitoring for covered Google Business Profile locations.",
+    description: "Ongoing monitoring that alerts you when covered locations need attention.",
     mark: "guard" as const,
   }
   const commercial = sources.commercial
@@ -305,8 +358,7 @@ function guardTile(sources: ProductSources): ProductCard {
   const context: string[] = []
   if (commercialOk) {
     const detail = detailLines(commercial.businesses, "guard")
-    if (detail) context.push(sentence(detail))
-    else if (knownAbsence) context.push("There is no Relaunch Guard coverage on this account.")
+    if (group === "yours" && detail) context.push(sentence(detail))
     const locations = commercial.businesses.flatMap(business => business.guard.locations)
     if (locations.some(location => location.allocation === "preview" && location.monitoringRecorded)) {
       context.push("Your existing Guard monitoring is unchanged.")
@@ -330,22 +382,34 @@ function guardTile(sources: ProductSources): ProductCard {
   else if (readFailed || (sources.guard.status === "unavailable" && !commercialOk)) unavailableReason = GUARD_UNCONFIRMED
   else if (sources.guard.status === "unavailable" && group === "yours") unavailableReason = GUARD_WORKSPACE_UNCONFIRMED
 
-  const showLabel = label !== null && !(knownAbsence && recorded > 0) && label !== STATUS_UNAVAILABLE
+  const showLabel = label !== null
+    && label !== STATUS_LABEL.not_subscribed
+    && !(knownAbsence && recorded > 0)
+    && label !== STATUS_UNAVAILABLE
   return {
     ...base,
     group,
     status: group === "unconfirmed" ? "unavailable" : canOpen ? "open" : "exploring",
     statusLabel: packagePending
       ? "Setup pending"
-      : label === STATUS_UNAVAILABLE || group === "unconfirmed" ? STATUS_UNAVAILABLE : showLabel ? label : undefined,
+      : label === STATUS_UNAVAILABLE || group === "unconfirmed"
+        ? STATUS_UNAVAILABLE
+        : showLabel
+          ? label
+          : undefined,
     context: packagePending ? packageContext(packaged) : joinParts(context),
-    actions: canOpen ? [openDashboard("/portal/guard")] : group === "explore" ? [requestAccessAction.guard] : [],
+    actions: canOpen
+      ? [openDashboard("/portal/guard")]
+      : group === "explore"
+        ? exploreActions("guard")
+        : [],
     attention: label === STATUS_UNAVAILABLE
       ? null
       : next ?? (packagePending && packaged.some(business => business.guard.assignment === "pending_confirmation")
         ? "Guard location assignment is pending confirmation."
         : null),
     unavailableReason,
+    absenceConfirmed: group === "explore" && knownAbsence,
   }
 }
 
@@ -353,7 +417,7 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   const base = {
     key: "telloya" as const,
     name: "Telloya",
-    description: "AI receptionist for missed calls, enquiries and callback follow-up.",
+    description: "Your AI receptionist for missed calls, enquiries and callback follow-up.",
     mark: "telloya" as const,
   }
   if (!commercial) {
@@ -362,9 +426,9 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
       group: "explore",
       status: "exploring",
       context: null,
-      actions: requestAccessAction.telloya ? [requestAccessAction.telloya] : [],
+      actions: exploreActions("telloya"),
       attention: null,
-      unavailableReason: TELLOYA_CLOSED,
+      unavailableReason: null,
     }
   }
   if (commercial.reads.telloya !== "ok") {
@@ -401,23 +465,30 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   const next = locations.find(location => location.nextStep)?.nextStep
     ?? (statuses.includes("pending") ? TELLOYA_NOT_ACTIVE : null)
   const subscribed = label !== STATUS_LABEL.not_subscribed
-  const setupLink = paymentReceived && commercialSetupHandoverReadEnabled()
-    ? [{ label: "View setup steps", href: SETUP_HREF }]
+  const setupLink: ProductAction[] = paymentReceived && commercialSetupHandoverReadEnabled()
+    ? [{ label: "View setup steps", href: SETUP_HREF, kind: "view_setup" }]
     : []
+  if (!subscribed) {
+    return {
+      ...base,
+      group: "explore",
+      status: "exploring",
+      context: null,
+      actions: exploreActions("telloya"),
+      attention: null,
+      unavailableReason: null,
+      absenceConfirmed: true,
+    }
+  }
   return {
     ...base,
-    group: subscribed ? "yours" : "explore",
+    group: "yours",
     status: "exploring",
     statusLabel: label,
-    context: label === STATUS_LABEL.not_subscribed
-      ? "There is no Telloya subscription on this account."
-      : paymentReceived
-        ? "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps."
-        : lines ? sentence(lines) : null,
-    actions: [
-      ...setupLink,
-      ...(!subscribed && requestAccessAction.telloya ? [requestAccessAction.telloya] : []),
-    ],
+    context: paymentReceived
+      ? "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps."
+      : lines ? sentence(lines) : null,
+    actions: setupLink,
     attention: next,
     unavailableReason: TELLOYA_NO_WORKSPACE,
   }
@@ -432,14 +503,39 @@ function requestLines(requests: readonly { product: string; businessName: string
 
 function offerActions(requests: readonly OnboardingRequestView[]): ProductAction[] {
   if (!commercialOfferReadEnabled()) return []
-  return requests.flatMap(request => {
-    if (!request.offerRef || !request.offerState) return []
-    const place = request.businessName ? ` for ${request.businessName}` : ""
-    const label = request.offerState === "eligible"
-      ? `Review ${request.product} offer${place}`
-      : `View accepted ${request.product} offer${place}`
-    return [{ label, href: `/portal/onboarding/offer/${request.offerRef}` }]
-  })
+  const eligible = requests.filter(request => request.offerRef && request.offerState === "eligible")
+  const accepted = requests.filter(request => request.offerRef && request.offerState === "accepted")
+  const multi = eligible.length + accepted.length > 1
+  return [
+    ...eligible.map(request => {
+      const place = !multi
+        ? ""
+        : request.businessName
+          ? ` · ${request.businessName}`
+          : request.offerRef
+            ? ` · ${request.offerRef}`
+            : ""
+      return {
+        label: `Review your offer${place}`,
+        href: `/portal/onboarding/offer/${request.offerRef}`,
+        kind: "review_offer" as const,
+      }
+    }),
+    ...accepted.map(request => {
+      const place = !multi
+        ? ""
+        : request.businessName
+          ? ` · ${request.businessName}`
+          : request.offerRef
+            ? ` · ${request.offerRef}`
+            : ""
+      return {
+        label: `View accepted offer${place}`,
+        href: `/portal/onboarding/offer/${request.offerRef}`,
+        kind: "view_accepted_offer" as const,
+      }
+    }),
+  ]
 }
 
 function historyRequest(request: { stage: string; statusLabel: string }) {
@@ -459,7 +555,7 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
   if (!onboarding) return card
   if (onboarding.status !== "ready") {
     if (card.statusLabel === STATUS_UNAVAILABLE || card.group === "unconfirmed") return card
-    if (card.statusLabel === STATUS_LABEL.not_subscribed) {
+    if (card.absenceConfirmed || card.statusLabel === STATUS_LABEL.not_subscribed) {
       return {
         ...card,
         group: "unconfirmed",
@@ -469,6 +565,7 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
         actions: [],
         attention: null,
         unavailableReason: "We couldn't confirm the service status just now. This does not say whether the service is active.",
+        absenceConfirmed: undefined,
       }
     }
     return card
@@ -484,16 +581,21 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
   const authoritative = !!card.statusLabel
     && card.statusLabel !== STATUS_LABEL.not_subscribed
     && card.statusLabel !== STATUS_UNAVAILABLE
-  const progress = {
-    label: historyOnly ? "View previous request" : authoritative ? "View progress" : "Track setup",
+  const progress: ProductAction = {
+    label: historyOnly ? "View previous request" : authoritative ? "View progress" : "View progress",
     href: PROGRESS_HREF,
+    kind: "track_progress",
   }
   const offers = offerActions(open)
   if (authoritative || historyOnly) {
+    const keep = card.actions.filter(action => action.href !== PROGRESS_HREF)
+    const retained = authoritative
+      ? keep.filter(action => action.kind !== "discover" && action.kind !== "enquire")
+      : keep
     return {
       ...card,
       context: joinParts([card.context, lines]),
-      actions: [...card.actions.filter(action => action.href !== PROGRESS_HREF), progress, ...offers],
+      actions: uniqueActions([...offers, ...retained, progress]),
     }
   }
   const serviceUnknown = card.statusLabel === STATUS_UNAVAILABLE || card.group === "unconfirmed"
@@ -503,12 +605,21 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
     status: "exploring",
     statusLabel: summary,
     context: lines,
-    actions: [progress, ...offers],
+    actions: uniqueActions([...offers, progress]),
     attention: visible.length === 1 ? visible[0].nextStep : null,
     unavailableReason: serviceUnknown
       ? "We couldn't confirm the service status just now. This does not say whether the service is active."
       : TELLOYA_NO_WORKSPACE,
   }
+}
+
+/** Hub-level next actions drawn from owned products, ordered by structured priority. */
+export function hubPriorityActions(products: readonly ProductCard[]): ProductAction[] {
+  const actionable = products
+    .filter(product => product.group === "yours")
+    .flatMap(product => product.actions)
+    .filter(action => ACTION_PRIORITY[action.kind] <= ACTION_PRIORITY.track_progress)
+  return uniqueActions(actionable)
 }
 
 export function presentProducts(sources: ProductSources): ProductCard[] {

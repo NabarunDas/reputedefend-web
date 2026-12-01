@@ -33,8 +33,8 @@ const SUB_B = "44444444-4444-4444-8444-444444444442"
 const SUB_C = "44444444-4444-4444-8444-444444444443"
 const CONSENT_AT = "2026-11-07T09:00:00.000Z"
 const PERIOD_START = "2026-11-01T00:00:00.000Z"
-const PERIOD_END = "2026-12-01T00:00:00.000Z"
-const NEXT_END = "2027-01-01T00:00:00.000Z"
+const PERIOD_END = "2027-01-01T00:00:00.000Z"
+const NEXT_END = "2027-02-01T00:00:00.000Z"
 const HASH_A = "a".repeat(64)
 const HASH_B = "b".repeat(64)
 const HASH_C = "c".repeat(64)
@@ -489,7 +489,7 @@ describe("subscription usage ledger", () => {
       subscriptionId: SUB_B,
       businessId: BUSINESS,
       locationId: LOCATION,
-      endedAt: "2026-12-15T00:00:00.000Z",
+      endedAt: "2027-01-15T00:00:00.000Z",
       durationSeconds: 40,
       bodySha256: HASH_E,
     }))
@@ -520,7 +520,7 @@ describe("subscription usage ledger", () => {
     const inside = await apply(payload({
       eventType: "call_ended",
       providerCallRef: "call_missing_start",
-      endedAt: "2026-12-15T00:00:00.000Z",
+      endedAt: "2027-01-15T00:00:00.000Z",
       durationSeconds: 15,
       bodySha256: HASH_C,
       includedMinutes: 120,
@@ -550,7 +550,7 @@ describe("subscription usage ledger", () => {
       subscriptionId: SUB_B,
       businessId: BUSINESS_B,
       locationId: LOCATION_B,
-      endedAt: "2026-12-10T00:00:00.000Z",
+      endedAt: "2027-01-10T00:00:00.000Z",
       durationSeconds: 30,
       bodySha256: HASH_B,
       includedMinutes: 999,

@@ -144,7 +144,7 @@ describe("DEV payment worker commercial routing", () => {
   const invoiceId = "in_1P2abcDEF3ghiJKL"
   const eventId = "evt_1P2abcDEF3ghiJKL"
   const periodStart = "2026-11-01T00:00:00.000Z"
-  const periodEnd = "2026-12-01T00:00:00.000Z"
+  const periodEnd = "2027-01-01T00:00:00.000Z"
   const metadata = { customerId, commercialSubscriptionId, acceptanceId, providerOperationId: checkoutOperationId }
 
   function verifiedProvider() {

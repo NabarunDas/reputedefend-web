@@ -202,8 +202,9 @@ export async function verifyLogin(request: NextRequest) {
     const session = await service.rpc<Record<string, unknown> | null>("customer_portal_session_v1", { p_token_hash: tokenHash(token) })
     if (!session) return verifyDenied()
     const response = NextResponse.json({ status: "ok" }, { headers: privateResponseHeaders })
-    response.cookies.set(portalSessionCookieName(), token, { ...portalCookieOptions(), maxAge: PORTAL_SESSION_SECONDS })
-    response.cookies.set(portalPendingCookieName(), "", { ...portalCookieOptions(), maxAge: 0 })
+    const options = portalCookieOptions()
+    response.cookies.set(portalSessionCookieName(), token, { ...options, maxAge: PORTAL_SESSION_SECONDS })
+    response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
     return response
   } catch { return verifyDenied() }
 }

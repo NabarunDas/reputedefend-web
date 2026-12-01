@@ -40,7 +40,8 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
         ...(progress ? { action: { label: progress.label, href: progress.href } } : {}),
       }
     }
-    const contact = product.actions.find(action => action.href.startsWith("http") || action.href.startsWith("mailto:"))
+    const contact = product.actions.find(action => action.kind === "enquire")
+      ?? product.actions.find(action => action.href.startsWith("http") || action.href.startsWith("mailto:"))
     if (contact && !progress) {
       return {
         key: product.key,
@@ -63,6 +64,7 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
 /** The workspace the customer is in. Account and the launcher are not a product. */
 export function currentProductKey(pathname: string): ProductKey | null {
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"
+  if (pathname === "/portal/onboarding" || pathname.startsWith("/portal/onboarding/")) return "telloya"
   if (
     pathname === "/portal/recovery"
     || pathname.startsWith("/portal/recovery/")

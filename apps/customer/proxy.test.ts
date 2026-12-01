@@ -34,7 +34,7 @@ afterEach(() => vi.unstubAllEnvs())
 
 describe("customer portal proxy isolation", () => {
   it("keeps existing public reads and action pre-auth posts", async () => {
-    for (const path of ["/robots.txt", "/pay/return", "/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "/icon.png", "/apple-icon.png", "/brand/profile-relaunch-logo.png", "/brand/profile-relaunch-logo-light.png", "/brand/telloya-connected-t-icon.webp", "/brand/telloya-connected-t-lockup.webp", "/brand/telloya-connected-t-lockup-dark.webp"]) {
+    for (const path of ["/robots.txt", "/pay/return", "/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "/icon.png", "/apple-icon.png", "/brand/profile-relaunch-logo.png", "/brand/profile-relaunch-logo-light.png", "/brand/telloya-connected-t-icon.webp", "/brand/telloya-connected-t-lockup.webp", "/brand/telloya-connected-t-lockup-dark.webp", "/brand/telloya-cinematic-console.webp", "/brand/telloya-cinematic-console-mobile.webp", "/brand/telloya-cinematic-approved.webp", "/brand/relaunch-guard-hero.webp"]) {
       expect((await ask(path)).headers.get("x-middleware-next")).toBe("1")
     }
     const otherBrand = await ask("/brand/profile-relaunch-source.png")

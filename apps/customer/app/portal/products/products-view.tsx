@@ -30,20 +30,32 @@ function ProductMark({ mark }: { mark: ProductCard["mark"] }) {
 function DiscoveryMedia({ mark }: { mark: ProductCard["mark"] }) {
   if (mark === "telloya") {
     return (
-      <div className="products-discover-media products-discover-media-telloya">
+      <div className="products-discover-media products-discover-media-telloya-cinematic">
         <Image
-          className="products-discover-lockup"
-          src="/brand/telloya-connected-t-lockup.webp"
+          src="/brand/telloya-cinematic-console.webp"
           alt=""
-          width={360}
-          height={120}
-          sizes="(max-width: 640px) 70vw, 220px"
+          width={960}
+          height={540}
+          sizes="(max-width: 768px) 100vw, 420px"
+        />
+      </div>
+    )
+  }
+  if (mark === "guard") {
+    return (
+      <div className="products-discover-media products-discover-media-guard-hero">
+        <Image
+          src="/brand/relaunch-guard-hero.webp"
+          alt=""
+          width={960}
+          height={540}
+          sizes="(max-width: 768px) 100vw, 420px"
         />
       </div>
     )
   }
   return (
-    <div className={`products-discover-media products-discover-media-${mark}`}>
+    <div className="products-discover-media products-discover-media-recovery">
       <ProductMark mark={mark} />
     </div>
   )
@@ -93,6 +105,16 @@ function TelloyaHero({ product }: { product: ProductCard }) {
       className="products-hero products-hero-telloya"
       aria-labelledby={`product-${product.key}`}
     >
+      <div className="products-hero-media" aria-hidden="true">
+        <Image
+          src="/brand/telloya-cinematic-console.webp"
+          alt=""
+          width={1280}
+          height={720}
+          sizes="(max-width: 768px) 100vw, 960px"
+          priority
+        />
+      </div>
       <div className="products-hero-brand">
         <Image
           className="products-hero-lockup"

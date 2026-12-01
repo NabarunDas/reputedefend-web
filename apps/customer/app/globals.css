@@ -114,8 +114,15 @@ main.customer-main > section {
   margin: 32px auto 40px;
 }
 
-main.customer-main > section.auth-card {
+main.customer-main > section.auth-card,
+main.customer-main > .auth-stage {
   width: min(520px, calc(100% - 32px));
+  margin: 32px auto 40px;
+}
+
+main.customer-main > .auth-stage > .auth-card {
+  width: 100%;
+  margin: 0;
 }
 
 /* header */
@@ -1304,7 +1311,8 @@ main.customer-main > section .document-list a {
 
   .secure-page,
   main.customer-main > section,
-  main.customer-main > section.auth-card {
+  main.customer-main > section.auth-card,
+  main.customer-main > .auth-stage {
     width: min(720px, calc(100% - 24px));
   }
 
@@ -1332,7 +1340,7 @@ main.customer-main > section .document-list a {
     white-space: nowrap;
   }
 
-  main.customer-main > section.auth-card { padding-inline: 0.85rem; }
+  main.customer-main .auth-card { padding-inline: 0.85rem; }
 
   .otp-slots { gap: 0.15rem; }
 
@@ -1411,8 +1419,14 @@ main.customer-main > section .document-list a {
     padding: 2.5rem 2.25rem 2.75rem;
   }
 
-  main.customer-main > section.auth-card {
+  main.customer-main > section.auth-card,
+  main.customer-main > .auth-stage {
     width: min(520px, calc(100% - 48px));
+    margin: 56px auto 64px;
+  }
+
+  main.customer-main > .auth-stage > .auth-card {
+    padding: 2.5rem 2.25rem 2.75rem;
   }
 
   h1 { font-size: 2.375rem; }
@@ -3849,5 +3863,444 @@ button.guided-submit { margin: 0.25rem 0 0; }
 @media (min-width: 1440px) {
   .products-hub {
     gap: var(--space-6, 1.75rem);
+  }
+}
+
+/* ── Work Package B shared portal primitives (#537) ── */
+
+.portal-page-head {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  margin-bottom: 0.35rem;
+}
+
+.portal-page-head-copy { display: grid; gap: 0.35rem; min-width: 0; }
+
+.portal-page-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  min-width: 0;
+}
+
+.portal-page-title-row h1 { margin: 0; }
+
+.portal-page-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.portal-status {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.portal-status-neutral {
+  background: color-mix(in srgb, var(--lime) 35%, var(--surface));
+  color: var(--green-dark);
+}
+
+.portal-status-live {
+  background: color-mix(in srgb, var(--green) 16%, var(--surface));
+  color: var(--green-dark);
+}
+
+.portal-status-action {
+  background: color-mix(in srgb, var(--warm) 70%, var(--surface));
+  color: #6B3B12;
+}
+
+.portal-status-pending {
+  background: color-mix(in srgb, var(--champagne) 45%, var(--surface));
+  color: var(--ink);
+}
+
+.portal-status-danger {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+}
+
+.portal-status-muted {
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.portal-banner {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.portal-banner-action {
+  background: color-mix(in srgb, var(--warm) 65%, var(--surface));
+  border-color: color-mix(in srgb, #C48A3A 35%, var(--line));
+}
+
+.portal-banner-danger {
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger) 28%, var(--line));
+  color: var(--danger);
+}
+
+.portal-banner-pending {
+  background: color-mix(in srgb, var(--lime) 22%, var(--surface));
+  border-color: color-mix(in srgb, var(--green) 25%, var(--line));
+}
+
+.portal-state-panel { max-width: var(--portal-document-max); }
+
+.portal-state-actions,
+.portal-support-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 0.75rem 0 0;
+}
+
+.portal-progress {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-progress-step {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.portal-progress-mark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.portal-progress-label { min-width: 0; overflow-wrap: anywhere; }
+
+.portal-progress-step.is-complete { color: var(--ink); }
+.portal-progress-step.is-complete .portal-progress-mark {
+  background: var(--lime);
+  border-color: var(--green);
+}
+.portal-progress-step.is-current { color: var(--ink); font-weight: 700; }
+.portal-progress-step.is-current .portal-progress-mark {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--paper);
+}
+
+.portal-section {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.portal-section-heading { display: grid; gap: 0.25rem; min-width: 0; }
+.portal-section-heading h2 { margin: 0; }
+.portal-section-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.portal-shell-telloya .portal-bar {
+  border-color: color-mix(in srgb, var(--green) 28%, var(--line));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--lime) 18%, var(--surface)), var(--surface));
+}
+
+.portal-shell-telloya .portal-context-product {
+  color: var(--green);
+}
+
+.portal-shell-telloya .portal-context-title {
+  font-family: var(--font-display), sans-serif;
+}
+
+.portal-private > .onboarding-page,
+.portal-private > .guard-page,
+.portal-private > .portal-dashboard,
+.portal-private > .account-page,
+.portal-private > .messages-page,
+.portal-private > .documents-page,
+.portal-private > .payments-page {
+  width: min(var(--portal-workspace-max), 100%);
+}
+
+.onboarding-page {
+  max-width: none;
+  width: min(52rem, 100%);
+}
+
+.onboarding-milestone {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 1.35rem 1.35rem 1.5rem;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 18%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--night) 100%);
+  color: var(--paper);
+  box-shadow: var(--shadow-card);
+}
+
+.onboarding-milestone-media {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.onboarding-milestone-media img {
+  object-fit: cover;
+  object-position: center right;
+  opacity: 0.48;
+}
+
+.onboarding-milestone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--ink) 90%, transparent) 0%, color-mix(in srgb, var(--ink) 62%, transparent) 38%, color-mix(in srgb, var(--ink) 22%, transparent) 68%, transparent 100%);
+  pointer-events: none;
+}
+
+.onboarding-milestone-lockup,
+.onboarding-milestone-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.onboarding-milestone h1,
+.onboarding-milestone .lead { color: var(--paper); margin: 0; }
+.onboarding-milestone .lead { color: color-mix(in srgb, var(--paper) 82%, var(--lime)); }
+.onboarding-milestone-lockup {
+  display: block;
+  width: min(12rem, 70%);
+  height: auto;
+}
+
+.auth-stage {
+  display: grid;
+  gap: 1.25rem;
+  padding-inline: 0.25rem;
+  box-sizing: border-box;
+}
+
+.auth-stage-brand {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  text-align: center;
+}
+
+.auth-stage-brand img {
+  width: min(11rem, 70vw);
+  height: auto;
+}
+
+.auth-stage-brand p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+main.customer-main .auth-card {
+  border-color: color-mix(in srgb, var(--green) 18%, var(--line));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--lime) 12%, var(--surface)), var(--surface));
+}
+
+@media (max-width: 640px) {
+  .auth-stage { padding-inline: 0.85rem; }
+  main.customer-main .auth-card { padding-inline: 0.85rem; }
+}
+
+.products-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 18%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--night) 100%);
+  color: var(--paper);
+}
+
+.products-hero-media {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.products-hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% center;
+  opacity: 0.34;
+}
+
+.products-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--ink) 82%, transparent) 0%, color-mix(in srgb, var(--ink) 42%, transparent) 46%, transparent 74%);
+  pointer-events: none;
+}
+
+.products-hero-brand,
+.products-hero-copy,
+.products-hero-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.products-hero h3,
+.products-hero .products-action,
+.products-hero .products-action-secondary,
+.products-hero .products-action-text {
+  color: inherit;
+}
+
+.products-hero h3 { color: var(--paper); }
+.products-hero-status {
+  background: color-mix(in srgb, var(--lime) 28%, transparent);
+  color: var(--lime);
+}
+.products-hero-context,
+.products-hero-description { color: color-mix(in srgb, var(--paper) 78%, var(--lime)); }
+.products-hero-attention { color: var(--lime); }
+.products-hero .products-action {
+  background: var(--lime);
+  color: var(--ink);
+  border-color: transparent;
+}
+.products-hero .products-action:hover,
+.products-hero .products-action:focus-visible {
+  background: color-mix(in srgb, var(--lime) 72%, white);
+  color: var(--ink);
+}
+.products-hero .products-action-secondary {
+  background: transparent;
+  color: var(--paper);
+  border-color: color-mix(in srgb, var(--paper) 45%, transparent);
+}
+.products-hero .products-action-secondary:hover,
+.products-hero .products-action-secondary:focus-visible {
+  background: color-mix(in srgb, var(--paper) 12%, transparent);
+  color: var(--paper);
+  border-color: var(--paper);
+}
+.products-hero .products-action-text {
+  color: var(--lime);
+}
+.products-hero .products-action-text:hover,
+.products-hero .products-action-text:focus-visible {
+  color: var(--paper);
+}
+
+.products-discover-media-telloya-cinematic {
+  position: relative;
+  min-height: 9.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--night);
+}
+
+.products-discover-media-telloya-cinematic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.products-discover-media-guard-hero {
+  position: relative;
+  min-height: 9.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--ink) 80%, #1B3A4B), var(--night));
+}
+
+.products-discover-media-guard-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0.9;
+}
+
+.products-discover-media-recovery {
+  display: grid;
+  place-items: center;
+  min-height: 9.5rem;
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--lime) 35%, transparent), transparent 45%),
+    linear-gradient(160deg, #16352C, var(--ink));
+  color: var(--lime);
+}
+
+.products-discover-media-recovery svg {
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+@media (min-width: 768px) {
+  .portal-progress {
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  }
+
+  .onboarding-milestone {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .portal-support-links .portal-button,
+  .portal-state-actions .portal-button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .products-hero-media img,
+  .products-discover-media-telloya-cinematic img,
+  .products-discover-media-guard-hero img {
+    opacity: 0.22;
   }
 }

@@ -74,10 +74,10 @@ function receiptAbsence(order: PaymentOrder): string | null {
 
 export function PaymentsUnavailable() {
   return (
-    <div className="payments-page state-panel">
+    <div className="payments-page state-panel portal-state-panel">
       <h1>We couldn&apos;t load payments</h1>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
-      <p className="case-back"><a href="/portal">Back to your dashboard</a></p>
+      <p className="case-back"><a className="portal-button secondary" href="/portal">Back to your dashboard</a></p>
     </div>
   )
 }
@@ -173,10 +173,12 @@ export function PaymentsView({
           </ol>
         </nav>
       ) : null}
-      <header className="payments-intro">
-        <p className={styles.kicker}>Billing</p>
-        <h1>{title}</h1>
-        <p>Your payments and receipts.</p>
+      <header className="payments-intro portal-page-head">
+        <div className="portal-page-head-copy">
+          <p className="portal-page-context">Billing</p>
+          <h1>{title}</h1>
+          <p>Your payments and receipts.</p>
+        </div>
       </header>
       {notice ? <p className="payments-notice" role="alert">{notice}</p> : null}
       {commercialNotices.length > 0 ? (

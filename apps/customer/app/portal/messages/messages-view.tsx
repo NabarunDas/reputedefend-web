@@ -42,7 +42,7 @@ export function formatMessageTime(value: string) {
 
 export function MessagesUnavailable() {
   return (
-    <div className="messages-page state-panel">
+    <div className="messages-page state-panel portal-state-panel">
       <h1>Messages</h1>
       <h2>We couldn&apos;t load your messages</h2>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
@@ -123,8 +123,13 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
     : null
   return (
     <div className="messages-page">
-      <h1>Messages</h1>
-      <p className="lead">Updates for your cases, with the latest activity first.</p>
+      <header className="portal-page-head">
+        <div className="portal-page-head-copy">
+          <p className="portal-page-context">{portalContext}</p>
+          <h1>Messages</h1>
+          <p className="lead">Updates for your cases, with the latest activity first.</p>
+        </div>
+      </header>
       {groups.length === 0 ? (
         earlier ? (
           <div className="state-panel messages-empty">

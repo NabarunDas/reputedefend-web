@@ -20,6 +20,7 @@ export function selectPortalShell(pathname: string, hub: boolean): PortalShell {
       pathname.startsWith("/portal/onboarding/offer/")
       || pathname.startsWith("/portal/onboarding/setup")
       || pathname === "/portal/onboarding"
+      || pathname === "/portal/onboarding/visual"
     ) {
       return "telloya"
     }

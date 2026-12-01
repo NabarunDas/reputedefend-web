@@ -144,8 +144,10 @@ describe("AcceptOfferForm", () => {
   })
 
   it("does not submit twice while acceptance is pending", async () => {
-    let resolveFetch: ((value: unknown) => void) | null = null
-    fetchMock.mockImplementation(() => new Promise(resolve => { resolveFetch = resolve }))
+    const deferred: { resolve: (value: unknown) => void } = {
+      resolve: () => undefined,
+    }
+    fetchMock.mockImplementation(() => new Promise(resolve => { deferred.resolve = resolve }))
     render(<AcceptOfferForm offer={offer} />)
     fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
     fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
@@ -153,7 +155,7 @@ describe("AcceptOfferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
     fireEvent.click(screen.getByRole("button", { name: "Recording acceptance" }))
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    resolveFetch?.({ ok: true, json: async () => ({ status: "success" }) })
+    deferred.resolve({ ok: true, json: async () => ({ status: "success" }) })
     await waitFor(() => expect(push).toHaveBeenCalled())
   })
 })

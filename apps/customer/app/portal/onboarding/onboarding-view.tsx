@@ -5,15 +5,52 @@ import { PageHeading, StateBanner, SupportLinks } from "@/components/portal-ui"
 import { legalIdentity } from "../../../../../lib/legal"
 import { brandSiteUrl } from "../../../../../lib/brand"
 
-const STEPS: readonly { stage: OnboardingStage; label: string }[] = [
-  { stage: "received", label: "Request received" },
-  { stage: "under_review", label: "Under review" },
-  { stage: "verification", label: "Account and business verification" },
-  { stage: "offer_preparation", label: "Offer preparation" },
-  { stage: "awaiting_customer", label: "Awaiting your response" },
-  { stage: "service_setup", label: "Service setup" },
-  { stage: "ready", label: "Ready for use" },
+type PresentStepId =
+  | "received"
+  | "under_review"
+  | "verification"
+  | "offer_preparation"
+  | "response"
+  | "offer_accepted"
+  | "payment"
+  | "service_setup"
+  | "ready"
+
+type PresentStep = {
+  id: PresentStepId
+  label: string
+}
+
+const EARLY_STEPS: readonly PresentStep[] = [
+  { id: "received", label: "Request received" },
+  { id: "under_review", label: "Under review" },
+  { id: "verification", label: "Verification" },
+  { id: "offer_preparation", label: "Offer preparation" },
 ]
+
+const LATE_STEPS: readonly PresentStep[] = [
+  { id: "service_setup", label: "Service setup" },
+  { id: "ready", label: "Ready for use" },
+]
+
+const STAGE_ORDER: readonly OnboardingStage[] = [
+  "received",
+  "under_review",
+  "verification",
+  "offer_preparation",
+  "awaiting_customer",
+  "service_setup",
+  "ready",
+]
+
+const STEP_EVIDENCE: Record<Exclude<OnboardingStage, "declined" | "closed" | "awaiting_customer">, readonly string[]> = {
+  received: ["Request received"],
+  under_review: ["Under review"],
+  verification: ["Email checked", "Business authority checked"],
+  offer_preparation: ["Offer recorded"],
+  service_setup: ["Service setup recorded"],
+  ready: ["Ready for use"],
+}
 
 function when(value: string): string | null {
   const date = new Date(value)
@@ -25,26 +62,130 @@ function when(value: string): string | null {
   }).format(date)} UK`
 }
 
-const STEP_EVIDENCE: Record<OnboardingStage, readonly string[]> = {
-  received: ["Request received"],
-  under_review: ["Under review"],
-  verification: ["Email checked", "Business authority checked"],
-  offer_preparation: ["Offer recorded"],
-  awaiting_customer: ["Acceptance recorded", "Offer accepted", "Payment recorded"],
-  service_setup: ["Service setup recorded"],
-  ready: ["Ready for use"],
-  declined: [],
-  closed: [],
+function stageIndex(stage: OnboardingStage): number {
+  return STAGE_ORDER.indexOf(stage)
 }
 
-function stepState(request: OnboardingRequestView, stage: OnboardingStage): "complete" | "current" | "upcoming" {
-  if (request.stage === "declined" || request.stage === "closed") return "upcoming"
-  if (request.stage === stage) return "current"
+function evidenceComplete(request: OnboardingRequestView, stage: keyof typeof STEP_EVIDENCE): boolean {
   const evidence = STEP_EVIDENCE[stage]
-  const recorded = stage === "verification"
-    ? evidence.every(item => request.completed.includes(item))
-    : evidence.some(item => request.completed.includes(item))
-  return recorded ? "complete" : "upcoming"
+  if (stage === "verification") return evidence.every(item => request.completed.includes(item))
+  return evidence.some(item => request.completed.includes(item))
+}
+
+function offerAccepted(request: OnboardingRequestView): boolean {
+  return request.offerState === "accepted"
+    || request.completed.includes("Offer accepted")
+    || request.completed.includes("Acceptance recorded")
+}
+
+function paymentRecorded(request: OnboardingRequestView): boolean {
+  return request.completed.includes("Payment recorded")
+}
+
+function presentSteps(request: OnboardingRequestView): readonly PresentStep[] {
+  if (offerAccepted(request) || paymentRecorded(request) || request.stage === "service_setup" || request.stage === "ready") {
+    return [
+      ...EARLY_STEPS,
+      { id: "offer_accepted", label: "Offer accepted" },
+      { id: "payment", label: "Payment" },
+      ...LATE_STEPS.map(step => (
+        step.id === "service_setup"
+          && request.stage === "service_setup"
+          && request.nextStep === "Payment is recorded. Service setup has not started."
+          && !request.completed.includes("Service setup recorded")
+          ? { ...step, label: "Setup pending" }
+          : step
+      )),
+    ]
+  }
+  return [
+    ...EARLY_STEPS,
+    { id: "response", label: "Your response" },
+    ...LATE_STEPS,
+  ]
+}
+
+function presentStepState(
+  request: OnboardingRequestView,
+  step: PresentStep,
+): "complete" | "current" | "upcoming" {
+  if (request.stage === "declined" || request.stage === "closed") return "upcoming"
+
+  if (step.id === "offer_accepted") {
+    if (offerAccepted(request) || paymentRecorded(request)) return "complete"
+    return "upcoming"
+  }
+
+  if (step.id === "payment") {
+    if (paymentRecorded(request)) return "complete"
+    if (offerAccepted(request) && request.stage === "awaiting_customer") return "current"
+    if (offerAccepted(request) && stageIndex(request.stage) > stageIndex("awaiting_customer")) return "complete"
+    return "upcoming"
+  }
+
+  if (step.id === "response") {
+    if (request.stage === "awaiting_customer") return "current"
+    if (offerAccepted(request) || paymentRecorded(request) || stageIndex(request.stage) > stageIndex("awaiting_customer")) {
+      return "complete"
+    }
+    return "upcoming"
+  }
+
+  if (step.id === "received" || step.id === "under_review" || step.id === "verification" || step.id === "offer_preparation") {
+    if (request.stage === step.id) return "current"
+    if (evidenceComplete(request, step.id)) return "complete"
+    return "upcoming"
+  }
+
+  if (step.id === "service_setup") {
+    if (request.stage === "service_setup") return "current"
+    if (evidenceComplete(request, "service_setup")) return "complete"
+    return "upcoming"
+  }
+
+  if (step.id === "ready") {
+    if (request.stage === "ready") return "current"
+    if (evidenceComplete(request, "ready")) return "complete"
+    return "upcoming"
+  }
+
+  return "upcoming"
+}
+
+function bannerCopy(request: OnboardingRequestView): { tone: "action" | "pending" | "neutral"; text: string } {
+  if (request.stage === "declined" || request.stage === "closed") {
+    return { tone: "neutral", text: request.nextStep }
+  }
+  if (offerAccepted(request) && !paymentRecorded(request) && request.stage === "awaiting_customer") {
+    return {
+      tone: "pending",
+      text: "Your offer has been accepted. We're preparing your secure payment link. No payment has been taken.",
+    }
+  }
+  if (paymentRecorded(request) && request.stage === "awaiting_customer") {
+    return {
+      tone: "pending",
+      text: "We're checking your payment. Your service has not started yet.",
+    }
+  }
+  if (request.customerActionRequired && request.offerState === "eligible") {
+    return {
+      tone: "action",
+      text: "Your offer is ready to review. Accept it when you are ready — no payment is taken at acceptance.",
+    }
+  }
+  if (request.customerActionRequired) {
+    return { tone: "action", text: request.nextStep }
+  }
+  return { tone: "pending", text: request.nextStep }
+}
+
+function offerAction(request: OnboardingRequestView): { href: string; label: string } | null {
+  if (!commercialOfferReadEnabled() || !request.offerRef || !request.offerState) return null
+  if (request.offerState === "eligible") {
+    return { href: `/portal/onboarding/offer/${request.offerRef}`, label: "Review offer" }
+  }
+  return { href: `/portal/onboarding/offer/${request.offerRef}`, label: "View accepted offer" }
 }
 
 function RequestProgress({ request }: { request: OnboardingRequestView }) {
@@ -52,47 +193,42 @@ function RequestProgress({ request }: { request: OnboardingRequestView }) {
   const setupPending = request.stage === "service_setup"
     && request.nextStep === "Payment is recorded. Service setup has not started."
     && !request.completed.includes("Service setup recorded")
-  const steps = STEPS.map(step => step.stage === "service_setup" && setupPending
-    ? { ...step, label: "Setup pending" }
-    : step)
+  const steps = presentSteps(request)
+  const banner = bannerCopy(request)
+  const action = offerAction(request)
   const received = when(request.receivedAt)
   const updated = when(request.updatedAt)
+  const heading = setupPending
+    ? "Setup pending"
+    : offerAccepted(request) && !paymentRecorded(request) && request.stage === "awaiting_customer"
+      ? "Offer accepted"
+      : request.statusLabel
+
   return (
     <article className="onboarding-request">
       <header>
         <p className="onboarding-kicker">{request.product}</p>
-        <h2>{setupPending ? "Setup pending" : request.statusLabel}</h2>
-        <StateBanner tone={request.customerActionRequired ? "action" : "pending"}>
-          {request.customerActionRequired ? "Action needed from you." : "Waiting for us."} {request.nextStep}
-        </StateBanner>
+        <h2>{heading}</h2>
+        <StateBanner tone={banner.tone}>{banner.text}</StateBanner>
       </header>
       {request.businessName ? (
-        <section aria-labelledby={`business-${request.receivedAt}`}>
+        <section className="onboarding-business" aria-labelledby={`business-${request.receivedAt}`}>
           <h3 id={`business-${request.receivedAt}`}>Business</h3>
-          <p>{request.businessName}</p>
+          <p className="onboarding-business-name">{request.businessName}</p>
           {request.locations && request.locations.length > 0 ? (
-            <>
-              <h3>Selected locations</h3>
-              <ul>
-                {request.locations.map(location => <li key={location}>{location}</li>)}
-              </ul>
-            </>
+            <ul className="onboarding-location-list">
+              {request.locations.map(location => <li key={location}>{location}</li>)}
+            </ul>
           ) : null}
         </section>
       ) : null}
-      <section aria-labelledby={`done-${request.receivedAt}`}>
-        <h3 id={`done-${request.receivedAt}`}>Completed</h3>
-        <ul>
-          {request.completed.map(item => <li key={item}>{item}</li>)}
-        </ul>
-      </section>
       {closed ? <p>This request is closed. Later setup stages are not shown.</p> : (
-        <ol className="portal-progress onboarding-steps" aria-label={`${request.product} progress`}>
+        <ol className="portal-progress onboarding-steps" aria-label={`${request.product} journey`}>
           {steps.map((step, index) => {
-            const state = stepState(request, step.stage)
+            const state = presentStepState(request, step)
             return (
               <li
-                key={step.stage}
+                key={step.id}
                 className={`portal-progress-step onboarding-step is-${state}`}
                 {...(state === "current" ? { "aria-current": "step" as const } : {})}
               >
@@ -105,11 +241,9 @@ function RequestProgress({ request }: { request: OnboardingRequestView }) {
           })}
         </ol>
       )}
-      {commercialOfferReadEnabled() && request.offerRef && request.offerState ? (
-        <p>
-          <a className="portal-button" href={`/portal/onboarding/offer/${request.offerRef}`}>
-            {request.offerState === "eligible" ? "Review offer" : "View accepted offer"}
-          </a>
+      {action ? (
+        <p className="onboarding-offer-action">
+          <a className="portal-button" href={action.href}>{action.label}</a>
         </p>
       ) : null}
       <p className="onboarding-times">
@@ -123,11 +257,11 @@ function RequestProgress({ request }: { request: OnboardingRequestView }) {
 export function OnboardingUnavailable() {
   return (
     <div className="onboarding-page">
-      <PageHeading title="Setup progress" />
+      <PageHeading title="Your Telloya journey" />
       <StateBanner tone="pending">
-        We couldn&apos;t load setup progress just now. This does not say whether a request is in progress.
+        We couldn&apos;t load your journey just now. This does not say whether a request is in progress.
       </StateBanner>
-      <SupportLinks />
+      <SupportLinks contactHref={`${brandSiteUrl}/contact`} />
     </div>
   )
 }
@@ -155,11 +289,8 @@ export function OnboardingView({ requests }: { requests: readonly OnboardingRequ
           priority
         />
         <div className="onboarding-milestone-copy">
-          <h1>Setup progress</h1>
-          <p className="lead">
-            This page shows Telloya and Complete requests already on your account.
-            It does not accept an offer, take a payment, or open a service.
-          </p>
+          <h1>Your Telloya journey</h1>
+          <p className="lead">Follow your progress from your offer to service setup.</p>
         </div>
       </div>
       {requests.length === 0 ? (
@@ -169,7 +300,7 @@ export function OnboardingView({ requests }: { requests: readonly OnboardingRequ
       ))}
       <section className="onboarding-help" aria-labelledby="onboarding-help">
         <h2 id="onboarding-help">Need help?</h2>
-        <p>Contact ProfileRelaunch if you are waiting for a step or something on this page looks wrong.</p>
+        <p>Contact ProfileRelaunch if something on this page looks wrong.</p>
         <SupportLinks email={legalIdentity.contactEmail} contactHref={`${brandSiteUrl}/contact`} />
       </section>
     </div>

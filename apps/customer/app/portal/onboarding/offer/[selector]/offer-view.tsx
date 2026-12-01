@@ -7,6 +7,7 @@ import {
   COMMERCIAL_VERIFICATION_MESSAGE,
 } from "../../../../../../../lib/payments/commercial-settlement"
 import { ContinueToSecurePayment } from "./payment-form"
+import { BusinessProfileCard, IncludedServicesCard } from "./offer-profile-cards"
 import { OfferReadyAcceptSection } from "./offer-ready-accept-section"
 import { OrderSummary } from "./order-summary"
 
@@ -52,33 +53,6 @@ function JourneyProgress({ stage }: { stage: "review" | "payment" | "setup" }) {
         )
       })}
     </ol>
-  )
-}
-
-function BusinessSection({ offer }: { offer: ShownOffer | Extract<CommercialOfferRead, { status: "terms_pending" | "conditions_pending" | "withdrawn" | "expired" | "changed" | "superseded" }> }) {
-  return (
-    <section className="offer-panel" aria-labelledby="offer-business">
-      <h2 id="offer-business">Business</h2>
-      <p className="offer-business-name">{offer.businessName}</p>
-      {"locations" in offer && offer.locations && offer.locations.length > 0 ? (
-        <>
-          <h3>{offer.product === "Telloya" ? "Telloya locations" : "Service locations"}</h3>
-          <ul>
-            {offer.locations.map(location => <li key={location}>{location}</li>)}
-          </ul>
-        </>
-      ) : null}
-      {"guardLocations" in offer && offer.guardLocations.length > 0 ? (
-        <>
-          <h3>Paid Relaunch Guard locations</h3>
-          <ul>
-            {offer.guardLocations.map(location => <li key={location.locationId}>{location.locationName}</li>)}
-          </ul>
-        </>
-      ) : "guardLocations" in offer && offer.product === "Telloya" ? (
-        <p>No location is included in paid Relaunch Guard.</p>
-      ) : null}
-    </section>
   )
 }
 
@@ -175,27 +149,15 @@ export function OfferView({
           offer={offer}
           acceptEnabled={acceptEnabled}
           amendmentEnabled={amendmentEnabled}
-          business={<BusinessSection offer={offer} />}
-          services={(
-            <section className="offer-panel" aria-labelledby="offer-services">
-              <h2 id="offer-services">Included services</h2>
-              <ul className="offer-service-list">
-                {offer.services.map(service => <li key={service}>{service}</li>)}
-              </ul>
-            </section>
-          )}
+          business={<BusinessProfileCard offer={offer} />}
+          services={<IncludedServicesCard offer={offer} />}
           agreement={<OfferAgreementDocument agreement={offer.agreement} mode="review" />}
         />
       ) : accepted ? (
         <div className="offer-layout">
           <div className="offer-main">
-            <BusinessSection offer={offer} />
-            <section className="offer-panel" aria-labelledby="offer-services">
-              <h2 id="offer-services">Included services</h2>
-              <ul className="offer-service-list">
-                {offer.services.map(service => <li key={service}>{service}</li>)}
-              </ul>
-            </section>
+            <BusinessProfileCard offer={offer} />
+            <IncludedServicesCard offer={offer} />
             <div className="offer-summary-mobile">
               <OrderSummary offer={offer} headingId="offer-summary-heading-mobile" />
             </div>
@@ -203,16 +165,12 @@ export function OfferView({
             <section className="offer-panel offer-next" aria-labelledby="offer-recorded">
               <h2 id="offer-recorded">What happens next</h2>
               <p>
-                This offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}.{" "}
-                {
-                  offer.payment?.state === "started"
-                    ? "Your payment is not yet confirmed in your account, and your service hasn't started."
-                    : COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE
-                }
+                Your offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}.
+                Secure payment is the next milestone. Service setup starts only after payment is confirmed.
               </p>
               <dl className="offer-facts">
                 <div>
-                  <dt>Contractual charge</dt>
+                  <dt>Amount due</dt>
                   <dd>{pounds(offer.totalMinor)}</dd>
                 </div>
                 <div>
@@ -237,11 +195,16 @@ export function OfferView({
                 <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
               ) : offer.payment?.state === "started" ? null : paymentAction && offer.payment?.state === "preparing" ? (
                 <div className="offer-payment-cta">
-                  <p>Next step: secure payment. Acceptance is already recorded. Payment does not start the service by itself.</p>
+                  <p>Continue to secure payment when you are ready. No payment is taken until you confirm Checkout. Payment does not start the service by itself.</p>
                   <ContinueToSecurePayment selector={offer.offerRef} />
                 </div>
               ) : (
-                <p className="onboarding-banner">Payment setup is being prepared. Nothing has been paid and the service has not started.</p>
+                <p className="onboarding-banner">
+                  Your offer has been accepted. We&apos;re preparing your secure payment link. No payment has been taken.
+                </p>
+              )}
+              {offer.payment?.state === "started" ? null : (
+                <p className="offer-billing-note">{COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE}</p>
               )}
               <p className="offer-billing-note">
                 After payment, invoices and payment history appear in{" "}
@@ -256,7 +219,7 @@ export function OfferView({
       ) : (
         <div className="offer-layout offer-layout-limited">
           <div className="offer-main">
-            <BusinessSection offer={offer} />
+            <BusinessProfileCard offer={offer} />
             {pendingTerms ? (
               <p className="onboarding-banner">The agreement for this offer is not available yet. It cannot be accepted until that agreement is approved.</p>
             ) : null}
@@ -277,7 +240,7 @@ export function OfferView({
       )}
 
       <p className="onboarding-links">
-        <a className="portal-button secondary" href="/portal/onboarding">Setup progress</a>
+        <a className="portal-button secondary" href="/portal/onboarding">Your Telloya journey</a>
         <a className="portal-button secondary" href="/portal/products">Back to My Products</a>
       </p>
     </div>

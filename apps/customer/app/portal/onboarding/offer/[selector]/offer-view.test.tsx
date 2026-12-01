@@ -122,7 +122,7 @@ describe("commercial offer presentation", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Offer accepted" })).toBeTruthy()
     expect(screen.getAllByText(/Nothing has been paid and the service has not started/).length).toBeGreaterThan(0)
     expect(screen.getByText(/Payment has not been completed/)).toBeTruthy()
-    expect(screen.getByText(/Payment setup is being prepared\. Nothing has been paid/)).toBeTruthy()
+    expect(screen.getByText(/preparing your secure payment link/)).toBeTruthy()
     expect(screen.getAllByText("£99.00").length).toBeGreaterThan(0)
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Continue to secure payment" })).toBeNull()
@@ -223,10 +223,12 @@ describe("commercial offer presentation", () => {
       guardLocations: [{ locationId: "33333333-3333-4333-8333-333333333333", locationName: "Depot" }],
     }
     render(<OfferView offer={telloya} acceptEnabled={false} />)
-    expect(screen.getByRole("heading", { name: "Telloya locations" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Paid Relaunch Guard locations" })).toBeTruthy()
+    expect(screen.getByText("Prepared for")).toBeTruthy()
+    expect(screen.getByText(/Telloya · 2 locations/)).toBeTruthy()
+    expect(screen.getByText(/Relaunch Guard · 1 location/)).toBeTruthy()
     expect(screen.getAllByText("Depot")).toHaveLength(2)
     expect(screen.getAllByText("Yard")).toHaveLength(1)
+    expect(screen.getByText("Growth plan")).toBeTruthy()
     expect(screen.getAllByText("£88.99 per month").length).toBeGreaterThan(0)
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
 
@@ -242,6 +244,7 @@ describe("commercial offer presentation", () => {
       ],
     }} acceptEnabled={false} />)
     expect(screen.getAllByText("£98.98 per month").length).toBeGreaterThan(0)
+    expect(screen.getByText(/Relaunch Guard · 2 locations/)).toBeTruthy()
     expect(screen.getAllByText("Yard")).toHaveLength(2)
 
     cleanup()
@@ -252,9 +255,10 @@ describe("commercial offer presentation", () => {
       totalMinor: 7900,
       guardLocations: [],
     }} acceptEnabled={false} />)
-    expect(screen.getByText("No location is included in paid Relaunch Guard.")).toBeTruthy()
+    expect(screen.queryByText(/No location is included in paid Relaunch Guard/)).toBeNull()
+    expect(screen.queryByText(/Relaunch Guard ·/)).toBeNull()
+    expect(screen.getAllByText("Not included").length).toBeGreaterThan(0)
     expect(screen.getAllByText("£79.00 per month").length).toBeGreaterThan(0)
-    expect(screen.queryByRole("heading", { name: "Paid Relaunch Guard locations" })).toBeNull()
 
     cleanup()
     const { offerVersion: _offerVersion, ...priced } = telloya
@@ -264,7 +268,7 @@ describe("commercial offer presentation", () => {
       acceptedAt: "2026-11-03T12:00:00.000Z",
       conditions: { ...telloya.conditions, overageOptIn: false, overageCapMinor: null },
     }} acceptEnabled />)
-    expect(screen.getByRole("heading", { name: "Paid Relaunch Guard locations" })).toBeTruthy()
+    expect(screen.getByText(/Relaunch Guard · 1 location/)).toBeTruthy()
     expect(screen.getByText("£9.99 for 1 location: Depot")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
   })

@@ -3397,17 +3397,30 @@ button.guided-submit { margin: 0.25rem 0 0; }
 .onboarding-help h2 { margin: 0; }
 .onboarding-request ul,
 .onboarding-steps { margin: 0; padding-left: 1.1rem; }
+.onboarding-business { display: grid; gap: 0.35rem; min-width: 0; }
+.onboarding-business-name { margin: 0; font-weight: 700; }
+.onboarding-location-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--ink);
+}
+.onboarding-offer-action { margin: 0; }
 .onboarding-steps {
   list-style: none;
   display: grid;
-  gap: 0.5rem;
-  padding-left: 0;
+  gap: 0.55rem;
+  padding: 0.15rem 0 0;
+  margin: 0;
+}
+.onboarding-steps.portal-progress {
+  grid-template-columns: minmax(0, 1fr);
 }
 .onboarding-step {
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr);
   gap: 0.75rem;
   align-items: center;
+  min-width: 0;
   color: var(--muted);
 }
 .onboarding-step-mark {
@@ -3576,6 +3589,115 @@ button.guided-submit { margin: 0.25rem 0 0; }
 }
 .offer-business-name { margin: 0; font-weight: 700; font-size: 1.05rem; }
 .offer-service-list { margin: 0; padding-left: 1.15rem; }
+
+.offer-profile-card,
+.offer-services-card {
+  gap: 0.85rem;
+}
+.offer-profile-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  min-width: 0;
+}
+.offer-profile-mark {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--lime) 28%, var(--surface));
+  color: var(--green-dark);
+}
+.offer-profile-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.offer-profile-icon-sm {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+}
+.offer-profile-copy { display: grid; gap: 0.15rem; min-width: 0; }
+.offer-profile-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.offer-profile-locations {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.offer-profile-locations-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.offer-profile-locations ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.offer-service-items {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.offer-service-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+.offer-service-mark-wrap {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--lime) 22%, var(--surface));
+  color: var(--green-dark);
+}
+.offer-service-mark {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.offer-service-mark-telloya {
+  width: 1.55rem;
+  height: 1.55rem;
+  object-fit: contain;
+}
+.offer-service-mark-fallback {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 999px;
+  background: var(--green);
+}
+.offer-service-copy {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.offer-service-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.offer-service-detail {
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
 
 .offer-summary-facts {
   display: grid;
@@ -4298,8 +4420,12 @@ main.customer-main .auth-card {
 }
 
 @media (min-width: 768px) {
-  .portal-progress {
+  .portal-progress:not(.onboarding-steps) {
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  }
+
+  .onboarding-steps {
+    gap: 0.45rem;
   }
 
   .onboarding-milestone {

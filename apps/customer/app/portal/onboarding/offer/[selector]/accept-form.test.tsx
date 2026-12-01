@@ -67,11 +67,12 @@ describe("AcceptOfferForm", () => {
     render(<AcceptOfferForm offer={offer} />)
 
     expect(screen.getByText(/does not take a payment or start the service/)).toBeTruthy()
+    expect(screen.queryByRole("textbox")).toBeNull()
     fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
     fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
     fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
     fireEvent.click(screen.getByLabelText(/I agree to additional usage at £0\.25 per minute/))
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "25.00" } })
+    fireEvent.change(screen.getByRole("textbox", { name: "Monthly spending cap" }), { target: { value: "25.00" } })
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
@@ -99,6 +100,24 @@ describe("AcceptOfferForm", () => {
     expect(refresh).toHaveBeenCalled()
   })
 
+  it("sends a null spending cap when additional usage stays opted out", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
+    render(<AcceptOfferForm offer={offer} />)
+    fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
+    fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
+    fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toMatchObject({
+      agreementAccepted: true,
+      recurringConsent: true,
+      conditions: {
+        overageOptIn: false,
+        overageCapMinor: null,
+      },
+    })
+  })
+
   it("blocks overage opt-in without a spending cap and shows API failures without inventing acceptance", async () => {
     render(<AcceptOfferForm offer={offer} />)
     fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
@@ -122,5 +141,19 @@ describe("AcceptOfferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
     expect(await screen.findByRole("alert")).toHaveTextContent(/This offer changed/)
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it("does not submit twice while acceptance is pending", async () => {
+    let resolveFetch: ((value: unknown) => void) | null = null
+    fetchMock.mockImplementation(() => new Promise(resolve => { resolveFetch = resolve }))
+    render(<AcceptOfferForm offer={offer} />)
+    fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
+    fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
+    fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    fireEvent.click(screen.getByRole("button", { name: "Recording acceptance" }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    resolveFetch?.({ ok: true, json: async () => ({ status: "success" }) })
+    await waitFor(() => expect(push).toHaveBeenCalled())
   })
 })

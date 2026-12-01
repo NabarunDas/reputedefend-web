@@ -12,7 +12,13 @@ describe("agreement rendering", () => {
     expect(headings).toContain("16. Liability")
     expect(headings).toContain("19. Governing law and disputes")
     expect(agreementPlainText(blocks)).not.toContain("## ")
-    for (const block of blocks) expect(paidServiceAgreementBody).toContain(block.text)
+    for (const block of blocks) {
+      if (block.kind === "list") {
+        for (const item of block.items) expect(paidServiceAgreementBody).toContain(item)
+      } else {
+        expect(paidServiceAgreementBody).toContain(block.text)
+      }
+    }
     expect(blocks.some(block => block.kind === "paragraph" && block.text.includes("greater of £1,000 or twice the fee"))).toBe(true)
     expect(blocks.some(block => block.kind === "paragraph" && block.text.includes("Relaunch Guard is £9.99 per month per location."))).toBe(true)
     expect(blocks.some(block => block.kind === "paragraph" && block.text.startsWith("Version PS-2026-10-14.2"))).toBe(true)

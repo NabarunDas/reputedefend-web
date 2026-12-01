@@ -170,13 +170,18 @@ function layout(body: string): PdfLine[] {
     const widths = font === "F2" ? helveticaBoldWidths : helveticaWidths
     const leading = block.kind === "heading" ? 22 : 15
     const gap = blockIndex === 0 ? 0 : 6
-    wrap(block.text, size, widths).forEach((text, index) => {
-      lines.push({
-        font,
-        size,
-        text,
-        leading: index === 0 ? leading + gap : 14,
-        blockStart: index === 0,
+    const texts = block.kind === "list"
+      ? block.items.map((item, index) => (block.ordered ? `${index + 1}. ${item}` : `• ${item}`))
+      : [block.text]
+    texts.forEach((source, sourceIndex) => {
+      wrap(source, size, widths).forEach((text, index) => {
+        lines.push({
+          font,
+          size,
+          text,
+          leading: index === 0 && sourceIndex === 0 ? leading + gap : 14,
+          blockStart: index === 0 && sourceIndex === 0,
+        })
       })
     })
   })

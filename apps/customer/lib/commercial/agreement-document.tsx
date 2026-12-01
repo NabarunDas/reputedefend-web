@@ -38,9 +38,18 @@ export function PaidServiceAgreementDocument({
     <article className="agreement-document" aria-labelledby="paid-service-agreement-heading">
       <HeadingTag id="paid-service-agreement-heading">Paid-service agreement</HeadingTag>
       <p>Read this agreement before accepting the quotation. The text below is the exact agreement bound to this quotation.</p>
-      {blocks.map((block, index) => block.kind === "heading"
-        ? <SectionTag key={index}>{block.text}</SectionTag>
-        : <p key={index}>{block.text}</p>)}
+      {blocks.map((block, index) => {
+        if (block.kind === "heading") return <SectionTag key={index}>{block.text}</SectionTag>
+        if (block.kind === "list") {
+          const ListTag = block.ordered ? "ol" : "ul"
+          return (
+            <ListTag key={index}>
+              {block.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}
+            </ListTag>
+          )
+        }
+        return <p key={index}>{block.text}</p>
+      })}
       <button type="button" onClick={() => {
         try {
           downloadPaidServiceAgreement(body)

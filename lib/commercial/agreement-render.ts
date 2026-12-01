@@ -1,31 +1,73 @@
 /**
  * Customer display of an agreement snapshot.
  *
- * The blocks are the stored wording with Markdown headings turned into
- * structure. Words are not removed. A hash is valid only for the source body,
- * including its heading markers, and not for this display.
+ * The blocks are the stored wording with Markdown headings, lists and
+ * emphasis turned into structure. Words are not removed. A hash is valid
+ * only for the source body, including its heading markers, and not for
+ * this display. No HTML is emitted here — callers must escape or render
+ * text nodes only.
  */
 
 export type AgreementBlock =
   | { kind: "heading"; text: string }
   | { kind: "paragraph"; text: string }
+  | { kind: "list"; ordered: boolean; items: string[] }
+
+export type InlineSegment =
+  | { kind: "text"; text: string }
+  | { kind: "strong"; text: string }
 
 export function agreementBlocks(body: string): AgreementBlock[] {
   const normalized = body.replace(/\r\n/g, "\n").trim()
   if (!normalized) return []
-  return normalized.split(/\n\n+/).flatMap((chunk): AgreementBlock[] => {
+  const blocks: AgreementBlock[] = []
+  for (const chunk of normalized.split(/\n\n+/)) {
     const text = chunk.trim()
-    if (!text) return []
+    if (!text) continue
     if (text.startsWith("## ")) {
       const heading = text.slice(3).trim()
-      return heading ? [{ kind: "heading", text: heading }] : []
+      if (heading) blocks.push({ kind: "heading", text: heading })
+      continue
     }
-    return [{ kind: "paragraph", text }]
-  })
+    const lines = text.split("\n").map(line => line.trimEnd())
+    const bullet = lines.every(line => /^[-*]\s+\S/.test(line.trim()))
+    const numbered = lines.every(line => /^\d+[.)]\s+\S/.test(line.trim()))
+    if ((bullet || numbered) && lines.length > 0) {
+      blocks.push({
+        kind: "list",
+        ordered: numbered,
+        items: lines.map(line => line.trim().replace(/^[-*]\s+/, "").replace(/^\d+[.)]\s+/, "")),
+      })
+      continue
+    }
+    blocks.push({ kind: "paragraph", text: lines.join("\n") })
+  }
+  return blocks
 }
 
 export function agreementPlainText(blocks: readonly AgreementBlock[]): string {
-  return blocks.map(block => block.text).join("\n\n")
+  return blocks.map(block => {
+    if (block.kind === "list") {
+      return block.items.map((item, index) => (block.ordered ? `${index + 1}. ${item}` : `• ${item}`)).join("\n")
+    }
+    return block.text
+  }).join("\n\n")
+}
+
+/** Split a plain agreement line into text and strong segments from `**…**`. */
+export function agreementInlineSegments(text: string): InlineSegment[] {
+  const segments: InlineSegment[] = []
+  const pattern = /\*\*([^*]+)\*\*/g
+  let cursor = 0
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index ?? 0
+    if (start > cursor) segments.push({ kind: "text", text: text.slice(cursor, start) })
+    segments.push({ kind: "strong", text: match[1] })
+    cursor = start + match[0].length
+  }
+  if (cursor < text.length) segments.push({ kind: "text", text: text.slice(cursor) })
+  if (segments.length === 0) return [{ kind: "text", text }]
+  return segments
 }
 
 function isAgreementVersionToken(value: string): boolean {

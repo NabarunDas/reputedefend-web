@@ -19,13 +19,14 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
   const heading = workspaceHeading(pathname, shell)
   const navMode = shell === "guard" || shell === "recovery" || shell === "account"
     ? shell
-    : shell === "onboarding" || shell === "telloya"
+    : shell === "onboarding"
       ? "account"
       : "legacy"
   const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
   const telloyaWorkspace = shell === "telloya"
-  // Local visual QA for My Products has no portal session; skip idle confirmation.
-  const visualFixture = process.env.NODE_ENV !== "production" && pathname === "/portal/products/visual"
+  // Local visual QA fixtures have no portal session; skip idle confirmation.
+  const visualFixture = process.env.NODE_ENV !== "production"
+    && (pathname === "/portal/products/visual" || pathname === "/portal/onboarding/offer/visual")
 
   return (
     <div className={shell === "launcher" ? "portal-shell portal-shell-launcher" : telloyaWorkspace ? "portal-shell portal-shell-telloya" : "portal-shell"}>
@@ -38,10 +39,10 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
             </div>
             <div className="portal-context-actions">
               {workspace ? <ProductSwitch /> : null}
-              <SignOutButton />
+              {telloyaWorkspace ? null : <SignOutButton />}
             </div>
           </div>
-          <PortalNav mode={navMode} />
+          {telloyaWorkspace ? null : <PortalNav mode={navMode} />}
         </div>
       )}
       {visualFixture ? null : <PortalIdleGuard />}

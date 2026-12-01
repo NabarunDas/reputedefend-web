@@ -31,7 +31,7 @@ const item: SetupQueueItem = {
   financialStatus: "verified",
   paymentScope: "initial_settlement",
   periodStart: "2026-11-01T00:00:00.000Z",
-  periodEnd: "2026-12-01T00:00:00.000Z",
+  periodEnd: "2027-01-01T00:00:00.000Z",
   operationalStatus: "not_started",
   customerDisplay: "Payment received — setup pending",
   message: "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.",

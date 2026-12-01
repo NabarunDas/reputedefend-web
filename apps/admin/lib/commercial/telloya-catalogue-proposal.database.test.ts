@@ -27,7 +27,7 @@ const admin = "c03c0000-0000-4000-8000-0000000000aa"
 const token = "cd".repeat(32)
 const reason = "The customer confirmed this catalogue proposal rehearsal."
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2026-12-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
 const stripeCustomer = "cus_Proposal01"
 const standardPlans = [telloyaProposalPlans.basic, telloyaProposalPlans.growth, telloyaProposalPlans.pro]
 

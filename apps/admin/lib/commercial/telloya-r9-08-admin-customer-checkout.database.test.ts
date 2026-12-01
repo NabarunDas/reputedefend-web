@@ -36,7 +36,7 @@ const admin = "c9080000-0000-4000-8000-00000000ac08"
 const token = "c8".repeat(32)
 const reason = "R9-08 disposable Admin-to-Customer Checkout rehearsal."
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2026-12-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
 const origin = "https://customer.profilerelaunch.com"
 
 const people = [

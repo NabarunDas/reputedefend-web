@@ -28,7 +28,7 @@ const PLAN = "33333333-3333-4333-8333-333333333331"
 const AGREEMENT = "66666666-6666-4666-8666-666666666661"
 const CONDITIONS = "77777777-7777-4777-8777-777777777771"
 const PERIOD_START = "2026-11-01T00:00:00.000Z"
-const PERIOD_END = "2026-12-01T00:00:00.000Z"
+const PERIOD_END = "2027-01-01T00:00:00.000Z"
 const NEXT_END = "2027-01-01T00:00:00.000Z"
 const NOW = "2026-11-15T12:00:00.000Z"
 const CONSENT_AT = "2026-11-07T09:00:00.000Z"
@@ -1290,7 +1290,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
       const admitted = await reserver.query(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "renew-race" })))
       expect(admitted.stderr + admitted.stdout).toContain("admitted")
       const pending = renewer.query(
-        "update public.commercial_subscriptions set current_period_start = '2026-12-01T00:00:00.000Z', current_period_end = '2027-01-01T00:00:00.000Z' where id = '" + seat("R")[3] + "';",
+        "update public.commercial_subscriptions set current_period_start = '2027-01-01T00:00:00.000Z', current_period_end = '2027-02-01T00:00:00.000Z' where id = '" + seat("R")[3] + "';",
       )
       await new Promise(resolve => setTimeout(resolve, 400))
       const waiting = Number(await psql("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = 'inboundadmit'"))

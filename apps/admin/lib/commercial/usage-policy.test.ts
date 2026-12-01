@@ -11,7 +11,7 @@ import {
   type UsagePosition,
 } from "./usage-policy"
 
-const PERIOD = { startMs: Date.parse("2026-11-01T00:00:00.000Z"), endMs: Date.parse("2026-12-01T00:00:00.000Z") }
+const PERIOD = { startMs: Date.parse("2026-12-01T00:00:00.000Z"), endMs: Date.parse("2027-01-01T00:00:00.000Z") }
 const NEXT = { startMs: PERIOD.endMs, endMs: Date.parse("2027-01-01T00:00:00.000Z") }
 
 function reason(decision: ReturnType<typeof evaluateUsage>): string {

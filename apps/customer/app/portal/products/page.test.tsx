@@ -19,7 +19,7 @@ vi.mock("@/lib/portal/cases/queries", () => ({ loadCustomerDashboard: loadDashbo
 vi.mock("@/lib/portal/account/header", () => ({ loadPortalHeaderName: loadName }))
 const inviteHandoff = vi.hoisted(() => vi.fn(async () => false))
 vi.mock("@/lib/portal/invite-return", () => ({
-  hasInviteHandoffCookie: (...args: unknown[]) => inviteHandoff(...args),
+  hasInviteHandoffCookie: () => inviteHandoff(),
   resolveInviteOfferReturnPath: vi.fn(async () => null),
 }))
 

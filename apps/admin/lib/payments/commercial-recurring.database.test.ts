@@ -14,9 +14,9 @@ const high = "a033a000-0000-4000-8000-000000000021"
 const dock = "a033a000-0000-4000-8000-000000000022"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2026-12-01T00:00:00.000Z"
-const renewalStart = "2026-12-01T00:00:00.000Z"
-const renewalEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
+const renewalStart = "2027-01-01T00:00:00.000Z"
+const renewalEnd = "2027-02-01T00:00:00.000Z"
 
 type Row = Record<string, unknown>
 let session = ""

@@ -31,7 +31,7 @@ const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const adminToken = "a".repeat(64)
 const challenge = "c".repeat(64)
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2026-12-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
 const reason = "Begin setup after the verified payment."
 
 let root = ""

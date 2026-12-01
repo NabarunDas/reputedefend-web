@@ -80,7 +80,7 @@ describe("rebuilding the whole schema from zero", () => {
     // Do not replay 20261101200000. Do not apply 20261101200000 to Production.
     // Production stays at SEC-08.
     expect(migrationHead.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(appliedMigrationHead.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")

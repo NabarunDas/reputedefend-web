@@ -42,8 +42,18 @@ function InlineText({ text }: { text: string }) {
   )
 }
 
-function BlockView({ block, HeadingTag }: { block: AgreementBlock; HeadingTag: "h3" | "h4" }) {
-  if (block.kind === "heading") return <HeadingTag>{block.text}</HeadingTag>
+function BlockView({
+  block,
+  HeadingTag,
+  headingId,
+}: {
+  block: AgreementBlock
+  HeadingTag: "h3" | "h4"
+  headingId?: string
+}) {
+  if (block.kind === "heading") {
+    return <HeadingTag id={headingId}>{block.text}</HeadingTag>
+  }
   if (block.kind === "list") {
     const ListTag = block.ordered ? "ol" : "ul"
     return (
@@ -55,6 +65,10 @@ function BlockView({ block, HeadingTag }: { block: AgreementBlock; HeadingTag: "
     )
   }
   return <p><InlineText text={block.text} /></p>
+}
+
+function cancellationHeadingIndex(blocks: readonly AgreementBlock[]): number {
+  return blocks.findIndex(block => block.kind === "heading" && /cancellation/i.test(block.text))
 }
 
 /**
@@ -72,7 +86,6 @@ export function OfferAgreementDocument({
   mode?: "review" | "accepted"
 }) {
   const panelId = useId()
-  const cancellationId = useId()
   const [open, setOpen] = useState(defaultOpen)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const blocks = agreementBlocks(agreement.body)
@@ -80,6 +93,13 @@ export function OfferAgreementDocument({
     ? blocks.slice(1)
     : blocks
   const cancellationEmbedded = agreementBodyIncludesCancellation(agreement.body, agreement.cancellation)
+  const embeddedCancellationHeading = cancellationHeadingIndex(visibleBlocks)
+  const cancellationTargetId = "offer-agreement-cancellation"
+
+  function jumpToCancellation() {
+    flushSync(() => setOpen(true))
+    document.getElementById(cancellationTargetId)?.scrollIntoView({ block: "nearest" })
+  }
 
   return (
     <section className="offer-agreement-panel" aria-labelledby="offer-agreement-heading">
@@ -138,10 +158,7 @@ export function OfferAgreementDocument({
           <button
             type="button"
             className="offer-agreement-jump"
-            onClick={() => {
-              flushSync(() => setOpen(true))
-              document.getElementById(cancellationId)?.scrollIntoView({ block: "nearest" })
-            }}
+            onClick={jumpToCancellation}
           >
             Jump to cancellation
           </button>
@@ -154,15 +171,26 @@ export function OfferAgreementDocument({
         hidden={!open}
       >
         {visibleBlocks.map((block, index) => (
-          <BlockView key={index} block={block} HeadingTag="h3" />
+          <BlockView
+            key={index}
+            block={block}
+            HeadingTag="h3"
+            headingId={index === embeddedCancellationHeading ? cancellationTargetId : undefined}
+          />
         ))}
         {cancellationEmbedded ? (
-          <p id={cancellationId} className="offer-agreement-cancellation-anchor">
-            Cancellation arrangements are included in the agreement wording above.
-          </p>
+          embeddedCancellationHeading < 0 ? (
+            <p id={cancellationTargetId} className="offer-agreement-cancellation-anchor">
+              Cancellation arrangements are included in the agreement wording above.
+            </p>
+          ) : (
+            <p className="offer-agreement-cancellation-anchor">
+              Cancellation arrangements are included in the agreement wording above.
+            </p>
+          )
         ) : (
           <>
-            <h3 id={cancellationId}>Cancellation</h3>
+            <h3 id={cancellationTargetId}>Cancellation</h3>
             <p><InlineText text={agreement.cancellation} /></p>
           </>
         )}

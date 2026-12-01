@@ -55,6 +55,10 @@ describe("OfferAgreementDocument", () => {
     expect(screen.getByText(/^1\.1 Telloya is an AI receptionist/)).toBeTruthy()
     expect(screen.getByText(new RegExp(`6\\.2 ${telloyaApprovedAgreementCancellation.slice(0, 40)}`))).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Cancellation" })).toBeNull()
+    expect(screen.getByRole("heading", { name: /Billing, renewal, and cancellation/ })).toHaveAttribute(
+      "id",
+      "offer-agreement-cancellation",
+    )
     expect(screen.getByText(/Cancellation arrangements are included in the agreement wording above/)).toBeTruthy()
     expect(document.body.textContent?.split(telloyaApprovedAgreementCancellation).length).toBe(2)
   })

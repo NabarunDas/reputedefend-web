@@ -3,6 +3,10 @@ import React from "react"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
+import {
+  telloyaApprovedAgreementConfirmations,
+  telloyaApprovedAgreementVersionRef,
+} from "../../../../../../../lib/commercial/telloya-approved-agreement-fixture"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 
 const push = vi.fn()
@@ -48,6 +52,18 @@ const offer: ReadyOffer = {
   nextStep: "Accept the agreement to record this offer.",
 }
 
+const telloyaOffer: ReadyOffer = {
+  ...offer,
+  offerRef: "VC-26-W6WUPJ",
+  agreement: {
+    title: "Telloya — Paid Service Agreement",
+    body: "Agreement body.",
+    cancellation: "Cancel in writing before the next billing date.",
+    versionRef: telloyaApprovedAgreementVersionRef,
+    confirmations: telloyaApprovedAgreementConfirmations.map(item => ({ ...item })),
+  },
+}
+
 const fetchMock = vi.fn()
 
 beforeEach(() => {
@@ -61,18 +77,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function chooseYesExtraMinutes() {
+  fireEvent.click(screen.getByRole("radio", { name: /Yes, allow extra minutes/ }))
+}
+
+function chooseNoThanks() {
+  fireEvent.click(screen.getByRole("radio", { name: /No, thanks/ }))
+}
+
 describe("AcceptOfferForm", () => {
   it("posts explicit agreement, recurring consent, and overage opt-in with a spending cap", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
     render(<AcceptOfferForm offer={offer} />)
 
     expect(screen.getByText(/does not take a payment or start the service/)).toBeTruthy()
+    expect(screen.getByText("No payment is taken at this step.")).toBeTruthy()
     expect(screen.queryByRole("textbox")).toBeNull()
+    expect(screen.getByRole("radio", { name: /No, thanks/ })).toBeChecked()
     fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
     fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
     fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
-    fireEvent.click(screen.getByLabelText(/I agree to additional usage at £0\.25 per minute/))
-    fireEvent.change(screen.getByRole("textbox", { name: "Monthly spending cap" }), { target: { value: "25.00" } })
+    chooseYesExtraMinutes()
+    fireEvent.change(screen.getByRole("textbox", { name: "Maximum additional monthly spend" }), { target: { value: "25.00" } })
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
@@ -106,6 +132,7 @@ describe("AcceptOfferForm", () => {
     fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
     fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
     fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
+    expect(screen.getByRole("radio", { name: /No, thanks/ })).toBeChecked()
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toMatchObject({
@@ -118,17 +145,23 @@ describe("AcceptOfferForm", () => {
     })
   })
 
-  it("blocks overage opt-in without a spending cap and shows API failures without inventing acceptance", async () => {
+  it("blocks incomplete consent and overage without a spending cap", async () => {
     render(<AcceptOfferForm offer={offer} />)
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Complete the required confirmations/)
+    expect(fetchMock).not.toHaveBeenCalled()
+
     fireEvent.click(screen.getByLabelText(/I accept the agreement shown above/))
     fireEvent.click(screen.getByLabelText(/I can accept this offer for the business/))
     fireEvent.click(screen.getByLabelText(/I agree to the recurring payment/))
-    fireEvent.click(screen.getByLabelText(/I agree to additional usage at £0\.25 per minute/))
+    chooseYesExtraMinutes()
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Enter a monthly spending cap/)
     expect(fetchMock).not.toHaveBeenCalled()
 
+    chooseNoThanks()
+    expect(screen.queryByRole("textbox")).toBeNull()
     cleanup()
     fetchMock.mockResolvedValue({
       ok: false,
@@ -157,5 +190,43 @@ describe("AcceptOfferForm", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     deferred.resolve({ ok: true, json: async () => ({ status: "success" }) })
     await waitFor(() => expect(push).toHaveBeenCalled())
+  })
+
+  it("maps the two Telloya consolidated checkboxes onto the existing consent payload", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
+    render(<AcceptOfferForm offer={telloyaOffer} />)
+
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2)
+    expect(screen.queryByLabelText(/I accept the agreement shown above/)).toBeNull()
+    expect(screen.getByText(/forward calls only when Telloya asks me to/)).toBeTruthy()
+    expect(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/)).toBeTruthy()
+
+    fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
+    fireEvent.click(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toMatchObject({
+      agreementAccepted: true,
+      recurringConsent: true,
+      agreementRef: telloyaApprovedAgreementVersionRef,
+      confirmations: {
+        business_authority: true,
+        forwarding_duty: true,
+        recurring_payment: true,
+      },
+      conditions: {
+        overageOptIn: false,
+        overageCapMinor: null,
+      },
+    })
+  })
+
+  it("does not invent consent when only one consolidated checkbox is ticked", async () => {
+    render(<AcceptOfferForm offer={telloyaOffer} />)
+    fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Complete the required confirmations/)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

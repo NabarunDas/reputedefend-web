@@ -3674,14 +3674,59 @@ button.guided-submit { margin: 0.25rem 0 0; }
 .offer-accept-optional {
   background: color-mix(in srgb, var(--lime) 18%, var(--surface));
 }
-.offer-accept-progress {
+.offer-accept-validation {
+  margin: 0;
+  color: #8a1f11;
+  font-size: 0.92rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.offer-accept-footnote {
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
+}
+.offer-overage-lead {
+  margin: 0;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
-.offer-accept-progress.is-ready { color: var(--green-dark); font-weight: 700; }
-
+.offer-overage-choices {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.offer-overage-choice {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+.offer-overage-choice.is-selected {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--lime) 22%, var(--surface));
+}
+.offer-overage-choice input[type="radio"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.2rem 0 0;
+}
+.offer-overage-choice > span {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.offer-overage-choice-detail {
+  color: var(--muted);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
 .offer-check {
   display: grid;
   grid-template-columns: 1.25rem minmax(0, 1fr);
@@ -3695,6 +3740,10 @@ button.guided-submit { margin: 0.25rem 0 0; }
   margin: 0.15rem 0 0;
 }
 .offer-check span { min-width: 0; overflow-wrap: anywhere; }
+.offer-check-secondary {
+  display: inline;
+  color: var(--ink);
+}
 
 .offer-cap-field {
   display: grid;

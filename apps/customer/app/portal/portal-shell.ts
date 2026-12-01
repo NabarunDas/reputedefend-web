@@ -1,16 +1,30 @@
-export type PortalShell = "legacy" | "launcher" | "recovery" | "guard" | "account" | "onboarding"
+export type PortalShell = "legacy" | "launcher" | "recovery" | "guard" | "account" | "onboarding" | "telloya"
 
 /**
  * The product launcher is not a workspace. Hub off keeps the original bar.
  * `/portal` uses the launcher shell while it redirects, so the Recovery tabs
  * do not flash before My Products. Account is neutral: it is not a Recovery route.
+ * Authorized Telloya onboarding, offer, payment and setup routes use a Telloya
+ * product identity while Switch Product and Account stay shared.
  */
 export function selectPortalShell(pathname: string, hub: boolean): PortalShell {
   if (!hub) return "legacy"
   if (pathname === "/portal" || pathname === "/portal/products" || pathname.startsWith("/portal/products/")) return "launcher"
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"
   if (pathname === "/portal/account" || pathname.startsWith("/portal/account/")) return "account"
-  if (pathname === "/portal/onboarding" || pathname.startsWith("/portal/onboarding/")) return "onboarding"
+  if (
+    pathname === "/portal/onboarding"
+    || pathname.startsWith("/portal/onboarding/")
+  ) {
+    if (
+      pathname.startsWith("/portal/onboarding/offer/")
+      || pathname.startsWith("/portal/onboarding/setup")
+      || pathname === "/portal/onboarding"
+    ) {
+      return "telloya"
+    }
+    return "onboarding"
+  }
   return "recovery"
 }
 
@@ -37,6 +51,11 @@ export function workspaceHeading(pathname: string, shell: PortalShell): { produc
     return { product: "Recovery & Review Support", destination }
   }
   if (shell === "account") return { product: null, destination: "Account" }
+  if (shell === "telloya") {
+    if (pathname.startsWith("/portal/onboarding/offer/")) return { product: "Telloya", destination: "Your offer" }
+    if (pathname.startsWith("/portal/onboarding/setup")) return { product: "Telloya", destination: "Setup" }
+    return { product: "Telloya", destination: "Setup progress" }
+  }
   if (shell === "onboarding") return { product: null, destination: "Setup progress" }
   return { product: null, destination: "My ProfileRelaunch" }
 }

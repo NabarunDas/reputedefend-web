@@ -42,7 +42,7 @@ export function CustomerHeader({ accountName = null }: { accountName?: string | 
         </a>
         {portal ? (
           <p className="customer-header-context" title={accountName && accountName !== "My account" ? accountName : undefined}>
-            {accountName ?? "My account"}
+            Customer Portal
           </p>
         ) : (
           <a className="customer-header-return" href={marketingOrigin}>Back to ProfileRelaunch</a>

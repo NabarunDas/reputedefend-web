@@ -17,6 +17,10 @@ vi.mock("@/lib/portal/session", () => ({ getPortalSession: session }))
 vi.mock("@/lib/portal/products/load", () => ({ loadProductHub: loadHub }))
 vi.mock("@/lib/portal/cases/queries", () => ({ loadCustomerDashboard: loadDashboard }))
 vi.mock("@/lib/portal/account/header", () => ({ loadPortalHeaderName: loadName }))
+vi.mock("@/lib/portal/invite-return", () => ({
+  consumeInviteHandoffCookie: vi.fn(async () => false),
+  resolveInviteOfferReturnPath: vi.fn(async () => null),
+}))
 
 const readyDashboard = {
   status: "ready" as const,

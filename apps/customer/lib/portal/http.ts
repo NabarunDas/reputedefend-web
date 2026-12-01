@@ -15,12 +15,14 @@ import {
 } from "./email"
 import {
   PORTAL_IDLE_SECONDS,
+  PORTAL_INVITE_HANDOFF_SECONDS,
   PORTAL_PENDING_SECONDS,
   PORTAL_SESSION_SECONDS,
   invitedLoginAvailable,
   portalAvailable,
   portalCookieOptions,
   portalInviteCookieName,
+  portalInviteHandoffCookieName,
   portalPendingCookieName,
   portalSessionCookieName,
 } from "./config"
@@ -310,6 +312,7 @@ export async function verifyInvitedLogin(request: NextRequest) {
     response.cookies.set(portalSessionCookieName(), token, { ...options, maxAge: PORTAL_SESSION_SECONDS })
     response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
     response.cookies.set(portalInviteCookieName(), "", { ...options, maxAge: 0 })
+    response.cookies.set(portalInviteHandoffCookieName(), "1", { ...options, maxAge: PORTAL_INVITE_HANDOFF_SECONDS })
     return response
   } catch { return invitedVerifyDenied() }
 }

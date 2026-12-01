@@ -3,6 +3,9 @@ const PUBLIC_BRAND_ASSETS = new Set([
   "/apple-icon.png",
   "/brand/profile-relaunch-logo.png",
   "/brand/profile-relaunch-logo-light.png",
+  "/brand/telloya-connected-t-icon.webp",
+  "/brand/telloya-connected-t-lockup.webp",
+  "/brand/telloya-connected-t-lockup-dark.webp",
 ])
 
 export function isPublicRead(pathname: string, method: string): boolean {

@@ -84,7 +84,8 @@ describe("product switch choices", () => {
     expect(currentProductKey("/portal/guard/document")).toBe("guard")
     expect(currentProductKey("/portal/account")).toBeNull()
     expect(currentProductKey("/portal/products")).toBeNull()
-    expect(currentProductKey("/portal/onboarding")).toBeNull()
+    expect(currentProductKey("/portal/onboarding")).toBe("telloya")
+    expect(currentProductKey("/portal/onboarding/offer/VC-26-W6WUPJ")).toBe("telloya")
   })
 
   it("keeps setup progress off the operational workspace list", () => {
@@ -113,7 +114,7 @@ describe("product switch choices", () => {
     expect(choices[0]).toMatchObject({ kind: "open", href: "/portal/recovery" })
     expect(choices[2].kind).not.toBe("open")
     expect(choices[2].href).toBeUndefined()
-    expect(choices[2].action).toEqual({ label: "Track setup", href: "/portal/onboarding" })
+    expect(choices[2].action).toEqual({ label: "View progress", href: "/portal/onboarding" })
     expect(JSON.stringify(choices)).not.toContain("/portal/telloya")
 
     const previous = productSwitchChoices(presentProducts({

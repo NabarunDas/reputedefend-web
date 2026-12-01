@@ -1,6 +1,11 @@
 import { redirect } from "next/navigation"
 import { portalAvailable } from "@/lib/portal/config"
-import { commercialCheckoutEnabled, commercialOfferReadEnabled, telloyaAmendmentEnabled } from "@/lib/portal/onboarding/flag"
+import {
+  commercialCheckoutEnabled,
+  commercialOfferAcceptEnabled,
+  commercialOfferReadEnabled,
+  telloyaAmendmentEnabled,
+} from "@/lib/portal/onboarding/flag"
 import { paymentLane, paymentsEnabled } from "../../../../../../../lib/payments/config"
 import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
@@ -29,5 +34,12 @@ export default async function CommercialOfferPage({ params }: { params: Promise<
     && loaded.cadence === "MONTH"
     && loaded.taxBehaviour === "NOT_APPLICABLE"
     && loaded.payment?.state === "preparing"
-  return <OfferView offer={loaded} paymentAction={paymentAction} amendmentEnabled={telloyaAmendmentEnabled()} />
+  return (
+    <OfferView
+      offer={loaded}
+      acceptEnabled={commercialOfferAcceptEnabled()}
+      paymentAction={paymentAction}
+      amendmentEnabled={telloyaAmendmentEnabled()}
+    />
+  )
 }

@@ -6,9 +6,9 @@ import {
   COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE,
   COMMERCIAL_VERIFICATION_MESSAGE,
 } from "../../../../../../../lib/payments/commercial-settlement"
-import { AcceptOfferForm } from "./accept-form"
 import { ContinueToSecurePayment } from "./payment-form"
-import { TelloyaAmendmentRequest } from "./telloya-amendment"
+import { OfferReadyAcceptSection } from "./offer-ready-accept-section"
+import { OrderSummary } from "./order-summary"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
 
@@ -32,55 +32,6 @@ function cadenceLabel(cadence: PricedOffer["cadence"]) {
   return "One-time"
 }
 
-function taxLine(offer: ShownOffer) {
-  if (offer.taxBehaviour === "NOT_APPLICABLE") return "Applicable tax is not charged on this offer."
-  if (offer.taxBehaviour === "INCLUSIVE") {
-    return offer.taxMinor == null
-      ? "The price includes applicable tax."
-      : `The price includes applicable tax of ${pounds(offer.taxMinor)}.`
-  }
-  return `Applicable tax of ${pounds(offer.taxMinor ?? 0)} is added to the price.`
-}
-
-function minutesLine(offer: ShownOffer) {
-  if (offer.conditions.includedMinutes == null) return "Included minutes are quoted individually for this offer."
-  const rollover = offer.conditions.minutesRollover
-    ? "Unused minutes roll over."
-    : "Unused minutes do not roll over."
-  return `${offer.conditions.includedMinutes} minutes each month. ${rollover}`
-}
-
-function guardLine(offer: ShownOffer) {
-  const { guardIncluded, guardQuantity, guardUnitMinor } = offer.conditions
-  const product = offer.product
-  if (guardIncluded && guardUnitMinor != null) {
-    const places = guardQuantity === 1 ? "1 location" : `${guardQuantity} locations`
-    return `This ${product} plan includes optional Relaunch Guard for ${places} at ${pounds(guardUnitMinor)} each month. Relaunch Guard is not active. Accepting this offer does not start Guard coverage or ${product}.`
-  }
-  if (guardUnitMinor != null) {
-    return `Relaunch Guard is optional and is not included in this offer. The approved price is ${pounds(guardUnitMinor)} per location each month. It is not active.`
-  }
-  return "Relaunch Guard is not part of this offer."
-}
-
-function totalWithCadence(offer: ShownOffer) {
-  const amount = pounds(offer.totalMinor)
-  if (offer.cadence === "MONTH") return `${amount} per month`
-  if (offer.cadence === "YEAR") return `${amount} per year`
-  return amount
-}
-
-function overageLine(offer: ShownOffer) {
-  const { conditions } = offer
-  if ("overageOptIn" in conditions && conditions.overageOptIn && conditions.overageCapMinor != null && conditions.overageRateMinor != null) {
-    return `Additional usage was authorised at ${pounds(conditions.overageRateMinor)} per minute, with a monthly spending cap of ${pounds(conditions.overageCapMinor)}. That cap is the only additional-usage amount recorded.`
-  }
-  if (offer.conditions.overagePermitted && offer.conditions.overageRateMinor != null) {
-    return `Additional usage is ${pounds(offer.conditions.overageRateMinor)} per minute only if you opt in and enter a monthly spending cap. No cap is set unless you enter one. Accepting the subscription does not authorise extra usage charges.`
-  }
-  return "Additional usage is not authorised. Accepting this offer does not allow extra usage charges."
-}
-
 function JourneyProgress({ stage }: { stage: "review" | "payment" | "setup" }) {
   const steps = [
     { id: "review", label: "Review & accept" },
@@ -101,65 +52,6 @@ function JourneyProgress({ stage }: { stage: "review" | "payment" | "setup" }) {
         )
       })}
     </ol>
-  )
-}
-
-function OrderSummary({ offer, headingId }: { offer: ShownOffer; headingId: string }) {
-  const guardCharge = offer.conditions.guardIncluded && offer.conditions.guardUnitMinor != null
-    ? offer.conditions.guardUnitMinor * offer.conditions.guardQuantity
-    : null
-  return (
-    <aside className="offer-summary" aria-labelledby={headingId}>
-      <h2 id={headingId}>Order summary</h2>
-      <dl className="offer-summary-facts">
-        <div>
-          <dt>Product</dt>
-          <dd>{offer.product}</dd>
-        </div>
-        <div>
-          <dt>Offer</dt>
-          <dd>{offer.offerRef}</dd>
-        </div>
-        <div>
-          <dt>Plan</dt>
-          <dd>{offer.conditions.tier}</dd>
-        </div>
-        <div>
-          <dt>Billing</dt>
-          <dd>{cadenceLabel(offer.cadence)} · {offer.recurring ? "Recurring" : "One-time"}</dd>
-        </div>
-        <div>
-          <dt>Included minutes</dt>
-          <dd>{minutesLine(offer)}</dd>
-        </div>
-        <div>
-          <dt>Base charge</dt>
-          <dd>{pounds(offer.conditions.baseAmountMinor)}</dd>
-        </div>
-        {guardCharge != null ? (
-          <div>
-            <dt>Relaunch Guard ({offer.conditions.guardQuantity === 1 ? "1 location" : `${offer.conditions.guardQuantity} locations`})</dt>
-            <dd>{pounds(guardCharge)}</dd>
-          </div>
-        ) : (
-          <div>
-            <dt>Relaunch Guard</dt>
-            <dd>{offer.conditions.guardUnitMinor != null ? "Not included" : "Not part of this offer"}</dd>
-          </div>
-        )}
-        <div className="offer-summary-total">
-          <dt>Total payable</dt>
-          <dd>{totalWithCadence(offer)}</dd>
-        </div>
-      </dl>
-      <p className="offer-summary-note">{taxLine(offer)}</p>
-      <p className="offer-summary-note">{guardLine(offer)}</p>
-      <p className="offer-summary-note">{overageLine(offer)}</p>
-      <p className="offer-summary-note">
-        Cancellation terms are in the agreement.{" "}
-        <a href="#offer-agreement-heading">Open the agreement</a>
-      </p>
-    </aside>
   )
 }
 
@@ -278,7 +170,23 @@ export function OfferView({
       <OfferHero offer={offer} accepted={accepted} />
       {journeyStage ? <JourneyProgress stage={journeyStage} /> : null}
 
-      {ready || accepted ? (
+      {ready ? (
+        <OfferReadyAcceptSection
+          offer={offer}
+          acceptEnabled={acceptEnabled}
+          amendmentEnabled={amendmentEnabled}
+          business={<BusinessSection offer={offer} />}
+          services={(
+            <section className="offer-panel" aria-labelledby="offer-services">
+              <h2 id="offer-services">Included services</h2>
+              <ul className="offer-service-list">
+                {offer.services.map(service => <li key={service}>{service}</li>)}
+              </ul>
+            </section>
+          )}
+          agreement={<OfferAgreementDocument agreement={offer.agreement} mode="review" />}
+        />
+      ) : accepted ? (
         <div className="offer-layout">
           <div className="offer-main">
             <BusinessSection offer={offer} />
@@ -291,67 +199,55 @@ export function OfferView({
             <div className="offer-summary-mobile">
               <OrderSummary offer={offer} headingId="offer-summary-heading-mobile" />
             </div>
-            <OfferAgreementDocument agreement={offer.agreement} mode={accepted ? "accepted" : "review"} />
-            {accepted ? (
-              <section className="offer-panel offer-next" aria-labelledby="offer-recorded">
-                <h2 id="offer-recorded">What happens next</h2>
-                <p>
-                  This offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}.{" "}
-                  {
-                    offer.payment?.state === "started"
-                      ? "Your payment is not yet confirmed in your account, and your service hasn't started."
-                      : COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE
-                  }
-                </p>
-                <dl className="offer-facts">
+            <OfferAgreementDocument agreement={offer.agreement} mode="accepted" />
+            <section className="offer-panel offer-next" aria-labelledby="offer-recorded">
+              <h2 id="offer-recorded">What happens next</h2>
+              <p>
+                This offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}.{" "}
+                {
+                  offer.payment?.state === "started"
+                    ? "Your payment is not yet confirmed in your account, and your service hasn't started."
+                    : COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE
+                }
+              </p>
+              <dl className="offer-facts">
+                <div>
+                  <dt>Contractual charge</dt>
+                  <dd>{pounds(offer.totalMinor)}</dd>
+                </div>
+                <div>
+                  <dt>Billing</dt>
+                  <dd>{cadenceLabel(offer.cadence)}</dd>
+                </div>
+                {offer.conditions.guardIncluded && offer.conditions.guardUnitMinor != null ? (
                   <div>
-                    <dt>Contractual charge</dt>
-                    <dd>{pounds(offer.totalMinor)}</dd>
+                    <dt>Included Relaunch Guard</dt>
+                    <dd>
+                      {pounds(offer.conditions.guardUnitMinor * offer.conditions.guardQuantity)} for{" "}
+                      {offer.conditions.guardQuantity === 1 ? "1 location" : `${offer.conditions.guardQuantity} locations`}
+                      {offer.guardLocations.length > 0 ? `: ${offer.guardLocations.map(location => location.locationName).join(", ")}` : ""}
+                    </dd>
                   </div>
-                  <div>
-                    <dt>Billing</dt>
-                    <dd>{cadenceLabel(offer.cadence)}</dd>
-                  </div>
-                  {offer.conditions.guardIncluded && offer.conditions.guardUnitMinor != null ? (
-                    <div>
-                      <dt>Included Relaunch Guard</dt>
-                      <dd>
-                        {pounds(offer.conditions.guardUnitMinor * offer.conditions.guardQuantity)} for{" "}
-                        {offer.conditions.guardQuantity === 1 ? "1 location" : `${offer.conditions.guardQuantity} locations`}
-                        {offer.guardLocations.length > 0 ? `: ${offer.guardLocations.map(location => location.locationName).join(", ")}` : ""}
-                      </dd>
-                    </div>
-                  ) : null}
-                </dl>
-                {offer.payment?.state === "started" ? (
-                  <p className="onboarding-banner" role="status">{COMMERCIAL_VERIFICATION_MESSAGE}</p>
                 ) : null}
-                {offer.payment?.state === "unsupported" ? (
-                  <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
-                ) : offer.payment?.state === "started" ? null : paymentAction && offer.payment?.state === "preparing" ? (
-                  <div className="offer-payment-cta">
-                    <p>Next step: secure payment. Acceptance is already recorded. Payment does not start the service by itself.</p>
-                    <ContinueToSecurePayment selector={offer.offerRef} />
-                  </div>
-                ) : (
-                  <p className="onboarding-banner">Payment setup is being prepared. Nothing has been paid and the service has not started.</p>
-                )}
-                <p className="offer-billing-note">
-                  After payment, invoices and payment history appear in{" "}
-                  <a href="/portal/payments">Billing</a>.
-                </p>
-              </section>
-            ) : null}
-            {ready && acceptEnabled ? <AcceptOfferForm offer={offer} /> : null}
-            {ready && !acceptEnabled ? (
-              <p className="onboarding-banner">You can read this offer. Accepting it is not available from this page yet.</p>
-            ) : null}
-            {ready && offer.product === "Telloya" && amendmentEnabled ? (
-              <details className="offer-amendment">
-                <summary>Need a different version?</summary>
-                <TelloyaAmendmentRequest enabled selector={offer.offerRef} />
-              </details>
-            ) : null}
+              </dl>
+              {offer.payment?.state === "started" ? (
+                <p className="onboarding-banner" role="status">{COMMERCIAL_VERIFICATION_MESSAGE}</p>
+              ) : null}
+              {offer.payment?.state === "unsupported" ? (
+                <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
+              ) : offer.payment?.state === "started" ? null : paymentAction && offer.payment?.state === "preparing" ? (
+                <div className="offer-payment-cta">
+                  <p>Next step: secure payment. Acceptance is already recorded. Payment does not start the service by itself.</p>
+                  <ContinueToSecurePayment selector={offer.offerRef} />
+                </div>
+              ) : (
+                <p className="onboarding-banner">Payment setup is being prepared. Nothing has been paid and the service has not started.</p>
+              )}
+              <p className="offer-billing-note">
+                After payment, invoices and payment history appear in{" "}
+                <a href="/portal/payments">Billing</a>.
+              </p>
+            </section>
           </div>
           <div className="offer-aside">
             <OrderSummary offer={offer} headingId="offer-summary-heading" />

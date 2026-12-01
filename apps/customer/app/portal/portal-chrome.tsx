@@ -28,6 +28,9 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       : "legacy"
   const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
   const telloyaWorkspace = shell === "telloya"
+  // Offer acceptance owns the compact Telloya bar (Switch + no duplicate Sign out / Recovery nav).
+  // Setup progress and handover keep standard chrome until the broader portal transformation owns them.
+  const offerSurface = pathname.startsWith("/portal/onboarding/offer/")
 
   return (
     <div className={shell === "launcher" ? "portal-shell portal-shell-launcher" : telloyaWorkspace ? "portal-shell portal-shell-telloya" : "portal-shell"}>
@@ -40,10 +43,10 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
             </div>
             <div className="portal-context-actions">
               {workspace && !visualFixture ? <ProductSwitch /> : null}
-              {telloyaWorkspace ? null : <SignOutButton />}
+              {offerSurface ? null : <SignOutButton />}
             </div>
           </div>
-          {telloyaWorkspace ? null : <PortalNav mode={navMode} />}
+          {offerSurface ? null : <PortalNav mode={navMode} />}
         </div>
       )}
       {visualFixture ? null : <PortalIdleGuard />}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
+import { flushSync } from "react-dom"
 import {
   agreementBlocks,
   agreementInlineSegments,
@@ -89,7 +90,12 @@ export function OfferAgreementDocument({
           <button
             type="button"
             className="portal-button secondary"
-            onClick={() => window.print()}
+            onClick={() => {
+              // Expand first so screen and print both show the authoritative wording.
+              // The document also stays in the DOM when collapsed; print CSS unhides it.
+              flushSync(() => setOpen(true))
+              window.print()
+            }}
           >
             Print / save
           </button>
@@ -114,19 +120,7 @@ export function OfferAgreementDocument({
         </div>
       </div>
       {pdfError ? <p role="alert">{pdfError}</p> : null}
-      {open ? (
-        <article
-          id={panelId}
-          className="offer-agreement-document agreement-document"
-          aria-label={`${agreement.title} ${agreement.versionRef}`}
-        >
-          {blocks.map((block, index) => (
-            <BlockView key={index} block={block} HeadingTag="h3" />
-          ))}
-          <h3>Cancellation</h3>
-          <p><InlineText text={agreement.cancellation} /></p>
-        </article>
-      ) : (
+      {open ? null : (
         <p className="offer-agreement-preview">
           {mode === "accepted"
             ? "Open the full agreement to review the exact approved wording that was accepted."
@@ -134,6 +128,18 @@ export function OfferAgreementDocument({
           {" "}Cancellation: {agreement.cancellation}
         </p>
       )}
+      <article
+        id={panelId}
+        className={open ? "offer-agreement-document agreement-document" : "offer-agreement-document agreement-document is-collapsed"}
+        aria-label={`${agreement.title} ${agreement.versionRef}`}
+        hidden={!open}
+      >
+        {blocks.map((block, index) => (
+          <BlockView key={index} block={block} HeadingTag="h3" />
+        ))}
+        <h3>Cancellation</h3>
+        <p><InlineText text={agreement.cancellation} /></p>
+      </article>
     </section>
   )
 }

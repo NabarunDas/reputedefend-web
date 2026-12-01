@@ -3794,7 +3794,11 @@ button.guided-submit { margin: 0.25rem 0 0; }
   }
   .offer-aside,
   .offer-summary-mobile { display: none !important; }
-  .offer-agreement-document {
+.offer-agreement-preview { display: none !important; }
+  .offer-agreement-document,
+  .offer-agreement-document.is-collapsed,
+  .offer-agreement-document[hidden] {
+    display: block !important;
     max-height: none;
     overflow: visible;
     border: 0;

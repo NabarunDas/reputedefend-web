@@ -196,6 +196,18 @@ describe("commercial offer presentation", () => {
     }
   })
 
+  it("shows request-changes only when Telloya amendments are enabled", () => {
+    const telloya = { ...ready, product: "Telloya" as const, services: ["Telloya"] }
+    render(<OfferView offer={telloya} acceptEnabled amendmentEnabled={false} />)
+    expect(screen.queryByText("Need a different version?")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull()
+
+    cleanup()
+    render(<OfferView offer={telloya} acceptEnabled amendmentEnabled />)
+    expect(screen.getByText("Need a different version?")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy()
+  })
+
   it("shows Telloya locations separately from paid Guard locations and the combined monthly amount", () => {
     const telloya = {
       ...ready,

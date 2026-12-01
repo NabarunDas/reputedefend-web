@@ -12,7 +12,9 @@ Complete the professional proposal, agreement review, optional additional-usage 
 - Commercial surface stays trustworthy and operational: sticky order summary, expandable agreement reader, no cinematic film, no false payment or activation claims.
 - Acceptance copy states that accepting records the offer only; secure payment and setup are separate steps.
 - Payment CTAs appear only when the existing payment readiness flags/state allow them.
-- Shared portal chrome is reused (no duplicate account/sign-out on this shell). Work Package B owns broader shell/token system expansion; this package avoids broad chrome rewrites.
+- Shared portal chrome is reused. On offer routes only, the Telloya bar keeps Switch product and omits duplicate Sign out / Recovery nav; setup progress and handover keep standard chrome until Work Package B owns them.
+- Request-changes chrome appears only when the Telloya amendment flag permits it.
+- Print / save expands (and print CSS unhides) the exact agreement body + cancellation even if the reader was collapsed.
 
 ## Route / state matrix (offer)
 

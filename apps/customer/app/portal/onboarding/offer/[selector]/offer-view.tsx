@@ -343,10 +343,10 @@ export function OfferView({
             {ready && !acceptEnabled ? (
               <p className="onboarding-banner">You can read this offer. Accepting it is not available from this page yet.</p>
             ) : null}
-            {ready && offer.product === "Telloya" ? (
+            {ready && offer.product === "Telloya" && amendmentEnabled ? (
               <details className="offer-amendment">
                 <summary>Need a different version?</summary>
-                <TelloyaAmendmentRequest enabled={amendmentEnabled} selector={offer.offerRef} />
+                <TelloyaAmendmentRequest enabled selector={offer.offerRef} />
               </details>
             ) : null}
           </div>

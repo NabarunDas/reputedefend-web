@@ -101,6 +101,7 @@ function clearPortalCookies(response: NextResponse) {
   response.cookies.set(portalSessionCookieName(), "", { ...options, maxAge: 0 })
   response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
   response.cookies.set(portalInviteCookieName(), "", { ...options, maxAge: 0 })
+  response.cookies.set(portalInviteHandoffCookieName(), "", { ...options, maxAge: 0 })
   return response
 }
 
@@ -204,8 +205,11 @@ export async function verifyLogin(request: NextRequest) {
     const session = await service.rpc<Record<string, unknown> | null>("customer_portal_session_v1", { p_token_hash: tokenHash(token) })
     if (!session) return verifyDenied()
     const response = NextResponse.json({ status: "ok" }, { headers: privateResponseHeaders })
-    response.cookies.set(portalSessionCookieName(), token, { ...portalCookieOptions(), maxAge: PORTAL_SESSION_SECONDS })
-    response.cookies.set(portalPendingCookieName(), "", { ...portalCookieOptions(), maxAge: 0 })
+    const options = portalCookieOptions()
+    response.cookies.set(portalSessionCookieName(), token, { ...options, maxAge: PORTAL_SESSION_SECONDS })
+    response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
+    // Ordinary login must not keep a stale invitation offer handoff.
+    response.cookies.set(portalInviteHandoffCookieName(), "", { ...options, maxAge: 0 })
     return response
   } catch { return verifyDenied() }
 }
@@ -312,7 +316,11 @@ export async function verifyInvitedLogin(request: NextRequest) {
     response.cookies.set(portalSessionCookieName(), token, { ...options, maxAge: PORTAL_SESSION_SECONDS })
     response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
     response.cookies.set(portalInviteCookieName(), "", { ...options, maxAge: 0 })
-    response.cookies.set(portalInviteHandoffCookieName(), "1", { ...options, maxAge: PORTAL_INVITE_HANDOFF_SECONDS })
+    // Bind handoff to the invitation just consumed — not a bare flag.
+    response.cookies.set(portalInviteHandoffCookieName(), cookies.invitationHash, {
+      ...options,
+      maxAge: PORTAL_INVITE_HANDOFF_SECONDS,
+    })
     return response
   } catch { return invitedVerifyDenied() }
 }

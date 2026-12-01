@@ -17,8 +17,9 @@ vi.mock("@/lib/portal/session", () => ({ getPortalSession: session }))
 vi.mock("@/lib/portal/products/load", () => ({ loadProductHub: loadHub }))
 vi.mock("@/lib/portal/cases/queries", () => ({ loadCustomerDashboard: loadDashboard }))
 vi.mock("@/lib/portal/account/header", () => ({ loadPortalHeaderName: loadName }))
+const inviteHandoff = vi.hoisted(() => vi.fn(async () => false))
 vi.mock("@/lib/portal/invite-return", () => ({
-  consumeInviteHandoffCookie: vi.fn(async () => false),
+  hasInviteHandoffCookie: (...args: unknown[]) => inviteHandoff(...args),
   resolveInviteOfferReturnPath: vi.fn(async () => null),
 }))
 
@@ -36,6 +37,7 @@ describe("product hub routes", () => {
     gate.mockReset().mockReturnValue(true)
     hub.mockReset().mockReturnValue(false)
     session.mockReset().mockResolvedValue(null)
+    inviteHandoff.mockReset().mockResolvedValue(false)
     loadHub.mockReset()
     loadDashboard.mockReset()
     loadName.mockClear()
@@ -47,6 +49,9 @@ describe("product hub routes", () => {
     expect(source).toContain("unauthenticated")
     expect(source).toContain("productsHubEnabled()")
     expect(source).toContain('redirect("/portal/products")')
+    expect(source).toContain('redirect("/api/portal/auth/invite/handoff")')
+    expect(source).toContain("hasInviteHandoffCookie")
+    expect(source).not.toContain("consumeInviteHandoffCookie")
     expect(source).toContain("<PortalHome")
     const casePage = readFileSync(new URL("../cases/[reference]/page.tsx", import.meta.url), "utf8")
     expect(casePage).not.toContain("/portal/products")
@@ -73,6 +78,10 @@ describe("product hub routes", () => {
     session.mockResolvedValueOnce({ customerId: "customer-1" })
     await expect(Page()).rejects.toThrow("REDIRECT:/portal/products")
     expect(loadDashboard).not.toHaveBeenCalled()
+
+    inviteHandoff.mockResolvedValueOnce(true)
+    session.mockResolvedValueOnce({ customerId: "customer-1" })
+    await expect(Page()).rejects.toThrow("REDIRECT:/api/portal/auth/invite/handoff")
     hub.mockReturnValue(false)
   })
 

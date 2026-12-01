@@ -33,7 +33,7 @@ export function portalInviteCookieName() {
   return process.env.NODE_ENV === "production" ? "__Host-pr-portal-invite" : "pr-portal-invite-dev"
 }
 
-/** Marks a just-completed invitation OTP so /portal may resolve one eligible offer. */
+/** Stores the just-consumed invitation hash so the handoff route may resolve one eligible offer. */
 export function portalInviteHandoffCookieName() {
   return process.env.NODE_ENV === "production" ? "__Host-pr-portal-invite-handoff" : "pr-portal-invite-handoff-dev"
 }

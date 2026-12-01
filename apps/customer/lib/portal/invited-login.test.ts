@@ -36,7 +36,7 @@ import { POST as startPost } from "@/app/api/portal/auth/invite/start/route"
 import { POST as resendPost } from "@/app/api/portal/auth/invite/resend/route"
 import { POST as verifyPost } from "@/app/api/portal/auth/invite/verify/route"
 import { INVITED_LOGIN_MESSAGE, INVITED_LOGIN_UNAVAILABLE, PORTAL_VERIFY_ERROR } from "@/lib/portal/email"
-import { portalInviteCookieName, portalPendingCookieName, portalSessionCookieName } from "@/lib/portal/config"
+import { portalInviteCookieName, portalInviteHandoffCookieName, portalPendingCookieName, portalSessionCookieName } from "@/lib/portal/config"
 
 const origin = "https://customer.profilerelaunch.com"
 const customerId = "22222222-2222-4222-8222-222222222222"
@@ -294,6 +294,7 @@ describe("invited portal login routes", () => {
     expect(cookies).toContain(`${portalSessionCookieName()}=`)
     expect(cookies).toMatch(new RegExp(`${portalPendingCookieName()}=;`))
     expect(cookies).toMatch(new RegExp(`${portalInviteCookieName()}=;`))
+    expect(cookies).toContain(`${portalInviteHandoffCookieName()}=${invitation}`)
     expect(JSON.stringify(body)).not.toMatch(/alex@example.com|Bakery/)
     expect(JSON.stringify(body)).not.toContain(token)
     expect(state.updateUserById).not.toHaveBeenCalled()

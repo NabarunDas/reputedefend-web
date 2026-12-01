@@ -93,7 +93,7 @@ describe("customer portal route inventory", () => {
   })
 
   it("makes each page and API re-check the portal gate itself", () => {
-    for (const route of PORTAL_ROUTES.filter(item => item.kind === "page")) {
+    for (const route of PORTAL_ROUTES.filter(item => item.kind === "page" && item.proxyClass !== "dev-fixture")) {
       const source = readFileSync(new URL(route.file, customerRoot), "utf8")
       expect(source).toContain("portalAvailable()")
       if (route.proxyClass === "portal-page") expect(source).toContain("unauthenticated")
@@ -209,6 +209,16 @@ async function proxyOutcome(route: PortalRoute, path: string, portalCookie: stri
     vi.stubEnv("CUSTOMER_PORTAL_ENABLED", "")
     expect(await status("GET", portalCookie)).toBe(303)
     expect(await location("GET", portalCookie)).toBe(`${origin}/`)
+    vi.stubEnv("CUSTOMER_PORTAL_ENABLED", "true")
+    return true
+  }
+  if (route.proxyClass === "dev-fixture") {
+    expect(await next("GET")).toBe(true)
+    expect(await next("HEAD")).toBe(true)
+    expect(await next("GET", actionCookie)).toBe(true)
+    expect(await next("GET", portalCookie)).toBe(true)
+    vi.stubEnv("CUSTOMER_PORTAL_ENABLED", "")
+    expect(await next("GET")).toBe(true)
     vi.stubEnv("CUSTOMER_PORTAL_ENABLED", "true")
     return true
   }

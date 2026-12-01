@@ -6,7 +6,7 @@
  * route cannot ship until someone records what it is allowed to do.
  */
 
-export type PortalProxyClass = "login" | "invited-login" | "portal-page" | "pre-auth" | "sign-out" | "session-mutation" | "session-read"
+export type PortalProxyClass = "login" | "invited-login" | "portal-page" | "pre-auth" | "sign-out" | "session-mutation" | "session-read" | "dev-fixture"
 
 export type PortalRoute = {
   path: string
@@ -108,6 +108,21 @@ export const PORTAL_ROUTES: readonly PortalRoute[] = [
     unauthenticated: "Gate off redirects to /. Gate on without a portal session redirects to /login. A portal cookie that fails server validation redirects to /login?ended=security. An action session is not accepted.",
     proxyClass: "portal-page",
   })),
+  {
+    path: "/portal/products/visual",
+    file: "app/portal/products/visual/page.tsx",
+    kind: "page",
+    methods: ["GET", "HEAD"],
+    audience: "public",
+    gate: "CUSTOMER_PORTAL_ENABLED",
+    session: "none",
+    origin: "none",
+    contentType: "none",
+    effect: "read",
+    authority: "Development-only My Products layout fixture. Renders presentProducts() fixtures with no customer session reads. notFound() when NODE_ENV is production. The proxy allows GET/HEAD without CUSTOMER_PORTAL_ENABLED and without a portal cookie.",
+    unauthenticated: "In development the page renders without a portal session. In production the page returns notFound() and is not linked.",
+    proxyClass: "dev-fixture",
+  },
   ...["start", "resend", "verify"].map((name): PortalRoute => ({
     path: `/api/portal/auth/${name}`,
     file: `app/api/portal/auth/${name}/route.ts`,

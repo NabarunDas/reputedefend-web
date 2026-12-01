@@ -11,7 +11,8 @@ import { messagesReturnStorageKey } from "@/lib/portal/messages/present"
 import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread } from "@/lib/portal/messages/parse"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal/messages" }))
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(),
+  usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
 
 const selector = `mc-${"ab".repeat(32)}`
 const secondSelector = `mc-${"cd".repeat(32)}`

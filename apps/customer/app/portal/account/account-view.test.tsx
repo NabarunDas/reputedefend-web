@@ -9,7 +9,8 @@ import type { CustomerAccount } from "@/lib/portal/account/parse"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal/account" }))
 const router = vi.hoisted(() => ({ push: vi.fn() }))
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => router }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(),
+  usePathname: () => nav.pathname, useRouter: () => router }))
 
 const account: CustomerAccount = {
   name: "Alex Customer",

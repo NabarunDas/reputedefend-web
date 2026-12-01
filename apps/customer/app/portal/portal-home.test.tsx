@@ -16,7 +16,8 @@ import { CustomerHeader } from "@/components/customer-header"
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 const replaceDocument = vi.hoisted(() => vi.fn())
 const nav = vi.hoisted(() => ({ pathname: "/portal" }))
-vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => nav.pathname }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(),
+  useRouter: () => router, usePathname: () => nav.pathname }))
 vi.mock("@/lib/portal/account/document", () => ({
   replaceAuthenticatedDocument: replaceDocument,
   replaceExpiredPortalDocument: vi.fn(),

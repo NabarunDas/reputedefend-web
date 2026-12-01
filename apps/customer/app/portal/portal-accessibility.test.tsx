@@ -21,6 +21,7 @@ import { CustomerHeader } from "@/components/customer-header"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal" }))
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }))

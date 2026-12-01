@@ -2972,6 +2972,8 @@ button.guided-submit { margin: 0.25rem 0 0; }
 }
 
 .products-hero {
+  position: relative;
+  overflow: hidden;
   display: grid;
   gap: 1rem;
   min-width: 0;
@@ -2985,7 +2987,34 @@ button.guided-submit { margin: 0.25rem 0 0; }
   box-shadow: var(--shadow-card);
 }
 
-.products-hero-brand {
+.products-hero-media {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.products-hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% center;
+  opacity: 0.34;
+}
+
+.products-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--ink) 82%, transparent) 0%, color-mix(in srgb, var(--ink) 42%, transparent) 46%, transparent 74%);
+  pointer-events: none;
+}
+
+.products-hero-brand,
+.products-hero-copy,
+.products-hero-actions {
+  position: relative;
+  z-index: 1;
   min-width: 0;
 }
 
@@ -3594,6 +3623,10 @@ button.guided-submit { margin: 0.25rem 0 0; }
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--lime) 12%, var(--surface));
 }
+.offer-agreement-document[hidden],
+.offer-agreement-document.is-collapsed {
+  display: none;
+}
 .offer-billing-note {
   margin: 0;
   color: var(--muted);
@@ -4137,98 +4170,17 @@ button.guided-submit { margin: 0.25rem 0 0; }
 }
 
 main.customer-main .auth-card {
-  border-color: color-mix(in srgb, var(--green) 18%, var(--line));
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--lime) 12%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 1.5rem 1.25rem 1.75rem;
 }
 
 @media (max-width: 640px) {
   .auth-stage { padding-inline: 0.85rem; }
   main.customer-main .auth-card { padding-inline: 0.85rem; }
-}
-
-.products-hero {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid var(--ink);
-  background:
-    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 18%, transparent), transparent 55%),
-    linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--night) 100%);
-  color: var(--paper);
-}
-
-.products-hero-media {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.products-hero-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 72% center;
-  opacity: 0.34;
-}
-
-.products-hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(100deg, color-mix(in srgb, var(--ink) 82%, transparent) 0%, color-mix(in srgb, var(--ink) 42%, transparent) 46%, transparent 74%);
-  pointer-events: none;
-}
-
-.products-hero-brand,
-.products-hero-copy,
-.products-hero-actions {
-  position: relative;
-  z-index: 1;
-}
-
-.products-hero h3,
-.products-hero .products-action,
-.products-hero .products-action-secondary,
-.products-hero .products-action-text {
-  color: inherit;
-}
-
-.products-hero h3 { color: var(--paper); }
-.products-hero-status {
-  background: color-mix(in srgb, var(--lime) 28%, transparent);
-  color: var(--lime);
-}
-.products-hero-context,
-.products-hero-description { color: color-mix(in srgb, var(--paper) 78%, var(--lime)); }
-.products-hero-attention { color: var(--lime); }
-.products-hero .products-action {
-  background: var(--lime);
-  color: var(--ink);
-  border-color: transparent;
-}
-.products-hero .products-action:hover,
-.products-hero .products-action:focus-visible {
-  background: color-mix(in srgb, var(--lime) 72%, white);
-  color: var(--ink);
-}
-.products-hero .products-action-secondary {
-  background: transparent;
-  color: var(--paper);
-  border-color: color-mix(in srgb, var(--paper) 45%, transparent);
-}
-.products-hero .products-action-secondary:hover,
-.products-hero .products-action-secondary:focus-visible {
-  background: color-mix(in srgb, var(--paper) 12%, transparent);
-  color: var(--paper);
-  border-color: var(--paper);
-}
-.products-hero .products-action-text {
-  color: var(--lime);
-}
-.products-hero .products-action-text:hover,
-.products-hero .products-action-text:focus-visible {
-  color: var(--paper);
 }
 
 .products-discover-media-telloya-cinematic {

@@ -15,17 +15,22 @@ import { SignOutButton } from "./sign-out-button"
  */
 export function PortalChrome({ hub, children }: { hub: boolean; children: ReactNode }) {
   const pathname = usePathname() ?? ""
-  const shell = selectPortalShell(pathname, hub)
+  // Dev visual fixtures mirror the hub-on product chrome even when the hub
+  // flag is off locally, so offer/product QA does not inherit Recovery tabs.
+  const visualFixture = process.env.NODE_ENV !== "production"
+    && (pathname === "/portal/products/visual" || pathname === "/portal/onboarding/offer/visual")
+  const shell = selectPortalShell(pathname, hub || visualFixture)
   const heading = workspaceHeading(pathname, shell)
   const navMode = shell === "guard" || shell === "recovery" || shell === "account"
     ? shell
-    : shell === "onboarding" || shell === "telloya"
+    : shell === "onboarding"
       ? "account"
       : "legacy"
   const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
   const telloyaWorkspace = shell === "telloya"
-  // Local visual QA for My Products has no portal session; skip idle confirmation.
-  const visualFixture = process.env.NODE_ENV !== "production" && pathname === "/portal/products/visual"
+  // Offer acceptance owns the compact Telloya bar (Switch + no duplicate Sign out / Recovery nav).
+  // Setup progress and handover keep standard chrome until the broader portal transformation owns them.
+  const offerSurface = pathname.startsWith("/portal/onboarding/offer/")
 
   return (
     <div className={shell === "launcher" ? "portal-shell portal-shell-launcher" : telloyaWorkspace ? "portal-shell portal-shell-telloya" : "portal-shell"}>
@@ -37,11 +42,11 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
               <p className="portal-context-title">{heading.destination}</p>
             </div>
             <div className="portal-context-actions">
-              {workspace ? <ProductSwitch /> : null}
-              <SignOutButton />
+              {workspace && !visualFixture ? <ProductSwitch /> : null}
+              {offerSurface ? null : <SignOutButton />}
             </div>
           </div>
-          <PortalNav mode={navMode} />
+          {offerSurface ? null : <PortalNav mode={navMode} />}
         </div>
       )}
       {visualFixture ? null : <PortalIdleGuard />}

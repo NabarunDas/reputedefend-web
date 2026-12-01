@@ -4,6 +4,10 @@ import { useRouter } from "next/navigation"
 import { useRef, useState, type FormEvent } from "react"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 
+function money(minor: number) {
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
+}
+
 export function AcceptOfferForm({ offer }: { offer: ReadyOffer }) {
   const router = useRouter()
   const key = useRef(crypto.randomUUID())
@@ -14,6 +18,18 @@ export function AcceptOfferForm({ offer }: { offer: ReadyOffer }) {
   const [overage, setOverage] = useState(false)
   const [cap, setCap] = useState("")
   const [checked, setChecked] = useState<Record<string, boolean>>({})
+
+  const requiredConfirmations = offer.agreement.confirmations
+  const confirmationDone = requiredConfirmations.every(item => checked[item.key] === true)
+  const consentReady = agreement
+    && confirmationDone
+    && (!offer.recurring || recurring)
+  const missing: string[] = []
+  if (!agreement) missing.push("Accept the agreement")
+  for (const item of requiredConfirmations) {
+    if (checked[item.key] !== true) missing.push(item.label)
+  }
+  if (offer.recurring && !recurring) missing.push("Agree to the recurring payment")
 
   function spendingCapMinor() {
     if (!offer.conditions.overagePermitted || !overage) return null
@@ -83,31 +99,66 @@ export function AcceptOfferForm({ offer }: { offer: ReadyOffer }) {
   }
 
   return (
-    <form className="offer-accept" onSubmit={submit}>
-      <h2>Accept this offer</h2>
-      <p>Acceptance records this offer only. It does not take a payment or start the service.</p>
-      <label className="offer-check">
-        <input
-          type="checkbox"
-          name="agreement"
-          checked={agreement}
-          onChange={event => setAgreement(event.target.checked)}
-        />
-        <span>I accept the agreement shown above, including the cancellation arrangements.</span>
-      </label>
-      {offer.agreement.confirmations.map(item => (
-        <label className="offer-check" key={item.key}>
+    <form className="offer-accept" onSubmit={submit} noValidate>
+      <div className="offer-accept-intro">
+        <h2>Accept this offer</h2>
+        <p>
+          Acceptance records this offer only. It does not take a payment or start the service.
+          Secure payment and setup are separate steps after acceptance.
+        </p>
+      </div>
+
+      <fieldset className="offer-accept-group">
+        <legend>Required confirmations</legend>
+        <label className="offer-check">
           <input
             type="checkbox"
-            name={item.key}
-            checked={checked[item.key] === true}
-            onChange={event => setChecked(current => ({ ...current, [item.key]: event.target.checked }))}
+            name="agreement"
+            checked={agreement}
+            onChange={event => setAgreement(event.target.checked)}
           />
-          <span>{item.label}</span>
+          <span>I accept the agreement shown above, including the cancellation arrangements.</span>
         </label>
-      ))}
+        {requiredConfirmations.map(item => (
+          <label className="offer-check" key={item.key}>
+            <input
+              type="checkbox"
+              name={item.key}
+              checked={checked[item.key] === true}
+              onChange={event => setChecked(current => ({ ...current, [item.key]: event.target.checked }))}
+            />
+            <span>{item.label}</span>
+          </label>
+        ))}
+        {offer.recurring ? (
+          <label className="offer-check">
+            <input
+              type="checkbox"
+              name="recurring"
+              checked={recurring}
+              onChange={event => setRecurring(event.target.checked)}
+            />
+            <span>
+              I agree to the recurring payment for this {offer.cadence === "YEAR" ? "yearly" : "monthly"} arrangement.
+            </span>
+          </label>
+        ) : null}
+        {!consentReady && missing.length > 0 ? (
+          <p className="offer-accept-progress" role="status">
+            Still needed: {missing.map(item => item.replace(/\.$/, "")).join("; ")}.
+          </p>
+        ) : (
+          <p className="offer-accept-progress is-ready" role="status">Required confirmations are complete.</p>
+        )}
+      </fieldset>
+
       {offer.conditions.overagePermitted && offer.conditions.overageRateMinor != null ? (
-        <>
+        <fieldset className="offer-accept-group offer-accept-optional">
+          <legend>Optional additional usage</legend>
+          <p>
+            Additional usage is separate from the recurring charge. Leave this off unless you want to
+            authorise extra minutes up to a monthly spending cap. The cap is not a committed charge.
+          </p>
           <label className="offer-check">
             <input
               type="checkbox"
@@ -118,32 +169,36 @@ export function AcceptOfferForm({ offer }: { offer: ReadyOffer }) {
                 if (!event.target.checked) setCap("")
               }}
             />
-            <span>I agree to additional usage at {new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(offer.conditions.overageRateMinor / 100)} per minute. This is separate from the recurring charge.</span>
+            <span>
+              I agree to additional usage at {money(offer.conditions.overageRateMinor)} per minute.
+              This is separate from the recurring charge.
+            </span>
           </label>
-          <label className="offer-check">
-            <span>Monthly spending cap, in pounds. Leave this blank unless you opt in.</span>
-            <input
-              type="text"
-              name="overageCap"
-              inputMode="decimal"
-              value={cap}
-              disabled={!overage}
-              onChange={event => setCap(event.target.value)}
-            />
-          </label>
-        </>
+          {overage ? (
+            <div className="offer-cap-field">
+              <label htmlFor="offer-overage-cap">Monthly spending cap</label>
+              <div className="offer-cap-control">
+                <span className="offer-cap-prefix" aria-hidden="true">£</span>
+                <input
+                  id="offer-overage-cap"
+                  type="text"
+                  name="overageCap"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={cap}
+                  aria-describedby="offer-overage-cap-help"
+                  onChange={event => setCap(event.target.value)}
+                />
+              </div>
+              <p id="offer-overage-cap-help" className="offer-cap-help">
+                Enter the maximum extra amount each month in pounds. Example: 25.00. This cap is not
+                added to the recurring total unless additional usage is used.
+              </p>
+            </div>
+          ) : null}
+        </fieldset>
       ) : null}
-      {offer.recurring ? (
-        <label className="offer-check">
-          <input
-            type="checkbox"
-            name="recurring"
-            checked={recurring}
-            onChange={event => setRecurring(event.target.checked)}
-          />
-          <span>I agree to the recurring payment for this {offer.cadence === "YEAR" ? "yearly" : "monthly"} arrangement.</span>
-        </label>
-      ) : null}
+
       {message ? <p className="onboarding-banner" role="alert">{message}</p> : null}
       <button className="portal-button" type="submit" disabled={pending}>
         {pending ? "Recording acceptance" : "Accept offer"}

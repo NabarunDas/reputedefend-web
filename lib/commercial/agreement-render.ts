@@ -17,6 +17,31 @@ export type InlineSegment =
   | { kind: "text"; text: string }
   | { kind: "strong"; text: string }
 
+function headingText(line: string): string | null {
+  const trimmed = line.trim()
+  if (/^#{2,3}\s+\S/.test(trimmed)) return trimmed.replace(/^#{2,3}\s+/, "").trim()
+  const boldOnly = trimmed.match(/^\*\*([^*]+)\*\*$/)
+  if (boldOnly) return boldOnly[1].trim()
+  return null
+}
+
+function pushBulletGroup(blocks: AgreementBlock[], lines: string[]) {
+  if (lines.length === 0) return
+  blocks.push({
+    kind: "list",
+    ordered: false,
+    items: lines.map(line => line.trim().replace(/^[-*]\s+/, "")),
+  })
+}
+
+/**
+ * Turn stored agreement Markdown into display blocks.
+ * Supports `##` / `###` headings and bold-only heading lines.
+ * Preserves single-newline clauses as separate paragraphs (keeps original
+ * numbering such as 1.1). Bullet lists (`-` / `*`) stay lists. Classic
+ * `1. 2. 3.` lines keep their numbers in the paragraph text so numbering is
+ * not renumbered by an `<ol>`.
+ */
 export function agreementBlocks(body: string): AgreementBlock[] {
   const normalized = body.replace(/\r\n/g, "\n").trim()
   if (!normalized) return []
@@ -24,23 +49,40 @@ export function agreementBlocks(body: string): AgreementBlock[] {
   for (const chunk of normalized.split(/\n\n+/)) {
     const text = chunk.trim()
     if (!text) continue
-    if (text.startsWith("## ")) {
-      const heading = text.slice(3).trim()
-      if (heading) blocks.push({ kind: "heading", text: heading })
+    const lines = text.split("\n").map(line => line.trimEnd()).filter(line => line.trim().length > 0)
+    if (lines.length === 0) continue
+
+    if (lines.length === 1) {
+      const heading = headingText(lines[0])
+      if (heading) {
+        blocks.push({ kind: "heading", text: heading })
+        continue
+      }
+      blocks.push({ kind: "paragraph", text: lines[0].trim() })
       continue
     }
-    const lines = text.split("\n").map(line => line.trimEnd())
-    const bullet = lines.every(line => /^[-*]\s+\S/.test(line.trim()))
-    const numbered = lines.every(line => /^\d+[.)]\s+\S/.test(line.trim()))
-    if ((bullet || numbered) && lines.length > 0) {
-      blocks.push({
-        kind: "list",
-        ordered: numbered,
-        items: lines.map(line => line.trim().replace(/^[-*]\s+/, "").replace(/^\d+[.)]\s+/, "")),
-      })
-      continue
+
+    let bulletBuffer: string[] = []
+    const flushBullets = () => {
+      pushBulletGroup(blocks, bulletBuffer)
+      bulletBuffer = []
     }
-    blocks.push({ kind: "paragraph", text: lines.join("\n") })
+
+    for (const line of lines) {
+      const heading = headingText(line)
+      if (heading) {
+        flushBullets()
+        blocks.push({ kind: "heading", text: heading })
+        continue
+      }
+      if (/^[-*]\s+\S/.test(line.trim())) {
+        bulletBuffer.push(line)
+        continue
+      }
+      flushBullets()
+      blocks.push({ kind: "paragraph", text: line.trim() })
+    }
+    flushBullets()
   }
   return blocks
 }
@@ -48,7 +90,7 @@ export function agreementBlocks(body: string): AgreementBlock[] {
 export function agreementPlainText(blocks: readonly AgreementBlock[]): string {
   return blocks.map(block => {
     if (block.kind === "list") {
-      return block.items.map((item, index) => (block.ordered ? `${index + 1}. ${item}` : `• ${item}`)).join("\n")
+      return block.items.map(item => `• ${item}`).join("\n")
     }
     return block.text
   }).join("\n\n")
@@ -68,6 +110,27 @@ export function agreementInlineSegments(text: string): InlineSegment[] {
   if (cursor < text.length) segments.push({ kind: "text", text: text.slice(cursor) })
   if (segments.length === 0) return [{ kind: "text", text }]
   return segments
+}
+
+/** True when cancellation wording is already present verbatim in the body. */
+export function agreementBodyIncludesCancellation(body: string, cancellation: string): boolean {
+  const needle = cancellation.replace(/\r\n/g, "\n").trim()
+  if (!needle) return false
+  return body.replace(/\r\n/g, "\n").includes(needle)
+}
+
+/**
+ * Body passed to PDF/print for an offer agreement.
+ * When cancellation is already in the body, use the body alone.
+ * When it differs, append a Cancellation heading and the distinct text once.
+ */
+export function offerAgreementSource(body: string, cancellation: string): string {
+  const trimmedBody = body.replace(/\r\n/g, "\n").trim()
+  const trimmedCancellation = cancellation.replace(/\r\n/g, "\n").trim()
+  if (!trimmedCancellation || agreementBodyIncludesCancellation(trimmedBody, trimmedCancellation)) {
+    return trimmedBody
+  }
+  return `${trimmedBody}\n\n## Cancellation\n\n${trimmedCancellation}`
 }
 
 function isAgreementVersionToken(value: string): boolean {

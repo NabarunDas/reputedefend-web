@@ -4,20 +4,26 @@ import { useId, useState } from "react"
 import { flushSync } from "react-dom"
 import {
   agreementBlocks,
+  agreementBodyIncludesCancellation,
   agreementInlineSegments,
+  offerAgreementSource,
   type AgreementBlock,
 } from "../../../../lib/commercial/agreement-render"
 import { AGREEMENT_PDF_UNAVAILABLE, AgreementPdfError, buildAgreementPdf } from "../../../../lib/commercial/agreement-pdf"
 import type { OfferAgreement } from "@/lib/portal/onboarding/offer-types"
 
-function downloadOfferAgreement(title: string, body: string, cancellation: string) {
-  const source = `${body.trim()}\n\n## Cancellation\n\n${cancellation.trim()}`
-  const bytes = buildAgreementPdf(source)
+function downloadOfferAgreement(agreement: OfferAgreement) {
+  const source = offerAgreementSource(agreement.body, agreement.cancellation)
+  const subtitle = `${agreement.title} · ${agreement.versionRef}`.slice(0, 110)
+  const bytes = buildAgreementPdf(source, {
+    subtitle,
+    title: `${agreement.title} (${agreement.versionRef})`,
+  })
   const blob = new Blob([Uint8Array.from(bytes)], { type: "application/pdf" })
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")
   link.href = url
-  link.download = `${title.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || "service-agreement"}.pdf`
+  link.download = `${agreement.title.replace(/[^\w.-]+/g, "-").replace(/^-|-$/g, "") || "service-agreement"}-${agreement.versionRef.replace(/[^\w.-]+/g, "-")}.pdf`
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -66,9 +72,14 @@ export function OfferAgreementDocument({
   mode?: "review" | "accepted"
 }) {
   const panelId = useId()
+  const cancellationId = useId()
   const [open, setOpen] = useState(defaultOpen)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const blocks = agreementBlocks(agreement.body)
+  const visibleBlocks = blocks[0]?.kind === "heading" && blocks[0].text === agreement.title
+    ? blocks.slice(1)
+    : blocks
+  const cancellationEmbedded = agreementBodyIncludesCancellation(agreement.body, agreement.cancellation)
 
   return (
     <section className="offer-agreement-panel" aria-labelledby="offer-agreement-heading">
@@ -91,8 +102,6 @@ export function OfferAgreementDocument({
             type="button"
             className="portal-button secondary"
             onClick={() => {
-              // Expand first so screen and print both show the authoritative wording.
-              // The document also stays in the DOM when collapsed; print CSS unhides it.
               flushSync(() => setOpen(true))
               window.print()
             }}
@@ -104,7 +113,7 @@ export function OfferAgreementDocument({
             className="portal-button secondary"
             onClick={() => {
               try {
-                downloadOfferAgreement(agreement.title, agreement.body, agreement.cancellation)
+                downloadOfferAgreement(agreement)
                 setPdfError(null)
               } catch (error) {
                 if (error instanceof AgreementPdfError) {
@@ -125,7 +134,17 @@ export function OfferAgreementDocument({
           {mode === "accepted"
             ? "Open the full agreement to review the exact approved wording that was accepted."
             : "Open the full agreement to review the exact approved wording before you accept."}
-          {" "}Cancellation: {agreement.cancellation}
+          {" "}
+          <button
+            type="button"
+            className="offer-agreement-jump"
+            onClick={() => {
+              flushSync(() => setOpen(true))
+              document.getElementById(cancellationId)?.scrollIntoView({ block: "nearest" })
+            }}
+          >
+            Jump to cancellation
+          </button>
         </p>
       )}
       <article
@@ -134,11 +153,19 @@ export function OfferAgreementDocument({
         aria-label={`${agreement.title} ${agreement.versionRef}`}
         hidden={!open}
       >
-        {blocks.map((block, index) => (
+        {visibleBlocks.map((block, index) => (
           <BlockView key={index} block={block} HeadingTag="h3" />
         ))}
-        <h3>Cancellation</h3>
-        <p><InlineText text={agreement.cancellation} /></p>
+        {cancellationEmbedded ? (
+          <p id={cancellationId} className="offer-agreement-cancellation-anchor">
+            Cancellation arrangements are included in the agreement wording above.
+          </p>
+        ) : (
+          <>
+            <h3 id={cancellationId}>Cancellation</h3>
+            <p><InlineText text={agreement.cancellation} /></p>
+          </>
+        )}
       </article>
     </section>
   )

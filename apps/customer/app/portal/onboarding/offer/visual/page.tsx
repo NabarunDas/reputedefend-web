@@ -1,10 +1,18 @@
 import { notFound } from "next/navigation"
 import type { AcceptedOffer, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+import {
+  telloyaApprovedAgreementBody,
+  telloyaApprovedAgreementCancellation,
+  telloyaApprovedAgreementConfirmations,
+  telloyaApprovedAgreementTitle,
+  telloyaApprovedAgreementVersionRef,
+} from "../../../../../../../lib/commercial/telloya-approved-agreement-fixture"
 import { OfferView } from "../[selector]/offer-view"
 
 /**
  * Local visual QA surface for the commercial offer acceptance experience.
  * Available only while Next is running in development. Not linked from the app.
+ * Uses the TELLOYA-REVIEW-2026-11-28-B structural fixture (not live customer data).
  */
 export const metadata = { title: "Offer visual" }
 
@@ -34,28 +42,11 @@ function fixture(state: State): ReadyOffer | AcceptedOffer | {
     cadence: "MONTH",
     recurring: true,
     agreement: {
-      title: "Telloya service agreement",
-      body: [
-        "## Formation",
-        "",
-        "This agreement covers the named Telloya service for the selected locations only.",
-        "",
-        "## Your obligations",
-        "",
-        "You must keep contact details accurate and **authorise** call handling for the business.",
-        "",
-        "- Keep the forwarding number reachable",
-        "- Review missed-call outcomes regularly",
-        "",
-        "## Fees",
-        "",
-        "The recurring charge is the approved plan price for included minutes. Additional usage is charged only when you opt in and set a monthly spending cap.",
-      ].join("\n"),
-      cancellation: "Cancel in writing before the next billing date.",
-      versionRef: "TELLOYA-TERMS-1",
-      confirmations: [
-        { key: "business_authority", label: "I can accept this offer for the business." },
-      ],
+      title: telloyaApprovedAgreementTitle,
+      body: telloyaApprovedAgreementBody,
+      cancellation: telloyaApprovedAgreementCancellation,
+      versionRef: telloyaApprovedAgreementVersionRef,
+      confirmations: telloyaApprovedAgreementConfirmations.map(item => ({ ...item })),
     },
     conditions: {
       tier: "Basic",

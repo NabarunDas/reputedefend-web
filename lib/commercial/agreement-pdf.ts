@@ -124,40 +124,45 @@ function measure(text: string, size: number, widths: readonly number[]): number 
 }
 
 function wrap(text: string, size: number, widths: readonly number[]): string[] {
-  const words = text.split(" ")
+  // WinAnsi encoding refuses LF. Soft-wrap each physical line separately.
+  const physical = text.replace(/\r\n/g, "\n").split("\n")
   const lines: string[] = []
-  let current = ""
-  const place = (word: string) => {
-    if (measure(word, size, widths) <= CONTENT_WIDTH) {
-      const next = current ? `${current} ${word}` : word
-      if (current && measure(next, size, widths) > CONTENT_WIDTH) {
+  for (const physicalLine of physical) {
+    const words = physicalLine.split(" ")
+    let current = ""
+    const place = (word: string) => {
+      if (measure(word, size, widths) <= CONTENT_WIDTH) {
+        const next = current ? `${current} ${word}` : word
+        if (current && measure(next, size, widths) > CONTENT_WIDTH) {
+          lines.push(current)
+          current = word
+        } else {
+          current = next
+        }
+        return
+      }
+      if (current) {
         lines.push(current)
-        current = word
-      } else {
-        current = next
+        current = ""
       }
-      return
-    }
-    if (current) {
-      lines.push(current)
-      current = ""
-    }
-    let chunk = ""
-    for (const char of word) {
-      const next = `${chunk}${char}`
-      if (chunk && measure(next, size, widths) > CONTENT_WIDTH) {
-        lines.push(chunk)
-        chunk = char
-      } else {
-        chunk = next
+      let chunk = ""
+      for (const char of word) {
+        const next = `${chunk}${char}`
+        if (chunk && measure(next, size, widths) > CONTENT_WIDTH) {
+          lines.push(chunk)
+          chunk = char
+        } else {
+          chunk = next
+        }
       }
+      current = chunk
     }
-    current = chunk
+    for (const word of words) {
+      if (word) place(word)
+    }
+    if (current || words.every(word => !word)) lines.push(current)
   }
-  for (const word of words) {
-    if (word) place(word)
-  }
-  if (current || lines.length === 0) lines.push(current)
+  if (lines.length === 0) lines.push("")
   return lines
 }
 
@@ -171,7 +176,7 @@ function layout(body: string): PdfLine[] {
     const leading = block.kind === "heading" ? 22 : 15
     const gap = blockIndex === 0 ? 0 : 6
     const texts = block.kind === "list"
-      ? block.items.map((item, index) => (block.ordered ? `${index + 1}. ${item}` : `• ${item}`))
+      ? block.items.map(item => (block.ordered ? item : `• ${item}`))
       : [block.text]
     texts.forEach((source, sourceIndex) => {
       wrap(source, size, widths).forEach((text, index) => {
@@ -209,7 +214,7 @@ function paginate(lines: PdfLine[]): PdfLine[][] {
   return pages
 }
 
-function pageStream(lines: PdfLine[], pageNumber: number): string {
+function pageStream(lines: PdfLine[], pageNumber: number, subtitle: string): string {
   const commands = [
     "q",
     "0.039 0.431 0.235 rg",
@@ -223,7 +228,7 @@ function pageStream(lines: PdfLine[], pageNumber: number): string {
     "/F1 10 Tf",
     "0.365 0.427 0.400 rg",
     "0 -18 Td",
-    `${pdfString("Paid-service agreement")} Tj`,
+    `${pdfString(subtitle)} Tj`,
     "ET",
     "BT",
     "0 0 0 rg",
@@ -254,8 +259,18 @@ function latin1(text: string): Uint8Array {
   return bytes
 }
 
-export function buildAgreementPdf(body: string): Uint8Array {
+export type AgreementPdfIdentity = {
+  /** Shown under the ProfileRelaunch header. Defaults to the Recovery label. */
+  subtitle?: string
+  /** PDF document title metadata. */
+  title?: string
+}
+
+export function buildAgreementPdf(body: string, identity: AgreementPdfIdentity = {}): Uint8Array {
   const pages = paginate(layout(body))
+  const subtitle = (identity.subtitle ?? "Paid-service agreement").trim() || "Paid-service agreement"
+  const documentTitle = (identity.title ?? "ProfileRelaunch paid-service agreement").trim()
+    || "ProfileRelaunch paid-service agreement"
   const fontRegular = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
   const fontBold = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
   const objects: string[] = []
@@ -268,7 +283,7 @@ export function buildAgreementPdf(body: string): Uint8Array {
     const contentNumber = pageNumber + 1
     pageObjectNumbers.push(pageNumber)
     contentObjectNumbers.push(contentNumber)
-    const stream = pageStream(lines, index + 1)
+    const stream = pageStream(lines, index + 1, subtitle)
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Contents ${contentNumber} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`)
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`)
   })
@@ -277,7 +292,7 @@ export function buildAgreementPdf(body: string): Uint8Array {
   const infoNumber = fontBoldNumber + 1
   objects.push(fontRegular)
   objects.push(fontBold)
-  objects.push(`<< /Title ${pdfString("ProfileRelaunch paid-service agreement")} /Producer ${pdfString("ProfileRelaunch")} >>`)
+  objects.push(`<< /Title ${pdfString(documentTitle)} /Producer ${pdfString("ProfileRelaunch")} >>`)
   objects[0] = "<< /Type /Catalog /Pages 2 0 R >>"
   objects[1] = `<< /Type /Pages /Kids [${pageObjectNumbers.map(number => `${number} 0 R`).join(" ")}] /Count ${pages.length} >>`
   const fixedPages = pageObjectNumbers.map((number, index) => {
@@ -353,12 +368,11 @@ function pdfStrings(pdf: Uint8Array): string[] {
 }
 
 /** Contract text recovered from the PDF, without the branded header or page numbers. */
-export function pdfPlainText(pdf: Uint8Array): string {
+export function pdfPlainText(pdf: Uint8Array, headerSubtitles: readonly string[] = ["Paid-service agreement"]): string {
+  const headers = new Set(["ProfileRelaunch", "ProfileRelaunch paid-service agreement", ...headerSubtitles])
   return pdfStrings(pdf).filter(piece => {
     const trimmed = piece.trim()
-    if (trimmed === "ProfileRelaunch") return false
-    if (trimmed === "Paid-service agreement") return false
-    if (trimmed === "ProfileRelaunch paid-service agreement") return false
+    if (headers.has(trimmed)) return false
     if (trimmed.startsWith("Page ") && [...trimmed.slice(5)].every(digit => digit >= "0" && digit <= "9") && trimmed.length > 5) return false
     return true
   }).join(" ")

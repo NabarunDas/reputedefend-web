@@ -3615,6 +3615,23 @@ button.guided-submit { margin: 0.25rem 0 0; }
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.offer-agreement-jump {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--green);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.offer-agreement-cancellation-anchor {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
 .offer-agreement-document {
   max-height: min(36rem, 75vh);
   overflow: auto;

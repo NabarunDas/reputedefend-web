@@ -72,3 +72,14 @@ Widths: 320, 390, 768, 1024, 1062, 1440; 200% text; `prefers-reduced-motion`.
 ## Design rationale (short)
 
 Cinematic photography is reserved for hub arrival and verified-payment / progress milestones. Operational lists and forms stay ivory/paper with shared status and timeline primitives so three products feel like one platform without implying live provider state that the portal cannot authorize.
+
+## Integrated review follow-up (agreement / PDF)
+
+After the 1 December 2026 integrated review on #540:
+
+- Structural fixture: `lib/commercial/telloya-approved-agreement-fixture.ts` (`TELLOYA-REVIEW-2026-11-28-B` patterns; cancellation embedded in body)
+- `agreementBlocks` supports `###` and bold-only headings; preserves single-newline clauses and original numbering
+- Offer PDF uses `offerAgreementSource` (no duplicated cancellation when already in body) and identifies title/versionRef in the branded header
+- Order summary: unique heading ids, `totalMinor` + cadence as primary total, short cancellation link (not full legal dump)
+- Product identity derived from `offer.product` (Complete is not labelled Telloya-only)
+- Coverage: fixture-backed visual + Poppler PDF regression locally; authenticated DEV offer read remains ChatGPT/owner

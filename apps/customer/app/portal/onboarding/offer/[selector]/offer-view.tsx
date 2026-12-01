@@ -52,14 +52,22 @@ function minutesLine(offer: ShownOffer) {
 
 function guardLine(offer: ShownOffer) {
   const { guardIncluded, guardQuantity, guardUnitMinor } = offer.conditions
+  const product = offer.product
   if (guardIncluded && guardUnitMinor != null) {
     const places = guardQuantity === 1 ? "1 location" : `${guardQuantity} locations`
-    return `This Telloya plan includes optional Relaunch Guard for ${places} at ${pounds(guardUnitMinor)} each month. Relaunch Guard is not active. Accepting this offer does not start Guard coverage or Telloya.`
+    return `This ${product} plan includes optional Relaunch Guard for ${places} at ${pounds(guardUnitMinor)} each month. Relaunch Guard is not active. Accepting this offer does not start Guard coverage or ${product}.`
   }
   if (guardUnitMinor != null) {
     return `Relaunch Guard is optional and is not included in this offer. The approved price is ${pounds(guardUnitMinor)} per location each month. It is not active.`
   }
   return "Relaunch Guard is not part of this offer."
+}
+
+function totalWithCadence(offer: ShownOffer) {
+  const amount = pounds(offer.totalMinor)
+  if (offer.cadence === "MONTH") return `${amount} per month`
+  if (offer.cadence === "YEAR") return `${amount} per year`
+  return amount
 }
 
 function overageLine(offer: ShownOffer) {
@@ -96,14 +104,18 @@ function JourneyProgress({ stage }: { stage: "review" | "payment" | "setup" }) {
   )
 }
 
-function OrderSummary({ offer }: { offer: ShownOffer }) {
+function OrderSummary({ offer, headingId }: { offer: ShownOffer; headingId: string }) {
   const guardCharge = offer.conditions.guardIncluded && offer.conditions.guardUnitMinor != null
     ? offer.conditions.guardUnitMinor * offer.conditions.guardQuantity
     : null
   return (
-    <aside className="offer-summary" aria-labelledby="offer-summary-heading">
-      <h2 id="offer-summary-heading">Order summary</h2>
+    <aside className="offer-summary" aria-labelledby={headingId}>
+      <h2 id={headingId}>Order summary</h2>
       <dl className="offer-summary-facts">
+        <div>
+          <dt>Product</dt>
+          <dd>{offer.product}</dd>
+        </div>
         <div>
           <dt>Offer</dt>
           <dd>{offer.offerRef}</dd>
@@ -135,26 +147,17 @@ function OrderSummary({ offer }: { offer: ShownOffer }) {
             <dd>{offer.conditions.guardUnitMinor != null ? "Not included" : "Not part of this offer"}</dd>
           </div>
         )}
-        <div>
-          <dt>Price</dt>
-          <dd>{pounds(offer.priceMinor)}</dd>
-        </div>
         <div className="offer-summary-total">
           <dt>Total payable</dt>
-          <dd>{pounds(offer.totalMinor)}</dd>
+          <dd>{totalWithCadence(offer)}</dd>
         </div>
-        {offer.cadence === "MONTH" ? (
-          <div>
-            <dt>Combined monthly amount</dt>
-            <dd>{pounds(offer.priceMinor)} per month</dd>
-          </div>
-        ) : null}
       </dl>
       <p className="offer-summary-note">{taxLine(offer)}</p>
       <p className="offer-summary-note">{guardLine(offer)}</p>
       <p className="offer-summary-note">{overageLine(offer)}</p>
       <p className="offer-summary-note">
-        Cancellation: {offer.agreement.cancellation}
+        Cancellation terms are in the agreement.{" "}
+        <a href="#offer-agreement-heading">Open the agreement</a>
       </p>
     </aside>
   )
@@ -167,7 +170,7 @@ function BusinessSection({ offer }: { offer: ShownOffer | Extract<CommercialOffe
       <p className="offer-business-name">{offer.businessName}</p>
       {"locations" in offer && offer.locations && offer.locations.length > 0 ? (
         <>
-          <h3>Telloya locations</h3>
+          <h3>{offer.product === "Telloya" ? "Telloya locations" : "Service locations"}</h3>
           <ul>
             {offer.locations.map(location => <li key={location}>{location}</li>)}
           </ul>
@@ -224,10 +227,10 @@ function OfferHero({
       </div>
       <div className="offer-hero-copy">
         <p className="offer-hero-kicker">
-          {tier ? `Telloya · ${tier}` : offer.product}
+          {tier ? `${offer.product} · ${tier}` : offer.product}
           {"offerRef" in offer ? ` · ${offer.offerRef}` : ""}
         </p>
-        <h1>{accepted ? "Offer accepted" : "Your Telloya proposal"}</h1>
+        <h1>{accepted ? "Offer accepted" : `Your ${offer.product} proposal`}</h1>
         <p className="lead">
           {accepted
             ? "Acceptance is recorded. Secure payment is the next step. Service setup starts only after payment is confirmed."
@@ -286,7 +289,7 @@ export function OfferView({
               </ul>
             </section>
             <div className="offer-summary-mobile">
-              <OrderSummary offer={offer} />
+              <OrderSummary offer={offer} headingId="offer-summary-heading-mobile" />
             </div>
             <OfferAgreementDocument agreement={offer.agreement} mode={accepted ? "accepted" : "review"} />
             {accepted ? (
@@ -351,7 +354,7 @@ export function OfferView({
             ) : null}
           </div>
           <div className="offer-aside">
-            <OrderSummary offer={offer} />
+            <OrderSummary offer={offer} headingId="offer-summary-heading" />
           </div>
         </div>
       ) : (

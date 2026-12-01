@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { paidServiceAgreementBody } from "./paid-service-agreement"
-import { agreementBlocks, agreementPlainText, customerFacingTerms } from "./agreement-render"
+import { agreementBlocks, agreementPlainText, customerFacingTerms, offerAgreementSource } from "./agreement-render"
 
 describe("agreement rendering", () => {
   it("turns the frozen agreement into headings and paragraphs without dropping wording", () => {
@@ -22,6 +22,29 @@ describe("agreement rendering", () => {
     expect(blocks.some(block => block.kind === "paragraph" && block.text.includes("greater of £1,000 or twice the fee"))).toBe(true)
     expect(blocks.some(block => block.kind === "paragraph" && block.text.includes("Relaunch Guard is £9.99 per month per location."))).toBe(true)
     expect(blocks.some(block => block.kind === "paragraph" && block.text.startsWith("Version PS-2026-10-14.2"))).toBe(true)
+  })
+
+  it("supports ### and bold headings and keeps single-newline clauses intact", () => {
+    const body = [
+      "### Telloya — Paid Service Agreement",
+      "",
+      "Supplier line.",
+      "",
+      "**1. Service**",
+      "1.1 First clause with pounds £49.",
+      "1.2 Second clause.",
+      "",
+      "- Keep the number reachable",
+      "- Review outcomes",
+    ].join("\n")
+    const blocks = agreementBlocks(body)
+    expect(blocks[0]).toEqual({ kind: "heading", text: "Telloya — Paid Service Agreement" })
+    expect(blocks.some(block => block.kind === "heading" && block.text === "1. Service")).toBe(true)
+    expect(blocks.some(block => block.kind === "paragraph" && block.text === "1.1 First clause with pounds £49.")).toBe(true)
+    expect(blocks.some(block => block.kind === "paragraph" && block.text === "1.2 Second clause.")).toBe(true)
+    expect(blocks.some(block => block.kind === "list" && block.items[0] === "Keep the number reachable")).toBe(true)
+    expect(offerAgreementSource(body, "Distinct cancellation text.")).toContain("## Cancellation")
+    expect(offerAgreementSource(`${body}\n\nDistinct cancellation text.`, "Distinct cancellation text.")).not.toContain("## Cancellation")
   })
 
   it("hides only the technical terms suffix and a version-only terms line", () => {

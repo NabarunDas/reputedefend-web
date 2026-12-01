@@ -1,9 +1,7 @@
 "use client"
 
 import Image from "next/image"
-import { useEffect, useId, useRef, useState } from "react"
-import { SignOutButton } from "../sign-out-button"
-import { hubPriorityActions, type ProductAction, type ProductCard } from "@/lib/portal/products/present"
+import type { ProductAction, ProductCard } from "@/lib/portal/products/present"
 
 function ProductMark({ mark }: { mark: ProductCard["mark"] }) {
   if (mark === "telloya") {
@@ -29,6 +27,28 @@ function ProductMark({ mark }: { mark: ProductCard["mark"] }) {
   )
 }
 
+function DiscoveryMedia({ mark }: { mark: ProductCard["mark"] }) {
+  if (mark === "telloya") {
+    return (
+      <div className="products-discover-media products-discover-media-telloya">
+        <Image
+          className="products-discover-lockup"
+          src="/brand/telloya-connected-t-lockup.webp"
+          alt=""
+          width={360}
+          height={120}
+          sizes="(max-width: 640px) 70vw, 220px"
+        />
+      </div>
+    )
+  }
+  return (
+    <div className={`products-discover-media products-discover-media-${mark}`}>
+      <ProductMark mark={mark} />
+    </div>
+  )
+}
+
 function badgeClass(product: ProductCard): string {
   if (product.statusLabel === "Active" || product.statusLabel === "Partially active" || product.statusLabel === "Cases open") {
     return "products-status products-status-live"
@@ -39,11 +59,19 @@ function badgeClass(product: ProductCard): string {
   return "products-status products-status-exploring"
 }
 
-function ActionLink({ action, emphasis = "primary" }: { action: ProductAction; emphasis?: "primary" | "secondary" }) {
+function ActionLink({
+  action,
+  emphasis = "primary",
+}: {
+  action: ProductAction
+  emphasis?: "primary" | "secondary" | "text"
+}) {
   const external = action.href.startsWith("http") || action.href.startsWith("mailto:")
-  const className = emphasis === "secondary" || action.kind === "discover" || action.kind === "enquire" || action.kind === "track_progress"
-    ? "products-action products-action-secondary"
-    : "products-action"
+  const className = emphasis === "text" || action.kind === "enquire"
+    ? "products-action products-action-text"
+    : emphasis === "secondary" || action.kind === "discover" || action.kind === "track_progress"
+      ? "products-action products-action-secondary"
+      : "products-action"
   return (
     <a
       className={className}
@@ -55,32 +83,105 @@ function ActionLink({ action, emphasis = "primary" }: { action: ProductAction; e
   )
 }
 
-function ServiceTile({ product }: { product: ProductCard }) {
+function TelloyaHero({ product }: { product: ProductCard }) {
+  const primary = product.actions.find(action => action.kind === "review_offer")
+    ?? product.actions.find(action => action.kind === "view_setup" || action.kind === "view_accepted_offer")
+    ?? product.actions[0]
+  const secondary = product.actions.filter(action => action !== primary)
+  return (
+    <article
+      className="products-hero products-hero-telloya"
+      aria-labelledby={`product-${product.key}`}
+    >
+      <div className="products-hero-brand">
+        <Image
+          className="products-hero-lockup"
+          src="/brand/telloya-connected-t-lockup.webp"
+          alt="Telloya"
+          width={360}
+          height={120}
+          sizes="(max-width: 640px) 72vw, 280px"
+          priority
+        />
+      </div>
+      <div className="products-hero-copy">
+        <div className="products-hero-heading">
+          <h3 id={`product-${product.key}`}>{product.name}</h3>
+          {product.statusLabel ? <p className="products-hero-status">{product.statusLabel}</p> : null}
+        </div>
+        {product.context ? <p className="products-hero-context">{product.context}</p> : null}
+        {product.attention ? <p className="products-hero-attention">{product.attention}</p> : null}
+        {product.description ? <p className="products-hero-description">{product.description}</p> : null}
+      </div>
+      {primary || secondary.length > 0 ? (
+        <div className="products-hero-actions">
+          {primary ? <ActionLink action={primary} emphasis="primary" /> : null}
+          {secondary.map(action => (
+            <ActionLink
+              key={`${action.label}-${action.href}`}
+              action={action}
+              emphasis={action.kind === "track_progress" || action.kind === "enquire" ? "text" : "secondary"}
+            />
+          ))}
+        </div>
+      ) : null}
+    </article>
+  )
+}
+
+function OwnedTile({ product }: { product: ProductCard }) {
   const primary = product.actions[0]
   const rest = product.actions.slice(1)
   return (
     <article
-      className={`products-tile products-tile-${product.status} products-tile-${product.key} products-tile-${product.group}`}
+      className={`products-tile products-tile-owned products-tile-${product.status} products-tile-${product.key}`}
       aria-labelledby={`product-${product.key}`}
     >
-      <div className="products-tile-main">
+      <div className="products-tile-top">
         <ProductMark mark={product.mark} />
-        <div className="products-tile-copy">
-          <h3 id={`product-${product.key}`}>{product.name}</h3>
-          <p className="products-description">{product.description}</p>
-          {product.context ? <p className="products-context">{product.context}</p> : null}
-          {product.attention ? <p className="products-attention">{product.attention}</p> : null}
-          {product.unavailableReason ? <p className="products-note">{product.unavailableReason}</p> : null}
-        </div>
-      </div>
-      <div className="products-tile-aside">
         {product.statusLabel ? <p className={badgeClass(product)}>{product.statusLabel}</p> : null}
+      </div>
+      <div className="products-tile-copy">
+        <h3 id={`product-${product.key}`}>{product.name}</h3>
+        <p className="products-description">{product.description}</p>
+        {product.context ? <p className="products-context">{product.context}</p> : null}
+        {product.attention ? <p className="products-attention">{product.attention}</p> : null}
+        {product.unavailableReason ? <p className="products-note">{product.unavailableReason}</p> : null}
+      </div>
+      {primary || rest.length > 0 ? (
         <div className="products-tile-actions">
-          {primary ? <ActionLink action={primary} emphasis={primary.kind === "review_offer" || primary.kind === "open_workspace" ? "primary" : "secondary"} /> : null}
+          {primary ? <ActionLink action={primary} emphasis={primary.kind === "open_workspace" ? "primary" : "secondary"} /> : null}
           {rest.map(action => (
             <ActionLink key={`${action.label}-${action.href}`} action={action} emphasis="secondary" />
           ))}
         </div>
+      ) : null}
+    </article>
+  )
+}
+
+function DiscoveryCard({ product }: { product: ProductCard }) {
+  const discover = product.actions.find(action => action.kind === "discover")
+  const enquire = product.actions.find(action => action.kind === "enquire")
+  const other = product.actions.filter(action => action !== discover && action !== enquire)
+  return (
+    <article
+      className={`products-discover-card products-discover-${product.key}`}
+      aria-labelledby={`product-${product.key}`}
+    >
+      <DiscoveryMedia mark={product.mark} />
+      <div className="products-discover-copy">
+        <h3 id={`product-${product.key}`}>{product.name}</h3>
+        <p className="products-description">{product.description}</p>
+        {product.context ? <p className="products-context">{product.context}</p> : null}
+        {product.unavailableReason ? <p className="products-note">{product.unavailableReason}</p> : null}
+      </div>
+      <div className="products-discover-footer">
+        {discover ? <ActionLink action={discover} emphasis="primary" /> : null}
+        {enquire ? <ActionLink action={enquire} emphasis="text" /> : null}
+        {other.map(action => (
+          <ActionLink key={`${action.label}-${action.href}`} action={action} emphasis="secondary" />
+        ))}
       </div>
     </article>
   )
@@ -108,58 +209,15 @@ function ServiceSection({
       <ul className={discovery ? "products-grid products-grid-discover" : "products-grid"}>
         {products.map(product => (
           <li key={product.key}>
-            <ServiceTile product={product} />
+            {discovery
+              ? <DiscoveryCard product={product} />
+              : product.key === "telloya"
+                ? <TelloyaHero product={product} />
+                : <OwnedTile product={product} />}
           </li>
         ))}
       </ul>
     </section>
-  )
-}
-
-function AccountMenu({ accountName }: { accountName: string | null }) {
-  const [open, setOpen] = useState(false)
-  const menuId = useId()
-  const root = useRef<HTMLDivElement>(null)
-  const label = accountName && accountName !== "My account" ? accountName : "Account"
-
-  useEffect(() => {
-    if (!open) return
-    function onPointer(event: MouseEvent) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false)
-    }
-    document.addEventListener("mousedown", onPointer)
-    document.addEventListener("keydown", onKey)
-    return () => {
-      document.removeEventListener("mousedown", onPointer)
-      document.removeEventListener("keydown", onKey)
-    }
-  }, [open])
-
-  return (
-    <div className="products-account" ref={root}>
-      <button
-        type="button"
-        className="products-account-trigger"
-        aria-expanded={open}
-        aria-controls={menuId}
-        aria-haspopup="menu"
-        onClick={() => setOpen(current => !current)}
-      >
-        {label}
-      </button>
-      {open ? (
-        <div className="products-account-menu" id={menuId} role="menu">
-          <a className="products-account-item" role="menuitem" href="/portal/account" onClick={() => setOpen(false)}>Account</a>
-          <a className="products-account-item" role="menuitem" href="mailto:contact@profilerelaunch.com" onClick={() => setOpen(false)}>Help</a>
-          <div className="products-account-item products-account-signout" role="none">
-            <SignOutButton />
-          </div>
-        </div>
-      ) : null}
-    </div>
   )
 }
 
@@ -176,7 +234,6 @@ function LauncherIntro({
   return (
     <header className="products-intro">
       <div className="products-intro-copy">
-        <p className="products-identity">Customer Portal</p>
         <h1>My Products</h1>
         {loading ? null : (
           <>
@@ -185,29 +242,7 @@ function LauncherIntro({
           </>
         )}
       </div>
-      <AccountMenu accountName={accountName} />
     </header>
-  )
-}
-
-function NextActions({ actions }: { actions: readonly ProductAction[] }) {
-  if (actions.length === 0) return null
-  return (
-    <section className="products-next" aria-labelledby="products-next-heading">
-      <div className="products-next-copy">
-        <h2 id="products-next-heading">Next for you</h2>
-        <p>Continue with the step that needs your attention.</p>
-      </div>
-      <div className="products-next-actions">
-        {actions.map((action, index) => (
-          <ActionLink
-            key={`${action.label}-${action.href}`}
-            action={action}
-            emphasis={index === 0 && action.kind === "review_offer" ? "primary" : index === 0 ? "primary" : "secondary"}
-          />
-        ))}
-      </div>
-    </section>
   )
 }
 
@@ -221,11 +256,9 @@ export function ProductsView({
   const yours = products.filter(product => product.group === "yours")
   const explore = products.filter(product => product.group === "explore")
   const unconfirmed = products.filter(product => product.group === "unconfirmed")
-  const next = hubPriorityActions(products)
   return (
     <div className="products-hub">
       <LauncherIntro accountName={accountName} />
-      <NextActions actions={next} />
       {yours.length === 0 ? (
         <p className="products-empty">
           {explore.length === 0

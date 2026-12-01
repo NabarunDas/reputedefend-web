@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import { brandLogoDark, customerHeaderLogoSizes, logoSize, marketingHomeLabel, marketingOrigin } from "@/lib/brand"
 import { reloadAuthenticatedDocument } from "@/lib/portal/account/document"
+import { PortalAccountMenu } from "@/components/portal-account-menu"
 
 export function CustomerHeader({ accountName = null }: { accountName?: string | null }) {
   const pathname = usePathname()
@@ -41,9 +42,7 @@ export function CustomerHeader({ accountName = null }: { accountName?: string | 
           />
         </a>
         {portal ? (
-          <p className="customer-header-context" title={accountName && accountName !== "My account" ? accountName : undefined}>
-            Customer Portal
-          </p>
+          <PortalAccountMenu accountName={accountName} />
         ) : (
           <a className="customer-header-return" href={marketingOrigin}>Back to ProfileRelaunch</a>
         )}

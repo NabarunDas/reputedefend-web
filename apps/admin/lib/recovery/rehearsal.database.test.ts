@@ -83,10 +83,10 @@ describe("rebuilding the whole schema from zero", () => {
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
-    expect(appliedMigrationHead.filename).toBe("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")
-    expect(appliedMigrationHead.version).toBe("20261130140000")
+    expect(appliedMigrationHead.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
+    expect(appliedMigrationHead.version).toBe("20261201120000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
-    expect(appliedMigrationHead.containsDataChange).toBe(false)
+    expect(appliedMigrationHead.containsDataChange).toBe(true)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
   })
 

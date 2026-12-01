@@ -222,9 +222,9 @@ describe("product launcher", () => {
     expect(telloya.statusLabel).not.toBe("Active")
     expect(telloya.statusLabel).not.toBe("Not subscribed")
     expect(telloya.context).toContain("High Street: Active")
-    expect(telloya.context).toContain("Dock: Ready for provider verification")
+    expect(telloya.context).toContain("Dock: Almost ready")
     expect(telloya.actions).toEqual([])
-    expect(telloya.unavailableReason).toBe("There is no Telloya workspace to open yet.")
+    expect(telloya.unavailableReason).toBeNull()
     expect(telloya.attention).toBe("This location is waiting for provider verification.")
     expect(text([telloya])).not.toMatch(/\bPaid\b|Subscribe|\/portal\/telloya/)
     expect(tile(cards, "guard").group).toBe("explore")
@@ -374,9 +374,9 @@ describe("product launcher", () => {
     expect(pending.group).toBe("yours")
     expect(pending.statusLabel).toBe("Pending")
     expect(pending.context).toBe("Harbour Bakery: Pending.")
-    expect(pending.attention).toBe("Telloya is not active yet.")
+    expect(pending.attention).toBe("Telloya is not ready to take calls yet.")
     expect(pending.actions).toEqual([])
-    expect(pending.unavailableReason).toBe("There is no Telloya workspace to open yet.")
+    expect(pending.unavailableReason).toBeNull()
     expect(text([pending])).not.toMatch(/Not subscribed|\b(Active|Paid)\b/)
 
     const absent = tile(presentProducts(sources({
@@ -860,10 +860,10 @@ describe("product launcher", () => {
     expect(mixedLocations.status).toBe("exploring")
     expect(mixedLocations.statusLabel).toBe("Partially active")
     expect(mixedLocations.context).toContain("Harbour Bakery, High Street: Active")
-    expect(mixedLocations.context).toContain("Harbour Bakery, Dock: Ready for provider verification")
+    expect(mixedLocations.context).toContain("Harbour Bakery, Dock: Almost ready")
     expect(mixedLocations.attention).toBe("This location is waiting for provider verification.")
     expect(mixedLocations.actions).toEqual([])
-    expect(mixedLocations.unavailableReason).toBe("There is no Telloya workspace to open yet.")
+    expect(mixedLocations.unavailableReason).toBeNull()
 
     const mixedBusinesses = tile(presentProducts(sources({
       commercial: {
@@ -894,7 +894,7 @@ describe("product launcher", () => {
       ["pilot", "Pilot"],
       ["pending", "Pending"],
       ["setup", "Setup in progress"],
-      ["ready_for_provider", "Ready for provider verification"],
+      ["ready_for_provider", "Almost ready"],
       ["suspended", "Suspended"],
       ["expired", "Expired"],
       ["cancelled", "Cancelled"],
@@ -954,7 +954,7 @@ describe("product launcher", () => {
     expect(telloya.statusLabel).toBe("Setup pending")
     expect(telloya.context).toBe("Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.")
     expect(telloya.actions).toEqual([])
-    expect(telloya.unavailableReason).toBe("There is no Telloya workspace to open yet.")
+    expect(telloya.unavailableReason).toBeNull()
     expect(guard.statusLabel).toBe("Setup pending")
     expect(guard.context).toBe("Included in your package. Monitoring setup is pending. 1 location included. Guard location assignment is pending confirmation. Monitoring has not started.")
     expect(guard.context).not.toContain("Oven")

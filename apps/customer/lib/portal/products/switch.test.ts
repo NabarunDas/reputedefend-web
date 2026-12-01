@@ -42,7 +42,7 @@ describe("product switch choices", () => {
     expect(choices[1]).toMatchObject({ kind: "open", href: "/portal/guard" })
     expect(choices[2].href).toBeUndefined()
     expect(choices[2].kind).toBe("pending")
-    expect(choices[2].note).toBe("There is no Telloya workspace to open yet.")
+    expect(choices[2].note).toBeNull()
     expect(choices[2].action).toBeUndefined()
     expect(JSON.stringify(choices)).not.toContain("/portal/telloya")
   })

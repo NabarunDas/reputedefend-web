@@ -37,7 +37,7 @@ describe("authenticated document boundary", () => {
     expect(signOut).not.toMatch(/router\.(push|replace)|localStorage|sessionStorage/)
     expect(header).toContain("reloadAuthenticatedDocument()")
     expect(header).not.toMatch(/localStorage|sessionStorage/)
-    expect(header).toContain("Customer Portal")
+    expect(header).toContain("PortalAccountMenu")
     expect(navigation).toContain("href={item.href}")
     expect(navigation).not.toMatch(/next\/link|router\.(push|replace)/)
     expect(layout).toContain("loadPortalHeaderName()")

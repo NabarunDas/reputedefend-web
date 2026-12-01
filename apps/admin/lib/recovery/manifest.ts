@@ -2039,12 +2039,13 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Repository file: 23366 characters. MD5 69e2a6fd687fff34d7374f87c63933ab.
     // SHA-256 f0248fee7bfd6d394a6191d7a1332ec279520ce183e392dccef9f780fefe1590.
     // Immediate shared claim for queued TELLOYA_OFFER without activation / worker.
-    // Schema/functions only. containsDataChange false. Do not apply to Production.
+    // Schema/functions only. containsDataChange false. Applied once to DEV.
+    // Do not replay. Do not apply to Production.
     version: "20261130150000",
     filename: "20261130150000_telloya_offer_immediate_dispatch_v1.sql",
     step: "Telloya offer immediate shared mail dispatch",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2053,19 +2054,20 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // ADMIN-TY-R9-18 / issue #530. Not yet applied to DEV. ChatGPT applies after merge.
+    // ADMIN-TY-R9-18 / issue #530. Verified applied to DEV (ledger 133).
     // Repository file: 62271 characters. MD5 6a14fa5d79d0210636167dfc3750d506.
     // SHA-256 d2f0346178ae488c0123d1667a777a745b3bdd156da5d17ac9137b4020fa7f94.
     // Premium branded Telloya offer email composer contract V2 + shared preview fields.
     // Inserts one DRAFT TELLOYA_OFFER catalogue row outside a function body, so
     // containsDataChange is true. That catalogue row is not a customer, payment,
-    // subscription, invitation, communication or session record. Do not approve
-    // the draft, enable mail, resend historical offers, or apply to Production.
+    // subscription, invitation, communication or session record. Draft V2 exists.
+    // Delivered V1 snapshots remain sendable. Do not approve the draft, enable
+    // mail, resend historical offers, replay, or apply to Production.
     version: "20261201120000",
     filename: "20261201120000_telloya_offer_premium_email_v2.sql",
     step: "Telloya offer premium branded email composer V2",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
@@ -2084,7 +2086,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261130140000`. The live DEV ledger contains 131 entries. The previous
+ * `20261201120000`. The live DEV ledger contains 133 entries. The previous
+ * ledger contained 131 entries and ended at `20261130140000`. The previous
  * ledger contained 127 entries and ended at `20261128140000`. The previous
  * ledger contained 124 entries and ended at `20261113120000`. The ledger
  * before that contained 123 entries and ended at `20261112223000`. The ledger
@@ -2098,6 +2101,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * before that contained 115 entries and ended at `20261106200000`. The ledger
  * before that contained 114 entries and ended at `20261106140000`. The ledger
  * before that contained 112 entries and ended at `20261106003939`.
+ * `20261201120000` telloya_offer_premium_email_v2 was applied once to DEV
+ * (draft V2 catalogue row present; delivered V1 preserved) and must not be
+ * replayed. Do not apply `20261201120000` to Production.
+ * `20261130150000` telloya_offer_immediate_dispatch_v1 was applied once to DEV
+ * and must not be replayed. Do not apply `20261130150000` to Production.
  * `20261128120000`, `20261128130000` and `20261128140000` were applied once to
  * DEV on 2026-11-28 (ADMIN-TY-R9-06) and must not be replayed. Do not apply
  * any of them to Production. `20261106120000` and `20261106140000` were applied
@@ -2233,10 +2241,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261130140000`. Repository migration head is
- * `20261201120000`. `pendingMigrations()` contains
- * `20261130150000_telloya_offer_immediate_dispatch_v1.sql` and
- * `20261201120000_telloya_offer_premium_email_v2.sql`.
+ * Applied DEV head is `20261201120000`. Repository migration head is
+ * `20261201120000`. `pendingMigrations()` is empty. Verified DEV ledger
+ * contains 133 entries. Draft TELLOYA_OFFER V2 catalogue row exists; delivered
+ * V1 snapshots remain sendable. Do not approve the draft, enable mail, or
+ * resend historical offers from this record alone.
  * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV
  * (113503 characters; MD5 781e0ac50b311cffde9102f303bf9d68; SHA-256
  * b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664) and must

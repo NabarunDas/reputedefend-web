@@ -3401,8 +3401,9 @@ button.guided-submit { margin: 0.25rem 0 0; }
 .offer-facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 
 .offer-page {
-  width: min(1120px, calc(100% - 32px));
+  width: min(1120px, 100%);
   max-width: none;
+  box-sizing: border-box;
 }
 
 .offer-hero {
@@ -3728,6 +3729,18 @@ button.guided-submit { margin: 0.25rem 0 0; }
   .offer-journey { grid-template-columns: 1fr; }
   .offer-agreement-document {
     max-height: none;
+  }
+  .offer-accept,
+  .offer-panel,
+  .offer-summary,
+  .offer-agreement-panel {
+    padding: 0.8rem 0.75rem;
+  }
+  .offer-accept-group {
+    padding: 0.65rem 0.55rem;
+  }
+  .offer-cap-control input {
+    padding-inline: 0.5rem;
   }
 }
 

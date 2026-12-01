@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { brandColors } from "../../apps/telloya/lib/brand"
+import { brandColors, telloyaEmailLogoDisplay, telloyaEmailLogoUrl } from "../../apps/telloya/lib/brand"
 import { customerEmailSecurityNote } from "./customer-message"
 import {
   TELLOYA_OFFER_COMPOSER_CONTRACT_V2,
@@ -33,6 +33,12 @@ describe("Telloya premium offer email", () => {
     expect(html).toContain(brandColors.forest)
     expect(html).toContain(brandColors.green)
     expect(html).toContain("Telloya")
+    expect(html).toContain(`src="${telloyaEmailLogoUrl}"`)
+    expect(html).toContain('alt="Telloya"')
+    expect(html).toContain(`width="${telloyaEmailLogoDisplay.width}"`)
+    expect(html).toContain(`height="${telloyaEmailLogoDisplay.height}"`)
+    // Visible text wordmark remains under the PNG so blocked-image clients still show "Telloya".
+    expect(html).toMatch(/<img[^>]+alt="Telloya"[^>]*>[\s\S]*?>Telloya<\/p>/)
     expect(html).toContain("Your offer summary")
     expect(html).toContain("£49.00")
     expect(html).toContain("Recurring monthly total")

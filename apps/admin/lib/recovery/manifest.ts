@@ -2054,8 +2054,8 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // ADMIN-TY-R9-18 / issue #530. Not yet applied to DEV. ChatGPT applies after merge.
-    // Repository file: 57137 characters. MD5 d0e6492196d529c8a28e6f3e86512c36.
-    // SHA-256 6c5d68f9651970dc77d11577566e21af9f8fdc445cf9a603baf6dd8bd90dccee.
+    // Repository file: 62271 characters. MD5 6a14fa5d79d0210636167dfc3750d506.
+    // SHA-256 d2f0346178ae488c0123d1667a777a745b3bdd156da5d17ac9137b4020fa7f94.
     // Premium branded Telloya offer email composer contract V2 + shared preview fields.
     // Inserts one DRAFT TELLOYA_OFFER catalogue row outside a function body, so
     // containsDataChange is true. That catalogue row is not a customer, payment,

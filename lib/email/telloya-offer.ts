@@ -5,15 +5,17 @@
  * stored MIME parts. This module is the layout source used by Admin preview and
  * by App-side queue composition so the preview matches the outgoing snapshot.
  *
- * Logo: approved Connected T artwork is preferred as a public PNG once a stable
- * host/dimensions are verified. Until then the layout uses a text wordmark on the
- * dark emerald header (images-blocked safe). Do not embed Preview URLs.
+ * Logo: approved Connected T lockup email PNG on telloya.com (measured 360×177 asset,
+ * 180×88 display) with alt/text “Telloya” fallback when images are blocked. Do not
+ * embed Preview URLs. Publish/verify the static PNG before approving V2 mail.
  */
 import {
   brandColors as telloyaColors,
   brandName as telloyaName,
   brandSiteUrl as telloyaSiteUrl,
   brandTagline as telloyaTagline,
+  telloyaEmailLogoDisplay,
+  telloyaEmailLogoUrl,
 } from "../../apps/telloya/lib/brand"
 import { publicLegalDisclosure } from "../legal"
 import {
@@ -75,9 +77,9 @@ function telloyaBrand(): CustomerEmailBrand {
     name: telloyaName,
     tagline: `${telloyaTagline} — operated by ProfileRelaunch Ltd`,
     siteUrl: telloyaSiteUrl,
-    // Public Telloya lockup PNG is not yet on the DEV foreign-link allowlist.
-    // Text wordmark on the dark header remains readable when images are blocked.
-    logoUrl: null,
+    logoUrl: telloyaEmailLogoUrl,
+    logoWidth: telloyaEmailLogoDisplay.width,
+    logoHeight: telloyaEmailLogoDisplay.height,
     referenceLabel: "Enquiry",
     colors: {
       forest: telloyaColors.forest,

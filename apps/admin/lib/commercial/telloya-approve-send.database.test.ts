@@ -268,6 +268,8 @@ describe("Telloya approve-and-send from saved draft", () => {
     })
     expect(String(preview.html)).toContain("Telloya — a ProfileRelaunch company")
     expect(String(preview.html)).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
+    expect(String(preview.html)).toContain('src="https://telloya.com/brand/telloya-connected-t-lockup-email.png"')
+    expect(String(preview.html)).toContain('alt="Telloya"')
     expect(String(preview.html)).toContain("Illustrative draft")
     expect(String(preview.html)).toContain('href="https://telloya.com"')
     expect(String(preview.html)).not.toContain("/portal/onboarding/offer/")

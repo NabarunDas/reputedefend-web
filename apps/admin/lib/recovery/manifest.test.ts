@@ -60,8 +60,16 @@ describe("the migration chain manifest", () => {
     })
     const premiumSql = readFileSync(new URL("20261201120000_telloya_offer_premium_email_v2.sql", directory), "utf8")
     expect(premiumSql).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
-    expect(createHash("md5").update(premiumSql).digest("hex")).toBe("d0e6492196d529c8a28e6f3e86512c36")
-    expect(createHash("sha256").update(premiumSql).digest("hex")).toBe("6c5d68f9651970dc77d11577566e21af9f8fdc445cf9a603baf6dd8bd90dccee")
+    expect(premiumSql).toContain('src="https://telloya.com/brand/telloya-connected-t-lockup-email.png"')
+    expect(premiumSql).toContain('alt="Telloya"')
+    expect(premiumSql).toContain("'https://telloya.com/brand/telloya-connected-t-lockup-email.png'")
+    expect(premiumSql).toContain("Version-bound provider readiness")
+    expect(premiumSql).toMatch(/v_has_v1 := position\('TELLOYA_OFFER_COMPOSER_CONTRACT_V1'/)
+    expect(premiumSql).toMatch(/v_has_v2 := position\('TELLOYA_OFFER_COMPOSER_CONTRACT_V2'/)
+    expect(premiumSql).toContain("AND templates.version = v_comm.template_version")
+    expect(premiumSql).toContain("v_template_status NOT IN ('APPROVED', 'RETIRED')")
+    expect(createHash("md5").update(premiumSql).digest("hex")).toBe("6a14fa5d79d0210636167dfc3750d506")
+    expect(createHash("sha256").update(premiumSql).digest("hex")).toBe("d2f0346178ae488c0123d1667a777a745b3bdd156da5d17ac9137b4020fa7f94")
 
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,

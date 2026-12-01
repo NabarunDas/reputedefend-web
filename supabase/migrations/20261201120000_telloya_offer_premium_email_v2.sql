@@ -168,7 +168,9 @@ BEGIN
     || '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="email-container" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid '
     || v_mist || ';border-collapse:collapse;">'
     || '<tr><td class="email-pad" bgcolor="' || v_forest || '" style="padding:28px 36px;background-color:' || v_forest || ';">'
-    || '<p style="margin:0;font-family:' || v_font || ';font-size:22px;line-height:1.3;font-weight:700;letter-spacing:0.02em;color:#FFFFFF;">Telloya</p>'
+    || '<img src="https://telloya.com/brand/telloya-connected-t-lockup-email.png" alt="Telloya" width="180" height="88" '
+    || 'style="display:block;width:180px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />'
+    || '<p style="margin:8px 0 0 0;font-family:' || v_font || ';font-size:16px;line-height:1.4;font-weight:700;color:#FFFFFF;">Telloya</p>'
     || '</td></tr>'
     || '<tr><td class="email-pad" style="padding:20px 36px 8px 36px;font-family:' || v_font || ';">'
     || '<h1 style="margin:0;font-size:22px;line-height:1.35;font-weight:700;color:' || v_forest || ';">'
@@ -1032,8 +1034,10 @@ REVOKE ALL ON FUNCTION public.telloya_offer_compose_context_v1(text, uuid, text)
 GRANT EXECUTE ON FUNCTION public.telloya_offer_compose_context_v1(text, uuid, text)
   TO service_role;
 
--- Premium branded TELLOYA_OFFER bodies include https://telloya.com in the legal footer.
--- Allow that exact brand URL through shared dispatch link validation without widening origin checks.
+-- Premium branded TELLOYA_OFFER bodies include https://telloya.com in the legal footer and the
+-- exact Connected T email PNG at https://telloya.com/brand/telloya-connected-t-lockup-email.png.
+-- Allow those exact brand URLs through shared dispatch link validation without widening origin checks.
+-- Provider readiness is version-bound so previously queued V1 snapshots remain sendable after V2.
 -- Invite-path TELLOYA_OFFER bodies use /login/invite/ready without embedding VC- public_ref.
 -- Keep subscription public_ref validation for the offer-URL branch only.
 CREATE OR REPLACE FUNCTION admin_private.dev_mail_link_reason_v1(
@@ -1081,7 +1085,8 @@ BEGIN
       'https://telloya.com',
       'https://telloya.com/',
       'https://www.telloya.com',
-      'https://www.telloya.com/'
+      'https://www.telloya.com/',
+      'https://telloya.com/brand/telloya-connected-t-lockup-email.png'
     ) THEN
       CONTINUE;
     END IF;
@@ -1266,5 +1271,132 @@ REVOKE ALL ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, t
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, text, text)
   TO service_role;
+-- Version-bound provider readiness: queued MIME snapshots remain sendable under the
+-- contract they were approved with (V1 or V2). Fail closed on missing/mixed markers or
+-- when the communication's template_version is not APPROVED/RETIRED with a matching body.
+CREATE OR REPLACE FUNCTION admin_private.telloya_offer_mail_provider_ready_v1(
+  p_communication uuid
+) RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_comm public.communications;
+  v_sub public.commercial_subscriptions;
+  v_email text;
+  v_recipient text;
+  v_enabled boolean := false;
+  v_template_body text;
+  v_template_status text;
+  v_has_v1 boolean;
+  v_has_v2 boolean;
+BEGIN
+  IF p_communication IS NULL THEN
+    RETURN 'invalid';
+  END IF;
+  SELECT * INTO v_comm FROM public.communications AS communications WHERE communications.id = p_communication;
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+  IF v_comm.template_key IS DISTINCT FROM 'TELLOYA_OFFER' THEN
+    RETURN NULL;
+  END IF;
+  IF v_comm.case_id IS NOT NULL OR v_comm.commercial_subscription_id IS NULL THEN
+    RETURN 'structure';
+  END IF;
+  SELECT * INTO v_sub
+  FROM public.commercial_subscriptions AS subscriptions
+  WHERE subscriptions.id = v_comm.commercial_subscription_id;
+  IF NOT FOUND
+     OR v_sub.customer_id IS DISTINCT FROM v_comm.customer_id
+     OR v_sub.business_id IS DISTINCT FROM v_comm.business_id
+  THEN
+    RETURN 'subscription_mismatch';
+  END IF;
+  IF v_sub.state IS DISTINCT FROM 'OFFERED' THEN
+    RETURN 'offer_not_open';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_offer_amendments AS amendment
+    WHERE amendment.subscription_id = v_sub.id
+      AND amendment.status = 'REQUESTED'
+  ) THEN
+    RETURN 'amendment_pending';
+  END IF;
+  SELECT control.mail_enabled INTO v_enabled
+  FROM admin_private.telloya_offer_mail_control AS control
+  LIMIT 1;
+  IF COALESCE(v_enabled, false) IS DISTINCT FROM true THEN
+    RETURN 'mail_disabled';
+  END IF;
+  IF admin_private.telloya_offer_issuance_authority_ok_v1(v_sub.customer_id, v_sub.business_id) IS DISTINCT FROM true THEN
+    RETURN 'authority';
+  END IF;
+  IF admin_private.contact_verified_v1(v_sub.customer_id, 'email') IS DISTINCT FROM true THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM admin_private.onboarding_invitations AS invitation
+      WHERE invitation.communication_id = v_comm.id
+        AND invitation.revoked_at IS NULL
+        AND invitation.consumed_at IS NULL
+        AND invitation.expires_at > now()
+    ) THEN
+      RETURN 'recipient_unverified';
+    END IF;
+    IF position('/login/invite/ready' IN coalesce(v_comm.body_text, '')) = 0
+       OR position('/login/invite/ready' IN coalesce(v_comm.body_html, '')) = 0
+    THEN
+      RETURN 'invite_placeholder';
+    END IF;
+  END IF;
+  SELECT admin_private.normalize_email_v1(customers.email) INTO v_email
+  FROM public.customers AS customers
+  WHERE customers.id = v_sub.customer_id;
+  v_recipient := admin_private.normalize_email_v1(v_comm.recipient);
+  IF v_email IS NULL OR v_recipient IS NULL OR v_email IS DISTINCT FROM v_recipient THEN
+    RETURN 'recipient_mismatch';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_offer_mail_test_recipients AS allowed
+    WHERE allowed.enabled IS TRUE
+      AND allowed.customer_id = v_sub.customer_id
+      AND allowed.email_normalized = v_email
+  ) THEN
+    RETURN 'test_recipient_not_allowed';
+  END IF;
+  SELECT templates.status, templates.body_text_template
+  INTO v_template_status, v_template_body
+  FROM admin_private.communication_templates AS templates
+  WHERE templates.template_key = 'TELLOYA_OFFER'
+    AND templates.version = v_comm.template_version;
+  IF NOT FOUND OR v_template_status NOT IN ('APPROVED', 'RETIRED') THEN
+    RETURN 'template';
+  END IF;
+  v_has_v1 := position('TELLOYA_OFFER_COMPOSER_CONTRACT_V1' IN coalesce(v_comm.body_html, '')) > 0;
+  v_has_v2 := position('TELLOYA_OFFER_COMPOSER_CONTRACT_V2' IN coalesce(v_comm.body_html, '')) > 0;
+  IF v_has_v2 AND NOT v_has_v1 THEN
+    IF position('TELLOYA_OFFER_COMPOSER_CONTRACT_V2' IN coalesce(v_template_body, '')) = 0 THEN
+      RETURN 'template';
+    END IF;
+  ELSIF v_has_v1 AND NOT v_has_v2 THEN
+    IF position('TELLOYA_OFFER_COMPOSER_CONTRACT_V1' IN coalesce(v_template_body, '')) = 0 THEN
+      RETURN 'template';
+    END IF;
+  ELSE
+    RETURN 'template';
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_offer_mail_provider_ready_v1(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_private.telloya_offer_mail_provider_ready_v1(uuid)
+  TO service_role;
+
 NOTIFY pgrst, 'reload schema';
 COMMIT;

@@ -3630,7 +3630,8 @@ button.guided-submit { margin: 0.25rem 0 0; }
   display: grid;
   gap: 0.4rem;
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
+  max-width: 22rem;
 }
 .offer-cap-field > label {
   font-weight: 700;
@@ -3638,28 +3639,28 @@ button.guided-submit { margin: 0.25rem 0 0; }
 }
 .offer-cap-control {
   display: grid;
-  grid-template-columns: auto minmax(7rem, 1fr);
+  grid-template-columns: 1fr;
   align-items: stretch;
   min-width: 0;
-  width: min(100%, 16rem);
+  width: 100%;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   overflow: hidden;
 }
 .offer-cap-prefix {
-  display: grid;
-  place-items: center;
-  padding: 0 0.7rem;
-  background: color-mix(in srgb, var(--lime) 35%, var(--surface));
+  display: block;
+  padding: 0.45rem 0.75rem 0;
   color: var(--green-dark);
   font-weight: 700;
 }
 .offer-cap-control input {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 44px;
   border: 0;
+  border-top: 1px solid var(--line);
   padding: 0.55rem 0.75rem;
   font: inherit;
   background: transparent;
@@ -3725,18 +3726,6 @@ button.guided-submit { margin: 0.25rem 0 0; }
   .offer-accept .portal-button,
   .offer-agreement-actions .portal-button { width: 100%; }
   .offer-journey { grid-template-columns: 1fr; }
-  .offer-cap-control {
-    grid-template-columns: 1fr;
-    width: 100%;
-  }
-  .offer-cap-prefix {
-    justify-content: start;
-    padding: 0.45rem 0.75rem 0;
-    background: transparent;
-  }
-  .offer-cap-control input {
-    border-top: 1px solid var(--line);
-  }
   .offer-agreement-document {
     max-height: none;
   }

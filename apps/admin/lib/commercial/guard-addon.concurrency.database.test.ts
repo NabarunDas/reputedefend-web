@@ -290,9 +290,10 @@ describe.skipIf(!pgBin)("concurrent Telloya offer preparation", () => {
     expect(prepared.status).toBe("success")
     const subscription = await psql(`select id::text || '|' || record_version::text from public.commercial_subscriptions where business_id = (select business_id from public.onboarding_requests where enquiry_id = '${enquiry}')`)
     const [subscriptionId, version] = subscription.split("|")
-    const template = await psql("select id::text || '|' || record_version::text || '|' || status from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and version = 1")
-    const [templateId, templateVersion, templateStatus] = template.split("|")
-    if (templateStatus !== "APPROVED") {
+    const approvedContract = await psql(`select count(*) from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and status = 'APPROVED' and body_text_template = admin_private.telloya_offer_composer_contract_body_v1()`)
+    if (approvedContract === "0") {
+      const draft = await psql("select id::text || '|' || record_version::text from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and status = 'DRAFT' order by version desc limit 1")
+      const [templateId, templateVersion] = draft.split("|")
       await psql(`update public.admin_sessions set created_at = now() where token_hash = '${token}'`)
       const approved = JSON.parse(await psql(`select public.admin_settings_command_v1('${token}', '${randomUUID()}'::uuid, 'approve_template_draft', jsonb_build_object('id', '${templateId}'), ${templateVersion})::text`))
       expect(approved.status).toBe("success")
@@ -414,9 +415,10 @@ describe.skipIf(!pgBin)("concurrent Telloya offer preparation", () => {
     expect(prepared.status).toBe("success")
     const subscription = await psql(`select id::text || '|' || record_version::text from public.commercial_subscriptions where business_id = (select business_id from public.onboarding_requests where enquiry_id = '${enquiry}')`)
     const [subscriptionId, version] = subscription.split("|")
-    const template = await psql("select id::text || '|' || record_version::text || '|' || status from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and version = 1")
-    const [templateId, templateVersion, templateStatus] = template.split("|")
-    if (templateStatus !== "APPROVED") {
+    const approvedContract = await psql(`select count(*) from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and status = 'APPROVED' and body_text_template = admin_private.telloya_offer_composer_contract_body_v1()`)
+    if (approvedContract === "0") {
+      const draft = await psql("select id::text || '|' || record_version::text from admin_private.communication_templates where template_key = 'TELLOYA_OFFER' and status = 'DRAFT' order by version desc limit 1")
+      const [templateId, templateVersion] = draft.split("|")
       await psql(`update public.admin_sessions set created_at = now() where token_hash = '${token}'`)
       const approved = JSON.parse(await psql(`select public.admin_settings_command_v1('${token}', '${randomUUID()}'::uuid, 'approve_template_draft', jsonb_build_object('id', '${templateId}'), ${templateVersion})::text`))
       expect(approved.status).toBe("success")

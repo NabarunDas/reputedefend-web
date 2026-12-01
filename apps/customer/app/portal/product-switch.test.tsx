@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: 
 const open: ProductSwitchChoice[] = [
   { key: "recovery", name: "Recovery & Review Support", kind: "open", href: "/portal/recovery", note: null },
   { key: "guard", name: "Relaunch Guard", kind: "open", href: "/portal/guard", note: null },
-  { key: "telloya", name: "Telloya", kind: "pending", note: "There is no Telloya workspace to open yet." },
+  { key: "telloya", name: "Telloya", kind: "pending", note: "Telloya is being prepared for your business." },
 ]
 
 afterEach(() => {
@@ -29,7 +29,7 @@ describe("Switch product", () => {
     expect(recovery).toHaveAttribute("aria-current", "true")
     expect(screen.getByRole("menuitem", { name: "Relaunch Guard" })).toHaveAttribute("href", "/portal/guard")
     expect(screen.getByRole("menuitem", { name: "Relaunch Guard" })).not.toHaveAttribute("aria-current")
-    expect(screen.getByText("There is no Telloya workspace to open yet.")).toBeTruthy()
+    expect(screen.getByText("Telloya is being prepared for your business.")).toBeTruthy()
     expect(screen.queryByRole("menuitem", { name: "Telloya" })).toBeNull()
     expect(document.body.innerHTML).not.toContain("/portal/telloya")
     expect(screen.getByRole("menuitem", { name: "My Products" })).toHaveAttribute("href", "/portal/products")

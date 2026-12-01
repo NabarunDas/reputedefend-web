@@ -17,11 +17,19 @@ import { AccountUnavailable, AccountView } from "./account/account-view"
 import { LoginClient } from "../login/login-client"
 import { ProductsLoading, ProductsView } from "./products/products-view"
 import { presentProducts } from "@/lib/portal/products/present"
+import { CustomerHeader } from "@/components/customer-header"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal" }))
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}))
+vi.mock("next/image", () => ({
+  default: ({ alt, src, className }: { alt: string; src: string; className?: string }) => (
+    // Test double only. The app uses next/image.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img alt={alt} src={src} className={className} />
+  ),
 }))
 
 afterEach(() => {
@@ -85,16 +93,19 @@ describe("assembled portal accessibility", () => {
   it("keeps one My Products heading and hides workspace navigation on the launcher", () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/products"
-    render(<PortalLayout><ProductsView products={presentProducts({
-      recovery: { status: "unavailable" },
-      guard: { status: "unavailable" },
-    })} /></PortalLayout>)
+    render(<>
+      <CustomerHeader />
+      <PortalLayout><ProductsView products={presentProducts({
+        recovery: { status: "unavailable" },
+        guard: { status: "unavailable" },
+      })} /></PortalLayout>
+    </>)
     oneHeading("My Products")
     expect(screen.queryByRole("navigation", { name: "Customer portal" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
     expect(screen.queryByText("My ProfileRelaunch")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
     expect(screen.queryByText("Ada Okonkwo")).toBeNull()
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()

@@ -127,14 +127,13 @@ const GUARD_UNCONFIRMED = "We couldn't confirm Relaunch Guard just now. This doe
 const GUARD_WORKSPACE_UNCONFIRMED = "We couldn't open Relaunch Guard just now. This does not say whether coverage has changed."
 const STATUS_UNAVAILABLE = "Status temporarily unavailable"
 const GUARD_DETAILS_UNAVAILABLE = "Some extra details are temporarily unavailable. Monitoring already recorded is unchanged."
-const TELLOYA_NOT_ACTIVE = "Telloya is not active yet."
-const TELLOYA_NO_WORKSPACE = "There is no Telloya workspace to open yet."
+const TELLOYA_NOT_ACTIVE = "Telloya is not ready to take calls yet."
 const STATUS_LABEL: Record<CommercialStatus, string> = {
   not_subscribed: "Not subscribed",
   pending: "Pending",
   pilot: "Pilot",
   setup: "Setup in progress",
-  ready_for_provider: "Ready for provider verification",
+  ready_for_provider: "Almost ready",
   active: "Active",
   suspended: "Suspended",
   expired: "Expired",
@@ -490,7 +489,7 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
       : lines ? sentence(lines) : null,
     actions: setupLink,
     attention: next,
-    unavailableReason: TELLOYA_NO_WORKSPACE,
+    unavailableReason: null,
   }
 }
 
@@ -596,6 +595,7 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
       ...card,
       context: joinParts([card.context, lines]),
       actions: uniqueActions([...offers, ...retained, progress]),
+      unavailableReason: null,
     }
   }
   const serviceUnknown = card.statusLabel === STATUS_UNAVAILABLE || card.group === "unconfirmed"
@@ -609,7 +609,7 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
     attention: visible.length === 1 ? visible[0].nextStep : null,
     unavailableReason: serviceUnknown
       ? "We couldn't confirm the service status just now. This does not say whether the service is active."
-      : TELLOYA_NO_WORKSPACE,
+      : null,
   }
 }
 

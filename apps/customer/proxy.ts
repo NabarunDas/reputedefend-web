@@ -65,6 +65,9 @@ export async function proxy(request: NextRequest) {
   )
   const loginRead = portalOn && pathname === "/login" && (method === "GET" || method === "HEAD")
   const rootRead = pathname === "/" && (method === "GET" || method === "HEAD")
+  const productsVisualRead = process.env.NODE_ENV !== "production"
+    && pathname === "/portal/products/visual"
+    && (method === "GET" || method === "HEAD")
   const portalPage = pathname === "/portal" || pathname.startsWith("/portal/")
   const portalApi = pathname === "/api/portal" || pathname.startsWith("/api/portal/")
 
@@ -76,6 +79,9 @@ export async function proxy(request: NextRequest) {
     if (!portalOn || unavailableLink) response = proceed(request)
     else if (await portalSessionFromToken(request.cookies.get(portalSessionCookieName())?.value)) response = redirectTo(request, "/portal")
     else response = redirectTo(request, "/login")
+  } else if (productsVisualRead) {
+    // Development-only layout fixture. Production hard-404s in the page itself.
+    response = proceed(request)
   } else if (isPublicRead(pathname, method) || loginRead || actionPost || portalPreAuth || portalSignOut || invitedPreAuth) {
     response = proceed(request)
   } else if (portalPage) {

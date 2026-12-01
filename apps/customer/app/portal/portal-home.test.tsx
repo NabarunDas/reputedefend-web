@@ -11,6 +11,7 @@ import { PortalNav } from "./portal-nav"
 import { AccountView } from "./account/account-view"
 import { ProductsView } from "./products/products-view"
 import { presentProducts } from "@/lib/portal/products/present"
+import { CustomerHeader } from "@/components/customer-header"
 
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 const replaceDocument = vi.hoisted(() => vi.fn())
@@ -20,6 +21,13 @@ vi.mock("@/lib/portal/account/document", () => ({
   replaceAuthenticatedDocument: replaceDocument,
   replaceExpiredPortalDocument: vi.fn(),
   reloadAuthenticatedDocument: vi.fn(),
+}))
+vi.mock("next/image", () => ({
+  default: ({ alt, src, className }: { alt: string; src: string; className?: string }) => (
+    // Test double only. The app uses next/image.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img alt={alt} src={src} className={className} />
+  ),
 }))
 
 const fetchMock = vi.fn()
@@ -292,17 +300,20 @@ describe("portal shell", () => {
   it("signs out from My Products and still checks the idle session", async () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/products"
-    render(<PortalLayout><ProductsView products={presentProducts({
-      recovery: { status: "unavailable" },
-      guard: { status: "unavailable" },
-    })} /></PortalLayout>)
+    render(<>
+      <CustomerHeader />
+      <PortalLayout><ProductsView products={presentProducts({
+        recovery: { status: "unavailable" },
+        guard: { status: "unavailable" },
+      })} /></PortalLayout>
+    </>)
     expect(screen.queryByRole("navigation", { name: "Customer portal" })).toBeNull()
-    expect(screen.getByRole("button", { name: "Account" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()
     expect(screen.queryByText("Ada Okonkwo")).toBeNull()
     await waitFor(() => expect(fetchMock.mock.calls.some(call => call[0] === "/api/portal/auth/session")).toBe(true))
     const session = fetchMock.mock.calls.find(call => call[0] === "/api/portal/auth/session")
     expect(session?.[1]).toEqual(expect.objectContaining({ method: "GET" }))
-    fireEvent.click(screen.getByRole("button", { name: "Account" }))
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("login"))

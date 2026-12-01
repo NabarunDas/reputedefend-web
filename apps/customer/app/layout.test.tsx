@@ -73,19 +73,20 @@ describe("customer layout", () => {
     expect(container.querySelector("header.brand")).toBeNull()
   })
 
-  it("replaces the marketing return link with Customer Portal context on portal pages only", async () => {
+  it("replaces the marketing return link with the account menu on portal pages only", async () => {
     nav.pathname = "/portal"
     headerPath.value = "/portal"
     render(await RootLayout({ children: <p>Portal</p> }))
     expect(screen.queryByRole("link", { name: "Back to ProfileRelaunch" })).toBeNull()
-    expect(screen.getByText("Customer Portal").tagName).toBe("P")
+    expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()
     expect(screen.getAllByRole("link", { name: "ProfileRelaunch home" }).some(link => link.getAttribute("href") === "https://profilerelaunch.com")).toBe(true)
     cleanup()
 
     nav.pathname = "/portal/documents"
     render(<CustomerHeader accountName="Aarshav Das" />)
-    expect(screen.getByText("Customer Portal")).toHaveAttribute("title", "Aarshav Das")
+    expect(screen.getByRole("button", { name: "Account menu for Aarshav Das" })).toBeEnabled()
     expect(screen.queryByText("Harbour Bakery")).toBeNull()
+    expect(screen.queryByText("Customer Portal")).toBeNull()
     cleanup()
 
     nav.pathname = "/"
@@ -94,6 +95,7 @@ describe("customer layout", () => {
     expect(container.textContent).not.toContain("Aarshav Das")
     expect(container.textContent).not.toContain("My account")
     expect(container.textContent).not.toContain("Customer Portal")
+    expect(screen.queryByRole("button", { name: /Account menu/ })).toBeNull()
   })
 
   it("keeps the customer app out of search indexes and off marketing metadata", () => {

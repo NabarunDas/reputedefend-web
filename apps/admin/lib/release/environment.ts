@@ -559,8 +559,11 @@ export const environmentContract: readonly EnvVariable[] = [
     blocksOptionalCapabilityOnly: false,
     readBy: [
       "apps/admin/lib/auth/config.ts",
+      "apps/customer/app/portal/portal-chrome.tsx",
+      "apps/customer/app/portal/products/visual/page.tsx",
       "apps/customer/lib/config.ts",
       "apps/customer/lib/portal/config.ts",
+      "apps/customer/proxy.ts",
       "lib/cases/email-confirmation.ts",
       "lib/cases/intake.ts",
       "lib/customer-portal-href.server.ts",

@@ -41,6 +41,6 @@ export function PaymentRequestForm({ serviceOrderId, version }: { serviceOrderId
   return <form onSubmit={submit}>
     <p>Use this when an accepted Guided order is still unpaid and no payment-request email is queued. Sending asks the server to queue that email. The server creates the payment step only when none is open, and reuses one open valid step. It does not replace an expired step, create a second email, repeat the quotation, open Stripe, or mark the payment complete.</p>
     <button type="submit" disabled={busy}>Send payment request</button>
-    <p role="status">{message}</p>
+    {message ? <p role="status">{message}</p> : null}
   </form>
 }

@@ -29,7 +29,7 @@ const AGREEMENT = "66666666-6666-4666-8666-666666666661"
 const CONDITIONS = "77777777-7777-4777-8777-777777777771"
 const PERIOD_START = "2026-11-01T00:00:00.000Z"
 const PERIOD_END = "2027-01-01T00:00:00.000Z"
-const NEXT_END = "2027-01-01T00:00:00.000Z"
+const NEXT_END = "2027-02-01T00:00:00.000Z"
 const NOW = "2026-11-15T12:00:00.000Z"
 const CONSENT_AT = "2026-11-07T09:00:00.000Z"
 const HASH_A = "a".repeat(64)
@@ -407,18 +407,18 @@ describe("inbound admission reservation", () => {
     expect(original?.state).toBe("reserved")
     expect(original?.period_start.startsWith("2026-11-01")).toBe(true)
     expect(await reserve(open)).toMatchObject({ status: "replay", admissionRef: first.admissionRef, billable: true })
-    expect(await reserve(command("R", { providerCallRef: "call_renew_next", now: "2026-12-15T12:00:00.000Z" }))).toMatchObject({
+    expect(await reserve(command("R", { providerCallRef: "call_renew_next", now: "2027-01-15T12:00:00.000Z" }))).toMatchObject({
       status: "admitted",
       reason: "allow_included",
     })
     const next = (await rows<{ period_start: string }>(
       "select period_start::text from admin_private.commercial_usage_reservations where provider_call_ref = 'call_renew_next'",
     ))[0]
-    expect(next?.period_start.startsWith("2026-12-01")).toBe(true)
+    expect(next?.period_start.startsWith("2027-01-01")).toBe(true)
   })
 
   it("keeps the original admission when the subscription is cancelled and refuses a new call", async () => {
-    const retry = command("R", { providerCallRef: "call_renew_next", now: "2026-12-15T12:00:00.000Z" })
+    const retry = command("R", { providerCallRef: "call_renew_next", now: "2027-01-15T12:00:00.000Z" })
     await db.exec("set session_replication_role = replica")
     await db.query(
       "update public.commercial_subscriptions set state = 'CANCELED', canceled_at = now() where id = $1::uuid",
@@ -426,7 +426,7 @@ describe("inbound admission reservation", () => {
     )
     await db.exec("set session_replication_role = origin")
     expect(await reserve(retry)).toMatchObject({ status: "replay", decision: "admitted", billable: true })
-    expect(await reserve(command("R", { bodyLabel: "after-cancel", now: "2026-12-15T12:00:00.000Z" }))).toMatchObject({
+    expect(await reserve(command("R", { bodyLabel: "after-cancel", now: "2027-01-15T12:00:00.000Z" }))).toMatchObject({
       status: "denied",
       reason: "subscription_inactive",
       billable: false,
@@ -786,7 +786,7 @@ describe("inbound admission reservation", () => {
        order by provider_call_ref`,
     ))
     expect(owned).toEqual([
-      { call_ref: "call_other_period_event", subscription_id: seat("A")[3], seconds: 15, period_start: expect.stringContaining("2026-12-01") },
+      { call_ref: "call_other_period_event", subscription_id: seat("A")[3], seconds: 15, period_start: expect.stringContaining("2027-01-01") },
       { call_ref: "call_other_tenant_event", subscription_id: seat("B")[3], seconds: 15, period_start: expect.stringContaining("2026-11-01") },
     ])
     expect(await reservations("call_other_tenant_event") + await reservations("call_other_period_event")).toBe(0)
@@ -1303,7 +1303,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
       renewer.end()
     }
     expect(await psql("select period_start::text from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("R:renew-race") + "'")).toContain("2026-11-01")
-    expect(await psql("select current_period_start::text from public.commercial_subscriptions where id = '" + seat("R")[3] + "'")).toContain("2026-12-01")
+    expect(await psql("select current_period_start::text from public.commercial_subscriptions where id = '" + seat("R")[3] + "'")).toContain("2027-01-01")
     const renewedAdmission = await psql("select admission_ref from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("R:renew-race") + "'")
     const renewedIngest = await psql(jsonCall("commercial_usage_ingest_inbound_admission_v1", {
       environment: "dev",
@@ -1325,7 +1325,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
     const holder = heldSession()
     try {
       await holder.query("BEGIN;")
-      const next = await holder.query(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "cancel-race", now: "2026-12-15T12:00:00.000Z" })))
+      const next = await holder.query(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "cancel-race", now: "2027-01-15T12:00:00.000Z" })))
       expect(next.stderr + next.stdout).toContain("admitted")
       const pending = canceller.query(
         "update public.commercial_subscriptions set state = 'CANCELED', canceled_at = clock_timestamp() where id = '" + seat("R")[3] + "';",
@@ -1340,8 +1340,8 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
       holder.end()
       canceller.end()
     }
-    expect(await psql("select period_start::text from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("R:cancel-race") + "'")).toContain("2026-12-01")
-    const refused = await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "after-cancel-race", now: "2026-12-15T12:00:00.000Z" })))
+    expect(await psql("select period_start::text from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("R:cancel-race") + "'")).toContain("2027-01-01")
+    const refused = await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "after-cancel-race", now: "2027-01-15T12:00:00.000Z" })))
     expect(refused).toContain("subscription_inactive")
     expect(await psql("select count(*) from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("R:after-cancel-race") + "'")).toBe("0")
   })

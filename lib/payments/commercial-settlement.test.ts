@@ -471,7 +471,7 @@ describe("commercial settlement verification", () => {
     expect(assess({ subscription: subscription({ priceId: "price_1PotherDEF3ghiKLM" }) })).toMatchObject({ status: "mismatch", reason: "subscription_price" })
     expect(assess({ subscription: subscription({ quantity: 2 }) })).toMatchObject({ status: "unsupported", reason: "subscription_quantity" })
     expect(assess({ subscription: subscription({ livemode: true }) })).toMatchObject({ status: "mismatch", reason: "livemode" })
-    expect(assess({ subscription: subscription({ currentPeriodEnd: "2027-01-01T00:00:00.000Z" }) })).toMatchObject({ status: "mismatch", reason: "period" })
+    expect(assess({ subscription: subscription({ currentPeriodEnd: "2027-02-01T00:00:00.000Z" }) })).toMatchObject({ status: "mismatch", reason: "period" })
     expect(assess({ subscription: subscription({ scheduleId: "sub_sched_1P2abcDEF" }) })).toMatchObject({ status: "mismatch", reason: "subscription_change" })
     expect(assess({ subscription: subscription({ metadata: { ...commercialMetadata, guardSubscriptionId: "4d5e6f70-5a72-4e1f-b155-4e5f60718293" } }) })).toMatchObject({ status: "mismatch", route: "suspicious", reason: "conflicting_metadata" })
     expect(assess({ subscription: subscription({ metadata: {} }) })).toMatchObject({ status: "pending", reason: "provider_incomplete", retryable: true })

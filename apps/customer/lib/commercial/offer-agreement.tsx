@@ -57,9 +57,12 @@ function BlockView({ block, HeadingTag }: { block: AgreementBlock; HeadingTag: "
 export function OfferAgreementDocument({
   agreement,
   defaultOpen = false,
+  mode = "review",
 }: {
   agreement: OfferAgreement
   defaultOpen?: boolean
+  /** review = before acceptance; accepted = read-only after acceptance */
+  mode?: "review" | "accepted"
 }) {
   const panelId = useId()
   const [open, setOpen] = useState(defaultOpen)
@@ -125,8 +128,10 @@ export function OfferAgreementDocument({
         </article>
       ) : (
         <p className="offer-agreement-preview">
-          Open the full agreement to review the exact approved wording before you accept.
-          Cancellation: {agreement.cancellation}
+          {mode === "accepted"
+            ? "Open the full agreement to review the exact approved wording that was accepted."
+            : "Open the full agreement to review the exact approved wording before you accept."}
+          {" "}Cancellation: {agreement.cancellation}
         </p>
       )}
     </section>

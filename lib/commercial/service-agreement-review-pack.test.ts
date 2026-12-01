@@ -74,7 +74,9 @@ describe("service-agreement review pack", () => {
         }
       }
       const squash = (value: string) => value.replace(/\s+/g, "")
-      const expected = agreementBlocks(agreement.body).map(block => block.text).join("")
+      const expected = agreementBlocks(agreement.body).map(block =>
+        block.kind === "list" ? block.items.join("") : block.text
+      ).join("")
       expect(squash(contentText(pages))).toBe(squash(expected))
       const extracted = contentText(pages)
       expect(extracted).not.toContain(agreement.version)

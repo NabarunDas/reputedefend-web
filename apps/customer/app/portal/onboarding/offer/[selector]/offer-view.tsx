@@ -214,7 +214,11 @@ function OfferHero({
           {"offerRef" in offer ? ` · ${offer.offerRef}` : ""}
         </p>
         <h1>{accepted ? "Offer accepted" : "Your Telloya proposal"}</h1>
-        <p className="lead">{offer.nextStep}</p>
+        <p className="lead">
+          {accepted
+            ? "Acceptance is recorded. Secure payment is the next step. Service setup starts only after payment is confirmed."
+            : offer.nextStep}
+        </p>
         <p className="offer-hero-status" role="status">
           {accepted ? "Accepted — payment and setup follow separately" : "Ready to review"}
         </p>
@@ -272,7 +276,7 @@ export function OfferView({
             <div className="offer-summary-mobile">
               <OrderSummary offer={offer} />
             </div>
-            <OfferAgreementDocument agreement={offer.agreement} />
+            <OfferAgreementDocument agreement={offer.agreement} mode={accepted ? "accepted" : "review"} />
             {accepted ? (
               <section className="offer-panel offer-next" aria-labelledby="offer-recorded">
                 <h2 id="offer-recorded">What happens next</h2>
@@ -317,7 +321,10 @@ export function OfferView({
                 ) : (
                   <p className="onboarding-banner">Payment setup is being prepared. Nothing has been paid and the service has not started.</p>
                 )}
-                <p className="onboarding-links"><a href="/portal/payments">Billing</a></p>
+                <p className="offer-billing-note">
+                  After payment, invoices and payment history appear in{" "}
+                  <a href="/portal/payments">Billing</a>.
+                </p>
               </section>
             ) : null}
             {ready && acceptEnabled ? <AcceptOfferForm offer={offer} /> : null}

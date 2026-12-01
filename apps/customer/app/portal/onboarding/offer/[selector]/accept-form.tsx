@@ -145,7 +145,7 @@ export function AcceptOfferForm({ offer }: { offer: ReadyOffer }) {
         ) : null}
         {!consentReady && missing.length > 0 ? (
           <p className="offer-accept-progress" role="status">
-            Still needed: {missing.join("; ")}.
+            Still needed: {missing.map(item => item.replace(/\.$/, "")).join("; ")}.
           </p>
         ) : (
           <p className="offer-accept-progress is-ready" role="status">Required confirmations are complete.</p>

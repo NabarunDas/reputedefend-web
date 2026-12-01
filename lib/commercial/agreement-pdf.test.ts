@@ -63,6 +63,10 @@ describe("branded agreement PDF", () => {
     expect(text).not.toContain("SHA-256")
     expect(text).not.toContain(paidServiceAgreementContentHash)
     for (const block of agreementBlocks(paidServiceAgreementBody)) {
+      if (block.kind === "list") {
+        for (const item of block.items) expect(text).toContain(compact(item))
+        continue
+      }
       expect(text).toContain(compact(block.text))
     }
   })
@@ -95,13 +99,15 @@ describe("branded agreement PDF", () => {
         expect(word.xMax).toBeLessThanOrEqual(543)
       }
     }
-    const expected = agreementBlocks(paidServiceAgreementBody).map(block => block.text).join("")
+    const blockText = (block: ReturnType<typeof agreementBlocks>[number]) =>
+      block.kind === "list" ? block.items.join("") : block.text
+    const expected = agreementBlocks(paidServiceAgreementBody).map(blockText).join("")
     const squash = (value: string) => value.replace(/\s+/g, "")
     expect(squash(contentText(pages))).toBe(squash(expected))
     const longWord = `${"M".repeat(180)} keeps £50`
     const longBody = `## 1. A long clause\n\n${longWord}\n\n## 2. The next heading\n\nThe following sentence stays with its heading on the page.`
     const longPages = popplerPages(buildAgreementPdf(longBody))
-    expect(squash(contentText(longPages))).toBe(squash(agreementBlocks(longBody).map(block => block.text).join("")))
+    expect(squash(contentText(longPages))).toBe(squash(agreementBlocks(longBody).map(blockText).join("")))
     for (const page of longPages) {
       for (const word of page.filter(isContent)) {
         expect(word.xMax).toBeLessThanOrEqual(543)

@@ -12,6 +12,7 @@ export function selectPortalShell(pathname: string, hub: boolean): PortalShell {
   if (pathname === "/portal" || pathname === "/portal/products" || pathname.startsWith("/portal/products/")) return "launcher"
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"
   if (pathname === "/portal/account" || pathname.startsWith("/portal/account/")) return "account"
+  if (pathname === "/portal/telloya" || pathname.startsWith("/portal/telloya/")) return "telloya"
   if (
     pathname === "/portal/onboarding"
     || pathname.startsWith("/portal/onboarding/")
@@ -55,7 +56,14 @@ export function workspaceHeading(pathname: string, shell: PortalShell): { produc
   if (shell === "telloya") {
     if (pathname.startsWith("/portal/onboarding/offer/")) return { product: "Telloya", destination: "Your offer" }
     if (pathname.startsWith("/portal/onboarding/setup")) return { product: "Telloya", destination: "Setup" }
-    return { product: "Telloya", destination: "Setup progress" }
+    if (pathname === "/portal/onboarding" || pathname.startsWith("/portal/onboarding/")) {
+      return { product: "Telloya", destination: "Setup progress" }
+    }
+    if (pathname.startsWith("/portal/telloya/calls")) return { product: "Telloya", destination: "Calls" }
+    if (pathname.startsWith("/portal/telloya/enquiries")) return { product: "Telloya", destination: "Enquiries" }
+    if (pathname.startsWith("/portal/telloya/usage")) return { product: "Telloya", destination: "Usage" }
+    if (pathname.startsWith("/portal/telloya/settings")) return { product: "Telloya", destination: "Settings" }
+    return { product: "Telloya", destination: "Dashboard" }
   }
   if (shell === "onboarding") return { product: null, destination: "Setup progress" }
   return { product: null, destination: "My ProfileRelaunch" }

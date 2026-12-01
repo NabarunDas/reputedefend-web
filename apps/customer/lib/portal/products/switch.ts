@@ -16,12 +16,14 @@ export type ProductSwitchChoice = {
 const UNCONFIRMED = "Status temporarily unavailable"
 
 /**
- * Switcher rows follow the launcher. They do not invent access, a Telloya
- * workspace, or a subscription. An unconfirmed read stays unconfirmed.
+ * Switcher rows follow the launcher. They do not invent access or a
+ * subscription. Telloya workspace hrefs appear only when the launcher already
+ * emitted open_workspace. An unconfirmed read stays unconfirmed.
  */
 function workspaceHref(href: string): boolean {
   return href === "/portal/recovery" || href.startsWith("/portal/recovery/")
     || href === "/portal/guard" || href.startsWith("/portal/guard/")
+    || href === "/portal/telloya" || href.startsWith("/portal/telloya/")
 }
 
 export function productSwitchChoices(products: readonly ProductCard[]): ProductSwitchChoice[] {
@@ -64,7 +66,12 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
 /** The workspace the customer is in. Account and the launcher are not a product. */
 export function currentProductKey(pathname: string): ProductKey | null {
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"
-  if (pathname === "/portal/onboarding" || pathname.startsWith("/portal/onboarding/")) return "telloya"
+  if (
+    pathname === "/portal/telloya"
+    || pathname.startsWith("/portal/telloya/")
+    || pathname === "/portal/onboarding"
+    || pathname.startsWith("/portal/onboarding/")
+  ) return "telloya"
   if (
     pathname === "/portal/recovery"
     || pathname.startsWith("/portal/recovery/")

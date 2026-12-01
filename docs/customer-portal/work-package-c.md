@@ -39,8 +39,8 @@ One coherent Customer Portal: cinematic arrival/milestones, clean operational ch
 
 ### Deferred (gap backlog — needs durable reads/contracts)
 
-- Live Telloya **Calls / Enquiries / Usage** command centre: no authorized dedicated routes/loaders in `route-inventory`; design tokens/primitives ready; do not expose fake metrics or disabled nav disguised as live
-- Authenticated DEV lifecycle smoke (enquiry → offer → payment → setup): ChatGPT / owner under existing controls
+- Live Telloya **Calls / Enquiries / Usage** command centre: delivered in [#545](../customer-portal/work-package-telloya-workspace-545.md) as flag-gated routes + source-only RPCs; hosted apply/activation and authenticated DEV smoke remain ChatGPT / owner
+- Authenticated DEV lifecycle smoke (enquiry → offer → payment → setup → workspace): ChatGPT / owner under existing controls
 - Production rollout and provider cutovers: out of programme
 
 ## Before / after (programme)

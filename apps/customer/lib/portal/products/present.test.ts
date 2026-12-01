@@ -93,7 +93,8 @@ describe("product launcher", () => {
     const view = readFileSync(new URL("../../../app/portal/products/products-view.tsx", import.meta.url), "utf8")
     expect(source).toMatch(/A case is not a subscription/)
     expect(source).toMatch(/Signing in does not start a subscription/)
-    expect(source).not.toContain("/portal/telloya")
+    expect(source).toContain("/portal/telloya")
+    expect(source).toMatch(/telloyaWorkspaceEnabled/)
     expect(source).not.toMatch(/https?:\/\//)
     expect(view).not.toContain("A sign-in does not start a subscription")
     const enquiry = readFileSync(new URL("./enquiry.ts", import.meta.url), "utf8")
@@ -700,6 +701,25 @@ describe("product launcher", () => {
     expect(tile(active, "telloya").statusLabel).toBe("Active")
     expect(tile(active, "telloya").actions).toEqual([viewProgress])
     expect(tile(active, "telloya").actions.map(action => action.label)).not.toContain("Open dashboard")
+
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    const open = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "Harbour Bakery",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      onboarding: { status: "ready", requests: [progress({ stage: "ready", statusLabel: "Ready for use" })] },
+    }))
+    expect(tile(open, "telloya").status).toBe("open")
+    expect(tile(open, "telloya").actions).toEqual([
+      { label: "Open dashboard", href: "/portal/telloya", kind: "open_workspace" },
+      viewProgress,
+    ])
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "")
 
     const missed = presentProducts(sources({ commercial, onboarding: { status: "unavailable" } }))
     expect(tile(missed, "telloya").statusLabel).toBe("Status temporarily unavailable")

@@ -4448,3 +4448,285 @@ main.customer-main .auth-card {
     opacity: 0.22;
   }
 }
+
+/* Telloya operational workspace (#545) */
+.telloya-page {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  max-width: 56rem;
+}
+.telloya-page h1,
+.telloya-page h2,
+.telloya-page p,
+.telloya-page li,
+.telloya-page dd,
+.telloya-page dt,
+.telloya-page a {
+  overflow-wrap: anywhere;
+}
+.telloya-nav {
+  margin: 0 0 0.25rem;
+}
+.telloya-nav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.telloya-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.2rem 0.15rem;
+  color: var(--green-dark);
+  text-decoration: none;
+  font-weight: 600;
+}
+.telloya-nav-link[aria-current="page"] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.telloya-nav-link:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 3px;
+}
+.telloya-hero {
+  display: grid;
+  gap: 1rem;
+  align-items: end;
+  padding: 1rem 0 0.25rem;
+}
+.telloya-hero-copy {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.telloya-hero-media {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(circle at 18% 20%, color-mix(in srgb, var(--lime) 28%, transparent), transparent 42%),
+    linear-gradient(160deg, #16352C, var(--ink));
+}
+.telloya-hero-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0.92;
+}
+.telloya-kicker {
+  margin: 0;
+  color: var(--green-dark);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.telloya-status {
+  margin: 0.15rem 0 0;
+  font-weight: 700;
+}
+.telloya-status[data-status="active"],
+.telloya-status[data-status="pilot"] {
+  color: var(--green-dark);
+}
+.telloya-status[data-status="suspended"],
+.telloya-status[data-status="ended"],
+.telloya-status[data-status="unavailable"] {
+  color: #8a3b12;
+}
+.telloya-plan,
+.telloya-period,
+.telloya-asof {
+  margin: 0;
+  color: color-mix(in srgb, var(--ink) 72%, white);
+  font-size: 0.95rem;
+}
+.telloya-metrics {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+}
+.telloya-metric {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.85rem 0.9rem;
+  border-top: 1px solid var(--line);
+}
+.telloya-metric-value {
+  margin: 0;
+  font-size: 1.65rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.telloya-metric[data-state="unavailable"] .telloya-metric-value,
+.telloya-metric[data-state="pending"] .telloya-metric-value {
+  color: color-mix(in srgb, var(--ink) 55%, white);
+}
+.telloya-metric-label {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.telloya-panel,
+.telloya-facts,
+.telloya-notes,
+.telloya-list {
+  min-width: 0;
+}
+.telloya-panel {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+.telloya-panel h2 { margin: 0; }
+.telloya-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.telloya-list a {
+  display: grid;
+  gap: 0.2rem;
+  min-height: 44px;
+  padding: 0.55rem 0;
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+.telloya-list a:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 3px;
+}
+.telloya-flag {
+  color: #8a3b12;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.telloya-facts {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+}
+.telloya-facts > div {
+  display: grid;
+  gap: 0.15rem;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+}
+.telloya-facts dt {
+  margin: 0;
+  font-weight: 700;
+}
+.telloya-facts dd { margin: 0; }
+.telloya-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.telloya-shared-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.1rem;
+  margin: 0.25rem 0 0;
+}
+.telloya-shared-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.telloya-location-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.75rem;
+  align-items: end;
+}
+.telloya-location-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 700;
+}
+.telloya-location-form select {
+  min-height: 44px;
+  min-width: min(100%, 16rem);
+  padding: 0.35rem 0.55rem;
+}
+.telloya-table-wrap {
+  overflow-x: auto;
+}
+.telloya-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 28rem;
+}
+.telloya-table th,
+.telloya-table td {
+  text-align: left;
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.telloya-table th {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.telloya-empty { margin: 0; }
+
+@media (min-width: 768px) {
+  .telloya-hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .telloya-hero-media img {
+    opacity: 0.22;
+  }
+}
+
+.telloya-call-cards {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 0.75rem;
+}
+.telloya-call-cards li {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.telloya-call-when { margin: 0; font-weight: 700; }
+.telloya-notes {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.telloya-list a span:first-child {
+  color: var(--green-dark);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+
+@media (max-width: 640px) {
+  .telloya-call-cards { display: grid; }
+  .telloya-table-wrap { display: none; }
+  .telloya-page { max-width: none; }
+}
+
+@media (min-width: 641px) {
+  .telloya-call-cards { display: none; }
+}
+
+.telloya-call-label { font-weight: 700; margin-right: 0.35rem; }

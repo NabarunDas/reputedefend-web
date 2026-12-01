@@ -39,7 +39,11 @@ function sample(path: string) {
   return path
     .replace("[token]", "cd".repeat(32))
     .replace("[reference]", "PR-26-AAAAAA")
-    .replace("[selector]", path.includes("/guard/") ? `gd-${"ab".repeat(32)}` : `mc-${"ab".repeat(32)}`)
+    .replace("[selector]", path.includes("/guard/")
+      ? `gd-${"ab".repeat(32)}`
+      : path.includes("/telloya/enquiries/")
+        ? `te-${"ab".repeat(32)}`
+        : `mc-${"ab".repeat(32)}`)
 }
 
 function ask(path: string, method = "GET", cookie = "") {
@@ -127,7 +131,11 @@ describe("customer portal route inventory", () => {
   })
 
   it("keeps portal navigation pointed at inventoried pages", () => {
-    const nav = ["app/portal/portal-nav.tsx", "app/portal/product-switch.tsx"]
+    const nav = [
+      "app/portal/portal-nav.tsx",
+      "app/portal/product-switch.tsx",
+      "app/portal/telloya/telloya-nav.tsx",
+    ]
       .map(file => readFileSync(new URL(file, customerRoot), "utf8"))
       .join("\n")
     for (const href of PORTAL_NAV_HREFS) {

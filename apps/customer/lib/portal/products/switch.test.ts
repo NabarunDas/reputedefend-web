@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { presentProducts } from "./present"
 import { currentProductKey, productSwitchChoices } from "./switch"
+
+afterEach(() => vi.unstubAllEnvs())
 
 const submittedAt = "2026-10-08T12:00:00.000Z"
 
@@ -45,6 +47,22 @@ describe("product switch choices", () => {
     expect(choices[2].note).toBeNull()
     expect(choices[2].action).toBeUndefined()
     expect(JSON.stringify(choices)).not.toContain("/portal/telloya")
+
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    const open = productSwitchChoices(presentProducts({
+      recovery: { status: "ready", dashboard: dashboard(1) },
+      guard: { status: "ready", locations: [{ businessName: "Harbour Bakery", monitoringActive: true }] },
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "Harbour Bakery",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "active", locations: [{ locationName: "High Street", status: "active", monitoringRecorded: true, allocation: null, nextStep: null }] },
+        }],
+      },
+    }))
+    expect(open[2]).toMatchObject({ kind: "open", href: "/portal/telloya" })
+    expect(currentProductKey("/portal/telloya/calls")).toBe("telloya")
   })
 
   it("keeps an unread Telloya on the contact action and does not invent a dashboard", () => {

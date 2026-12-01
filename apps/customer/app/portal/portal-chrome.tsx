@@ -1,12 +1,20 @@
 "use client"
 
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import type { ReactNode } from "react"
 import { PortalIdleGuard } from "./idle-guard"
 import { PortalNav } from "./portal-nav"
 import { ProductSwitch } from "./product-switch"
 import { selectPortalShell, workspaceHeading } from "./portal-shell"
 import { SignOutButton } from "./sign-out-button"
+
+function telloyaVisualDestination(surface: string | null): string {
+  if (surface === "calls") return "Calls"
+  if (surface === "enquiries" || surface === "enquiry") return "Enquiries"
+  if (surface === "usage") return "Usage"
+  if (surface === "settings") return "Settings"
+  return "Dashboard"
+}
 
 /**
  * Route-aware portal chrome. Session checks stay in each page. This only
@@ -18,6 +26,7 @@ import { SignOutButton } from "./sign-out-button"
  */
 export function PortalChrome({ hub, children }: { hub: boolean; children: ReactNode }) {
   const pathname = usePathname() ?? ""
+  const search = useSearchParams()
   // Dev visual fixtures mirror the hub-on product chrome even when the hub
   // flag is off locally, so offer/product QA does not inherit Recovery tabs.
   const visualFixture = process.env.NODE_ENV !== "production"
@@ -26,9 +35,15 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       || pathname === "/portal/onboarding/offer/visual"
       || pathname === "/portal/onboarding/visual"
       || pathname === "/portal/onboarding/setup/visual"
+      || pathname === "/portal/telloya/visual"
+      || pathname.startsWith("/portal/telloya/visual/")
     )
   const shell = selectPortalShell(pathname, hub || visualFixture)
   const heading = workspaceHeading(pathname, shell)
+  const telloyaVisual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
+  const contextTitle = telloyaVisual
+    ? telloyaVisualDestination(search.get("surface"))
+    : heading.destination
   const navMode = shell === "guard" || shell === "recovery" || shell === "account"
     ? shell
     : shell === "onboarding"
@@ -45,7 +60,7 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
           <div className="portal-context">
             <div className="portal-context-copy">
               {heading.product ? <p className="portal-context-product">{heading.product}</p> : null}
-              <p className="portal-context-title">{heading.destination}</p>
+              <p className="portal-context-title">{contextTitle}</p>
               {telloyaWorkspace ? (
                 <p className="portal-context-note">ProfileRelaunch customer space</p>
               ) : null}

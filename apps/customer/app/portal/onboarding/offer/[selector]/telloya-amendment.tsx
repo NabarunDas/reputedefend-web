@@ -16,14 +16,29 @@ export function TelloyaAmendmentRequest({ enabled, selector }: { enabled: boolea
     const result = await response.json() as { message?: string }
     setStatus(result.message ?? "Please try again.")
   }
-  return <section aria-labelledby="telloya-amendment-title">
-    <h2 id="telloya-amendment-title">Request changes</h2>
-    <p>A request asks the team to prepare another version. It does not change the offer you were sent and it does not take payment.</p>
-    <form onSubmit={submit}>
-      <label htmlFor="telloya-amendment">What should change?</label>
-      <textarea id="telloya-amendment" name="message" maxLength={1000} disabled={!enabled} value={message} onChange={event => setMessage(event.target.value)} />
-      <button type="submit" disabled={!enabled}>Request changes</button>
-    </form>
-    <p role="status">{status}</p>
-  </section>
+  return (
+    <section className="offer-amendment-panel" aria-labelledby="telloya-amendment-title">
+      <h2 id="telloya-amendment-title">Request changes</h2>
+      <p>
+        A request asks the team to prepare another version. It does not change the offer you were sent
+        and it does not take payment.
+      </p>
+      <form className="offer-amendment-form" onSubmit={submit}>
+        <label htmlFor="telloya-amendment">What should change?</label>
+        <textarea
+          id="telloya-amendment"
+          name="message"
+          maxLength={1000}
+          disabled={!enabled}
+          value={message}
+          onChange={event => setMessage(event.target.value)}
+          rows={4}
+        />
+        <button className="portal-button secondary" type="submit" disabled={!enabled}>
+          Request changes
+        </button>
+      </form>
+      <p role="status">{status}</p>
+    </section>
+  )
 }

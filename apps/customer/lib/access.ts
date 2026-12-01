@@ -6,6 +6,10 @@ const PUBLIC_BRAND_ASSETS = new Set([
   "/brand/telloya-connected-t-icon.webp",
   "/brand/telloya-connected-t-lockup.webp",
   "/brand/telloya-connected-t-lockup-dark.webp",
+  "/brand/telloya-cinematic-console.webp",
+  "/brand/telloya-cinematic-console-mobile.webp",
+  "/brand/telloya-cinematic-approved.webp",
+  "/brand/relaunch-guard-hero.webp",
 ])
 
 export function isPublicRead(pathname: string, method: string): boolean {

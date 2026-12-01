@@ -1,4 +1,6 @@
+import Image from "next/image"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
+import { StateBanner, SupportLinks } from "@/components/portal-ui"
 import { CopyForwardingNumber } from "./copy-number"
 
 const PAYMENT_RECEIVED = "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps."
@@ -17,8 +19,10 @@ export function HandoverUnavailable() {
   return (
     <div className="onboarding-page">
       <h1>Service setup</h1>
-      <p className="onboarding-banner">We couldn&apos;t load service setup just now. This does not say whether a payment was recorded.</p>
-      <p><a className="portal-button" href="/portal/products">Back to My Products</a></p>
+      <StateBanner tone="pending">
+        We couldn&apos;t load service setup just now. This does not say whether a payment was recorded.
+      </StateBanner>
+      <SupportLinks />
     </div>
   )
 }
@@ -32,7 +36,9 @@ function SubscriptionSetup({ subscription }: { subscription: HandoverSubscriptio
         <p className="onboarding-kicker">{subscription.product} · {subscription.reference}</p>
         <h2>{paid ? "Payment received" : subscription.customerDisplay}</h2>
         {paid ? <p>Setup pending</p> : null}
-        <p className="onboarding-banner">{paid ? PAYMENT_RECEIVED : subscription.customerDisplay}</p>
+        <StateBanner tone={paid ? "pending" : "neutral"}>
+          {paid ? PAYMENT_RECEIVED : subscription.customerDisplay}
+        </StateBanner>
         {subscription.paymentScope === "initial_settlement" ? (
           <p>This confirms the initial settlement for the recorded period. A later period is not shown as paid.</p>
         ) : null}
@@ -163,12 +169,19 @@ function SubscriptionSetup({ subscription }: { subscription: HandoverSubscriptio
       </section> : null}
       <section>
         <h3>Setup checklist</h3>
-        <ol className="onboarding-steps" aria-label={`${subscription.product} setup`}>
+        <ol className="portal-progress" aria-label={`${subscription.product} setup`}>
           {subscription.checklist.map((step, index) => (
-            <li key={step.key} className={`onboarding-step is-${step.state === "complete" ? "complete" : "upcoming"}`}>
-              <span className="onboarding-step-mark" aria-hidden="true">{step.state === "complete" ? "✓" : index + 1}</span>
-              <span>{step.label}</span>
-              <span className="muted">{step.state === "complete" ? "Complete" : "Planned"}</span>
+            <li
+              key={step.key}
+              className={`portal-progress-step is-${step.state === "complete" ? "complete" : "upcoming"}`}
+            >
+              <span className="portal-progress-mark" aria-hidden="true">
+                {step.state === "complete" ? "✓" : index + 1}
+              </span>
+              <span className="portal-progress-label">
+                {step.label}
+                <span className="muted"> {step.state === "complete" ? "Complete" : "Planned"}</span>
+              </span>
             </li>
           ))}
         </ol>
@@ -179,18 +192,54 @@ function SubscriptionSetup({ subscription }: { subscription: HandoverSubscriptio
 }
 
 export function HandoverView({ subscriptions }: { subscriptions: readonly HandoverSubscription[] }) {
+  const verifiedPaid = subscriptions.some(
+    subscription => subscription.financialStatus === "verified" && subscription.operationalStatus === "not_started",
+  )
   return (
     <div className="onboarding-page">
-      <header>
-        <h1>Service setup</h1>
-        <p className="lead">This page shows whether payment has been confirmed and which setup steps are still planned. It does not buy a number, configure an assistant, or activate a service.</p>
-      </header>
+      {verifiedPaid ? (
+        <div className="onboarding-milestone">
+          <div className="onboarding-milestone-media" aria-hidden="true">
+            <Image
+              src="/brand/telloya-cinematic-approved.webp"
+              alt=""
+              fill
+              sizes="(max-width: 768px) 100vw, 832px"
+              priority
+            />
+          </div>
+          <Image
+            className="onboarding-milestone-lockup"
+            src="/brand/telloya-connected-t-lockup.webp"
+            alt="Telloya"
+            width={360}
+            height={120}
+            sizes="(max-width: 640px) 70vw, 192px"
+            priority
+          />
+          <div className="onboarding-milestone-copy">
+            <h1>Payment received</h1>
+            <p className="lead">
+              Setup is next. This welcome visual appears only after payment is confirmed in your account.
+              It does not mean the receptionist is answering calls yet.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <header>
+          <h1>Service setup</h1>
+          <p className="lead">
+            This page shows whether payment has been confirmed and which setup steps are still planned.
+            It does not buy a number, configure an assistant, or activate a service.
+          </p>
+        </header>
+      )}
       {subscriptions.length === 0 ? (
-        <p>There is no Telloya or Complete subscription waiting for setup on this account.</p>
+        <StateBanner tone="neutral">There is no Telloya or Complete subscription waiting for setup on this account.</StateBanner>
       ) : subscriptions.map(subscription => (
         <SubscriptionSetup key={subscription.reference} subscription={subscription} />
       ))}
-      <p><a className="portal-button" href="/portal/products">Back to My Products</a></p>
+      <SupportLinks />
     </div>
   )
 }

@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+vi.mock("next/image", () => ({
+  default: ({ alt, src, className }: { alt: string; src: string; className?: string }) => (
+    // Test double only. The app uses next/image.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img alt={alt} src={src} className={className} />
+  ),
+}))
 import "@testing-library/jest-dom/vitest"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 import { OfferUnavailable, OfferView } from "./offer-view"
@@ -26,7 +33,7 @@ const ready: ReadyOffer = {
   recurring: true,
   agreement: {
     title: "Complete service agreement",
-    body: "This agreement covers Telloya and optional Relaunch Guard for the named locations.",
+    body: "## Formation\n\nThis agreement covers Telloya and optional Relaunch Guard for the named locations.\n\n- First duty\n- Second duty",
     cancellation: "Cancel in writing before the next billing date.",
     versionRef: "COMPLETE-TERMS-1",
     confirmations: [{ key: "business_authority", label: "I can accept this offer for the business." }],
@@ -48,20 +55,20 @@ const ready: ReadyOffer = {
 describe("commercial offer presentation", () => {
   it("shows the approved facts and unchecked consent, and keeps acceptance separate from the read", () => {
     render(<OfferView offer={ready} acceptEnabled={false} />)
-    expect(screen.getByRole("heading", { level: 1, name: "Commercial offer" })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 1, name: "Your Complete proposal" })).toBeTruthy()
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.getByText("High Street")).toBeTruthy()
     expect(screen.getAllByText("Telloya").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Relaunch Guard").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("£99.00")).toHaveLength(2)
-    expect(screen.getByText("Monthly")).toBeTruthy()
-    expect(screen.getByText("Recurring")).toBeTruthy()
-    expect(screen.getByText("Applicable tax is not charged on this offer.")).toBeTruthy()
-    expect(screen.getByText("Growth")).toBeTruthy()
-    expect(screen.getByText(/300 minutes each month/)).toBeTruthy()
-    expect(screen.getByText(/Unused minutes do not roll over/)).toBeTruthy()
-    expect(screen.getByText(/optional Relaunch Guard for 1 location/)).toBeTruthy()
-    expect(screen.getByText(/does not authorise extra usage charges/)).toBeTruthy()
+    expect(screen.getAllByText(/£99\.00 per month/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/Monthly/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Recurring/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Applicable tax is not charged on this offer.").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Growth").length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/300 minutes each month/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Unused minutes do not roll over/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/This Complete plan includes optional Relaunch Guard for 1 location/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/does not authorise extra usage charges/).length).toBeGreaterThan(0)
     expect(screen.getByText(/Accepting it is not available from this page yet/)).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
     expect(document.body.innerHTML).not.toMatch(/amount_minor|subscriptionId|contentHash|stripe|trial|discount/i)
@@ -70,21 +77,28 @@ describe("commercial offer presentation", () => {
     render(<OfferView offer={ready} acceptEnabled />)
     const boxes = screen.getAllByRole("checkbox")
     expect(boxes).toHaveLength(4)
-    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("")
+    expect(screen.queryByRole("textbox")).toBeNull()
     for (const box of boxes) expect((box as HTMLInputElement).checked).toBe(false)
     expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/I agree to additional usage at £0\.25 per minute/))
+    expect(screen.getByRole("textbox", { name: "Monthly spending cap" })).toBeTruthy()
+    expect(screen.getByText("Agreement version COMPLETE-TERMS-1")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Read full agreement" }))
+    expect(screen.getByRole("heading", { name: "Formation" })).toBeTruthy()
+    expect(screen.getByText("First duty")).toBeTruthy()
+    expect(screen.queryByText("## Formation")).toBeNull()
   })
 
   it("uses applicable tax when the offer does not name a tax", () => {
     render(<OfferView offer={{ ...ready, taxBehaviour: "INCLUSIVE", taxMinor: 1650 }} acceptEnabled={false} />)
-    expect(screen.getByText("The price includes applicable tax of £16.50.")).toBeTruthy()
+    expect(screen.getAllByText("The price includes applicable tax of £16.50.").length).toBeGreaterThan(0)
     expect(document.body.textContent).not.toMatch(/\bVAT\b/)
     cleanup()
     render(<OfferView offer={{ ...ready, taxBehaviour: "INCLUSIVE", taxMinor: null }} acceptEnabled={false} />)
-    expect(screen.getByText("The price includes applicable tax.")).toBeTruthy()
+    expect(screen.getAllByText("The price includes applicable tax.").length).toBeGreaterThan(0)
     cleanup()
     render(<OfferView offer={{ ...ready, taxBehaviour: "EXCLUSIVE", taxMinor: 1650, totalMinor: 11550 }} acceptEnabled={false} />)
-    expect(screen.getByText("Applicable tax of £16.50 is added to the price.")).toBeTruthy()
+    expect(screen.getAllByText("Applicable tax of £16.50 is added to the price.").length).toBeGreaterThan(0)
     expect(document.body.textContent).not.toMatch(/\bVAT\b/)
   })
 
@@ -157,13 +171,13 @@ describe("commercial offer presentation", () => {
   })
 
   it("shows fail-closed banners for withdrawn, expired, and superseded offers", () => {
-    for (const [status, copy] of [
-      ["withdrawn", /withdrawn and cannot be accepted/],
-      ["expired", /expired and cannot be accepted/],
-      ["changed", /no longer current/],
-      ["superseded", /no longer current/],
-      ["terms_pending", /agreement for this offer is not available yet/],
-      ["conditions_pending", /commercial terms for this offer are not available yet/],
+    for (const [status, copy, badge] of [
+      ["withdrawn", /withdrawn and cannot be accepted/, "Withdrawn — cannot be accepted"],
+      ["expired", /expired and cannot be accepted/, "Expired — cannot be accepted"],
+      ["changed", /no longer current/, "No longer current"],
+      ["superseded", /no longer current/, "No longer current"],
+      ["terms_pending", /agreement for this offer is not available yet/, "Agreement pending"],
+      ["conditions_pending", /commercial terms for this offer are not available yet/, "Terms pending"],
     ] as const) {
       cleanup()
       render(<OfferView offer={{
@@ -174,9 +188,24 @@ describe("commercial offer presentation", () => {
         nextStep: "This offer cannot be accepted from this page.",
       }} />)
       expect(screen.getByText(copy)).toBeTruthy()
+      expect(screen.getByText(badge)).toBeTruthy()
+      expect(screen.queryByText("Ready to review")).toBeNull()
+      expect(screen.queryByRole("list", { name: "Customer journey" })).toBeNull()
       expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
       expect(screen.queryByRole("button", { name: "Continue to secure payment" })).toBeNull()
     }
+  })
+
+  it("shows request-changes only when Telloya amendments are enabled", () => {
+    const telloya = { ...ready, product: "Telloya" as const, services: ["Telloya"] }
+    render(<OfferView offer={telloya} acceptEnabled amendmentEnabled={false} />)
+    expect(screen.queryByText("Need a different version?")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull()
+
+    cleanup()
+    render(<OfferView offer={telloya} acceptEnabled amendmentEnabled />)
+    expect(screen.getByText("Need a different version?")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy()
   })
 
   it("shows Telloya locations separately from paid Guard locations and the combined monthly amount", () => {
@@ -195,7 +224,7 @@ describe("commercial offer presentation", () => {
     expect(screen.getByRole("heading", { name: "Paid Relaunch Guard locations" })).toBeTruthy()
     expect(screen.getAllByText("Depot")).toHaveLength(2)
     expect(screen.getAllByText("Yard")).toHaveLength(1)
-    expect(screen.getByText("£88.99 per month")).toBeTruthy()
+    expect(screen.getAllByText("£88.99 per month").length).toBeGreaterThan(0)
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
 
     cleanup()
@@ -209,7 +238,7 @@ describe("commercial offer presentation", () => {
         { locationId: "44444444-4444-4444-8444-444444444444", locationName: "Yard" },
       ],
     }} acceptEnabled={false} />)
-    expect(screen.getByText("£98.98 per month")).toBeTruthy()
+    expect(screen.getAllByText("£98.98 per month").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Yard")).toHaveLength(2)
 
     cleanup()
@@ -221,7 +250,7 @@ describe("commercial offer presentation", () => {
       guardLocations: [],
     }} acceptEnabled={false} />)
     expect(screen.getByText("No location is included in paid Relaunch Guard.")).toBeTruthy()
-    expect(screen.getByText("£79.00 per month")).toBeTruthy()
+    expect(screen.getAllByText("£79.00 per month").length).toBeGreaterThan(0)
     expect(screen.queryByRole("heading", { name: "Paid Relaunch Guard locations" })).toBeNull()
 
     cleanup()

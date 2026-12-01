@@ -1,15 +1,18 @@
 import { SignOutButton } from "../sign-out-button"
 import type { CustomerAccount } from "@/lib/portal/account/parse"
+import { PageHeading, StatePanel, SupportLinks } from "@/components/portal-ui"
 import { legalIdentity } from "../../../../../lib/legal"
 import { brandSiteUrl } from "../../../../../lib/brand"
 import styles from "../payments/transaction.module.css"
 
 export function AccountUnavailable() {
   return (
-    <div className="account-page state-panel">
-      <h1>Account</h1>
-      <h2>We couldn&apos;t load your account</h2>
-      <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
+    <div className="account-page">
+      <StatePanel title="Account">
+        <h2>We couldn&apos;t load your account</h2>
+        <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
+        <SupportLinks email={legalIdentity.contactEmail} contactHref={`${brandSiteUrl}/contact`} backHref="/portal" backLabel="Back to dashboard" />
+      </StatePanel>
     </div>
   )
 }
@@ -18,9 +21,11 @@ export function AccountView({ account }: { account: CustomerAccount }) {
   return (
     <div className={`account-page ${styles.page}`}>
       <header className={`${styles.profile} ${styles.summary}`}>
-        <p className={styles.kicker}>Profile</p>
-        <h1>Account</h1>
-        <p className="lead">These are the contact details on your ProfileRelaunch account.</p>
+        <PageHeading
+          context="ProfileRelaunch"
+          title="Account"
+          lede="These are the contact details on your ProfileRelaunch account."
+        />
         <dl className={`account-facts ${styles.facts}`}>
           <div>
             <dt>Name</dt>

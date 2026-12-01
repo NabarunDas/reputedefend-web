@@ -18,10 +18,10 @@ function slotKey(keys: { current: Record<string, string> }, slot: string) {
 
 export function GuardUnavailable() {
   return (
-    <div className="guard-page state-panel">
+    <div className="guard-page state-panel portal-state-panel">
       <h1>We couldn&apos;t load Relaunch Guard</h1>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
-      <p className="case-back"><a href="/portal">Back to your dashboard</a></p>
+      <p className="case-back"><a className="portal-button secondary" href="/portal">Back to your dashboard</a></p>
     </div>
   )
 }
@@ -70,10 +70,17 @@ export function GuardView({
 
   return (
     <div className={`guard-page ${styles.page}`}>
-      <header className={styles.summary}>
-        <p className={styles.kicker}>{context ?? "Relaunch Guard"}</p>
-        <h1>{focused ? "Relaunch Guard location" : "Relaunch Guard"}</h1>
-        {locations.length > 0 ? <p>Monitoring follows the arrangement recorded for each location. Checks are scheduled. They are not continuous, and they do not change your Google profile.</p> : null}
+      <header className={`${styles.summary} portal-page-head`}>
+        <div className="portal-page-head-copy">
+          <p className="portal-page-context">{context ?? "Relaunch Guard"}</p>
+          <h1>{focused ? "Relaunch Guard location" : "Relaunch Guard"}</h1>
+          {locations.length > 0 ? (
+            <p className="lead">
+              Monitoring follows the arrangement recorded for each location. Checks are scheduled.
+              They are not continuous, and they do not change your Google profile.
+            </p>
+          ) : null}
+        </div>
       </header>
       {notice ? <p className="guard-notice" role="alert">{notice}</p> : null}
       {locations.length === 0 ? <GuardIntroduction /> : <p className={styles.kicker}>Covered locations</p>}

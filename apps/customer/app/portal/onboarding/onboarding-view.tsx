@@ -1,5 +1,7 @@
+import Image from "next/image"
 import { commercialOfferReadEnabled } from "@/lib/portal/onboarding/flag"
 import type { OnboardingRequestView, OnboardingStage } from "@/lib/portal/onboarding/types"
+import { PageHeading, StateBanner, SupportLinks } from "@/components/portal-ui"
 import { legalIdentity } from "../../../../../lib/legal"
 import { brandSiteUrl } from "../../../../../lib/brand"
 
@@ -60,9 +62,9 @@ function RequestProgress({ request }: { request: OnboardingRequestView }) {
       <header>
         <p className="onboarding-kicker">{request.product}</p>
         <h2>{setupPending ? "Setup pending" : request.statusLabel}</h2>
-        <p className={request.customerActionRequired ? "onboarding-banner is-action" : "onboarding-banner"}>
+        <StateBanner tone={request.customerActionRequired ? "action" : "pending"}>
           {request.customerActionRequired ? "Action needed from you." : "Waiting for us."} {request.nextStep}
-        </p>
+        </StateBanner>
       </header>
       {request.businessName ? (
         <section aria-labelledby={`business-${request.receivedAt}`}>
@@ -85,13 +87,19 @@ function RequestProgress({ request }: { request: OnboardingRequestView }) {
         </ul>
       </section>
       {closed ? <p>This request is closed. Later setup stages are not shown.</p> : (
-        <ol className="onboarding-steps" aria-label={`${request.product} progress`}>
+        <ol className="portal-progress onboarding-steps" aria-label={`${request.product} progress`}>
           {steps.map((step, index) => {
             const state = stepState(request, step.stage)
             return (
-              <li key={step.stage} className={`onboarding-step is-${state}`} {...(state === "current" ? { "aria-current": "step" as const } : {})}>
-                <span className="onboarding-step-mark" aria-hidden="true">{state === "complete" ? "✓" : index + 1}</span>
-                <span>{step.label}</span>
+              <li
+                key={step.stage}
+                className={`portal-progress-step onboarding-step is-${state}`}
+                {...(state === "current" ? { "aria-current": "step" as const } : {})}
+              >
+                <span className="portal-progress-mark onboarding-step-mark" aria-hidden="true">
+                  {state === "complete" ? "✓" : index + 1}
+                </span>
+                <span className="portal-progress-label">{step.label}</span>
               </li>
             )
           })}
@@ -115,9 +123,11 @@ function RequestProgress({ request }: { request: OnboardingRequestView }) {
 export function OnboardingUnavailable() {
   return (
     <div className="onboarding-page">
-      <h1>Setup progress</h1>
-      <p className="onboarding-banner">We couldn&apos;t load setup progress just now. This does not say whether a request is in progress.</p>
-      <p><a className="portal-button" href="/portal/products">Back to My Products</a></p>
+      <PageHeading title="Setup progress" />
+      <StateBanner tone="pending">
+        We couldn&apos;t load setup progress just now. This does not say whether a request is in progress.
+      </StateBanner>
+      <SupportLinks />
     </div>
   )
 }
@@ -125,23 +135,42 @@ export function OnboardingUnavailable() {
 export function OnboardingView({ requests }: { requests: readonly OnboardingRequestView[] }) {
   return (
     <div className="onboarding-page">
-      <header>
-        <h1>Setup progress</h1>
-        <p className="lead">This page shows Telloya and Complete requests already on your account. It does not accept an offer, take a payment, or open a service.</p>
-      </header>
+      <div className="onboarding-milestone">
+        <div className="onboarding-milestone-media" aria-hidden="true">
+          <Image
+            src="/brand/telloya-cinematic-approved.webp"
+            alt=""
+            fill
+            sizes="(max-width: 768px) 100vw, 832px"
+            priority
+          />
+        </div>
+        <Image
+          className="onboarding-milestone-lockup"
+          src="/brand/telloya-connected-t-lockup.webp"
+          alt="Telloya"
+          width={360}
+          height={120}
+          sizes="(max-width: 640px) 70vw, 192px"
+          priority
+        />
+        <div className="onboarding-milestone-copy">
+          <h1>Setup progress</h1>
+          <p className="lead">
+            This page shows Telloya and Complete requests already on your account.
+            It does not accept an offer, take a payment, or open a service.
+          </p>
+        </div>
+      </div>
       {requests.length === 0 ? (
-        <p>There is no Telloya or Complete setup request on this account.</p>
+        <StateBanner tone="neutral">There is no Telloya or Complete setup request on this account.</StateBanner>
       ) : requests.map(request => (
         <RequestProgress key={`${request.product}-${request.businessName ?? "account"}-${request.receivedAt}`} request={request} />
       ))}
       <section className="onboarding-help" aria-labelledby="onboarding-help">
         <h2 id="onboarding-help">Need help?</h2>
         <p>Contact ProfileRelaunch if you are waiting for a step or something on this page looks wrong.</p>
-        <p className="onboarding-links">
-          <a className="portal-button" href={`mailto:${legalIdentity.contactEmail}`}>{legalIdentity.contactEmail}</a>
-          <a className="portal-button secondary" href={`${brandSiteUrl}/contact`}>Contact ProfileRelaunch</a>
-          <a className="portal-button secondary" href="/portal/products">Back to My Products</a>
-        </p>
+        <SupportLinks email={legalIdentity.contactEmail} contactHref={`${brandSiteUrl}/contact`} />
       </section>
     </div>
   )

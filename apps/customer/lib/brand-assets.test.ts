@@ -10,6 +10,10 @@ const pairs = [
   ["apps/telloya/public/brand/telloya-connected-t-icon.webp", "apps/customer/public/brand/telloya-connected-t-icon.webp"],
   ["apps/telloya/public/brand/telloya-connected-t-lockup.webp", "apps/customer/public/brand/telloya-connected-t-lockup.webp"],
   ["apps/telloya/public/brand/telloya-connected-t-lockup-dark.webp", "apps/customer/public/brand/telloya-connected-t-lockup-dark.webp"],
+  ["apps/telloya/public/brand/telloya-cinematic-console.webp", "apps/customer/public/brand/telloya-cinematic-console.webp"],
+  ["apps/telloya/public/brand/telloya-cinematic-console-mobile.webp", "apps/customer/public/brand/telloya-cinematic-console-mobile.webp"],
+  ["apps/telloya/public/brand/telloya-cinematic-approved.webp", "apps/customer/public/brand/telloya-cinematic-approved.webp"],
+  ["apps/telloya/public/relaunch-guard-hero.webp", "apps/customer/public/brand/relaunch-guard-hero.webp"],
   ["public/icon.png", "apps/customer/public/icon.png"],
   ["public/apple-icon.png", "apps/customer/public/apple-icon.png"],
 ] as const

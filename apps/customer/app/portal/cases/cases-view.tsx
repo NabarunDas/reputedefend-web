@@ -1,4 +1,5 @@
 import { CaseSummary } from "../case-summary"
+import { PageHeading, StatePanel } from "@/components/portal-ui"
 import { presentCase } from "@/lib/portal/cases/model"
 import type { CasesView, CustomerCasePage } from "@/lib/portal/cases/parse"
 
@@ -16,10 +17,11 @@ const EMPTY: Record<CasesView, string> = {
 
 export function CasesUnavailable() {
   return (
-    <div className="portal-dashboard state-panel">
-      <h1>Cases</h1>
-      <h2>We couldn&apos;t load your cases</h2>
-      <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
+    <div className="portal-dashboard">
+      <StatePanel title="Cases">
+        <h2>We couldn&apos;t load your cases</h2>
+        <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
+      </StatePanel>
     </div>
   )
 }
@@ -32,8 +34,11 @@ export function CasesView({ view, page }: { view: CasesView; page: CustomerCaseP
     : null
   return (
     <div className="portal-dashboard cases-page">
-      <h1>Cases</h1>
-      <p className="lead">See your active and previous ProfileRelaunch cases.</p>
+      <PageHeading
+        context="Recovery & Review Support"
+        title="Cases"
+        lede="See your active and previous ProfileRelaunch cases."
+      />
       <nav aria-label="Case filters">
         <ul className="case-filters">
           {FILTERS.map(filter => {

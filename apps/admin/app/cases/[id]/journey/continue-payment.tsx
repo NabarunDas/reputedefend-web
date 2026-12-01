@@ -42,6 +42,6 @@ export function ContinueAcceptedServiceForm({ caseId, version, label }: { caseId
   return <form onSubmit={submit}>
     <p>This records the accepted order on the case. It does not send a payment email, open Stripe, or mark the obligation paid.</p>
     <button type="submit" disabled={busy || done}>{label}</button>
-    <p role="status">{message}</p>
+    {message ? <p role="status">{message}</p> : null}
   </form>
 }

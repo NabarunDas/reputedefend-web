@@ -106,7 +106,7 @@ describe("customer identity across authentication", () => {
   it("shows the name supplied for the initial authenticated portal document", () => {
     nav.pathname = "/portal"
     render(<CustomerHeader accountName="Aarshav Das" />)
-    expect(screen.getByText("Aarshav Das")).toBeTruthy()
+    expect(screen.getByText("Customer Portal")).toHaveAttribute("title", "Aarshav Das")
     expect(screen.queryByText("My account")).toBeNull()
     expect(screen.queryByText("Mina Cole")).toBeNull()
     expect(window.localStorage.length).toBe(0)
@@ -118,10 +118,10 @@ describe("customer identity across authentication", () => {
     const view = render(<CustomerHeader accountName="Aarshav Das" />)
     nav.pathname = "/portal/payments"
     view.rerender(<CustomerHeader accountName="Aarshav Das" />)
-    expect(screen.getByText("Aarshav Das")).toBeTruthy()
+    expect(screen.getByText("Customer Portal")).toHaveAttribute("title", "Aarshav Das")
     nav.pathname = "/portal/cases"
     view.rerender(<CustomerHeader accountName="Aarshav Das" />)
-    expect(screen.getByText("Aarshav Das")).toBeTruthy()
+    expect(screen.getByText("Customer Portal")).toHaveAttribute("title", "Aarshav Das")
     expect(screen.queryByText("My account")).toBeNull()
   })
 
@@ -131,7 +131,7 @@ describe("customer identity across authentication", () => {
     expect(screen.queryByText("Aarshav Das")).toBeNull()
     nav.pathname = "/portal"
     view.rerender(<CustomerHeader accountName={null} />)
-    expect(screen.getByText("My account")).toBeTruthy()
+    expect(screen.getByText("Customer Portal")).not.toHaveAttribute("title")
     expect(screen.queryByText("Aarshav Das")).toBeNull()
     expect(window.localStorage.length).toBe(0)
   })
@@ -165,7 +165,7 @@ describe("customer identity across authentication", () => {
   it("shows only the next customer after sign-out and a new portal document", async () => {
     nav.pathname = "/portal"
     const first = render(<CustomerHeader accountName="Aarshav Das" />)
-    expect(screen.getByText("Aarshav Das")).toBeTruthy()
+    expect(screen.getByText("Customer Portal")).toHaveAttribute("title", "Aarshav Das")
     first.unmount()
 
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ status: "ok" }) })
@@ -186,7 +186,7 @@ describe("customer identity across authentication", () => {
 
     nav.pathname = "/portal"
     render(<CustomerHeader accountName="Mina Cole" />)
-    expect(screen.getByText("Mina Cole")).toBeTruthy()
+    expect(screen.getByText("Customer Portal")).toHaveAttribute("title", "Mina Cole")
     expect(screen.queryByText("Aarshav Das")).toBeNull()
     expect(screen.queryByText("My account")).toBeNull()
     expect(window.localStorage.length).toBe(0)

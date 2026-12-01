@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { OnboardingRequestView } from "@/lib/portal/onboarding/types"
 import { OnboardingUnavailable, OnboardingView } from "./onboarding-view"
 
-afterEach(cleanup)
+beforeEach(() => {
+  vi.stubEnv("CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED", "true")
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllEnvs()
+})
 
 function request(overrides: Partial<OnboardingRequestView> = {}): OnboardingRequestView {
   return {
@@ -26,11 +32,13 @@ function request(overrides: Partial<OnboardingRequestView> = {}): OnboardingRequ
   }
 }
 
-describe("setup progress page", () => {
+describe("Telloya journey page", () => {
   it("shows the recorded stage, an authorised business, and the way back", () => {
     render(<OnboardingView requests={[request()]} />)
-    expect(screen.getByRole("heading", { level: 1, name: "Setup progress" })).toBeTruthy()
-    expect(screen.getByText("Waiting for us. We are reviewing this request.")).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 1, name: "Your Telloya journey" })).toBeTruthy()
+    expect(screen.getByText("Follow your progress from your offer to service setup.")).toBeTruthy()
+    expect(screen.getByText("We are reviewing this request.")).toBeTruthy()
+    expect(screen.queryByText(/Waiting for us/)).toBeNull()
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.getByText("High Street")).toBeTruthy()
     expect(screen.getByText("Dock")).toBeTruthy()
@@ -38,9 +46,43 @@ describe("setup progress page", () => {
     expect(current?.textContent).toContain("Under review")
     const received = document.querySelector(".onboarding-step.is-complete")
     expect(received?.textContent).toContain("Request received")
+    expect(screen.queryByRole("heading", { name: "Completed" })).toBeNull()
     expect(screen.getByRole("link", { name: "Back to My Products" }).getAttribute("href")).toBe("/portal/products")
     expect(screen.getByRole("link", { name: "contact@profilerelaunch.com" })).toBeTruthy()
     expect(document.body.innerHTML).not.toMatch(/Accept offer|Pay now|Subscribe|stripe|Open dashboard/)
+  })
+
+  it("marks offer acceptance complete and payment current after accept", () => {
+    render(<OnboardingView requests={[request({
+      stage: "awaiting_customer",
+      statusLabel: "Offer accepted",
+      waitingFor: "us",
+      customerActionRequired: false,
+      nextStep: "Your acceptance is recorded. We will confirm the next step.",
+      completed: [
+        "Request received",
+        "Under review",
+        "Email checked",
+        "Business authority checked",
+        "Offer recorded",
+        "Offer accepted",
+      ],
+      offerRef: "VC-26-W6WUPJ",
+      offerState: "accepted",
+    })]} />)
+    expect(screen.getByRole("heading", { level: 2, name: "Offer accepted" })).toBeTruthy()
+    expect(screen.getByText(/preparing your secure payment link/)).toBeTruthy()
+    expect(screen.queryByText(/Awaiting your response/)).toBeNull()
+    expect(screen.queryByText(/Action needed from you/)).toBeNull()
+    expect(screen.queryByText(/Waiting for us/)).toBeNull()
+    const current = document.querySelector("[aria-current='step']")
+    expect(current?.textContent).toContain("Payment")
+    const accepted = [...document.querySelectorAll(".onboarding-step.is-complete")]
+      .find(step => step.textContent?.includes("Offer accepted"))
+    expect(accepted).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View accepted offer" }).getAttribute("href"))
+      .toBe("/portal/onboarding/offer/VC-26-W6WUPJ")
+    expect(document.body.innerHTML).not.toMatch(/Continue to secure payment|Pay now|checkout/)
   })
 
   it("calls an unpaid setup stage pending when no setup has been recorded", () => {
@@ -48,10 +90,12 @@ describe("setup progress page", () => {
       stage: "service_setup",
       statusLabel: "Service setup",
       nextStep: "Payment is recorded. Service setup has not started.",
-      completed: ["Request received", "Offer recorded", "Payment recorded"],
+      completed: ["Request received", "Offer recorded", "Offer accepted", "Payment recorded"],
+      offerState: "accepted",
+      offerRef: "VC-26-W6WUPJ",
     })]} />)
     expect(screen.getByRole("heading", { level: 2, name: "Setup pending" })).toBeTruthy()
-    expect(screen.getByText("Waiting for us. Payment is recorded. Service setup has not started.")).toBeTruthy()
+    expect(screen.getByText("Payment is recorded. Service setup has not started.")).toBeTruthy()
     expect(document.querySelector("[aria-current='step']")?.textContent).toContain("Setup pending")
     expect(document.body.textContent).not.toContain("Setup in progress")
   })
@@ -78,14 +122,16 @@ describe("setup progress page", () => {
         nextStep: "A payment step has been recorded. There is no payment button on this page.",
         receivedAt: "2026-11-02T09:00:00.000Z",
         completed: ["Request received", "Offer recorded"],
+        offerRef: "VC-26-AB2347",
+        offerState: "eligible",
       }),
     ]} />)
     expect(screen.getByText("Telloya")).toBeTruthy()
     expect(screen.getByText("Complete")).toBeTruthy()
     expect(screen.queryByText("Harbour Bakery")).toBeNull()
     expect(screen.getByText("North Yard")).toBeTruthy()
-    expect(screen.getByText(/Action needed from you/)).toBeTruthy()
-    expect(screen.getByText(/There is no payment button on this page/)).toBeTruthy()
+    expect(screen.getByText(/Your offer is ready to review/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Review offer" })).toBeTruthy()
     const telloya = screen.getByText("Telloya").closest("article")
     const review = [...(telloya?.querySelectorAll(".onboarding-step") ?? [])].find(step => step.textContent?.includes("Under review"))
     expect(review?.className).toContain("is-upcoming")
@@ -116,7 +162,7 @@ describe("setup progress page", () => {
     expect(screen.getByRole("heading", { name: "Offer prepared" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment recorded" })).toBeTruthy()
     expect(screen.getByText(/An offer has been prepared/)).toBeTruthy()
-    expect(screen.getByText(/A payment has been recorded/)).toBeTruthy()
+    expect(screen.getByText(/checking your payment/i)).toBeTruthy()
     expect(document.body.innerHTML).not.toMatch(/Awaiting your payment|Offer being prepared|Pay now|Accept offer/)
   })
 

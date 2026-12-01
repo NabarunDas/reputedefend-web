@@ -6,7 +6,7 @@ import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
 import { OnboardingUnavailable, OnboardingView } from "./onboarding-view"
 
-export const metadata = { title: "Setup progress" }
+export const metadata = { title: "Your Telloya journey" }
 
 export default async function OnboardingPage() {
   if (!portalAvailable()) redirect("/")

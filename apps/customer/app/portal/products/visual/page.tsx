@@ -107,9 +107,6 @@ export default async function ProductsVisualPage({
   const params = searchParams ? await searchParams : {}
   const requested = params.state
   const state: State = requested === "multi" || requested === "empty" ? requested : "prospect"
-  // Offer read stays on for the prospect fixture so Review your offer renders.
-  if (!process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED) {
-    process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED = "true"
-  }
+  // Prospect CTAs need CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED=true in the Next process env.
   return <ProductsView products={fixture(state)} accountName="Alex Owner" />
 }

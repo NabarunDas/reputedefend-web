@@ -24,10 +24,10 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(true)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
-    expect(migrationHead.version).toBe("20261201120000")
-    expect(migrationHead.appliedToDev).toBe(true)
-    expect(migrationHead.containsDataChange).toBe(true)
+    expect(migrationHead.filename).toBe("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")
+    expect(migrationHead.version).toBe("20261201220000")
+    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261015230000_dev_stripe_one_shot_v1.sql")?.appliedToDev).toBe(true)
@@ -41,8 +41,12 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
-    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+    ])
+    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual([
+      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+    ])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -189,13 +193,23 @@ describe("the migration chain manifest", () => {
       category: "Telloya offer premium branded email composer V2",
       probe: "admin_private.telloya_offer_composer_contract_id_v1",
     })
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
-    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
+    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Telloya offer premium branded email composer V2",
-      probe: "admin_private.telloya_offer_composer_contract_id_v1",
+      category: "Customer portal Telloya workspace reads",
+      probe: "public.customer_portal_telloya_overview_v1",
     })
+    expect(findMigration("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")).toMatchObject({
+      version: "20261201220000",
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
+    const workspaceSql = readFileSync(new URL("20261201220000_customer_portal_telloya_workspace_reads_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(workspaceSql)).toBe(53845)
+    expect(createHash("md5").update(workspaceSql).digest("hex")).toBe("3f1aec436359dfd181e8610bd21f6d4f")
+    expect(createHash("sha256").update(workspaceSql).digest("hex")).toBe("9513d3540f2f4798022f68455cb4a3b932d41437587c6130c62602a19d2df124")
     expect(findMigration("20261130150000_telloya_offer_immediate_dispatch_v1.sql")?.verification).toEqual({
       category: "Telloya offer immediate shared mail dispatch",
       probe: "public.dev_mail_dispatch_claim_telloya_offer_v1",

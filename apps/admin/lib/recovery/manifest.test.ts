@@ -24,10 +24,10 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261130150000_telloya_offer_immediate_dispatch_v1.sql")
-    expect(migrationHead.version).toBe("20261130150000")
+    expect(migrationHead.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
+    expect(migrationHead.version).toBe("20261201120000")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261015230000_dev_stripe_one_shot_v1.sql")?.appliedToDev).toBe(true)
@@ -41,8 +41,8 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql"])
-    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql", "20261201120000_telloya_offer_premium_email_v2.sql"])
+    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql", "20261201120000_telloya_offer_premium_email_v2.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -53,6 +53,24 @@ describe("the migration chain manifest", () => {
       containsDataChange: false,
       safeToReplay: false,
     })
+    expect(findMigration("20261201120000_telloya_offer_premium_email_v2.sql")).toMatchObject({
+      version: "20261201120000",
+      appliedToDev: false,
+      containsDataChange: true,
+    })
+    const premiumSql = readFileSync(new URL("20261201120000_telloya_offer_premium_email_v2.sql", directory), "utf8")
+    expect(premiumSql).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
+    expect(premiumSql).toContain('src="https://telloya.com/brand/telloya-connected-t-lockup-email.png"')
+    expect(premiumSql).toContain('alt="Telloya"')
+    expect(premiumSql).toContain("'https://telloya.com/brand/telloya-connected-t-lockup-email.png'")
+    expect(premiumSql).toContain("Version-bound provider readiness")
+    expect(premiumSql).toMatch(/v_has_v1 := position\('TELLOYA_OFFER_COMPOSER_CONTRACT_V1'/)
+    expect(premiumSql).toMatch(/v_has_v2 := position\('TELLOYA_OFFER_COMPOSER_CONTRACT_V2'/)
+    expect(premiumSql).toContain("AND templates.version = v_comm.template_version")
+    expect(premiumSql).toContain("v_template_status NOT IN ('APPROVED', 'RETIRED')")
+    expect(createHash("md5").update(premiumSql).digest("hex")).toBe("6a14fa5d79d0210636167dfc3750d506")
+    expect(createHash("sha256").update(premiumSql).digest("hex")).toBe("d2f0346178ae488c0123d1667a777a745b3bdd156da5d17ac9137b4020fa7f94")
+
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -172,9 +190,13 @@ describe("the migration chain manifest", () => {
       probe: "public.telloya_demo_authority_status_v1",
     })
     expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
-    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
+    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(true)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya offer premium branded email composer V2",
+      probe: "admin_private.telloya_offer_composer_contract_id_v1",
+    })
+    expect(findMigration("20261130150000_telloya_offer_immediate_dispatch_v1.sql")?.verification).toEqual({
       category: "Telloya offer immediate shared mail dispatch",
       probe: "public.dev_mail_dispatch_claim_telloya_offer_v1",
     })
@@ -479,6 +501,7 @@ describe("the migration chain manifest", () => {
       "20261102110000",
       "20261112120000",
       "20261112223000",
+      "20261201120000",
     ])
   })
 

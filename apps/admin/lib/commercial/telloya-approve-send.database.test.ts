@@ -25,7 +25,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql"])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261130150000_telloya_offer_immediate_dispatch_v1.sql", "20261201120000_telloya_offer_premium_email_v2.sql"])
   expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: true,
@@ -264,12 +264,16 @@ describe("Telloya approve-and-send from saved draft", () => {
       previewMode: "draft_estimate",
       sendable: false,
       queued: false,
-      composerVersion: 1,
+      composerVersion: 2,
     })
     expect(String(preview.html)).toContain("Telloya — a ProfileRelaunch company")
-    expect(String(preview.html)).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V1")
+    expect(String(preview.html)).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
+    expect(String(preview.html)).toContain('src="https://telloya.com/brand/telloya-connected-t-lockup-email.png"')
+    expect(String(preview.html)).toContain('alt="Telloya"')
     expect(String(preview.html)).toContain("Illustrative draft")
-    expect(String(preview.html)).not.toContain('href="https://')
+    expect(String(preview.html)).toContain('href="https://telloya.com"')
+    expect(String(preview.html)).not.toContain("/portal/onboarding/offer/")
+    expect(String(preview.html)).not.toContain(">Review your offer</a>")
     expect(String(preview.text)).toContain("Hello Alex Owner")
     expect(String(preview.text)).not.toContain("TELLOYA_OFFER_COMPOSER")
     expect(String(preview.subject)).toContain("[Draft estimate]")
@@ -295,7 +299,7 @@ describe("Telloya approve-and-send from saved draft", () => {
     ])
     expect(mailDisabled).toMatchObject({ status: "mail_disabled" })
 
-    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true)")
+    await db.query("insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true")
     const beforeAllow = (await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
     ))[0].n
@@ -327,18 +331,18 @@ describe("Telloya approve-and-send from saved draft", () => {
     const queued = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), first.subscriptionId, first.version, "https://localhost",
     ])
-    expect(queued).toMatchObject({ status: "queued", deliveryStatus: "NONE", composerVersion: 1 })
+    expect(queued).toMatchObject({ status: "queued", deliveryStatus: "NONE", composerVersion: 2 })
     const queuedBody = (await rows<{ body_html: string; subject: string; body_text: string }>(
       `select body_html, subject, body_text from public.communications
        where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER'`,
       [first.subscriptionId],
     ))[0]
     expect(queuedBody.body_html).toContain("Review your offer")
-    expect(queuedBody.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V1")
+    expect(queuedBody.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
     expect(queuedBody.body_html).not.toContain("Illustrative draft")
     expect(queuedBody.body_text).toContain("Hello Alex Owner")
     expect(queuedBody.body_text).not.toContain("TELLOYA_OFFER_COMPOSER")
-    expect(queued).toMatchObject({ composerContract: "TELLOYA_OFFER_COMPOSER_CONTRACT_V1" })
+    expect(queued).toMatchObject({ composerContract: "TELLOYA_OFFER_COMPOSER_CONTRACT_V2" })
     expect((await rows<{ n: number }>(
       `select count(*)::int as n from public.communications
        where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER' and lifecycle is distinct from 'CANCELLED'`,
@@ -419,13 +423,15 @@ describe("Telloya approve-and-send from saved draft", () => {
       sendable: false,
       previewOnly: true,
       queued: false,
-      composerVersion: 1,
+      composerVersion: 2,
     })
     expect(String(preview.text)).toContain("Illustrative draft — not an approved offer; no email sent")
     expect(String(preview.text)).toContain("£150.00")
     expect(String(preview.text)).toContain("2 locations")
     expect(String(preview.html)).not.toContain("VC-PREVIEW")
-    expect(String(preview.html)).not.toContain('href="https://')
+    expect(String(preview.html)).toContain('href="https://telloya.com"')
+    expect(String(preview.html)).not.toContain("/portal/onboarding/offer/")
+    expect(String(preview.html)).not.toContain(">Review your offer</a>")
     expect((await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
     ))[0].n).toBe(beforeMail)
@@ -627,7 +633,7 @@ describe("Telloya approve-and-send from saved draft", () => {
          ) values (
            'TELLOYA_OFFER', $1, 'Telloya offer', 'Your Telloya proposal',
            admin_private.telloya_offer_composer_contract_body_v1(),
-           'DRAFT', 'Catalogue row bound to TELLOYA_OFFER_COMPOSER_CONTRACT_V1.'
+           'DRAFT', 'Catalogue row bound to TELLOYA_OFFER_COMPOSER_CONTRACT_V2.'
          ) returning id`,
         [restoreVersion],
       )).rows[0].id

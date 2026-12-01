@@ -38,6 +38,7 @@ function invitationHashes(requestId: string) {
 beforeAll(async () => {
   expect(pendingMigrations().map(entry => entry.filename)).toEqual([
     "20261130150000_telloya_offer_immediate_dispatch_v1.sql",
+    "20261201120000_telloya_offer_premium_email_v2.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -245,7 +246,7 @@ describe("ADMIN-TY-R9-15 offer after demo end-to-end", () => {
     expect(stored.recipient).toBe(email)
     expect(stored.body_text).toContain(`${origin}/login/invite/ready`)
     expect(stored.body_html).toContain(`${origin}/login/invite/ready`)
-    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V1")
+    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
     expect(stored.body_text).not.toMatch(/\/login\/invite\/[a-f0-9]{64}/)
 
     const invitation = (await rows<{

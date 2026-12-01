@@ -2052,6 +2052,27 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.dev_mail_dispatch_claim_telloya_offer_v1",
     },
   },
+  {
+    // ADMIN-TY-R9-18 / issue #530. Not yet applied to DEV. ChatGPT applies after merge.
+    // Repository file: 62271 characters. MD5 6a14fa5d79d0210636167dfc3750d506.
+    // SHA-256 d2f0346178ae488c0123d1667a777a745b3bdd156da5d17ac9137b4020fa7f94.
+    // Premium branded Telloya offer email composer contract V2 + shared preview fields.
+    // Inserts one DRAFT TELLOYA_OFFER catalogue row outside a function body, so
+    // containsDataChange is true. That catalogue row is not a customer, payment,
+    // subscription, invitation, communication or session record. Do not approve
+    // the draft, enable mail, resend historical offers, or apply to Production.
+    version: "20261201120000",
+    filename: "20261201120000_telloya_offer_premium_email_v2.sql",
+    step: "Telloya offer premium branded email composer V2",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: true,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya offer premium branded email composer V2",
+      probe: "admin_private.telloya_offer_composer_contract_id_v1",
+    },
+  },
 ]
 
 /**
@@ -2213,8 +2234,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
  * Applied DEV head is `20261130140000`. Repository migration head is
- * `20261130150000`. `pendingMigrations()` contains
- * `20261130150000_telloya_offer_immediate_dispatch_v1.sql`.
+ * `20261201120000`. `pendingMigrations()` contains
+ * `20261130150000_telloya_offer_immediate_dispatch_v1.sql` and
+ * `20261201120000_telloya_offer_premium_email_v2.sql`.
  * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV
  * (113503 characters; MD5 781e0ac50b311cffde9102f303bf9d68; SHA-256
  * b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664) and must

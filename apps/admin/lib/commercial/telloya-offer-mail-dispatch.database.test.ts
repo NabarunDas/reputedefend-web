@@ -241,7 +241,9 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     expect(stored.case_id).toBeNull()
     expect(stored.body_text).toContain(`${developOrigin}/portal/onboarding/offer/${publicRef}`)
     expect(stored.body_html).toContain(`${developOrigin}/portal/onboarding/offer/${publicRef}`)
-    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V1")
+    expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
+    expect(stored.body_html).toContain('src="https://telloya.com/brand/telloya-connected-t-lockup-email.png"')
+    expect(stored.body_html).toContain('alt="Telloya"')
 
     const listed = await rpc<Json>("dev_mail_dispatch_candidates_v1", [20, developOrigin])
     expect(listed.communications?.map(row => row.communicationId)).toContain(communicationId)
@@ -294,7 +296,7 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     const wrongOrigin = "https://profilerelaunch-customer-git-develop-other.vercel.app"
     const wrongVc = "VC-26-AAAAA2"
     const caseLink = `${developOrigin}/portal/cases/PR-26-MALL2A/documents`
-    const composerMarker = "TELLOYA_OFFER_COMPOSER_CONTRACT_V1"
+    const composerMarker = "TELLOYA_OFFER_COMPOSER_CONTRACT_V2"
     await db.exec(`
       alter table public.communications disable trigger communications_fulfilment_email_guard;
       alter table public.communications disable trigger communications_protect_snapshot;
@@ -503,5 +505,109 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [guided, developOrigin])).toMatchObject({
       status: "success", jobType: "SEND_EMAIL",
     })
+  })
+
+  it("keeps previously approved V1 queued snapshots sendable after V2 template approval", async () => {
+    const email = "r8.dispatch.v1compat@example.test"
+    const { opened, prepared, publicRef } = await preparedOffer(email)
+    await approveTemplate()
+    await enableMail()
+    await ensureActivation()
+    await provisionTestRecipient(email, opened.customer_id)
+
+    const queued = await rpc<Json>("telloya_offer_mail_v1", [
+      token, randomUUID(), prepared.subscriptionId, prepared.version, developOrigin,
+    ])
+    expect(queued).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
+    const communicationId = String(queued.communicationId)
+
+    let v1Template = (await rows<{ version: number }>(
+      `select version from admin_private.communication_templates
+       where template_key = 'TELLOYA_OFFER'
+         and body_text_template = 'TELLOYA_OFFER_COMPOSER_CONTRACT_V1'
+         and status in ('APPROVED', 'RETIRED')
+       order by version desc limit 1`,
+    ))[0]
+    if (!v1Template) {
+      const v1Version = (await rows<{ version: number }>(
+        `select coalesce(max(version), 0) + 1 as version
+         from admin_private.communication_templates where template_key = 'TELLOYA_OFFER'`,
+      ))[0].version
+      await db.query(
+        `insert into admin_private.communication_templates(
+           template_key, version, name, subject_template, body_text_template, status, reason
+         ) values (
+           'TELLOYA_OFFER', $1, 'Telloya offer V1 retained',
+           'Your Telloya proposal', 'TELLOYA_OFFER_COMPOSER_CONTRACT_V1',
+           'DRAFT', 'Retained V1 contract for queued snapshot replay.'
+         )`,
+        [v1Version],
+      )
+      await db.query(
+        `update admin_private.communication_templates
+         set status = 'RETIRED', record_version = record_version + 1
+         where template_key = 'TELLOYA_OFFER' and version = $1`,
+        [v1Version],
+      )
+      v1Template = { version: v1Version }
+    }
+    const v1Version = v1Template.version
+
+    const offerUrl = `${developOrigin}/portal/onboarding/offer/${publicRef}`
+    const v1Text = [
+      "Telloya",
+      "Hello Alex Owner,",
+      `Please review your offer at ${offerUrl}`,
+      "TELLOYA_OFFER_COMPOSER_CONTRACT_V1",
+    ].join("\n")
+    const v1Html = [
+      "<!-- TELLOYA_OFFER_COMPOSER_CONTRACT_V1 -->",
+      "<p>Telloya</p>",
+      `<p><a href=\"${offerUrl}\">Review your offer</a></p>`,
+    ].join("")
+
+    await db.exec(`
+      alter table public.communications disable trigger communications_fulfilment_email_guard;
+      alter table public.communications disable trigger communications_protect_snapshot;
+    `)
+    await db.query(
+      `update public.communications
+       set template_version = $2,
+           body_text = $3,
+           body_html = $4,
+           lifecycle = 'QUEUED',
+           delivery_status = 'NONE',
+           first_provider_attempt_at = null
+       where id = $1`,
+      [communicationId, v1Version, v1Text, v1Html],
+    )
+    expect((await rows<{ ready: string | null }>(
+      "select admin_private.telloya_offer_mail_provider_ready_v1($1) as ready",
+      [communicationId],
+    ))[0].ready).toBeNull()
+
+    await db.query(
+      `update public.communications set body_html = $2 where id = $1`,
+      [communicationId, `${v1Html}<!-- TELLOYA_OFFER_COMPOSER_CONTRACT_V2 -->`],
+    )
+    expect((await rows<{ ready: string | null }>(
+      "select admin_private.telloya_offer_mail_provider_ready_v1($1) as ready",
+      [communicationId],
+    ))[0].ready).toBe("template")
+
+    await db.query(
+      `update public.communications set body_html = '<p>no contract marker</p>' where id = $1`,
+      [communicationId],
+    )
+    expect((await rows<{ ready: string | null }>(
+      "select admin_private.telloya_offer_mail_provider_ready_v1($1) as ready",
+      [communicationId],
+    ))[0].ready).toBe("template")
+
+    await db.exec(`
+      alter table public.communications enable trigger communications_protect_snapshot;
+      alter table public.communications enable trigger communications_fulfilment_email_guard;
+    `)
+    await db.query("delete from admin_private.telloya_offer_mail_control")
   })
 })

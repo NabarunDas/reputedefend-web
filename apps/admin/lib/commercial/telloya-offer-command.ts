@@ -1,6 +1,10 @@
 import "server-only"
 import { createHash } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
+import {
+  composeTelloyaOfferEmail,
+  type TelloyaOfferEmailInput,
+} from "../../../../lib/email/telloya-offer"
 import { backend, tokenHash, validToken } from "../auth/backend"
 import { authConfig, sessionCookie } from "../auth/config"
 import { adminCommandOriginError } from "../auth/command-origin"
@@ -139,6 +143,55 @@ function mapPrepareDenial(status: string, reason?: string): { message: string; c
   return null
 }
 
+function composeFieldsFrom(value: unknown): TelloyaOfferEmailInput | null {
+  if (!value || typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (typeof row.enquiryRef !== "string" || typeof row.planLabel !== "string") return null
+  if (typeof row.minutesText !== "string" || typeof row.basePrice !== "string") return null
+  if (typeof row.guardText !== "string" || typeof row.totalPrice !== "string") return null
+  return {
+    enquiryRef: row.enquiryRef,
+    customerName: typeof row.customerName === "string" ? row.customerName : null,
+    planLabel: row.planLabel,
+    minutesText: row.minutesText,
+    basePrice: row.basePrice,
+    guardText: row.guardText,
+    totalPrice: row.totalPrice,
+    customNotes: typeof row.customNotes === "string" ? row.customNotes : null,
+    draftEstimate: row.draftEstimate === true,
+    reviewHref: typeof row.reviewHref === "string" ? row.reviewHref : null,
+  }
+}
+
+async function composeOfferBodies(input: {
+  token: string
+  subscriptionId: string
+  origin: string
+}): Promise<{ subject: string; text: string; html: string } | null> {
+  const context = await backend().rpc<{
+    status: string
+    enquiryRef?: string
+    customerName?: string | null
+    planLabel?: string
+    minutesText?: string
+    basePrice?: string
+    guardText?: string
+    totalPrice?: string
+    customNotes?: string | null
+    draftEstimate?: boolean
+    reviewHref?: string | null
+  }>("telloya_offer_compose_context_v1", {
+    p_token: tokenHash(input.token),
+    p_subscription: input.subscriptionId,
+    p_origin: input.origin,
+  })
+  const fields = composeFieldsFrom(context)
+  if (context.status !== "ready" || !fields) return null
+  const composed = composeTelloyaOfferEmail(fields)
+  if (!composed) return null
+  return { subject: composed.subject, text: composed.text, html: composed.html }
+}
+
 function mapMailDenial(status: string, reason?: string): { message: string; code: number } | null {
   if (status === "unauthorized") return { message: "Please sign in again.", code: 401 }
   if (status === "invalid") return { message: "Reload the offer before approving email.", code: 400 }
@@ -234,6 +287,7 @@ export async function telloyaOfferCommand(request: NextRequest) {
         previewMode?: string
         sendable?: boolean
         composerVersion?: number
+        composeFields?: unknown
       }>("telloya_offer_preview_v1", {
         p_token: tokenHash(token),
         p_enquiry: body.enquiryId,
@@ -241,6 +295,12 @@ export async function telloyaOfferCommand(request: NextRequest) {
       })
       if (result.status === "ready") {
         const draftEstimate = result.previewMode === "draft_estimate"
+        const fields = composeFieldsFrom(result.composeFields)
+        const shared = fields ? composeTelloyaOfferEmail(fields) : null
+        // Prefer the shared TS composer so Admin preview matches App-queued MIME parts.
+        const subject = shared?.subject ?? result.subject ?? ""
+        const text = shared?.text ?? result.text ?? ""
+        const html = shared?.html ?? result.html ?? ""
         return reply(
           draftEstimate
             ? "Illustrative draft — not an approved offer; no email sent."
@@ -250,10 +310,10 @@ export async function telloyaOfferCommand(request: NextRequest) {
             previewOnly: true,
             previewMode: result.previewMode ?? "draft_estimate",
             sendable: false,
-            composerVersion: result.composerVersion ?? 1,
-            subject: result.subject ?? "",
-            text: result.text ?? "",
-            html: result.html ?? "",
+            composerVersion: shared?.composerVersion ?? result.composerVersion ?? 2,
+            subject,
+            text,
+            html,
             recipient: result.recipient ?? null,
           },
         )
@@ -315,6 +375,15 @@ export async function telloyaOfferCommand(request: NextRequest) {
 
       const mailKey = commercialRequestUuid(key!, "mail")
       const invitationHashes = prepareInvitationHashes(onboardingRequestId)
+      const bodies = await composeOfferBodies({ token: token!, subscriptionId, origin })
+      if (!bodies) {
+        return reply("This deployment cannot compose that offer email. Nothing was queued.", 503, {
+          prepared: true,
+          queued: false,
+          subscriptionId,
+          version: expectedVersion,
+        })
+      }
       const mailed = await backend().rpc<{
         status: string
         reason?: string
@@ -327,6 +396,9 @@ export async function telloyaOfferCommand(request: NextRequest) {
         p_expected_version: expectedVersion,
         p_origin: origin,
         p_invitation_hashes: invitationHashes,
+        p_subject: bodies.subject,
+        p_text: bodies.text,
+        p_html: bodies.html,
       })
       if (mailed.status === "queued" || mailed.status === "replay") {
         const settled = await settleQueuedTelloyaOffer({ communicationId: mailed.communicationId })
@@ -371,6 +443,12 @@ export async function telloyaOfferCommand(request: NextRequest) {
         return reply("Customer Portal invitation access could not be prepared for the offer email. Nothing was queued.", 403)
       }
       const invitationHashes = prepareInvitationHashes(invitationContext.onboardingRequestId)
+      const bodies = await composeOfferBodies({
+        token: token!,
+        subscriptionId: body.subscriptionId as string,
+        origin,
+      })
+      if (!bodies) return reply("This deployment cannot compose that offer email. Nothing was queued.", 503)
       const result = await backend().rpc<{
         status: string
         reason?: string
@@ -383,6 +461,9 @@ export async function telloyaOfferCommand(request: NextRequest) {
         p_expected_version: body.expectedVersion,
         p_origin: origin,
         p_invitation_hashes: invitationHashes,
+        p_subject: bodies.subject,
+        p_text: bodies.text,
+        p_html: bodies.html,
       })
       if (result.status === "queued" || result.status === "replay") {
         const settled = await settleQueuedTelloyaOffer({ communicationId: result.communicationId })

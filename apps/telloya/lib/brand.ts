@@ -27,8 +27,13 @@ export const brandColors = {
 export const brandOperator = "ProfileRelaunch Ltd"
 export const operatorSiteUrl = "https://profilerelaunch.com"
 
-// Logo dimensions for email rendering (Connected T lockup approximate dimensions)
-export const logoSize = { width: 1932, height: 446 } as const
+// Measured Connected T lockup source: 1416×695 (transparent webp).
+// Email display size keeps ~180px width for the 600px container; PNG asset is 2×.
+export const logoSize = { width: 1416, height: 695 } as const
+export const telloyaEmailLogoPath = "/brand/telloya-connected-t-lockup-email.png" as const
+export const telloyaEmailLogoUrl = `https://telloya.com${telloyaEmailLogoPath}` as const
+export const telloyaEmailLogoDisplay = { width: 180, height: 88 } as const
+export const telloyaEmailLogoAsset = { width: 360, height: 177 } as const
 
 /** Original design reproduced from user-approved pixels, with transparent mattes. */
 export const brandAssets = {
@@ -50,6 +55,7 @@ export const brandAssets = {
   logo: "/brand/telloya-connected-t-lockup.webp",
   logoDark: "/brand/telloya-connected-t-lockup-dark.webp",
   logoLight: "/brand/telloya-connected-t-lockup.webp",
+  emailLockup: telloyaEmailLogoPath,
   favicon: "/brand/telloya-icon-32.png",
   appleTouchIcon: "/brand/telloya-icon-180.png",
 } as const

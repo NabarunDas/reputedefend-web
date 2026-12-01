@@ -1,15 +1,18 @@
 /* tokens/reset */
 :root {
   color-scheme: light;
-  --ink: #10261F;
+  /* ProfileRelaunch / Telloya portal palette — issue #537 charter */
+  --ink: #10261F; /* forest */
+  --night: #001A15;
   --muted: #5D6D66;
-  --paper: #F7F8F3;
+  --paper: #F7F8F3; /* ivory */
   --surface: #FFFFFF;
   --line: #DFE5DC;
   --green: #0A6E3C;
   --green-dark: #085330;
   --accent: #009838;
   --lime: #C5E8B4;
+  --champagne: #D4C4A8;
   --warm: #F0E8DA;
   --danger: #8B1E1E;
   --field-border: #A8B8B0;
@@ -26,6 +29,8 @@
   --shadow-soft: 0 8px 24px rgba(16, 38, 31, 0.05);
   --shadow-card: 0 18px 45px rgba(16, 38, 31, 0.06);
   --shadow-button: 0 8px 18px rgba(16, 38, 31, 0.1);
+  --portal-workspace-max: 76rem; /* ~1216px */
+  --portal-document-max: 42rem; /* ~65–80ch readable column */
 }
 
 * { box-sizing: border-box; }
@@ -2957,12 +2962,12 @@ button.guided-submit { margin: 0.25rem 0 0; }
   gap: 1rem;
   min-width: 0;
   padding: 1.15rem 1.15rem 1.25rem;
-  border: 1px solid #10261F;
+  border: 1px solid var(--ink);
   border-radius: var(--radius-lg);
   background:
-    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, #C5E8B4 18%, transparent), transparent 55%),
-    linear-gradient(165deg, #102F26 0%, #10261F 58%, #0B1C17 100%);
-  color: #F7F8F3;
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 18%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--night) 100%);
+  color: var(--paper);
   box-shadow: var(--shadow-card);
 }
 
@@ -2993,7 +2998,7 @@ button.guided-submit { margin: 0.25rem 0 0; }
 
 .products-hero h3 {
   margin: 0;
-  color: #F7F8F3;
+  color: var(--paper);
   font-family: var(--font-display), sans-serif;
   font-size: clamp(1.25rem, 2.4vw, 1.7rem);
   line-height: 1.2;
@@ -3004,8 +3009,8 @@ button.guided-submit { margin: 0.25rem 0 0; }
   margin: 0;
   padding: 0.2rem 0.65rem;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, #C5E8B4 28%, transparent);
-  color: #C5E8B4;
+  background: color-mix(in srgb, var(--lime) 28%, transparent);
+  color: var(--lime);
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.3;
@@ -3020,11 +3025,11 @@ button.guided-submit { margin: 0.25rem 0 0; }
 
 .products-hero-context,
 .products-hero-description {
-  color: color-mix(in srgb, #F7F8F3 78%, #C5E8B4);
+  color: color-mix(in srgb, var(--paper) 78%, var(--lime));
 }
 
 .products-hero-attention {
-  color: #C5E8B4;
+  color: var(--lime);
   font-weight: 700;
 }
 
@@ -3037,34 +3042,34 @@ button.guided-submit { margin: 0.25rem 0 0; }
 }
 
 .products-hero .products-action {
-  background: #C5E8B4;
-  color: #10261F;
+  background: var(--lime);
+  color: var(--ink);
   border-color: transparent;
 }
 
 .products-hero .products-action:hover,
 .products-hero .products-action:focus-visible {
-  background: #E4F5D8;
-  color: #10261F;
+  background: color-mix(in srgb, var(--lime) 72%, white);
+  color: var(--ink);
 }
 
 .products-hero .products-action-secondary {
   background: transparent;
-  color: #F7F8F3;
-  border-color: color-mix(in srgb, #F7F8F3 45%, transparent);
+  color: var(--paper);
+  border-color: color-mix(in srgb, var(--paper) 45%, transparent);
 }
 
 .products-hero .products-action-secondary:hover,
 .products-hero .products-action-secondary:focus-visible {
-  background: color-mix(in srgb, #F7F8F3 12%, transparent);
-  color: #F7F8F3;
-  border-color: #F7F8F3;
+  background: color-mix(in srgb, var(--paper) 12%, transparent);
+  color: var(--paper);
+  border-color: var(--paper);
 }
 
 .products-hero .products-action-text {
   background: transparent;
   border-color: transparent;
-  color: #C5E8B4;
+  color: var(--lime);
   min-height: 44px;
   padding-inline: 0.15rem;
   text-decoration: underline;
@@ -3074,7 +3079,7 @@ button.guided-submit { margin: 0.25rem 0 0; }
 .products-hero .products-action-text:hover,
 .products-hero .products-action-text:focus-visible {
   background: transparent;
-  color: #F7F8F3;
+  color: var(--paper);
 }
 
 .products-tile {
@@ -3401,7 +3406,7 @@ button.guided-submit { margin: 0.25rem 0 0; }
 .offer-facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 
 .offer-page {
-  width: min(1120px, 100%);
+  width: min(var(--portal-workspace-max), 100%);
   max-width: none;
   box-sizing: border-box;
 }
@@ -3411,12 +3416,12 @@ button.guided-submit { margin: 0.25rem 0 0; }
   gap: 1rem;
   min-width: 0;
   padding: 1.15rem 1.2rem 1.25rem;
-  border: 1px solid #10261F;
+  border: 1px solid var(--ink);
   border-radius: var(--radius-lg);
   background:
-    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, #C5E8B4 18%, transparent), transparent 55%),
-    linear-gradient(165deg, #102F26 0%, #10261F 58%, #0B1C17 100%);
-  color: #F7F8F3;
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 18%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--night) 100%);
+  color: var(--paper);
   box-shadow: var(--shadow-card);
 }
 
@@ -3430,14 +3435,14 @@ button.guided-submit { margin: 0.25rem 0 0; }
 .offer-hero-copy { display: grid; gap: 0.4rem; min-width: 0; }
 .offer-hero-kicker {
   margin: 0;
-  color: color-mix(in srgb, #F7F8F3 78%, #C5E8B4);
+  color: color-mix(in srgb, var(--paper) 78%, var(--lime));
   font-size: 0.9rem;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 .offer-hero h1 {
   margin: 0;
-  color: #F7F8F3;
+  color: var(--paper);
   font-family: var(--font-display), sans-serif;
   font-size: clamp(1.35rem, 2.6vw, 1.9rem);
   line-height: 1.2;
@@ -3445,7 +3450,7 @@ button.guided-submit { margin: 0.25rem 0 0; }
 }
 .offer-hero .lead {
   margin: 0;
-  color: color-mix(in srgb, #F7F8F3 82%, #C5E8B4);
+  color: color-mix(in srgb, var(--paper) 82%, var(--lime));
 }
 .offer-hero-status {
   margin: 0.15rem 0 0;
@@ -3453,8 +3458,8 @@ button.guided-submit { margin: 0.25rem 0 0; }
   max-width: 100%;
   padding: 0.2rem 0.65rem;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, #C5E8B4 28%, transparent);
-  color: #C5E8B4;
+  background: color-mix(in srgb, var(--lime) 28%, transparent);
+  color: var(--lime);
   font-size: 0.8125rem;
   font-weight: 700;
   overflow-wrap: anywhere;

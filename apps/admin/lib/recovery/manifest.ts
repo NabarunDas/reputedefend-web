@@ -2094,6 +2094,25 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_telloya_overview_v1",
     },
   },
+  {
+    // Source-only commercial payment confirmation return reads.
+    // Repository file: 42191 bytes. MD5 61468325f7846c09ed4f2d826e4d8fa6.
+    // SHA-256 5e42c58031029927a5995bc6da0f243ecb29273dd6fbe93c5f3759470e9cbfa1.
+    // Schema and functions only. containsDataChange false. appliedToDev false.
+    // Do not apply 20261202200000 to hosted DEV from Cursor. Do not apply to
+    // Production. Do not edit or replay applied migrations.
+    version: "20261202200000",
+    filename: "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
+    step: "Telloya commercial payment confirmation",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Customer commercial payment confirmation",
+      probe: "public.customer_portal_commercial_payment_confirmation_v1",
+    },
+  },
 ]
 
 /**
@@ -2261,13 +2280,14 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
  * Applied DEV head remains `20261201120000` (133 ledger entries). Repository
- * migration head is `20261201220000` (source-only Customer portal Telloya
- * workspace reads; `appliedToDev` false). `pendingMigrations()` lists
- * `20261201220000_customer_portal_telloya_workspace_reads_v1.sql` only. Do not
- * apply `20261201220000` to hosted DEV from Cursor or to Production. Verified
- * DEV ledger contains 133 entries. Draft TELLOYA_OFFER V2 catalogue row exists;
- * delivered V1 snapshots remain sendable. Do not approve the draft, enable
- * mail, or resend historical offers from this record alone.
+ * migration head is `20261202200000` (source-only Telloya commercial payment
+ * confirmation; `appliedToDev` false). `pendingMigrations()` lists
+ * `20261201220000_customer_portal_telloya_workspace_reads_v1.sql` and
+ * `20261202200000_telloya_commercial_payment_confirmation_v1.sql`. Do not
+ * apply `20261201220000` or `20261202200000` to hosted DEV from Cursor or to
+ * Production. Verified DEV ledger contains 133 entries. Draft TELLOYA_OFFER V2
+ * catalogue row exists; delivered V1 snapshots remain sendable. Do not approve
+ * the draft, enable mail, or resend historical offers from this record alone.
  * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV
  * (113503 characters; MD5 781e0ac50b311cffde9102f303bf9d68; SHA-256
  * b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664) and must

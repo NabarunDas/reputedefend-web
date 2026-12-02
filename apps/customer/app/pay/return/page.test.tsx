@@ -6,10 +6,21 @@ import type { CustomerPayments } from "@/lib/portal/payments/parse"
 
 const refresh = vi.fn()
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
+vi.mock("next/image", () => ({
+  default: (props: { alt?: string }) => {
+    // Test double only. The app uses next/image.
+    return <img alt={props.alt ?? ""} />
+  },
+}))
 
 const loadCustomerPayments = vi.fn()
 vi.mock("@/lib/portal/payments/queries", () => ({
   loadCustomerPayments: (...args: unknown[]) => loadCustomerPayments(...args),
+}))
+
+const loadCommercialPaymentConfirmation = vi.fn()
+vi.mock("@/lib/portal/payments/commercial-confirmation", () => ({
+  loadCommercialPaymentConfirmation: (...args: unknown[]) => loadCommercialPaymentConfirmation(...args),
 }))
 
 const portalCookie = vi.hoisted(() => ({ value: "" }))
@@ -67,6 +78,7 @@ afterEach(() => cleanup())
 beforeEach(() => {
   refresh.mockReset()
   loadCustomerPayments.mockReset()
+  loadCommercialPaymentConfirmation.mockReset()
   portalCookie.value = ""
 })
 
@@ -157,5 +169,112 @@ describe("payment return page", () => {
     expect(document.body.textContent).not.toMatch(/Guard|payment successful/i)
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
     expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("preserves commercial offer and checkout selectors through the resume hop", async () => {
+    loadCommercialPaymentConfirmation.mockResolvedValue({ status: "unauthenticated" })
+    render(await PaymentReturnPage({
+      searchParams: Promise.resolve({
+        offer: "VC-26-W6WUPJ",
+        checkout: "cs_test_abc_12345678",
+        result: "success",
+      }),
+    }))
+    expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute(
+      "href",
+      "/pay/return?offer=VC-26-W6WUPJ&checkout=cs_test_abc_12345678&result=success&resume=1",
+    )
+    expect(loadCommercialPaymentConfirmation).not.toHaveBeenCalled()
+    const navigated: string[] = []
+    resumeSameOrigin(
+      "/pay/return?offer=VC-26-W6WUPJ&checkout=cs_test_abc_12345678&result=success&resume=1",
+      next => { navigated.push(next) },
+    )
+    resumeSameOrigin("/pay/return?offer=VC-26-W6WUPJ&resume=1&token=secret", next => { navigated.push(next) })
+    expect(navigated).toEqual(["/pay/return?offer=VC-26-W6WUPJ&checkout=cs_test_abc_12345678&result=success&resume=1"])
+  })
+
+  it("shows commercial pending verification without claiming payment", async () => {
+    portalCookie.value = "a".repeat(64)
+    loadCommercialPaymentConfirmation.mockResolvedValue({
+      status: "ready",
+      confirmation: {
+        status: "pending",
+        offerRef: "VC-26-W6WUPJ",
+        product: "Telloya",
+        businessName: "Harbour Bakery",
+        amountMinor: 4900,
+        currency: "GBP",
+        cadence: "MONTH",
+        subscriptionState: "PAYMENT_PENDING",
+        checkoutMatched: true,
+        checkoutStarted: true,
+        paidAt: null,
+        periodStart: null,
+        periodEnd: null,
+        transactionRef: null,
+        receiptSelector: null,
+        setupEligible: false,
+        paymentScope: null,
+        message: "We're checking your payment. Your payment is not yet confirmed in your account, and your service hasn't started. If you completed Checkout, please don't start another payment while verification is in progress.",
+      },
+    })
+    render(await PaymentReturnPage({
+      searchParams: Promise.resolve({ offer: "VC-26-W6WUPJ", checkout: "cs_test_abc_12345678", result: "success", resume: "1" }),
+    }))
+    expect(loadCustomerPayments).not.toHaveBeenCalled()
+    expect(screen.getByRole("heading", { name: "Payment is being confirmed" })).toBeInTheDocument()
+    expect(document.body.textContent).toMatch(/don't start another payment/i)
+    expect(document.body.textContent).not.toMatch(/payment successful|£49|cs_|evt_/i)
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows verified commercial settlement and setup progression", async () => {
+    portalCookie.value = "a".repeat(64)
+    const receipt = `cm-${"ab".repeat(32)}`
+    loadCommercialPaymentConfirmation.mockResolvedValue({
+      status: "ready",
+      confirmation: {
+        status: "verified",
+        offerRef: "VC-26-W6WUPJ",
+        product: "Telloya",
+        businessName: "Harbour Bakery",
+        amountMinor: 4900,
+        currency: "GBP",
+        cadence: "MONTH",
+        subscriptionState: "ACTIVE",
+        checkoutMatched: true,
+        paidAt: "2026-12-02T18:40:00.000Z",
+        periodStart: "2026-12-02T18:40:00.000Z",
+        periodEnd: "2027-01-02T18:40:00.000Z",
+        transactionRef: "CM-26-ABCDEF",
+        receiptSelector: receipt,
+        setupEligible: true,
+        paymentScope: "initial_settlement",
+        message: "Your subscription payment has been confirmed in your account.",
+      },
+    })
+    render(await PaymentReturnPage({
+      searchParams: Promise.resolve({ offer: "VC-26-W6WUPJ", result: "success", resume: "1" }),
+    }))
+    expect(screen.getByRole("heading", { name: "Payment received" })).toBeInTheDocument()
+    expect(document.body.textContent).toContain("£49.00")
+    expect(document.body.textContent).toContain("CM-26-ABCDEF")
+    expect(screen.getByRole("link", { name: "View your receipt" })).toHaveAttribute(
+      "href",
+      `/portal/payments/commercial-receipt?selector=${receipt}`,
+    )
+    expect(screen.getByRole("link", { name: "Continue to service setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
+  })
+
+  it("treats an unauthorized commercial offer as unavailable", async () => {
+    portalCookie.value = "a".repeat(64)
+    loadCommercialPaymentConfirmation.mockResolvedValue({ status: "unavailable" })
+    render(await PaymentReturnPage({
+      searchParams: Promise.resolve({ offer: "VC-26-ZZZZZZ", resume: "1" }),
+    }))
+    expect(document.body.textContent).toMatch(/could not match this return/i)
+    expect(document.body.textContent).not.toMatch(/VC-26-W6WUPJ|£49|payment successful/i)
   })
 })

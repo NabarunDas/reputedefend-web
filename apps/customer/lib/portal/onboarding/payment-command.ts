@@ -114,12 +114,19 @@ const confirming = () => NextResponse.json({
  * requires independent D10 activation; Complete keeps the existing payment
  * lane (including governed stripe_live). A returned URL is not payment evidence.
  */
-export async function openCommercialCheckout(origin: string, prepared: Prepared, provider: PaymentProvider) {
+export async function openCommercialCheckout(
+  origin: string,
+  prepared: Prepared,
+  provider: PaymentProvider,
+  offerRef: string,
+) {
   if (!preparedOk(prepared)) throw new PaymentsDisabledError(UNAVAILABLE)
+  if (!OFFER_REF.test(offerRef)) throw new PaymentsDisabledError(UNAVAILABLE)
   const telloyaTestAuthorized = prepared.productName === "Telloya" && telloyaStripeTestCheckoutAuthorized()
   const result = await initiateCommercialCheckout(prepared, {
     provider,
     origin,
+    offerRef,
     telloyaStripeTestCheckoutAuthorized: telloyaTestAuthorized,
     ensureStripeCustomer: customerId => ensureCustomer(customerId, provider),
     recordPrice: async (operationId, priceId, productId) => {
@@ -189,7 +196,7 @@ export async function portalCommercialPaymentCommand(request: NextRequest) {
     if (prepared.status === "unavailable") return reply(UNAVAILABLE, 409)
     if (prepared.status !== "success") return reply(UNAVAILABLE, 503)
     const provider = await providerForCheckout()
-    return await openCommercialCheckout(request.nextUrl.origin, prepared, provider)
+    return await openCommercialCheckout(request.nextUrl.origin, prepared, provider, body.selector)
   } catch (error) {
     if (error instanceof PaymentsDisabledError) return reply(error.message || NOT_READY, 503)
     return reply(UNAVAILABLE, 503)

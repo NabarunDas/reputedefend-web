@@ -55,6 +55,7 @@ describe("the Admin 30-minute recent-sign-in migration", () => {
     // Do not replay 20261104190000. Do not apply it to Production.
         expect(pendingMigrations().map(entry => entry.filename)).toEqual([
       "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+      "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
     ])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,

@@ -3,6 +3,7 @@ import { createFakePaymentProvider } from "./fake"
 import {
   commercialCheckoutPreparationOk,
   commercialCheckoutProviderAllowed,
+  commercialPaymentReturnUrl,
   initiateCommercialCheckout,
   type CommercialCheckoutPreparation,
 } from "./commercial-checkout-initiation"
@@ -39,6 +40,7 @@ function deps(provider: PaymentProvider, overrides: Partial<Parameters<typeof in
   return {
     provider,
     origin,
+    offerRef: "VC-26-AB2347",
     telloyaStripeTestCheckoutAuthorized: false,
     ensureStripeCustomer: async (customerId: string) => {
       const existing = customers.get(customerId)
@@ -76,6 +78,11 @@ describe("commercial checkout initiation adapter", () => {
     expect(result.checkoutUrl).toMatch(/^https:\/\/checkout\.stripe\.test\/sub\//)
     expect(hooks._checkouts.size).toBe(1)
     expect(hooks._prices.size).toBe(1)
+    expect(commercialPaymentReturnUrl(origin, "VC-26-AB2347", "success")).toBe(
+      "https://customer.profilerelaunch.com/pay/return?offer=VC-26-AB2347&checkout={CHECKOUT_SESSION_ID}&result=success",
+    )
+    expect(commercialPaymentReturnUrl(origin, "VC-26-AB2347", "cancelled")).toContain("result=cancelled")
+    expect(commercialPaymentReturnUrl(origin, "pi_secret", "success")).toBe(`${origin}/pay/return`)
   })
 
   it("reuses an open Checkout on retry and refuses live mode", async () => {

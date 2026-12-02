@@ -62,6 +62,7 @@ function hooks(provider = createFakePaymentProvider()) {
   return {
     provider,
     origin,
+    offerRef: "VC-26-AB2347",
     telloyaStripeTestCheckoutAuthorized: false as boolean | undefined,
     ensureStripeCustomer: async (customerId: string) => {
       const existing = customers.get(customerId)

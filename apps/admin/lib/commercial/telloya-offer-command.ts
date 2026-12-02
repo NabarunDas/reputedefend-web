@@ -127,6 +127,18 @@ function mapPrepareDenial(status: string, reason?: string): { message: string; c
   if (status === "denied" && reason === "onboarding_missing") return { message: "Prepare the Telloya sales context before approving the offer.", code: 409 }
   if (status === "denied" && reason === "identity") return { message: "Confirm the customer and business before approving the offer.", code: 409 }
   if (status === "denied" && reason === "authority") return { message: "Business authority must be verified before approving the offer.", code: 403 }
+  if (status === "denied" && (reason === "unresolved_establishment" || reason === "conflicting_establishment")) {
+    return { message: "Purchaser details need verification before approving the offer.", code: 409 }
+  }
+  if (status === "denied" && reason === "country_not_eligible") {
+    return { message: "This purchasing country is not eligible for a binding Telloya offer yet. Record a durable eligibility decision before approving.", code: 409 }
+  }
+  if (status === "denied" && reason === "seller_vat_not_eligible") {
+    return { message: "Seller VAT position does not allow this Telloya offer. Resolve seller VAT before approving.", code: 409 }
+  }
+  if (status === "denied" && reason === "tax_determination_mismatch") {
+    return { message: "Tax treatment does not match the verified purchasing establishment. Resolve tax before approving.", code: 409 }
+  }
   if (status === "denied" && reason === "recipient_unverified") {
     return { message: "The customer email must be verified, or Approve & Send must include portal invitation access hashes.", code: 403 }
   }

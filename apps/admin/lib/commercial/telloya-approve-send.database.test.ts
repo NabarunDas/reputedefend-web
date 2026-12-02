@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { findMigration, pendingMigrations } from "../recovery/manifest"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import { installTelloyaCatalogueFixture, telloyaPublishedPrices } from "./telloya-catalogue.fixture"
 
 const db = new PGlite()
@@ -27,6 +28,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 beforeAll(async () => {
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
     "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+    "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
   ])
   expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
     appliedToDev: true,
@@ -119,6 +121,7 @@ async function readyEnquiry(email: string, planTier = "growth") {
      where enquiry_id = $1 and state not in ('CLOSED','DECLINED')`,
     [enquiryId],
   ))[0]
+  await db.exec(syntheticPurchasingEstablishmentSql(current.business_id, admin, "GB"))
   return { enquiryId, ...current, guardIds: [guard, secondGuard] }
 }
 

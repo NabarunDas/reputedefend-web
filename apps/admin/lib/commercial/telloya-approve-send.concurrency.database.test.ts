@@ -12,6 +12,7 @@ import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { migrationSql } from "../recovery/harness"
 import { migrationChain } from "../recovery/manifest"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 
 const execFile = promisify(execFileCb)
 const pgBin = ["/usr/lib/postgresql/16/bin", "/usr/lib/postgresql/17/bin"].find(dir => existsSync(join(dir, "initdb")))
@@ -195,6 +196,11 @@ describe.skipIf(!pgBin)("concurrent Telloya approve-and-send prepare-from-draft"
       enquiryId: enquiry, locationIds: [], create: true, locationName: "Approve yard", country: "United Kingdom", reason,
     }, business.version)))
     expect(located.status).toBe("success")
+    const businessId = await psql(
+      `select business_id::text from public.onboarding_requests where enquiry_id = '${enquiry}' order by created_at desc limit 1`,
+    )
+    expect(businessId).toMatch(/^[0-9a-f-]{36}$/i)
+    await psql(syntheticPurchasingEstablishmentSql(businessId, admin, "GB"))
 
     const saved = JSON.parse(await psql(
       `select public.telloya_offer_draft_command_v1('${token}', '${randomUUID()}'::uuid, 'save', '${JSON.stringify({

@@ -10,11 +10,30 @@ import { TelloyaOfferWorkspace } from "./telloya-offer-workspace"
 import type { TelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-context"
 import type { OnboardingView } from "@/lib/commercial/onboarding"
 import { emptyTelloyaOfferDraft, type TelloyaOfferDraftPanel } from "@/lib/commercial/telloya-offer-draft"
+import type { QuoteReadiness } from "@/lib/case-journey/quote-readiness"
 
 const enquiryId = "21affacc-2e97-4b9a-992d-9f0644ab7115"
 const voiceId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 const guardOnlyId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 const growthPlanId = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+
+const verifiedPurchaser: QuoteReadiness = {
+  status: "verified",
+  countryCode: "GB",
+  countryLabel: "United Kingdom",
+  legalName: "Owner Yard Ltd",
+  sellerVat: "NOT_VAT_REGISTERED",
+  taxPath: "uk_not_charged",
+}
+
+const missingPurchaser: QuoteReadiness = {
+  status: "missing",
+  countryCode: null,
+  countryLabel: null,
+  legalName: null,
+  sellerVat: "NOT_VAT_REGISTERED",
+  taxPath: "unavailable",
+}
 
 const workspace = (overrides: Partial<TelloyaSalesWorkspace> = {}): TelloyaSalesWorkspace => ({
   available: true,
@@ -119,6 +138,7 @@ describe("Telloya offer workspace", () => {
       offer={{ availability: "no_offer" }}
       onboarding={onboarding}
       draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
       businessName="Owner Yard"
       country="United Kingdom"
     />)
@@ -154,6 +174,7 @@ describe("Telloya offer workspace", () => {
         ],
       }}
       draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
     />)
     expect(screen.getByText(/Telloya operating location/)).toBeTruthy()
     expect(screen.getByText(/Guard-only \(no extra receptionist\)/)).toBeTruthy()
@@ -174,6 +195,7 @@ describe("Telloya offer workspace", () => {
       offer={{ availability: "no_offer" }}
       onboarding={{ ...onboarding, locations: [] }}
       draft={{ availability: "unavailable" }}
+      purchaserReadiness={verifiedPurchaser}
     />)
     expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty("disabled", true)
     expect(screen.getByText(/Draft saving will be available after DEV setup/)).toBeTruthy()
@@ -185,6 +207,7 @@ describe("Telloya offer workspace", () => {
       offer={{ availability: "no_offer" }}
       onboarding={{ ...onboarding, locations: [] }}
       draft={draftPanel({ planTier: "custom", customAmountPence: null })}
+      purchaserReadiness={verifiedPurchaser}
     />)
     fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "custom" } })
     expect(screen.getByRole("button", { name: "Save draft" })).toHaveProperty("disabled", true)
@@ -197,6 +220,7 @@ describe("Telloya offer workspace", () => {
       offer={{ availability: "no_offer" }}
       onboarding={{ ...onboarding, step: "next", locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }] }}
       draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
     />)
     expect(screen.getByText("Review & approve offer")).toBeTruthy()
     await waitFor(() => expect(fetch).not.toHaveBeenCalled())
@@ -214,6 +238,7 @@ describe("Telloya offer workspace", () => {
       offer={{ availability: "no_offer" }}
       onboarding={{ ...onboarding, locations: [] }}
       draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
     />)
     fireEvent.change(screen.getByLabelText(/Proposed Guard quantity/), { target: { value: "2" } })
     expect(screen.getByText("£98.98 / month")).toBeTruthy()
@@ -251,6 +276,7 @@ describe("Telloya offer workspace", () => {
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, guardLocationIds: [guardOnlyId], proposedGuardQuantity: 1 })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -295,6 +321,7 @@ describe("Telloya offer workspace", () => {
         customIncludedMinutes: 800,
         version: 1,
       })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -323,6 +350,7 @@ describe("Telloya offer workspace", () => {
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 0 })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -357,6 +385,7 @@ describe("Telloya offer workspace", () => {
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -375,6 +404,7 @@ describe("Telloya offer workspace", () => {
     expect(checklist?.textContent).toMatch(/✓ Approved Telloya plan catalogue/)
     expect(checklist?.textContent).toMatch(/✓ Approved service agreement and tax treatment/)
     expect(checklist?.textContent).toMatch(/○ Verified business authority/)
+    expect(checklist?.textContent).toMatch(/✓ Verified purchasing establishment/)
     expect(checklist?.textContent).toMatch(/○ Confirmed operating location/)
     expect(checklist?.textContent).toMatch(/○ Official offer prepared/)
     expect(checklist?.textContent).toMatch(/○ Offer email controls approved/)
@@ -400,6 +430,36 @@ describe("Telloya offer workspace", () => {
     expect(screen.queryByRole("button", { name: "Confirm authority from demo attestation" })).toBeNull()
   })
 
+  it("blocks Approve & Send and shows PurchaserForm when purchasing establishment is missing", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({
+        needsReconciliation: false,
+        exceptions: [],
+        blockers: [],
+        sendable: true,
+        authorityAttested: true,
+      })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      purchaserReadiness={missingPurchaser}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByRole("heading", { name: "Purchasing establishment" })).toBeTruthy()
+    expect(screen.getByText(/Record and verify the purchasing establishment/)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Record the purchasing establishment" })).toBeTruthy()
+    expect(screen.getByText(/○ Verified purchasing establishment/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Approve & Send Offer" })).toBeNull()
+    expect(screen.getByText(/Verify the purchasing establishment before Approve & Send/)).toBeTruthy()
+  })
+
   it("does not show a separate invitation gate when demo attestation is recorded", () => {
     render(<TelloyaOfferWorkspace
       enquiryId={enquiryId}
@@ -412,6 +472,7 @@ describe("Telloya offer workspace", () => {
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -442,6 +503,7 @@ describe("Telloya offer workspace", () => {
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -471,6 +533,7 @@ describe("Telloya offer workspace", () => {
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -509,6 +572,7 @@ describe("Telloya offer workspace", () => {
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, planTier: "growth" })}
+      purchaserReadiness={verifiedPurchaser}
       onboarding={{
         ...onboarding,
         step: "next",
@@ -534,6 +598,7 @@ describe("Telloya offer workspace", () => {
       offer={{ availability: "no_offer" }}
       onboarding={{ ...onboarding, locations: [] }}
       draft={draftPanel({ planTier: "basic", proposedGuardQuantity: 0 })}
+      purchaserReadiness={verifiedPurchaser}
     />)
     fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "basic" } })
     expect(screen.getByDisplayValue("49.00")).toBeTruthy()
@@ -555,6 +620,7 @@ describe("Telloya offer workspace", () => {
         ],
       }}
       draft={draftPanel({ planTier: "growth", proposedGuardQuantity: 0 })}
+      purchaserReadiness={verifiedPurchaser}
     />)
     fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "growth" } })
     fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))

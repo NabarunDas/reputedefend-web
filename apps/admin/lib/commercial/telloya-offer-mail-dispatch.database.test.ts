@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { installTelloyaCatalogueFixture } from "./telloya-catalogue.fixture"
+import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 
 const db = new PGlite()
 const admin = "c01c0000-0000-4000-8000-00000000ac08"
@@ -116,6 +117,7 @@ async function readyEnquiry(email: string) {
      where enquiry_id = $1 and state not in ('CLOSED','DECLINED')`,
     [enquiryId],
   ))[0]
+  await db.exec(syntheticPurchasingEstablishmentSql(current.business_id, admin, "GB"))
   return { enquiryId, ...current }
 }
 

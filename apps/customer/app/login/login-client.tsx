@@ -251,7 +251,7 @@ function LoginGateway({ phase, children }: { phase: "email" | "code" | "done"; c
             priority
           />
           <p className="login-brand-kicker">Your connected business</p>
-          <h2 className="login-brand-title">Your business. All in one place.</h2>
+          <h2 className="login-brand-title"><span>Your business.</span>{" "}<em>All in one place.</em></h2>
           <p className="login-brand-lead">One secure account for the services that support your business.</p>
         </div>
         <div className="login-brand-art" aria-hidden="true">

@@ -175,12 +175,14 @@ describe("Telloya offer draft calculator", () => {
       termsConfigured: true,
       catalogueConfigured: true,
       membershipVerified: false,
+      purchaserVerified: false,
       selectedLocations: 0,
       offerReady: false,
     })).toEqual([
       { code: "catalogue", label: "Approved Telloya plan catalogue", ready: true },
       { code: "terms", label: "Approved service agreement and tax treatment", ready: true },
       { code: "authority", label: "Verified business authority", ready: false },
+      { code: "purchaser", label: "Verified purchasing establishment", ready: false },
       { code: "location", label: "Confirmed operating location", ready: false },
       { code: "offer", label: "Official offer prepared", ready: false },
       { code: "mail", label: "Offer email controls approved", ready: false },
@@ -189,6 +191,7 @@ describe("Telloya offer draft calculator", () => {
       termsConfigured: false,
       catalogueConfigured: false,
       membershipVerified: false,
+      purchaserVerified: false,
       selectedLocations: 0,
       offerReady: false,
     }).every(item => item.ready === false)).toBe(true)

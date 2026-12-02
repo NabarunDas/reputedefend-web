@@ -152,12 +152,12 @@ describe("readiness model", () => {
   })
 
   it("agrees with the recovery manifest about the applied and repository heads", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
       "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
     ])
-    expect(appliedMigrationHead.version).toBe("20261201120000")
-    expect(appliedMigrationHead.containsDataChange).toBe(true)
+    expect(appliedMigrationHead.version).toBe("20261201220000")
+    expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
     expect(migrationHead.filename).toBe("20261202200000_telloya_commercial_payment_confirmation_v1.sql")
     expect(migrationHead.version).toBe("20261202200000")
@@ -168,8 +168,8 @@ describe("readiness model", () => {
     const supabase = item("supabase.applied-head")
     expect(supabase?.status).toBe("READY")
     expect(supabase?.requirement).toContain(appliedMigrationHead.version)
-    expect(supabase?.requirement).toContain("Observed DEV ledger head is 20261201120000")
-    expect(supabase?.requirement).toContain("The verified DEV ledger contains 133 entries")
+    expect(supabase?.requirement).toContain("Observed DEV ledger head is 20261201220000")
+    expect(supabase?.requirement).toContain("The verified DEV ledger contains 134 entries")
     expect(supabase?.requirement).toContain("The verified DEV ledger previously contained 124 entries and ended at 20261113120000")
     expect(supabase?.requirement).toContain("The verified DEV ledger previously contained 123 entries and ended at 20261112223000")
     expect(supabase?.requirement).toContain("The verified DEV ledger previously contained 122 entries and ended at 20261112210000")
@@ -184,7 +184,7 @@ describe("readiness model", () => {
     expect(supabase?.requirement).toContain("The verified DEV ledger previously contained 105 entries and ended at 20261105120000")
     expect(supabase?.requirement).toContain("The verified DEV ledger previously contained 104 entries and ended at 20261104220000")
     expect(supabase?.requirement).toContain("The repository migration head is 20261202200000")
-    expect(supabase?.requirement).toContain("The repository applied-file head is 20261201120000")
+    expect(supabase?.requirement).toContain("The repository applied-file head is 20261201220000")
     expect(supabase?.requirement).toContain("25,436-character SQL")
     expect(supabase?.requirement).toContain("690e88917f0166f376d3e8189b60b427")
     expect(supabase?.requirement).toContain("dbbc03ed138c1f2115d44e7c13923570bf1cbf6205e401bec85aef6df00552c3")
@@ -261,18 +261,18 @@ describe("readiness model", () => {
     expect(supabase?.requirement).toContain("Do not replay 20261105120000.")
     expect(supabase?.requirement).toContain("Do not apply 20261105120000 to Production.")
     expect(supabase?.requirement).not.toContain("Do not apply 20261105120000 to DEV")
-    expect(supabase?.requirement).toContain("pendingMigrations() lists 20261201220000_customer_portal_telloya_workspace_reads_v1.sql and 20261202200000_telloya_commercial_payment_confirmation_v1.sql")
+    expect(supabase?.requirement).toContain("pendingMigrations() lists 20261202180000_telloya_offer_commercial_eligibility_v1.sql and 20261202200000_telloya_commercial_payment_confirmation_v1.sql")
     expect(supabase?.stopCondition).toContain("Do not replay DEV-applied 20261101190000")
     expect(supabase?.stopCondition).toContain("Do not apply 20261101190000 to Production")
     expect(supabase?.stopCondition).toContain("Do not replay DEV-applied 20261101180000")
     expect(supabase?.stopCondition).toContain("Do not replay DEV-applied 20261101170000")
     expect(supabase?.stopCondition).toContain("Do not replay DEV-applied 20261031160000")
     expect(supabase?.stopCondition).toContain("Production head differs from authorised historical baseline 20261014170000")
-    expect(supabase?.verification).toContain("Compare current DEV head against canonical 20261201120000")
-    expect(supabase?.verification).toContain("pendingMigrations() lists 20261201220000_customer_portal_telloya_workspace_reads_v1.sql and 20261202200000_telloya_commercial_payment_confirmation_v1.sql")
+    expect(supabase?.verification).toContain("Compare current DEV head against canonical 20261201220000")
+    expect(supabase?.verification).toContain("pendingMigrations() lists 20261202180000_telloya_offer_commercial_eligibility_v1.sql and 20261202200000_telloya_commercial_payment_confirmation_v1.sql")
     expect(supabase?.verification).toContain("authorised historical baseline 20261014170000")
     expect(supabase?.verification).not.toContain("Compare DEV head against canonical 20261110170000")
-    expect(supabase?.stopCondition).toContain("If current DEV head differs from canonical 20261201120000")
+    expect(supabase?.stopCondition).toContain("If current DEV head differs from canonical 20261201220000")
     expect(supabase?.stopCondition).toContain("Do not treat historical DEV milestones such as 20261110170000 as the active DEV gate")
     expect(supabase?.stopCondition).not.toContain("If DEV head differs from canonical 20261110170000")
     expect(supabase?.stopCondition).toContain("Do not replay DEV-applied 20261031150000")
@@ -297,16 +297,16 @@ describe("readiness model", () => {
 
   it("keeps supabase.applied-head requirement, verification, stopCondition, and manifest heads aligned", () => {
     const supabase = item("supabase.applied-head")
-    expect(appliedMigrationHead.version).toBe("20261201120000")
+    expect(appliedMigrationHead.version).toBe("20261201220000")
     expect(migrationHead.version).toBe("20261202200000")
     expect(appliedMigrationHead.version).not.toBe(migrationHead.version)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
       "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
     ])
     expect(supabase?.requirement).toContain(`Observed DEV ledger head is ${appliedMigrationHead.version}`)
     expect(supabase?.requirement).toContain(`The repository migration head is ${migrationHead.version}`)
-    expect(supabase?.requirement).toContain("pendingMigrations() lists 20261201220000_customer_portal_telloya_workspace_reads_v1.sql and 20261202200000_telloya_commercial_payment_confirmation_v1.sql")
+    expect(supabase?.requirement).toContain("pendingMigrations() lists 20261202180000_telloya_offer_commercial_eligibility_v1.sql and 20261202200000_telloya_commercial_payment_confirmation_v1.sql")
     expect(supabase?.verification).toContain(`canonical ${appliedMigrationHead.version}`)
     expect(supabase?.stopCondition).toContain(`canonical ${appliedMigrationHead.version}`)
     expect(supabase?.verification).toContain("authorised historical baseline 20261014170000")

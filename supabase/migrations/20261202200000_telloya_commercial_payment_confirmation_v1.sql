@@ -52,12 +52,12 @@ DECLARE
   acceptance public.commercial_offer_acceptances;
   prep public.commercial_checkout_preparations;
   evidence public.commercial_payment_evidence;
+  handover jsonb;
   business_name text;
   checkout_matched boolean := false;
   verified boolean := false;
   setup_eligible boolean := false;
-  evidence_count integer := 0;
-  matching_count integer := 0;
+  provider_transaction_ref text := NULL;
 BEGIN
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL OR (sess ->> 'customerId') IS NULL THEN
@@ -115,40 +115,22 @@ BEGIN
   FROM public.businesses
   WHERE id = sub.business_id;
 
-  SELECT count(*)::integer,
-         count(*) FILTER (
-           WHERE amount_minor = acceptance.amount_minor
-             AND currency = 'GBP'
-             AND sub.current_period_start IS NOT NULL
-             AND sub.current_period_end IS NOT NULL
-             AND period_start = sub.current_period_start
-             AND period_end = sub.current_period_end
-         )::integer
-  INTO evidence_count, matching_count
-  FROM public.commercial_payment_evidence
-  WHERE subscription_id = sub.id;
-
+  -- Initial settlement evidence stays authoritative after later renewals.
   SELECT * INTO evidence
   FROM public.commercial_payment_evidence
   WHERE subscription_id = sub.id
     AND amount_minor = acceptance.amount_minor
     AND currency = 'GBP'
-    AND sub.current_period_start IS NOT NULL
-    AND sub.current_period_end IS NOT NULL
-    AND period_start = sub.current_period_start
-    AND period_end = sub.current_period_end
-  ORDER BY created_at ASC
+  ORDER BY created_at ASC, id ASC
   LIMIT 1;
 
   verified := sub.state = 'ACTIVE'
     AND sub.amount_minor = acceptance.amount_minor
     AND sub.currency = 'GBP'
-    AND sub.current_period_start IS NOT NULL
-    AND sub.current_period_end IS NOT NULL
-    AND sub.current_period_end > sub.current_period_start
-    AND evidence_count = 1
-    AND matching_count = 1
     AND evidence.id IS NOT NULL
+    AND evidence.period_start IS NOT NULL
+    AND evidence.period_end IS NOT NULL
+    AND evidence.period_end > evidence.period_start
     AND prep.id IS NOT NULL
     AND prep.acceptance_id = acceptance.id
     AND prep.customer_id = customer
@@ -158,16 +140,14 @@ BEGIN
     AND prep.cadence = 'MONTH';
 
   IF verified THEN
-    setup_eligible := NOT EXISTS (
-      SELECT 1
-      FROM public.product_entitlements entitlement
-      JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
-      WHERE entitlement.commercial_subscription_id = sub.id
-        AND entitlement.business_id = sub.business_id
-        AND entitlement.component_code = 'TELLOYA'
-        AND entitlement.state IN ('PENDING', 'ELIGIBLE')
-        AND provision.state IS DISTINCT FROM 'NOT_STARTED'
-    );
+    handover := admin_private.commercial_setup_handover_v1(sub.id);
+    setup_eligible := handover IS NOT NULL
+      AND handover ->> 'financialStatus' = 'verified'
+      AND handover ->> 'operationalStatus' = 'not_started';
+    SELECT receipt.provider_object_id INTO provider_transaction_ref
+    FROM admin_private.stripe_event_receipts receipt
+    WHERE receipt.provider_event_id = evidence.provider_event_id
+      AND receipt.provider_object_id ~ '^in_[A-Za-z0-9]+$';
     RETURN jsonb_build_object(
       'status', 'verified',
       'offerRef', sub.public_ref,
@@ -178,10 +158,12 @@ BEGIN
       'cadence', acceptance.cadence,
       'subscriptionState', sub.state,
       'checkoutMatched', checkout_matched,
+      -- evidence.created_at is reconciliation/recording time, not Stripe paid_at.
       'paidAt', evidence.created_at,
       'periodStart', evidence.period_start,
       'periodEnd', evidence.period_end,
       'transactionRef', admin_private.customer_portal_commercial_transaction_ref_v1(evidence.id, evidence.created_at),
+      'providerTransactionRef', provider_transaction_ref,
       'receiptSelector', admin_private.customer_portal_commercial_receipt_selector_v1(evidence.id),
       'setupEligible', setup_eligible,
       'paymentScope', 'initial_settlement',
@@ -205,6 +187,7 @@ BEGIN
       'periodStart', NULL,
       'periodEnd', NULL,
       'transactionRef', NULL,
+      'providerTransactionRef', NULL,
       'receiptSelector', NULL,
       'setupEligible', false,
       'paymentScope', NULL,
@@ -242,6 +225,8 @@ DECLARE
   sub public.commercial_subscriptions;
   acceptance public.commercial_offer_acceptances;
   business_name text;
+  provider_transaction_ref text := NULL;
+  initial_evidence_id uuid;
 BEGIN
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL OR (sess ->> 'customerId') IS NULL THEN
@@ -284,12 +269,30 @@ BEGIN
     RETURN jsonb_build_object('status', 'not_found');
   END IF;
 
+  -- Receipt remains the initial settlement document after later renewals.
+  SELECT evidence_row.id INTO initial_evidence_id
+  FROM public.commercial_payment_evidence evidence_row
+  WHERE evidence_row.subscription_id = sub.id
+    AND evidence_row.amount_minor = acceptance.amount_minor
+    AND evidence_row.currency = 'GBP'
+  ORDER BY evidence_row.created_at ASC, evidence_row.id ASC
+  LIMIT 1;
+  IF initial_evidence_id IS DISTINCT FROM evidence.id THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
   SELECT display_name INTO business_name FROM public.businesses WHERE id = sub.business_id;
+
+  SELECT receipt.provider_object_id INTO provider_transaction_ref
+  FROM admin_private.stripe_event_receipts receipt
+  WHERE receipt.provider_event_id = evidence.provider_event_id
+    AND receipt.provider_object_id ~ '^in_[A-Za-z0-9]+$';
 
   RETURN jsonb_build_object(
     'status', 'ready',
     'selector', p_selector,
     'transactionRef', admin_private.customer_portal_commercial_transaction_ref_v1(evidence.id, evidence.created_at),
+    'providerTransactionRef', provider_transaction_ref,
     'offerRef', sub.public_ref,
     'product', CASE acceptance.product_code WHEN 'COMPLETE' THEN 'Complete' ELSE 'Telloya' END,
     'businessName', coalesce(nullif(btrim(business_name), ''), 'Your business'),
@@ -298,6 +301,7 @@ BEGIN
     'cadence', acceptance.cadence,
     'taxBehaviour', acceptance.tax_behaviour,
     'taxAmountMinor', acceptance.tax_amount_minor,
+    -- evidence.created_at is reconciliation/recording time, not Stripe paid_at.
     'paidAt', evidence.created_at,
     'periodStart', evidence.period_start,
     'periodEnd', evidence.period_end,

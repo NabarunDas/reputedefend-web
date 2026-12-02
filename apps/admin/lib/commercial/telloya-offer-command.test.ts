@@ -383,6 +383,26 @@ describe("Telloya offer HTTP command", () => {
     expect(mocks.rpc.mock.calls[0][0]).toBe("telloya_prepare_offer_from_draft_v1")
   })
 
+  it.each([
+    ["unresolved_establishment", "Purchaser details need verification"],
+    ["conflicting_establishment", "Purchaser details need verification"],
+    ["country_not_eligible", "purchasing country is not eligible"],
+    ["seller_vat_not_eligible", "Seller VAT position does not allow"],
+    ["tax_determination_mismatch", "Tax treatment does not match"],
+  ] as const)("maps prepare denied/%s commercial eligibility fail-closed", async (reason, fragment) => {
+    mocks.rpc.mockResolvedValueOnce({ status: "denied", reason })
+    const response = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }))
+    expect(response.status).toBe(409)
+    expect(await response.text()).toContain(fragment)
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc.mock.calls[0][0]).toBe("telloya_prepare_offer_from_draft_v1")
+  })
+
   it("refuses approve_send without CUSTOMER_ORIGIN and refuses forged origins", async () => {
     vi.stubEnv("CUSTOMER_ORIGIN", "")
     const missing = await POST(req({

@@ -135,8 +135,11 @@ export function commercialPaymentReturnView(
       { label: "Subscription", value: `${confirmation.product} · ${confirmation.offerRef}` },
       { label: "Business", value: confirmation.businessName },
       ...(amountLabel ? [{ label: "Amount received", value: amountLabel }] : []),
-      ...(paidAtLabel ? [{ label: "Payment date", value: paidAtLabel }] : []),
-      ...(confirmation.transactionRef ? [{ label: "Transaction reference", value: confirmation.transactionRef }] : []),
+      ...(paidAtLabel ? [{ label: "Confirmed in your account", value: paidAtLabel }] : []),
+      ...(confirmation.transactionRef ? [{ label: "Payment reference", value: confirmation.transactionRef }] : []),
+      ...(confirmation.providerTransactionRef
+        ? [{ label: "Stripe transaction reference", value: confirmation.providerTransactionRef }]
+        : []),
       { label: "Billing", value: confirmation.cadence === "MONTH" ? "Monthly subscription" : confirmation.cadence },
     ]
     return baseCommercial({

@@ -16,7 +16,7 @@ describe("controlled Retell DEV operational readiness", () => {
     expect(readiness).toContain("3.0.4")
     expect(readiness).toContain("POST https://api.retellai.com/v3/create-web-call")
     expect(readiness).toContain("600 seconds")
-    expect(readiness).toContain("`pendingMigrations()` lists `20261201220000_customer_portal_telloya_workspace_reads_v1.sql` and `20261202200000_telloya_commercial_payment_confirmation_v1.sql`")
+    expect(readiness).toContain("`pendingMigrations()` lists `20261202180000_telloya_offer_commercial_eligibility_v1.sql` and `20261202200000_telloya_commercial_payment_confirmation_v1.sql`")
     expect(readiness).toContain("`20261201220000`")
     expect(readiness).toContain("`20261201120000`")
     expect(readiness).toContain("`20261128120000`")

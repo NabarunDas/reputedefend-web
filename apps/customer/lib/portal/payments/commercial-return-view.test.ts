@@ -23,6 +23,7 @@ const pending: CommercialPaymentConfirmation = {
   periodStart: null,
   periodEnd: null,
   transactionRef: null,
+  providerTransactionRef: null,
   receiptSelector: null,
   setupEligible: false,
   paymentScope: null,
@@ -76,10 +77,17 @@ describe("commercial payment return view", () => {
   })
 
   it("shows verified settlement facts and setup progression", () => {
-    const view = commercialPaymentReturnView({ status: "ready", confirmation: verified }, "VC-26-W6WUPJ", "success")
+    const view = commercialPaymentReturnView({
+      status: "ready",
+      confirmation: { ...verified, providerTransactionRef: "in_1TestInvoiceRef" },
+    }, "VC-26-W6WUPJ", "success")
     expect(view.tone).toBe("paid")
     expect(view.amountLabel).toMatch(/£49/)
     expect(view.transactionRef).toBe("CM-26-ABCDEF")
+    expect(view.facts.some(fact => fact.label === "Payment reference" && fact.value === "CM-26-ABCDEF")).toBe(true)
+    expect(view.facts.some(fact => fact.label === "Stripe transaction reference" && fact.value === "in_1TestInvoiceRef")).toBe(true)
+    expect(view.facts.some(fact => fact.label === "Confirmed in your account")).toBe(true)
+    expect(view.facts.some(fact => fact.label === "Payment date" || fact.label === "Transaction reference")).toBe(false)
     expect(view.autoAdvanceHref).toBe("/portal/onboarding/setup")
     expect(view.links.some(link => link.href.includes("commercial-receipt"))).toBe(true)
     expect(view.links.some(link => link.href === "/portal/onboarding/setup")).toBe(true)

@@ -137,7 +137,7 @@ describe("Telloya admin preview journey", () => {
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
       "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
     ])
   })

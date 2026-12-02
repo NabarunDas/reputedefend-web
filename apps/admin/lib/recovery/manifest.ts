@@ -2076,17 +2076,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Issue #545 source-only Customer Portal Telloya workspace reads.
-    // Repository file: 62502 bytes. MD5 3c6878cadb03b97730eff06aff2438a0.
-    // SHA-256 b6f5ab01ea5405b8fe7c03dde1228b1aa2b525f98e9511d747d6664c9233c378.
-    // Schema and functions only. containsDataChange false. appliedToDev false.
-    // Do not apply 20261201220000 to hosted DEV from Cursor. Do not apply to
-    // Production. Do not edit or replay applied migrations.
+    // Issue #545 Customer Portal Telloya workspace reads — applied once to DEV.
+    // Repository file: 62521 bytes. MD5 9a8ed8c382505db846372b9ed9586a67.
+    // SHA-256 20c4cab24c737e7a651d17d85cdbea362e0b0feb65fdd2bd661b8edd7a6b1cd0.
+    // Schema and functions only. containsDataChange false. appliedToDev true.
+    // Do not replay 20261201220000. Do not apply to Production.
+    // Do not edit or replay applied migrations.
     version: "20261201220000",
     filename: "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
     step: "Customer portal Telloya workspace reads",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2095,9 +2095,29 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
+    // Telloya commercial eligibility before binding offer delivery.
+    // Repository file: 25772 bytes. MD5 61ca2f3c042ededd8bd0d43f19f6469d.
+    // SHA-256 8a22ab595b219044ce8ed740787a466c7f08330d510d62c316137791b0aa44b7.
+    // Schema and functions only. containsDataChange false. appliedToDev false.
+    // Reuses telloya_commercial_checkout_eligibility_v1 / commercial_country_v1.
+    // Do not apply 20261202180000 to hosted DEV from Cursor. Do not apply to
+    // Production. Do not edit or replay applied migrations.
+    version: "20261202180000",
+    filename: "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
+    step: "Telloya offer commercial eligibility before delivery",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya offer commercial eligibility",
+      probe: "public.admin_business_purchaser_readiness_v1",
+    },
+  },
+  {
     // Source-only commercial payment confirmation return reads.
-    // Repository file: 42233 bytes. MD5 5d46c1d0b79fbad9fc07fd073bce1baf.
-    // SHA-256 6815df01e255fc76b278a4f62b35d578a600fa4ae78eeb7f5b338b8034c6fb65.
+    // Repository file: 42704 bytes. MD5 d580d81246bd9aeca5c63fd682435d34.
+    // SHA-256 7f1c9739a2a33845107126623fab7c5c09bbe49e290f50cfdf9e3b76861a59b6.
     // Schema and functions only. containsDataChange false. appliedToDev false.
     // Do not apply 20261202200000 to hosted DEV from Cursor. Do not apply to
     // Production. Do not edit or replay applied migrations.
@@ -2124,7 +2144,7 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261201120000`. The live DEV ledger contains 133 entries. The previous
+ * `20261201220000`. The live DEV ledger contains 134 entries. The previous
  * ledger contained 131 entries and ended at `20261130140000`. The previous
  * ledger contained 127 entries and ended at `20261128140000`. The previous
  * ledger contained 124 entries and ended at `20261113120000`. The ledger
@@ -2279,15 +2299,16 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head remains `20261201120000` (133 ledger entries). Repository
+ * Applied DEV head remains `20261201220000` (134 ledger entries). Repository
  * migration head is `20261202200000` (source-only Telloya commercial payment
  * confirmation; `appliedToDev` false). `pendingMigrations()` lists
- * `20261201220000_customer_portal_telloya_workspace_reads_v1.sql` and
+ * `20261202180000_telloya_offer_commercial_eligibility_v1.sql` and
  * `20261202200000_telloya_commercial_payment_confirmation_v1.sql`. Do not
- * apply `20261201220000` or `20261202200000` to hosted DEV from Cursor or to
- * Production. Verified DEV ledger contains 133 entries. Draft TELLOYA_OFFER V2
- * catalogue row exists; delivered V1 snapshots remain sendable. Do not approve
- * the draft, enable mail, or resend historical offers from this record alone.
+ * apply those files to hosted DEV from Cursor or to Production. Verified
+ * DEV ledger contains 134 entries. Workspace reads `20261201220000` are
+ * applied. Draft TELLOYA_OFFER V2 catalogue row exists; delivered V1 snapshots
+ * remain sendable. Do not approve the draft, enable mail, or resend historical
+ * offers from this record alone.
  * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV
  * (113503 characters; MD5 781e0ac50b311cffde9102f303bf9d68; SHA-256
  * b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664) and must

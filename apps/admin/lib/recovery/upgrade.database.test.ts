@@ -53,7 +53,7 @@ afterAll(async () => { await db.close() })
 describe("upgrading a database that is already running", () => {
   it("starts from a real earlier checkpoint rather than an empty schema", () => {
     expect(chainThrough(checkpoint)).toHaveLength(15)
-    expect(chainAfter(checkpoint)).toHaveLength(120)
+    expect(chainAfter(checkpoint)).toHaveLength(121)
   })
 
   it("applies only the migrations the running database had not received, in order", async () => {
@@ -93,15 +93,16 @@ describe("upgrading a database that is already running", () => {
     // stay before the commercial foundation and must not be replayed on the live database. Payment
     // request 20261030200000 is applied on DEV and must not be replayed. This
     // disposable rebuild is not a live apply. Production remains at SEC-08.
-    expect(pending.at(-1)?.filename).toBe("20261202200000_telloya_commercial_payment_confirmation_v1.sql")
+expect(pending.at(-1)?.filename).toBe("20261202200000_telloya_commercial_payment_confirmation_v1.sql")
     expect(pending.at(-1)?.appliedToDev).toBe(false)
     expect(pending.at(-1)?.containsDataChange).toBe(false)
     expect(pending.at(-1)?.safeToReplay).toBe(false)
-    expect(pending.at(-2)?.filename).toBe("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")
+    expect(pending.at(-2)?.filename).toBe("20261202180000_telloya_offer_commercial_eligibility_v1.sql")
     expect(pending.at(-2)?.appliedToDev).toBe(false)
     expect(pending.at(-2)?.containsDataChange).toBe(false)
     expect(pending.at(-2)?.safeToReplay).toBe(false)
-    expect(pending.at(-3)?.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
+    expect(pending.at(-3)?.filename).toBe("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")
+    expect(pending.at(-4)?.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
     expect(pending.at(-3)?.appliedToDev).toBe(true)
     expect(pending.at(-3)?.containsDataChange).toBe(true)
     expect(pending.at(-3)?.safeToReplay).toBe(false)

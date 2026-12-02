@@ -54,7 +54,11 @@ export default async function CommercialReceiptPage({
           <div><dt>Offer</dt><dd>{doc.offerRef}</dd></div>
           <div><dt>Business</dt><dd>{doc.businessName}</dd></div>
           <div><dt>Amount</dt><dd>{amount}</dd></div>
-          <div><dt>Paid</dt><dd>{when(doc.paidAt)}</dd></div>
+          <div><dt>Payment reference</dt><dd>{doc.transactionRef}</dd></div>
+          {doc.providerTransactionRef ? (
+            <div><dt>Stripe transaction reference</dt><dd>{doc.providerTransactionRef}</dd></div>
+          ) : null}
+          <div><dt>Confirmed in your account</dt><dd>{when(doc.paidAt)}</dd></div>
           <div><dt>Period</dt><dd>{when(doc.periodStart)} – {when(doc.periodEnd)}</dd></div>
           <div><dt>Billing</dt><dd>{doc.cadence === "MONTH" ? "Monthly subscription" : doc.cadence}</dd></div>
         </dl>

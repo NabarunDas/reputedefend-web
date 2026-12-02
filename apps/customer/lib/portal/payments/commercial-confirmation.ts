@@ -26,6 +26,7 @@ export type CommercialPaymentConfirmation = {
   periodStart: string | null
   periodEnd: string | null
   transactionRef: string | null
+  providerTransactionRef: string | null
   receiptSelector: string | null
   setupEligible: boolean
   paymentScope: "initial_settlement" | null
@@ -67,6 +68,7 @@ function parseConfirmation(value: unknown): CommercialPaymentConfirmation | null
       periodStart: null,
       periodEnd: null,
       transactionRef: null,
+      providerTransactionRef: null,
       receiptSelector: null,
       setupEligible: false,
       paymentScope: null,
@@ -91,8 +93,15 @@ function parseConfirmation(value: unknown): CommercialPaymentConfirmation | null
     if (typeof row.transactionRef !== "string" || !TRANSACTION_REF.test(row.transactionRef)) return null
     if (typeof row.receiptSelector !== "string" || !RECEIPT_SELECTOR.test(row.receiptSelector)) return null
     if (row.paymentScope !== "initial_settlement") return null
-  } else if (row.transactionRef != null || row.receiptSelector != null || row.paidAt != null) {
+  } else if (row.transactionRef != null || row.receiptSelector != null || row.paidAt != null || row.providerTransactionRef != null) {
     return null
+  }
+  let providerTransactionRef: string | null = null
+  if (row.providerTransactionRef != null) {
+    if (typeof row.providerTransactionRef !== "string" || !/^in_[A-Za-z0-9]+$/.test(row.providerTransactionRef)) {
+      return null
+    }
+    providerTransactionRef = row.providerTransactionRef
   }
   return {
     status: row.status,
@@ -109,6 +118,7 @@ function parseConfirmation(value: unknown): CommercialPaymentConfirmation | null
     periodStart,
     periodEnd,
     transactionRef: typeof row.transactionRef === "string" ? row.transactionRef : null,
+    providerTransactionRef,
     receiptSelector: typeof row.receiptSelector === "string" ? row.receiptSelector : null,
     setupEligible: row.setupEligible,
     paymentScope: row.paymentScope === "initial_settlement" ? "initial_settlement" : null,
@@ -158,6 +168,7 @@ export async function loadCommercialPaymentConfirmation(
 export type CommercialReceiptDocument = {
   selector: string
   transactionRef: string
+  providerTransactionRef: string | null
   offerRef: string
   product: "Telloya" | "Complete"
   businessName: string
@@ -194,6 +205,13 @@ export async function loadCommercialReceipt(selector: string): Promise<Commercia
     if (body.status !== "ready") return { status: "unavailable" }
     if (typeof body.selector !== "string" || body.selector !== selector) return { status: "unavailable" }
     if (typeof body.transactionRef !== "string" || !TRANSACTION_REF.test(body.transactionRef)) return { status: "unavailable" }
+    const providerTransactionRef =
+      body.providerTransactionRef == null
+        ? null
+        : typeof body.providerTransactionRef === "string" && /^in_[A-Za-z0-9]+$/.test(body.providerTransactionRef)
+          ? body.providerTransactionRef
+          : null
+    if (body.providerTransactionRef != null && providerTransactionRef == null) return { status: "unavailable" }
     if (typeof body.offerRef !== "string" || !OFFER_REF.test(body.offerRef)) return { status: "unavailable" }
     if (body.product !== "Telloya" && body.product !== "Complete") return { status: "unavailable" }
     if (typeof body.businessName !== "string" || body.businessName.trim().length === 0) return { status: "unavailable" }
@@ -212,6 +230,7 @@ export async function loadCommercialReceipt(selector: string): Promise<Commercia
       document: {
         selector,
         transactionRef: body.transactionRef,
+        providerTransactionRef,
         offerRef: body.offerRef,
         product: body.product,
         businessName: body.businessName,

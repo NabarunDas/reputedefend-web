@@ -41,7 +41,7 @@ describe("Telloya workspace views", () => {
       </>,
     )
     expect(screen.getByRole("heading", { name: "ABC Plumbing" })).toBeTruthy()
-    expect(screen.getByText("3 calls this period")).toBeTruthy()
+    expect(screen.getByText("2")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/portal/payments")
     expect(screen.getByText("Your account")).toBeTruthy()
     expect(screen.getByRole("link", { name: /Contact support/i })).toHaveAttribute("href", "/portal/messages")
@@ -50,38 +50,42 @@ describe("Telloya workspace views", () => {
     expect(document.querySelector(".telloya-cinematic-lockup")).toBeNull()
     expect(screen.getByLabelText("Location")).toBeTruthy()
     expect(screen.getAllByText(/subscription-wide/i).length).toBeGreaterThan(0)
+    expect(screen.queryByText("Emergency leak")).toBeNull()
+    expect(screen.getByText("Sam Rivera")).toBeTruthy()
   })
 
   it("renders call, enquiry, usage and settings surfaces without inventing provider fields", () => {
-    const calls = telloyaCallsFixture("active")
-    const enquiries = telloyaEnquiriesFixture("active")
+    const workshopCalls = telloyaCallsFixture("active", "loc-workshop")
+    const workshopEnquiries = telloyaEnquiriesFixture("active", "loc-workshop")
     const { rerender } = render(
       <TelloyaCallsView
-        page={{ items: calls, total: calls.length, limit: 25, offset: 0, hasMore: false }}
+        page={{ items: workshopCalls, total: workshopCalls.length, limit: 25, offset: 0, hasMore: false }}
         locations={telloyaOverviewFixture("active").locations}
         selected="loc-workshop"
       />,
     )
     expect(screen.getByRole("heading", { name: "Call history" })).toBeTruthy()
-    expect(screen.getAllByText("Incomplete capture").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Workshop").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Incomplete capture")).toBeNull()
     expect(screen.getByText(/call recordings are not included/i)).toBeTruthy()
-    expect(screen.getByText(/Showing 1–3 of 3/i)).toBeTruthy()
+    expect(screen.getByText(/Showing 1–2 of 2/i)).toBeTruthy()
 
     rerender(
       <TelloyaEnquiriesView
-        page={{ items: enquiries, total: enquiries.length, limit: 25, offset: 0, hasMore: false }}
+        page={{ items: workshopEnquiries, total: workshopEnquiries.length, limit: 25, offset: 0, hasMore: false }}
         locations={telloyaOverviewFixture("active").locations}
         selected="loc-workshop"
       />,
     )
     expect(screen.getByRole("heading", { name: "Enquiries" })).toBeTruthy()
+    expect(screen.getByText("Details captured")).toBeTruthy()
 
     const enquiry = telloyaEnquiryDetailFixture("enq-1001")
     expect(enquiry).toBeTruthy()
     rerender(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
     expect(screen.getByText("Boiler service")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Contact" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Request" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Contact details" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Service request" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Summary" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Call back" })).toHaveAttribute("href", "tel:+447700900123")
     expect(screen.getByRole("link", { name: "All enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
@@ -90,12 +94,16 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText("94")).toBeTruthy()
     expect(document.body.innerHTML).not.toMatch(/provider_call_ref|recording|transcript/i)
     expect(screen.getByRole("img", { name: /22% of included minutes used/i })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Additional minutes" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Additional usage" })).toBeTruthy()
+    expect(screen.getByText("25p per minute")).toBeTruthy()
+    expect(screen.getByText("£10.00")).toBeTruthy()
+    expect(screen.getAllByText(/charged only for additional minutes actually used/i).length).toBeGreaterThan(0)
 
     rerender(<TelloyaSettingsViewPanel data={telloyaSettingsFixture("active")} />)
     expect(screen.getByRole("heading", { name: "Subscription" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Business locations" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
+    expect(screen.getByText(/Call forwarding is active/i)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "AI receptionist" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Billing and receipts" })).toHaveAttribute("href", "/portal/payments")
   })

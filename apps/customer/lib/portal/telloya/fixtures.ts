@@ -2,15 +2,16 @@ import type {
   TelloyaCallSummary,
   TelloyaEnquiryDetail,
   TelloyaEnquirySummary,
+  TelloyaLocationOption,
   TelloyaOverview,
   TelloyaSettingsView,
   TelloyaUsageView,
 } from "./types"
 
-const locations = [
+const locations: TelloyaLocationOption[] = [
   { selector: "loc-workshop", name: "Workshop", businessName: "ABC Plumbing" },
   { selector: "loc-depot", name: "Depot", businessName: "ABC Plumbing" },
-] as const
+]
 
 const enquiries: TelloyaEnquiryDetail[] = [
   {
@@ -78,7 +79,32 @@ function enquirySummaries(): TelloyaEnquirySummary[] {
   }))
 }
 
-export function telloyaOverviewFixture(state: TelloyaFixtureState = "active"): TelloyaOverview {
+function resolveLocation(locationSelector?: string | null): TelloyaLocationOption {
+  if (locationSelector) {
+    const match = locations.find(item => item.selector === locationSelector)
+    if (match) return match
+  }
+  return locations[0]
+}
+
+function filterCalls(locationName: string) {
+  return calls.filter(item => item.locationName === locationName)
+}
+
+function filterEnquiries(locationName: string) {
+  return enquirySummaries().filter(item => item.locationName === locationName)
+}
+
+function forwardingFor(state: TelloyaFixtureState) {
+  if (state === "pending") return "Call forwarding is not active yet."
+  if (state === "suspended") return "Call forwarding is paused while this service is suspended."
+  return "Call forwarding is active for this service."
+}
+
+export function telloyaOverviewFixture(
+  state: TelloyaFixtureState = "active",
+  locationSelector?: string | null,
+): TelloyaOverview {
   if (state === "empty") {
     return {
       asOf: "2026-12-01T18:00:00.000Z",
@@ -89,8 +115,8 @@ export function telloyaOverviewFixture(state: TelloyaFixtureState = "active"): T
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
       planLabel: "Basic plan",
-      callsHandled: { state: "zero", value: 0, label: "0 calls this period" },
-      enquiriesCaptured: { state: "zero", value: 0, label: "0 enquiries this period" },
+      callsHandled: { state: "zero", value: 0, label: "This period" },
+      enquiriesCaptured: { state: "zero", value: 0, label: "This period" },
       minutesRemaining: { state: "ready", value: 120, label: "120 of 120 minutes remaining" },
       recentEnquiries: [],
       periodLabel: "1–31 Dec 2026",
@@ -106,9 +132,9 @@ export function telloyaOverviewFixture(state: TelloyaFixtureState = "active"): T
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
       planLabel: "Basic plan",
-      callsHandled: { state: "unavailable", value: null, label: "Call counts unavailable until the service is live" },
-      enquiriesCaptured: { state: "unavailable", value: null, label: "Enquiry counts unavailable until the service is live" },
-      minutesRemaining: { state: "pending", value: null, label: "Included minutes will appear after activation" },
+      callsHandled: { state: "unavailable", value: null, label: "Available once live" },
+      enquiriesCaptured: { state: "unavailable", value: null, label: "Available once live" },
+      minutesRemaining: { state: "pending", value: null, label: "Included minutes appear after activation" },
       recentEnquiries: [],
       periodLabel: null,
     }
@@ -123,38 +149,62 @@ export function telloyaOverviewFixture(state: TelloyaFixtureState = "active"): T
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
       planLabel: "Basic plan",
-      callsHandled: { state: "unavailable", value: null, label: "Live call activity is paused while suspended" },
-      enquiriesCaptured: { state: "unavailable", value: null, label: "Live enquiry activity is paused while suspended" },
-      minutesRemaining: { state: "unavailable", value: null, label: "Usage is unavailable while suspended" },
+      callsHandled: { state: "unavailable", value: null, label: "Paused while suspended" },
+      enquiriesCaptured: { state: "unavailable", value: null, label: "Paused while suspended" },
+      minutesRemaining: { state: "unavailable", value: null, label: "Unavailable while suspended" },
       recentEnquiries: [],
       periodLabel: "1–31 Dec 2026",
     }
   }
+
+  const selected = resolveLocation(locationSelector)
+  const locationCalls = filterCalls(selected.name)
+  const locationEnquiries = filterEnquiries(selected.name)
+  const incomplete = locationEnquiries.find(item => item.incomplete)
+
   return {
     asOf: "2026-12-01T18:00:00.000Z",
     status: "active",
     statusLabel: "Active",
-    nextAction: "Review the incomplete enquiry from Depot when you can.",
+    nextAction: incomplete
+      ? `Review the enquiry that needs attention at ${selected.name}.`
+      : "No new enquiries need your attention.",
     businessName: "ABC Plumbing",
     locations: [...locations],
-    selectedLocationSelector: locations[0].selector,
+    selectedLocationSelector: selected.selector,
     planLabel: "Basic plan",
-    callsHandled: { state: "ready", value: 3, label: "3 calls this period" },
-    enquiriesCaptured: { state: "ready", value: 2, label: "2 enquiries this period" },
+    callsHandled: {
+      state: locationCalls.length === 0 ? "zero" : "ready",
+      value: locationCalls.length,
+      label: "This period",
+    },
+    enquiriesCaptured: {
+      state: locationEnquiries.length === 0 ? "zero" : "ready",
+      value: locationEnquiries.length,
+      label: "This period",
+    },
     minutesRemaining: { state: "ready", value: 94, label: "94 of 120 minutes remaining" },
-    recentEnquiries: enquirySummaries(),
+    recentEnquiries: locationEnquiries,
     periodLabel: "1–31 Dec 2026",
   }
 }
 
-export function telloyaCallsFixture(state: TelloyaFixtureState = "active"): TelloyaCallSummary[] {
+export function telloyaCallsFixture(
+  state: TelloyaFixtureState = "active",
+  locationSelector?: string | null,
+): TelloyaCallSummary[] {
   if (state === "empty" || state === "pending" || state === "suspended") return []
-  return calls
+  if (!locationSelector) return calls
+  return filterCalls(resolveLocation(locationSelector).name)
 }
 
-export function telloyaEnquiriesFixture(state: TelloyaFixtureState = "active"): TelloyaEnquirySummary[] {
+export function telloyaEnquiriesFixture(
+  state: TelloyaFixtureState = "active",
+  locationSelector?: string | null,
+): TelloyaEnquirySummary[] {
   if (state === "empty" || state === "pending" || state === "suspended") return []
-  return enquirySummaries()
+  if (!locationSelector) return enquirySummaries()
+  return filterEnquiries(resolveLocation(locationSelector).name)
 }
 
 export function telloyaEnquiryDetailFixture(selector: string): TelloyaEnquiryDetail | null {
@@ -222,9 +272,8 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
     overageCapMinor: 1000,
     notes: [
       "Usage minutes are counted across your subscription.",
-      "Dashboard call and enquiry counts stay limited to the selected location.",
-      "In-progress calls are not counted as final usage until they complete.",
-      "Additional minutes are available at 25p per minute, up to £10.00 this month.",
+      "Call and enquiry totals on the dashboard follow the selected location.",
+      "You are charged only for additional minutes actually used, up to your monthly limit.",
     ],
   }
 }
@@ -238,9 +287,7 @@ export function telloyaSettingsFixture(state: TelloyaFixtureState = "active"): T
     planLabel: overview.planLabel,
     businessName: overview.businessName,
     locations: overview.locations,
-    forwardingStatus: state === "active" || state === "multi" || state === "empty"
-      ? "Call forwarding details are on file. Final activation is completed with ProfileRelaunch."
-      : "Call forwarding is not active yet.",
+    forwardingStatus: forwardingFor(state),
     receptionistCapabilities: [
       "Capture caller name and callback number",
       "Record the service requested and preferred callback window",

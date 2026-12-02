@@ -189,8 +189,15 @@ async function entitlement(id: string, business: string, location: string, subsc
   )
 }
 
-async function liveProvision(entitlementId: string, business: string, location: string) {
+async function liveProvision(
+  entitlementId: string,
+  business: string,
+  location: string,
+  refs?: { binding?: string; testCall?: string },
+) {
   await allowLive()
+  const bindingRef = refs?.binding ?? binding
+  const testCallRef = refs?.testCall ?? testCall
   await db.exec(
     `insert into public.service_provisions(
       entitlement_id, business_id, location_id, state,
@@ -199,7 +206,7 @@ async function liveProvision(entitlementId: string, business: string, location: 
       agent_test_passed_at, live_at
     ) values (
       '${entitlementId}', '${business}', '${location}', 'LIVE',
-      now(), now(), now(), now(), now(), '${binding}', '${testCall}', 'PASSED', now(), now()
+      now(), now(), now(), now(), now(), '${bindingRef}', '${testCallRef}', 'PASSED', now(), now()
     )`,
   )
 }
@@ -822,5 +829,74 @@ describe("customer_portal_telloya workspace reads", () => {
     expect(next.hasMore).toBe(false)
     expect(next.calls).toHaveLength(1)
     assertNoSecrets(page)
+  })
+
+  it("keeps call and enquiry counts isolated to the selected location", async () => {
+    const highSeed = await seedActiveLocation()
+    const dockEntitlement = randomUUID()
+    await entitlement(dockEntitlement, bakery, dock, highSeed.subscriptionId)
+    await liveProvision(dockEntitlement, bakery, dock, {
+      binding: "bindPortalDockIsolation545",
+      testCall: "callPortalDockIsolation545",
+    })
+    const dockSelector = await locationSelector(dock)
+
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_high_only",
+      subscriptionId: highSeed.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 90,
+    })
+    await lead({
+      environment: ENV,
+      businessId: bakery,
+      locationId: high,
+      providerCallRef: "call_high_only",
+      callerName: "High Street Caller",
+    })
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_dock_only",
+      subscriptionId: highSeed.subscriptionId,
+      businessId: bakery,
+      locationId: dock,
+      durationSeconds: 45,
+    })
+    await lead({
+      environment: ENV,
+      businessId: bakery,
+      locationId: dock,
+      providerCallRef: "call_dock_only",
+      callerName: "Dock Caller",
+    })
+
+    const highOverview = await rpc<Json>("customer_portal_telloya_overview_v1", [alexSession, highSeed.locationSelector, ENV])
+    expect(highOverview.status).toBe("ready")
+    const highData = highOverview.data as Json
+    expect(highData.selectedLocationSelector).toBe(highSeed.locationSelector)
+    expect(highData.callsHandled).toMatchObject({ state: "ready", value: 1 })
+    expect(highData.enquiriesCaptured).toMatchObject({ state: "ready", value: 1 })
+    const highRecent = highData.recentEnquiries as Json[]
+    expect(highRecent).toHaveLength(1)
+    expect(highRecent[0].callerName).toBe("High Street Caller")
+
+    const highCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, highSeed.locationSelector, ENV, 25, 0])
+    expect(highCalls.status).toBe("ready")
+    expect(highCalls.total).toBe(1)
+    expect((highCalls.calls as Json[])[0].locationName).toBe("High Street")
+
+    const dockCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, dockSelector, ENV, 25, 0])
+    expect(dockCalls.status).toBe("ready")
+    expect(dockCalls.total).toBe(1)
+    expect((dockCalls.calls as Json[])[0].locationName).toBe("Dock")
+
+    const dockEnquiries = await rpc<Json>("customer_portal_telloya_enquiries_v1", [alexSession, dockSelector, ENV, 25, 0])
+    expect(dockEnquiries.status).toBe("ready")
+    expect(dockEnquiries.total).toBe(1)
+    expect((dockEnquiries.enquiries as Json[])[0].callerName).toBe("Dock Caller")
+    assertNoSecrets(highOverview)
+    assertNoSecrets(dockCalls)
   })
 })

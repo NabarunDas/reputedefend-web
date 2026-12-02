@@ -9,17 +9,27 @@ import {
 } from "./fixtures"
 
 describe("telloya workspace fixtures", () => {
-  it("keeps active metrics honest and omits provider refs", () => {
-    const overview = telloyaOverviewFixture("active")
-    expect(overview.status).toBe("active")
-    expect(overview.callsHandled.state).toBe("ready")
-    expect(overview.recentEnquiries).toHaveLength(2)
-    expect(JSON.stringify(overview)).not.toMatch(/provider_call_ref|call_|sk_|sub_/)
-    expect(telloyaCallsFixture("active")).toHaveLength(3)
-    expect(telloyaEnquiriesFixture("active")[0]?.selector).toBe("enq-1001")
+  it("scopes active metrics to the selected location", () => {
+    const workshop = telloyaOverviewFixture("active", "loc-workshop")
+    expect(workshop.status).toBe("active")
+    expect(workshop.selectedLocationSelector).toBe("loc-workshop")
+    expect(workshop.callsHandled.value).toBe(2)
+    expect(workshop.enquiriesCaptured.value).toBe(1)
+    expect(workshop.recentEnquiries).toHaveLength(1)
+    expect(workshop.recentEnquiries.every(item => item.locationName === "Workshop")).toBe(true)
+    expect(JSON.stringify(workshop)).not.toMatch(/provider_call_ref|call_|sk_|sub_/)
+
+    const depot = telloyaOverviewFixture("active", "loc-depot")
+    expect(depot.callsHandled.value).toBe(1)
+    expect(depot.enquiriesCaptured.value).toBe(1)
+    expect(depot.recentEnquiries.every(item => item.locationName === "Depot")).toBe(true)
+    expect(telloyaCallsFixture("active", "loc-workshop")).toHaveLength(2)
+    expect(telloyaCallsFixture("active", "loc-depot")).toHaveLength(1)
+    expect(telloyaEnquiriesFixture("active", "loc-workshop")[0]?.selector).toBe("enq-1001")
     expect(telloyaEnquiryDetailFixture("enq-1001")?.callbackNumber).toMatch(/^\+44/)
     expect(telloyaUsageFixture("active").overageOptIn).toBe(true)
-    expect(telloyaSettingsFixture("active").billingHref).toBe("/portal/payments")
+    expect(telloyaSettingsFixture("active").forwardingStatus).toMatch(/active/i)
+    expect(telloyaSettingsFixture("pending").forwardingStatus).toMatch(/not active/i)
   })
 
   it("distinguishes empty, pending and suspended states", () => {

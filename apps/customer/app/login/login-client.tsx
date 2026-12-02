@@ -255,15 +255,7 @@ function LoginGateway({ phase, children }: { phase: "email" | "code" | "done"; c
           <p className="login-brand-lead">One secure account for the services that support your business.</p>
         </div>
         <div className="login-brand-art" aria-hidden="true">
-          <Image
-            src="/brand/telloya-cinematic-approved.webp"
-            alt=""
-            width={960}
-            height={720}
-            sizes="(max-width: 900px) 0px, 42vw"
-            className="login-brand-art-image"
-            priority
-          />
+          <ConnectedServicesArt />
         </div>
         <ProductStrip />
         <p className="login-brand-foot">Connected by {brandName}.</p>
@@ -271,11 +263,97 @@ function LoginGateway({ phase, children }: { phase: "email" | "code" | "done"; c
       <div className="login-auth-panel">
         {children}
         <div className="login-mobile-portfolio">
-          <p className="login-mobile-portfolio-label">Your connected services</p>
+          <p className="login-mobile-portfolio-label">Our products</p>
           <ProductStrip compact />
         </div>
       </div>
     </div>
+  )
+}
+
+
+/** Decorative, original portfolio artwork. No marketing copy or simulated live UI. */
+function ConnectedServicesArt() {
+  return (
+    <svg className="login-brand-art-image" viewBox="0 0 600 360" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="gateway-atmosphere" cx="50%" cy="45%" r="67%">
+          <stop stopColor="#256849" stopOpacity=".68" />
+          <stop offset=".54" stopColor="#0A382B" stopOpacity=".5" />
+          <stop offset="1" stopColor="#001A15" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="gateway-ribbon" x1="0" y1="1" x2="1" y2="0">
+          <stop stopColor="#508D65" stopOpacity="0" />
+          <stop offset=".46" stopColor="#C5E8B4" stopOpacity=".6" />
+          <stop offset=".75" stopColor="#D4C4A8" stopOpacity=".42" />
+          <stop offset="1" stopColor="#508D65" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="gateway-metal" x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#F4E5B7" />
+          <stop offset=".45" stopColor="#C6AB74" />
+          <stop offset="1" stopColor="#8EA98B" />
+        </linearGradient>
+        <linearGradient id="gateway-tile" x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#215741" />
+          <stop offset="1" stopColor="#082B23" />
+        </linearGradient>
+        <radialGradient id="gateway-node-glow">
+          <stop stopColor="#A6D995" stopOpacity=".24" />
+          <stop offset="1" stopColor="#A6D995" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="600" height="360" fill="url(#gateway-atmosphere)" />
+      <g fill="none" stroke="#C5E8B4" strokeOpacity=".12">
+        <ellipse cx="300" cy="165" rx="221" ry="113" />
+        <ellipse cx="300" cy="165" rx="184" ry="91" />
+        <ellipse cx="300" cy="165" rx="248" ry="137" strokeDasharray="2 9" />
+      </g>
+      <g fill="none" stroke="url(#gateway-ribbon)">
+        {Array.from({ length: 11 }, (_, i) => (
+          <path key={i} d={`M -45 ${210 + i * 8} C 82 ${54 + i * 9}, 172 ${330 - i * 3}, 320 ${202 + i * 4} S 519 ${28 + i * 8}, 645 ${142 + i * 7}`} strokeWidth={i === 5 ? 2 : .85} />
+        ))}
+        {Array.from({ length: 5 }, (_, i) => (
+          <path key={i} d={`M -20 ${105 + i * 8} C 160 ${-18 + i * 14}, 248 ${230 + i * 4}, 386 ${126 + i * 8} S 565 ${61 + i * 6}, 630 ${78 + i * 10}`} strokeWidth=".8" opacity=".5" />
+        ))}
+      </g>
+      <g stroke="#C5E8B4" strokeWidth="1.4" strokeOpacity=".5" fill="none">
+        <path d="M 150 185 Q 220 185 300 130 T 450 185" />
+        <path d="M 150 185 Q 300 290 450 185" strokeDasharray="3 7" />
+      </g>
+      {[
+        { x: 150, y: 185 },
+        { x: 300, y: 130 },
+        { x: 450, y: 185 },
+      ].map(({ x, y }) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <circle r="88" fill="url(#gateway-node-glow)" />
+          <circle r="61" fill="none" stroke="#C5E8B4" strokeOpacity=".16" />
+          <rect x="-43" y="-43" width="86" height="86" rx="24" fill="#001A15" opacity=".4" transform="translate(0 7)" />
+          <rect x="-43" y="-43" width="86" height="86" rx="24" fill="url(#gateway-tile)" stroke="url(#gateway-metal)" strokeWidth="1.2" />
+          <rect x="-38" y="-38" width="76" height="76" rx="19" fill="none" stroke="#C5E8B4" strokeOpacity=".1" />
+        </g>
+      ))}
+      <g transform="translate(150 185)" fill="url(#gateway-metal)">
+        {[15, 29, 44, 24, 36, 19, 10].map((h, i) => (
+          <rect key={i} x={-23 + i * 7} y={-h / 2} width="4" height={h} rx="2" />
+        ))}
+      </g>
+      <g transform="translate(300 130)" fill="none" stroke="url(#gateway-metal)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M0 -24 20 -15v17c0 12-10 21-20 25C-10 23-20 14-20 2v-17Z" />
+        <path d="m-9 0 6 6 13-14" />
+      </g>
+      <g transform="translate(450 185)" fill="none" stroke="url(#gateway-metal)" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M-23 20h46M-17 14V3M-5 14V-4M7 14v-13M19 14v-25" />
+        <path d="m-20-4 14-12 12 5 14-13m-11 0h11v11" />
+      </g>
+      <g fill="#D4C4A8">
+        <circle cx="80" cy="98" r="2.2" opacity=".75" />
+        <circle cx="226" cy="216" r="2.4" opacity=".8" />
+        <circle cx="377" cy="155" r="2" opacity=".8" />
+        <circle cx="528" cy="105" r="2.2" opacity=".7" />
+        <circle cx="500" cy="280" r="1.5" opacity=".5" />
+      </g>
+    </svg>
   )
 }
 

@@ -4548,13 +4548,24 @@ main.customer-main .auth-card {
 
 .login-brand-title {
   margin: 0.45rem 0 0;
-  max-width: 16ch;
-  color: white;
-  font-family: var(--font-display), sans-serif;
+  max-width: 100%;
+  color: #fffdf6;
+  font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(1.85rem, 2.8vw, 2.55rem);
-  font-weight: 800;
+  font-weight: 400;
   line-height: 1.12;
   letter-spacing: -0.03em;
+}
+
+.login-brand-title span,
+.login-brand-title em {
+  display: block;
+}
+
+.login-brand-title em {
+  color: #c4f38e;
+  font-style: italic;
+  font-weight: 400;
 }
 
 .login-brand-lead {

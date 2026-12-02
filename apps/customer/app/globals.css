@@ -4955,32 +4955,12 @@ main.customer-main .auth-card {
   color: var(--ink);
 }
 
-.telloya-kpi-grid {
+.telloya-kpi-grid,
+.telloya-kpi-grid-overview {
   display: grid;
   gap: 0.65rem;
-  align-items: start;
+  align-items: stretch;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.telloya-kpi-grid-overview {
-  grid-template-columns: minmax(0, 1fr) minmax(15rem, 1.15fr);
-}
-
-.telloya-kpi-grid-overview > .telloya-kpi:nth-child(1) {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.telloya-kpi-grid-overview > .telloya-kpi:nth-child(2) {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.telloya-kpi-grid-overview > .telloya-kpi-usage {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: stretch;
-  justify-items: center;
 }
 
 .telloya-kpi {
@@ -4988,6 +4968,7 @@ main.customer-main .auth-card {
   gap: 0.15rem;
   align-content: start;
   min-width: 0;
+  height: 100%;
   padding: 0.65rem 0.8rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -5522,8 +5503,12 @@ main.customer-main .auth-card {
   font-size: 0.86rem;
 }
 
+.telloya-kpi-usage .telloya-usage-ring {
+  gap: 0.35rem;
+}
+
 .telloya-kpi-usage .telloya-usage-ring-svg {
-  width: min(8.25rem, 100%);
+  width: min(6.75rem, 100%);
 }
 
 .telloya-progress {
@@ -5624,15 +5609,6 @@ main.customer-main .auth-card {
   .telloya-usage-hero,
   .telloya-overage-facts {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .telloya-kpi-grid-overview > .telloya-kpi:nth-child(1),
-  .telloya-kpi-grid-overview > .telloya-kpi:nth-child(2),
-  .telloya-kpi-grid-overview > .telloya-kpi-usage {
-    grid-column: auto;
-    grid-row: auto;
-    align-self: stretch;
-    justify-items: stretch;
   }
 
   .telloya-usage-hero .telloya-usage-ring,

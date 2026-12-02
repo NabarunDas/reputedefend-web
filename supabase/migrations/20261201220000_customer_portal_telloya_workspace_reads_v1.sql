@@ -986,9 +986,9 @@ BEGIN
           lead.business_id, lead.location_id, selected.subscription_id
         )
     ) THEN
-      next_action := 'Review incomplete enquiries when you can.';
+      next_action := 'Review incomplete enquiry captures when you can.';
     ELSIF next_action IS NULL THEN
-      next_action := 'No new enquiries need your attention.';
+      next_action := 'No incomplete enquiry captures for this location.';
     END IF;
   END IF;
 

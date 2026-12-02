@@ -110,7 +110,7 @@ export function telloyaOverviewFixture(
       asOf: "2026-12-01T18:00:00.000Z",
       status: "active",
       statusLabel: "Active",
-      nextAction: "No new enquiries need your attention.",
+      nextAction: "No incomplete enquiry captures for this location.",
       businessName: "ABC Plumbing",
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
@@ -167,8 +167,8 @@ export function telloyaOverviewFixture(
     status: "active",
     statusLabel: "Active",
     nextAction: incomplete
-      ? `Review the enquiry that needs attention at ${selected.name}.`
-      : "No new enquiries need your attention.",
+      ? `Review the incomplete enquiry capture at ${selected.name}.`
+      : "No incomplete enquiry captures for this location.",
     businessName: "ABC Plumbing",
     locations: [...locations],
     selectedLocationSelector: selected.selector,

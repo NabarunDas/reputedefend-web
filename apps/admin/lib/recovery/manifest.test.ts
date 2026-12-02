@@ -207,9 +207,9 @@ describe("the migration chain manifest", () => {
       safeToReplay: false,
     })
     const workspaceSql = readFileSync(new URL("20261201220000_customer_portal_telloya_workspace_reads_v1.sql", directory), "utf8")
-    expect(Buffer.byteLength(workspaceSql)).toBe(62502)
-    expect(createHash("md5").update(workspaceSql).digest("hex")).toBe("3c6878cadb03b97730eff06aff2438a0")
-    expect(createHash("sha256").update(workspaceSql).digest("hex")).toBe("b6f5ab01ea5405b8fe7c03dde1228b1aa2b525f98e9511d747d6664c9233c378")
+    expect(Buffer.byteLength(workspaceSql)).toBe(62521)
+    expect(createHash("md5").update(workspaceSql).digest("hex")).toBe("9a8ed8c382505db846372b9ed9586a67")
+    expect(createHash("sha256").update(workspaceSql).digest("hex")).toBe("20c4cab24c737e7a651d17d85cdbea362e0b0feb65fdd2bd661b8edd7a6b1cd0")
     expect(findMigration("20261130150000_telloya_offer_immediate_dispatch_v1.sql")?.verification).toEqual({
       category: "Telloya offer immediate shared mail dispatch",
       probe: "public.dev_mail_dispatch_claim_telloya_offer_v1",

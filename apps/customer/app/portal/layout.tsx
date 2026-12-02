@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { PortalChrome } from "./portal-chrome"
 
@@ -7,5 +8,9 @@ import { PortalChrome } from "./portal-chrome"
  * My Products does not inherit Recovery or Guard navigation.
  */
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
-  return <PortalChrome hub={productsHubEnabled()}>{children}</PortalChrome>
+  return (
+    <Suspense fallback={<div className="portal-shell"><div className="portal-private">{children}</div></div>}>
+      <PortalChrome hub={productsHubEnabled()}>{children}</PortalChrome>
+    </Suspense>
+  )
 }

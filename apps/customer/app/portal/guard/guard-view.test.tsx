@@ -11,6 +11,7 @@ const nav = vi.hoisted(() => ({ pathname: "/portal/guard" }))
 const refresh = vi.hoisted(() => vi.fn())
 const navigation = vi.hoisted(() => ({ urls: [] as string[] }))
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: vi.fn(), refresh }),
 }))

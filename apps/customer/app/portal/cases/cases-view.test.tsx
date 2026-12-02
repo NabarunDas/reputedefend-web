@@ -8,7 +8,8 @@ import { CasesUnavailable, CasesView } from "./cases-view"
 import type { CustomerCasePage, CustomerCaseRow } from "@/lib/portal/cases/parse"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal/cases" }))
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(),
+  usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
 
 const submittedAt = "2026-10-08T12:00:00.000Z"
 

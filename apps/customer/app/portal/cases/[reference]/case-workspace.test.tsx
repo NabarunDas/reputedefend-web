@@ -9,7 +9,8 @@ import { GUIDED_PROGRESS_NOTE, MANAGED_PROGRESS_NOTE } from "@/lib/portal/cases/
 import { parseCaseDetail, type CustomerCaseDetail } from "@/lib/portal/cases/parse"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal/cases/PR-26-ABCDEF" }))
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(),
+  usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
 
 const submittedAt = "2026-10-03T09:00:00.000Z"
 const closedAt = "2026-10-08T09:00:00.000Z"

@@ -1,6 +1,7 @@
 import type { CustomerDashboard } from "@/lib/portal/cases/parse"
 import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import type { OnboardingRead, OnboardingRequestView } from "@/lib/portal/onboarding/types"
+import { telloyaWorkspaceEnabled } from "@/lib/portal/telloya/flag"
 import { discoverAction, requestAccessAction } from "./enquiry"
 
 /**
@@ -11,8 +12,9 @@ import { discoverAction, requestAccessAction } from "./enquiry"
  * Signing in does not start a subscription. Those rules stay in the presenter
  * and out of the customer-facing sentences. A failed authoritative read stays
  * unavailable and is not treated as unpurchased. A Guard query that succeeds
- * is not coverage and does not open a dashboard. No purchase path and no
- * Telloya workspace are linked.
+ * is not coverage and does not open a dashboard. Telloya open_workspace appears
+ * only when CUSTOMER_TELLOYA_WORKSPACE_ENABLED is exactly true and a location
+ * is commercially active or pilot — never for setup, payment, or prospect.
  *
  * Action priority is structured by `kind`, never by parsing display labels.
  * Eligible offer review outranks progress and discovery actions.
@@ -224,7 +226,7 @@ function uniqueActions(actions: readonly ProductAction[]): ProductAction[] {
   return ordered
 }
 
-function openDashboard(href: "/portal/recovery" | "/portal/guard"): ProductAction {
+function openDashboard(href: "/portal/recovery" | "/portal/guard" | "/portal/telloya"): ProductAction {
   return { label: "Open dashboard", href, kind: "open_workspace" }
 }
 
@@ -464,6 +466,8 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   const next = locations.find(location => location.nextStep)?.nextStep
     ?? (statuses.includes("pending") ? TELLOYA_NOT_ACTIVE : null)
   const subscribed = label !== STATUS_LABEL.not_subscribed
+  const canOpenWorkspace = telloyaWorkspaceEnabled()
+    && (statuses.includes("active") || statuses.includes("pilot"))
   const setupLink: ProductAction[] = paymentReceived && commercialSetupHandoverReadEnabled()
     ? [{ label: "View setup steps", href: SETUP_HREF, kind: "view_setup" }]
     : []
@@ -482,12 +486,14 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   return {
     ...base,
     group: "yours",
-    status: "exploring",
+    status: canOpenWorkspace ? "open" : "exploring",
     statusLabel: label,
     context: paymentReceived
       ? "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps."
       : lines ? sentence(lines) : null,
-    actions: setupLink,
+    actions: canOpenWorkspace
+      ? uniqueActions([openDashboard("/portal/telloya"), ...setupLink])
+      : setupLink,
     attention: next,
     unavailableReason: null,
   }

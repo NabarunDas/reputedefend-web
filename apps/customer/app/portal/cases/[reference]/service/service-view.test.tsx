@@ -10,6 +10,7 @@ import type { CustomerCaseService, ServiceAction, ServiceAgreement, ServiceQuote
 
 const refresh = vi.hoisted(() => vi.fn())
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/portal/cases/PR-26-ABCDEF/service",
   useRouter: () => ({ push: vi.fn(), refresh }),
 }))

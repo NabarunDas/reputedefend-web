@@ -1,4 +1,7 @@
+"use client"
+
 import Image from "next/image"
+import { usePathname } from "next/navigation"
 import { brandLogoLight, brandName, brandTagline, logoSize, marketingHomeLabel, marketingOrigin } from "@/lib/brand"
 
 const links = [
@@ -8,8 +11,38 @@ const links = [
   { label: "Terms", href: `${marketingOrigin}/terms` },
 ] as const
 
+const compactLinks = [
+  { label: "Privacy", href: `${marketingOrigin}/privacy` },
+  { label: "Terms", href: `${marketingOrigin}/terms` },
+] as const
+
+function isTelloyaWorkspacePath(pathname: string | null) {
+  return pathname === "/portal/telloya" || !!pathname?.startsWith("/portal/telloya/")
+}
+
 export function CustomerFooter() {
+  const pathname = usePathname()
+  const compact = isTelloyaWorkspacePath(pathname)
   const year = new Date().getFullYear()
+
+  if (compact) {
+    return (
+      <footer className="customer-footer is-portal-compact">
+        <div className="customer-container customer-footer-inner">
+          <nav className="customer-footer-nav" aria-label="Legal">
+            <ul>
+              {compactLinks.map(link => (
+                <li key={link.href}>
+                  <a href={link.href}>{link.label}</a>
+                </li>
+              ))}
+              <li><span className="customer-footer-copy">© {year} {brandName}. Independent of Google.</span></li>
+            </ul>
+          </nav>
+        </div>
+      </footer>
+    )
+  }
 
   return (
     <footer className="customer-footer">

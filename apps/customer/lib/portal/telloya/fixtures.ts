@@ -1,0 +1,304 @@
+import type {
+  TelloyaCallSummary,
+  TelloyaEnquiryDetail,
+  TelloyaEnquirySummary,
+  TelloyaLocationOption,
+  TelloyaOverview,
+  TelloyaSettingsView,
+  TelloyaUsageView,
+} from "./types"
+
+const locations: TelloyaLocationOption[] = [
+  { selector: "loc-workshop", name: "Workshop", businessName: "ABC Plumbing" },
+  { selector: "loc-depot", name: "Depot", businessName: "ABC Plumbing" },
+]
+
+const enquiries: TelloyaEnquiryDetail[] = [
+  {
+    selector: "enq-1001",
+    createdAt: "2026-12-01T14:22:00.000Z",
+    callerName: "Sam Rivera",
+    callbackNumber: "+44 7700 900123",
+    serviceRequested: "Boiler service",
+    jobLocation: "12 High Street",
+    callbackWindow: "Tomorrow morning",
+    incomplete: false,
+    locationName: "Workshop",
+    summaryPreview: "Caller asked for a boiler service and left a morning callback window.",
+    summary: "Caller asked for a boiler service and left a morning callback window.",
+  },
+  {
+    selector: "enq-1002",
+    createdAt: "2026-12-01T11:05:00.000Z",
+    callerName: null,
+    callbackNumber: "+44 7700 900456",
+    serviceRequested: "Emergency leak",
+    jobLocation: null,
+    callbackWindow: null,
+    incomplete: true,
+    locationName: "Depot",
+    summaryPreview: "Callback number captured. Name and job details were incomplete.",
+    summary: "Callback number captured. Name and job details were incomplete.",
+  },
+]
+
+const calls: TelloyaCallSummary[] = [
+  {
+    selector: "call-9001",
+    occurredAt: "2026-12-01T14:20:00.000Z",
+    durationSeconds: 186,
+    locationName: "Workshop",
+    status: "completed",
+    statusLabel: "Completed",
+  },
+  {
+    selector: "call-9002",
+    occurredAt: "2026-12-01T11:03:00.000Z",
+    durationSeconds: 74,
+    locationName: "Depot",
+    status: "incomplete",
+    statusLabel: "Incomplete capture",
+  },
+  {
+    selector: "call-9003",
+    occurredAt: "2026-11-30T16:40:00.000Z",
+    durationSeconds: null,
+    locationName: "Workshop",
+    status: "unavailable",
+    statusLabel: "Duration unavailable",
+  },
+]
+
+export type TelloyaFixtureState = "active" | "empty" | "pending" | "suspended" | "multi"
+
+function enquirySummaries(): TelloyaEnquirySummary[] {
+  return enquiries.map(({
+    selector, createdAt, callerName, serviceRequested, incomplete, locationName, summaryPreview,
+  }) => ({
+    selector, createdAt, callerName, serviceRequested, incomplete, locationName, summaryPreview,
+  }))
+}
+
+function resolveLocation(locationSelector?: string | null): TelloyaLocationOption {
+  if (locationSelector) {
+    const match = locations.find(item => item.selector === locationSelector)
+    if (match) return match
+  }
+  return locations[0]
+}
+
+function filterCalls(locationName: string) {
+  return calls.filter(item => item.locationName === locationName)
+}
+
+function filterEnquiries(locationName: string) {
+  return enquirySummaries().filter(item => item.locationName === locationName)
+}
+
+function forwardingFor(state: TelloyaFixtureState) {
+  if (state === "pending") return "Call forwarding is not active yet."
+  if (state === "suspended") return "Call forwarding is paused while this service is suspended."
+  return "Call forwarding is active for this service."
+}
+
+export function telloyaOverviewFixture(
+  state: TelloyaFixtureState = "active",
+  locationSelector?: string | null,
+): TelloyaOverview {
+  if (state === "empty") {
+    return {
+      asOf: "2026-12-01T18:00:00.000Z",
+      status: "active",
+      statusLabel: "Active",
+      nextAction: "No incomplete enquiry captures for this location.",
+      businessName: "ABC Plumbing",
+      locations: [locations[0]],
+      selectedLocationSelector: locations[0].selector,
+      planLabel: "Basic plan",
+      callsHandled: { state: "zero", value: 0, label: "This period" },
+      enquiriesCaptured: { state: "zero", value: 0, label: "This period" },
+      minutesRemaining: { state: "ready", value: 120, label: "120 of 120 minutes remaining" },
+      recentEnquiries: [],
+      periodLabel: "1–31 Dec 2026",
+    }
+  }
+  if (state === "pending") {
+    return {
+      asOf: "2026-12-01T18:00:00.000Z",
+      status: "setup",
+      statusLabel: "Setup in progress",
+      nextAction: "Finish setup with ProfileRelaunch before Telloya can take live calls.",
+      businessName: "ABC Plumbing",
+      locations: [locations[0]],
+      selectedLocationSelector: locations[0].selector,
+      planLabel: "Basic plan",
+      callsHandled: { state: "unavailable", value: null, label: "Available once live" },
+      enquiriesCaptured: { state: "unavailable", value: null, label: "Available once live" },
+      minutesRemaining: { state: "pending", value: null, label: "Included minutes appear after activation" },
+      recentEnquiries: [],
+      periodLabel: null,
+    }
+  }
+  if (state === "suspended") {
+    return {
+      asOf: "2026-12-01T18:00:00.000Z",
+      status: "suspended",
+      statusLabel: "Suspended",
+      nextAction: "This Telloya service is suspended. Contact ProfileRelaunch if you need help.",
+      businessName: "ABC Plumbing",
+      locations: [locations[0]],
+      selectedLocationSelector: locations[0].selector,
+      planLabel: "Basic plan",
+      callsHandled: { state: "unavailable", value: null, label: "Paused while suspended" },
+      enquiriesCaptured: { state: "unavailable", value: null, label: "Paused while suspended" },
+      minutesRemaining: { state: "unavailable", value: null, label: "Unavailable while suspended" },
+      recentEnquiries: [],
+      periodLabel: "1–31 Dec 2026",
+    }
+  }
+
+  const selected = resolveLocation(locationSelector)
+  const locationCalls = filterCalls(selected.name)
+  const locationEnquiries = filterEnquiries(selected.name)
+  const incomplete = locationEnquiries.find(item => item.incomplete)
+
+  return {
+    asOf: "2026-12-01T18:00:00.000Z",
+    status: "active",
+    statusLabel: "Active",
+    nextAction: incomplete
+      ? `Review the incomplete enquiry capture at ${selected.name}.`
+      : "No incomplete enquiry captures for this location.",
+    businessName: "ABC Plumbing",
+    locations: [...locations],
+    selectedLocationSelector: selected.selector,
+    planLabel: "Basic plan",
+    callsHandled: {
+      state: locationCalls.length === 0 ? "zero" : "ready",
+      value: locationCalls.length,
+      label: "This period",
+    },
+    enquiriesCaptured: {
+      state: locationEnquiries.length === 0 ? "zero" : "ready",
+      value: locationEnquiries.length,
+      label: "This period",
+    },
+    minutesRemaining: { state: "ready", value: 94, label: "94 of 120 minutes remaining" },
+    recentEnquiries: locationEnquiries,
+    periodLabel: "1–31 Dec 2026",
+  }
+}
+
+export function telloyaCallsFixture(
+  state: TelloyaFixtureState = "active",
+  locationSelector?: string | null,
+): TelloyaCallSummary[] {
+  if (state === "empty" || state === "pending" || state === "suspended") return []
+  if (!locationSelector) return calls
+  return filterCalls(resolveLocation(locationSelector).name)
+}
+
+export function telloyaEnquiriesFixture(
+  state: TelloyaFixtureState = "active",
+  locationSelector?: string | null,
+): TelloyaEnquirySummary[] {
+  if (state === "empty" || state === "pending" || state === "suspended") return []
+  if (!locationSelector) return enquirySummaries()
+  return filterEnquiries(resolveLocation(locationSelector).name)
+}
+
+export function telloyaEnquiryDetailFixture(selector: string): TelloyaEnquiryDetail | null {
+  return enquiries.find(item => item.selector === selector) ?? null
+}
+
+export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): TelloyaUsageView {
+  if (state === "pending") {
+    return {
+      asOf: "2026-12-01T18:00:00.000Z",
+      periodLabel: "Not started",
+      includedMinutes: 120,
+      usedMinutes: null,
+      remainingMinutes: null,
+      metricState: "pending",
+      overageOptIn: false,
+      overageRateMinor: 25,
+      overageCapMinor: null,
+      notes: [
+        "Included minutes come from your accepted offer.",
+        "Usage totals appear after Telloya is live and eligible calls are recorded.",
+      ],
+    }
+  }
+  if (state === "suspended") {
+    return {
+      asOf: "2026-12-01T18:00:00.000Z",
+      periodLabel: "1–31 Dec 2026",
+      includedMinutes: 120,
+      usedMinutes: null,
+      remainingMinutes: null,
+      metricState: "unavailable",
+      overageOptIn: false,
+      overageRateMinor: 25,
+      overageCapMinor: null,
+      notes: ["Usage details are paused while this Telloya service is suspended."],
+    }
+  }
+  if (state === "empty") {
+    return {
+      asOf: "2026-12-01T18:00:00.000Z",
+      periodLabel: "1–31 Dec 2026",
+      includedMinutes: 120,
+      usedMinutes: 0,
+      remainingMinutes: 120,
+      metricState: "zero",
+      overageOptIn: false,
+      overageRateMinor: 25,
+      overageCapMinor: null,
+      notes: [
+        "Unused minutes do not roll over to the next period.",
+        "Additional minutes are not included on this plan.",
+      ],
+    }
+  }
+  return {
+    asOf: "2026-12-01T18:00:00.000Z",
+    periodLabel: "1–31 Dec 2026",
+    includedMinutes: 120,
+    usedMinutes: 26,
+    remainingMinutes: 94,
+    metricState: "ready",
+    overageOptIn: true,
+    overageRateMinor: 25,
+    overageCapMinor: 1000,
+    notes: [
+      "Usage minutes are counted across your subscription.",
+      "Call and enquiry totals on the dashboard follow the selected location.",
+      "You are charged only for additional minutes actually used, up to your monthly limit.",
+    ],
+  }
+}
+
+export function telloyaSettingsFixture(state: TelloyaFixtureState = "active"): TelloyaSettingsView {
+  const overview = telloyaOverviewFixture(state)
+  return {
+    asOf: overview.asOf,
+    status: overview.status,
+    statusLabel: overview.statusLabel,
+    planLabel: overview.planLabel,
+    businessName: overview.businessName,
+    locations: overview.locations,
+    forwardingStatus: forwardingFor(state),
+    receptionistCapabilities: [
+      "Capture caller name and callback number",
+      "Record the service requested and preferred callback window",
+      "Save a short enquiry summary when details are captured",
+    ],
+    billingHref: "/portal/payments",
+    supportHref: "/portal/messages",
+    notes: [
+      "These capabilities describe what Telloya can capture for your business.",
+      "Plan changes and cancellation are arranged through ProfileRelaunch support.",
+      "Telephone and receptionist changes are handled with ProfileRelaunch.",
+    ],
+  }
+}

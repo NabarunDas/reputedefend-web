@@ -15,6 +15,7 @@ import { ARCHIVE_TOGETHER_LIMIT, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILES } from "@/
 const nav = vi.hoisted(() => ({ pathname: "/portal/documents" }))
 const refresh = vi.hoisted(() => vi.fn())
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => nav.pathname,
   useRouter: () => ({ push: vi.fn(), refresh }),
 }))

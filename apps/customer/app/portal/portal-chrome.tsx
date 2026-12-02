@@ -1,12 +1,38 @@
 "use client"
 
-import { usePathname } from "next/navigation"
-import type { ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { usePathname, useSearchParams } from "next/navigation"
 import { PortalIdleGuard } from "./idle-guard"
 import { PortalNav } from "./portal-nav"
 import { ProductSwitch } from "./product-switch"
 import { selectPortalShell, workspaceHeading } from "./portal-shell"
 import { SignOutButton } from "./sign-out-button"
+import { TelloyaNav } from "./telloya/telloya-nav"
+
+function telloyaVisualDestination(surface: string | null): string {
+  if (surface === "calls") return "Calls"
+  if (surface === "enquiries" || surface === "enquiry") return "Enquiries"
+  if (surface === "usage") return "Usage"
+  if (surface === "settings") return "Settings"
+  return "Dashboard"
+}
+
+function isTelloyaOperationalPath(pathname: string) {
+  return pathname === "/portal/telloya" || pathname.startsWith("/portal/telloya/")
+}
+
+function useNarrowDrawer() {
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return
+    const query = window.matchMedia("(max-width: 900px)")
+    const apply = () => setNarrow(query.matches)
+    apply()
+    query.addEventListener("change", apply)
+    return () => query.removeEventListener("change", apply)
+  }, [])
+  return narrow
+}
 
 /**
  * Route-aware portal chrome. Session checks stay in each page. This only
@@ -18,6 +44,7 @@ import { SignOutButton } from "./sign-out-button"
  */
 export function PortalChrome({ hub, children }: { hub: boolean; children: ReactNode }) {
   const pathname = usePathname() ?? ""
+  const search = useSearchParams()
   // Dev visual fixtures mirror the hub-on product chrome even when the hub
   // flag is off locally, so offer/product QA does not inherit Recovery tabs.
   const visualFixture = process.env.NODE_ENV !== "production"
@@ -26,36 +53,154 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       || pathname === "/portal/onboarding/offer/visual"
       || pathname === "/portal/onboarding/visual"
       || pathname === "/portal/onboarding/setup/visual"
+      || pathname === "/portal/telloya/visual"
+      || pathname.startsWith("/portal/telloya/visual/")
     )
   const shell = selectPortalShell(pathname, hub || visualFixture)
   const heading = workspaceHeading(pathname, shell)
+  const telloyaVisual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
+  const contextTitle = telloyaVisual
+    ? telloyaVisualDestination(search.get("surface"))
+    : heading.destination
   const navMode = shell === "guard" || shell === "recovery" || shell === "account"
     ? shell
     : shell === "onboarding"
       ? "account"
       : "legacy"
   const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
-  const telloyaWorkspace = shell === "telloya"
+  const telloyaShell = shell === "telloya"
+  const telloyaApp = telloyaShell && isTelloyaOperationalPath(pathname)
   const launcher = shell === "launcher"
 
+  const [menuPath, setMenuPath] = useState<string | null>(null)
+  const open = telloyaApp && menuPath === pathname
+  const narrow = useNarrowDrawer()
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const returnFocus = useRef(false)
+
+  useEffect(() => {
+    if (!telloyaApp) return
+    document.body.classList.toggle("telloya-nav-open", open)
+    return () => document.body.classList.remove("telloya-nav-open")
+  }, [open, telloyaApp])
+
+  useEffect(() => {
+    if (!open || !narrow || !telloyaApp) return
+    const sidebar = sidebarRef.current
+    const focusable = "a[href], button:not([disabled]), summary, input:not([disabled]), select:not([disabled]), textarea:not([disabled])"
+    const drawerControls = () => {
+      const nodes: HTMLElement[] = []
+      if (toggleRef.current) nodes.push(toggleRef.current)
+      const backdrop = document.querySelector<HTMLElement>(".telloya-nav-backdrop")
+      if (backdrop) nodes.push(backdrop)
+      if (sidebar) nodes.push(...sidebar.querySelectorAll<HTMLElement>(focusable))
+      return nodes
+    }
+    const insideDrawer = (node: Node | null) => {
+      if (!node) return false
+      if (toggleRef.current === node) return true
+      if (node instanceof HTMLElement && node.classList.contains("telloya-nav-backdrop")) return true
+      return !!sidebar?.contains(node)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        returnFocus.current = true
+        setMenuPath(null)
+        return
+      }
+      if (event.key !== "Tab") return
+      const nodes = drawerControls()
+      if (!nodes.length) return
+      const index = nodes.indexOf(document.activeElement as HTMLElement)
+      event.preventDefault()
+      const next = event.shiftKey
+        ? nodes[(index <= 0 ? nodes.length : index) - 1]
+        : nodes[index === -1 || index === nodes.length - 1 ? 0 : index + 1]
+      next.focus()
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      if (insideDrawer(event.target as Node)) return
+      sidebar?.querySelector<HTMLElement>("a[href], button, summary")?.focus()
+    }
+    document.addEventListener("keydown", onKey)
+    document.addEventListener("focusin", onFocusIn)
+    sidebar?.querySelector<HTMLElement>("a[href], button, summary")?.focus()
+    return () => {
+      document.removeEventListener("keydown", onKey)
+      document.removeEventListener("focusin", onFocusIn)
+    }
+  }, [open, narrow, telloyaApp])
+
+  useEffect(() => {
+    if (open || !returnFocus.current) return
+    returnFocus.current = false
+    toggleRef.current?.focus()
+  }, [open])
+
+  function closeMenu(restoreFocus: boolean) {
+    if (restoreFocus) returnFocus.current = true
+    setMenuPath(null)
+  }
+
+  if (telloyaApp) {
+    const backgroundInert = narrow && open ? true : undefined
+    return (
+      <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
+        <div className="telloya-app-bar" inert={backgroundInert}>
+          <button
+            ref={toggleRef}
+            type="button"
+            className="telloya-nav-toggle"
+            aria-expanded={open}
+            aria-controls="telloya-sidebar"
+            onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}
+          >
+            {open ? "Close" : "Menu"}
+          </button>
+          <div className="telloya-app-bar-copy">
+            <p className="portal-context-title">{contextTitle}</p>
+          </div>
+        </div>
+        {open ? (
+          <button
+            type="button"
+            className="telloya-nav-backdrop"
+            aria-label="Dismiss navigation"
+            onClick={() => closeMenu(true)}
+          />
+        ) : null}
+        <aside
+          ref={sidebarRef}
+          id="telloya-sidebar"
+          className="telloya-sidebar"
+          inert={narrow && !open ? true : undefined}
+          aria-hidden={narrow && !open ? true : undefined}
+        >
+          <TelloyaNav onNavigate={() => closeMenu(false)} />
+        </aside>
+        {visualFixture ? null : <PortalIdleGuard />}
+        <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
+      </div>
+    )
+  }
+
   return (
-    <div className={launcher ? "portal-shell portal-shell-launcher" : telloyaWorkspace ? "portal-shell portal-shell-telloya" : "portal-shell"}>
+    <div className={launcher ? "portal-shell portal-shell-launcher" : telloyaShell ? "portal-shell portal-shell-telloya" : "portal-shell"}>
       {launcher ? null : (
         <div className="portal-bar">
           <div className="portal-context">
             <div className="portal-context-copy">
               {heading.product ? <p className="portal-context-product">{heading.product}</p> : null}
-              <p className="portal-context-title">{heading.destination}</p>
-              {telloyaWorkspace ? (
-                <p className="portal-context-note">ProfileRelaunch customer space</p>
-              ) : null}
+              <p className="portal-context-title">{contextTitle}</p>
             </div>
             <div className="portal-context-actions">
               {workspace && !visualFixture ? <ProductSwitch /> : null}
-              {telloyaWorkspace ? null : <SignOutButton />}
+              {telloyaShell ? null : <SignOutButton />}
             </div>
           </div>
-          {telloyaWorkspace ? null : <PortalNav mode={navMode} />}
+          {telloyaShell ? null : <PortalNav mode={navMode} />}
         </div>
       )}
       {visualFixture ? null : <PortalIdleGuard />}

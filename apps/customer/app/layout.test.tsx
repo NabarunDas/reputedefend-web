@@ -33,6 +33,7 @@ vi.mock("next/image", () => ({
   ),
 }))
 
+import { CustomerFooter } from "@/components/customer-footer"
 import { CustomerHeader } from "@/components/customer-header"
 import RootLayout, { metadata } from "./layout"
 
@@ -133,5 +134,24 @@ describe("customer layout", () => {
     expect(footer).toContain("width={logoSize.width}")
     expect(footer).toContain("height={logoSize.height}")
     expect(config).not.toMatch(/remotePatterns|images\.domains/)
+  })
+
+  it("uses compact Telloya app chrome on Telloya workspace paths", () => {
+    nav.pathname = "/portal/telloya"
+    const { container: headerContainer } = render(<CustomerHeader />)
+    expect(headerContainer.querySelector("header")).toHaveClass("is-telloya-app")
+    expect(screen.getByRole("link", { name: "Telloya home" })).toHaveAttribute("href", "/portal/telloya")
+    expect(screen.getByRole("link", { name: "Telloya home" }).querySelector("img")).toHaveAttribute(
+      "src",
+      "/brand/telloya-connected-t-lockup.webp",
+    )
+    expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
+    cleanup()
+
+    render(<CustomerFooter />)
+    expect(document.querySelector(".customer-footer")).toHaveClass("is-portal-compact")
+    expect(screen.getByRole("navigation", { name: "Legal" })).toBeTruthy()
+    expect(screen.queryByText("Restore visibility. Protect your reputation.")).toBeNull()
+    expect(document.body.textContent).toMatch(/© \d{4} ProfileRelaunch\. Independent of Google\./)
   })
 })

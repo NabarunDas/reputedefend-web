@@ -4775,9 +4775,9 @@ main.customer-main .auth-card {
   pointer-events: none;
 }
 
-.login-email-field input {
+.login-email-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
   width: 100%;
-  padding-left: 2.55rem;
+  padding-left: 2.85rem;
 }
 
 .login-primary {
@@ -4893,6 +4893,7 @@ button.login-text-action:disabled {
   margin-top: 0;
   background: #EEF1EC;
   border-top: 1px solid var(--line);
+  color: var(--ink);
 }
 
 .customer-footer.is-login-compact .customer-footer-inner {
@@ -4920,6 +4921,7 @@ button.login-text-action:disabled {
 }
 
 .customer-footer.is-login-compact .customer-footer-nav a {
+  color: var(--green-dark);
   font-weight: 700;
 }
 

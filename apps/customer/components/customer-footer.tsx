@@ -24,8 +24,8 @@ function isLoginGatewayPath(pathname: string | null) {
   return pathname === "/login" || !!pathname?.startsWith("/login/")
 }
 
-export function CustomerFooter() {
-  const pathname = usePathname()
+export function CustomerFooter({ initialPathname = null }: { initialPathname?: string | null } = {}) {
+  const pathname = usePathname() ?? initialPathname
   const loginGateway = isLoginGatewayPath(pathname)
   const compact = loginGateway || isTelloyaWorkspacePath(pathname)
   const year = new Date().getFullYear()

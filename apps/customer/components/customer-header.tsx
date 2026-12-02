@@ -20,8 +20,14 @@ function isLoginGatewayPath(pathname: string | null) {
   return pathname === "/login" || !!pathname?.startsWith("/login/")
 }
 
-export function CustomerHeader({ accountName = null }: { accountName?: string | null }) {
-  const pathname = usePathname()
+export function CustomerHeader({
+  accountName = null,
+  initialPathname = null,
+}: {
+  accountName?: string | null
+  initialPathname?: string | null
+}) {
+  const pathname = usePathname() ?? initialPathname
   const portal = pathname === "/portal" || !!pathname?.startsWith("/portal/")
   const telloyaApp = isTelloyaAppPath(pathname)
   const telloyaVisual = isTelloyaVisualPath(pathname)

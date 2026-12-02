@@ -142,7 +142,7 @@ export function LoginClient({ preview, sessionEnded = false }: {
           <p className="login-mobile-step">Step 1 of 2 · Email</p>
           <h1>Welcome back.</h1>
           <p className="login-auth-sub">Sign in to your customer portal</p>
-          {sessionEnded && !preview ? (
+          {sessionEnded ? (
             <p className="notice-danger" role="status">
               Your session ended for security. Sign in again with a new email code.
             </p>

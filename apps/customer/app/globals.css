@@ -217,9 +217,11 @@ main.customer-main > .auth-stage > .auth-card {
   }
 
   .customer-header.is-telloya-app .portal-switch-menu {
-    left: auto;
-    right: 0;
-    width: min(16.5rem, calc(100vw - 1.25rem));
+    position: fixed;
+    top: 3.35rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
   }
 
   .customer-header.is-telloya-app .telloya-app-lockup {

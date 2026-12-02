@@ -154,4 +154,22 @@ describe("customer layout", () => {
     expect(screen.queryByText("Restore visibility. Protect your reputation.")).toBeNull()
     expect(document.body.textContent).toMatch(/© \d{4} ProfileRelaunch\. Independent of Google\./)
   })
+
+  it("hides the marketing header and uses a compact footer on login routes", () => {
+    nav.pathname = "/login"
+    headerPath.value = "/login"
+    const { container } = render(<CustomerHeader initialPathname="/login" />)
+    expect(container.querySelector("header")).toBeNull()
+    cleanup()
+
+    render(<CustomerFooter initialPathname="/login" />)
+    expect(document.querySelector(".customer-footer")).toHaveClass("is-login-compact")
+    expect(screen.getByRole("navigation", { name: "Legal" })).toBeTruthy()
+    expect([...screen.getByRole("navigation", { name: "Legal" }).querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual([
+      "https://profilerelaunch.com/privacy",
+      "https://profilerelaunch.com/terms",
+    ])
+    expect(screen.queryByText("Restore visibility. Protect your reputation.")).toBeNull()
+    expect(document.querySelector(".customer-footer img")).toBeNull()
+  })
 })

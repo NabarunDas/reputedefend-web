@@ -52,12 +52,11 @@ function oneHeading(name: string | RegExp) {
 describe("assembled portal accessibility", () => {
   it("gives login one heading, a labelled email field, and an alert on failure", () => {
     render(<LoginClient />)
-    oneHeading("Sign in to your ProfileRelaunch account")
+    oneHeading("Welcome back.")
     expect(screen.getByLabelText("Email address")).toBeTruthy()
-    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("placeholder")
-    fireEvent.submit(screen.getByRole("button", { name: "Send code" }).closest("form")!)
+    fireEvent.submit(screen.getByRole("button", { name: "Send sign-in code" }).closest("form")!)
     expect(screen.getByRole("alert").textContent).toMatch(/email/i)
-    expect(screen.getByRole("button", { name: "Send code" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Send sign-in code" })).toBeEnabled()
   })
 
   it("marks the current portal destination and gives each surface one heading", () => {

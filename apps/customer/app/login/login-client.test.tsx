@@ -11,6 +11,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }))
 vi.mock("@/lib/portal/account/document", () => ({
   replaceAuthenticatedDocument: replaceDocument,
 }))
+vi.mock("next/image", () => ({
+  default: ({ alt, src, className }: { alt?: string; src: string; className?: string }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img alt={alt ?? ""} src={src} className={className} />
+  ),
+}))
 
 const fetchMock = vi.fn()
 
@@ -30,14 +36,21 @@ afterEach(() => {
 describe("portal login screen", () => {
   it("shows the branded sign-in copy without sales or portal data", () => {
     render(<LoginClient />)
-    expect(screen.getByText("CUSTOMER PORTAL")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Sign in to your ProfileRelaunch account" })).toBeTruthy()
-    expect(screen.getByText(/Use the email address verified with ProfileRelaunch/)).toBeTruthy()
-    expect(screen.getByText("Secure passwordless sign-in.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Welcome back." })).toBeTruthy()
+    expect(screen.getByText("Sign in to your customer portal")).toBeTruthy()
+    expect(screen.getByText(/Enter your email address and we'll send you an eight-digit sign-in code/i)).toBeTruthy()
+    expect(screen.getByText("Secure, passwordless sign-in.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Your business. All in one place." })).toBeTruthy()
+    expect(screen.getByText("Our products")).toBeTruthy()
+    expect(document.querySelector(".login-brand-art svg")).toHaveAttribute("aria-hidden", "true")
+    expect(document.querySelector('img[src*="telloya-cinematic-approved"]')).toBeNull()
+    expect(screen.getAllByText("Telloya").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Relaunch Guard").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Recovery & Review Support").length).toBeGreaterThan(0)
     expect(screen.getByLabelText("Email address")).toHaveAttribute("type", "email")
     expect(screen.getByLabelText("Email address")).toHaveAttribute("autocomplete", "email")
-    expect(screen.getByRole("button", { name: "Send code" })).toBeEnabled()
-    expect(document.body.textContent).not.toMatch(/cases|documents|Guard|dashboard|Customer Login|Get Help/i)
+    expect(screen.getByRole("button", { name: "Send sign-in code" })).toBeEnabled()
+    expect(document.body.textContent).not.toMatch(/Neutral sign-in|Customer Login|Get Help|cases|documents|dashboard/i)
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
   })
@@ -45,8 +58,8 @@ describe("portal login screen", () => {
   it("explains that the session ended for security and still asks for an email code", () => {
     render(<LoginClient sessionEnded />)
     expect(screen.getByRole("status")).toHaveTextContent("Your session ended for security. Sign in again with a new email code.")
-    expect(screen.getByRole("heading", { name: "Sign in to your ProfileRelaunch account" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Send code" })).toBeEnabled()
+    expect(screen.getByRole("heading", { name: "Welcome back." })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Send sign-in code" })).toBeEnabled()
   })
 
   it("shows sending copy and blocks a second submit while the code request is in progress", async () => {
@@ -54,20 +67,20 @@ describe("portal login screen", () => {
     fetchMock.mockReturnValue(new Promise(resolve => { resolveFetch = resolve }))
     render(<LoginClient />)
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "alex@example.com" } })
-    fireEvent.click(screen.getByRole("button", { name: "Send code" }))
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
     const sending = await screen.findByRole("button", { name: "Sending code…" })
     expect(sending).toBeDisabled()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     resolveFetch({ ok: true, status: 200, json: async () => ({ message: "If this email is linked to a ProfileRelaunch account, we've sent an eight-digit code." }) })
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Check your email." })).toBeTruthy())
   })
 
   it("moves to the code screen with the enumeration-safe sentence and the typed email", async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ message: "If this email is linked to a ProfileRelaunch account, we've sent an eight-digit code." }) })
     render(<LoginClient />)
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "Alex@Example.com" } })
-    fireEvent.click(screen.getByRole("button", { name: "Send code" }))
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy())
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Check your email." })).toBeTruthy())
     expect(screen.getByRole("status").textContent).toBe("If Alex@Example.com is linked to a ProfileRelaunch account, we've sent an eight-digit code.")
     const code = screen.getByLabelText("Eight-digit code")
     expect(document.querySelectorAll("input")).toHaveLength(1)
@@ -83,8 +96,7 @@ describe("portal login screen", () => {
     expect(verify).not.toHaveClass("secondary")
     const resend = screen.getByRole("button", { name: /Resend code \(\d+\)/ })
     expect(resend).toBeDisabled()
-    expect(resend).toHaveClass("secondary")
-    expect(screen.getByRole("button", { name: "Use a different email" })).toHaveClass("secondary")
+    expect(screen.getByRole("button", { name: "Change email" })).toBeEnabled()
     expect(screen.getByRole("status").getAttribute("role")).toBe("status")
     expect(document.body.textContent).not.toMatch(/Code sent|not found|not verified/)
     expect(window.localStorage.length).toBe(0)
@@ -97,7 +109,7 @@ describe("portal login screen", () => {
       .mockReturnValueOnce(new Promise(resolve => { resolveVerify = resolve }))
     render(<LoginClient />)
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "alex@example.com" } })
-    fireEvent.click(screen.getByRole("button", { name: "Send code" }))
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
     await waitFor(() => expect(screen.getByLabelText("Eight-digit code")).toBeTruthy())
     fireEvent.change(screen.getByLabelText("Eight-digit code"), { target: { value: "12345678" } })
     fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
@@ -116,7 +128,7 @@ describe("portal login screen", () => {
       .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ message: "We couldn't verify that code. Check it and try again, or request a new code." }) })
     render(<LoginClient />)
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "alex@example.com" } })
-    fireEvent.click(screen.getByRole("button", { name: "Send code" }))
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
     await waitFor(() => expect(screen.getByLabelText("Eight-digit code")).toBeTruthy())
     fireEvent.change(screen.getByLabelText("Eight-digit code"), { target: { value: "12345678" } })
     fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
@@ -141,7 +153,7 @@ async function openCodeScreen() {
   fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ message: "If this email is linked to a ProfileRelaunch account, we've sent an eight-digit code." }) })
   render(<LoginClient />)
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "alex@example.com" } })
-  fireEvent.click(screen.getByRole("button", { name: "Send code" }))
+  fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
   const code = await screen.findByLabelText("Eight-digit code")
   return code as HTMLInputElement
 }
@@ -158,7 +170,6 @@ describe("portal login OTP slots", () => {
     expect(code).not.toHaveAttribute("maxlength")
     expect(code.tabIndex).toBe(0)
     expect(slots().every(slot => slot.closest("[aria-hidden='true']"))).toBe(true)
-    // Focus is applied in an effect after the code screen renders.
     await waitFor(() => expect(code).toHaveFocus())
     expect(slots()[0]).toHaveAttribute("data-current", "true")
   })
@@ -190,8 +201,6 @@ describe("portal login OTP slots", () => {
 
   it("focuses the single input from a slot and clears the current marker on blur", async () => {
     const code = await openCodeScreen()
-    // The code screen focuses the input in an effect. Blur before that effect
-    // runs is undone when the effect catches up, so wait for focus first.
     await waitFor(() => expect(code).toHaveFocus())
     await act(async () => { code.blur() })
     await waitFor(() => expect(code).not.toHaveFocus())

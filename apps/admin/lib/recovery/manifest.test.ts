@@ -19,13 +19,13 @@ describe("the migration chain manifest", () => {
   })
 
   it("records the observed DEV ledger head, with Production/AWS still at SEC-08", () => {
-    expect(appliedMigrationHead.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
-    expect(appliedMigrationHead.version).toBe("20261201120000")
+    expect(appliedMigrationHead.filename).toBe("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")
+    expect(appliedMigrationHead.version).toBe("20261201220000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
-    expect(appliedMigrationHead.containsDataChange).toBe(true)
+    expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261202180000_telloya_offer_commercial_eligibility_v1.sql")
-    expect(migrationHead.version).toBe("20261202180000")
+    expect(migrationHead.filename).toBe("20261202200000_telloya_commercial_payment_confirmation_v1.sql")
+    expect(migrationHead.version).toBe("20261202200000")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
@@ -41,13 +41,9 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual([
       "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
-    ])
-    expect(chainAfter(appliedMigrationHead.version).map(entry => entry.filename)).toEqual([
-      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
-      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
+      "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
     ])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -120,7 +116,7 @@ describe("the migration chain manifest", () => {
       "20260916000000_relaunch_guard_data_foundation_v1.sql",
     ]
     expect(ledgerGap.every(filename => findMigration(filename)?.appliedToDev === true)).toBe(true)
-    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(130)
+    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(131)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration("20261028120000_guided_postpayment_handover_v1.sql")?.appliedToDev).toBe(true)
@@ -173,7 +169,7 @@ describe("the migration chain manifest", () => {
     expect(findMigration("20261023091735_email_confirmation_delivery_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261023091735_email_confirmation_delivery_v1.sql")?.containsDataChange).toBe(false)
     expect(findMigration(appliedMigrationHead.filename)?.appliedToDev).toBe(true)
-    expect(findMigration(appliedMigrationHead.filename)?.containsDataChange).toBe(true)
+    expect(findMigration(appliedMigrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(appliedMigrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")?.containsDataChange).toBe(true)
@@ -192,22 +188,32 @@ describe("the migration chain manifest", () => {
     // Do not replay 20261107120000. Do not apply 20261107120000 to Production.
     // Do not replay 20261106200000. Do not apply 20261106200000 to Production.
     expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
-      category: "Telloya offer premium branded email composer V2",
-      probe: "admin_private.telloya_offer_composer_contract_id_v1",
+      category: "Customer portal Telloya workspace reads",
+      probe: "public.customer_portal_telloya_overview_v1",
     })
     expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Telloya offer commercial eligibility",
-      probe: "public.admin_business_purchaser_readiness_v1",
+      category: "Customer commercial payment confirmation",
+      probe: "public.customer_portal_commercial_payment_confirmation_v1",
     })
     expect(findMigration("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")).toMatchObject({
       version: "20261201220000",
+      appliedToDev: true,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
+    expect(findMigration("20261202200000_telloya_commercial_payment_confirmation_v1.sql")).toMatchObject({
+      version: "20261202200000",
       appliedToDev: false,
       containsDataChange: false,
       safeToReplay: false,
     })
+    const confirmationSql = readFileSync(new URL("20261202200000_telloya_commercial_payment_confirmation_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(confirmationSql)).toBe(42704)
+    expect(createHash("md5").update(confirmationSql).digest("hex")).toBe("d580d81246bd9aeca5c63fd682435d34")
+    expect(createHash("sha256").update(confirmationSql).digest("hex")).toBe("7f1c9739a2a33845107126623fab7c5c09bbe49e290f50cfdf9e3b76861a59b6")
     const workspaceSql = readFileSync(new URL("20261201220000_customer_portal_telloya_workspace_reads_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(workspaceSql)).toBe(62521)
     expect(createHash("md5").update(workspaceSql).digest("hex")).toBe("9a8ed8c382505db846372b9ed9586a67")
@@ -452,7 +458,7 @@ describe("the migration chain manifest", () => {
     expect(basisSql).not.toContain("admin_case_assessment_command_v1")
     expect(findMigration("20261031160000_customer_portal_idle_timeout_v1.sql")?.containsDataChange).toBe(true)
     expect(findMigration("20261031160000_customer_portal_idle_timeout_v1.sql")?.safeToReplay).toBe(false)
-    expect(findMigration(appliedMigrationHead.filename)?.containsDataChange).toBe(true)
+    expect(findMigration(appliedMigrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration("20261101200000_customer_portal_products_v1.sql")?.containsDataChange).toBe(false)
     expect(findMigration(appliedMigrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261024233701_admin_reconcile_accepted_service_v1.sql")?.appliedToDev).toBe(true)

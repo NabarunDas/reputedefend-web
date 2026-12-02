@@ -82,6 +82,7 @@ export const PORTAL_ROUTES: readonly PortalRoute[] = [
     ["/guard", "app/portal/guard/page.tsx", "loadCustomerGuard"],
     ["/guard/document", "app/portal/guard/document/page.tsx", "loadGuardDocument"],
     ["/payments/receipt", "app/portal/payments/receipt/page.tsx", "loadReceiptDocument"],
+    ["/payments/commercial-receipt", "app/portal/payments/commercial-receipt/page.tsx", "loadCommercialReceipt"],
     ["/payments/invoice", "app/portal/payments/invoice/page.tsx", "loadInvoiceDocument"],
     ["/cases/[reference]/quotation", "app/portal/cases/[reference]/quotation/page.tsx", "loadQuotationDocument"],
     ["/guard/[selector]", "app/portal/guard/[selector]/page.tsx", "loadCustomerGuardLocation"],

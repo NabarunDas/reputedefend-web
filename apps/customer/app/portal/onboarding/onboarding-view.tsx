@@ -82,12 +82,17 @@ function paymentRecorded(request: OnboardingRequestView): boolean {
   return request.completed.includes("Payment recorded")
 }
 
+function paymentChecking(request: OnboardingRequestView): boolean {
+  return request.statusLabel === "Checking your payment"
+    || request.nextStep.includes("checking your payment")
+}
+
 function presentSteps(request: OnboardingRequestView): readonly PresentStep[] {
-  if (offerAccepted(request) || paymentRecorded(request) || request.stage === "service_setup" || request.stage === "ready") {
+  if (offerAccepted(request) || paymentRecorded(request) || paymentChecking(request) || request.stage === "service_setup" || request.stage === "ready") {
     return [
       ...EARLY_STEPS,
       { id: "offer_accepted", label: "Offer accepted" },
-      { id: "payment", label: "Payment" },
+      { id: "payment", label: paymentChecking(request) && !paymentRecorded(request) ? "Checking payment" : "Payment" },
       ...LATE_STEPS.map(step => (
         step.id === "service_setup"
           && request.stage === "service_setup"
@@ -156,6 +161,12 @@ function bannerCopy(request: OnboardingRequestView): { tone: "action" | "pending
   if (request.stage === "declined" || request.stage === "closed") {
     return { tone: "neutral", text: request.nextStep }
   }
+  if (paymentChecking(request) && request.stage === "awaiting_customer") {
+    return {
+      tone: "pending",
+      text: "We're checking your payment. Don't start another payment while verification is in progress. Your service has not started yet.",
+    }
+  }
   if (offerAccepted(request) && !paymentRecorded(request) && request.stage === "awaiting_customer") {
     return {
       tone: "pending",
@@ -200,9 +211,11 @@ function RequestProgress({ request }: { request: OnboardingRequestView }) {
   const updated = when(request.updatedAt)
   const heading = setupPending
     ? "Setup pending"
-    : offerAccepted(request) && !paymentRecorded(request) && request.stage === "awaiting_customer"
-      ? "Offer accepted"
-      : request.statusLabel
+    : paymentChecking(request)
+      ? "Checking your payment"
+      : offerAccepted(request) && !paymentRecorded(request) && request.stage === "awaiting_customer"
+        ? "Offer accepted"
+        : request.statusLabel
 
   return (
     <article className="onboarding-request">

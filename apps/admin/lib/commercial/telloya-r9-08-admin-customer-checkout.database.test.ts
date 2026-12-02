@@ -337,9 +337,9 @@ function fakePrep(args: {
 
 beforeAll(async () => {
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-    "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
-    "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
-  ])
+      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
+      "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
+    ])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`
@@ -410,6 +410,7 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
       deps: {
         provider,
         origin,
+        offerRef: row.public_ref,
         telloyaStripeTestCheckoutAuthorized: false,
         ensureStripeCustomer: async () => "cus_R908Basic01",
         recordPrice: async () => true,
@@ -875,6 +876,7 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
       deps: {
         provider: { mode: "stripe_test" } as ReturnType<typeof createFakePaymentProvider>,
         origin,
+        offerRef: "VC-26-AB2347",
         telloyaStripeTestCheckoutAuthorized: false,
         ensureStripeCustomer: async () => "cus_Blocked01",
         recordPrice: async () => true,

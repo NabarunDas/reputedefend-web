@@ -228,8 +228,8 @@ it("replays the current Checkout and refuses a stale or ineligible receipt", asy
     idempotencyKey: String(first.idempotencyKey),
     stripeCustomerId: stripeCustomer,
     stripePriceId: price.priceId,
-    successUrl: `${origin}/pay/return`,
-    cancelUrl: `${origin}/pay/return`,
+    successUrl: `${origin}/pay/return?offer=VC-26-PAY2AT&checkout={CHECKOUT_SESSION_ID}&result=success`,
+    cancelUrl: `${origin}/pay/return?offer=VC-26-PAY2AT&checkout={CHECKOUT_SESSION_ID}&result=cancelled`,
     metadata: {
       customerId: alex,
       commercialSubscriptionId: subscription,
@@ -279,7 +279,8 @@ it("replays the current Checkout and refuses a stale or ineligible receipt", asy
     [requestA],
   )).toEqual([{ receipts: 1 }])
 
-  const opened = await openCommercialCheckout(origin, replay as Parameters<typeof openCommercialCheckout>[1], provider)
+  const offerRef = "VC-26-PAY2AT"
+  const opened = await openCommercialCheckout(origin, replay as Parameters<typeof openCommercialCheckout>[1], provider, offerRef)
   expect(opened.status).toBe(200)
   expect(await opened.json()).toMatchObject({ status: "ok" })
   expect(provider.checkouts).toBe(1)
@@ -288,20 +289,20 @@ it("replays the current Checkout and refuses a stale or ineligible receipt", asy
   const other = await rpc<Row>("customer_portal_commercial_payment_prepare_v1", [session, requestB, "VC-26-PAY2AT"])
   expect(other.checkoutSessionId).toBe(checkout.id)
   expect(other.providerOperationId).toBe(first.providerOperationId)
-  const reused = await openCommercialCheckout(origin, other as Parameters<typeof openCommercialCheckout>[1], provider)
+  const reused = await openCommercialCheckout(origin, other as Parameters<typeof openCommercialCheckout>[1], provider, offerRef)
   expect(reused.status).toBe(200)
   expect(provider.checkouts).toBe(1)
 
   const stored = provider.objects.get(checkout.id) as { amountMinor: number | null }
   stored.amountMinor = 0
   const prepared = replay as Parameters<typeof openCommercialCheckout>[1]
-  expect((await openCommercialCheckout(origin, prepared, provider)).status).toBe(409)
+  expect((await openCommercialCheckout(origin, prepared, provider, offerRef)).status).toBe(409)
   stored.amountMinor = null
-  expect((await openCommercialCheckout(origin, prepared, provider)).status).toBe(409)
+  expect((await openCommercialCheckout(origin, prepared, provider, offerRef)).status).toBe(409)
   stored.amountMinor = 1
-  expect((await openCommercialCheckout(origin, prepared, provider)).status).toBe(409)
+  expect((await openCommercialCheckout(origin, prepared, provider, offerRef)).status).toBe(409)
   stored.amountMinor = 4900
-  expect((await openCommercialCheckout(origin, prepared, provider)).status).toBe(200)
+  expect((await openCommercialCheckout(origin, prepared, provider, offerRef)).status).toBe(200)
   expect(provider.checkouts).toBe(1)
 
   await q(

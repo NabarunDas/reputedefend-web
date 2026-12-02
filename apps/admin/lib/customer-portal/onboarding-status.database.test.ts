@@ -414,7 +414,7 @@ describe("customer_portal_onboarding_status_v1", () => {
     })
     const preparing = await rows<{ value: { statusLabel: string; nextStep: string; completed: string[] } }>(
       `select admin_private.customer_portal_onboarding_projection_v1(
-        'OFFERED', 'verified', true, 1, true, null, false, null, false
+        'OFFERED', 'verified', true, 1, true, null, false, false, null, false
       ) as value`,
     )
     expect(preparing[0].value.statusLabel).toBe("Offer being prepared")
@@ -460,14 +460,14 @@ describe("customer_portal_onboarding_status_v1", () => {
 
     const projected = await rows<{ value: { stage: string; statusLabel: string } }>(
       `select admin_private.customer_portal_onboarding_projection_v1(
-        'READY', 'verified', true, 1, true, 'ACTIVE', false, 'LIVE', false
+        'READY', 'verified', true, 1, true, 'ACTIVE', false, false, 'LIVE', false
       ) as value`,
     )
     expect(projected[0].value.stage).not.toBe("ready")
     expect(projected[0].value.statusLabel).not.toBe("Ready for use")
     const ready = await rows<{ value: { stage: string; statusLabel: string; customerActionRequired: boolean } }>(
       `select admin_private.customer_portal_onboarding_projection_v1(
-        'PROVISIONING', 'verified', true, 1, true, 'ACTIVE', true, 'LIVE', true
+        'PROVISIONING', 'verified', true, 1, true, 'ACTIVE', true, false, 'LIVE', true
       ) as value`,
     )
     expect(ready[0].value).toMatchObject({ stage: "ready", statusLabel: "Ready for use", customerActionRequired: false })
@@ -613,7 +613,7 @@ describe("customer_portal_onboarding_status_v1", () => {
   it("does not complete an offer or setup without the recorded evidence", async () => {
     const projected = async (args: unknown[]) => rows<{ value: { stage: string; statusLabel: string; completed: string[] } }>(
       `select admin_private.customer_portal_onboarding_projection_v1(
-        $1, 'verified', true, 2, true, $2, false, $3, $4
+        $1, 'verified', true, 2, true, $2, false, false, $3, $4
       ) as value`,
       args,
     )
@@ -622,7 +622,7 @@ describe("customer_portal_onboarding_status_v1", () => {
     expect(offered[0].value.completed).not.toContain("Offer recorded")
 
     const activeOnly = await projected(["IN_REVIEW", "ACTIVE", null, false])
-    expect(activeOnly[0].value).toMatchObject({ stage: "service_setup", statusLabel: "Service setup" })
+    expect(activeOnly[0].value).toMatchObject({ stage: "service_setup", statusLabel: "Setup pending" })
     expect(activeOnly[0].value.completed).toContain("Offer recorded")
     expect(activeOnly[0].value.completed).not.toContain("Service setup recorded")
     expect(activeOnly[0].value.completed).not.toContain("Ready for use")
@@ -695,7 +695,7 @@ describe("customer_portal_onboarding_status_v1", () => {
   it("does not treat a mailbox state as an email action once verification is already recorded", async () => {
     const unverified = await rows<{ value: { stage: string; customerActionRequired: boolean; nextStep: string } }>(
       `select admin_private.customer_portal_onboarding_projection_v1(
-        'MAILBOX_REQUIRED', null, false, 0, false, null, false, null, false
+        'MAILBOX_REQUIRED', null, false, 0, false, null, false, false, null, false
       ) as value`,
     )
     expect(unverified[0].value).toMatchObject({

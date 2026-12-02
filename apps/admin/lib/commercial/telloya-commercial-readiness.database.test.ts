@@ -28,17 +28,17 @@ const commercialTail = [
 ]
 
 describe("Telloya commercial migration chain", () => {
-  it("records the commercial tail as applied with Telloya workspace reads pending", () => {
-    expect(appliedMigrationHead.filename).toBe("20261201120000_telloya_offer_premium_email_v2.sql")
+  it("records the commercial tail as applied with eligibility and payment confirmation pending", () => {
+    expect(appliedMigrationHead.filename).toBe("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
-    expect(appliedMigrationHead.containsDataChange).toBe(true)
+    expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
     const pending = pendingMigrations()
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
     expect(pending.map(entry => entry.filename)).toEqual([
-      "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
       "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
+      "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
     ])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({

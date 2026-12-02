@@ -121,6 +121,7 @@ export type ProductSources = {
 const PROGRESS_HREF = "/portal/onboarding"
 const SETUP_HREF = "/portal/onboarding/setup"
 const PAYMENT_RECEIVED_STEP = "Payment received. Your AI receptionist setup has not started."
+const PAYMENT_CHECKING_STEP = "We're checking your payment. Don't start another payment while verification is in progress."
 const GUARD_PACKAGE_STEP = "Included in your package. Monitoring setup is pending."
 const GUARD_ALLOCATION_STEP = "Guard monitoring is not active from this bundle."
 
@@ -449,7 +450,14 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   const paymentReceived = statuses.length > 0
     && statuses.every(status => status === "pending")
     && locations.some(location => location.nextStep === PAYMENT_RECEIVED_STEP)
-  const label = paymentReceived ? "Setup pending" : summaryLabel(statuses)
+  const paymentChecking = statuses.length > 0
+    && statuses.every(status => status === "pending")
+    && locations.some(location => location.nextStep === PAYMENT_CHECKING_STEP)
+  const label = paymentReceived
+    ? "Setup pending"
+    : paymentChecking
+      ? "Payment checking"
+      : summaryLabel(statuses)
   const lines = detailLines(commercial.businesses, "telloya")
   if (label === STATUS_UNAVAILABLE) {
     return {
@@ -490,10 +498,14 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
     statusLabel: label,
     context: paymentReceived
       ? "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps."
-      : lines ? sentence(lines) : null,
+      : paymentChecking
+        ? "We're checking your payment. Don't start another payment while verification is in progress."
+        : lines ? sentence(lines) : null,
     actions: canOpenWorkspace
       ? uniqueActions([openDashboard("/portal/telloya"), ...setupLink])
-      : setupLink,
+      : paymentChecking
+        ? [{ label: "Open setup progress", href: "/portal/onboarding", kind: "track_progress" as const }, ...setupLink]
+        : setupLink,
     attention: next,
     unavailableReason: null,
   }

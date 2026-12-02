@@ -21,6 +21,8 @@ const PROVIDER_REF = {
   session: COMMERCIAL_CHECKOUT_SESSION_ID,
 }
 
+const OFFER_REF = /^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
+
 export type CommercialCheckoutPreparation = {
   providerOperationId: string
   priceOperationId: string
@@ -48,6 +50,8 @@ export type CommercialCheckoutPreparation = {
 export type CommercialCheckoutInitiationDeps = {
   provider: PaymentProvider
   origin: string
+  /** Commercial public reference carried on the Stripe return URL as a soft selector. */
+  offerRef: string
   ensureStripeCustomer: (customerId: string) => Promise<string>
   recordPrice: (operationId: string, priceId: string, productId: string) => Promise<boolean>
   recordCheckout: (operationId: string, sessionId: string) => Promise<{ ok: boolean; activated: boolean }>
@@ -58,6 +62,22 @@ export type CommercialCheckoutInitiationDeps = {
    * authorised; this phase does not enable the env flag.
    */
   telloyaStripeTestCheckoutAuthorized?: boolean
+}
+
+/** Commercial return URL. Offer and Checkout session are selectors, never payment evidence. */
+export function commercialPaymentReturnUrl(
+  origin: string,
+  offerRef: string,
+  result: "success" | "cancelled",
+): string {
+  if (!OFFER_REF.test(offerRef)) return `${origin}/pay/return`
+  const params = new URLSearchParams({
+    offer: offerRef,
+    checkout: "{CHECKOUT_SESSION_ID}",
+    result,
+  })
+  // Stripe replaces the literal {CHECKOUT_SESSION_ID} placeholder.
+  return `${origin}/pay/return?${params.toString().replace("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}")}`
 }
 
 export type CommercialCheckoutInitiationResult =
@@ -155,6 +175,9 @@ export async function initiateCommercialCheckout(
   if (!commercialCheckoutPreparationOk(prepared)) {
     return { status: "refused", reason: "preparation_invalid" }
   }
+  if (!OFFER_REF.test(deps.offerRef)) {
+    return { status: "refused", reason: "offer_ref_invalid" }
+  }
   const allowed = commercialCheckoutProviderAllowed(deps.provider, {
     productName: prepared.productName,
     telloyaStripeTestCheckoutAuthorized: deps.telloyaStripeTestCheckoutAuthorized === true,
@@ -171,6 +194,8 @@ export async function initiateCommercialCheckout(
     acceptanceId: prepared.acceptanceId,
     providerOperationId: prepared.providerOperationId,
   }
+  const successUrl = commercialPaymentReturnUrl(deps.origin, deps.offerRef, "success")
+  const cancelUrl = commercialPaymentReturnUrl(deps.origin, deps.offerRef, "cancelled")
 
   try {
     const stripeCustomer = prepared.stripeCustomerId || await deps.ensureStripeCustomer(prepared.customerId)
@@ -226,8 +251,8 @@ export async function initiateCommercialCheckout(
       idempotencyKey: prepared.idempotencyKey,
       stripeCustomerId: stripeCustomer,
       stripePriceId,
-      successUrl: `${deps.origin}/pay/return`,
-      cancelUrl: `${deps.origin}/pay/return`,
+      successUrl,
+      cancelUrl,
       metadata,
     })
     if (checkout.amountMinor !== 0 || checkout.livemode !== (deps.provider.mode === "stripe_live")) {

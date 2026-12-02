@@ -489,12 +489,12 @@ describe("atomic commercial payment settlement", () => {
     expect(text).not.toMatch(/cus_|sub_|si_|amount_minor|provider_event/)
     const projected = await rows<{ value: Row }>(
       `select admin_private.customer_portal_onboarding_projection_v1(
-        'IN_REVIEW', 'verified', true, 2, true, 'ACTIVE', false, null, false
+        'IN_REVIEW', 'verified', true, 2, true, 'ACTIVE', false, false, null, false
       ) as value`,
     )
     expect(projected[0].value).toMatchObject({
       stage: "service_setup",
-      statusLabel: "Service setup",
+      statusLabel: "Setup pending",
       nextStep: "Payment is recorded. Service setup has not started.",
     })
     expect(projected[0].value.completed).not.toContain("Ready for use")

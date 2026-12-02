@@ -71,9 +71,9 @@ function invitationHashes(requestId: string) {
 
 beforeAll(async () => {
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-    "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
-    "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
-  ])
+      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
+      "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
+    ])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

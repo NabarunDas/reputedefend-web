@@ -215,9 +215,9 @@ describe("the migration chain manifest", () => {
       safeToReplay: false,
     })
     const confirmationSql = readFileSync(new URL("20261202200000_telloya_commercial_payment_confirmation_v1.sql", directory), "utf8")
-    expect(Buffer.byteLength(confirmationSql)).toBe(42191)
-    expect(createHash("md5").update(confirmationSql).digest("hex")).toBe("61468325f7846c09ed4f2d826e4d8fa6")
-    expect(createHash("sha256").update(confirmationSql).digest("hex")).toBe("5e42c58031029927a5995bc6da0f243ecb29273dd6fbe93c5f3759470e9cbfa1")
+    expect(Buffer.byteLength(confirmationSql)).toBe(42233)
+    expect(createHash("md5").update(confirmationSql).digest("hex")).toBe("5d46c1d0b79fbad9fc07fd073bce1baf")
+    expect(createHash("sha256").update(confirmationSql).digest("hex")).toBe("6815df01e255fc76b278a4f62b35d578a600fa4ae78eeb7f5b338b8034c6fb65")
     const workspaceSql = readFileSync(new URL("20261201220000_customer_portal_telloya_workspace_reads_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(workspaceSql)).toBe(62521)
     expect(createHash("md5").update(workspaceSql).digest("hex")).toBe("9a8ed8c382505db846372b9ed9586a67")

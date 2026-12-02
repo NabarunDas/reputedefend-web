@@ -478,7 +478,7 @@ BEGIN
     label := 'Awaiting verification';
     waiting := 'you';
     action_needed := true;
-    next_step := 'Confirm the email address for this request.';
+      next_step := 'Confirm the email address on this request. Signing in does not complete that check.';
   ELSIF p_request_state = 'IN_REVIEW' THEN
     stage := 'under_review';
     label := 'Request in progress';

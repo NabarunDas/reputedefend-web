@@ -542,7 +542,7 @@ describe("commercial post-payment handover", () => {
     expect(productsBefore).toContain("\"status\":\"not_subscribed\"")
     expect(productsBefore).not.toContain("Monitoring setup is pending")
     const progress = await rpc<{ requests: Array<{ statusLabel: string; nextStep: string }> }>("customer_portal_onboarding_status_v1", [session])
-    expect(progress.requests.some(request => request.statusLabel === "Service setup")).toBe(true)
+    expect(progress.requests.some(request => request.statusLabel === "Setup pending")).toBe(true)
     expect(progress.requests.some(request => request.nextStep === "Payment is recorded. Service setup has not started.")).toBe(true)
     expect(JSON.stringify(progress)).not.toContain("Ready for use")
     expect(await handover(blakeSession)).toEqual({ subscriptions: [] })

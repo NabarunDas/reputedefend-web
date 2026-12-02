@@ -409,6 +409,7 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
       deps: {
         provider,
         origin,
+        offerRef: row.public_ref,
         telloyaStripeTestCheckoutAuthorized: false,
         ensureStripeCustomer: async () => "cus_R908Basic01",
         recordPrice: async () => true,
@@ -774,6 +775,7 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
       deps: {
         provider: { mode: "stripe_test" } as ReturnType<typeof createFakePaymentProvider>,
         origin,
+        offerRef: "VC-26-AB2347",
         telloyaStripeTestCheckoutAuthorized: false,
         ensureStripeCustomer: async () => "cus_Blocked01",
         recordPrice: async () => true,

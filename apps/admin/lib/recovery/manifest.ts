@@ -2096,8 +2096,8 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Source-only commercial payment confirmation return reads.
-    // Repository file: 42191 bytes. MD5 61468325f7846c09ed4f2d826e4d8fa6.
-    // SHA-256 5e42c58031029927a5995bc6da0f243ecb29273dd6fbe93c5f3759470e9cbfa1.
+    // Repository file: 42233 bytes. MD5 5d46c1d0b79fbad9fc07fd073bce1baf.
+    // SHA-256 6815df01e255fc76b278a4f62b35d578a600fa4ae78eeb7f5b338b8034c6fb65.
     // Schema and functions only. containsDataChange false. appliedToDev false.
     // Do not apply 20261202200000 to hosted DEV from Cursor. Do not apply to
     // Production. Do not edit or replay applied migrations.

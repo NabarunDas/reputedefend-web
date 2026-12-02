@@ -50,9 +50,17 @@ export default async function TelloyaVisualPage({
 
   if (view === "calls") {
     const items = telloyaCallsFixture(state)
+    const limit = items.length > 0 ? Math.min(2, items.length) : 25
+    const pageItems = items.slice(0, limit)
     return (
       <TelloyaCallsView
-        page={{ items, total: items.length, limit: 25, offset: 0, hasMore: false }}
+        page={{
+          items: pageItems,
+          total: items.length,
+          limit,
+          offset: 0,
+          hasMore: items.length > limit,
+        }}
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
       />
@@ -60,9 +68,17 @@ export default async function TelloyaVisualPage({
   }
   if (view === "enquiries") {
     const items = telloyaEnquiriesFixture(state)
+    const limit = items.length > 0 ? Math.min(1, items.length) : 25
+    const pageItems = items.slice(0, limit)
     return (
       <TelloyaEnquiriesView
-        page={{ items, total: items.length, limit: 25, offset: 0, hasMore: false }}
+        page={{
+          items: pageItems,
+          total: items.length,
+          limit,
+          offset: 0,
+          hasMore: items.length > limit,
+        }}
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
       />

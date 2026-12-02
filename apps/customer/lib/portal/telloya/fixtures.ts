@@ -101,7 +101,7 @@ export function telloyaOverviewFixture(state: TelloyaFixtureState = "active"): T
       asOf: "2026-12-01T18:00:00.000Z",
       status: "setup",
       statusLabel: "Setup in progress",
-      nextAction: "Finish setup before Telloya can take live calls. Payment does not activate the service by itself.",
+      nextAction: "Finish setup with ProfileRelaunch before Telloya can take live calls.",
       businessName: "ABC Plumbing",
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
@@ -130,14 +130,13 @@ export function telloyaOverviewFixture(state: TelloyaFixtureState = "active"): T
       periodLabel: "1–31 Dec 2026",
     }
   }
-  const multi = state === "multi"
   return {
     asOf: "2026-12-01T18:00:00.000Z",
     status: "active",
     statusLabel: "Active",
     nextAction: "Review the incomplete enquiry from Depot when you can.",
     businessName: "ABC Plumbing",
-    locations: multi ? [...locations] : [locations[0]],
+    locations: [...locations],
     selectedLocationSelector: locations[0].selector,
     planLabel: "Basic plan",
     callsHandled: { state: "ready", value: 3, label: "3 calls this period" },
@@ -175,8 +174,8 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
       overageRateMinor: 25,
       overageCapMinor: null,
       notes: [
-        "Included minutes come from the accepted offer.",
-        "Usage totals appear after the service is active and eligible calls are recorded.",
+        "Included minutes come from your accepted offer.",
+        "Usage totals appear after Telloya is live and eligible calls are recorded.",
       ],
     }
   }
@@ -191,7 +190,7 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
       overageOptIn: false,
       overageRateMinor: 25,
       overageCapMinor: null,
-      notes: ["Usage is unavailable while this Telloya service is suspended."],
+      notes: ["Usage details are paused while this Telloya service is suspended."],
     }
   }
   if (state === "empty") {
@@ -206,8 +205,8 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
       overageRateMinor: 25,
       overageCapMinor: null,
       notes: [
-        "Unused minutes do not roll over.",
-        "Additional minutes are not authorised on this offer.",
+        "Unused minutes do not roll over to the next period.",
+        "Additional minutes are not included on this plan.",
       ],
     }
   }
@@ -222,10 +221,10 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
     overageRateMinor: 25,
     overageCapMinor: 1000,
     notes: [
-      "Used minutes are subscription-wide for the trusted environment lane after recorded corrections.",
-      "Call and enquiry counts on the dashboard stay location-scoped.",
-      "Open reservations are not treated as final usage.",
-      "Extra minutes are authorised at 25p per minute up to a £10.00 monthly cap. The cap is not a committed charge.",
+      "Usage minutes are counted across your subscription.",
+      "Dashboard call and enquiry counts stay limited to the selected location.",
+      "In-progress calls are not counted as final usage until they complete.",
+      "Additional minutes are available at 25p per minute, up to £10.00 this month.",
     ],
   }
 }
@@ -240,19 +239,19 @@ export function telloyaSettingsFixture(state: TelloyaFixtureState = "active"): T
     businessName: overview.businessName,
     locations: overview.locations,
     forwardingStatus: state === "active" || state === "multi" || state === "empty"
-      ? "Forwarding instructions recorded. Live forwarding remains a separate activation step."
-      : "Forwarding is not active yet.",
+      ? "Call forwarding details are on file. Final activation is completed with ProfileRelaunch."
+      : "Call forwarding is not active yet.",
     receptionistCapabilities: [
       "Capture caller name and callback number",
-      "Record service requested and callback window",
-      "Store a short lead summary when captured",
+      "Record the service requested and preferred callback window",
+      "Save a short enquiry summary when details are captured",
     ],
     billingHref: "/portal/payments",
     supportHref: "/portal/messages",
     notes: [
-      "Capabilities listed are supported capture features, not a live configuration dump.",
-      "Plan changes and cancellation are handled through ProfileRelaunch support — this page does not invent self-service controls.",
-      "Provider settings are not edited from the Customer Portal.",
+      "These capabilities describe what Telloya can capture for your business.",
+      "Plan changes and cancellation are arranged through ProfileRelaunch support.",
+      "Telephone and receptionist changes are handled with ProfileRelaunch.",
     ],
   }
 }

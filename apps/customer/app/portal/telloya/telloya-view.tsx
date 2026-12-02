@@ -40,10 +40,20 @@ function enquiryHref(selector: string, selected: string | null) {
   return `/portal/telloya/enquiries/${selector}${locationQuery(selected)}`
 }
 
-function pageHref(basePath: string, selected: string | null, offset: number) {
+function pageHref(
+  basePath: string,
+  selected: string | null,
+  offset: number,
+  extra?: Record<string, string | undefined>,
+) {
   const params = new URLSearchParams()
   if (selected && /^tl-[0-9a-f]{64}$/.test(selected)) params.set("location", selected)
   if (offset > 0) params.set("offset", String(offset))
+  if (extra) {
+    for (const [key, value] of Object.entries(extra)) {
+      if (value) params.set(key, value)
+    }
+  }
   const query = params.toString()
   return query ? `${basePath}?${query}` : basePath
 }
@@ -51,6 +61,11 @@ function pageHref(basePath: string, selected: string | null, offset: number) {
 function metricDisplay(value: number | null, state: string) {
   if (state === "ready" || state === "zero") return value ?? 0
   return "—"
+}
+
+function moneyFromMinor(minor: number | null) {
+  if (minor == null) return null
+  return `£${(minor / 100).toFixed(2)}`
 }
 
 function KpiIcon({ kind }: { kind: "calls" | "enquiries" | "usage" }) {
@@ -89,62 +104,133 @@ function KpiIcon({ kind }: { kind: "calls" | "enquiries" | "usage" }) {
   )
 }
 
+function UsageRing({
+  percent,
+  label,
+  caption,
+  state,
+}: {
+  percent: number | null
+  label: string
+  caption: string
+  state: string
+}) {
+  const radius = 54
+  const circumference = 2 * Math.PI * radius
+  const filled = percent == null ? 0 : Math.min(100, Math.max(0, percent))
+  const dash = (filled / 100) * circumference
+  return (
+    <div className="telloya-usage-ring" data-state={state}>
+      <svg
+        className="telloya-usage-ring-svg"
+        viewBox="0 0 128 128"
+        role="img"
+        aria-label={
+          percent != null
+            ? `${percent}% of included minutes used`
+            : state === "pending"
+              ? "Usage will appear after activation"
+              : "Usage unavailable"
+        }
+      >
+        <circle className="telloya-usage-ring-track" cx="64" cy="64" r={radius} />
+        <circle
+          className="telloya-usage-ring-progress"
+          cx="64"
+          cy="64"
+          r={radius}
+          strokeDasharray={`${dash} ${circumference}`}
+          transform="rotate(-90 64 64)"
+        />
+        <text className="telloya-usage-ring-value" x="64" y="60" textAnchor="middle">
+          {percent != null ? `${percent}%` : "—"}
+        </text>
+        <text className="telloya-usage-ring-sub" x="64" y="78" textAnchor="middle">
+          used
+        </text>
+      </svg>
+      <div className="telloya-usage-ring-copy">
+        <p className="telloya-usage-ring-label">{label}</p>
+        <p className="telloya-usage-ring-caption">{caption}</p>
+      </div>
+    </div>
+  )
+}
+
 function Pagination({
   basePath,
   selected,
   page,
+  extra,
 }: {
   basePath: string
   selected: string | null
   page: { total: number; limit: number; offset: number; hasMore: boolean }
+  extra?: Record<string, string | undefined>
 }) {
-  if (page.total <= page.limit && page.offset === 0) return null
+  if (page.total <= 0) return null
   const prevOffset = Math.max(page.offset - page.limit, 0)
   const nextOffset = page.offset + page.limit
   const from = page.total === 0 ? 0 : page.offset + 1
   const to = Math.min(page.offset + page.limit, page.total)
+  const canPaginate = page.total > page.limit || page.offset > 0 || page.hasMore
   return (
     <nav className="telloya-pagination" aria-label="Results pages">
       <p className="telloya-pagination-status">
         Showing {from}–{to} of {page.total}
       </p>
-      <div className="telloya-pagination-actions">
-        {page.offset > 0 ? (
-          <a className="portal-button secondary" href={pageHref(basePath, selected, prevOffset)}>Previous</a>
-        ) : (
-          <span className="telloya-pagination-disabled" aria-disabled="true">Previous</span>
-        )}
-        {page.hasMore ? (
-          <a className="portal-button secondary" href={pageHref(basePath, selected, nextOffset)}>Next</a>
-        ) : (
-          <span className="telloya-pagination-disabled" aria-disabled="true">Next</span>
-        )}
-      </div>
+      {canPaginate ? (
+        <div className="telloya-pagination-actions">
+          {page.offset > 0 ? (
+            <a className="portal-button secondary" href={pageHref(basePath, selected, prevOffset, extra)}>Previous</a>
+          ) : (
+            <span className="telloya-pagination-disabled" aria-disabled="true">Previous</span>
+          )}
+          {page.hasMore ? (
+            <a className="portal-button secondary" href={pageHref(basePath, selected, nextOffset, extra)}>Next</a>
+          ) : (
+            <span className="telloya-pagination-disabled" aria-disabled="true">Next</span>
+          )}
+        </div>
+      ) : null}
     </nav>
   )
 }
 
-function LocationSelect({
+function ListFilters({
   locations,
   selected,
   basePath,
+  scopeNote,
 }: {
   locations: TelloyaOverview["locations"]
   selected: string | null
   basePath: string
+  scopeNote: string
 }) {
-  if (locations.length <= 1) return null
+  const multi = locations.length > 1
   return (
-    <form className="telloya-location-form" method="get" action={basePath}>
-      <label htmlFor="telloya-location">Location</label>
-      <select id="telloya-location" name="location" defaultValue={selected ?? locations[0]?.selector}>
-        {locations.map(location => (
-          <option key={location.selector} value={location.selector}>
-            {location.businessName} · {location.name}
-          </option>
-        ))}
-      </select>
-      <button type="submit" className="portal-button secondary">Show</button>
+    <form className="telloya-filter-bar" method="get" action={basePath}>
+      <div className="telloya-filter-fields">
+        {multi ? (
+          <label className="telloya-filter-field">
+            <span>Location</span>
+            <select name="location" defaultValue={selected ?? locations[0]?.selector}>
+              {locations.map(location => (
+                <option key={location.selector} value={location.selector}>
+                  {location.businessName} · {location.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <p className={multi ? "telloya-filter-scope telloya-filter-scope-inline" : "telloya-filter-scope"}>
+          {scopeNote}
+        </p>
+      </div>
+      {multi ? (
+        <button type="submit" className="portal-button secondary">Apply</button>
+      ) : null}
     </form>
   )
 }
@@ -160,7 +246,7 @@ export function TelloyaUnavailable({ title = "We couldn’t load Telloya" }: { t
     <div className="telloya-page">
       <div className="telloya-state-panel portal-state-panel">
         <h1>{title}</h1>
-        <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
+        <p>Refresh the page and try again. If the problem continues, contact support.</p>
         <p className="case-back"><a className="portal-button secondary" href="/portal/products">Back to My Products</a></p>
       </div>
     </div>
@@ -171,8 +257,8 @@ export function TelloyaClosed() {
   return (
     <div className="telloya-page">
       <div className="telloya-state-panel portal-state-panel">
-        <h1>Telloya workspace is not available yet</h1>
-        <p>Your products and setup progress remain available. This page does not invent a live command centre.</p>
+        <h1>Telloya is not available yet</h1>
+        <p>Your products and setup progress remain available from My Products.</p>
         <p className="case-back"><a className="portal-button secondary" href="/portal/products">Back to My Products</a></p>
       </div>
     </div>
@@ -182,27 +268,34 @@ export function TelloyaClosed() {
 export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
   const location = data.selectedLocationSelector
   const active = data.status === "active" || data.status === "pilot"
+  const usageParts = data.minutesRemaining.label.match(/(\d+)\s+of\s+(\d+)/i)
+  const usedEstimate = usageParts
+    ? Math.max(0, Number(usageParts[2]) - Number(usageParts[1]))
+    : null
+  const includedEstimate = usageParts ? Number(usageParts[2]) : null
+  const usagePercent =
+    includedEstimate && includedEstimate > 0 && usedEstimate != null
+      ? Math.min(100, Math.max(0, Math.round((usedEstimate / includedEstimate) * 100)))
+      : data.minutesRemaining.state === "zero"
+        ? 0
+        : null
+
   const kpis = [
     {
       key: "calls",
       kind: "calls" as const,
-      title: "Calls",
+      title: "Calls this period",
       href: `/portal/telloya/calls${locationQuery(location)}`,
       metric: data.callsHandled,
+      scope: "For the selected location",
     },
     {
       key: "enquiries",
       kind: "enquiries" as const,
-      title: "Enquiries",
+      title: "Enquiries this period",
       href: `/portal/telloya/enquiries${locationQuery(location)}`,
       metric: data.enquiriesCaptured,
-    },
-    {
-      key: "usage",
-      kind: "usage" as const,
-      title: "Minutes remaining",
-      href: `/portal/telloya/usage${locationQuery(location)}`,
-      metric: data.minutesRemaining,
+      scope: "For the selected location",
     },
   ]
 
@@ -230,21 +323,12 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
           />
         </div>
         <div className="telloya-cinematic-copy">
-          <Image
-            src="/brand/telloya-connected-t-lockup.webp"
-            alt=""
-            width={640}
-            height={160}
-            sizes="(max-width: 640px) 160px, 200px"
-            className="telloya-cinematic-lockup"
-            priority
-          />
           <div className="telloya-cinematic-heading">
             <h1 id="telloya-overview-heading">{data.businessName}</h1>
             <p className="telloya-status-pill" data-tone={statusTone(data.status)}>{data.statusLabel}</p>
           </div>
           <p className="telloya-cinematic-meta">
-            {[data.planLabel, data.periodLabel ? `Period ${data.periodLabel}` : null]
+            {[data.planLabel, data.periodLabel ? `Billing period ${data.periodLabel}` : null]
               .filter(Boolean)
               .join(" · ") || "Telloya workspace"}
           </p>
@@ -261,33 +345,53 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         </div>
       </section>
 
-      <LocationSelect locations={data.locations} selected={location} basePath="/portal/telloya" />
+      <ListFilters
+        locations={data.locations}
+        selected={location}
+        basePath="/portal/telloya"
+        scopeNote="Call and enquiry counts follow the selected location. Usage is subscription-wide."
+      />
 
-      <section className="telloya-kpi-grid" aria-label="Service metrics">
+      <section className="telloya-kpi-grid telloya-kpi-grid-overview" aria-label="Service metrics">
         {kpis.map(item => (
           <a key={item.key} className="telloya-kpi" href={item.href} data-state={item.metric.state}>
             <span className="telloya-kpi-icon"><KpiIcon kind={item.kind} /></span>
             <span className="telloya-kpi-label">{item.title}</span>
             <span className="telloya-kpi-value">{metricDisplay(item.metric.value, item.metric.state)}</span>
             <span className="telloya-kpi-caption">{item.metric.label}</span>
+            <span className="telloya-kpi-scope">{item.scope}</span>
           </a>
         ))}
+        <a
+          className="telloya-kpi telloya-kpi-usage"
+          href={`/portal/telloya/usage${locationQuery(location)}`}
+          data-state={data.minutesRemaining.state}
+        >
+          <span className="telloya-kpi-label">Monthly usage</span>
+          <UsageRing
+            percent={usagePercent}
+            label={`${metricDisplay(data.minutesRemaining.value, data.minutesRemaining.state)} min left`}
+            caption={data.minutesRemaining.label}
+            state={data.minutesRemaining.state}
+          />
+          <span className="telloya-kpi-scope">Subscription-wide across your locations</span>
+        </a>
       </section>
 
       <div className="telloya-overview-split">
         <section className="telloya-panel-card" aria-labelledby="telloya-recent-heading">
           <h2 id="telloya-recent-heading">Recent enquiries</h2>
           {data.recentEnquiries.length === 0 ? (
-            <p>No permitted enquiries to show for this period.</p>
+            <p>No enquiries to show for this period.</p>
           ) : (
             <ul className="telloya-list">
               {data.recentEnquiries.map(item => (
                 <li key={item.selector}>
                   <a href={enquiryHref(item.selector, location)}>
-                    <span>{item.callerName ?? "Caller name not captured"}</span>
+                    <span>{item.callerName ?? "Name not captured"}</span>
                     <span>{item.serviceRequested ?? "Service not captured"}</span>
                     <span>{when(item.createdAt)} · {item.locationName}</span>
-                    {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Incomplete</span> : null}
+                    {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
                   </a>
                 </li>
               ))}
@@ -296,8 +400,8 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         </section>
 
         <section className="telloya-panel-card telloya-next-panel" aria-labelledby="telloya-next-heading">
-          <h2 id="telloya-next-heading">Next action</h2>
-          <p>{data.nextAction ?? "Your AI receptionist workspace for permitted call and enquiry activity."}</p>
+          <h2 id="telloya-next-heading">Next step</h2>
+          <p>{data.nextAction ?? "Review recent calls and enquiries when you are ready."}</p>
           <p className="telloya-next-links">
             <a href={`/portal/telloya/usage${locationQuery(location)}`}>Open usage</a>
             <a href={`/portal/telloya/enquiries${locationQuery(location)}`}>View all enquiries</a>
@@ -305,7 +409,7 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         </section>
       </div>
 
-      <p className="telloya-asof">As of {when(data.asOf)}</p>
+      <p className="telloya-asof">Updated {when(data.asOf)}</p>
     </div>
   )
 }
@@ -325,13 +429,17 @@ export function TelloyaCallsView({
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
           <h1>Call history</h1>
-          <p className="lead">Permitted customer calls for this workspace.</p>
-          {selected ? <p className="telloya-scope">Showing the selected authorized location.</p> : null}
+          <p className="lead">Recent customer calls for your Telloya service.</p>
         </div>
       </header>
-      <LocationSelect locations={locations} selected={selected} basePath="/portal/telloya/calls" />
+      <ListFilters
+        locations={locations}
+        selected={selected}
+        basePath="/portal/telloya/calls"
+        scopeNote="Results follow the selected location."
+      />
       {calls.length === 0 ? (
-        <p className="telloya-empty">No permitted calls to show.</p>
+        <p className="telloya-empty">No calls to show for this view.</p>
       ) : (
         <>
           <ul className="telloya-call-cards">
@@ -379,7 +487,7 @@ export function TelloyaCallsView({
           <Pagination basePath="/portal/telloya/calls" selected={selected} page={page} />
         </>
       )}
-      <p className="telloya-discreet-note">Recordings and transcripts are not available here.</p>
+      <p className="telloya-discreet-note">Call recordings are not included in this workspace.</p>
     </div>
   )
 }
@@ -398,14 +506,18 @@ export function TelloyaEnquiriesView({
     <div className="telloya-page">
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
-          <h1>Captured enquiries</h1>
-          <p className="lead">Structured fields from permitted calls. Follow-up tracking is not invented here.</p>
-          {selected ? <p className="telloya-scope">Showing the selected authorized location.</p> : null}
+          <h1>Enquiries</h1>
+          <p className="lead">Caller details captured from permitted Telloya calls.</p>
         </div>
       </header>
-      <LocationSelect locations={locations} selected={selected} basePath="/portal/telloya/enquiries" />
+      <ListFilters
+        locations={locations}
+        selected={selected}
+        basePath="/portal/telloya/enquiries"
+        scopeNote="Results follow the selected location."
+      />
       {enquiries.length === 0 ? (
-        <p className="telloya-empty">No permitted enquiries to show.</p>
+        <p className="telloya-empty">No enquiries to show for this view.</p>
       ) : (
         <>
           <ul className="telloya-list telloya-enquiry-list">
@@ -413,11 +525,11 @@ export function TelloyaEnquiriesView({
               <li key={item.selector}>
                 <a href={enquiryHref(item.selector, selected)}>
                   <span className="telloya-enquiry-primary">
-                    <span>{item.callerName ?? "Caller name not captured"}</span>
-                    {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Incomplete</span> : null}
+                    <span>{item.callerName ?? "Name not captured"}</span>
+                    {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
                   </span>
                   <span>{item.serviceRequested ?? "Service not captured"}</span>
-                  <span>{item.summaryPreview ?? "No summary available"}</span>
+                  <span>{item.summaryPreview ?? "No summary yet"}</span>
                   <span>{when(item.createdAt)} · {item.locationName}</span>
                 </a>
               </li>
@@ -440,7 +552,7 @@ export function TelloyaEnquiriesView({
                   <tr key={`row-${item.selector}`}>
                     <td>
                       <a href={enquiryHref(item.selector, selected)}>
-                        {item.callerName ?? "Caller name not captured"}
+                        {item.callerName ?? "Name not captured"}
                       </a>
                     </td>
                     <td>{item.serviceRequested ?? "Service not captured"}</td>
@@ -448,7 +560,7 @@ export function TelloyaEnquiriesView({
                     <td>{item.locationName}</td>
                     <td>
                       {item.incomplete
-                        ? <span className="telloya-status-pill" data-tone="warn">Incomplete</span>
+                        ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span>
                         : <span className="telloya-status-pill" data-tone="ready">Complete</span>}
                     </td>
                   </tr>
@@ -476,39 +588,46 @@ export function TelloyaEnquiryDetailView({
       <p className="telloya-breadcrumb">
         <a href={`/portal/telloya/enquiries${locationQuery(locationSelected ?? null)}`}>All enquiries</a>
         <span aria-hidden="true"> / </span>
-        <span>{enquiry.callerName ?? "Enquiry detail"}</span>
+        <span>{enquiry.callerName ?? "Enquiry"}</span>
       </p>
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
-          <h1>{enquiry.callerName ?? "Enquiry detail"}</h1>
-          <p className="lead">{when(enquiry.createdAt)} · {enquiry.locationName}</p>
+          <h1>{enquiry.callerName ?? "Enquiry"}</h1>
+          <p className="lead">
+            {when(enquiry.createdAt)} · {enquiry.locationName}
+            {" · "}
+            {enquiry.incomplete
+              ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span>
+              : <span className="telloya-status-pill" data-tone="ready">Complete</span>}
+          </p>
         </div>
       </header>
 
-      <section className="telloya-panel-card telloya-contact-card" aria-labelledby="telloya-contact-heading">
-        <h2 id="telloya-contact-heading">Contact</h2>
-        <dl className="telloya-facts">
-          <div><dt>Caller</dt><dd>{enquiry.callerName ?? "Not captured"}</dd></div>
-          <div><dt>Callback number</dt><dd>{enquiry.callbackNumber ?? "Not captured"}</dd></div>
-          <div><dt>Callback window</dt><dd>{enquiry.callbackWindow ?? "Not captured"}</dd></div>
-        </dl>
-        {callbackHref ? (
-          <p className="portal-actions">
-            <a className="portal-button" href={callbackHref}>Call back</a>
-          </p>
-        ) : null}
-      </section>
+      <div className="telloya-detail-split">
+        <section className="telloya-panel-card telloya-contact-card" aria-labelledby="telloya-contact-heading">
+          <h2 id="telloya-contact-heading">Contact</h2>
+          <dl className="telloya-facts">
+            <div><dt>Caller</dt><dd>{enquiry.callerName ?? "Not captured"}</dd></div>
+            <div><dt>Callback number</dt><dd>{enquiry.callbackNumber ?? "Not captured"}</dd></div>
+            <div><dt>Callback window</dt><dd>{enquiry.callbackWindow ?? "Not captured"}</dd></div>
+          </dl>
+          {callbackHref ? (
+            <p className="portal-actions">
+              <a className="portal-button" href={callbackHref}>Call back</a>
+            </p>
+          ) : null}
+        </section>
 
-      <section className="telloya-panel-card" aria-labelledby="telloya-request-heading">
-        <h2 id="telloya-request-heading">Request</h2>
-        <dl className="telloya-facts">
-          <div><dt>Service requested</dt><dd>{enquiry.serviceRequested ?? "Not captured"}</dd></div>
-          <div><dt>Job location</dt><dd>{enquiry.jobLocation ?? "Not captured"}</dd></div>
-          <div><dt>Capture</dt><dd>{enquiry.incomplete ? "Incomplete" : "Complete"}</dd></div>
-        </dl>
-      </section>
+        <section className="telloya-panel-card" aria-labelledby="telloya-request-heading">
+          <h2 id="telloya-request-heading">Request</h2>
+          <dl className="telloya-facts">
+            <div><dt>Service requested</dt><dd>{enquiry.serviceRequested ?? "Not captured"}</dd></div>
+            <div><dt>Job location</dt><dd>{enquiry.jobLocation ?? "Not captured"}</dd></div>
+          </dl>
+        </section>
+      </div>
 
-      <section className="telloya-panel-card" aria-labelledby="telloya-summary-heading">
+      <section className="telloya-panel-card telloya-summary-card" aria-labelledby="telloya-summary-heading">
         <h2 id="telloya-summary-heading">Summary</h2>
         <p>{enquiry.summary ?? enquiry.summaryPreview ?? "No summary available."}</p>
       </section>
@@ -521,79 +640,71 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
   const used = data.usedMinutes
   const hasProgress = included != null && included > 0 && used != null
   const percent = hasProgress ? Math.min(100, Math.max(0, Math.round((used / included) * 100))) : null
+  const cap = moneyFromMinor(data.overageCapMinor)
 
   return (
     <div className="telloya-page">
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
-          <h1>Usage and allowances</h1>
-          <p className="lead">Figures follow the recorded offer and eligible customer calls for the current period.</p>
+          <h1>Usage</h1>
+          <p className="lead">Allowance and additional minutes for the current billing period.</p>
         </div>
       </header>
 
-      <section className="telloya-panel-card telloya-allowance-card" aria-labelledby="telloya-allowance-heading">
-        <h2 id="telloya-allowance-heading">Allowance</h2>
-        <p className="telloya-allowance-period">{data.periodLabel}</p>
-        <dl className="telloya-facts" data-state={data.metricState}>
-          <div><dt>Included minutes</dt><dd>{data.includedMinutes ?? "Unavailable"}</dd></div>
-          <div><dt>Used minutes</dt><dd>{data.usedMinutes ?? "Unavailable"}</dd></div>
-          <div><dt>Remaining</dt><dd>{data.remainingMinutes ?? "Unavailable"}</dd></div>
-        </dl>
-        <div
-          className="telloya-progress"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent ?? undefined}
-          aria-valuetext={
-            percent != null
-              ? `${percent}% of included minutes used`
-              : data.metricState === "pending"
-                ? "Usage pending activation"
-                : "Usage unavailable"
-          }
-          data-state={data.metricState}
-        >
-          <div className="telloya-progress-track">
-            <div
-              className="telloya-progress-fill"
-              style={percent != null ? { width: `${percent}%` } : undefined}
-            />
-          </div>
-          <p className="telloya-progress-caption">
-            {percent != null
-              ? `${percent}% used this period`
-              : data.metricState === "pending"
-                ? "Progress appears after activation"
-                : "Progress unavailable"}
-          </p>
+      <section className="telloya-panel-card telloya-usage-hero" aria-labelledby="telloya-allowance-heading">
+        <div className="telloya-usage-hero-copy">
+          <h2 id="telloya-allowance-heading">Monthly allowance</h2>
+          <p className="telloya-allowance-period">{data.periodLabel}</p>
+          <p className="telloya-scope">Subscription-wide across your authorised locations.</p>
         </div>
-        <p className="telloya-scope">Usage is subscription-wide across authorized locations.</p>
+        <UsageRing
+          percent={percent}
+          label={
+            data.remainingMinutes != null
+              ? `${data.remainingMinutes} minutes remaining`
+              : data.metricState === "pending"
+                ? "Minutes appear after activation"
+                : "Remaining minutes unavailable"
+          }
+          caption={
+            percent != null
+              ? `${used} of ${included} included minutes used`
+              : data.metricState === "pending"
+                ? "Progress appears once the service is live"
+                : "Progress unavailable for this period"
+          }
+          state={data.metricState}
+        />
+        <dl className="telloya-facts telloya-usage-facts" data-state={data.metricState}>
+          <div><dt>Included</dt><dd>{data.includedMinutes ?? "—"}</dd></div>
+          <div><dt>Used</dt><dd>{data.usedMinutes ?? "—"}</dd></div>
+          <div><dt>Remaining</dt><dd>{data.remainingMinutes ?? "—"}</dd></div>
+        </dl>
       </section>
 
       <section className="telloya-panel-card" aria-labelledby="telloya-overage-heading">
         <h2 id="telloya-overage-heading">Additional minutes</h2>
         <p>
           {data.overageOptIn == null
-            ? "Unavailable"
+            ? "Additional minute settings are unavailable right now."
             : data.overageOptIn
-              ? `Authorised${data.overageRateMinor != null ? ` at ${data.overageRateMinor}p per minute` : ""}${data.overageCapMinor != null ? ` up to £${(data.overageCapMinor / 100).toFixed(2)}` : ""}`
-              : "Not authorised on this offer"}
+              ? `Additional minutes are authorised${data.overageRateMinor != null ? ` at ${data.overageRateMinor}p per minute` : ""}${cap ? ` up to ${cap} this month` : ""}.`
+              : "Additional minutes are not included on this plan."}
+        </p>
+        <p className="telloya-shared-links">
+          <a href="/portal/payments">Open billing</a>
         </p>
       </section>
 
-      <p className="telloya-asof">As of {when(data.asOf)}</p>
+      <p className="telloya-asof">Updated {when(data.asOf)}</p>
       {data.notes.length > 0 ? (
         <section className="telloya-panel-card telloya-notes-panel" aria-labelledby="telloya-usage-notes-heading">
-          <h2 id="telloya-usage-notes-heading">Important notes</h2>
+          <h2 id="telloya-usage-notes-heading">Good to know</h2>
           <ul className="telloya-notes">
             {data.notes.map(note => <li key={note}>{note}</li>)}
           </ul>
         </section>
       ) : null}
-      <p className="telloya-shared-links">
-        <a href="/portal/payments">Open billing</a>
-      </p>
     </div>
   )
 }
@@ -603,23 +714,22 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
     <div className="telloya-page">
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
-          <h1>Service settings</h1>
-          <p className="lead">Read-only service configuration from your recorded arrangement.</p>
+          <h1>Settings</h1>
+          <p className="lead">Your Telloya subscription and service details.</p>
         </div>
       </header>
 
-      <section className="telloya-panel-card" aria-labelledby="telloya-service-heading">
-        <h2 id="telloya-service-heading">Service</h2>
+      <section className="telloya-panel-card" aria-labelledby="telloya-subscription-heading">
+        <h2 id="telloya-subscription-heading">Subscription</h2>
         <dl className="telloya-facts">
           <div><dt>Status</dt><dd>{data.statusLabel}</dd></div>
-          <div><dt>Plan</dt><dd>{data.planLabel ?? "Unavailable"}</dd></div>
+          <div><dt>Plan</dt><dd>{data.planLabel ?? "—"}</dd></div>
           <div><dt>Business</dt><dd>{data.businessName}</dd></div>
-          <div><dt>Forwarding</dt><dd>{data.forwardingStatus ?? "Unavailable"}</dd></div>
         </dl>
       </section>
 
       <section className="telloya-panel-card" aria-labelledby="telloya-locations-heading">
-        <h2 id="telloya-locations-heading">Locations</h2>
+        <h2 id="telloya-locations-heading">Business locations</h2>
         <ul className="telloya-plain-list">
           {data.locations.map(location => (
             <li key={location.selector}>{location.businessName} · {location.name}</li>
@@ -627,8 +737,13 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
         </ul>
       </section>
 
-      <section className="telloya-panel-card" aria-labelledby="telloya-capabilities-heading">
-        <h2 id="telloya-capabilities-heading">Supported capture capabilities</h2>
+      <section className="telloya-panel-card" aria-labelledby="telloya-telephone-heading">
+        <h2 id="telloya-telephone-heading">Telephone setup</h2>
+        <p>{data.forwardingStatus ?? "Telephone setup details are unavailable right now."}</p>
+      </section>
+
+      <section className="telloya-panel-card" aria-labelledby="telloya-receptionist-heading">
+        <h2 id="telloya-receptionist-heading">AI receptionist</h2>
         <ul className="telloya-plain-list">
           {data.receptionistCapabilities.map(item => <li key={item}>{item}</li>)}
         </ul>
@@ -636,7 +751,7 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
 
       {data.notes.length > 0 ? (
         <section className="telloya-panel-card telloya-notes-panel" aria-labelledby="telloya-notes-heading">
-          <h2 id="telloya-notes-heading">Important notes</h2>
+          <h2 id="telloya-notes-heading">Good to know</h2>
           <ul className="telloya-notes">
             {data.notes.map(note => <li key={note}>{note}</li>)}
           </ul>
@@ -648,7 +763,7 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
         <a href={data.supportHref}>Contact support</a>
         <a href="/portal/account">Account</a>
       </p>
-      <p className="telloya-asof">As of {when(data.asOf)}</p>
+      <p className="telloya-asof">Updated {when(data.asOf)}</p>
     </div>
   )
 }

@@ -151,7 +151,6 @@ describe("customer layout", () => {
     expect(document.querySelector(".customer-footer")).toHaveClass("is-portal-compact")
     expect(screen.getByRole("navigation", { name: "Legal" })).toBeTruthy()
     expect(screen.queryByText("Restore visibility. Protect your reputation.")).toBeNull()
-    expect(document.body.textContent).toMatch(/© \d{4} ProfileRelaunch\./)
-    expect(document.body.textContent).toContain("ProfileRelaunch is independent of Google.")
+    expect(document.body.textContent).toMatch(/© \d{4} ProfileRelaunch\. Independent of Google\./)
   })
 })

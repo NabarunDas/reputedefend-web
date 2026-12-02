@@ -163,7 +163,7 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
             <p className="portal-context-title">{contextTitle}</p>
           </div>
           <div className="telloya-app-bar-actions">
-            {workspace && !visualFixture ? <ProductSwitch /> : null}
+            {workspace ? <ProductSwitch initial={visualFixture ? [] : undefined} /> : null}
           </div>
         </div>
         {open ? (

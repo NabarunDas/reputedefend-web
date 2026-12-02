@@ -36,12 +36,9 @@ export function CustomerFooter() {
                   <a href={link.href}>{link.label}</a>
                 </li>
               ))}
+              <li><span className="customer-footer-copy">© {year} {brandName}. Independent of Google.</span></li>
             </ul>
           </nav>
-          <div className="customer-footer-meta">
-            <p>© {year} {brandName}.</p>
-            <p>{brandName} is independent of Google.</p>
-          </div>
         </div>
       </footer>
     )

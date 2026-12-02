@@ -143,7 +143,7 @@ main.customer-main > .auth-stage > .auth-card {
 }
 
 .customer-header.is-telloya-app {
-  min-height: 3.5rem;
+  min-height: 2.75rem;
   background:
     radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 14%, transparent), transparent 55%),
     linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--night) 100%);
@@ -154,20 +154,20 @@ main.customer-main > .auth-stage > .auth-card {
   background:
     radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 10%, transparent), transparent 55%),
     linear-gradient(165deg, color-mix(in srgb, var(--ink) 90%, var(--green)) 0%, var(--ink) 62%, var(--night) 100%);
-  box-shadow: 0 10px 28px rgba(0, 26, 21, 0.28);
+  box-shadow: 0 8px 22px rgba(0, 26, 21, 0.24);
   backdrop-filter: none;
 }
 
 .customer-header.is-telloya-app .customer-header-inner {
-  min-height: 3.5rem;
-  padding-block: 0.35rem;
+  min-height: 2.75rem;
+  padding-block: 0.2rem;
 }
 
 .customer-header.is-telloya-app .telloya-app-lockup {
-  width: clamp(148px, 34vw, 180px);
+  width: clamp(118px, 28vw, 142px);
   max-width: 100%;
   height: auto;
-  padding-block: 0.15rem;
+  padding-block: 0;
 }
 
 .customer-header.is-telloya-app .products-account-trigger {
@@ -296,17 +296,22 @@ main.customer-main > .auth-stage > .auth-card {
 .customer-footer-meta p { margin: 0; }
 
 .customer-footer.is-portal-compact .customer-footer-inner {
-  padding: 0.85rem 0 0.95rem;
+  padding: 0.55rem 0;
 }
 
 .customer-footer.is-portal-compact .customer-footer-nav ul {
   margin: 0;
-  gap: 0.65rem 1rem;
+  gap: 0.45rem 1rem;
+  align-items: center;
 }
 
 .customer-footer.is-portal-compact .customer-footer-meta {
-  margin-top: 0.55rem;
-  padding-top: 0.55rem;
+  display: none;
+}
+
+.customer-footer.is-portal-compact .customer-footer-copy {
+  color: color-mix(in srgb, var(--paper) 72%, transparent);
+  font-size: 0.85rem;
 }
 
 /* typography */
@@ -4599,7 +4604,7 @@ main.customer-main .auth-card {
 .telloya-sidebar {
   grid-area: sidebar;
   position: sticky;
-  top: 4.25rem;
+  top: 3.5rem;
   align-self: start;
   min-width: 0;
   padding: 0.85rem 0.7rem 1rem;
@@ -4722,18 +4727,50 @@ main.customer-main .auth-card {
 }
 
 .telloya-nav-shared-link {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr);
   align-items: center;
+  gap: 0.65rem;
   min-height: 40px;
-  padding: 0.2rem 0.45rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 10px;
   color: var(--green-dark);
   text-decoration: none;
   font-weight: 600;
   font-size: 0.95rem;
 }
 
-.telloya-nav-shared-link:hover { text-decoration: underline; }
+.telloya-nav-shared-link:hover {
+  background: color-mix(in srgb, var(--lime) 22%, var(--surface));
+  text-decoration: none;
+}
+
 .telloya-nav-shared-link:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
+.telloya-nav-support {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 40px;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--green) 28%, var(--line));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--lime) 18%, var(--surface));
+  color: var(--green-dark);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.telloya-nav-support:hover {
+  background: color-mix(in srgb, var(--lime) 32%, var(--surface));
+}
+
+.telloya-nav-support:focus-visible {
   outline: 3px solid var(--green);
   outline-offset: 2px;
 }
@@ -4742,10 +4779,10 @@ main.customer-main .auth-card {
   position: relative;
   overflow: hidden;
   display: grid;
-  gap: 1rem;
+  gap: 0.75rem;
   min-width: 0;
-  min-height: 14rem;
-  padding: 1.25rem 1.2rem 1.35rem;
+  min-height: 9.5rem;
+  padding: 1rem 1.1rem 1.05rem;
   border: 1px solid var(--ink);
   border-radius: var(--radius-lg);
   background:
@@ -4785,29 +4822,23 @@ main.customer-main .auth-card {
   position: relative;
   z-index: 1;
   display: grid;
-  gap: 0.55rem;
+  gap: 0.4rem;
   min-width: 0;
-  max-width: 34rem;
-}
-
-.telloya-cinematic-lockup {
-  display: block;
-  width: min(12.5rem, 70%);
-  height: auto;
+  max-width: 36rem;
 }
 
 .telloya-cinematic-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.55rem 0.75rem;
+  gap: 0.45rem 0.7rem;
   min-width: 0;
 }
 
 .telloya-cinematic h1 {
   margin: 0;
   color: var(--paper);
-  font-size: clamp(1.45rem, 2.8vw, 2rem);
+  font-size: clamp(1.3rem, 2.4vw, 1.75rem);
   line-height: 1.15;
 }
 
@@ -4871,6 +4902,10 @@ main.customer-main .auth-card {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.telloya-kpi-grid-overview {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(16rem, 1.2fr);
+}
+
 .telloya-kpi {
   display: grid;
   gap: 0.3rem;
@@ -4883,6 +4918,13 @@ main.customer-main .auth-card {
   text-decoration: none;
   box-shadow: var(--shadow-soft);
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.telloya-kpi-usage {
+  align-content: start;
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 18%, transparent), transparent 55%),
+    var(--surface);
 }
 
 .telloya-kpi:hover {
@@ -4928,11 +4970,27 @@ main.customer-main .auth-card {
   font-size: 0.88rem;
 }
 
-.telloya-overview-split {
+.telloya-kpi-scope {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.telloya-overview-split,
+.telloya-detail-split {
   display: grid;
   gap: 0.85rem;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   align-items: start;
+}
+
+.telloya-detail-split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.telloya-summary-card {
+  width: 100%;
 }
 
 .telloya-panel-card {
@@ -5079,19 +5137,43 @@ main.customer-main .auth-card {
   font-weight: 700;
 }
 
-.telloya-location-form {
+.telloya-filter-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.55rem 0.75rem;
+  gap: 0.65rem 0.85rem;
   align-items: end;
+  justify-content: space-between;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--lime) 12%, var(--surface)), var(--surface));
 }
 
-.telloya-location-form label {
+.telloya-filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  align-items: end;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.telloya-filter-field {
   display: grid;
   gap: 0.25rem;
   font-weight: 700;
+  min-width: min(14rem, 100%);
 }
 
+.telloya-filter-field span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.telloya-filter-field select,
 .telloya-location-form select {
   min-height: 44px;
   min-width: min(100%, 16rem);
@@ -5224,9 +5306,114 @@ main.customer-main .auth-card {
   opacity: 0.65;
 }
 
-.telloya-allowance-card .telloya-allowance-period {
+.telloya-filter-scope {
   margin: 0;
   color: var(--muted);
+  font-size: 0.9rem;
+  max-width: 36rem;
+}
+
+.telloya-filter-scope-inline {
+  align-self: center;
+}
+
+.telloya-allowance-card .telloya-allowance-period,
+.telloya-usage-hero .telloya-allowance-period {
+  margin: 0;
+  color: var(--muted);
+}
+
+.telloya-usage-hero {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1.1fr) minmax(12rem, 0.9fr);
+  align-items: center;
+}
+
+.telloya-usage-hero-copy {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.telloya-usage-facts {
+  grid-column: 1 / -1;
+}
+
+.telloya-usage-ring {
+  display: grid;
+  gap: 0.55rem;
+  justify-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.telloya-usage-ring-svg {
+  width: min(9.5rem, 100%);
+  height: auto;
+  overflow: visible;
+}
+
+.telloya-usage-ring-track,
+.telloya-usage-ring-progress {
+  fill: none;
+  stroke-width: 10;
+}
+
+.telloya-usage-ring-track {
+  stroke: color-mix(in srgb, var(--line) 75%, var(--paper));
+}
+
+.telloya-usage-ring-progress {
+  stroke: var(--green);
+  stroke-linecap: round;
+  transition: stroke-dasharray 220ms ease;
+}
+
+.telloya-usage-ring[data-state="pending"] .telloya-usage-ring-progress,
+.telloya-usage-ring[data-state="unavailable"] .telloya-usage-ring-progress {
+  stroke: color-mix(in srgb, var(--muted) 45%, var(--line));
+}
+
+.telloya-usage-ring-value {
+  fill: var(--ink);
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.telloya-usage-ring-sub {
+  fill: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.telloya-usage-ring-label {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.telloya-usage-ring-caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.telloya-kpi-usage .telloya-usage-ring-svg {
+  width: min(8.25rem, 100%);
+}
+
+.telloya-app-bar .portal-switch-button {
+  min-height: 40px;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--green) 30%, var(--line));
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--green-dark);
+  font-weight: 700;
 }
 
 .telloya-progress {
@@ -5319,11 +5506,11 @@ main.customer-main .auth-card {
     transform: none;
   }
 
-  .telloya-kpi-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .telloya-overview-split {
+  .telloya-kpi-grid,
+  .telloya-kpi-grid-overview,
+  .telloya-overview-split,
+  .telloya-detail-split,
+  .telloya-usage-hero {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -5333,8 +5520,8 @@ main.customer-main .auth-card {
   .telloya-table-wrap { display: none; }
   .telloya-enquiry-list { display: grid; }
   .telloya-cinematic {
-    min-height: 16rem;
-    padding: 1.1rem 1rem 1.2rem;
+    min-height: 10.5rem;
+    padding: 0.95rem 0.95rem 1rem;
   }
   .telloya-cinematic-desktop { display: none; }
   .telloya-cinematic-mobile { display: block; }
@@ -5355,8 +5542,8 @@ main.customer-main .auth-card {
   }
 
   .telloya-cinematic {
-    min-height: 15.5rem;
-    padding: 1.45rem 1.5rem;
+    min-height: 10rem;
+    padding: 1.1rem 1.25rem;
   }
 }
 

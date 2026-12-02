@@ -2077,8 +2077,8 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Issue #545 source-only Customer Portal Telloya workspace reads.
-    // Repository file: 53845 bytes. MD5 3f1aec436359dfd181e8610bd21f6d4f.
-    // SHA-256 9513d3540f2f4798022f68455cb4a3b932d41437587c6130c62602a19d2df124.
+    // Repository file: 62502 bytes. MD5 3c6878cadb03b97730eff06aff2438a0.
+    // SHA-256 b6f5ab01ea5405b8fe7c03dde1228b1aa2b525f98e9511d747d6664c9233c378.
     // Schema and functions only. containsDataChange false. appliedToDev false.
     // Do not apply 20261201220000 to hosted DEV from Cursor. Do not apply to
     // Production. Do not edit or replay applied migrations.

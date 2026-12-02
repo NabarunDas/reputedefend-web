@@ -17,11 +17,26 @@ BEGIN;
 --   enquiry   'te-' || encode(digest(lead.id::text, 'sha256'), 'hex')
 --   call      'tc-' || encode(digest(usage_event.id::text, 'sha256'), 'hex')
 --
--- Authority: verified business_memberships + TELLOYA entitlements on VOICE
--- commercial_subscriptions. Enquiries require a matching customer_phone
--- usage event or admitted/bound admission for the same environment and
--- provider_call_ref owned by an authorized subscription. admin_web_qa,
--- summary='redacted', and active legal holds are excluded.
+-- Ownership: verified business_memberships AND commercial_subscriptions.customer_id
+-- must equal the session customer. Locations with more than one distinct owned
+-- subscription_id fail closed (excluded). Ranking among entitlements of the
+-- same subscription remains allowed.
+--
+-- Environment: every public/private RPC takes trusted p_environment in
+-- ('dev','production'). Unknown lanes return unauthorized. Usage events,
+-- admissions, lead joins, counts, and corrections are filtered to that lane.
+-- Never mix lanes.
+--
+-- Retention read cutoff: lead.created_at >= now() - interval '90 days',
+-- summary IS DISTINCT FROM 'redacted', no open legal hold, and
+-- lead.finalised = true (incomplete finalised leads still surface via incomplete).
+--
+-- Authority: TELLOYA entitlements on VOICE commercial_subscriptions. Enquiries
+-- require a matching customer_phone usage event or admitted/bound admission for
+-- the same environment and provider_call_ref owned by an authorized
+-- subscription. admin_web_qa is excluded. Usage minutes are subscription-wide
+-- for the requested environment/lane; location call/enquiry counts stay
+-- location-scoped.
 
 -- ---------------------------------------------------------------------------
 -- Opaque selectors
@@ -182,7 +197,7 @@ AS $$
     WHEN p_lead_call_status = 'failed' THEN 'failed'
     WHEN p_lead_call_status = 'rejected' THEN 'failed'
     WHEN p_lead_call_status = 'completed' THEN 'completed'
-    ELSE 'completed'
+    ELSE 'unavailable'
   END;
 $$;
 
@@ -217,6 +232,40 @@ REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_call_status_label_v
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
+-- Retention / privacy predicate (90-day cutoff + finalised + not held/redacted)
+-- ---------------------------------------------------------------------------
+
+CREATE FUNCTION admin_private.customer_portal_telloya_lead_retention_ok_v1(
+  p_lead_id uuid,
+  p_created_at timestamptz,
+  p_summary text,
+  p_finalised boolean
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    p_lead_id IS NOT NULL
+    AND p_created_at IS NOT NULL
+    AND p_created_at >= pg_catalog.now() - interval '90 days'
+    AND p_summary IS DISTINCT FROM 'redacted'
+    AND p_finalised IS TRUE
+    AND NOT EXISTS (
+      SELECT 1
+      FROM admin_private.telloya_lead_legal_holds hold
+      WHERE hold.lead_id = p_lead_id
+        AND hold.released_at IS NULL
+    );
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_lead_retention_ok_v1(
+  uuid, timestamptz, text, boolean
+) FROM PUBLIC, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
 -- Authorized Telloya locations for a verified customer
 -- ---------------------------------------------------------------------------
 
@@ -245,30 +294,14 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT
-    chosen.location_id,
-    chosen.business_id,
-    chosen.subscription_id,
-    chosen.entitlement_id,
-    chosen.location_name,
-    chosen.business_name,
-    admin_private.customer_portal_telloya_location_selector_v1(chosen.location_id) AS location_selector,
-    chosen.raw_status,
-    admin_private.customer_portal_telloya_service_status_v1(chosen.raw_status) AS service_status,
-    chosen.plan_label,
-    chosen.period_start,
-    chosen.period_end,
-    chosen.included_minutes,
-    chosen.overage_opt_in,
-    chosen.overage_rate_minor,
-    chosen.overage_cap_minor,
-    chosen.forwarding_instructed
-  FROM (
-    SELECT DISTINCT ON (entitlement.location_id)
+  WITH owned AS (
+    SELECT
       entitlement.location_id,
       entitlement.business_id,
       subscription.id AS subscription_id,
       entitlement.id AS entitlement_id,
+      entitlement.state AS entitlement_state,
+      entitlement.created_at AS entitlement_created_at,
       COALESCE(NULLIF(btrim(location.location_name), ''), 'This location') AS location_name,
       business.display_name AS business_name,
       admin_private.customer_portal_telloya_location_status_v1(
@@ -324,24 +357,70 @@ AS $$
       ON subscription.id = entitlement.commercial_subscription_id
      AND subscription.business_id = entitlement.business_id
      AND subscription.plan_family = 'VOICE'
+     AND subscription.customer_id = p_customer
     JOIN public.plan_versions plan ON plan.id = subscription.plan_version_id
     LEFT JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
     LEFT JOIN public.commercial_offer_acceptances acceptance
       ON acceptance.subscription_id = subscription.id
     WHERE entitlement.component_code = 'TELLOYA'
-    ORDER BY entitlement.location_id,
-      CASE entitlement.state
+  ),
+  unambiguous AS (
+    SELECT location_id
+    FROM owned
+    GROUP BY location_id
+    HAVING count(DISTINCT subscription_id) = 1
+  ),
+  chosen AS (
+    SELECT DISTINCT ON (owned.location_id)
+      owned.location_id,
+      owned.business_id,
+      owned.subscription_id,
+      owned.entitlement_id,
+      owned.location_name,
+      owned.business_name,
+      owned.raw_status,
+      owned.plan_label,
+      owned.period_start,
+      owned.period_end,
+      owned.included_minutes,
+      owned.overage_opt_in,
+      owned.overage_rate_minor,
+      owned.overage_cap_minor,
+      owned.forwarding_instructed
+    FROM owned
+    JOIN unambiguous ON unambiguous.location_id = owned.location_id
+    ORDER BY owned.location_id,
+      CASE owned.entitlement_state
         WHEN 'ELIGIBLE' THEN 0
         WHEN 'PENDING' THEN 1
         WHEN 'EXPIRED' THEN 2
         ELSE 3
       END,
-      entitlement.created_at DESC
-  ) chosen;
+      owned.entitlement_created_at DESC
+  )
+  SELECT
+    chosen.location_id,
+    chosen.business_id,
+    chosen.subscription_id,
+    chosen.entitlement_id,
+    chosen.location_name,
+    chosen.business_name,
+    admin_private.customer_portal_telloya_location_selector_v1(chosen.location_id) AS location_selector,
+    chosen.raw_status,
+    admin_private.customer_portal_telloya_service_status_v1(chosen.raw_status) AS service_status,
+    chosen.plan_label,
+    chosen.period_start,
+    chosen.period_end,
+    chosen.included_minutes,
+    chosen.overage_opt_in,
+    chosen.overage_rate_minor,
+    chosen.overage_cap_minor,
+    chosen.forwarding_instructed
+  FROM chosen;
 $$;
 
 COMMENT ON FUNCTION admin_private.customer_portal_telloya_authorized_locations_v1(uuid) IS
-  'Verified-membership Telloya locations for one customer. Internal ids only; never returned to the browser.';
+  'Verified-membership Telloya locations owned by the session customer. Ambiguous multi-subscription locations fail closed. Internal ids only; never returned to the browser.';
 
 -- Fail-closed location resolver. Unknown or ambiguous selectors return no row.
 CREATE FUNCTION admin_private.customer_portal_telloya_resolve_location_v1(
@@ -522,13 +601,53 @@ REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_enquiry_summary_jso
   uuid, timestamptz, text, text, boolean, text, text
 ) FROM PUBLIC, anon, authenticated, service_role;
 
--- Usage minutes helper: included from acceptance; used via customer_seconds;
+-- Environment-scoped customer_phone seconds (does not alter the global helper).
+CREATE FUNCTION admin_private.customer_portal_telloya_usage_customer_seconds_v1(
+  p_subscription_id uuid,
+  p_period_start timestamptz,
+  p_period_end timestamptz,
+  p_environment text
+)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT coalesce(pg_catalog.sum(
+    CASE
+      WHEN correction.duration_seconds IS NOT NULL THEN correction.duration_seconds
+      ELSE event.duration_seconds
+    END
+  ), 0::bigint)::integer
+  FROM admin_private.commercial_usage_events AS event
+  LEFT JOIN LATERAL (
+    SELECT correction.duration_seconds
+    FROM admin_private.commercial_usage_corrections AS correction
+    WHERE correction.event_id = event.id
+    ORDER BY correction.created_at DESC, correction.id DESC
+    LIMIT 1
+  ) AS correction ON true
+  WHERE event.subscription_id = p_subscription_id
+    AND event.environment = p_environment
+    AND event.call_scope = 'customer_phone'
+    AND event.period_start = p_period_start
+    AND event.period_end = p_period_end
+    AND coalesce(correction.duration_seconds, event.duration_seconds) IS NOT NULL;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_usage_customer_seconds_v1(
+  uuid, timestamptz, timestamptz, text
+) FROM PUBLIC, anon, authenticated, service_role;
+
+-- Usage minutes helper: included from acceptance; used via env-scoped seconds;
 -- open reservations are NOT final; remaining = included - ceil(used/60).
 CREATE FUNCTION admin_private.customer_portal_telloya_usage_minutes_v1(
   p_subscription_id uuid,
   p_period_start timestamptz,
   p_period_end timestamptz,
-  p_included_minutes integer
+  p_included_minutes integer,
+  p_environment text
 )
 RETURNS TABLE (
   used_minutes integer,
@@ -555,18 +674,25 @@ AS $$
     seconds.used_seconds
   FROM (
     SELECT CASE
-      WHEN p_period_start IS NULL OR p_period_end IS NULL OR p_subscription_id IS NULL THEN 0
-      ELSE admin_private.commercial_usage_customer_seconds_v1(
+      WHEN p_period_start IS NULL
+        OR p_period_end IS NULL
+        OR p_subscription_id IS NULL
+        OR p_environment IS NULL
+        OR p_environment NOT IN ('dev', 'production')
+      THEN 0
+      ELSE admin_private.customer_portal_telloya_usage_customer_seconds_v1(
         p_subscription_id,
         p_period_start,
-        p_period_end
+        p_period_end,
+        p_environment
       )
     END AS used_seconds
   ) seconds;
 $$;
 
-REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_usage_minutes_v1(uuid, timestamptz, timestamptz, integer)
-  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_usage_minutes_v1(
+  uuid, timestamptz, timestamptz, integer, text
+) FROM PUBLIC, anon, authenticated, service_role;
 
 -- Clamp list pagination.
 CREATE FUNCTION admin_private.customer_portal_telloya_clamp_limit_v1(p_limit integer)
@@ -606,7 +732,8 @@ REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_clamp_offset_v1(int
 
 CREATE FUNCTION admin_private.customer_portal_telloya_overview_v1(
   p_token_hash text,
-  p_location_selector text
+  p_location_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -631,6 +758,10 @@ DECLARE
   next_action text;
   service_status text;
 BEGIN
+  IF p_environment IS DISTINCT FROM 'dev' AND p_environment IS DISTINCT FROM 'production' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
@@ -730,6 +861,7 @@ BEGIN
     WHERE event.subscription_id = selected.subscription_id
       AND event.business_id = selected.business_id
       AND event.location_id = selected.location_id
+      AND event.environment = p_environment
       AND event.call_scope = 'customer_phone'
       AND event.period_start = selected.period_start
       AND event.period_end = selected.period_end;
@@ -738,14 +870,11 @@ BEGIN
     FROM public.telloya_voice_leads lead
     WHERE lead.business_id = selected.business_id
       AND lead.location_id = selected.location_id
-      AND lead.summary IS DISTINCT FROM 'redacted'
+      AND lead.environment = p_environment
       AND lead.created_at >= selected.period_start
       AND lead.created_at < selected.period_end
-      AND NOT EXISTS (
-        SELECT 1
-        FROM admin_private.telloya_lead_legal_holds hold
-        WHERE hold.lead_id = lead.id
-          AND hold.released_at IS NULL
+      AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+        lead.id, lead.created_at, lead.summary, lead.finalised
       )
       AND admin_private.customer_portal_telloya_lead_authorized_v1(
         lead.environment,
@@ -760,7 +889,8 @@ BEGIN
       selected.subscription_id,
       selected.period_start,
       selected.period_end,
-      selected.included_minutes
+      selected.included_minutes,
+      p_environment
     );
 
     IF calls_count = 0 THEN
@@ -826,12 +956,9 @@ BEGIN
       FROM public.telloya_voice_leads lead
       WHERE lead.business_id = selected.business_id
         AND lead.location_id = selected.location_id
-        AND lead.summary IS DISTINCT FROM 'redacted'
-        AND NOT EXISTS (
-          SELECT 1
-          FROM admin_private.telloya_lead_legal_holds hold
-          WHERE hold.lead_id = lead.id
-            AND hold.released_at IS NULL
+        AND lead.environment = p_environment
+        AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+          lead.id, lead.created_at, lead.summary, lead.finalised
         )
         AND admin_private.customer_portal_telloya_lead_authorized_v1(
           lead.environment,
@@ -849,11 +976,10 @@ BEGIN
       FROM public.telloya_voice_leads lead
       WHERE lead.business_id = selected.business_id
         AND lead.location_id = selected.location_id
+        AND lead.environment = p_environment
         AND lead.incomplete = true
-        AND lead.summary IS DISTINCT FROM 'redacted'
-        AND NOT EXISTS (
-          SELECT 1 FROM admin_private.telloya_lead_legal_holds hold
-          WHERE hold.lead_id = lead.id AND hold.released_at IS NULL
+        AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+          lead.id, lead.created_at, lead.summary, lead.finalised
         )
         AND admin_private.customer_portal_telloya_lead_authorized_v1(
           lead.environment, lead.provider_call_ref,
@@ -896,6 +1022,7 @@ $$;
 CREATE FUNCTION admin_private.customer_portal_telloya_calls_v1(
   p_token_hash text,
   p_location_selector text,
+  p_environment text,
   p_limit integer,
   p_offset integer
 )
@@ -911,8 +1038,13 @@ DECLARE
   selected record;
   lim integer;
   off integer;
+  total_count integer := 0;
   rows jsonb;
 BEGIN
+  IF p_environment IS DISTINCT FROM 'dev' AND p_environment IS DISTINCT FROM 'production' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
@@ -937,8 +1069,19 @@ BEGIN
 
   -- Never invent live call lists while the service is not active/pilot.
   IF selected.service_status NOT IN ('active', 'pilot') THEN
-    RETURN jsonb_build_object('status', 'ready', 'calls', '[]'::jsonb);
+    RETURN jsonb_build_object(
+      'status', 'unavailable',
+      'reason', 'service_not_active'
+    );
   END IF;
+
+  SELECT count(*)::integer INTO total_count
+  FROM admin_private.commercial_usage_events event
+  WHERE event.subscription_id = selected.subscription_id
+    AND event.business_id = selected.business_id
+    AND event.location_id = selected.location_id
+    AND event.environment = p_environment
+    AND event.call_scope = 'customer_phone';
 
   SELECT COALESCE(jsonb_agg(item.row_value ORDER BY item.ord), '[]'::jsonb)
     INTO rows
@@ -968,10 +1111,8 @@ BEGIN
      AND lead.provider_call_ref = event.provider_call_ref
      AND lead.business_id = event.business_id
      AND lead.location_id = event.location_id
-     AND lead.summary IS DISTINCT FROM 'redacted'
-     AND NOT EXISTS (
-       SELECT 1 FROM admin_private.telloya_lead_legal_holds hold
-       WHERE hold.lead_id = lead.id AND hold.released_at IS NULL
+     AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+       lead.id, lead.created_at, lead.summary, lead.finalised
      )
     CROSS JOIN LATERAL (
       SELECT admin_private.customer_portal_telloya_call_status_v1(
@@ -983,14 +1124,22 @@ BEGIN
     WHERE event.subscription_id = selected.subscription_id
       AND event.business_id = selected.business_id
       AND event.location_id = selected.location_id
+      AND event.environment = p_environment
       AND event.call_scope = 'customer_phone'
     ORDER BY coalesce(event.ended_at, event.created_at) DESC, event.id DESC
     LIMIT lim OFFSET off
   ) item;
 
-  RETURN jsonb_build_object('status', 'ready', 'calls', rows);
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'calls', rows,
+    'total', total_count,
+    'limit', lim,
+    'offset', off,
+    'hasMore', (off + lim) < total_count
+  );
 EXCEPTION WHEN OTHERS THEN
-  RETURN jsonb_build_object('status', 'unavailable', 'calls', '[]'::jsonb);
+  RETURN jsonb_build_object('status', 'unavailable', 'reason', 'read_failed');
 END;
 $$;
 
@@ -1001,6 +1150,7 @@ $$;
 CREATE FUNCTION admin_private.customer_portal_telloya_enquiries_v1(
   p_token_hash text,
   p_location_selector text,
+  p_environment text,
   p_limit integer,
   p_offset integer
 )
@@ -1016,8 +1166,13 @@ DECLARE
   selected record;
   lim integer;
   off integer;
+  total_count integer := 0;
   rows jsonb;
 BEGIN
+  IF p_environment IS DISTINCT FROM 'dev' AND p_environment IS DISTINCT FROM 'production' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
@@ -1041,8 +1196,27 @@ BEGIN
   off := admin_private.customer_portal_telloya_clamp_offset_v1(p_offset);
 
   IF selected.service_status NOT IN ('active', 'pilot') THEN
-    RETURN jsonb_build_object('status', 'ready', 'enquiries', '[]'::jsonb);
+    RETURN jsonb_build_object(
+      'status', 'unavailable',
+      'reason', 'service_not_active'
+    );
   END IF;
+
+  SELECT count(*)::integer INTO total_count
+  FROM public.telloya_voice_leads lead
+  WHERE lead.business_id = selected.business_id
+    AND lead.location_id = selected.location_id
+    AND lead.environment = p_environment
+    AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+      lead.id, lead.created_at, lead.summary, lead.finalised
+    )
+    AND admin_private.customer_portal_telloya_lead_authorized_v1(
+      lead.environment,
+      lead.provider_call_ref,
+      lead.business_id,
+      lead.location_id,
+      selected.subscription_id
+    );
 
   SELECT COALESCE(jsonb_agg(item.summary ORDER BY item.ord), '[]'::jsonb)
     INTO rows
@@ -1061,12 +1235,9 @@ BEGIN
     FROM public.telloya_voice_leads lead
     WHERE lead.business_id = selected.business_id
       AND lead.location_id = selected.location_id
-      AND lead.summary IS DISTINCT FROM 'redacted'
-      AND NOT EXISTS (
-        SELECT 1
-        FROM admin_private.telloya_lead_legal_holds hold
-        WHERE hold.lead_id = lead.id
-          AND hold.released_at IS NULL
+      AND lead.environment = p_environment
+      AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+        lead.id, lead.created_at, lead.summary, lead.finalised
       )
       AND admin_private.customer_portal_telloya_lead_authorized_v1(
         lead.environment,
@@ -1079,9 +1250,16 @@ BEGIN
     LIMIT lim OFFSET off
   ) item;
 
-  RETURN jsonb_build_object('status', 'ready', 'enquiries', rows);
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'enquiries', rows,
+    'total', total_count,
+    'limit', lim,
+    'offset', off,
+    'hasMore', (off + lim) < total_count
+  );
 EXCEPTION WHEN OTHERS THEN
-  RETURN jsonb_build_object('status', 'unavailable', 'enquiries', '[]'::jsonb);
+  RETURN jsonb_build_object('status', 'unavailable', 'reason', 'read_failed');
 END;
 $$;
 
@@ -1091,7 +1269,8 @@ $$;
 
 CREATE FUNCTION admin_private.customer_portal_telloya_enquiry_v1(
   p_token_hash text,
-  p_enquiry_selector text
+  p_enquiry_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1103,6 +1282,7 @@ DECLARE
   sess jsonb;
   customer uuid;
   match_count integer;
+  active_count integer;
   lead_id uuid;
   lead_created_at timestamptz;
   lead_caller_name text;
@@ -1113,8 +1293,13 @@ DECLARE
   lead_job_location text;
   lead_callback_window text;
   location_name text;
+  service_status text;
   summary jsonb;
 BEGIN
+  IF p_environment IS DISTINCT FROM 'dev' AND p_environment IS DISTINCT FROM 'production' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
@@ -1138,10 +1323,9 @@ BEGIN
     ON loc.location_id = lead.location_id
    AND loc.business_id = lead.business_id
   WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(lead.id) = p_enquiry_selector
-    AND lead.summary IS DISTINCT FROM 'redacted'
-    AND NOT EXISTS (
-      SELECT 1 FROM admin_private.telloya_lead_legal_holds hold
-      WHERE hold.lead_id = lead.id AND hold.released_at IS NULL
+    AND lead.environment = p_environment
+    AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+      lead.id, lead.created_at, lead.summary, lead.finalised
     )
     AND admin_private.customer_portal_telloya_lead_authorized_v1(
       lead.environment,
@@ -1151,9 +1335,31 @@ BEGIN
       loc.subscription_id
     );
 
-  -- Unknown and ambiguous selectors fail closed the same way.
   IF match_count IS DISTINCT FROM 1 THEN
     RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
+  SELECT count(*)::integer INTO active_count
+  FROM public.telloya_voice_leads lead
+  JOIN admin_private.customer_portal_telloya_authorized_locations_v1(customer) loc
+    ON loc.location_id = lead.location_id
+   AND loc.business_id = lead.business_id
+  WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(lead.id) = p_enquiry_selector
+    AND lead.environment = p_environment
+    AND loc.service_status IN ('active', 'pilot')
+    AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+      lead.id, lead.created_at, lead.summary, lead.finalised
+    )
+    AND admin_private.customer_portal_telloya_lead_authorized_v1(
+      lead.environment,
+      lead.provider_call_ref,
+      lead.business_id,
+      lead.location_id,
+      loc.subscription_id
+    );
+
+  IF active_count IS DISTINCT FROM 1 THEN
+    RETURN jsonb_build_object('status', 'unavailable', 'reason', 'service_not_active');
   END IF;
 
   SELECT
@@ -1166,7 +1372,8 @@ BEGIN
     lead.callback_number,
     lead.job_location,
     lead.callback_window,
-    loc.location_name
+    loc.location_name,
+    loc.service_status
   INTO
     lead_id,
     lead_created_at,
@@ -1177,16 +1384,17 @@ BEGIN
     lead_callback_number,
     lead_job_location,
     lead_callback_window,
-    location_name
+    location_name,
+    service_status
   FROM public.telloya_voice_leads lead
   JOIN admin_private.customer_portal_telloya_authorized_locations_v1(customer) loc
     ON loc.location_id = lead.location_id
    AND loc.business_id = lead.business_id
   WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(lead.id) = p_enquiry_selector
-    AND lead.summary IS DISTINCT FROM 'redacted'
-    AND NOT EXISTS (
-      SELECT 1 FROM admin_private.telloya_lead_legal_holds hold
-      WHERE hold.lead_id = lead.id AND hold.released_at IS NULL
+    AND lead.environment = p_environment
+    AND loc.service_status IN ('active', 'pilot')
+    AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+      lead.id, lead.created_at, lead.summary, lead.finalised
     )
     AND admin_private.customer_portal_telloya_lead_authorized_v1(
       lead.environment,
@@ -1197,7 +1405,7 @@ BEGIN
     );
 
   IF lead_id IS NULL THEN
-    RETURN jsonb_build_object('status', 'unavailable');
+    RETURN jsonb_build_object('status', 'unavailable', 'reason', 'read_failed');
   END IF;
 
   summary := admin_private.customer_portal_telloya_enquiry_summary_json_v1(
@@ -1223,7 +1431,7 @@ BEGIN
     )
   );
 EXCEPTION WHEN OTHERS THEN
-  RETURN jsonb_build_object('status', 'unavailable');
+  RETURN jsonb_build_object('status', 'unavailable', 'reason', 'read_failed');
 END;
 $$;
 
@@ -1233,7 +1441,8 @@ $$;
 
 CREATE FUNCTION admin_private.customer_portal_telloya_usage_v1(
   p_token_hash text,
-  p_location_selector text
+  p_location_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1252,6 +1461,10 @@ DECLARE
   notes jsonb;
   overage_note text;
 BEGIN
+  IF p_environment IS DISTINCT FROM 'dev' AND p_environment IS DISTINCT FROM 'production' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
@@ -1280,7 +1493,8 @@ BEGIN
     metric_state := 'pending';
     notes := jsonb_build_array(
       'Included minutes come from the accepted offer.',
-      'Usage totals appear after the service is active and eligible calls are recorded.'
+      'Usage totals appear after the service is active and eligible calls are recorded.',
+      'Minutes are subscription-wide for this environment/lane; location call and enquiry counts remain location-scoped.'
     );
     RETURN jsonb_build_object(
       'status', 'ready',
@@ -1306,7 +1520,8 @@ BEGIN
         WHEN 'suspended' THEN 'Usage is unavailable while this Telloya service is suspended.'
         WHEN 'ended' THEN 'Usage is unavailable for this ended Telloya period.'
         ELSE 'Usage is temporarily unavailable.'
-      END
+      END,
+      'Minutes are subscription-wide for this environment/lane; location call and enquiry counts remain location-scoped.'
     );
     RETURN jsonb_build_object(
       'status', 'ready',
@@ -1330,7 +1545,8 @@ BEGIN
     selected.subscription_id,
     selected.period_start,
     selected.period_end,
-    selected.included_minutes
+    selected.included_minutes,
+    p_environment
   );
 
   IF selected.period_start IS NULL OR selected.period_end IS NULL OR selected.included_minutes IS NULL THEN
@@ -1344,7 +1560,8 @@ BEGIN
   notes := jsonb_build_array(
     'Used minutes reflect eligible customer calls after recorded corrections.',
     'Open reservations are not treated as final usage.',
-    'Unused minutes do not roll over.'
+    'Unused minutes do not roll over.',
+    'Minutes are subscription-wide for this environment/lane; location call and enquiry counts remain location-scoped.'
   );
 
   IF selected.overage_opt_in IS TRUE AND selected.overage_rate_minor IS NOT NULL THEN
@@ -1375,7 +1592,7 @@ BEGIN
     )
   );
 EXCEPTION WHEN OTHERS THEN
-  RETURN jsonb_build_object('status', 'unavailable');
+  RETURN jsonb_build_object('status', 'unavailable', 'reason', 'read_failed');
 END;
 $$;
 
@@ -1385,7 +1602,8 @@ $$;
 
 CREATE FUNCTION admin_private.customer_portal_telloya_settings_v1(
   p_token_hash text,
-  p_location_selector text
+  p_location_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1401,6 +1619,10 @@ DECLARE
   as_of timestamptz := pg_catalog.now();
   forwarding text;
 BEGIN
+  IF p_environment IS DISTINCT FROM 'dev' AND p_environment IS DISTINCT FROM 'production' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
@@ -1447,26 +1669,27 @@ BEGIN
       'supportHref', '/portal/messages',
       'notes', jsonb_build_array(
         'Plan changes and cancellation are handled through ProfileRelaunch support — this page does not invent self-service controls.',
-        'Provider settings are not edited from the Customer Portal.'
+        'Provider settings are not edited from the Customer Portal.',
+        'Capabilities listed are supported capture features, not a live configuration dump.'
       )
     )
   );
 EXCEPTION WHEN OTHERS THEN
-  RETURN jsonb_build_object('status', 'unavailable');
+  RETURN jsonb_build_object('status', 'unavailable', 'reason', 'read_failed');
 END;
 $$;
 
-REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_overview_v1(text, text)
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_overview_v1(text, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_calls_v1(text, text, integer, integer)
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_calls_v1(text, text, text, integer, integer)
   FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_enquiries_v1(text, text, integer, integer)
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_enquiries_v1(text, text, text, integer, integer)
   FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_enquiry_v1(text, text)
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_enquiry_v1(text, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_usage_v1(text, text)
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_usage_v1(text, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_settings_v1(text, text)
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_settings_v1(text, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
@@ -1475,7 +1698,8 @@ REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_settings_v1(text, t
 
 CREATE FUNCTION public.customer_portal_telloya_overview_v1(
   p_token_hash text,
-  p_location_selector text
+  p_location_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -1483,12 +1707,15 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT admin_private.customer_portal_telloya_overview_v1(p_token_hash, p_location_selector);
+  SELECT admin_private.customer_portal_telloya_overview_v1(
+    p_token_hash, p_location_selector, p_environment
+  );
 $$;
 
 CREATE FUNCTION public.customer_portal_telloya_calls_v1(
   p_token_hash text,
   p_location_selector text,
+  p_environment text,
   p_limit integer DEFAULT 25,
   p_offset integer DEFAULT 0
 )
@@ -1499,13 +1726,14 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
   SELECT admin_private.customer_portal_telloya_calls_v1(
-    p_token_hash, p_location_selector, p_limit, p_offset
+    p_token_hash, p_location_selector, p_environment, p_limit, p_offset
   );
 $$;
 
 CREATE FUNCTION public.customer_portal_telloya_enquiries_v1(
   p_token_hash text,
   p_location_selector text,
+  p_environment text,
   p_limit integer DEFAULT 25,
   p_offset integer DEFAULT 0
 )
@@ -1516,13 +1744,14 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
   SELECT admin_private.customer_portal_telloya_enquiries_v1(
-    p_token_hash, p_location_selector, p_limit, p_offset
+    p_token_hash, p_location_selector, p_environment, p_limit, p_offset
   );
 $$;
 
 CREATE FUNCTION public.customer_portal_telloya_enquiry_v1(
   p_token_hash text,
-  p_enquiry_selector text
+  p_enquiry_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -1530,12 +1759,15 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT admin_private.customer_portal_telloya_enquiry_v1(p_token_hash, p_enquiry_selector);
+  SELECT admin_private.customer_portal_telloya_enquiry_v1(
+    p_token_hash, p_enquiry_selector, p_environment
+  );
 $$;
 
 CREATE FUNCTION public.customer_portal_telloya_usage_v1(
   p_token_hash text,
-  p_location_selector text
+  p_location_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -1543,12 +1775,15 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT admin_private.customer_portal_telloya_usage_v1(p_token_hash, p_location_selector);
+  SELECT admin_private.customer_portal_telloya_usage_v1(
+    p_token_hash, p_location_selector, p_environment
+  );
 $$;
 
 CREATE FUNCTION public.customer_portal_telloya_settings_v1(
   p_token_hash text,
-  p_location_selector text
+  p_location_selector text,
+  p_environment text
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -1556,40 +1791,42 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT admin_private.customer_portal_telloya_settings_v1(p_token_hash, p_location_selector);
+  SELECT admin_private.customer_portal_telloya_settings_v1(
+    p_token_hash, p_location_selector, p_environment
+  );
 $$;
 
-COMMENT ON FUNCTION public.customer_portal_telloya_overview_v1(text, text) IS
-  'Read-only Telloya workspace overview. Portal session hash only. No LIVE invent; no provider refs.';
-COMMENT ON FUNCTION public.customer_portal_telloya_calls_v1(text, text, integer, integer) IS
-  'Read-only Telloya call list for one authorized location. customer_phone only; duration after corrections.';
-COMMENT ON FUNCTION public.customer_portal_telloya_enquiries_v1(text, text, integer, integer) IS
-  'Read-only Telloya enquiry list. Requires authorized usage/admission linkage; excludes redacted and held leads.';
-COMMENT ON FUNCTION public.customer_portal_telloya_enquiry_v1(text, text) IS
-  'Read-only Telloya enquiry detail by opaque selector. Fail closed on unknown or ambiguous selectors.';
-COMMENT ON FUNCTION public.customer_portal_telloya_usage_v1(text, text) IS
-  'Read-only Telloya usage for the current subscription period. Open reservations are not final usage.';
-COMMENT ON FUNCTION public.customer_portal_telloya_settings_v1(text, text) IS
-  'Read-only Telloya settings projection. No cancel or upgrade mutations.';
+COMMENT ON FUNCTION public.customer_portal_telloya_overview_v1(text, text, text) IS
+  'Read-only Telloya workspace overview. Portal session hash + trusted environment. No LIVE invent; no provider refs.';
+COMMENT ON FUNCTION public.customer_portal_telloya_calls_v1(text, text, text, integer, integer) IS
+  'Read-only Telloya call list for one authorized location and environment. customer_phone only; duration after corrections; includes total/limit/offset/hasMore.';
+COMMENT ON FUNCTION public.customer_portal_telloya_enquiries_v1(text, text, text, integer, integer) IS
+  'Read-only Telloya enquiry list for one environment. Requires authorized usage/admission linkage; excludes redacted, held, unfinalised, and >90-day leads.';
+COMMENT ON FUNCTION public.customer_portal_telloya_enquiry_v1(text, text, text) IS
+  'Read-only Telloya enquiry detail by opaque selector and environment. Fail closed; requires active/pilot location.';
+COMMENT ON FUNCTION public.customer_portal_telloya_usage_v1(text, text, text) IS
+  'Read-only Telloya usage for the current subscription period and environment. Open reservations are not final usage. Minutes are subscription-wide for the lane.';
+COMMENT ON FUNCTION public.customer_portal_telloya_settings_v1(text, text, text) IS
+  'Read-only Telloya settings projection. Capabilities are supported capture features, not a live configuration dump. No cancel or upgrade mutations.';
 
-REVOKE ALL ON FUNCTION public.customer_portal_telloya_overview_v1(text, text)
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_overview_v1(text, text, text)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.customer_portal_telloya_calls_v1(text, text, integer, integer)
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_calls_v1(text, text, text, integer, integer)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.customer_portal_telloya_enquiries_v1(text, text, integer, integer)
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_enquiries_v1(text, text, text, integer, integer)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.customer_portal_telloya_enquiry_v1(text, text)
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_enquiry_v1(text, text, text)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.customer_portal_telloya_usage_v1(text, text)
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_usage_v1(text, text, text)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.customer_portal_telloya_settings_v1(text, text)
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_settings_v1(text, text, text)
   FROM PUBLIC, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_overview_v1(text, text) TO service_role;
-GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_calls_v1(text, text, integer, integer) TO service_role;
-GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_enquiries_v1(text, text, integer, integer) TO service_role;
-GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_enquiry_v1(text, text) TO service_role;
-GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_usage_v1(text, text) TO service_role;
-GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_settings_v1(text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_overview_v1(text, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_calls_v1(text, text, text, integer, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_enquiries_v1(text, text, text, integer, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_enquiry_v1(text, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_usage_v1(text, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_settings_v1(text, text, text) TO service_role;
 
 COMMIT;

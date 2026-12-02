@@ -16,11 +16,16 @@ function isTelloyaVisualPath(pathname: string | null) {
   return pathname === "/portal/telloya/visual" || !!pathname?.startsWith("/portal/telloya/visual/")
 }
 
+function isLoginGatewayPath(pathname: string | null) {
+  return pathname === "/login" || !!pathname?.startsWith("/login/")
+}
+
 export function CustomerHeader({ accountName = null }: { accountName?: string | null }) {
   const pathname = usePathname()
   const portal = pathname === "/portal" || !!pathname?.startsWith("/portal/")
   const telloyaApp = isTelloyaAppPath(pathname)
   const telloyaVisual = isTelloyaVisualPath(pathname)
+  const loginGateway = isLoginGatewayPath(pathname)
   const [stuck, setStuck] = useState(false)
 
   useEffect(() => {
@@ -37,6 +42,8 @@ export function CustomerHeader({ accountName = null }: { accountName?: string | 
     window.addEventListener("pageshow", onPageShow)
     return () => window.removeEventListener("pageshow", onPageShow)
   }, [])
+
+  if (loginGateway) return null
 
   const headerClass = [
     "customer-header",

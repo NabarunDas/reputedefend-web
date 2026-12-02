@@ -42,7 +42,7 @@ async function verifyCode() {
   })
   render(<LoginClient />)
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "mina@example.com" } })
-  fireEvent.click(screen.getByRole("button", { name: "Send code" }))
+  fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
   const code = await screen.findByLabelText("Eight-digit code")
   fireEvent.change(code, { target: { value: "12345678" } })
   fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: "ok" }) })
@@ -69,8 +69,8 @@ afterEach(() => {
 describe("customer identity across authentication", () => {
   it("loads a new portal document after a fresh login from an unauthenticated page", async () => {
     nav.pathname = "/login"
-    render(<CustomerHeader />)
-    expect(screen.getByRole("link", { name: "Back to ProfileRelaunch" })).toBeTruthy()
+    const { container } = render(<CustomerHeader />)
+    expect(container.querySelector("header")).toBeNull()
     expect(screen.queryByText("My account")).toBeNull()
     expect(screen.queryByText("Aarshav Das")).toBeNull()
     cleanup()
@@ -88,7 +88,7 @@ describe("customer identity across authentication", () => {
       .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ status: "rejected" }) })
     render(<LoginClient />)
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "mina@example.com" } })
-    fireEvent.click(screen.getByRole("button", { name: "Send code" }))
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
     const code = await screen.findByLabelText("Eight-digit code")
     fireEvent.change(code, { target: { value: "12345678" } })
     fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))

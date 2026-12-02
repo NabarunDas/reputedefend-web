@@ -20,10 +20,34 @@ function isTelloyaWorkspacePath(pathname: string | null) {
   return pathname === "/portal/telloya" || !!pathname?.startsWith("/portal/telloya/")
 }
 
+function isLoginGatewayPath(pathname: string | null) {
+  return pathname === "/login" || !!pathname?.startsWith("/login/")
+}
+
 export function CustomerFooter() {
   const pathname = usePathname()
-  const compact = isTelloyaWorkspacePath(pathname)
+  const loginGateway = isLoginGatewayPath(pathname)
+  const compact = loginGateway || isTelloyaWorkspacePath(pathname)
   const year = new Date().getFullYear()
+
+  if (loginGateway) {
+    return (
+      <footer className="customer-footer is-login-compact">
+        <div className="customer-container customer-footer-inner">
+          <p className="customer-footer-copy">© {year} {brandName}</p>
+          <nav className="customer-footer-nav" aria-label="Legal">
+            <ul>
+              {compactLinks.map(link => (
+                <li key={link.href}>
+                  <a href={link.href}>{link.label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+      </footer>
+    )
+  }
 
   if (compact) {
     return (

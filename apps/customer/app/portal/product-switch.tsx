@@ -91,12 +91,14 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
         ref={buttonRef}
         type="button"
         className="portal-switch-button"
+        aria-label="Switch product"
         aria-expanded={open}
         aria-haspopup="menu"
         {...(open ? { "aria-controls": menuId } : {})}
         onClick={() => void toggle()}
       >
-        Switch product
+        <span className="portal-switch-label-full" aria-hidden="true">Switch product</span>
+        <span className="portal-switch-label-short" aria-hidden="true">Switch</span>
       </button>
       {open ? (
         <div ref={menuRef} id={menuId} className="portal-switch-menu" role="menu" aria-label="Products">

@@ -203,6 +203,30 @@ main.customer-main > .auth-stage > .auth-card {
   z-index: 40;
 }
 
+@media (max-width: 640px) {
+  .customer-header.is-telloya-app .portal-switch-label-full { display: none; }
+  .customer-header.is-telloya-app .portal-switch-label-short { display: inline; }
+
+  .customer-header.is-telloya-app .portal-switch-button,
+  .customer-header.is-telloya-app .portal-switch-button:hover,
+  .customer-header.is-telloya-app .portal-switch-button:focus-visible,
+  .customer-header.is-telloya-app .portal-switch-button[aria-expanded="true"] {
+    min-height: 34px;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.82rem;
+  }
+
+  .customer-header.is-telloya-app .portal-switch-menu {
+    left: auto;
+    right: 0;
+    width: min(16.5rem, calc(100vw - 1.25rem));
+  }
+
+  .customer-header.is-telloya-app .telloya-app-lockup {
+    width: clamp(104px, 30vw, 128px);
+  }
+}
+
 .customer-header.is-telloya-app .products-account-trigger {
   color: var(--paper);
   border-color: color-mix(in srgb, var(--paper) 28%, transparent);
@@ -768,6 +792,8 @@ form button { margin: 1rem 0; }
   font-weight: 700;
   cursor: pointer;
 }
+
+.portal-switch-label-short { display: none; }
 
 .portal-switch-button:hover,
 .portal-switch-button:focus-visible,

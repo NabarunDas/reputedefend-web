@@ -336,10 +336,7 @@ function fakePrep(args: {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
-      "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
-    ])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

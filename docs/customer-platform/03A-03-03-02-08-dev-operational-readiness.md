@@ -5,7 +5,7 @@ This is a DEV-only audit and runbook. It does not enable a feature flag, store a
 ## Verified baseline
 
 - GitHub PR #440 and PR #442 are merged. `develop` records the initiation migration as applied.
-- Observed DEV ledger head is `20261201220000` (134 entries). Repository migration head is `20261202200000`. `pendingMigrations()` lists `20261202180000_telloya_offer_commercial_eligibility_v1.sql` and `20261202200000_telloya_commercial_payment_confirmation_v1.sql`. Do not apply those files to hosted DEV from Cursor or to Production. Previous applied tip `20261201120000` remains in the ledger. Also recorded: `20261128120000`, `20261128130000`, `20261128140000`.
+- Observed DEV ledger head is `20261202200000` (136 entries). Repository migration head is `20261202200000`. `pendingMigrations()` is empty. `20261202180000` and `20261202200000` were applied once to DEV and must not be replayed. Do not apply them to Production. Previous applied tips `20261201220000` and `20261201120000` remain in the ledger. Also recorded: `20261128120000`, `20261128130000`, `20261128140000`.
 - `containsDataChange` is true and `safeToReplay` is false for `20261112223000`. Do not replay it. Do not apply it to Production.
 - The SQL file header still contains the earlier instruction not to apply `20261106200000` to hosted DEV. Leave that file unchanged. The manifest is the current ledger record.
 - The confirmed apply created zero test attempts.

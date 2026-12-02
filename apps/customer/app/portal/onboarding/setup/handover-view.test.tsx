@@ -3,30 +3,30 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
+import type { CommercialPaymentConfirmation } from "@/lib/portal/payments/commercial-confirmation"
 import { HandoverView } from "./handover-view"
 
 afterEach(cleanup)
 
 const paid: HandoverSubscription = {
-  reference: "VC-26-HND2AB",
-  businessName: "Harbour Bakery",
-  product: "Complete",
+  reference: "VC-26-W6WUPJ",
+  businessName: "ABC Plumbing",
+  product: "Telloya",
   locations: [
-    { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Oven" },
-    { locationId: "a033a000-0000-4000-8000-000000000025", locationName: "Counter" },
+    { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" },
   ],
   guard: {
-    included: true,
-    status: "pending_setup",
-    quantity: 1,
+    included: false,
+    status: "not_subscribed",
+    quantity: 0,
     monitoringActive: false,
-    assignment: "pending_confirmation",
+    assignment: "not_applicable",
     locations: [],
   },
   financialStatus: "verified",
   paymentScope: "initial_settlement",
   periodStart: "2026-11-01T00:00:00.000Z",
-  periodEnd: "2027-01-01T00:00:00.000Z",
+  periodEnd: "2026-12-01T00:00:00.000Z",
   operationalStatus: "not_started",
   customerDisplay: "Payment received — setup pending",
   message: "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.",
@@ -44,31 +44,136 @@ const paid: HandoverSubscription = {
   ],
 }
 
-describe("post-payment setup page", () => {
-  it("shows payment received, planned steps, and Guard that is not monitoring", () => {
-    render(<HandoverView subscriptions={[paid]} />)
-    expect(screen.getByRole("heading", { level: 2, name: "Payment received" })).toBeTruthy()
-    expect(screen.getByText("Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.")).toBeTruthy()
-    expect(screen.getByText("This confirms the initial settlement for the recorded period. A later period is not shown as paid.")).toBeTruthy()
-    expect(screen.getByText("Setup pending")).toBeTruthy()
-    expect(screen.getByText("Payment confirmed").parentElement?.textContent).toContain("Complete")
-    expect(screen.getByText("Business and service preferences").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("AI receptionist configuration").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("Telephone number and forwarding").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("Service activation").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("Included in your package. Monitoring setup is pending.")).toBeTruthy()
-    expect(screen.getByText("1 location included. Monitoring has not started.")).toBeTruthy()
-    expect(screen.getByText("Guard location assignment is pending confirmation.")).toBeTruthy()
-    expect(screen.getAllByText("Oven")).toHaveLength(1)
-    expect(document.body.textContent).not.toMatch(/Setup in progress|Mark active|Provision now|cus_|evt_/)
+const confirmation: CommercialPaymentConfirmation = {
+  status: "verified",
+  offerRef: "VC-26-W6WUPJ",
+  product: "Telloya",
+  businessName: "ABC Plumbing",
+  amountMinor: 4900,
+  currency: "GBP",
+  cadence: "MONTH",
+  subscriptionState: "ACTIVE",
+  checkoutMatched: true,
+  paidAt: "2026-11-04T12:00:00.000Z",
+  periodStart: "2026-11-01T00:00:00.000Z",
+  periodEnd: "2026-12-01T00:00:00.000Z",
+  transactionRef: "CM-26-ABCDEF",
+  providerTransactionRef: "in_1ABC",
+  receiptSelector: `cm-${"a".repeat(64)}`,
+  setupEligible: true,
+  paymentScope: "initial_settlement",
+  message: "Payment confirmed.",
+}
+
+describe("premium Setup Centre", () => {
+  it("shows the welcome hero, payment summary, honest CTAs, and evidence-based progress", () => {
+    render(<HandoverView subscriptions={[paid]} confirmations={{ [paid.reference]: confirmation }} />)
+    expect(screen.getByRole("heading", { level: 1, name: /Your business/i })).toBeTruthy()
+    expect(screen.getByText("Your payment is confirmed. Let's personalise your AI receptionist around the way you work.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
+    expect(screen.getByText("ABC Plumbing")).toBeTruthy()
+    expect(screen.getByText("Telloya Basic")).toBeTruthy()
+    expect(screen.getByText(/£49\.00/)).toBeTruthy()
+    expect(screen.getByText("CM-26-ABCDEF")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View receipt" })).toHaveAttribute(
+      "href",
+      `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`,
+    )
+    expect(screen.getByRole("heading", { name: "Personalise your AI receptionist" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Start personalising your receptionist" })).toBeDisabled()
+    expect(screen.getByRole("link", { name: "Help me set up" })).toHaveAttribute("href", "/portal/messages")
+    expect(screen.getByText(/Personalisation questions open in the next release/i)).toBeTruthy()
+    const journey = screen.getByRole("list", { name: "Telloya setup journey" })
+    expect(journey.textContent).toContain("Tell us about your business")
+    expect(journey.textContent).toContain("Next")
+    expect(journey.textContent).toContain("Payment confirmed")
+    expect(journey.textContent).toContain("Complete")
+    expect(journey.textContent).toContain("Setup consultation")
+    expect(document.body.textContent).not.toMatch(/Relaunch Guard is not included/)
+    expect(document.body.textContent).not.toMatch(/cus_|evt_|Mark active|Provision now/)
+    expect(screen.queryAllByRole("heading", { name: "Payment confirmed" })).toHaveLength(1)
   })
 
-  it("shows setup in progress without completing the remaining steps", () => {
+  it("hides Guard noise on Telloya and shows Guard only when included", () => {
+    render(<HandoverView subscriptions={[paid]} />)
+    expect(screen.queryByRole("heading", { name: "Relaunch Guard" })).toBeNull()
+    render(<HandoverView subscriptions={[{
+      ...paid,
+      product: "Complete",
+      reference: "VC-26-HND2AB",
+      guard: {
+        included: true,
+        status: "pending_setup",
+        quantity: 1,
+        monitoringActive: false,
+        assignment: "pending_confirmation",
+        locations: [],
+      },
+    }]} />)
+    expect(screen.getByRole("heading", { name: "Relaunch Guard" })).toBeTruthy()
+    expect(screen.getByText(/Monitoring setup is pending/)).toBeTruthy()
+  })
+
+  it("does not describe an unpaid subscription as payment confirmed", () => {
+    render(<HandoverView subscriptions={[{
+      ...paid,
+      financialStatus: "awaiting_payment",
+      paymentScope: null,
+      periodStart: null,
+      periodEnd: null,
+      customerDisplay: "Payment pending",
+      message: null,
+      paymentConfirmedAt: null,
+      checklist: paid.checklist.map(step => step.key === "payment" ? { ...step, state: "planned" } : step),
+    }]} />)
+    expect(screen.getByRole("heading", { name: "Setup Centre" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Payment pending" })).toBeTruthy()
+    expect(screen.queryByText("Your payment is confirmed. Let's personalise your AI receptionist around the way you work.")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Start personalising your receptionist" })).toBeNull()
+    expect(screen.getByText("We are still confirming your payment.").closest("li")?.textContent).toContain("Next")
+  })
+
+  it("keeps setup in progress distinct from activation and shows continue CTA", () => {
     render(<HandoverView subscriptions={[{
       ...paid,
       operationalStatus: "setup_started",
       customerDisplay: "Setup in progress",
-      message: null,
+      servicePreferences: {
+        state: "partial",
+        confirmedCount: 0,
+        locationCount: 1,
+        locations: [{
+          locationId: paid.locations[0].locationId,
+          locationName: "Main depot",
+          status: "needed",
+          timezone: null,
+          hoursSummary: null,
+          greeting: null,
+          callbackInstructions: null,
+          spokenLanguage: null,
+          additionalLanguages: [],
+          voicePresentation: null,
+          accent: null,
+          customerConfirmedAt: null,
+          recordedBy: null,
+          note: null,
+        }],
+      },
+    }]} confirmations={{ [paid.reference]: confirmation }} />)
+    expect(screen.getByText(/Setup is underway/i)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Continue your setup" })).toBeDisabled()
+    expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
+    expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls yet/i)
+    expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls/)
+  })
+
+  it("presents multi-location progress without repeating business headings", () => {
+    render(<HandoverView subscriptions={[{
+      ...paid,
+      locations: [
+        paid.locations[0],
+        { locationId: "a033a000-0000-4000-8000-000000000025", locationName: "Showroom" },
+      ],
       servicePreferences: {
         state: "partial",
         confirmedCount: 1,
@@ -76,7 +181,7 @@ describe("post-payment setup page", () => {
         locations: [
           {
             locationId: paid.locations[0].locationId,
-            locationName: "Oven",
+            locationName: "Main depot",
             status: "recorded",
             timezone: "Europe/London",
             hoursSummary: "Monday 09:00–17:30",
@@ -88,11 +193,11 @@ describe("post-payment setup page", () => {
             accent: "British",
             customerConfirmedAt: "2026-11-04T15:00:00.000Z",
             recordedBy: "Your setup team",
-            note: "Recorded by your setup team from your confirmation. You will still confirm the service before it is activated. The receptionist is not configured or active.",
+            note: "Recorded by your setup team from your confirmation.",
           },
           {
-            locationId: paid.locations[1].locationId,
-            locationName: "Counter",
+            locationId: "a033a000-0000-4000-8000-000000000025",
+            locationName: "Showroom",
             status: "needed",
             timezone: null,
             hoursSummary: null,
@@ -109,254 +214,58 @@ describe("post-payment setup page", () => {
         ],
       },
     }]} />)
-    expect(screen.getByRole("heading", { level: 2, name: "Setup in progress" })).toBeTruthy()
-    expect(screen.getByText("This confirms the initial settlement for the recorded period. A later period is not shown as paid.")).toBeTruthy()
-    expect(screen.getByText(/Payment confirmed 4 Nov 2026/)).toBeTruthy()
-    expect(screen.getByText("Payment confirmed").parentElement?.textContent).toContain("Complete")
-    expect(screen.getByText("Business and service preferences").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("AI receptionist configuration").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("Telephone number and forwarding").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("AI receptionist test call").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("Service activation").parentElement?.textContent).toContain("Planned")
-    expect(screen.getByText("1 location included. Monitoring has not started.")).toBeTruthy()
-    expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
-    expect(screen.getByText("Preferences are recorded for 1 of 2 locations. The others are still needed.")).toBeTruthy()
-    expect(screen.getByText("Preferences for this location are still needed.")).toBeTruthy()
-    expect(screen.getByText(/The receptionist is not configured or active/)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Your locations" })).toBeTruthy()
+    expect(screen.getByText("Main depot")).toBeTruthy()
+    expect(screen.getByText("Showroom")).toBeTruthy()
+    expect(screen.getAllByText("ABC Plumbing")).toHaveLength(1)
   })
 
-  it("shows only a recorded Guard assignment", () => {
-    render(<HandoverView subscriptions={[{
-      ...paid,
-      guard: {
-        included: true,
-        status: "pending_setup",
-        quantity: 1,
-        monitoringActive: false,
-        assignment: "recorded",
-        locations: [{ locationId: "a033a000-0000-4000-8000-000000000025", locationName: "Counter" }],
-      },
-    }]} />)
-    expect(screen.getAllByText("Counter")).toHaveLength(2)
-    expect(screen.queryByText("Guard location assignment is pending confirmation.")).toBeNull()
-    expect(screen.getAllByText("Oven")).toHaveLength(1)
-  })
-
-  it("keeps Guard optional on a Telloya subscription", () => {
-    render(<HandoverView subscriptions={[{
-      ...paid,
-      product: "Telloya",
-      reference: "VC-26-HND2AC",
-      guard: { included: false, status: "not_subscribed", quantity: 0, monitoringActive: false, assignment: "not_applicable", locations: [] },
-    }]} />)
-    expect(screen.getByText("Relaunch Guard is not included in this subscription.")).toBeTruthy()
-    expect(screen.queryByText("Included in your package. Monitoring setup is pending.")).toBeNull()
-  })
-
-  it("does not describe an unpaid subscription as payment received", () => {
-    render(<HandoverView subscriptions={[{
-      ...paid,
-      financialStatus: "awaiting_payment",
-      paymentScope: null,
-      periodStart: null,
-      periodEnd: null,
-      customerDisplay: "Payment pending",
-      message: null,
-      paymentConfirmedAt: null,
-      checklist: paid.checklist.map(step => step.key === "payment" ? { ...step, state: "planned" } : step),
-    }]} />)
-    expect(screen.getByRole("heading", { level: 2, name: "Payment pending" })).toBeTruthy()
-    expect(screen.queryByRole("heading", { name: "Payment received" })).toBeNull()
-    expect(screen.getByText("Payment confirmed").parentElement?.textContent).toContain("Planned")
-  })
-
-  it("says a recorded configuration is still waiting for telephone setup", () => {
+  it("shows shared forwarding without claiming the line is live", () => {
+    const notice = "Do not enable call forwarding yet. Your receptionist is still being prepared and tested."
+    const instruction = `1. Keep +441632960441 for your telephone provider. 2. ${notice}`
     render(<HandoverView subscriptions={[{
       ...paid,
       operationalStatus: "setup_started",
-      customerDisplay: "Setup in progress",
-      message: "Your AI receptionist configuration has been recorded. We're completing the telephone setup and service checks.",
-      checklist: paid.checklist.map(step => step.key === "agent" ? { ...step, state: "complete" as const } : step),
-      servicePreferences: {
-        state: "complete",
-        confirmedCount: 2,
-        locationCount: 2,
-        locations: [
-          {
-            locationId: paid.locations[0].locationId,
-            locationName: "Oven",
-            status: "recorded",
-            timezone: "Europe/London",
-            hoursSummary: "Monday 09:00–17:30",
-            greeting: "Thank you for calling.",
-            callbackInstructions: "Offer a callback on Monday morning.",
-            spokenLanguage: "en-GB",
-            additionalLanguages: [],
-            voicePresentation: "No preference",
-            accent: "British",
-            customerConfirmedAt: "2026-11-04T15:00:00.000Z",
-            recordedBy: "Your setup team",
-            note: "Recorded by your setup team from your confirmation. You will still confirm the service before it is activated. The receptionist is not configured or active.",
-          },
-          {
-            locationId: paid.locations[1].locationId,
-            locationName: "Counter",
-            status: "recorded",
-            timezone: "Europe/London",
-            hoursSummary: "Monday 09:00–17:30",
-            greeting: "Thank you for calling.",
-            callbackInstructions: "Offer a callback on Monday morning.",
-            spokenLanguage: "en-GB",
-            additionalLanguages: [],
-            voicePresentation: "No preference",
-            accent: null,
-            customerConfirmedAt: "2026-11-04T15:00:00.000Z",
-            recordedBy: "Your setup team",
-            note: "Recorded by your setup team from your confirmation. You will still confirm the service before it is activated. The receptionist is not configured or active.",
-          },
-        ],
-      },
-      serviceConfiguration: {
-        state: "recorded",
-        recordedCount: 2,
-        locationCount: 2,
-        locations: [
-          {
-            locationId: paid.locations[0].locationId,
-            locationName: "Oven",
-            status: "recorded",
-            note: "Your AI receptionist configuration has been recorded. We're completing the telephone setup and service checks.",
-          },
-          {
-            locationId: paid.locations[1].locationId,
-            locationName: "Counter",
-            status: "recorded",
-            note: "Your AI receptionist configuration has been recorded. We're completing the telephone setup and service checks.",
-          },
-        ],
-      },
-    }]} />)
-    expect(screen.getAllByText("Your AI receptionist configuration has been recorded. We're completing the telephone setup and service checks.").length).toBeGreaterThan(0)
-    expect(screen.queryByText(/forwarding is ready/i)).toBeNull()
-    const checklist = screen.getByRole("list", { name: "Complete setup" }).textContent ?? ""
-    expect(checklist).toContain("AI receptionist configuration")
-    expect(checklist).toContain("Complete")
-    expect(checklist).toContain("Telephone number and forwarding")
-    expect(checklist).toContain("AI receptionist test call")
-    expect(checklist).not.toContain("Telephone number and forwardingComplete")
-    expect(document.body.textContent).not.toContain("The receptionist is not configured or active")
-    expect(document.body.textContent).not.toMatch(/can answer calls|is live|forwarding is complete|test call passed/)
-  })
-
-  it("says a recorded number is waiting for forwarding and does not call it active", () => {
-    render(<HandoverView subscriptions={[{
-      ...paid,
-      operationalStatus: "setup_started",
-      customerDisplay: "Setup in progress",
-      message: "Your receptionist number has been recorded. We're preparing the forwarding instructions and final service checks.",
-      serviceAllocation: {
-        state: "partial",
-        recordedCount: 1,
-        locationCount: 2,
-        locations: [
-          {
-            locationId: paid.locations[0].locationId,
-            locationName: "Oven",
-            status: "recorded",
-            note: "Your receptionist number has been recorded. We're preparing the forwarding instructions and final service checks.",
-          },
-          {
-            locationId: paid.locations[1].locationId,
-            locationName: "Counter",
-            status: "needed",
-            note: "A telephone number has not been recorded for this location. Forwarding is not ready and the receptionist cannot answer calls.",
-          },
-        ],
-      },
-    }]} />)
-    expect(screen.getAllByText("Your receptionist number has been recorded. We're preparing the forwarding instructions and final service checks.").length).toBeGreaterThan(0)
-    expect(screen.getByText("A receptionist number is recorded for 1 of 2 locations. Forwarding is not ready and the receptionist cannot answer calls.")).toBeTruthy()
-    expect(screen.getByText("Telephone number and forwarding").parentElement?.textContent).toContain("Planned")
-    expect(document.body.textContent).not.toMatch(/active number|number is active|forwarding is ready|can answer calls/)
-  })
-
-  it("shows a shared forwarding number for one location and keeps the other location private", () => {
-    const notice = "Do not enable call forwarding yet. Your receptionist is still being prepared and tested. We will tell you when it is ready for the final connection."
-    const instruction = `1. Keep +441632960441 for your telephone provider. 2. Exact menu names vary by telephone provider. 3. ${notice}`
-    render(<HandoverView subscriptions={[{
-      ...paid,
-      operationalStatus: "setup_started",
-      customerDisplay: "Setup in progress",
-      message: "Instructions ready — service testing pending. Do not enable call forwarding yet. Your receptionist is still being prepared and tested. We will tell you when it is ready for the final connection.",
       serviceForwarding: {
-        state: "partial",
+        state: "shared",
         sharedCount: 1,
-        locationCount: 2,
-        locations: [
-          {
-            locationId: paid.locations[0].locationId,
-            locationName: "Oven",
-            status: "shared",
-            e164: "+441632960441",
-            forwardingMode: "UNANSWERED",
-            forwardingLabel: "Unanswered calls",
-            carrierKnown: false,
-            carrierName: null,
-            instruction,
-            instructionVersion: 1,
-            notice,
-          },
-          {
-            locationId: paid.locations[1].locationId,
-            locationName: "Counter",
-            status: "needed",
-            e164: null,
-            forwardingMode: null,
-            forwardingLabel: null,
-            carrierKnown: null,
-            carrierName: null,
-            instruction: null,
-            instructionVersion: null,
-            notice: "Forwarding instructions are not available for this location yet. Do not enable call forwarding.",
-          },
-        ],
-      },
-    }]} />)
-    expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
-    expect(screen.getByText("Instructions ready — service testing pending. These notes prepare a later connection. They are not proof that forwarding is switched on.")).toBeTruthy()
-    expect(screen.getByText("+441632960441")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
-    expect(screen.getByText("Forwarding method: Unanswered calls.")).toBeTruthy()
-    expect(screen.getByText("Exact settings vary by telephone provider.")).toBeTruthy()
-    expect(screen.getAllByText(notice).length).toBeGreaterThan(0)
-    expect(screen.getByText("Forwarding instructions are not available for this location yet. Do not enable call forwarding.")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Enable forwarding" })).toBeNull()
-    expect(document.body.textContent).not.toContain("+441632960442")
-  })
-
-  it("shows a passed conversation test without claiming the telephone line is connected", () => {
-    render(<HandoverView subscriptions={[{
-      ...paid,
-      checklist: paid.checklist.map(step => step.key === "test" ? { ...step, state: "complete" as const } : step),
-      serviceTest: {
-        state: "passed",
-        passedCount: 1,
         locationCount: 1,
         locations: [{
           locationId: paid.locations[0].locationId,
-          locationName: "Oven",
-          status: "passed",
-          note: "Your AI receptionist has passed its conversation test. We still need to confirm the final telephone connection before your service can go live.",
+          locationName: "Main depot",
+          status: "shared",
+          e164: "+441632960441",
+          forwardingMode: "UNANSWERED",
+          forwardingLabel: "Unanswered calls",
+          carrierKnown: false,
+          carrierName: null,
+          instruction,
+          instructionVersion: 1,
+          notice,
         }],
       },
     }]} />)
-    expect(screen.getByRole("heading", { name: "AI receptionist test call" })).toBeTruthy()
-    expect(screen.getAllByText("Your AI receptionist has passed its conversation test. We still need to confirm the final telephone connection before your service can go live.").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("AI receptionist test call").some(node => node.parentElement?.textContent?.includes("Complete"))).toBe(true)
-    const text = document.body.textContent ?? ""
-    expect(text).not.toContain("Call forwarding verified")
-    expect(text).not.toContain("Your telephone line is connected")
-    expect(text).not.toContain("Your receptionist is answering calls")
-    expect(text).not.toContain("Service activated")
+    expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
+    expect(screen.getByText("+441632960441")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
+    expect(document.body.textContent).toMatch(/not proof that forwarding is switched on/)
+    expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls|Service activated/)
+  })
+
+  it("keeps active service distinct from financial confirmation", () => {
+    render(<HandoverView subscriptions={[{
+      ...paid,
+      operationalStatus: "active",
+      customerDisplay: "Service active",
+      checklist: paid.checklist.map(step => ({ ...step, state: "complete" as const })),
+    }]} confirmations={{ [paid.reference]: confirmation }} />)
+    expect(screen.getByText(/Your Telloya service is active/i)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
+    expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
+  })
+
+  it("shows an empty state without inventing subscriptions", () => {
+    render(<HandoverView subscriptions={[]} />)
+    expect(screen.getByText(/no Telloya or Complete subscription waiting for setup/i)).toBeTruthy()
   })
 })

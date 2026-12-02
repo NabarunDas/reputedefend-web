@@ -2098,15 +2098,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Telloya commercial eligibility before binding offer delivery.
     // Repository file: 25772 bytes. MD5 61ca2f3c042ededd8bd0d43f19f6469d.
     // SHA-256 8a22ab595b219044ce8ed740787a466c7f08330d510d62c316137791b0aa44b7.
-    // Schema and functions only. containsDataChange false. appliedToDev false.
+    // Schema and functions only. containsDataChange false. appliedToDev true.
     // Reuses telloya_commercial_checkout_eligibility_v1 / commercial_country_v1.
-    // Do not apply 20261202180000 to hosted DEV from Cursor. Do not apply to
-    // Production. Do not edit or replay applied migrations.
+    // Applied once to hosted DEV. Do not replay. Do not apply to Production.
+    // Do not edit or replay applied migrations.
     version: "20261202180000",
     filename: "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
     step: "Telloya offer commercial eligibility before delivery",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2118,14 +2118,14 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Source-only commercial payment confirmation return reads.
     // Repository file: 42704 bytes. MD5 d580d81246bd9aeca5c63fd682435d34.
     // SHA-256 7f1c9739a2a33845107126623fab7c5c09bbe49e290f50cfdf9e3b76861a59b6.
-    // Schema and functions only. containsDataChange false. appliedToDev false.
-    // Do not apply 20261202200000 to hosted DEV from Cursor. Do not apply to
-    // Production. Do not edit or replay applied migrations.
+    // Schema and functions only. containsDataChange false. appliedToDev true.
+    // Applied once to hosted DEV. Do not replay. Do not apply to Production.
+    // Do not edit or replay applied migrations.
     version: "20261202200000",
     filename: "20261202200000_telloya_commercial_payment_confirmation_v1.sql",
     step: "Telloya commercial payment confirmation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2144,7 +2144,7 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261201220000`. The live DEV ledger contains 134 entries. The previous
+ * `20261202200000`. The live DEV ledger contains 136 entries. The previous
  * ledger contained 131 entries and ended at `20261130140000`. The previous
  * ledger contained 127 entries and ended at `20261128140000`. The previous
  * ledger contained 124 entries and ended at `20261113120000`. The ledger
@@ -2299,14 +2299,12 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head remains `20261201220000` (134 ledger entries). Repository
- * migration head is `20261202200000` (source-only Telloya commercial payment
- * confirmation; `appliedToDev` false). `pendingMigrations()` lists
+ * Applied DEV head is `20261202200000` (136 ledger entries). Repository
+ * migration head is `20261202200000`. `pendingMigrations()` is empty.
  * `20261202180000_telloya_offer_commercial_eligibility_v1.sql` and
- * `20261202200000_telloya_commercial_payment_confirmation_v1.sql`. Do not
- * apply those files to hosted DEV from Cursor or to Production. Verified
- * DEV ledger contains 134 entries. Workspace reads `20261201220000` are
- * applied. Draft TELLOYA_OFFER V2 catalogue row exists; delivered V1 snapshots
+ * `20261202200000_telloya_commercial_payment_confirmation_v1.sql` are
+ * applied on hosted DEV and must not be replayed. Do not apply them to
+ * Production. Verified DEV ledger contains 136 entries. Draft TELLOYA_OFFER V2 catalogue row exists; delivered V1 snapshots
  * remain sendable. Do not approve the draft, enable mail, or resend historical
  * offers from this record alone.
  * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV

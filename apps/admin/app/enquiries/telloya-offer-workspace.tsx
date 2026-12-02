@@ -22,7 +22,12 @@ import {
   type TelloyaOfferDraftSelection,
 } from "@/lib/commercial/telloya-offer-draft"
 import { formatGbpPence } from "@/lib/commercial/telloya-offer"
+import {
+  purchaserStatusLabel,
+  type QuoteReadiness,
+} from "@/lib/case-journey/quote-readiness"
 import { CommandForm, Reason } from "../records/forms"
+import { PurchaserForm } from "../commercial/purchaser-form"
 import { TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
 
 function newKey() {
@@ -70,6 +75,7 @@ export function TelloyaOfferWorkspace({
   offer,
   onboarding,
   draft: draftPanel,
+  purchaserReadiness,
   businessName = "",
   country = "",
 }: {
@@ -78,6 +84,7 @@ export function TelloyaOfferWorkspace({
   offer: TelloyaOfferPanel
   onboarding: OnboardingView
   draft: TelloyaOfferDraftPanel
+  purchaserReadiness: QuoteReadiness
   businessName?: string
   country?: string
 }) {
@@ -124,10 +131,18 @@ export function TelloyaOfferWorkspace({
     overageOptIn: draft.overageOptIn,
     overageCapPence: draft.overageCapPence,
   }), [draft])
+  const purchaserOfferReady = purchaserReadiness.status === "verified"
+    && purchaserReadiness.taxPath === "uk_not_charged"
+  const showPurchaserForm = Boolean(request?.businessId)
+    && (purchaserReadiness.status === "missing"
+      || purchaserReadiness.status === "pending"
+      || purchaserReadiness.status === "conflicting"
+      || (purchaserReadiness.status === "verified" && !purchaserOfferReady))
   const checklist = draftChecklist({
     termsConfigured: supported?.termsConfigured === true,
     catalogueConfigured,
     membershipVerified: supported?.membership === "verified" || workspace.authorityAttested,
+    purchaserVerified: purchaserOfferReady,
     selectedLocations: selectedLocations.length,
     offerReady,
     mailReady: offer.availability === "ready",
@@ -164,6 +179,7 @@ export function TelloyaOfferWorkspace({
     && request
     && !request.subscriptionId
     && (supported.membership === "verified" || workspace.authorityAttested)
+    && purchaserOfferReady
     && selectedLocations.length > 0
     && supported.termsConfigured
     && matchedApproved
@@ -621,6 +637,49 @@ export function TelloyaOfferWorkspace({
       {draftMessage && <p className="muted" role="status">{draftMessage}</p>}
     </div>
 
+    {request?.businessId && <div>
+      <h3>Purchasing establishment</h3>
+      <p>{purchaserStatusLabel(purchaserReadiness)}</p>
+      {purchaserOfferReady && purchaserReadiness.legalName && purchaserReadiness.countryLabel && (
+        <p className="muted" role="status">
+          Verified purchaser {purchaserReadiness.legalName} · {purchaserReadiness.countryLabel}. Binding offers stay closed until this record and seller VAT remain eligible for Checkout.
+        </p>
+      )}
+      {purchaserReadiness.status === "pending" && (
+        <p className="notice notice-warning" role="status">
+          A saved note is not a verified purchasing establishment. Verify the purchaser before Approve &amp; Send. Existing accepted offers recover payment readiness once verification is recorded — do not reissue the offer for that alone.
+        </p>
+      )}
+      {purchaserReadiness.status === "missing" && (
+        <p className="notice notice-warning" role="status">
+          Record and verify the purchasing establishment before issuing a binding offer. Do not infer it from the service location, listing country, or enquiry country.
+        </p>
+      )}
+      {purchaserReadiness.status === "conflicting" && (
+        <p className="notice notice-warning" role="status">
+          Purchasing records need review. Resolve the conflicting establishment before Approve &amp; Send.
+        </p>
+      )}
+      {purchaserReadiness.status === "verified" && !purchaserOfferReady && (
+        <p className="notice notice-warning" role="status">
+          Purchaser country or seller VAT is not eligible for a binding Telloya offer yet. Resolve commercial eligibility before Approve &amp; Send.
+        </p>
+      )}
+      {purchaserReadiness.status === "unavailable" && (
+        <p className="notice notice-warning" role="status">
+          Purchasing verification could not be confirmed. Reload this enquiry before continuing.
+        </p>
+      )}
+      {showPurchaserForm && (
+        <PurchaserForm
+          businessId={request.businessId}
+          businessName={usableBusinesses.find(item => item.id === request.businessId)?.name || businessName || "Business"}
+          customerName={supported?.customer?.name}
+          guided
+        />
+      )}
+    </div>}
+
     <div>
       <h3>Before this can be sent</h3>
       <ul className="telloya-send-checklist">
@@ -696,6 +755,9 @@ export function TelloyaOfferWorkspace({
     )}
     {!canApproveSend && draftSavedClean && matchedCatalogue != null && matchedApproved == null && selectedLocations.length > 0 && !(supported?.membership === "verified" || workspace.authorityAttested) && (
       <p className="muted">Record demo attestation of business authority before Approve &amp; Send. The approved catalogue already matches this saved draft.</p>
+    )}
+    {!canApproveSend && draftSavedClean && matchedApproved != null && selectedLocations.length > 0 && (supported?.membership === "verified" || workspace.authorityAttested) && !purchaserOfferReady && (
+      <p className="muted">Verify the purchasing establishment before Approve &amp; Send. The approved catalogue already matches this saved draft.</p>
     )}
     {!canApproveSend && unsavedChanges && persistedDraft.version > 0 && <p className="muted">Save or discard unsaved calculator changes before Approve &amp; Send.</p>}
 

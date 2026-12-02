@@ -238,6 +238,7 @@ export function draftChecklist(input: {
   termsConfigured: boolean
   catalogueConfigured: boolean
   membershipVerified: boolean
+  purchaserVerified: boolean
   selectedLocations: number
   offerReady: boolean
   mailReady?: boolean
@@ -246,6 +247,7 @@ export function draftChecklist(input: {
     { code: "catalogue", label: "Approved Telloya plan catalogue", ready: input.catalogueConfigured },
     { code: "terms", label: "Approved service agreement and tax treatment", ready: input.termsConfigured },
     { code: "authority", label: "Verified business authority", ready: input.membershipVerified },
+    { code: "purchaser", label: "Verified purchasing establishment", ready: input.purchaserVerified },
     { code: "location", label: "Confirmed operating location", ready: input.selectedLocations > 0 },
     { code: "offer", label: "Official offer prepared", ready: input.offerReady },
     { code: "mail", label: "Offer email controls approved", ready: input.mailReady === true },
@@ -257,12 +259,14 @@ export const telloyaChecklistCoveredBlockers = {
   catalogue: ["approved_catalogue_missing"],
   terms: ["service_agreement_missing", "tax_treatment_unconfigured"],
   authority: ["business_authority_unverified"],
+  purchaser: ["purchasing_establishment_unverified"],
   location: ["operating_location_unconfirmed"],
 } as const
 
 export const telloyaChecklistCoveredExceptions = {
   location: ["confirm_operating_location"],
   authority: ["confirm_business_authority", "resolve_business", "revoked_membership"],
+  purchaser: ["verify_purchasing_establishment"],
 } as const
 
 export function mapDraftTierToApprovedPlan<T extends {

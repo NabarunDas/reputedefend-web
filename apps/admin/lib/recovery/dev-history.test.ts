@@ -96,6 +96,7 @@ describe("DEV-HISTORY-01 recovered statements", () => {
   it("locks the seven applied statements and recognises DEV-applied Step 10B", () => {
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
       "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+      "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
     ])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -113,7 +114,7 @@ describe("DEV-HISTORY-01 recovered statements", () => {
       safeToReplay: false,
     })
     expect(manifestVersions().at(-1)).toBe(migrationHead.version)
-    expect(manifestVersions().at(-1)).toBe("20261201220000")
+    expect(manifestVersions().at(-1)).toBe("20261202180000")
     expect(manifestVersions().at(-2)).toBe("20261201120000")
     expect(manifestVersions().at(-3)).toBe("20261130150000")
     expect(manifestVersions().at(-4)).toBe("20261130140000")

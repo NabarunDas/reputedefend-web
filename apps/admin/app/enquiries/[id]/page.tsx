@@ -2,7 +2,9 @@ import Link from "next/link"
 import { requireStaff } from "@/lib/require-staff"
 import { getEnquiry, getInvitationMail, getOnboarding, getTelloyaDemo, getTelloyaDemoAuthorityStatus, getTelloyaOffer, getTelloyaOfferDraft } from "@/lib/enquiries/queries"
 import { invitationDispatchEnabled } from "@/lib/commercial/invitation-dispatch"
+import { loadBusinessPurchaserReadiness } from "@/lib/commercial/purchaser-readiness-command"
 import { buildTelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-context"
+import { unavailableQuoteReadiness } from "@/lib/case-journey/quote-readiness"
 import { enquiryStates, emailStates } from "@/lib/enquiries/model"
 import { ukDate } from "@/lib/admin/activity"
 import { safeWebUrl } from "@/lib/records/model"
@@ -37,6 +39,9 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
     draftPlanTier,
     authorityStatus,
   })
+  const purchaserReadiness = telloyaSource && onboarding.supported && onboarding.request?.businessId
+    ? await loadBusinessPurchaserReadiness(onboarding.request.businessId)
+    : unavailableQuoteReadiness
   const telloyaOfferFirst = Boolean(salesWorkspace && demoStatus === "COMPLETED")
   /** Telloya sales journey is primary; the Product→… wizard stays available only as advanced recovery. */
   const demoteLegacyOnboarding = telloyaSource
@@ -85,6 +90,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       offer={offer}
       onboarding={onboarding}
       draft={draft}
+      purchaserReadiness={purchaserReadiness}
       businessName={p.businessName}
       country={p.country}
     />}

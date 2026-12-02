@@ -2094,6 +2094,26 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_telloya_overview_v1",
     },
   },
+  {
+    // Telloya commercial eligibility before binding offer delivery.
+    // Repository file: 25772 bytes. MD5 61ca2f3c042ededd8bd0d43f19f6469d.
+    // SHA-256 8a22ab595b219044ce8ed740787a466c7f08330d510d62c316137791b0aa44b7.
+    // Schema and functions only. containsDataChange false. appliedToDev false.
+    // Reuses telloya_commercial_checkout_eligibility_v1 / commercial_country_v1.
+    // Do not apply 20261202180000 to hosted DEV from Cursor. Do not apply to
+    // Production. Do not edit or replay applied migrations.
+    version: "20261202180000",
+    filename: "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
+    step: "Telloya offer commercial eligibility before delivery",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya offer commercial eligibility",
+      probe: "public.admin_business_purchaser_readiness_v1",
+    },
+  },
 ]
 
 /**
@@ -2261,10 +2281,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
  * Applied DEV head remains `20261201120000` (133 ledger entries). Repository
- * migration head is `20261201220000` (source-only Customer portal Telloya
- * workspace reads; `appliedToDev` false). `pendingMigrations()` lists
- * `20261201220000_customer_portal_telloya_workspace_reads_v1.sql` only. Do not
- * apply `20261201220000` to hosted DEV from Cursor or to Production. Verified
+ * migration head is `20261202180000` (source-only Telloya offer commercial
+ * eligibility; `appliedToDev` false). `pendingMigrations()` lists
+ * `20261201220000_customer_portal_telloya_workspace_reads_v1.sql` and
+ * `20261202180000_telloya_offer_commercial_eligibility_v1.sql`. Do not
+ * apply those files to hosted DEV from Cursor or to Production. Verified
  * DEV ledger contains 133 entries. Draft TELLOYA_OFFER V2 catalogue row exists;
  * delivered V1 snapshots remain sendable. Do not approve the draft, enable
  * mail, or resend historical offers from this record alone.

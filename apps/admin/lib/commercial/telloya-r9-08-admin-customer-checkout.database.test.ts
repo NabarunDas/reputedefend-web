@@ -51,6 +51,7 @@ const people = [
   ["c9080000-0000-4000-8000-0000000000a9", "c9080000-0000-4000-8000-0000000000d9", "r908.settle@example.test"],
   ["c9080000-0000-4000-8000-0000000000aa", "c9080000-0000-4000-8000-0000000000ea", "r908.terms@example.test"],
   ["c9080000-0000-4000-8000-0000000000ab", "c9080000-0000-4000-8000-0000000000eb", "r908.missing@example.test"],
+  ["c9080000-0000-4000-8000-0000000000ac", "c9080000-0000-4000-8000-0000000000ec", "r908.recover@example.test"],
 ] as const
 
 const sessions = new Map<string, string>()
@@ -337,6 +338,7 @@ function fakePrep(args: {
 beforeAll(async () => {
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([
     "20261201220000_customer_portal_telloya_workspace_reads_v1.sql",
+    "20261202180000_telloya_offer_commercial_eligibility_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -661,24 +663,51 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
     })
   })
 
-  it("refuses missing UK establishment, foreign country, and seller VAT drift after accept", async () => {
+  it("refuses missing UK establishment at offer prepare, and foreign / seller VAT after accept", async () => {
     const missing = await openJourney("r908.missing@example.test", "growth", { skipEstablishment: true })
-    await saveAndPrepare(missing, "growth", 0)
-    const missingRow = await offerRow(missing.enquiryId)
-    const missingSession = sessions.get("r908.missing@example.test") ?? ""
-    expect((await acceptOffer(missingSession, missingRow.public_ref, 7900)).accepted.status).toBe("success")
-    expect(await rpc<Result>("customer_portal_commercial_payment_prepare_v1", [
-      missingSession, randomUUID(), missingRow.public_ref,
-    ])).toMatchObject({ status: "unsupported", reason: "unresolved_establishment" })
+    const missingSaved = await rpc<Result>("telloya_offer_draft_command_v1", [
+      token, randomUUID(), "save", {
+        enquiryId: missing.enquiryId,
+        expectedVersion: 0,
+        planTier: "growth",
+        customAmountPence: null,
+        customIncludedMinutes: null,
+        customRequirements: null,
+        proposedGuardQuantity: 0,
+        guardLocationIds: [],
+        overageOptIn: false,
+        overageCapPence: null,
+        notes: "R9-08 missing establishment.",
+      },
+    ])
+    expect(missingSaved).toMatchObject({ status: "success", version: 1 })
+    expect(await rpc<Result>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), missing.enquiryId, 1, reason,
+    ])).toMatchObject({ status: "denied", reason: "unresolved_establishment" })
+    expect(await rpc<Result>("admin_business_purchaser_readiness_v1", [
+      token, missing.business_id,
+    ])).toMatchObject({ status: "missing" })
 
     const foreign = await openJourney("r908.foreign@example.test", "growth", { establishmentCountry: "FR" })
-    await saveAndPrepare(foreign, "growth", 0)
-    const foreignRow = await offerRow(foreign.enquiryId)
-    const foreignSession = sessions.get("r908.foreign@example.test") ?? ""
-    expect((await acceptOffer(foreignSession, foreignRow.public_ref, 7900)).accepted.status).toBe("success")
-    expect(await rpc<Result>("customer_portal_commercial_payment_prepare_v1", [
-      foreignSession, randomUUID(), foreignRow.public_ref,
-    ])).toMatchObject({ status: "unsupported", reason: "country_not_eligible" })
+    const foreignSaved = await rpc<Result>("telloya_offer_draft_command_v1", [
+      token, randomUUID(), "save", {
+        enquiryId: foreign.enquiryId,
+        expectedVersion: 0,
+        planTier: "growth",
+        customAmountPence: null,
+        customIncludedMinutes: null,
+        customRequirements: null,
+        proposedGuardQuantity: 0,
+        guardLocationIds: [],
+        overageOptIn: false,
+        overageCapPence: null,
+        notes: "R9-08 foreign establishment.",
+      },
+    ])
+    expect(foreignSaved).toMatchObject({ status: "success", version: 1 })
+    expect(await rpc<Result>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), foreign.enquiryId, 1, reason,
+    ])).toMatchObject({ status: "denied", reason: "country_not_eligible" })
 
     const vat = await openJourney("r908.vat@example.test", "growth")
     await saveAndPrepare(vat, "growth", 0)
@@ -696,6 +725,9 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
     expect(await rpc<Result>("customer_portal_commercial_payment_prepare_v1", [
       vatSession, randomUUID(), vatRow.public_ref,
     ])).toMatchObject({ status: "unsupported", reason: "seller_vat_not_eligible" })
+    expect(await rpc<Result>("customer_portal_commercial_offer_v1", [
+      vatSession, vatRow.public_ref,
+    ])).toMatchObject({ status: "accepted", payment: { state: "unsupported" } })
     await db.query(
       `insert into public.seller_vat_position(status, effective_from, evidence_reference)
        values (
@@ -704,6 +736,76 @@ describe("ADMIN-TY-R9-08 Admin draft → Customer accept → Checkout (disposabl
          'Restore seller VAT position after R9-08 disposable rehearsal.'
        )`,
     )
+  })
+
+  it("recovers payment readiness for an accepted offer once genuine verification is recorded", async () => {
+    const opened = await openJourney("r908.recover@example.test", "basic", { skipEstablishment: true })
+    const saved = await rpc<Result>("telloya_offer_draft_command_v1", [
+      token, randomUUID(), "save", {
+        enquiryId: opened.enquiryId,
+        expectedVersion: 0,
+        planTier: "basic",
+        customAmountPence: null,
+        customIncludedMinutes: null,
+        customRequirements: null,
+        proposedGuardQuantity: 0,
+        guardLocationIds: [],
+        overageOptIn: false,
+        overageCapPence: null,
+        notes: "R9-08 recovery without prior establishment.",
+      },
+    ])
+    expect(saved).toMatchObject({ status: "success", version: 1 })
+    expect(await rpc<Result>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), opened.enquiryId, 1, reason,
+    ])).toMatchObject({ status: "denied", reason: "unresolved_establishment" })
+
+    // Legacy binding offer created before the Telloya prepare fence (direct commercial prepare).
+    const planId = (await rows<{ id: string }>(
+      `select plan.id
+       from public.plan_versions as plan
+       join public.commercial_plan_conditions as conditions
+         on conditions.plan_version_id = plan.id and conditions.status = 'APPROVED'
+       where plan.product_code = 'TELLOYA' and plan.status = 'APPROVED' and lower(plan.tier_code) = 'basic'
+         and plan.tax_behaviour = 'NOT_APPLICABLE'
+       order by plan.version_number desc
+       limit 1`,
+    ))[0].id
+    expect((await rpc<Result>("admin_commercial_command_v1", [
+      token,
+      randomUUID(),
+      "prepare_offer",
+      {
+        enquiryId: opened.enquiryId,
+        planVersionId: planId,
+        guardLocationIds: [],
+        reason,
+      },
+      opened.record_version,
+    ])).status).toBe("success")
+
+    const row = await offerRow(opened.enquiryId)
+    const session = sessions.get("r908.recover@example.test") ?? ""
+    expect((await acceptOffer(session, row.public_ref, 4900)).accepted.status).toBe("success")
+    expect(await rpc<Result>("customer_portal_commercial_offer_v1", [session, row.public_ref])).toMatchObject({
+      status: "accepted",
+      payment: { state: "unsupported" },
+    })
+    expect(await rpc<Result>("customer_portal_commercial_payment_prepare_v1", [
+      session, randomUUID(), row.public_ref,
+    ])).toMatchObject({ status: "unsupported", reason: "unresolved_establishment" })
+
+    await db.exec(syntheticPurchasingEstablishmentSql(opened.business_id, admin, "GB"))
+    expect(await rpc<Result>("admin_business_purchaser_readiness_v1", [
+      token, opened.business_id,
+    ])).toMatchObject({ status: "verified", countryCode: "GB", taxPath: "uk_not_charged" })
+    expect(await rpc<Result>("customer_portal_commercial_offer_v1", [session, row.public_ref])).toMatchObject({
+      status: "accepted",
+      payment: { state: "preparing" },
+    })
+    expect(await rpc<Result>("customer_portal_commercial_payment_prepare_v1", [
+      session, randomUUID(), row.public_ref,
+    ])).toMatchObject({ status: "success" })
   })
 
   it("blocks accept while an amendment is pending and hides offers from other tenants", async () => {

@@ -40,13 +40,13 @@ jobs:
       AUTHORISE_PROJECT_REF: ${{ inputs.authorise_project_ref }}
       PHASE: ${{ inputs.phase }}
       APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
-      SOURCE_SHA: 4fea82a48f8d55fe5927de61395d438e92927290
-      MIGRATION_FILE: 20261202180000_telloya_offer_commercial_eligibility_v1.sql
+      SOURCE_SHA: ba22a67a68b0c03ebcd6f4ce9d21834fc85e9cdf
+      MIGRATION_FILE: 20261202200000_telloya_commercial_payment_confirmation_v1.sql
     steps:
       - name: Checkout exact reviewed migration source
         uses: actions/checkout@v5
         with:
-          ref: 4fea82a48f8d55fe5927de61395d438e92927290
+          ref: ba22a67a68b0c03ebcd6f4ce9d21834fc85e9cdf
           persist-credentials: false
       - uses: supabase/setup-cli@v1
         with:
@@ -68,36 +68,36 @@ jobs:
           if not (u.scheme in ("postgresql", "postgres") and u.hostname == "aws-1-eu-west-2.pooler.supabase.com" and u.port == 5432 and u.username == "postgres.zxrpyhqjlkkyjphctiam" and u.password and u.path == "/postgres" and parse_qs(u.query).get("sslmode") == ["require"]):
               raise SystemExit("Refused: connection must target the approved clean DEV session pooler")
           PY
-          printf '%s  %s\n' 8a22ab595b219044ce8ed740787a466c7f08330d510d62c316137791b0aa44b7 "supabase/migrations/$MIGRATION_FILE" | sha256sum -c -
+          printf '%s  %s\n' 7f1c9739a2a33845107126623fab7c5c09bbe49e290f50cfdf9e3b76861a59b6 "supabase/migrations/$MIGRATION_FILE" | sha256sum -c -
           supabase db push --help | grep -q -- '--skip-vault'
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
           find supabase/migrations -maxdepth 1 -name '*.sql' -printf '%f\n' | LC_ALL=C sort | cut -c1-14 > "$work/source"
-          test "$(wc -l < "$work/source")" -eq 135
-          test "$(tail -n 1 "$work/source")" = 20261202180000
-          test "$(tail -n 2 "$work/source" | head -n 1)" = 20261201220000
+          test "$(wc -l < "$work/source")" -eq 136
+          test "$(tail -n 1 "$work/source")" = 20261202200000
+          test "$(tail -n 2 "$work/source" | head -n 1)" = 20261202180000
           psql "$CLEAN_DEV_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -Atc 'select version from supabase_migrations.schema_migrations order by version' > "$work/remote"
           if cmp -s "$work/source" "$work/remote"; then
-            echo 'Canonical 135-version ledger already matches; no change needed.'
+            echo 'Canonical 136-version ledger already matches; no change needed.'
             exit 0
           fi
-          head -n 134 "$work/source" > "$work/expected"
+          head -n 135 "$work/source" > "$work/expected"
           if ! cmp -s "$work/expected" "$work/remote"; then
-            echo 'Refused: remote ledger is not the expected exact 134-version prefix.'
+            echo 'Refused: remote ledger is not the expected exact 135-version prefix.'
             exit 2
           fi
           if [[ "$PHASE" == verify-ledger ]]; then
-            echo 'Migration 20261202180000 remains pending.'
+            echo 'Migration 20261202200000 remains pending.'
             exit 2
           fi
           supabase db push --db-url "$CLEAN_DEV_SUPABASE_DB_URL" --skip-vault --dry-run --yes 2>&1 | tee "$work/dryrun"
           grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' "$work/dryrun" | sort -u > "$work/pending"
           test "$(cat "$work/pending")" = "$MIGRATION_FILE"
-          echo 'Dry-run verified: exactly the reviewed Telloya offer commercial eligibility migration.'
+          echo 'Dry-run verified: exactly the reviewed Telloya commercial payment confirmation migration.'
           if [[ "$PHASE" == dry-run ]]; then exit 0; fi
           test "$PHASE" = apply
           test "$APPLY_MIGRATIONS" = true
           supabase db push --db-url "$CLEAN_DEV_SUPABASE_DB_URL" --skip-vault --yes
           psql "$CLEAN_DEV_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -Atc 'select version from supabase_migrations.schema_migrations order by version' > "$work/after"
           cmp "$work/source" "$work/after"
-          echo 'Verified: canonical 135 migration versions, head 20261202180000. DEV only.'
+          echo 'Verified: canonical 136 migration versions, head 20261202200000. DEV only.'

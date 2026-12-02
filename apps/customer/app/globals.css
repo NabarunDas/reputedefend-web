@@ -4902,9 +4902,9 @@ button.login-text-action:disabled {
 
 .customer-footer.is-login-compact {
   margin-top: 0;
-  background: #EEF1EC;
-  border-top: 1px solid var(--line);
-  color: var(--ink);
+  background: #10261F;
+  border-top: 1px solid rgba(231, 239, 233, 0.16);
+  color: #E7EFE9;
 }
 
 .customer-footer.is-login-compact .customer-footer-inner {
@@ -4913,12 +4913,12 @@ button.login-text-action:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem 1rem;
-  padding-block: 0.85rem;
+  padding-block: 0.125rem;
 }
 
 .customer-footer.is-login-compact .customer-footer-copy {
   margin: 0;
-  color: var(--muted);
+  color: #B9CFC4;
   font-size: 0.9rem;
 }
 
@@ -4932,8 +4932,12 @@ button.login-text-action:disabled {
 }
 
 .customer-footer.is-login-compact .customer-footer-nav a {
-  color: var(--green-dark);
+  color: #E7EFE9;
   font-weight: 700;
+}
+
+.customer-footer.is-login-compact .customer-footer-nav a:focus-visible {
+  outline-color: #C5E8B4;
 }
 
 /* Desktop height-aware login: prioritise the complete authentication form and
@@ -4958,7 +4962,6 @@ button.login-text-action:disabled {
   .login-auth-form > label { margin-top: 0.6rem; margin-bottom: 0.2rem; }
   .login-support-line { margin-top: 0.4rem; padding-top: 0.65rem; }
   .login-verify-mark { width: 3rem; height: 3rem; }
-  .customer-footer.is-login-compact .customer-footer-inner { padding-block: 0.3rem; }
 }
 
 @media (min-width: 901px) and (max-height: 720px) {

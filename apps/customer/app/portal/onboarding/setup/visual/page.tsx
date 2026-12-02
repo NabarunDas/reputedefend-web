@@ -17,6 +17,7 @@ function fixture(state: State): readonly HandoverSubscription[] {
     reference: "VC-26-W6WUPJ",
     businessName: "ABC Plumbing",
     product: "Telloya",
+    plan: "Basic",
     locations: [
       { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" },
       { locationId: "a033a000-0000-4000-8000-000000000025", locationName: "Showroom" },
@@ -131,5 +132,15 @@ export default async function SetupVisualPage({
   const params = searchParams ? await searchParams : {}
   const raw = params.state
   const state: State = raw === "empty" || raw === "progress" || raw === "pending" ? raw : "paid"
-  return <HandoverView subscriptions={fixture(state)} confirmations={confirmationFor(state)} />
+  const subscriptions = fixture(state)
+  const plans: Readonly<Record<string, { tier: "Basic" } | null>> = state === "empty"
+    ? {}
+    : { "VC-26-W6WUPJ": { tier: "Basic" } }
+  return (
+    <HandoverView
+      subscriptions={subscriptions}
+      confirmations={confirmationFor(state)}
+      plans={plans}
+    />
+  )
 }

@@ -1,7 +1,12 @@
 import Image from "next/image"
 import type { CommercialPaymentConfirmation } from "@/lib/portal/payments/commercial-confirmation"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
-import { presentSetupCentre, type SetupCentreModel, type SetupMilestoneState } from "@/lib/portal/onboarding/setup-centre"
+import {
+  presentSetupCentre,
+  type SetupCentreModel,
+  type SetupCentrePlanInput,
+  type SetupMilestoneState,
+} from "@/lib/portal/onboarding/setup-centre"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
 import { CopyForwardingNumber } from "./copy-number"
 import { QuestionnaireIntro } from "./questionnaire-intro"
@@ -46,7 +51,7 @@ function SetupHero({ model }: { model: SetupCentreModel }) {
   const lead = model.heroMode === "welcome"
     ? "Your payment is confirmed. Let's personalise your AI receptionist around the way you work."
     : model.heroMode === "active"
-      ? "Your Telloya service is active. You can return here for setup history and support."
+      ? "Your Telloya service is active. Setup history stays here for reference — initial onboarding is complete."
       : "Setup is underway. Payment confirmation does not mean the receptionist is answering calls yet."
 
   return (
@@ -186,7 +191,7 @@ function ForwardingSection({ model }: { model: SetupCentreModel }) {
       <h2 id="setup-forwarding-heading">Telephone setup</h2>
       <p>
         Instructions ready — service testing pending. These notes prepare a later connection.
-        They are not proof that forwarding is switched on.
+        They are not proof that forwarding is switched on or that your telephone is connected.
       </p>
       {model.forwardingShared.map(location => (
         <article key={location.locationId} className="setup-centre-forwarding-card">
@@ -209,14 +214,32 @@ function ForwardingSection({ model }: { model: SetupCentreModel }) {
   )
 }
 
+function ActiveWorkspace({ model }: { model: SetupCentreModel }) {
+  if (!model.workspaceHref || !model.primaryAction || model.primaryAction.kind !== "workspace") return null
+  return (
+    <section className="setup-centre-questionnaire" aria-labelledby="setup-workspace-heading">
+      <div className="setup-centre-section-head">
+        <h2 id="setup-workspace-heading">Your Telloya workspace</h2>
+        <p className="lead">Initial onboarding is complete. Continue in your operational workspace.</p>
+      </div>
+      <div className="setup-centre-actions">
+        <a className="portal-button" href={model.workspaceHref}>{model.primaryAction.label}</a>
+      </div>
+      <p className="setup-centre-actions-note muted">{model.primaryAction.note}</p>
+    </section>
+  )
+}
+
 function SubscriptionSetup({
   subscription,
   confirmation,
+  plan,
 }: {
   subscription: HandoverSubscription
   confirmation: CommercialPaymentConfirmation | null
+  plan: SetupCentrePlanInput | null
 }) {
-  const model = presentSetupCentre(subscription, confirmation)
+  const model = presentSetupCentre(subscription, confirmation, plan)
   return (
     <article className="setup-centre-subscription">
       <SetupHero model={model} />
@@ -225,12 +248,10 @@ function SubscriptionSetup({
       ) : (
         <StateBanner tone="neutral">{subscription.customerDisplay}</StateBanner>
       )}
-      {model.financialVerified ? (
-        <QuestionnaireIntro
-          primary={model.primaryAction}
-          help={model.helpAction}
-        />
+      {model.showQuestionnaireIntro && model.primaryAction && model.helpAction ? (
+        <QuestionnaireIntro primary={model.primaryAction} help={model.helpAction} />
       ) : null}
+      <ActiveWorkspace model={model} />
       <ProgressJourney model={model} />
       <LocationProgress model={model} />
       {model.showGuard && model.guardNote ? (
@@ -248,9 +269,11 @@ function SubscriptionSetup({
 export function HandoverView({
   subscriptions,
   confirmations = {},
+  plans = {},
 }: {
   subscriptions: readonly HandoverSubscription[]
   confirmations?: Readonly<Record<string, CommercialPaymentConfirmation | null>>
+  plans?: Readonly<Record<string, SetupCentrePlanInput | null>>
 }) {
   return (
     <div className="setup-centre">
@@ -271,6 +294,7 @@ export function HandoverView({
             key={subscription.reference}
             subscription={subscription}
             confirmation={confirmations[subscription.reference] ?? null}
+            plan={plans[subscription.reference] ?? (subscription.plan ? { tier: subscription.plan } : null)}
           />
         ))
       )}

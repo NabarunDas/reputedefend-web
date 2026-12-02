@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation"
 import { portalAvailable } from "@/lib/portal/config"
-import { commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
+import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
+import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
+import type { SetupCentrePlanInput } from "@/lib/portal/onboarding/setup-centre"
 import {
   loadCommercialPaymentConfirmation,
   type CommercialPaymentConfirmation,
@@ -11,6 +13,15 @@ import { getPortalSession } from "@/lib/portal/session"
 import { HandoverUnavailable, HandoverView } from "./handover-view"
 
 export const metadata = { title: "Setup Centre" }
+
+async function planForSubscription(reference: string, handoverPlan: string | null): Promise<SetupCentrePlanInput | null> {
+  if (handoverPlan) return { tier: handoverPlan }
+  if (!commercialOfferReadEnabled()) return null
+  const offer = await loadCommercialOffer(reference)
+  // Authoritative subscribed plan comes from the accepted offer (or handover plan above).
+  if (offer.status !== "accepted") return null
+  return { tier: offer.conditions.tier }
+}
 
 export default async function SetupHandoverPage() {
   if (!portalAvailable()) redirect("/")
@@ -27,7 +38,9 @@ export default async function SetupHandoverPage() {
   if (loaded.status === "unavailable") return <HandoverUnavailable />
 
   const confirmations: Record<string, CommercialPaymentConfirmation | null> = {}
+  const plans: Record<string, SetupCentrePlanInput | null> = {}
   await Promise.all(loaded.subscriptions.map(async subscription => {
+    plans[subscription.reference] = await planForSubscription(subscription.reference, subscription.plan)
     if (subscription.financialStatus !== "verified") {
       confirmations[subscription.reference] = null
       return
@@ -36,5 +49,11 @@ export default async function SetupHandoverPage() {
     confirmations[subscription.reference] = result.status === "ready" ? result.confirmation : null
   }))
 
-  return <HandoverView subscriptions={loaded.subscriptions} confirmations={confirmations} />
+  return (
+    <HandoverView
+      subscriptions={loaded.subscriptions}
+      confirmations={confirmations}
+      plans={plans}
+    />
+  )
 }

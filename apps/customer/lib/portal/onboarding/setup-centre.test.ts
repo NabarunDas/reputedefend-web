@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { HandoverSubscription } from "./handover"
-import { presentSetupCentre } from "./setup-centre"
+import { planLabel, presentSetupCentre, SETUP_CONTACT_SUPPORT_HREF } from "./setup-centre"
 
 const base: HandoverSubscription = {
   reference: "VC-26-W6WUPJ",
   businessName: "ABC Plumbing",
   product: "Telloya",
+  plan: null,
   locations: [{ locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" }],
   guard: {
     included: false,
@@ -36,37 +37,61 @@ const base: HandoverSubscription = {
   ],
 }
 
+const confirmation = {
+  status: "verified" as const,
+  offerRef: base.reference,
+  product: "Telloya" as const,
+  businessName: "ABC Plumbing",
+  amountMinor: 4900,
+  currency: "GBP" as const,
+  cadence: "MONTH" as const,
+  subscriptionState: "ACTIVE" as const,
+  checkoutMatched: true,
+  paidAt: "2026-11-04T12:00:00.000Z",
+  periodStart: base.periodStart,
+  periodEnd: base.periodEnd,
+  transactionRef: "CM-26-ABCDEF",
+  providerTransactionRef: null,
+  receiptSelector: `cm-${"b".repeat(64)}`,
+  setupEligible: true,
+  paymentScope: "initial_settlement" as const,
+  message: "ok",
+}
+
+describe("planLabel", () => {
+  it("uses authoritative tiers and never infers from amount", () => {
+    expect(planLabel("Telloya", { tier: "Basic" })).toBe("Telloya Basic")
+    expect(planLabel("Telloya", { tier: "Growth" })).toBe("Telloya Growth")
+    expect(planLabel("Telloya", { tier: "Pro" })).toBe("Telloya Pro")
+    expect(planLabel("Telloya", { tier: "Custom" })).toBe("Telloya Custom")
+    expect(planLabel("Complete", { tier: "Basic" })).toBe("Complete")
+    expect(planLabel("Telloya", null)).toBe("Telloya")
+    expect(planLabel("Telloya", { tier: null })).toBe("Telloya")
+  })
+})
+
 describe("presentSetupCentre", () => {
   it("marks payment complete and business questions current after verified payment", () => {
-    const model = presentSetupCentre(base, {
-      status: "verified",
-      offerRef: base.reference,
-      product: "Telloya",
-      businessName: "ABC Plumbing",
-      amountMinor: 4900,
-      currency: "GBP",
-      cadence: "MONTH",
-      subscriptionState: "ACTIVE",
-      checkoutMatched: true,
-      paidAt: "2026-11-04T12:00:00.000Z",
-      periodStart: base.periodStart,
-      periodEnd: base.periodEnd,
-      transactionRef: "CM-26-ABCDEF",
-      providerTransactionRef: null,
-      receiptSelector: `cm-${"b".repeat(64)}`,
-      setupEligible: true,
-      paymentScope: "initial_settlement",
-      message: "ok",
-    })
+    const model = presentSetupCentre(base, confirmation, { tier: "Growth" })
     expect(model.heroMode).toBe("welcome")
     expect(model.payment.amountLabel).toBe("£49.00")
-    expect(model.payment.planLabel).toBe("Telloya Basic")
+    expect(model.payment.planLabel).toBe("Telloya Growth")
+    expect(model.showQuestionnaireIntro).toBe(true)
     expect(model.milestones.find(step => step.key === "payment")?.state).toBe("complete")
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("current")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
     expect(model.milestones.filter(step => step.state === "current")).toHaveLength(1)
-    expect(model.primaryAction.kind).toBe("deferred")
-    expect(model.primaryAction.href).toBeNull()
+    expect(model.primaryAction?.kind).toBe("deferred")
+    expect(model.primaryAction?.href).toBeNull()
+    expect(model.helpAction?.href).toBe(SETUP_CONTACT_SUPPORT_HREF)
+    expect(model.helpAction?.label).toBe("Contact the setup team")
     expect(model.showGuard).toBe(false)
+  })
+
+  it("does not infer Basic from a £49 confirmation when plan evidence is missing", () => {
+    const model = presentSetupCentre(base, confirmation, null)
+    expect(model.payment.planLabel).toBe("Telloya")
+    expect(model.payment.amountLabel).toBe("£49.00")
   })
 
   it("keeps unpaid journeys from unlocking personalisation", () => {
@@ -80,14 +105,135 @@ describe("presentSetupCentre", () => {
       checklist: base.checklist.map(step => step.key === "payment" ? { ...step, state: "planned" } : step),
     }, null)
     expect(model.heroMode).toBe("pending_payment")
+    expect(model.showQuestionnaireIntro).toBe(false)
+    expect(model.primaryAction).toBeNull()
     expect(model.milestones.find(step => step.key === "payment")?.state).toBe("current")
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("upcoming")
   })
 
-  it("does not invent questionnaire completion from missing preference evidence", () => {
-    const model = presentSetupCentre(base, null)
-    expect(model.milestones.find(step => step.key === "preferences")?.state).toBe("upcoming")
+  it("does not invent consultation, preview, or telephone completion without evidence", () => {
+    const model = presentSetupCentre({
+      ...base,
+      servicePreferences: {
+        state: "complete",
+        confirmedCount: 1,
+        locationCount: 1,
+        locations: [{
+          locationId: base.locations[0].locationId,
+          locationName: "Main depot",
+          status: "recorded",
+          timezone: "Europe/London",
+          hoursSummary: "Monday 09:00–17:30",
+          greeting: "Thank you for calling.",
+          callbackInstructions: "Offer a callback.",
+          spokenLanguage: "en-GB",
+          additionalLanguages: [],
+          voicePresentation: "No preference",
+          accent: "British",
+          customerConfirmedAt: "2026-11-04T15:00:00.000Z",
+          recordedBy: "Your setup team",
+          note: "Recorded.",
+        }],
+      },
+      serviceConfiguration: {
+        state: "recorded",
+        recordedCount: 1,
+        locationCount: 1,
+        locations: [{
+          locationId: base.locations[0].locationId,
+          locationName: "Main depot",
+          status: "recorded",
+          note: "Configuration recorded.",
+        }],
+      },
+      serviceForwarding: {
+        state: "shared",
+        sharedCount: 1,
+        locationCount: 1,
+        locations: [{
+          locationId: base.locations[0].locationId,
+          locationName: "Main depot",
+          status: "shared",
+          e164: "+441632960441",
+          forwardingMode: "UNANSWERED",
+          forwardingLabel: "Unanswered calls",
+          carrierKnown: false,
+          carrierName: null,
+          instruction: "Keep the number for later.",
+          instructionVersion: 1,
+          notice: "Do not enable call forwarding yet.",
+        }],
+      },
+      serviceTest: {
+        state: "passed",
+        passedCount: 1,
+        locationCount: 1,
+        locations: [{
+          locationId: base.locations[0].locationId,
+          locationName: "Main depot",
+          status: "passed",
+          note: "Your AI receptionist has passed its conversation test. We still need to confirm the final telephone connection before your service can go live.",
+        }],
+      },
+    }, confirmation, { tier: "Pro" })
+    expect(model.payment.planLabel).toBe("Telloya Pro")
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
-    expect(model.milestones.find(step => step.key === "personalise")?.state).toBe("upcoming")
+    expect(model.milestones.find(step => step.key === "preferences")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "personalise")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "preview")?.state).toBe("upcoming")
+    expect(model.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_telloya")
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).toMatch(/do not mean your telephone is connected/i)
+    expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/separate from telephone connection/i)
+    expect(model.milestones.find(step => step.key === "preview")?.detail).toMatch(/Configuration alone does not complete/i)
+  })
+
+  it("routes active subscriptions to the workspace without questionnaire onboarding", () => {
+    const model = presentSetupCentre({
+      ...base,
+      operationalStatus: "active",
+      plan: "Custom",
+      checklist: base.checklist.map(step => ({ ...step, state: "complete" as const })),
+    }, confirmation, { tier: "Custom" })
+    expect(model.heroMode).toBe("active")
+    expect(model.showQuestionnaireIntro).toBe(false)
+    expect(model.workspaceHref).toBe("/portal/telloya")
+    expect(model.primaryAction?.kind).toBe("workspace")
+    expect(model.primaryAction?.href).toBe("/portal/telloya")
+    expect(model.helpAction).toBeNull()
+    expect(model.payment.planLabel).toBe("Telloya Custom")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
+    expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/when that record is available/i)
+    expect(model.nextActionLabel).toBe("Service active")
+  })
+
+  it("reflects Guard assignment evidence rather than a fixed monitoring pending phrase alone", () => {
+    const pending = presentSetupCentre({
+      ...base,
+      product: "Complete",
+      guard: {
+        included: true,
+        status: "pending_setup",
+        quantity: 1,
+        monitoringActive: false,
+        assignment: "pending_confirmation",
+        locations: [],
+      },
+    }, confirmation)
+    expect(pending.guardNote).toMatch(/Location assignment is pending confirmation/i)
+
+    const recorded = presentSetupCentre({
+      ...base,
+      product: "Complete",
+      guard: {
+        included: true,
+        status: "pending_setup",
+        quantity: 1,
+        monitoringActive: false,
+        assignment: "recorded",
+        locations: [{ locationId: base.locations[0].locationId, locationName: "Main depot" }],
+      },
+    }, confirmation)
+    expect(recorded.guardNote).toMatch(/included for Main depot/i)
+    expect(recorded.guardNote).toMatch(/Monitoring has not started/i)
   })
 })

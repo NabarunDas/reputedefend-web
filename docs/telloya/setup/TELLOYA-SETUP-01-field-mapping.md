@@ -76,6 +76,14 @@ Assessment only. No schema change in this phase.
 | Completed / unanswered / needs help | Draft metadata | SETUP-02 |
 | Submit for review | Draft → submitted state | Must not auto-confirm prefs or activate |
 
+## Plan label (SETUP-01 presentation)
+
+| Source | Use |
+| --- | --- |
+| Accepted offer `conditions.tier` | Authoritative Telloya Basic / Growth / Pro / Custom |
+| Optional handover `plan` when present | Same tiers; Completes as product “Complete” |
+| Neither available | Honest generic “Telloya” (never infer from amount) |
+
 ## Common vs location-specific
 
 - Common business knowledge (description, FAQ, persona defaults): business-level draft with location overrides.

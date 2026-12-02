@@ -88,10 +88,14 @@ export type ServiceTest = {
   locations: ServiceTestLocation[]
 }
 
+export type HandoverPlanTier = "Basic" | "Growth" | "Pro" | "Custom"
+
 export type HandoverSubscription = {
   reference: string
   businessName: string
   product: "Telloya" | "Complete"
+  /** Authoritative accepted plan tier when the customer handover projection includes it. */
+  plan: HandoverPlanTier | null
   locations: HandoverLocation[]
   guard: {
     included: boolean
@@ -394,10 +398,16 @@ export function parseSetupHandover(value: unknown): HandoverSubscription[] | nul
     const test = serviceTest(row.serviceTest)
     if (test === undefined) return null
     if ("configurationProgress" in row || "preferenceProgress" in row || "allocationProgress" in row || "forwardingProgress" in row || "testProgress" in row || "agentRef" in row) return null
+    let plan: HandoverPlanTier | null = null
+    if (row.plan != null) {
+      if (row.plan !== "Basic" && row.plan !== "Growth" && row.plan !== "Pro" && row.plan !== "Custom") return null
+      plan = row.plan
+    }
     subscriptions.push({
       reference: row.reference,
       businessName: row.businessName,
       product: row.product,
+      plan,
       locations: locations as HandoverLocation[],
       guard: {
         included: guard.included,

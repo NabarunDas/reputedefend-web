@@ -8,31 +8,32 @@
 | Operational not started | No setup provision advanced. Setup Centre welcome state. |
 | Setup started | Admin begin-setup (or later customer questionnaire) has advanced provisions. |
 | Awaiting verification | Configuration/testing complete enough for final checks. |
-| Active | LIVE provisions after all safety gates. |
+| Active | LIVE provisions after all safety gates. Setup Centre hides questionnaire intro and links to `/portal/telloya`. |
 
 ## Customer-facing journey states (SETUP-01 UI)
 
 | Milestone | Complete when (evidence) | Current / waiting rules |
 | --- | --- | --- |
 | Payment confirmed | `financialStatus === verified` | Current while awaiting payment |
-| Tell us about your business | Preference rows complete **or** future questionnaire submit | Current after paid when prefs still needed |
-| Setup consultation | Prefs complete (interim); dedicated consultation evidence in SETUP-02 | Upcoming until then; help via messages |
+| Tell us about your business | Preference rows complete **or** future questionnaire submit | Current after paid when prefs still needed; not shown as an onboarding CTA when operationally active |
+| Setup consultation | Dedicated consultation evidence (forthcoming) | Always upcoming in SETUP-01 — preference confirmation alone is not enough |
 | Preferences confirmed | `servicePreferences.state === complete` | Waiting for customer when partial |
-| Personalise your receptionist | AI configuration recorded | Waiting for Telloya after prefs confirmed |
-| Preview and approve | Future customer approval evidence | Waiting for Telloya once configured (honest) |
-| Connect your telephone | Forwarding shared for required locations | Waiting for Telloya while allocating |
-| Testing and activation | Test passed + activation complete | Waiting for Telloya until LIVE |
+| Personalise your receptionist | AI configuration recorded | Waiting for Telloya after prefs confirmed; recorded config ≠ preview/approval |
+| Preview and approve | Future customer approval evidence | Always upcoming until that evidence exists |
+| Connect your telephone | Operational activation (or future connection-verification evidence) | Shared forwarding instructions → waiting for Telloya only; not “connected” |
+| Testing and activation | Activation complete (`operationalStatus === active` or checklist) | Conversation test passed ≠ telephone connection verification |
 
-SETUP-01 never marks a step complete without backend evidence.
+SETUP-01 never marks a step complete without backend evidence matching that step’s meaning.
 
 ## Assistance and consultation (target model)
 
 | State | Owner | Notes |
 | --- | --- | --- |
-| Assistance requested | Customer | Preserve draft answers; no duplicate tasks |
+| Contact setup team | Customer | SETUP-01: existing ProfileRelaunch contact page; not a structured request |
+| Assistance requested | Customer | SETUP-03+; preserve draft answers; no duplicate tasks |
 | Consultation requested | Customer / Admin | Request ≠ confirmed booking |
 | Consultation arranged | Admin | Explicit schedule evidence required before promising times |
-| Consultation completed | Admin | |
+| Consultation completed | Admin | Required before marking consultation complete in UI |
 | Final preferences awaiting customer confirmation | Shared | Material Admin edits visible to customer |
 | Final preferences confirmed | Customer attestation via controlled source | Feeds configuration |
 
@@ -48,5 +49,6 @@ SETUP-01 never marks a step complete without backend evidence.
 - Optional assistance_request / consultation_request records linked to commercial subscription with idempotent Admin work items.
 - Controlled extension of preference confirmation `source` to allow portal attestation with equivalent evidence strength.
 - Read RPC projecting draft + consultation status into Setup Centre milestones.
+- Optional: include authoritative `plan` on the customer handover projection (offer read already supplies tier in SETUP-01).
 
 Do not introduce a parallel subscription, preference, or provisioning system.

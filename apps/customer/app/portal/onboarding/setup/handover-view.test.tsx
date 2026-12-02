@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
+import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 import type { CommercialPaymentConfirmation } from "@/lib/portal/payments/commercial-confirmation"
 import { HandoverView } from "./handover-view"
 
@@ -12,6 +13,7 @@ const paid: HandoverSubscription = {
   reference: "VC-26-W6WUPJ",
   businessName: "ABC Plumbing",
   product: "Telloya",
+  plan: null,
   locations: [
     { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" },
   ],
@@ -67,7 +69,13 @@ const confirmation: CommercialPaymentConfirmation = {
 
 describe("premium Setup Centre", () => {
   it("shows the welcome hero, payment summary, honest CTAs, and evidence-based progress", () => {
-    render(<HandoverView subscriptions={[paid]} confirmations={{ [paid.reference]: confirmation }} />)
+    render(
+      <HandoverView
+        subscriptions={[paid]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Basic" } }}
+      />,
+    )
     expect(screen.getByRole("heading", { level: 1, name: /Your business/i })).toBeTruthy()
     expect(screen.getByText("Your payment is confirmed. Let's personalise your AI receptionist around the way you work.")).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
@@ -81,8 +89,10 @@ describe("premium Setup Centre", () => {
     )
     expect(screen.getByRole("heading", { name: "Personalise your AI receptionist" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Start personalising your receptionist" })).toBeDisabled()
-    expect(screen.getByRole("link", { name: "Help me set up" })).toHaveAttribute("href", "/portal/messages")
-    expect(screen.getByText(/Personalisation questions open in the next release/i)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact the setup team" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
+    expect(screen.getByText(/does not submit a structured assistance request or book an appointment/i)).toBeTruthy()
+    expect(screen.getByText(/Guided questions are being prepared/i)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/next release|browser storage|SETUP-0/i)
     const journey = screen.getByRole("list", { name: "Telloya setup journey" })
     expect(journey.textContent).toContain("Tell us about your business")
     expect(journey.textContent).toContain("Next")
@@ -92,6 +102,12 @@ describe("premium Setup Centre", () => {
     expect(document.body.textContent).not.toMatch(/Relaunch Guard is not included/)
     expect(document.body.textContent).not.toMatch(/cus_|evt_|Mark active|Provision now/)
     expect(screen.queryAllByRole("heading", { name: "Payment confirmed" })).toHaveLength(1)
+  })
+
+  it("uses a generic Telloya label when plan evidence is unavailable", () => {
+    render(<HandoverView subscriptions={[paid]} confirmations={{ [paid.reference]: confirmation }} />)
+    expect(screen.getByText("Telloya")).toBeTruthy()
+    expect(screen.queryByText("Telloya Basic")).toBeNull()
   })
 
   it("hides Guard noise on Telloya and shows Guard only when included", () => {
@@ -111,7 +127,7 @@ describe("premium Setup Centre", () => {
       },
     }]} />)
     expect(screen.getByRole("heading", { name: "Relaunch Guard" })).toBeTruthy()
-    expect(screen.getByText(/Monitoring setup is pending/)).toBeTruthy()
+    expect(screen.getByText(/Location assignment is pending confirmation/i)).toBeTruthy()
   })
 
   it("does not describe an unpaid subscription as payment confirmed", () => {
@@ -159,9 +175,11 @@ describe("premium Setup Centre", () => {
           note: null,
         }],
       },
-    }]} confirmations={{ [paid.reference]: confirmation }} />)
+    }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Growth" } }} />)
     expect(screen.getByText(/Setup is underway/i)).toBeTruthy()
+    expect(screen.getByText("Telloya Growth")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Continue your setup" })).toBeDisabled()
+    expect(screen.getByRole("link", { name: "Contact the setup team" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
     expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
     expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls yet/i)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls/)
@@ -252,16 +270,22 @@ describe("premium Setup Centre", () => {
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls|Service activated/)
   })
 
-  it("keeps active service distinct from financial confirmation", () => {
+  it("routes active service to the workspace without implying onboarding is still required", () => {
     render(<HandoverView subscriptions={[{
       ...paid,
       operationalStatus: "active",
       customerDisplay: "Service active",
       checklist: paid.checklist.map(step => ({ ...step, state: "complete" as const })),
-    }]} confirmations={{ [paid.reference]: confirmation }} />)
+    }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Pro" } }} />)
     expect(screen.getByText(/Your Telloya service is active/i)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
+    expect(screen.getByText("Telloya Pro")).toBeTruthy()
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
+    expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Start personalising your receptionist" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "Your Telloya workspace" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open your Telloya workspace" })).toHaveAttribute("href", "/portal/telloya")
+    expect(screen.getByText("Setup consultation").closest("li")?.textContent).toMatch(/when that record is available/i)
   })
 
   it("shows an empty state without inventing subscriptions", () => {

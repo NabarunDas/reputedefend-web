@@ -2,8 +2,8 @@ import type { SetupPrimaryAction } from "@/lib/portal/onboarding/setup-centre"
 
 /**
  * Shared questionnaire introduction for the Setup Centre.
- * Persistence and step navigation land in TELLOYA-SETUP-02.
- * Primary action stays honestly deferred until that phase ships.
+ * Persistence and step navigation land in later approved phases.
+ * Primary action stays honestly deferred until those questions open here.
  */
 export function QuestionnaireIntro({
   primary,
@@ -23,8 +23,8 @@ export function QuestionnaireIntro({
       </div>
       <div className="setup-centre-questionnaire-copy">
         <p>
-          No technical knowledge is needed. Complete as much as you can — you can save your answers,
-          return later or ask our setup team for help at any time.
+          No technical knowledge is needed. Complete as much as you can when the questions open here —
+          or ask our setup team for help at any time.
         </p>
         <p>
           We&apos;ll arrange a setup consultation to review your preferences and make sure everything is
@@ -32,15 +32,19 @@ export function QuestionnaireIntro({
         </p>
       </div>
       <div className="setup-centre-actions">
-        <button
-          type="button"
-          className="portal-button"
-          disabled
-          aria-disabled="true"
-          title={primary.note}
-        >
-          {primary.label}
-        </button>
+        {primary.kind === "deferred" ? (
+          <button
+            type="button"
+            className="portal-button"
+            disabled
+            aria-disabled="true"
+            title={primary.note}
+          >
+            {primary.label}
+          </button>
+        ) : primary.href ? (
+          <a className="portal-button" href={primary.href}>{primary.label}</a>
+        ) : null}
         <a className="portal-button secondary" href={help.href}>
           {help.label}
         </a>

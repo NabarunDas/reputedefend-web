@@ -1,5 +1,6 @@
 import type { CommercialPaymentConfirmation } from "../payments/commercial-confirmation"
 import type { HandoverSubscription } from "./handover"
+import type { OfferTier } from "./offer-types"
 
 export type SetupMilestoneState =
   | "complete"
@@ -39,7 +40,7 @@ export type SetupPaymentSummary = {
 
 export type SetupPrimaryAction = {
   label: string
-  kind: "deferred" | "help"
+  kind: "deferred" | "workspace" | "help"
   href: string | null
   note: string
 }
@@ -53,11 +54,13 @@ export type SetupCentreModel = {
   financialVerified: boolean
   operationalStatus: HandoverSubscription["operationalStatus"]
   heroMode: "welcome" | "progress" | "active" | "pending_payment"
+  showQuestionnaireIntro: boolean
   nextActionLabel: string
   payment: SetupPaymentSummary
   milestones: SetupMilestone[]
-  primaryAction: SetupPrimaryAction
-  helpAction: { label: string; href: string; note: string }
+  primaryAction: SetupPrimaryAction | null
+  helpAction: { label: string; href: string; note: string } | null
+  workspaceHref: string | null
   showGuard: boolean
   guardNote: string | null
   locationCards: readonly {
@@ -80,7 +83,15 @@ export type SetupCentreModel = {
   message: string | null
 }
 
-const HELP_HREF = "/portal/messages"
+/** Existing functional ProfileRelaunch contact page — not a structured assistance request. */
+export const SETUP_CONTACT_SUPPORT_HREF = "https://profilerelaunch.com/contact"
+
+const PLAN_TIERS = new Set<string>(["Basic", "Growth", "Pro", "Custom"])
+
+export type SetupCentrePlanInput = {
+  /** Authoritative Telloya tier from accepted offer or handover when present. */
+  tier?: OfferTier | string | null
+}
 
 function whenUk(value: string | null | undefined): string | null {
   if (!value) return null
@@ -113,18 +124,39 @@ function cadenceLabel(cadence: CommercialPaymentConfirmation["cadence"] | null |
   return null
 }
 
-function planLabel(product: "Telloya" | "Complete", confirmation: CommercialPaymentConfirmation | null): string {
-  if (confirmation?.product === "Telloya" || product === "Telloya") {
-    if (confirmation?.amountMinor === 4900) return "Telloya Basic"
-    return "Telloya"
-  }
-  return "Complete"
+/**
+ * Plan label from authoritative commercial tier evidence only.
+ * Never infer Basic/Growth/Pro/Custom from payment amount.
+ */
+export function planLabel(
+  product: "Telloya" | "Complete",
+  plan: SetupCentrePlanInput | null | undefined,
+): string {
+  if (product === "Complete") return "Complete"
+  const tier = typeof plan?.tier === "string" ? plan.tier.trim() : ""
+  if (PLAN_TIERS.has(tier)) return `Telloya ${tier}`
+  return "Telloya"
 }
 
 function firstOpen(milestones: SetupMilestone[]): SetupMilestone | null {
   return milestones.find(step => step.state !== "complete" && step.state !== "upcoming")
     ?? milestones.find(step => step.state === "upcoming")
     ?? null
+}
+
+function guardNote(subscription: HandoverSubscription): string | null {
+  if (!subscription.guard.included) return null
+  if (subscription.guard.assignment === "pending_confirmation") {
+    return "Relaunch Guard is included. Location assignment is pending confirmation. Monitoring has not started."
+  }
+  if (subscription.guard.assignment === "recorded" && subscription.guard.locations.length > 0) {
+    const names = subscription.guard.locations.map(location => location.locationName).join(", ")
+    return `Relaunch Guard is included for ${names}. Monitoring has not started.`
+  }
+  if (subscription.guard.status === "pending_setup") {
+    return "Relaunch Guard is included. Monitoring setup is pending and has not started."
+  }
+  return "Relaunch Guard is included. Monitoring has not started."
 }
 
 /**
@@ -135,6 +167,7 @@ function firstOpen(milestones: SetupMilestone[]): SetupMilestone | null {
 export function presentSetupCentre(
   subscription: HandoverSubscription,
   confirmation: CommercialPaymentConfirmation | null,
+  plan: SetupCentrePlanInput | null = null,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
@@ -142,16 +175,16 @@ export function presentSetupCentre(
   const prefsPartial = prefs?.state === "partial"
   const config = subscription.serviceConfiguration
   const configRecorded = config?.state === "recorded"
-  const configNeeded = !config || config.state === "needed" || config.state === "partial" || config.state === "review"
   const allocation = subscription.serviceAllocation
   const forwarding = subscription.serviceForwarding
-  const phoneShared = Boolean(forwarding && forwarding.sharedCount > 0 && forwarding.state === "shared")
+  const phoneInstructionsReady = Boolean(forwarding && forwarding.sharedCount > 0)
   const phonePartial = Boolean(
     (allocation && allocation.state !== "needed")
     || (forwarding && forwarding.sharedCount > 0 && forwarding.state !== "shared"),
   )
   const test = subscription.serviceTest
-  const testPassed = test?.state === "passed" || subscription.checklist.some(step => step.key === "test" && step.state === "complete")
+  const conversationTestPassed = test?.state === "passed"
+    || subscription.checklist.some(step => step.key === "test" && step.state === "complete")
   const activationComplete = subscription.operationalStatus === "active"
     || subscription.checklist.some(step => step.key === "activation" && step.state === "complete")
 
@@ -167,8 +200,8 @@ export function presentSetupCentre(
     {
       key: "business",
       label: "Tell us about your business",
-      state: !financialVerified
-        ? "upcoming"
+      state: !financialVerified || activationComplete
+        ? (prefsComplete ? "complete" : "upcoming")
         : prefsComplete
           ? "complete"
           : prefsPartial
@@ -177,25 +210,24 @@ export function presentSetupCentre(
       detail: !financialVerified
         ? "Opens after payment is confirmed."
         : prefsComplete
-          ? "Business preferences are recorded."
+          ? "Business preferences are recorded for your selected locations."
           : prefsPartial
             ? "Some locations still need preferences. Your setup team can help finish these."
-            : "Answer a few simple questions when they open, or ask our setup team for help.",
+            : "We'll ask a few simple questions about your business. You can contact the setup team for help at any time.",
     },
     {
       key: "consultation",
       label: "Setup consultation",
-      state: !financialVerified
-        ? "upcoming"
-        : prefsComplete
-          ? "complete"
-          : "upcoming",
-      detail: "We'll review your preferences together before your receptionist goes live. Booking is not available in this view yet — use Help me set up.",
+      // Consultation completion needs its own evidence — preference confirmation alone is not enough.
+      state: "upcoming",
+      detail: activationComplete
+        ? "Consultation history will appear here when that record is available."
+        : "We'll review your preferences together before your receptionist goes live. Contact the setup team to arrange a conversation — this page does not book an appointment.",
     },
     {
       key: "preferences",
       label: "Preferences confirmed",
-      state: prefsComplete ? "complete" : prefsPartial ? "waiting_customer" : financialVerified ? "upcoming" : "upcoming",
+      state: prefsComplete ? "complete" : prefsPartial ? "waiting_customer" : "upcoming",
       detail: prefsComplete
         ? "Final preferences are recorded for every selected location."
         : "Final confirmation happens after your setup consultation.",
@@ -207,54 +239,58 @@ export function presentSetupCentre(
         ? (configRecorded ? "complete" : "waiting_telloya")
         : "upcoming",
       detail: configRecorded
-        ? "Your AI receptionist configuration has been recorded."
+        ? "Your AI receptionist configuration has been recorded. This is not yet a customer preview or approval."
         : prefsComplete
-          ? "Your Telloya team is preparing the receptionist from your confirmed preferences."
+          ? "Your Telloya team prepares the receptionist from your confirmed preferences."
           : "Starts after preferences are confirmed.",
     },
     {
       key: "preview",
       label: "Preview and approve",
-      state: configRecorded ? "waiting_telloya" : "upcoming",
+      // No customer preview/approval evidence exists yet — never invent completion.
+      state: "upcoming",
       detail: configRecorded
-        ? "Preview and approval open once your team shares the prepared receptionist."
-        : "Available after the receptionist is personalised.",
+        ? "Customer preview and approval are not recorded yet. Configuration alone does not complete this step."
+        : "Available after the receptionist is personalised and shared for your review.",
     },
     {
       key: "telephone",
       label: "Connect your telephone",
-      state: phoneShared
+      // Shared forwarding instructions are not proof the line is connected.
+      state: activationComplete
         ? "complete"
-        : phonePartial
+        : phoneInstructionsReady || phonePartial
           ? "waiting_telloya"
           : configRecorded
             ? "waiting_telloya"
             : "upcoming",
-      detail: phoneShared
-        ? "Forwarding instructions are ready for the final connection."
-        : "Telephone allocation and forwarding follow receptionist preparation.",
+      detail: activationComplete
+        ? "Your telephone connection is part of the active service."
+        : phoneInstructionsReady
+          ? "Forwarding instructions are ready. They prepare a later connection — they do not mean your telephone is connected yet."
+          : "Telephone allocation and forwarding follow receptionist preparation.",
     },
     {
       key: "activation",
       label: "Testing and activation",
       state: activationComplete
         ? "complete"
-        : testPassed
+        : conversationTestPassed
           ? "waiting_telloya"
-          : phoneShared || configRecorded
+          : phoneInstructionsReady || configRecorded
             ? "waiting_telloya"
             : "upcoming",
       detail: activationComplete
         ? "Your service is active."
-        : testPassed
-          ? "Conversation testing passed. Final activation still needs confirmation."
-          : "End-to-end testing happens before activation. Payment does not turn the receptionist on.",
+        : conversationTestPassed
+          ? "Conversation testing passed. That is separate from telephone connection verification. Final activation still needs confirmation."
+          : "Conversation testing and telephone connection checks happen before activation. Payment does not turn the receptionist on.",
     },
   ]
 
-  // Keep a single current step when several could compete.
   let sawCurrent = false
   const normalised = milestones.map(step => {
+    if (activationComplete && step.state === "current") return { ...step, state: "upcoming" as const }
     if (step.state !== "current") return step
     if (sawCurrent) return { ...step, state: "upcoming" as const }
     sawCurrent = true
@@ -263,34 +299,44 @@ export function presentSetupCentre(
   if (!sawCurrent && financialVerified && !activationComplete) {
     const waiting = normalised.findIndex(step => step.state === "waiting_customer" || step.state === "waiting_telloya")
     if (waiting < 0) {
-      const upcoming = normalised.findIndex(step => step.state === "upcoming")
+      const upcoming = normalised.findIndex(step => step.state === "upcoming" && step.key !== "consultation" && step.key !== "preview")
       if (upcoming >= 0) {
         normalised[upcoming] = { ...normalised[upcoming], state: "current" }
       }
     }
   }
   const finalMilestones = normalised
-
   const next = firstOpen(finalMilestones)
   const receiptHref = confirmation?.status === "verified" && confirmation.receiptSelector
     ? `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`
     : null
 
-  const primaryAction: SetupPrimaryAction = financialVerified && !activationComplete
+  const showQuestionnaireIntro = financialVerified && !activationComplete
+  const workspaceHref = activationComplete ? "/portal/telloya" : null
+
+  const primaryAction: SetupPrimaryAction | null = activationComplete
     ? {
-        label: prefsPartial || prefsComplete ? "Continue your setup" : "Start personalising your receptionist",
-        kind: "deferred",
-        href: null,
-        note: "Personalisation questions open in the next release. Your answers will save securely here — nothing is stored in this browser. Until then, ask our setup team for help and we will use the same questionnaire with you.",
+        label: "Open your Telloya workspace",
+        kind: "workspace",
+        href: "/portal/telloya",
+        note: "Your service is active. Setup history stays available here for reference.",
       }
-    : {
-        label: "View setup progress",
-        kind: "deferred",
-        href: null,
-        note: financialVerified
-          ? "Your service setup continues with the Telloya team."
-          : "Personalisation opens after payment is confirmed.",
+    : showQuestionnaireIntro
+      ? {
+          label: prefsPartial || prefsComplete ? "Continue your setup" : "Start personalising your receptionist",
+          kind: "deferred",
+          href: null,
+          note: "Guided questions are being prepared. Until they open here, contact the setup team and we will personalise your receptionist with you.",
+        }
+      : null
+
+  const helpAction = showQuestionnaireIntro
+    ? {
+        label: "Contact the setup team",
+        href: SETUP_CONTACT_SUPPORT_HREF,
+        note: "This opens our contact page so you can reach the setup team. It does not submit a structured assistance request or book an appointment.",
       }
+    : null
 
   const heroMode: SetupCentreModel["heroMode"] = activationComplete
     ? "active"
@@ -340,11 +386,12 @@ export function presentSetupCentre(
     financialVerified,
     operationalStatus: subscription.operationalStatus,
     heroMode,
-    nextActionLabel: next?.label ?? "Setup complete",
+    showQuestionnaireIntro,
+    nextActionLabel: activationComplete ? "Service active" : (next?.label ?? "Setup progress"),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,
       businessName: confirmation?.businessName || subscription.businessName,
-      planLabel: planLabel(subscription.product, confirmation),
+      planLabel: planLabel(subscription.product, plan),
       amountLabel: confirmation?.status === "verified"
         ? moneyLabel(confirmation.amountMinor, confirmation.currency)
         : null,
@@ -359,15 +406,10 @@ export function presentSetupCentre(
     },
     milestones: finalMilestones,
     primaryAction,
-    helpAction: {
-      label: "Help me set up",
-      href: HELP_HREF,
-      note: "Need a little help? We'll save your answers and help you complete the remaining questions. Assistance is a normal part of setup — not a failure to finish alone.",
-    },
+    helpAction,
+    workspaceHref,
     showGuard: subscription.guard.included,
-    guardNote: subscription.guard.included
-      ? "Relaunch Guard is included. Monitoring setup is pending and has not started."
-      : null,
+    guardNote: guardNote(subscription),
     locationCards,
     forwardingShared,
     message: subscription.message,

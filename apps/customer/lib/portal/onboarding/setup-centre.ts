@@ -200,25 +200,32 @@ export function presentSetupCentre(
     {
       key: "business",
       label: "Tell us about your business",
-      state: !financialVerified || activationComplete
-        ? (prefsComplete ? "complete" : "upcoming")
-        : prefsComplete
-          ? "complete"
-          : prefsPartial
-            ? "waiting_telloya"
-            : "current",
+      // Active service already cleared setup gates — do not imply onboarding is still open.
+      state: activationComplete
+        ? "complete"
+        : !financialVerified
+          ? "upcoming"
+          : prefsComplete
+            ? "complete"
+            : prefsPartial
+              ? "waiting_telloya"
+              : "current",
       detail: !financialVerified
         ? "Opens after payment is confirmed."
-        : prefsComplete
-          ? "Business preferences are recorded for your selected locations."
-          : prefsPartial
-            ? "Some locations still need preferences. Your setup team can help finish these."
-            : "We'll ask a few simple questions about your business. You can contact the setup team for help at any time.",
+        : activationComplete
+          ? (prefsComplete
+            ? "Business preferences are recorded for your selected locations."
+            : "Setup for this service is complete. Detailed preference history is shown when available.")
+          : prefsComplete
+            ? "Business preferences are recorded for your selected locations."
+            : prefsPartial
+              ? "Some locations still need preferences. Your setup team can help finish these."
+              : "We'll ask a few simple questions about your business. You can contact the setup team for help at any time.",
     },
     {
       key: "consultation",
       label: "Setup consultation",
-      // Consultation completion needs its own evidence — preference confirmation alone is not enough.
+      // Consultation completion needs its own evidence — never invent it for active customers.
       state: "upcoming",
       detail: activationComplete
         ? "Consultation history will appear here when that record is available."
@@ -227,31 +234,47 @@ export function presentSetupCentre(
     {
       key: "preferences",
       label: "Preferences confirmed",
-      state: prefsComplete ? "complete" : prefsPartial ? "waiting_customer" : "upcoming",
+      state: activationComplete
+        ? "complete"
+        : prefsComplete
+          ? "complete"
+          : prefsPartial
+            ? "waiting_customer"
+            : "upcoming",
       detail: prefsComplete
         ? "Final preferences are recorded for every selected location."
-        : "Final confirmation happens after your setup consultation.",
+        : activationComplete
+          ? "Preferences were confirmed during setup. Detailed location history is shown when available."
+          : "Final confirmation happens after your setup consultation.",
     },
     {
       key: "personalise",
       label: "Personalise your receptionist",
-      state: prefsComplete
-        ? (configRecorded ? "complete" : "waiting_telloya")
-        : "upcoming",
-      detail: configRecorded
-        ? "Your AI receptionist configuration has been recorded. This is not yet a customer preview or approval."
+      state: activationComplete
+        ? "complete"
         : prefsComplete
-          ? "Your Telloya team prepares the receptionist from your confirmed preferences."
-          : "Starts after preferences are confirmed.",
+          ? (configRecorded ? "complete" : "waiting_telloya")
+          : "upcoming",
+      detail: activationComplete
+        ? (configRecorded
+          ? "Your AI receptionist configuration is part of the active service."
+          : "Your receptionist is personalised for the active service. Configuration detail is shown when available.")
+        : configRecorded
+          ? "Your AI receptionist configuration has been recorded. This is not yet a customer preview or approval."
+          : prefsComplete
+            ? "Your Telloya team prepares the receptionist from your confirmed preferences."
+            : "Starts after preferences are confirmed.",
     },
     {
       key: "preview",
       label: "Preview and approve",
       // No customer preview/approval evidence exists yet — never invent completion.
       state: "upcoming",
-      detail: configRecorded
-        ? "Customer preview and approval are not recorded yet. Configuration alone does not complete this step."
-        : "Available after the receptionist is personalised and shared for your review.",
+      detail: activationComplete
+        ? "Customer preview and approval history will appear here when that record is available."
+        : configRecorded
+          ? "Customer preview and approval are not recorded yet. Configuration alone does not complete this step."
+          : "Available after the receptionist is personalised and shared for your review.",
     },
     {
       key: "telephone",

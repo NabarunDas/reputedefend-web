@@ -15,11 +15,11 @@
 | Milestone | Complete when (evidence) | Current / waiting rules |
 | --- | --- | --- |
 | Payment confirmed | `financialStatus === verified` | Current while awaiting payment |
-| Tell us about your business | Preference rows complete **or** future questionnaire submit | Current after paid when prefs still needed; not shown as an onboarding CTA when operationally active |
-| Setup consultation | Dedicated consultation evidence (forthcoming) | Always upcoming in SETUP-01 — preference confirmation alone is not enough |
-| Preferences confirmed | `servicePreferences.state === complete` | Waiting for customer when partial |
-| Personalise your receptionist | AI configuration recorded | Waiting for Telloya after prefs confirmed; recorded config ≠ preview/approval |
-| Preview and approve | Future customer approval evidence | Always upcoming until that evidence exists |
+| Tell us about your business | Preference rows complete **or** future questionnaire submit; complete when operationally active | Current after paid when prefs still needed; no questionnaire CTA when active |
+| Setup consultation | Dedicated consultation evidence (forthcoming) | Always upcoming in SETUP-01 — never invent for active customers |
+| Preferences confirmed | `servicePreferences.state === complete`, or operationally active | Waiting for customer when partial during setup |
+| Personalise your receptionist | AI configuration recorded, or operationally active | Waiting for Telloya after prefs confirmed; recorded config ≠ preview/approval |
+| Preview and approve | Future customer approval evidence | Always upcoming until that evidence exists (including for active) |
 | Connect your telephone | Operational activation (or future connection-verification evidence) | Shared forwarding instructions → waiting for Telloya only; not “connected” |
 | Testing and activation | Activation complete (`operationalStatus === active` or checklist) | Conversation test passed ≠ telephone connection verification |
 

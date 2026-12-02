@@ -9,7 +9,7 @@ import { HandoverView } from "../handover-view"
  */
 export const metadata = { title: "Setup Centre visual" }
 
-type State = "paid" | "empty" | "progress" | "pending"
+type State = "paid" | "empty" | "progress" | "pending" | "active"
 
 function fixture(state: State): readonly HandoverSubscription[] {
   if (state === "empty") return []
@@ -34,8 +34,16 @@ function fixture(state: State): readonly HandoverSubscription[] {
     paymentScope: state === "pending" ? null : "initial_settlement",
     periodStart: state === "pending" ? null : "2026-11-01T00:00:00.000Z",
     periodEnd: state === "pending" ? null : "2026-12-01T00:00:00.000Z",
-    operationalStatus: state === "progress" ? "setup_started" : "not_started",
-    customerDisplay: state === "pending" ? "Payment pending" : "Payment received — setup pending",
+    operationalStatus: state === "active"
+      ? "active"
+      : state === "progress"
+        ? "setup_started"
+        : "not_started",
+    customerDisplay: state === "pending"
+      ? "Payment pending"
+      : state === "active"
+        ? "Service active"
+        : "Payment received — setup pending",
     message: state === "pending"
       ? null
       : "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.",
@@ -87,11 +95,11 @@ function fixture(state: State): readonly HandoverSubscription[] {
     serviceForwarding: null,
     checklist: [
       { key: "payment", label: "Payment confirmed", state: state === "pending" ? "planned" : "complete" },
-      { key: "preferences", label: "Business and service preferences", state: "planned" },
-      { key: "agent", label: "AI receptionist configuration", state: "planned" },
-      { key: "number", label: "Telephone number and forwarding", state: "planned" },
-      { key: "test", label: "AI receptionist test call", state: "planned" },
-      { key: "activation", label: "Service activation", state: "planned" },
+      { key: "preferences", label: "Business and service preferences", state: state === "active" ? "complete" : "planned" },
+      { key: "agent", label: "AI receptionist configuration", state: state === "active" ? "complete" : "planned" },
+      { key: "number", label: "Telephone number and forwarding", state: state === "active" ? "complete" : "planned" },
+      { key: "test", label: "AI receptionist test call", state: state === "active" ? "complete" : "planned" },
+      { key: "activation", label: "Service activation", state: state === "active" ? "complete" : "planned" },
     ],
   }
   return [paid]
@@ -131,7 +139,7 @@ export default async function SetupVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const raw = params.state
-  const state: State = raw === "empty" || raw === "progress" || raw === "pending" ? raw : "paid"
+  const state: State = raw === "empty" || raw === "progress" || raw === "pending" || raw === "active" ? raw : "paid"
   const subscriptions = fixture(state)
   const plans: Readonly<Record<string, { tier: "Basic" } | null>> = state === "empty"
     ? {}

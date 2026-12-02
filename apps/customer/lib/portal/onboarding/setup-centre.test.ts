@@ -201,8 +201,13 @@ describe("presentSetupCentre", () => {
     expect(model.primaryAction?.href).toBe("/portal/telloya")
     expect(model.helpAction).toBeNull()
     expect(model.payment.planLabel).toBe("Telloya Custom")
+    expect(model.milestones.find(step => step.key === "business")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "preferences")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "personalise")?.state).toBe("complete")
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
+    expect(model.milestones.find(step => step.key === "preview")?.state).toBe("upcoming")
     expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/when that record is available/i)
+    expect(model.milestones.find(step => step.key === "preview")?.detail).toMatch(/when that record is available/i)
     expect(model.nextActionLabel).toBe("Service active")
   })
 

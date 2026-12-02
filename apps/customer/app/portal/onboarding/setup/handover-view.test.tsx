@@ -285,7 +285,9 @@ describe("premium Setup Centre", () => {
     expect(screen.queryByRole("button", { name: "Start personalising your receptionist" })).toBeNull()
     expect(screen.getByRole("heading", { name: "Your Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open your Telloya workspace" })).toHaveAttribute("href", "/portal/telloya")
+    expect(screen.getByText("Tell us about your business").closest("li")?.textContent).toContain("Complete")
     expect(screen.getByText("Setup consultation").closest("li")?.textContent).toMatch(/when that record is available/i)
+    expect(screen.getByText("Preview and approve").closest("li")?.textContent).toMatch(/when that record is available/i)
   })
 
   it("shows an empty state without inventing subscriptions", () => {

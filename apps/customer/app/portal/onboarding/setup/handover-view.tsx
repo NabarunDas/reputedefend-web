@@ -169,7 +169,13 @@ function LocationProgress({ model }: { model: SetupCentreModel }) {
             <summary>
               <span>{card.locationName}</span>
               <span className="muted">
-                {card.preferenceStatus === "recorded" ? "Preferences recorded" : "Preferences needed"}
+                {card.preferenceStatus === "recorded"
+                  ? "Preferences recorded"
+                  : card.preferenceStatus === "needed"
+                    ? "Preferences needed"
+                    : model.operationalStatus === "active"
+                      ? "Active location"
+                      : "Preferences pending"}
               </span>
             </summary>
             <div className="setup-centre-location-body">

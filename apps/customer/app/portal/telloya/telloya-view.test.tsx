@@ -41,9 +41,11 @@ describe("Telloya workspace views", () => {
   })
 
   it("renders call, enquiry, usage and settings surfaces without inventing provider fields", () => {
+    const calls = telloyaCallsFixture("active")
+    const enquiries = telloyaEnquiriesFixture("active")
     const { rerender } = render(
       <TelloyaCallsView
-        calls={telloyaCallsFixture("active")}
+        page={{ items: calls, total: calls.length, limit: 25, offset: 0, hasMore: false }}
         locations={telloyaOverviewFixture("active").locations}
         selected="loc-workshop"
       />,
@@ -53,7 +55,7 @@ describe("Telloya workspace views", () => {
 
     rerender(
       <TelloyaEnquiriesView
-        enquiries={telloyaEnquiriesFixture("active")}
+        page={{ items: enquiries, total: enquiries.length, limit: 25, offset: 0, hasMore: false }}
         locations={telloyaOverviewFixture("active").locations}
         selected="loc-workshop"
       />,

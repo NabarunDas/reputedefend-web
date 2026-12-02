@@ -10,8 +10,10 @@ export const metadata = { title: "Telloya enquiry" }
 
 export default async function TelloyaEnquiryDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ selector: string }>
+  searchParams?: Promise<{ location?: string }>
 }) {
   if (!portalAvailable()) redirect("/")
   if (!productsHubEnabled()) {
@@ -23,12 +25,21 @@ export default async function TelloyaEnquiryDetailPage({
     return <TelloyaClosed />
   }
   const { selector } = await params
+  const query = searchParams ? await searchParams : {}
+  const location = query.location && /^tl-[0-9a-f]{64}$/.test(query.location) ? query.location : null
   // Opaque production selectors only. Visual fixtures use /portal/telloya/visual.
-  if (!/^te-[0-9a-f]{64}$/.test(selector)) redirect("/portal/telloya/enquiries")
+  if (!/^te-[0-9a-f]{64}$/.test(selector)) {
+    redirect(location ? `/portal/telloya/enquiries?location=${encodeURIComponent(location)}` : "/portal/telloya/enquiries")
+  }
   const loaded = await loadTelloyaEnquiryDetail(selector)
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "closed") return <TelloyaClosed />
   if (loaded.status === "unauthorized") redirect("/portal/products")
-  if (loaded.status === "unavailable") return <TelloyaUnavailable title="We couldn’t find that enquiry" />
-  return <TelloyaEnquiryDetailView enquiry={loaded.data} />
+  if (loaded.status === "unavailable") {
+    const title = loaded.reason === "service_not_active"
+      ? "Enquiry detail is unavailable for this service state"
+      : "We couldn’t find that enquiry"
+    return <TelloyaUnavailable title={title} />
+  }
+  return <TelloyaEnquiryDetailView enquiry={loaded.data} locationSelected={location} />
 }

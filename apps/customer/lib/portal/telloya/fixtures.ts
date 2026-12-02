@@ -222,7 +222,8 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
     overageRateMinor: 25,
     overageCapMinor: 1000,
     notes: [
-      "Used minutes reflect eligible customer calls after recorded corrections.",
+      "Used minutes are subscription-wide for the trusted environment lane after recorded corrections.",
+      "Call and enquiry counts on the dashboard stay location-scoped.",
       "Open reservations are not treated as final usage.",
       "Extra minutes are authorised at 25p per minute up to a £10.00 monthly cap. The cap is not a committed charge.",
     ],
@@ -249,6 +250,7 @@ export function telloyaSettingsFixture(state: TelloyaFixtureState = "active"): T
     billingHref: "/portal/payments",
     supportHref: "/portal/messages",
     notes: [
+      "Capabilities listed are supported capture features, not a live configuration dump.",
       "Plan changes and cancellation are handled through ProfileRelaunch support — this page does not invent self-service controls.",
       "Provider settings are not edited from the Customer Portal.",
     ],

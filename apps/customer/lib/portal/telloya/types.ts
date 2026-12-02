@@ -68,6 +68,14 @@ export type TelloyaEnquiryDetail = TelloyaEnquirySummary & {
   summary: string | null
 }
 
+export type TelloyaListPage<T> = {
+  items: T[]
+  total: number
+  limit: number
+  offset: number
+  hasMore: boolean
+}
+
 export type TelloyaUsageView = {
   asOf: string
   periodLabel: string

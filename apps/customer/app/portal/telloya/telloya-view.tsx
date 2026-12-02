@@ -3,10 +3,12 @@ import type {
   TelloyaCallSummary,
   TelloyaEnquiryDetail,
   TelloyaEnquirySummary,
+  TelloyaListPage,
   TelloyaOverview,
   TelloyaSettingsView,
   TelloyaUsageView,
 } from "@/lib/portal/telloya/types"
+import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { TelloyaNav } from "./telloya-nav"
 
 function when(value: string) {
@@ -22,7 +24,7 @@ function when(value: string) {
 }
 
 function durationLabel(seconds: number | null) {
-  if (seconds == null) return "Duration unavailable"
+  if (seconds == null) return "Not recorded"
   const minutes = Math.floor(seconds / 60)
   const rem = seconds % 60
   if (minutes <= 0) return `${rem}s`
@@ -30,6 +32,54 @@ function durationLabel(seconds: number | null) {
   return `${minutes} min ${rem}s`
 }
 
+
+function locationQuery(selected: string | null) {
+  if (!selected || !/^tl-[0-9a-f]{64}$/.test(selected)) return ""
+  return `?location=${encodeURIComponent(selected)}`
+}
+
+function enquiryHref(selector: string, selected: string | null) {
+  return `/portal/telloya/enquiries/${selector}${locationQuery(selected)}`
+}
+
+function pageHref(basePath: string, selected: string | null, offset: number) {
+  const params = new URLSearchParams()
+  if (selected && /^tl-[0-9a-f]{64}$/.test(selected)) params.set("location", selected)
+  if (offset > 0) params.set("offset", String(offset))
+  const query = params.toString()
+  return query ? `${basePath}?${query}` : basePath
+}
+
+function Pagination({
+  basePath,
+  selected,
+  page,
+}: {
+  basePath: string
+  selected: string | null
+  page: { total: number; limit: number; offset: number; hasMore: boolean }
+}) {
+  if (page.total <= page.limit && page.offset === 0) return null
+  const prevOffset = Math.max(page.offset - page.limit, 0)
+  const nextOffset = page.offset + page.limit
+  const from = page.total === 0 ? 0 : page.offset + 1
+  const to = Math.min(page.offset + page.limit, page.total)
+  return (
+    <nav className="telloya-pagination" aria-label="Results pages">
+      <p className="telloya-pagination-status">
+        Showing {from}–{to} of {page.total}
+      </p>
+      <p className="telloya-pagination-actions">
+        {page.offset > 0 ? (
+          <a className="portal-button secondary" href={pageHref(basePath, selected, prevOffset)}>Previous</a>
+        ) : null}
+        {page.hasMore ? (
+          <a className="portal-button secondary" href={pageHref(basePath, selected, nextOffset)}>Next</a>
+        ) : null}
+      </p>
+    </nav>
+  )
+}
 function LocationSelect({
   locations,
   selected,
@@ -120,7 +170,7 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
           <ul className="telloya-list">
             {data.recentEnquiries.map(item => (
               <li key={item.selector}>
-                <a href={`/portal/telloya/enquiries/${item.selector}`}>
+                <a href={enquiryHref(item.selector, data.selectedLocationSelector)}>
                   <span>{item.callerName ?? "Caller name not captured"}</span>
                   <span>{item.serviceRequested ?? "Service not captured"}</span>
                   <span>{when(item.createdAt)} · {item.locationName}</span>
@@ -142,14 +192,15 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
 }
 
 export function TelloyaCallsView({
-  calls,
+  page,
   locations,
   selected,
 }: {
-  calls: TelloyaCallSummary[]
+  page: TelloyaListPage<TelloyaCallSummary>
   locations: TelloyaOverview["locations"]
   selected: string | null
 }) {
+  const calls = page.items
   return (
     <div className="telloya-page">
       <TelloyaNav />
@@ -158,6 +209,7 @@ export function TelloyaCallsView({
           <p className="portal-page-context">Telloya / Calls</p>
           <h1>Call history</h1>
           <p className="lead">Permitted customer calls only. Recordings and transcripts are not available here.</p>
+          {selected ? <p className="telloya-scope">Showing the selected authorized location.</p> : null}
         </div>
       </header>
       <LocationSelect locations={locations} selected={selected} basePath="/portal/telloya/calls" />
@@ -198,6 +250,7 @@ export function TelloyaCallsView({
               </tbody>
             </table>
           </div>
+          <Pagination basePath="/portal/telloya/calls" selected={selected} page={page} />
         </>
       )}
     </div>
@@ -205,14 +258,15 @@ export function TelloyaCallsView({
 }
 
 export function TelloyaEnquiriesView({
-  enquiries,
+  page,
   locations,
   selected,
 }: {
-  enquiries: TelloyaEnquirySummary[]
+  page: TelloyaListPage<TelloyaEnquirySummary>
   locations: TelloyaOverview["locations"]
   selected: string | null
 }) {
+  const enquiries = page.items
   return (
     <div className="telloya-page">
       <TelloyaNav />
@@ -221,31 +275,41 @@ export function TelloyaEnquiriesView({
           <p className="portal-page-context">Telloya / Enquiries</p>
           <h1>Captured enquiries</h1>
           <p className="lead">Structured fields from permitted calls. Follow-up tracking is not invented here.</p>
+          {selected ? <p className="telloya-scope">Showing the selected authorized location.</p> : null}
         </div>
       </header>
       <LocationSelect locations={locations} selected={selected} basePath="/portal/telloya/enquiries" />
       {enquiries.length === 0 ? (
         <p className="telloya-empty">No permitted enquiries to show.</p>
       ) : (
-        <ul className="telloya-list">
-          {enquiries.map(item => (
-            <li key={item.selector}>
-              <a href={`/portal/telloya/enquiries/${item.selector}`}>
-                <span>{item.callerName ?? "Caller name not captured"}</span>
-                <span>{item.serviceRequested ?? "Service not captured"}</span>
-                <span>{item.summaryPreview ?? "No summary available"}</span>
-                <span>{when(item.createdAt)} · {item.locationName}</span>
-                {item.incomplete ? <span className="telloya-flag">Incomplete</span> : null}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="telloya-list">
+            {enquiries.map(item => (
+              <li key={item.selector}>
+                <a href={enquiryHref(item.selector, selected)}>
+                  <span>{item.callerName ?? "Caller name not captured"}</span>
+                  <span>{item.serviceRequested ?? "Service not captured"}</span>
+                  <span>{item.summaryPreview ?? "No summary available"}</span>
+                  <span>{when(item.createdAt)} · {item.locationName}</span>
+                  {item.incomplete ? <span className="telloya-flag">Incomplete</span> : null}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <Pagination basePath="/portal/telloya/enquiries" selected={selected} page={page} />
+        </>
       )}
     </div>
   )
 }
 
-export function TelloyaEnquiryDetailView({ enquiry }: { enquiry: TelloyaEnquiryDetail }) {
+export function TelloyaEnquiryDetailView({
+  enquiry,
+  locationSelected = null,
+}: {
+  enquiry: TelloyaEnquiryDetail
+  locationSelected?: string | null
+}) {
   return (
     <div className="telloya-page">
       <TelloyaNav />
@@ -268,12 +332,17 @@ export function TelloyaEnquiryDetailView({ enquiry }: { enquiry: TelloyaEnquiryD
         <h2 id="telloya-summary-heading">Summary</h2>
         <p>{enquiry.summary ?? enquiry.summaryPreview ?? "No summary available."}</p>
       </section>
-      {enquiry.callbackNumber ? (
-        <p className="portal-actions">
-          <a className="portal-button" href={`tel:${enquiry.callbackNumber.replace(/\s+/g, "")}`}>Call back</a>
-        </p>
-      ) : null}
-      <p className="case-back"><a href="/portal/telloya/enquiries">All enquiries</a></p>
+      {(() => {
+        const callbackHref = telloyaCallbackHref(enquiry.callbackNumber)
+        return callbackHref ? (
+          <p className="portal-actions">
+            <a className="portal-button" href={callbackHref}>Call back</a>
+          </p>
+        ) : null
+      })()}
+      <p className="case-back">
+        <a href={`/portal/telloya/enquiries${locationQuery(locationSelected ?? null)}`}>All enquiries</a>
+      </p>
     </div>
   )
 }
@@ -344,7 +413,7 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
         </ul>
       </section>
       <section className="telloya-panel" aria-labelledby="telloya-capabilities-heading">
-        <h2 id="telloya-capabilities-heading">Receptionist capabilities</h2>
+        <h2 id="telloya-capabilities-heading">Supported capture capabilities</h2>
         <ul>
           {data.receptionistCapabilities.map(item => <li key={item}>{item}</li>)}
         </ul>

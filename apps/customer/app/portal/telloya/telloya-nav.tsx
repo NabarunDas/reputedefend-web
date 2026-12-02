@@ -10,6 +10,12 @@ const items = [
   { label: "Settings", href: "/portal/telloya/settings", surface: "settings" },
 ] as const
 
+function withLocation(href: string, location: string | null) {
+  if (!location || !/^tl-[0-9a-f]{64}$/.test(location)) return href
+  const join = href.includes("?") ? "&" : "?"
+  return `${href}${join}location=${encodeURIComponent(location)}`
+}
+
 function visualHref(surface: string) {
   if (surface === "overview") return "/portal/telloya/visual"
   if (surface === "enquiries") return "/portal/telloya/visual?surface=enquiries"
@@ -31,12 +37,13 @@ export function TelloyaNav() {
   const search = useSearchParams()
   const visual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
   const visualSurface = search.get("surface")
+  const location = search.get("location")
 
   return (
     <nav className="telloya-nav" aria-label="Telloya workspace">
       <ul className="telloya-nav-list">
         {items.map(item => {
-          const href = visual ? visualHref(item.surface) : item.href
+          const href = visual ? visualHref(item.surface) : withLocation(item.href, location)
           const active = current(pathname, item.href, item.surface, visualSurface, visual)
           return (
             <li key={item.surface}>

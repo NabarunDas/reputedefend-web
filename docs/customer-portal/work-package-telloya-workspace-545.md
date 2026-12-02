@@ -80,3 +80,19 @@ npm run dev:customer
 ```
 
 Widths: 320 / 390 / 768 / 1024 / 1440. Prefer keyboard focus on Telloya nav and enquiry links.
+
+## Integration readiness corrections (2 December 2026)
+
+Applied in the same PR before merge/apply of `20261201220000`:
+
+- Subscription ownership (`subscription.customer_id`) and fail-closed multi-subscription locations
+- Trusted `p_environment` lane on all six RPCs (`VERCEL_ENV` → `telloyaProviderLane`)
+- Environment-scoped usage seconds; dashboard counts remain location-scoped
+- 90-day read cutoff + finalised + hold + redacted filters
+- Enquiry detail uses the same active/pilot lifecycle gate as lists
+- Non-active lists return `unavailable` / `service_not_active` (not ready empty)
+- Bounded pagination (`total` / `limit` / `offset` / `hasMore`) with location retained in nav
+- Strict allowlisted RPC parsers; safe `tel:` callback links
+- Local DB security harness: `apps/admin/lib/customer-portal/telloya-workspace-reads.database.test.ts`
+- Migration remains source-only / `appliedToDev: false`
+

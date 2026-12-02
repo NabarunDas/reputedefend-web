@@ -49,18 +49,20 @@ export default async function TelloyaVisualPage({
   const overview = telloyaOverviewFixture(state)
 
   if (view === "calls") {
+    const items = telloyaCallsFixture(state)
     return (
       <TelloyaCallsView
-        calls={telloyaCallsFixture(state)}
+        page={{ items, total: items.length, limit: 25, offset: 0, hasMore: false }}
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
       />
     )
   }
   if (view === "enquiries") {
+    const items = telloyaEnquiriesFixture(state)
     return (
       <TelloyaEnquiriesView
-        enquiries={telloyaEnquiriesFixture(state)}
+        page={{ items, total: items.length, limit: 25, offset: 0, hasMore: false }}
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
       />

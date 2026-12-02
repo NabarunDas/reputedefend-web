@@ -157,13 +157,10 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
             aria-controls="telloya-sidebar"
             onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}
           >
-            {open ? "Close menu" : "Open menu"}
+            {open ? "Close" : "Menu"}
           </button>
           <div className="telloya-app-bar-copy">
             <p className="portal-context-title">{contextTitle}</p>
-          </div>
-          <div className="telloya-app-bar-actions">
-            {workspace ? <ProductSwitch initial={visualFixture ? [] : undefined} /> : null}
           </div>
         </div>
         {open ? (

@@ -6,15 +6,21 @@ import { usePathname } from "next/navigation"
 import { brandLogoDark, customerHeaderLogoSizes, logoSize, marketingHomeLabel, marketingOrigin } from "@/lib/brand"
 import { reloadAuthenticatedDocument } from "@/lib/portal/account/document"
 import { PortalAccountMenu } from "@/components/portal-account-menu"
+import { ProductSwitch } from "@/app/portal/product-switch"
 
 function isTelloyaAppPath(pathname: string | null) {
   return pathname === "/portal/telloya" || !!pathname?.startsWith("/portal/telloya/")
+}
+
+function isTelloyaVisualPath(pathname: string | null) {
+  return pathname === "/portal/telloya/visual" || !!pathname?.startsWith("/portal/telloya/visual/")
 }
 
 export function CustomerHeader({ accountName = null }: { accountName?: string | null }) {
   const pathname = usePathname()
   const portal = pathname === "/portal" || !!pathname?.startsWith("/portal/")
   const telloyaApp = isTelloyaAppPath(pathname)
+  const telloyaVisual = isTelloyaVisualPath(pathname)
   const [stuck, setStuck] = useState(false)
 
   useEffect(() => {
@@ -67,7 +73,10 @@ export function CustomerHeader({ accountName = null }: { accountName?: string | 
           </a>
         )}
         {portal ? (
-          <PortalAccountMenu accountName={accountName} />
+          <div className={telloyaApp ? "telloya-header-actions" : undefined}>
+            {telloyaApp ? <ProductSwitch initial={telloyaVisual ? [] : undefined} /> : null}
+            <PortalAccountMenu accountName={accountName} />
+          </div>
         ) : (
           <a className="customer-header-return" href={marketingOrigin}>Back to ProfileRelaunch</a>
         )}

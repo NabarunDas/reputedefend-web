@@ -145,6 +145,7 @@ describe("customer layout", () => {
       "src",
       "/brand/telloya-connected-t-lockup.webp",
     )
+    expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
     cleanup()
 
     render(<CustomerFooter />)

@@ -244,10 +244,10 @@ describe("the migration chain manifest", () => {
       new URL("20261203200000_commercial_setup_assistance_consultation_v1.sql", directory),
       "utf8",
     )
-    expect(Buffer.byteLength(assistanceConsultationSql)).toBe(77535)
-    expect(createHash("md5").update(assistanceConsultationSql).digest("hex")).toBe("25509c01d0cded174f7f62d5623e710f")
+    expect(Buffer.byteLength(assistanceConsultationSql)).toBe(77537)
+    expect(createHash("md5").update(assistanceConsultationSql).digest("hex")).toBe("1e92997a33bcf9c5e77e39b4a20bee57")
     expect(createHash("sha256").update(assistanceConsultationSql).digest("hex")).toBe(
-      "778f4b859861a8ff2ac60f82e99c34ad2402d306e46666dc9ae8d7a934f8873f",
+      "1192b150358ffa386bccba60e675a1f639b47a477df06d3698e47955c613e2b0",
     )
     expect(assistanceConsultationSql).toContain("customer_portal_setup_assistance_command_v1")
     expect(assistanceConsultationSql).toContain("admin_commercial_setup_consultation_command_v1")

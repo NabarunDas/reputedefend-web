@@ -1177,7 +1177,7 @@ CREATE OR REPLACE FUNCTION public.admin_commercial_setup_questionnaire_v1(
   p_subscription uuid
 ) RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $$

@@ -39,9 +39,9 @@ See `TELLOYA-SETUP-03-state-model.md`.
 ## Database migration
 
 - File: `supabase/migrations/20261203200000_commercial_setup_assistance_consultation_v1.sql`
-- Bytes: 77535
-- MD5: `25509c01d0cded174f7f62d5623e710f`
-- SHA-256: `778f4b859861a8ff2ac60f82e99c34ad2402d306e46666dc9ae8d7a934f8873f`
+- Bytes: 77537
+- MD5: `1e92997a33bcf9c5e77e39b4a20bee57`
+- SHA-256: `1192b150358ffa386bccba60e675a1f639b47a477df06d3698e47955c613e2b0`
 - Manifest: `appliedToDev: false` (source-only pending)
 - Verified DEV ledger reconciled to **139** applied / head `20261203180000`
 - Do not apply from Cursor. Do not edit applied migrations. Do not apply to Production from this workstream.

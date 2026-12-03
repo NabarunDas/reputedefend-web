@@ -1931,7 +1931,10 @@ export function SetupQueueView({ items, beginSetupEnabled = false, confirmPrefer
                     </td>
                     <td>
                       {consultationCell(item)}
-                      <SetupConsultationPanel item={item} />
+                      <SetupConsultationPanel
+                        key={`consultation-${item.reference}-${item.consultationStatus ?? "none"}-${item.questionnaireRecordVersion ?? 0}`}
+                        item={item}
+                      />
                     </td>
                     <td>
                       {operationalLabel(item.operationalStatus)}<br />

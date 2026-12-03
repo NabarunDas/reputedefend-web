@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ukDate } from "@/lib/admin/activity"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
@@ -249,6 +249,14 @@ export function SetupQuestionnairePanel({ item }: { item: SetupQueueItem }) {
   )
 }
 
+function defaultConsultationMode(
+  status: SetupQueueItem["consultationStatus"],
+): "arrange" | "reschedule" | "complete" | "cancel" | "mark_reschedule_required" {
+  if (status === "arranged") return "complete"
+  if (status === "reschedule_required") return "reschedule"
+  return "arrange"
+}
+
 export function SetupConsultationPanel({ item }: { item: SetupQueueItem }) {
   const router = useRouter()
   const key = useRef("")
@@ -256,26 +264,27 @@ export function SetupConsultationPanel({ item }: { item: SetupQueueItem }) {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
-  const [expectedVersion, setExpectedVersion] = useState(item.consultationStatus && item.consultationStatus !== "none" ? 1 : 0)
+  // Remount via parent key when consultation status/version changes — avoid setState-in-effect.
+  const [expectedVersion, setExpectedVersion] = useState(
+    item.consultationStatus && item.consultationStatus !== "none" ? 1 : 0,
+  )
   const [arrangedAt, setArrangedAt] = useState("")
   const [arrangedTimezone, setArrangedTimezone] = useState("Europe/London")
   const [contactMethod, setContactMethod] = useState<"telephone" | "video" | "either">("telephone")
   const [meetingDetails, setMeetingDetails] = useState("")
   const [customerNotes, setCustomerNotes] = useState("")
-  const [reviewedQuestionnaireVersion, setReviewedQuestionnaireVersion] = useState(item.questionnaireRecordVersion ?? 1)
+  const [reviewedQuestionnaireVersion, setReviewedQuestionnaireVersion] = useState(
+    item.questionnaireRecordVersion && item.questionnaireRecordVersion > 0
+      ? item.questionnaireRecordVersion
+      : 1,
+  )
   const [outstandingInformation, setOutstandingInformation] = useState("")
   const [agreedNextActions, setAgreedNextActions] = useState("")
   const [internalNotes, setInternalNotes] = useState("")
   const [cancelReason, setCancelReason] = useState("")
-  const [mode, setMode] = useState<"arrange" | "reschedule" | "complete" | "cancel" | "mark_reschedule_required">("arrange")
-
-  useEffect(() => {
-    setExpectedVersion(item.consultationStatus && item.consultationStatus !== "none" ? 1 : 0)
-    setReviewedQuestionnaireVersion(item.questionnaireRecordVersion && item.questionnaireRecordVersion > 0 ? item.questionnaireRecordVersion : 1)
-    if (item.consultationStatus === "arranged") setMode("complete")
-    else if (item.consultationStatus === "reschedule_required") setMode("reschedule")
-    else setMode("arrange")
-  }, [item.consultationStatus, item.questionnaireRecordVersion, item.reference])
+  const [mode, setMode] = useState<"arrange" | "reschedule" | "complete" | "cancel" | "mark_reschedule_required">(
+    () => defaultConsultationMode(item.consultationStatus),
+  )
 
   async function send() {
     if (!item.subscriptionId || pending) return

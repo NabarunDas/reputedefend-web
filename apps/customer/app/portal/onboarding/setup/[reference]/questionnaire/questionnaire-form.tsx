@@ -138,15 +138,11 @@ export function QuestionnaireForm({
   const [pendingLogin, setPendingLogin] = useState(false)
 
   const editRevision = useRef(0)
-  const answersRef = useRef(answers)
-  const uncertaintyRef = useRef(uncertainty)
-  const stepRef = useRef(step)
   const versionRef = useRef(version)
-  const dirtyRef = useRef(dirty)
+  const dirtyRef = useRef(false)
   const queueRef = useRef(createPersistQueueState())
   const queueWaiters = useRef<Array<() => void>>([])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const locationOverridesRef = useRef(initialLocationOverrides)
 
   const notifyQueueIdle = () => {
     if (queueRef.current.inFlight || queueRef.current.queued) return
@@ -162,12 +158,6 @@ export function QuestionnaireForm({
     queueWaiters.current.push(resolve)
   })
 
-  answersRef.current = answers
-  uncertaintyRef.current = uncertainty
-  stepRef.current = step
-  versionRef.current = version
-  dirtyRef.current = dirty
-
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
   const progress = questionnaireProgress(answers, uncertainty, baselineAnswers)
   const review = buildQuestionnaireReview(answers, uncertainty, baselineAnswers)
@@ -178,8 +168,8 @@ export function QuestionnaireForm({
 
   const bumpRevision = () => {
     editRevision.current += 1
-    setDirty(true)
     dirtyRef.current = true
+    setDirty(true)
     setSaveState("idle")
     if (status === "submitted") {
       setMessage("You have edited answers since submission. Submit again when you are ready for review.")
@@ -223,12 +213,18 @@ export function QuestionnaireForm({
     }
   }
 
-  const snapshotFor = (operation: "save" | "submit", nextStep: QuestionnaireStep): PersistSnapshot => ({
+  const snapshotFor = (
+    operation: "save" | "submit",
+    nextStep: QuestionnaireStep,
+    nextAnswers: QuestionnaireAnswers,
+    nextUncertainty: QuestionnaireUncertainty,
+    nextVersion: number,
+  ): PersistSnapshot => ({
     editRevision: editRevision.current,
-    version: versionRef.current,
+    version: nextVersion,
     step: nextStep,
-    answers: answersRef.current,
-    uncertainty: uncertaintyRef.current,
+    answers: nextAnswers,
+    uncertainty: nextUncertainty,
     locationOverrides: [],
     operation,
     idempotencyKey: crypto.randomUUID(),
@@ -272,8 +268,8 @@ export function QuestionnaireForm({
         return "failed"
       }
       if (typeof body.recordVersion === "number") {
-        setVersion(body.recordVersion)
         versionRef.current = body.recordVersion
+        setVersion(body.recordVersion)
       }
       if (body.draftStatus === "draft" || body.draftStatus === "submitted") {
         setStatus(body.draftStatus)
@@ -300,14 +296,14 @@ export function QuestionnaireForm({
       queueRef.current = finished.state
       if (outcome === "ok") {
         if (editRevision.current === finished.state.savedRevision && !finished.state.queued && !finished.state.inFlight) {
-          setDirty(false)
           dirtyRef.current = false
+          setDirty(false)
           setSaveState("saved")
         } else if (finished.next) {
           setSaveState("saving")
         } else if (editRevision.current > finished.state.savedRevision) {
-          setDirty(true)
           dirtyRef.current = true
+          setDirty(true)
           setSaveState("idle")
         } else {
           setSaveState("saved")
@@ -319,9 +315,15 @@ export function QuestionnaireForm({
     notifyQueueIdle()
   }
 
-  async function persist(operation: "save" | "submit", nextStep: QuestionnaireStep) {
+  async function persist(
+    operation: "save" | "submit",
+    nextStep: QuestionnaireStep,
+    nextAnswers: QuestionnaireAnswers = answers,
+    nextUncertainty: QuestionnaireUncertainty = uncertainty,
+    nextVersion: number = versionRef.current,
+  ) {
     clearAutosaveTimer()
-    const snapshot = snapshotFor(operation, nextStep)
+    const snapshot = snapshotFor(operation, nextStep, nextAnswers, nextUncertainty, nextVersion)
     const enqueued = enqueuePersist(queueRef.current, snapshot)
     queueRef.current = enqueued.state
     if (enqueued.start) await drainQueue(enqueued.start)
@@ -335,11 +337,11 @@ export function QuestionnaireForm({
     if (!dirty) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
-      void persist("save", stepRef.current)
+      void persist("save", step, answers, uncertainty, versionRef.current)
     }, 1200)
     return () => clearAutosaveTimer()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce against answer edits only
-  }, [answers, uncertainty, dirty])
+  }, [answers, uncertainty, dirty, step])
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -358,21 +360,20 @@ export function QuestionnaireForm({
 
   const go = async (next: QuestionnaireStep) => {
     // Always persist the destination step, even when answers are unchanged.
-    const ok = await persist("save", next)
+    const ok = await persist("save", next, answers, uncertainty, versionRef.current)
     if (!ok) return
     setStep(next)
-    stepRef.current = next
   }
 
   const saveAndExit = async () => {
-    const ok = await persist("save", stepRef.current)
+    const ok = await persist("save", step, answers, uncertainty, versionRef.current)
     if (!ok) return
     router.push("/portal/onboarding/setup")
     router.refresh()
   }
 
   const help = async () => {
-    const ok = await persist("save", stepRef.current)
+    const ok = await persist("save", step, answers, uncertainty, versionRef.current)
     if (!ok) {
       setMessage("We couldn't save your answers before opening help. Please try again so nothing is lost.")
       return
@@ -381,10 +382,9 @@ export function QuestionnaireForm({
   }
 
   const submit = async () => {
-    const ok = await persist("submit", "review")
+    const ok = await persist("submit", "review", answers, uncertainty, versionRef.current)
     if (!ok) return
     setStep("review")
-    stepRef.current = "review"
     router.refresh()
   }
 
@@ -848,9 +848,9 @@ export function QuestionnaireForm({
                 <dd>{statusCopy()}</dd>
               </div>
             </dl>
-            {locationOverridesRef.current.length > 0 ? (
+            {initialLocationOverrides.length > 0 ? (
               <p className="setup-q-note">
-                Stored location-specific answers exist for {locationOverridesRef.current.map(item => item.locationName).join(", ")}.
+                Stored location-specific answers exist for {initialLocationOverrides.map(item => item.locationName).join(", ")}.
                 They are preserved and will be reviewed during assisted setup.
               </p>
             ) : null}

@@ -29,6 +29,8 @@ export type SetupMilestone = {
 export type SetupPaymentSummary = {
   statusLabel: string
   businessName: string
+  /** Distinct single-location label when it differs from the business name. */
+  locationLabel: string | null
   planLabel: string
   amountLabel: string | null
   cadenceLabel: string | null
@@ -370,20 +372,20 @@ export function presentSetupCentre(
             ? "Review your answers"
             : questionnaireDraft || prefsPartial
               ? "Continue your setup"
-              : "Start personalising your receptionist",
+              : "Start personalising",
           kind: "questionnaire",
           href,
           note: questionnaireSubmitted
             ? "Submission is for your setup consultation. It does not finalise configuration or turn the receptionist on."
-            : "You can save as you go and come back later. Incomplete answers are fine — we will finish the details with you.",
+            : "You can save as you go and come back later.",
         }
       : null
 
   const helpAction = showQuestionnaireIntro
     ? {
-        label: "Contact the setup team",
+        label: "Help me set up",
         href: SETUP_CONTACT_SUPPORT_HREF,
-        note: "Need a little help? Complete as much as you can, and our setup team will help you with the remaining questions. This contact page does not book an appointment.",
+        note: "Opens our contact page after you choose it. It does not record an assistance request or book an appointment.",
       }
     : null
 
@@ -440,6 +442,14 @@ export function presentSetupCentre(
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,
       businessName: confirmation?.businessName || subscription.businessName,
+      locationLabel: (() => {
+        if (subscription.locations.length !== 1) return null
+        const name = subscription.locations[0]?.locationName?.trim()
+        if (!name) return null
+        const business = (confirmation?.businessName || subscription.businessName).trim()
+        if (name.toLowerCase() === business.toLowerCase()) return null
+        return name
+      })(),
       planLabel: planLabel(subscription.product, plan),
       amountLabel: confirmation?.status === "verified"
         ? moneyLabel(confirmation.amountMinor, confirmation.currency)

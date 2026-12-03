@@ -3,6 +3,7 @@ import type { SetupPrimaryAction } from "@/lib/portal/onboarding/setup-centre"
 /**
  * Shared questionnaire introduction for the Setup Centre.
  * SETUP-02 wires a functional questionnaire route through primary.href.
+ * Assistance remains the existing contact route until SETUP-03.
  */
 export function QuestionnaireIntro({
   primary,
@@ -16,20 +17,14 @@ export function QuestionnaireIntro({
       <div className="setup-centre-section-head">
         <h2 id="setup-questionnaire-heading">Personalise your AI receptionist</h2>
         <p className="lead">
-          Answer a few simple questions about your business, and we&apos;ll personalise your AI receptionist
-          around the way you work.
+          Answer a few simple questions so we can tailor your receptionist to your business.
         </p>
       </div>
-      <div className="setup-centre-questionnaire-copy">
-        <p>
-          No technical knowledge is needed. Complete as much as you can — or ask our setup team for help
-          at any time. Incomplete answers are not a problem.
-        </p>
-        <p>
-          We&apos;ll arrange a setup consultation to review your preferences and make sure everything is
-          right for your business before your receptionist goes live.
-        </p>
-      </div>
+      <ul className="setup-centre-questionnaire-benefits">
+        <li>No technical knowledge needed.</li>
+        <li>Complete what you can and save your progress.</li>
+        <li>We&apos;ll finalise everything together.</li>
+      </ul>
       <div className="setup-centre-actions">
         {primary.kind === "deferred" ? (
           <button
@@ -44,14 +39,15 @@ export function QuestionnaireIntro({
         ) : primary.href ? (
           <a className="portal-button" href={primary.href}>{primary.label}</a>
         ) : null}
+      </div>
+      <div className="setup-centre-questionnaire-help">
+        <p className="setup-centre-questionnaire-help-title">Prefer a helping hand?</p>
+        <p className="muted">Our team can guide you through the questions.</p>
         <a className="portal-button secondary" href={help.href}>
           {help.label}
         </a>
+        <p className="setup-centre-actions-note muted">{help.note}</p>
       </div>
-      <p className="setup-centre-actions-note" role="status">
-        {primary.note}
-      </p>
-      <p className="setup-centre-actions-note muted">{help.note}</p>
     </section>
   )
 }

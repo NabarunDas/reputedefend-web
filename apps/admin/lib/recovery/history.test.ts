@@ -8,7 +8,7 @@ const appliedChain = migrationChain.filter(entry => entry.appliedToDev)
 // copy of live DEV migration history. Live DEV is still missing the three
 // initial foundation entries tracked in issue #190. The synthetic chain ends
 // at a synthetic DEV ledger head 20261130140000 for this fixture. The verified live ledger
-// now has 136 entries ending at 20261202200000. Repository migration head is 20261203010000 with pending source-only 20261203010000. This synthetic chain includes
+// now has 137 entries ending at 20261203010000. Repository migration head is 20261203120000 with pending source-only plan handover exposure. This synthetic chain includes
 // the three foundation files, so it is longer than the live ledger. The
 // invitation file is applied and must not be replayed. Do not apply it to
 // Production. The products projection file remains applied and must not be
@@ -35,9 +35,9 @@ describe("the migration history validator", () => {
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
     expect(pending.map(entry => entry.filename)).toEqual([
-      "20261203010000_customer_setup_questionnaire_v1.sql",
+      "20261203120000_customer_portal_setup_handover_plan_v1.sql",
     ])
-    expect(healthyRemote.slice(-29).map(entry => entry.version)).toEqual([
+    expect(healthyRemote.slice(-30).map(entry => entry.version)).toEqual([
       "20261105120000",
       "20261105130000",
       "20261105144256",
@@ -67,121 +67,126 @@ describe("the migration history validator", () => {
       "20261201220000",
       "20261202180000",
       "20261202200000",
+      "20261203010000",
     ])
-    const priorApplied = healthyRemote.slice(0, -29)
+    const priorApplied = healthyRemote.slice(0, -30)
     expect(healthyRemote.at(-1)).toEqual({
+      version: "20261203010000",
+      name: "customer_setup_questionnaire_v1",
+    })
+    expect(healthyRemote.at(-2)).toEqual({
       version: "20261202200000",
       name: "telloya_commercial_payment_confirmation_v1",
     })
-    expect(healthyRemote.at(-2)).toEqual({
+    expect(healthyRemote.at(-3)).toEqual({
       version: "20261202180000",
       name: "telloya_offer_commercial_eligibility_v1",
     })
-    expect(healthyRemote.at(-3)).toEqual({
+    expect(healthyRemote.at(-4)).toEqual({
       version: "20261201220000",
       name: "customer_portal_telloya_workspace_reads_v1",
     })
-    expect(healthyRemote.at(-4)).toEqual({
+    expect(healthyRemote.at(-5)).toEqual({
       version: "20261201120000",
       name: "telloya_offer_premium_email_v2",
     })
-    expect(healthyRemote.at(-5)).toEqual({
+    expect(healthyRemote.at(-6)).toEqual({
       version: "20261130150000",
       name: "telloya_offer_immediate_dispatch_v1",
     })
-    expect(healthyRemote.at(-6)).toEqual({
+    expect(healthyRemote.at(-7)).toEqual({
       version: "20261130140000",
       name: "telloya_r9_15_offer_after_demo_v1",
     })
-    expect(healthyRemote.at(-7)).toEqual({
+    expect(healthyRemote.at(-8)).toEqual({
       version: "20261128140000",
       name: "telloya_commercial_checkout_country_eligibility_v1",
     })
-    expect(healthyRemote.at(-8)).toEqual({
+    expect(healthyRemote.at(-9)).toEqual({
       version: "20261128130000",
       name: "telloya_inbound_admission_usage_ingest_v1",
     })
-    expect(healthyRemote.at(-9)).toEqual({
+    expect(healthyRemote.at(-10)).toEqual({
       version: "20261128120000",
       name: "commercial_recurring_billing_v1",
     })
-    expect(healthyRemote.at(-10)).toEqual({
+    expect(healthyRemote.at(-11)).toEqual({
       version: "20261113120000",
       name: "telloya_offer_mail_test_allowlist_v1",
     })
-    expect(healthyRemote.at(-11)).toEqual({
+    expect(healthyRemote.at(-12)).toEqual({
       version: "20261112223000",
       name: "telloya_approve_send_offer_v1",
     })
-    expect(healthyRemote.at(-12)).toEqual({
+    expect(healthyRemote.at(-13)).toEqual({
       version: "20261112210000",
       name: "telloya_offer_draft_v1",
     })
-    expect(healthyRemote.at(-13)).toEqual({
+    expect(healthyRemote.at(-14)).toEqual({
       version: "20261112180000",
       name: "telloya_sales_context_v1",
     })
-    expect(healthyRemote.at(-14)).toEqual({
+    expect(healthyRemote.at(-15)).toEqual({
       version: "20261112120000",
       name: "telloya_admin_journey_v1",
     })
-    expect(healthyRemote.at(-15)).toEqual({
+    expect(healthyRemote.at(-16)).toEqual({
       version: "20261111130000",
       name: "telloya_marketing_enquiry_retention_v1",
     })
-    expect(healthyRemote.at(-16)).toEqual({
+    expect(healthyRemote.at(-17)).toEqual({
       version: "20261110170000",
       name: "telloya_enquiry_receptionist_questions_v1",
     })
-    expect(healthyRemote.at(-17)).toEqual({
+    expect(healthyRemote.at(-18)).toEqual({
       version: "20261107120000",
       name: "telloya_inbound_admission_reservation_v1",
     })
-    expect(healthyRemote.at(-18)).toEqual({
+    expect(healthyRemote.at(-19)).toEqual({
       version: "20261107110000",
       name: "telloya_subscription_usage_ledger_v1",
     })
-    expect(healthyRemote.at(-19)).toEqual({
+    expect(healthyRemote.at(-20)).toEqual({
       version: "20261106200000",
       name: "admin_commercial_initiate_agent_test_call_v1",
     })
-    expect(healthyRemote.at(-20)).toEqual({
+    expect(healthyRemote.at(-21)).toEqual({
       version: "20261106140000",
       name: "telloya_standard_location_cap_v1",
     })
-    expect(healthyRemote.at(-21)).toEqual({
+    expect(healthyRemote.at(-22)).toEqual({
       version: "20261106120000",
       name: "admin_commercial_verify_agent_test_call_v1",
     })
-    expect(healthyRemote.at(-22)).toEqual({
+    expect(healthyRemote.at(-23)).toEqual({
       version: "20261106003939",
       name: "admin_commercial_record_forwarding_instructions_v1",
     })
-    expect(healthyRemote.at(-23)).toEqual({
+    expect(healthyRemote.at(-24)).toEqual({
       version: "20261105200000",
       name: "admin_commercial_record_number_allocation_v1",
     })
-    expect(healthyRemote.at(-24)).toEqual({
+    expect(healthyRemote.at(-25)).toEqual({
       version: "20261105190000",
       name: "telloya_guard_addon_v1",
     })
-    expect(healthyRemote.at(-25)).toEqual({
+    expect(healthyRemote.at(-26)).toEqual({
       version: "20261105180000",
       name: "telloya_tier_catalogue_v1",
     })
-    expect(healthyRemote.at(-26)).toEqual({
+    expect(healthyRemote.at(-27)).toEqual({
       version: "20261105172055",
       name: "admin_commercial_confirm_ai_configuration_v1",
     })
-    expect(healthyRemote.at(-27)).toEqual({
+    expect(healthyRemote.at(-28)).toEqual({
       version: "20261105144256",
       name: "admin_commercial_confirm_preferences_v1",
     })
-    expect(healthyRemote.at(-28)).toEqual({
+    expect(healthyRemote.at(-29)).toEqual({
       version: "20261105130000",
       name: "admin_commercial_begin_setup_v1",
     })
-    expect(healthyRemote.at(-29)).toEqual({
+    expect(healthyRemote.at(-30)).toEqual({
       version: "20261105120000",
       name: "telloya_voice_persistence_v1",
     })

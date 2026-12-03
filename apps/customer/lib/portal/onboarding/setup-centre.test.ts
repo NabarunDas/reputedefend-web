@@ -84,8 +84,19 @@ describe("presentSetupCentre", () => {
     expect(model.primaryAction?.kind).toBe("questionnaire")
     expect(model.primaryAction?.href).toBe("/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire")
     expect(model.helpAction?.href).toBe(SETUP_CONTACT_SUPPORT_HREF)
-    expect(model.helpAction?.label).toBe("Contact the setup team")
+    expect(model.helpAction?.label).toBe("Help me set up")
+    expect(model.primaryAction?.label).toBe("Start personalising")
+    expect(model.payment.locationLabel).toBe("Main depot")
     expect(model.showGuard).toBe(false)
+  })
+
+  it("omits a single-location label that only duplicates the business name", () => {
+    const model = presentSetupCentre({
+      ...base,
+      locations: [{ locationId: base.locations[0].locationId, locationName: "ABC Plumbing" }],
+    }, confirmation, { tier: "Basic" })
+    expect(model.payment.locationLabel).toBeNull()
+    expect(model.multiLocation).toBe(false)
   })
 
   it("shows continue CTA while a questionnaire draft is in progress", () => {

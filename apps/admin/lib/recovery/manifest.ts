@@ -2134,22 +2134,42 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only customer setup questionnaire drafts (TELLOYA-SETUP-02).
+    // Customer setup questionnaire drafts (TELLOYA-SETUP-02). Applied once to
+    // DEV as ledger entry 137 / head 20261203010000 and independently verified.
     // Repository file: 28795 bytes. MD5 c0f70213b65bc4fb352a5643ebabefc2.
     // SHA-256 d498ecd77ea7b240a2fb786f92426bb9a27148b23c4cf432f43d1db2e8e1969d.
-    // Schema and portal RPCs only. containsDataChange false. appliedToDev false
-    // until independently verified against hosted DEV. Do not apply from Cursor.
-    // Do not edit or replay applied migrations. Do not apply to Production.
+    // Schema and portal RPCs only. containsDataChange false. Do not edit or
+    // replay. Do not apply to Production from this workstream.
     version: "20261203010000",
     filename: "20261203010000_customer_setup_questionnaire_v1.sql",
     step: "Customer setup questionnaire drafts",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Customer setup questionnaire",
       probe: "public.customer_portal_setup_questionnaire_v1",
+    },
+  },
+  {
+    // Source-only: keep authoritative plan tier on customer setup handover
+    // (TELLOYA-SETUP-02A). Repository file: 2531 characters. MD5
+    // 663457a463998e19219fea2048f816f7. SHA-256
+    // b969d1e9c79b1393d5591ca3c7f08729d7c9b540d219ee1625bc21182d50b595.
+    // Function change only. containsDataChange false. appliedToDev false
+    // until independently verified. Do not apply from Cursor. Do not edit
+    // applied migrations. Do not apply to Production.
+    version: "20261203120000",
+    filename: "20261203120000_customer_portal_setup_handover_plan_v1.sql",
+    step: "Customer setup handover plan tier",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Customer commercial setup handover",
+      probe: "public.customer_portal_setup_handover_v1",
     },
   },
 ]
@@ -2163,22 +2183,24 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261202200000`. Repository migration head is `20261203010000` (source-only,
- * pending). The live DEV ledger contains 136 entries. The previous
- * ledger contained 131 entries and ended at `20261130140000`. The previous
- * ledger contained 127 entries and ended at `20261128140000`. The previous
- * ledger contained 124 entries and ended at `20261113120000`. The ledger
- * before that contained 123 entries and ended at `20261112223000`. The ledger
- * before that contained 122 entries and ended at `20261112210000`. The ledger
- * before that contained 121 entries and ended at `20261112180000`. The ledger
- * before that contained 120 entries and ended at `20261112120000`. The ledger
- * before that contained 119 entries and ended at `20261111130000`. The ledger
- * before that contained 118 entries and ended at `20261110170000`. The ledger
- * before that contained 117 entries and ended at `20261107120000`. The ledger
- * before that contained 116 entries and ended at `20261107110000`. The ledger
- * before that contained 115 entries and ended at `20261106200000`. The ledger
- * before that contained 114 entries and ended at `20261106140000`. The ledger
- * before that contained 112 entries and ended at `20261106003939`.
+ * `20261203010000` (entry 137). Repository migration head is `20261203120000`
+ * (source-only, pending — exposes handover plan tier for Setup Centre).
+ * The previous live DEV ledger contained 136 entries and ended at
+ * `20261202200000`. The previous ledger contained 131 entries and ended at
+ * `20261130140000`. The previous ledger contained 127 entries and ended at
+ * `20261128140000`. The previous ledger contained 124 entries and ended at
+ * `20261113120000`. The ledger before that contained 123 entries and ended at
+ * `20261112223000`. The ledger before that contained 122 entries and ended at
+ * `20261112210000`. The ledger before that contained 121 entries and ended at
+ * `20261112180000`. The ledger before that contained 120 entries and ended at
+ * `20261112120000`. The ledger before that contained 119 entries and ended at
+ * `20261111130000`. The ledger before that contained 118 entries and ended at
+ * `20261110170000`. The ledger before that contained 117 entries and ended at
+ * `20261107120000`. The ledger before that contained 116 entries and ended at
+ * `20261107110000`. The ledger before that contained 115 entries and ended at
+ * `20261106200000`. The ledger before that contained 114 entries and ended at
+ * `20261106140000`. The ledger before that contained 112 entries and ended at
+ * `20261106003939`.
  * `20261201120000` telloya_offer_premium_email_v2 was applied once to DEV
  * (draft V2 catalogue row present; delivered V1 preserved) and must not be
  * replayed. Do not apply `20261201120000` to Production.
@@ -2319,8 +2341,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261202200000` (136 ledger entries). Repository
- * migration head is `20261202200000`. `pendingMigrations()` is empty.
+ * Applied DEV head is `20261203010000` (137 ledger entries). Repository
+ * migration head is `20261203120000`. `pendingMigrations()` contains only
+ * `20261203120000_customer_portal_setup_handover_plan_v1.sql`.
  * `20261202180000_telloya_offer_commercial_eligibility_v1.sql` and
  * `20261202200000_telloya_commercial_payment_confirmation_v1.sql` are
  * applied on hosted DEV and must not be replayed. Do not apply them to

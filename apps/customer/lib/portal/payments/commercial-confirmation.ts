@@ -166,6 +166,7 @@ export async function loadCommercialPaymentConfirmation(
 }
 
 export type CommercialReceiptTaxBehaviour = "NOT_APPLICABLE" | "INCLUSIVE" | "EXCLUSIVE"
+export type CommercialReceiptPlanTier = "Basic" | "Growth" | "Pro" | "Custom"
 
 export type CommercialReceiptDocument = {
   selector: string
@@ -173,7 +174,11 @@ export type CommercialReceiptDocument = {
   providerTransactionRef: string | null
   offerRef: string
   product: "Telloya" | "Complete"
+  /** Authoritative accepted plan tier when present. Never inferred from price. */
+  planTier: CommercialReceiptPlanTier | null
   businessName: string
+  /** Customer email when known. Null when absent. */
+  billToEmail: string | null
   amountMinor: number
   currency: "GBP"
   cadence: "MONTH" | "YEAR" | "ONCE"
@@ -187,6 +192,18 @@ export type CommercialReceiptDocument = {
   periodStart: string
   periodEnd: string
   paymentScope: "initial_settlement"
+}
+
+export type CommercialReceiptSummary = {
+  selector: string
+  transactionRef: string
+  product: "Telloya" | "Complete"
+  planTier: CommercialReceiptPlanTier | null
+  amountMinor: number
+  currency: "GBP"
+  paidAt: string
+  recordedAt: string
+  businessName: string
 }
 
 export type CommercialReceiptLoad =
@@ -213,9 +230,26 @@ function parseCommercialReceiptTax(
   return { taxBehaviour, taxAmountMinor: taxAmountMinor as number }
 }
 
+function parseOptionalPlanTier(value: unknown): CommercialReceiptPlanTier | null | undefined {
+  if (value === undefined) return null
+  if (value === null) return null
+  if (value === "Basic" || value === "Growth" || value === "Pro" || value === "Custom") return value
+  return undefined
+}
+
+function parseOptionalBillToEmail(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (trimmed.length > 200 || !/^[^\s@]+@[^\s@]+$/.test(trimmed)) return undefined
+  return trimmed
+}
+
 /**
  * Pure parser for session-owned commercial receipt RPC payloads.
  * Ownership is enforced by the RPC; this only validates the contract shape.
+ * planTier and billToEmail are optional for older payloads.
  */
 export function parseCommercialReceiptDocument(
   value: unknown,
@@ -236,6 +270,10 @@ export function parseCommercialReceiptDocument(
   if (body.providerTransactionRef != null && providerTransactionRef == null) return null
   if (typeof body.offerRef !== "string" || !OFFER_REF.test(body.offerRef)) return null
   if (body.product !== "Telloya" && body.product !== "Complete") return null
+  const planTier = parseOptionalPlanTier(body.planTier)
+  if (planTier === undefined) return null
+  const billToEmail = parseOptionalBillToEmail(body.billToEmail)
+  if (billToEmail === undefined) return null
   if (typeof body.businessName !== "string" || body.businessName.trim().length === 0) return null
   if (!Number.isInteger(body.amountMinor) || (body.amountMinor as number) < 1) return null
   if (body.currency !== "GBP") return null
@@ -253,7 +291,9 @@ export function parseCommercialReceiptDocument(
     providerTransactionRef,
     offerRef: body.offerRef,
     product: body.product,
+    planTier,
     businessName: body.businessName,
+    billToEmail,
     amountMinor: body.amountMinor as number,
     currency: "GBP",
     cadence: body.cadence,
@@ -264,6 +304,40 @@ export function parseCommercialReceiptDocument(
     periodEnd,
     paymentScope: "initial_settlement",
   }
+}
+
+export function parseCommercialReceiptSummaries(value: unknown): CommercialReceiptSummary[] | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const body = value as Record<string, unknown>
+  if (!Array.isArray(body.receipts)) return null
+  const receipts: CommercialReceiptSummary[] = []
+  for (const item of body.receipts) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null
+    const row = item as Record<string, unknown>
+    if (typeof row.selector !== "string" || !RECEIPT_SELECTOR.test(row.selector)) return null
+    if (typeof row.transactionRef !== "string" || !TRANSACTION_REF.test(row.transactionRef)) return null
+    if (row.product !== "Telloya" && row.product !== "Complete") return null
+    const planTier = parseOptionalPlanTier(row.planTier)
+    if (planTier === undefined) return null
+    if (!Number.isInteger(row.amountMinor) || (row.amountMinor as number) < 1) return null
+    if (row.currency !== "GBP") return null
+    const paidAt = instant(row.paidAt)
+    const recordedAt = instant(row.recordedAt) ?? paidAt
+    if (!paidAt || !recordedAt) return null
+    if (typeof row.businessName !== "string" || row.businessName.trim().length === 0) return null
+    receipts.push({
+      selector: row.selector,
+      transactionRef: row.transactionRef,
+      product: row.product,
+      planTier,
+      amountMinor: row.amountMinor as number,
+      currency: "GBP",
+      paidAt,
+      recordedAt,
+      businessName: row.businessName,
+    })
+  }
+  return receipts
 }
 
 export async function loadCommercialReceipt(selector: string): Promise<CommercialReceiptLoad> {
@@ -282,5 +356,20 @@ export async function loadCommercialReceipt(selector: string): Promise<Commercia
     return { status: "ready", document: parsed }
   } catch {
     return { status: "unavailable" }
+  }
+}
+
+/** Missing or unapplied commercial receipt history must not hide the payments page. */
+export async function loadCommercialReceiptSummaries(): Promise<CommercialReceiptSummary[]> {
+  const token = await portalToken()
+  if (!token) return []
+  try {
+    const row = await backend().rpc<unknown>("customer_portal_commercial_receipts_v1", {
+      p_token_hash: tokenHash(token),
+    })
+    if (row == null) return []
+    return parseCommercialReceiptSummaries(row) ?? []
+  } catch {
+    return []
   }
 }

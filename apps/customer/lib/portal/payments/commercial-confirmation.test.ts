@@ -60,12 +60,27 @@ describe("parseCommercialReceiptDocument", () => {
       selector,
       transactionRef: "CM-26-8E894A",
       product: "Telloya",
+      planTier: null,
+      billToEmail: null,
       businessName: "ABC Plumbing",
       amountMinor: 4900,
       taxBehaviour: "NOT_APPLICABLE",
       taxAmountMinor: null,
       paymentScope: "initial_settlement",
     })
+  })
+
+  it("accepts optional planTier and billToEmail without breaking older payloads", () => {
+    const parsed = parseCommercialReceiptDocument(
+      readyBody({ planTier: "Growth", billToEmail: "accounts@abc.example" }),
+      selector,
+    )
+    expect(parsed).toMatchObject({
+      planTier: "Growth",
+      billToEmail: "accounts@abc.example",
+    })
+    expect(parseCommercialReceiptDocument(readyBody({ planTier: "enterprise" }), selector)).toBeNull()
+    expect(parseCommercialReceiptDocument(readyBody({ billToEmail: "not-an-email" }), selector)).toBeNull()
   })
 
   it("accepts Complete non-VAT receipts with the same null-tax rule", () => {

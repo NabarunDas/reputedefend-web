@@ -32,14 +32,17 @@ import {
   type QuestionnaireStep,
   type QuestionnaireUncertainty,
 } from "@/lib/portal/onboarding/questionnaire-types"
+import { marketingOrigin } from "@/lib/brand"
 import {
   MAX_FAQ_PAIRS,
   OUT_OF_HOURS_OPTIONS,
   PERSONALITY_OPTIONS,
   VOICE_OPTIONS,
   examplesForBusiness,
+  faqQuestionKey,
   joinListField,
   parseListField,
+  suggestedFaqQuestions,
 } from "@/lib/portal/onboarding/questionnaire-ux"
 
 type SaveState = "idle" | "saving" | "saved" | "failed" | "stale" | "reauth"
@@ -114,6 +117,38 @@ function HelpRail({ onHelp, busy }: { onHelp: () => void; busy: boolean }) {
         We save your answers first, then open our contact page. This does not book an appointment.
       </p>
     </aside>
+  )
+}
+
+function PrivacyReassurance() {
+  return (
+    <aside className="setup-q-privacy" aria-labelledby="setup-q-privacy-heading">
+      <h3 id="setup-q-privacy-heading">Your business. Your information.</h3>
+      <p>
+        Your answers are used to personalise and operate your AI receptionist.
+        How we handle personal information — including processing by service providers — is
+        described in our{" "}
+        <a href={`${marketingOrigin}/privacy`} rel="noopener noreferrer" target="_blank">
+          privacy notice
+        </a>
+        .
+      </p>
+    </aside>
+  )
+}
+
+function MobileHelpDetails({ onHelp, busy }: { onHelp: () => void; busy: boolean }) {
+  return (
+    <details className="setup-q-mobile-help">
+      <summary>Need help with setup?</summary>
+      <p className="muted">Our team can guide you through the questions.</p>
+      <button type="button" className="portal-button secondary" disabled={busy} onClick={onHelp}>
+        Help me set up
+      </button>
+      <p className="setup-centre-actions-note muted">
+        We save your answers first, then open our contact page. This does not book an appointment.
+      </p>
+    </details>
   )
 }
 
@@ -268,7 +303,11 @@ export function QuestionnaireForm({
   const customEnquiryItems = answers.calls.enquiryDetails.filter(
     item => !(PREDEFINED_ENQUIRY_DETAILS as readonly string[]).includes(item),
   )
-  const examples = examplesForBusiness(answers.business.tradingName || businessName)
+  const displayBusinessName = answers.business.tradingName || businessName
+  const examples = examplesForBusiness(displayBusinessName)
+  const faqSuggestions = suggestedFaqQuestions(displayBusinessName)
+  const existingFaqKeys = new Set(answers.business.faqs.map(entry => faqQuestionKey(entry.question)).filter(Boolean))
+  const availableFaqSuggestions = faqSuggestions.filter(question => !existingFaqKeys.has(faqQuestionKey(question)))
   const serviceTags = parseListField(answers.business.servicesProvided)
   const matchedOutOfHours = OUT_OF_HOURS_OPTIONS.find(option => option.text === answers.hours.outOfHours)
   const showSpecialInstructions =
@@ -579,6 +618,22 @@ export function QuestionnaireForm({
     patchBusiness({ faqs: [...answers.business.faqs, { question: "", answer: "" }] })
   }
 
+  const addSuggestedFaq = (question: string) => {
+    const trimmed = question.trim()
+    if (!trimmed) return
+    const key = faqQuestionKey(trimmed)
+    if (answers.business.faqs.some(entry => faqQuestionKey(entry.question) === key)) {
+      setFaqError("That question is already included.")
+      return
+    }
+    if (answers.business.faqs.length >= MAX_FAQ_PAIRS) {
+      setFaqError(`You can add up to ${MAX_FAQ_PAIRS} questions. Remove one before adding another.`)
+      return
+    }
+    setFaqError(null)
+    patchBusiness({ faqs: [...answers.business.faqs, { question: trimmed, answer: "" }] })
+  }
+
   const removeFaq = (index: number) => {
     setFaqError(null)
     patchBusiness({ faqs: answers.business.faqs.filter((_, i) => i !== index) })
@@ -642,17 +697,21 @@ export function QuestionnaireForm({
   return (
     <div className="setup-questionnaire">
       <header className="setup-questionnaire-hero">
-        <p className="setup-centre-kicker">{product} setup</p>
-        <h1>Personalise your receptionist</h1>
+        <div className="setup-questionnaire-hero-brand">
+          <p className="setup-questionnaire-kicker">{product}</p>
+          <h1>Personalise your receptionist</h1>
+        </div>
         <p className="lead">
-          For {businessName}. Complete as much as you can — we&apos;ll finish the details with you
+          For {businessName}. Complete what you can — we&apos;ll finish the details with you
           during your setup consultation.
         </p>
-        <p className="setup-q-status-pill" role="status">{statusCopy()}</p>
+        <p className="setup-q-status-pill">{statusCopy()}</p>
       </header>
 
       <div className="setup-questionnaire-layout">
         <div className="setup-questionnaire-main">
+          <PrivacyReassurance />
+
           <nav className="setup-questionnaire-steps" aria-label="Questionnaire sections">
             <ol>
               {QUESTIONNAIRE_STEPS.map((key, index) => (
@@ -666,7 +725,7 @@ export function QuestionnaireForm({
             </ol>
           </nav>
 
-          <p className="setup-questionnaire-save" role="status" aria-live="polite">
+          <p className="setup-questionnaire-save setup-questionnaire-save--panel" role="status" aria-live="polite">
             {saveState === "saving" ? "Saving…" : null}
             {saveState === "saved" ? "Saved" : null}
             {saveState === "failed" ? "Couldn’t save" : null}
@@ -752,7 +811,7 @@ export function QuestionnaireForm({
                 <Field
                   id="servicesProvided"
                   label="What services do you offer?"
-                  hint="Add each service as a short tag. These stay stored as one list for your draft."
+                  hint="Add each service as a short tag so your receptionist can mention them clearly."
                   example={examples.services.join(", ")}
                 >
                   <div className="setup-q-service-tags" aria-live="polite">
@@ -821,9 +880,33 @@ export function QuestionnaireForm({
                     <span className="setup-q-badge">Up to {MAX_FAQ_PAIRS}</span>
                   </div>
                   <p className="setup-q-hint">
-                    Add question-and-answer pairs. Incomplete cards stay in your draft until you finish them.
-                    Only complete pairs will be used when we finalise your receptionist.
+                    Add question-and-answer pairs your receptionist should know. You can save unfinished
+                    answers and complete them later — only finished pairs are used when we finalise setup.
                   </p>
+                  <details className="setup-q-faq-suggestions">
+                    <summary>Suggested questions</summary>
+                    <p className="setup-q-hint">
+                      These are example questions based on your business name — not confirmed facts about
+                      your business. Choose one to add it with a blank answer you can fill in.
+                    </p>
+                    {availableFaqSuggestions.length > 0 ? (
+                      <ul className="setup-q-faq-suggestion-list">
+                        {availableFaqSuggestions.map(question => (
+                          <li key={question}>
+                            <button
+                              type="button"
+                              className="setup-q-faq-suggestion"
+                              onClick={() => addSuggestedFaq(question)}
+                            >
+                              {question}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="setup-q-note">All suggested questions are already in your list.</p>
+                    )}
+                  </details>
                   <div className="setup-q-faq-list">
                     {answers.business.faqs.map((entry, index) => {
                       const incomplete = !(entry.question.trim() && entry.answer.trim())
@@ -1475,13 +1558,11 @@ export function QuestionnaireForm({
               <button type="button" className="portal-button secondary" onClick={() => void saveAndExit()}>
                 Save and exit
               </button>
-              <button type="button" className="portal-button secondary" onClick={() => void help()}>
+              <button type="button" className="portal-button secondary setup-q-help-inline" onClick={() => void help()}>
                 Help me set up
               </button>
             </div>
-            <p className="setup-centre-actions-note muted">
-              Prefer a helping hand? Our team can guide you through the questions.
-            </p>
+            <MobileHelpDetails onHelp={() => void help()} busy={busy} />
             <p>
               <a
                 href="/portal/onboarding/setup"

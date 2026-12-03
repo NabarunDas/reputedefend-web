@@ -566,4 +566,43 @@ describe("payment amount headings", () => {
     expect(document.body.textContent).not.toMatch(/Nothing has been paid/)
     expect(screen.queryByRole("button", { name: /Continue to secure payment|Pay|Try/i })).toBeNull()
   })
+
+  it("lists commercial settlement receipts with view and download actions without breaking guided receipts", () => {
+    const commercialSelector = `cm-${"ef".repeat(32)}`
+    render(<PaymentsView
+      cases={[item({
+        orders: [order({
+          obligations: [obligation({ state: "PAID" })],
+          receipts: [receipt(9900, "aa")],
+        })],
+        actions: [],
+      })]}
+      focused={false}
+      commercialReceipts={[{
+        selector: commercialSelector,
+        transactionRef: "CM-26-8E894A",
+        product: "Telloya",
+        planTier: "Growth",
+        amountMinor: 4900,
+        currency: "GBP",
+        paidAt: "2026-12-01T12:00:00.000Z",
+        recordedAt: "2026-12-01T12:00:00.000Z",
+        businessName: "ABC Plumbing",
+      }]}
+    />)
+    expect(screen.getByRole("heading", { name: "Telloya & Complete receipts" })).toBeTruthy()
+    expect(screen.getByText("Telloya Growth · CM-26-8E894A")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View receipt" }).getAttribute("href")).toBe(
+      `/portal/payments/commercial-receipt?selector=${commercialSelector}`,
+    )
+    expect(
+      screen.getByRole("link", { name: "Download PDF", hidden: false }).getAttribute("href"),
+    ).toBe(`/api/portal/payments/commercial-receipt?selector=${commercialSelector}`)
+    expect(screen.getByRole("link", { name: /View receipt for SO-26-ABCDEF/ }).getAttribute("href")).toContain(
+      "/portal/payments/receipt?selector=",
+    )
+    expect(screen.getByRole("link", { name: /Download PDF for SO-26-ABCDEF/ }).getAttribute("href")).toContain(
+      "/api/portal/payments/receipt?selector=",
+    )
+  })
 })

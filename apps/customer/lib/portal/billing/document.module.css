@@ -108,8 +108,15 @@
 
 @media (max-width: 767px) {
   .tools,
-  .tools a {
+  .tools a,
+  .tools button {
     display: grid;
     width: 100%;
+  }
+}
+
+@media print {
+  .tools {
+    display: none !important;
   }
 }

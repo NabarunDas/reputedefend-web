@@ -236,8 +236,9 @@ function consultationMilestone(
     return {
       key: "consultation",
       label: "Setup consultation",
-      state: "waiting_telloya",
-      detail: `${parts.join(" ")}. Appointment details are shown below when confirmed by your setup team.`,
+      // Arranged evidence is confirmed — show as current until completion, not a vague wait.
+      state: "current",
+      detail: `${parts.join(" ")}. Full appointment details are shown below.`,
     }
   }
   if (status === "requested" || status === "reschedule_required") {

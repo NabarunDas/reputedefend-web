@@ -56,7 +56,6 @@ export function QuestionnaireIntro({
         initialAssistance={assistance}
         openLabel={help.label}
       />
-      <p className="setup-centre-actions-note muted">{help.note}</p>
     </section>
   )
 }

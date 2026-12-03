@@ -205,7 +205,7 @@ export function SetupAssistancePanel({
             </h3>
             <p className="muted">
               {alreadyOpen
-                ? "Your help request is open. Update your preferences if anything has changed."
+                ? "Update your preferences if anything has changed. You can keep answering setup questions whenever you like."
                 : "Tell us how and when to reach you. We will contact you to arrange a suitable time."}
             </p>
           </div>
@@ -213,12 +213,6 @@ export function SetupAssistancePanel({
           {confirmed ? (
             <p className="setup-assistance-confirmation" role="status">
               {SETUP_ASSISTANCE_CONFIRMATION}
-            </p>
-          ) : null}
-
-          {alreadyOpen && !confirmed ? (
-            <p className="setup-assistance-status" role="status">
-              Help requested — your team will be in touch. You can continue answering setup questions whenever you like.
             </p>
           ) : null}
 

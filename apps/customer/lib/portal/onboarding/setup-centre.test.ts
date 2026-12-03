@@ -174,6 +174,7 @@ describe("presentSetupCentre", () => {
     expect(model.nextActionLabel).toBe("Consultation scheduled")
     expect(model.consultationAppointment?.meetingDetails).toMatch(/Join with the link/i)
     expect(model.consultationAppointment?.contactMethod).toBe("Video call")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("current")
     expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/Scheduled for/i)
   })
 

@@ -80,7 +80,7 @@ export async function setupQuestionnaireCommand(request: NextRequest) {
   const uncertainty = parseQuestionnaireUncertainty(body.uncertainty)
   if (!answers || !uncertainty) return reply(INVALID, 400)
   // Empty array means “do not edit location overrides” (UI disables them in SETUP-02).
-  // Non-empty arrays are validated against the shared override contract; membership is enforced in SQL.
+  // Non-empty arrays are rejected by SQL while existing authorised overrides are preserved.
   const locationOverrides = parseQuestionnaireLocationOverrides(body.locationOverrides)
   if (!locationOverrides) return reply(INVALID, 400)
 

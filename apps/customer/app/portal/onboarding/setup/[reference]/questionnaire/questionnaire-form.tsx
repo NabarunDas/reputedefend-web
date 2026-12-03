@@ -14,9 +14,8 @@ import {
   type CallScenarioKey,
 } from "@/lib/portal/onboarding/questionnaire-call-options"
 import {
-  completePersist,
-  createPersistQueueState,
-  enqueuePersist,
+  createQuestionnairePersistController,
+  type PersistSendResult,
   type PersistSnapshot,
 } from "@/lib/portal/onboarding/questionnaire-persist"
 import {
@@ -120,7 +119,6 @@ export function QuestionnaireForm({
   const [step, setStep] = useState<QuestionnaireStep>(initialStep)
   const [answers, setAnswers] = useState(initialAnswers)
   const [uncertainty, setUncertainty] = useState(initialUncertainty)
-  const [version, setVersion] = useState(recordVersion)
   const [status, setStatus] = useState<"none" | "draft" | "submitted">(draftStatus)
   const [submittedStamp, setSubmittedStamp] = useState(submittedAt)
   const [saveState, setSaveState] = useState<SaveState>("idle")
@@ -138,25 +136,77 @@ export function QuestionnaireForm({
   const [pendingLogin, setPendingLogin] = useState(false)
 
   const editRevision = useRef(0)
-  const versionRef = useRef(version)
   const dirtyRef = useRef(false)
-  const queueRef = useRef(createPersistQueueState())
-  const queueWaiters = useRef<Array<() => void>>([])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const controllerRef = useRef<ReturnType<typeof createQuestionnairePersistController> | null>(null)
 
-  const notifyQueueIdle = () => {
-    if (queueRef.current.inFlight || queueRef.current.queued) return
-    const waiters = queueWaiters.current.splice(0)
-    for (const resolve of waiters) resolve()
+  if (controllerRef.current == null) {
+    controllerRef.current = createQuestionnairePersistController({
+      initialVersion: recordVersion,
+      send: async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
+        setBusy(true)
+        setSaveState("saving")
+        try {
+          const response = await fetch("/api/portal/onboarding/setup/questionnaire", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "idempotency-key": snapshot.idempotencyKey,
+            },
+            body: JSON.stringify({
+              selector: reference,
+              operation: snapshot.operation,
+              expectedVersion: snapshot.version,
+              currentStep: snapshot.step,
+              answers: snapshot.answers,
+              uncertainty: snapshot.uncertainty,
+              locationOverrides: snapshot.locationOverrides,
+            }),
+          })
+          const body = await response.json().catch(() => ({})) as Record<string, unknown>
+          if (response.status === 401) {
+            setSaveState("reauth")
+            setPendingLogin(true)
+            setMessage("Your sign-in expired. Keep this page open — your answers are still here. Sign in in the new window, then retry save.")
+            return { outcome: "unauthenticated", message: typeof body.message === "string" ? body.message : undefined }
+          }
+          if (response.status === 409) {
+            setSaveState("stale")
+            const recordVersionValue = typeof body.recordVersion === "number" ? body.recordVersion : undefined
+            setMessage(typeof body.message === "string" ? body.message : "This page is out of date.")
+            return {
+              outcome: "stale",
+              recordVersion: recordVersionValue,
+              message: typeof body.message === "string" ? body.message : undefined,
+            }
+          }
+          if (!response.ok) {
+            setSaveState("failed")
+            setMessage(typeof body.message === "string" ? body.message : "We couldn't save your answers.")
+            return { outcome: "failed", message: typeof body.message === "string" ? body.message : undefined }
+          }
+          if (body.draftStatus === "draft" || body.draftStatus === "submitted") setStatus(body.draftStatus)
+          if (typeof body.submittedAt === "string" || body.submittedAt === null) {
+            setSubmittedStamp(typeof body.submittedAt === "string" ? body.submittedAt : null)
+          }
+          setMessage(typeof body.message === "string" ? body.message : "Saved.")
+          return {
+            outcome: "ok",
+            recordVersion: typeof body.recordVersion === "number" ? body.recordVersion : undefined,
+            draftStatus: body.draftStatus === "draft" || body.draftStatus === "submitted" ? body.draftStatus : undefined,
+            submittedAt: typeof body.submittedAt === "string" ? body.submittedAt : null,
+            message: typeof body.message === "string" ? body.message : undefined,
+          }
+        } catch {
+          setSaveState("failed")
+          setMessage("We couldn't save your answers. Please try again.")
+          return { outcome: "failed" }
+        } finally {
+          setBusy(false)
+        }
+      },
+    })
   }
-
-  const waitForQueueIdle = () => new Promise<void>(resolve => {
-    if (!queueRef.current.inFlight && !queueRef.current.queued) {
-      resolve()
-      return
-    }
-    queueWaiters.current.push(resolve)
-  })
 
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
   const progress = questionnaireProgress(answers, uncertainty, baselineAnswers)
@@ -213,106 +263,24 @@ export function QuestionnaireForm({
     }
   }
 
-  const snapshotFor = (
-    operation: "save" | "submit",
-    nextStep: QuestionnaireStep,
-    nextAnswers: QuestionnaireAnswers,
-    nextUncertainty: QuestionnaireUncertainty,
-    nextVersion: number,
-  ): PersistSnapshot => ({
-    editRevision: editRevision.current,
-    version: nextVersion,
-    step: nextStep,
-    answers: nextAnswers,
-    uncertainty: nextUncertainty,
-    locationOverrides: [],
-    operation,
-    idempotencyKey: crypto.randomUUID(),
-  })
-
-  async function runSnapshot(snapshot: PersistSnapshot): Promise<"ok" | "failed" | "stale" | "unauthenticated"> {
-    setBusy(true)
-    setSaveState("saving")
-    try {
-      const response = await fetch("/api/portal/onboarding/setup/questionnaire", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "idempotency-key": snapshot.idempotencyKey,
-        },
-        body: JSON.stringify({
-          selector: reference,
-          operation: snapshot.operation,
-          expectedVersion: snapshot.version,
-          currentStep: snapshot.step,
-          answers: snapshot.answers,
-          uncertainty: snapshot.uncertainty,
-          locationOverrides: snapshot.locationOverrides,
-        }),
-      })
-      const body = await response.json().catch(() => ({})) as Record<string, unknown>
-      if (response.status === 401) {
-        setSaveState("reauth")
-        setPendingLogin(true)
-        setMessage("Your sign-in expired. Your answers are still on this page — sign in again, then retry save.")
-        return "unauthenticated"
-      }
-      if (response.status === 409) {
-        setSaveState("stale")
-        setMessage(typeof body.message === "string" ? body.message : "This page is out of date.")
-        return "stale"
-      }
-      if (!response.ok) {
-        setSaveState("failed")
-        setMessage(typeof body.message === "string" ? body.message : "We couldn't save your answers.")
-        return "failed"
-      }
-      if (typeof body.recordVersion === "number") {
-        versionRef.current = body.recordVersion
-        setVersion(body.recordVersion)
-      }
-      if (body.draftStatus === "draft" || body.draftStatus === "submitted") {
-        setStatus(body.draftStatus)
-      }
-      if (typeof body.submittedAt === "string" || body.submittedAt === null) {
-        setSubmittedStamp(typeof body.submittedAt === "string" ? body.submittedAt : null)
-      }
-      setMessage(typeof body.message === "string" ? body.message : "Saved.")
-      return "ok"
-    } catch {
-      setSaveState("failed")
-      setMessage("We couldn't save your answers. Please try again.")
-      return "failed"
-    } finally {
-      setBusy(false)
+  const applyPersistResult = (ok: boolean, targetRevision: number) => {
+    const state = controllerRef.current!.getState()
+    if (ok && state.savedRevision >= targetRevision && !state.retry && !state.inFlight && !state.queued) {
+      dirtyRef.current = false
+      setDirty(false)
+      setSaveState("saved")
+      return true
     }
-  }
-
-  async function drainQueue(seed: PersistSnapshot | null) {
-    let current = seed
-    while (current) {
-      const outcome = await runSnapshot(current)
-      const finished = completePersist(queueRef.current, current, outcome)
-      queueRef.current = finished.state
-      if (outcome === "ok") {
-        if (editRevision.current === finished.state.savedRevision && !finished.state.queued && !finished.state.inFlight) {
-          dirtyRef.current = false
-          setDirty(false)
-          setSaveState("saved")
-        } else if (finished.next) {
-          setSaveState("saving")
-        } else if (editRevision.current > finished.state.savedRevision) {
-          dirtyRef.current = true
-          setDirty(true)
-          setSaveState("idle")
-        } else {
-          setSaveState("saved")
-        }
-      }
-      current = finished.next
-      if (outcome !== "ok") break
+    if (state.retry) {
+      setSaveState(pendingLogin ? "reauth" : "failed")
+      return false
     }
-    notifyQueueIdle()
+    if (editRevision.current > state.savedRevision) {
+      dirtyRef.current = true
+      setDirty(true)
+      setSaveState("idle")
+    }
+    return false
   }
 
   async function persist(
@@ -320,24 +288,41 @@ export function QuestionnaireForm({
     nextStep: QuestionnaireStep,
     nextAnswers: QuestionnaireAnswers = answers,
     nextUncertainty: QuestionnaireUncertainty = uncertainty,
-    nextVersion: number = versionRef.current,
   ) {
     clearAutosaveTimer()
-    const snapshot = snapshotFor(operation, nextStep, nextAnswers, nextUncertainty, nextVersion)
-    const enqueued = enqueuePersist(queueRef.current, snapshot)
-    queueRef.current = enqueued.state
-    if (enqueued.start) await drainQueue(enqueued.start)
-    else await waitForQueueIdle()
-    return queueRef.current.savedRevision >= snapshot.editRevision
-      && !queueRef.current.inFlight
-      && (!queueRef.current.queued || queueRef.current.queued.editRevision < snapshot.editRevision)
+    const controller = controllerRef.current!
+    const snapshot: PersistSnapshot = {
+      editRevision: editRevision.current,
+      version: controller.acknowledgedVersion(),
+      step: nextStep,
+      answers: nextAnswers,
+      uncertainty: nextUncertainty,
+      locationOverrides: [],
+      operation,
+      idempotencyKey: crypto.randomUUID(),
+    }
+    const result = await controller.persist(snapshot)
+    return applyPersistResult(result.ok, snapshot.editRevision)
+  }
+
+  async function retrySave() {
+    clearAutosaveTimer()
+    const controller = controllerRef.current!
+    const before = controller.getState().retry
+    if (!before) {
+      setMessage("There is nothing to retry right now.")
+      return false
+    }
+    setPendingLogin(false)
+    const result = await controller.retry()
+    return applyPersistResult(result.ok, before.editRevision)
   }
 
   useEffect(() => {
     if (!dirty) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
-      void persist("save", step, answers, uncertainty, versionRef.current)
+      void persist("save", step, answers, uncertainty)
     }, 1200)
     return () => clearAutosaveTimer()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce against answer edits only
@@ -359,21 +344,20 @@ export function QuestionnaireForm({
   }
 
   const go = async (next: QuestionnaireStep) => {
-    // Always persist the destination step, even when answers are unchanged.
-    const ok = await persist("save", next, answers, uncertainty, versionRef.current)
+    const ok = await persist("save", next, answers, uncertainty)
     if (!ok) return
     setStep(next)
   }
 
   const saveAndExit = async () => {
-    const ok = await persist("save", step, answers, uncertainty, versionRef.current)
+    const ok = await persist("save", step, answers, uncertainty)
     if (!ok) return
     router.push("/portal/onboarding/setup")
     router.refresh()
   }
 
   const help = async () => {
-    const ok = await persist("save", step, answers, uncertainty, versionRef.current)
+    const ok = await persist("save", step, answers, uncertainty)
     if (!ok) {
       setMessage("We couldn't save your answers before opening help. Please try again so nothing is lost.")
       return
@@ -382,15 +366,16 @@ export function QuestionnaireForm({
   }
 
   const submit = async () => {
-    const ok = await persist("submit", "review", answers, uncertainty, versionRef.current)
+    const ok = await persist("submit", "review", answers, uncertainty)
     if (!ok) return
     setStep("review")
     router.refresh()
   }
 
-  const retryAfterLogin = () => {
-    const next = `/portal/onboarding/setup/${reference}/questionnaire`
-    router.push(`/login?next=${encodeURIComponent(next)}`)
+  const openReauthentication = () => {
+    // Keep this questionnaire page mounted so unsaved answers stay available.
+    window.open("/login", "telloya-setup-reauth", "noopener,noreferrer,width=480,height=720")
+    setMessage("Sign in in the new window. Keep this page open — your answers stay here. Then choose Retry save.")
   }
 
   const setDay = (day: OpeningHourDay["day"], patch: Partial<OpeningHourDay>) => {
@@ -489,12 +474,20 @@ export function QuestionnaireForm({
         {saveState === "idle" && dirty ? "Unsaved changes" : null}
         {message ? ` — ${message}` : null}
       </p>
-      {pendingLogin ? (
+      {saveState === "failed" || saveState === "reauth" || pendingLogin ? (
         <p className="setup-q-note">
-          <button type="button" className="portal-button" onClick={retryAfterLogin}>
-            Sign in and keep these answers
+          {pendingLogin || saveState === "reauth" ? (
+            <>
+              <button type="button" className="portal-button" onClick={openReauthentication}>
+                Sign in without leaving this page
+              </button>
+              {" "}
+            </>
+          ) : null}
+          <button type="button" className="portal-button" disabled={busy} onClick={() => void retrySave()}>
+            Retry save
           </button>
-          {" "}Your answers stay on this page until you leave or refresh.
+          {" "}Your answers stay on this page until you leave or refresh. Nothing has been discarded.
         </p>
       ) : null}
 

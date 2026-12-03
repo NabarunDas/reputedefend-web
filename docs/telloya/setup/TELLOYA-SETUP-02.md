@@ -33,9 +33,9 @@ Draft answers are **not** `commercial_location_preferences`. Submission does not
 ### Migration
 
 - File: `supabase/migrations/20261203010000_customer_setup_questionnaire_v1.sql`
-- Bytes: 26883
-- MD5: `24631e77f754dc8b75229e2cae375a17`
-- SHA-256: `37cde2c159d683c723f8c4bd2756d1cf86cebe2016440d29f7e2d08969a55359`
+- Bytes: 28795
+- MD5: `c0f70213b65bc4fb352a5643ebabefc2`
+- SHA-256: `d498ecd77ea7b240a2fb786f92426bb9a27148b23c4cf432f43d1db2e8e1969d`
 - Manifest: `appliedToDev: false` until independently verified against hosted DEV (136 / head `20261202200000`)
 
 ## Field mapping and contract
@@ -69,18 +69,21 @@ Questionnaire submission marks business progress and sets consultation to waitin
 ## Known limitations
 
 - Help me set up does not create an Admin assistance request (SETUP-03)
-- Location-specific editing is disabled in the customer UI; existing overrides are preserved and validated when supplied
+- Location-specific editing is deferred; customer non-empty override payloads are rejected and existing authorised overrides are preserved
 - Additional notification recipients are stored but not verified for delivery in this phase
 - No live voice preview
 - Hosted DEV has not applied `20261203010000`
 
 ## Final integration safeguards
 
-- Serialized client saves with edit-revision tracking; older responses cannot clear newer dirty state
-- Session expiry keeps in-memory answers and offers sign-in/retry without localStorage
+- Serialized client saves with edit-revision tracking; queued saves adopt the latest acknowledged `record_version`
+- Failed or uncertain requests resolve waiters, park the exact idempotent request for retry, and keep answers on the page
+- Session expiry opens reauthentication without leaving the questionnaire page; answers are never silently discarded
+- Duplicate concurrent idempotency keys return one consistent receipt
 - Navigation-only saves preserve `submitted` status; answer edits require resubmit
 - Review summarises provided / suggested / unanswered / needs-help answers
 - Custom enquiry questions share the existing 8-item preference limits with explicit validation
+- Call-handling preference codes and nested location-override fields are strictly validated
 
 ## Recommended SETUP-03
 

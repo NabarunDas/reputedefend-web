@@ -196,10 +196,10 @@ describe("the migration chain manifest", () => {
       probe: "public.customer_portal_setup_questionnaire_v1",
     })
     const questionnaireSql = readFileSync(new URL("20261203010000_customer_setup_questionnaire_v1.sql", directory), "utf8")
-    expect(Buffer.byteLength(questionnaireSql)).toBe(26883)
-    expect(createHash("md5").update(questionnaireSql).digest("hex")).toBe("24631e77f754dc8b75229e2cae375a17")
+    expect(Buffer.byteLength(questionnaireSql)).toBe(28795)
+    expect(createHash("md5").update(questionnaireSql).digest("hex")).toBe("c0f70213b65bc4fb352a5643ebabefc2")
     expect(createHash("sha256").update(questionnaireSql).digest("hex")).toBe(
-      "37cde2c159d683c723f8c4bd2756d1cf86cebe2016440d29f7e2d08969a55359",
+      "d498ecd77ea7b240a2fb786f92426bb9a27148b23c4cf432f43d1db2e8e1969d",
     )
     expect(findMigration("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")).toMatchObject({
       version: "20261201220000",

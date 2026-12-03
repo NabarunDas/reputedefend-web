@@ -496,26 +496,28 @@ describe("customer setup questionnaire drafts", () => {
     const resubmit = await command(session, armed.prepared.ref, "submit", 4, edited, {}, randomUUID(), "review")
     expect(resubmit).toMatchObject({ status: "ok", draftStatus: "submitted", recordVersion: 5 })
 
-    const seededOverride = await command(
-      session,
-      armed.prepared.ref,
-      "save",
-      5,
-      edited,
-      {},
-      randomUUID(),
-      "review",
-      [{ locationId: high, locationName: "High Street", hours: { timezone: "Europe/London" } }],
+    const subscriptionId = (await rows<{ id: string }>(
+      `select id from public.commercial_subscriptions where public_ref = $1`,
+      [armed.prepared.ref],
+    ))[0]?.id
+    expect(subscriptionId).toBeTruthy()
+    await db.query(
+      `update admin_private.commercial_setup_questionnaire_drafts
+       set location_overrides = $2::jsonb
+       where subscription_id = $1::uuid`,
+      [
+        subscriptionId,
+        JSON.stringify([{ locationId: high, locationName: "High Street", hours: { timezone: "Europe/London" } }]),
+      ],
     )
-    expect(seededOverride).toMatchObject({ status: "ok", draftStatus: "draft", recordVersion: 6 })
     const withOverride = await rpc<Row>("customer_portal_setup_questionnaire_v1", [session, armed.prepared.ref])
     expect(((withOverride.draft as Row).locationOverrides as Row[])[0]).toMatchObject({
       locationId: high,
       locationName: "High Street",
     })
 
-    const preserveOverrides = await command(session, armed.prepared.ref, "save", 6, edited, {}, randomUUID(), "business", [])
-    expect(preserveOverrides).toMatchObject({ status: "ok", recordVersion: 7 })
+    const preserveOverrides = await command(session, armed.prepared.ref, "save", 5, edited, {}, randomUUID(), "business", [])
+    expect(preserveOverrides).toMatchObject({ status: "ok", recordVersion: 6 })
     const preserved = await rpc<Row>("customer_portal_setup_questionnaire_v1", [session, armed.prepared.ref])
     expect(((preserved.draft as Row).locationOverrides as Row[])[0]).toMatchObject({ locationId: high })
 
@@ -523,7 +525,19 @@ describe("customer setup questionnaire drafts", () => {
       session,
       armed.prepared.ref,
       "save",
-      7,
+      6,
+      edited,
+      {},
+      randomUUID(),
+      "business",
+      [{ locationId: high, locationName: "High Street", hours: { timezone: "Europe/London" } }],
+    )).toMatchObject({ status: "invalid" })
+
+    expect(await command(
+      session,
+      armed.prepared.ref,
+      "save",
+      6,
       edited,
       {},
       randomUUID(),
@@ -535,8 +549,16 @@ describe("customer setup questionnaire drafts", () => {
       session,
       armed.prepared.ref,
       "save",
-      7,
+      6,
       { ...edited, calls: { ...edited.calls, enquiryDetails: ["Caller name", "caller name"] } },
+    )).toMatchObject({ status: "invalid" })
+
+    expect(await command(
+      session,
+      armed.prepared.ref,
+      "save",
+      6,
+      { ...edited, calls: { ...edited.calls, newEnquiries: "not-a-supported-preference" } },
     )).toMatchObject({ status: "invalid" })
   })
 
@@ -549,5 +571,28 @@ describe("customer setup questionnaire drafts", () => {
     expect(raced).toMatchObject({ status: "stale", recordVersion: 1 })
     const source = readFileSync(sqlPath, "utf8")
     expect(source).toContain("EXCEPTION WHEN unique_violation THEN")
+    expect(source).toContain("commercial_setup_questionnaire_store_receipt_v1")
+  })
+
+  it("returns a consistent receipt for concurrent duplicate idempotency keys", async () => {
+    const armed = await pay({ locations: [high] })
+    const answers = sampleAnswers()
+    const request = randomUUID()
+    const [first, second] = await Promise.all([
+      command(session, armed.prepared.ref, "save", 0, answers, {}, request, "business"),
+      command(session, armed.prepared.ref, "save", 0, answers, {}, request, "business"),
+    ])
+    expect(first).toMatchObject({ status: "ok", recordVersion: 1 })
+    expect(second).toMatchObject({ status: "ok", recordVersion: 1 })
+    expect(first).toEqual(second)
+  })
+
+  it("keeps an unchanged submitted questionnaire submitted on navigation-only saves", async () => {
+    const armed = await pay({ locations: [high] })
+    const answers = sampleAnswers()
+    expect(await command(session, armed.prepared.ref, "submit", 0, answers, {}, randomUUID(), "review"))
+      .toMatchObject({ status: "ok", draftStatus: "submitted", recordVersion: 1 })
+    expect(await command(session, armed.prepared.ref, "save", 1, answers, {}, randomUUID(), "hours"))
+      .toMatchObject({ status: "ok", draftStatus: "submitted", recordVersion: 2, currentStep: "hours" })
   })
 })

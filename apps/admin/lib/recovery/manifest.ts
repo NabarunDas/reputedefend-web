@@ -2135,8 +2135,8 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Source-only customer setup questionnaire drafts (TELLOYA-SETUP-02).
-    // Repository file: 26883 bytes. MD5 24631e77f754dc8b75229e2cae375a17.
-    // SHA-256 37cde2c159d683c723f8c4bd2756d1cf86cebe2016440d29f7e2d08969a55359.
+    // Repository file: 28795 bytes. MD5 c0f70213b65bc4fb352a5643ebabefc2.
+    // SHA-256 d498ecd77ea7b240a2fb786f92426bb9a27148b23c4cf432f43d1db2e8e1969d.
     // Schema and portal RPCs only. containsDataChange false. appliedToDev false
     // until independently verified against hosted DEV. Do not apply from Cursor.
     // Do not edit or replay applied migrations. Do not apply to Production.

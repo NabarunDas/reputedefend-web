@@ -3,6 +3,8 @@
  * Admin-assisted editing. Draft answers are not confirmed commercial preferences.
  */
 
+import { isCallHandlingPreference } from "./questionnaire-call-options"
+
 export const QUESTIONNAIRE_SCHEMA_VERSION = 1
 
 export const QUESTIONNAIRE_STEPS = [
@@ -647,12 +649,27 @@ export function parseQuestionnaireAnswers(value: unknown): QuestionnaireAnswers 
       "salesUnwanted", "unanswerable", "escalation", "specialInstructions", "enquiryDetails", "directContactRules",
     ]
     if (Object.keys(c).some(key => !keys.includes(key))) return null
-    const fields = [
+    const preferenceFields = [
       "newEnquiries", "existingCustomers", "urgentEnquiries", "callbackRequests", "complaints",
-      "salesUnwanted", "unanswerable", "escalation", "specialInstructions", "directContactRules",
+      "salesUnwanted", "unanswerable", "escalation",
     ] as const
+    const freeTextFields = ["specialInstructions", "directContactRules"] as const
     const parsed: Record<string, string | null> = {}
-    for (const key of fields) {
+    for (const key of preferenceFields) {
+      if (c[key] === undefined || c[key] === null) {
+        parsed[key] = null
+        continue
+      }
+      if (typeof c[key] !== "string") return null
+      const trimmed = c[key].trim()
+      if (!trimmed) {
+        parsed[key] = null
+        continue
+      }
+      if (!isCallHandlingPreference(trimmed)) return null
+      parsed[key] = trimmed
+    }
+    for (const key of freeTextFields) {
       const value = c[key] === undefined ? null : text(c[key], 800)
       if (value === undefined) return null
       parsed[key] = value ?? null

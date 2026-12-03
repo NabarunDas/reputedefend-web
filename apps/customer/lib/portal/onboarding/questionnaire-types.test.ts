@@ -60,8 +60,23 @@ describe("questionnaire contract", () => {
       { locationId, locationName: "High Street", unexpected: true },
     ])).toBeNull()
     expect(parseQuestionnaireLocationOverrides([
+      { locationId, locationName: "High Street", hours: { unexpected: true } },
+    ])).toBeNull()
+    expect(parseQuestionnaireLocationOverrides([
+      { locationId, locationName: "High Street", calls: { newEnquiries: "not-supported" } },
+    ])).toBeNull()
+    expect(parseQuestionnaireLocationOverrides([
       { locationId, locationName: "High Street" },
     ], new Set(["someone-else"]))).toBeNull()
+  })
+
+  it("rejects unsupported call-handling preference codes", () => {
+    expect(parseQuestionnaireAnswers({
+      calls: { newEnquiries: "capture_details_and_message" },
+    })?.calls.newEnquiries).toBe("capture_details_and_message")
+    expect(parseQuestionnaireAnswers({
+      calls: { newEnquiries: "not-a-supported-preference" },
+    })).toBeNull()
   })
 
   it("does not treat suggested defaults as completed review answers", () => {

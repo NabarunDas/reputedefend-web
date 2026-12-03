@@ -135,12 +135,28 @@ BEGIN
        OR (
          item.value ? 'hours'
          AND jsonb_typeof(item.value -> 'hours') IS DISTINCT FROM 'null'
-         AND jsonb_typeof(item.value -> 'hours') <> 'object'
+         AND (
+           jsonb_typeof(item.value -> 'hours') <> 'object'
+           OR NOT admin_private.commercial_setup_questionnaire_payload_ok_v1(
+             jsonb_build_object('hours', item.value -> 'hours'),
+             '{}'::jsonb,
+             '[]'::jsonb,
+             'hours'
+           )
+         )
        )
        OR (
          item.value ? 'calls'
          AND jsonb_typeof(item.value -> 'calls') IS DISTINCT FROM 'null'
-         AND jsonb_typeof(item.value -> 'calls') <> 'object'
+         AND (
+           jsonb_typeof(item.value -> 'calls') <> 'object'
+           OR NOT admin_private.commercial_setup_questionnaire_payload_ok_v1(
+             jsonb_build_object('calls', item.value -> 'calls'),
+             '{}'::jsonb,
+             '[]'::jsonb,
+             'calls'
+           )
+         )
        )
   ) THEN
     RETURN false;
@@ -272,6 +288,35 @@ BEGIN
       ) THEN
         RETURN false;
       END IF;
+    END IF;
+    IF EXISTS (
+      SELECT 1
+      FROM (VALUES
+        ('newEnquiries'),
+        ('existingCustomers'),
+        ('urgentEnquiries'),
+        ('callbackRequests'),
+        ('complaints'),
+        ('salesUnwanted'),
+        ('unanswerable'),
+        ('escalation')
+      ) AS scenario(key)
+      WHERE (p_answers -> 'calls' ? scenario.key)
+        AND jsonb_typeof(p_answers -> 'calls' -> scenario.key) IS DISTINCT FROM 'null'
+        AND (
+          jsonb_typeof(p_answers -> 'calls' -> scenario.key) <> 'string'
+          OR btrim(p_answers -> 'calls' ->> scenario.key) <> ''
+             AND btrim(p_answers -> 'calls' ->> scenario.key) NOT IN (
+               'capture_details_and_message',
+               'offer_callback',
+               'escalate_urgently',
+               'polite_decline',
+               'share_approved_contact',
+               'follow_extra_instructions'
+             )
+        )
+    ) THEN
+      RETURN false;
     END IF;
   END IF;
 
@@ -471,6 +516,42 @@ REVOKE ALL ON FUNCTION public.customer_portal_setup_questionnaire_v1(text, text)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.customer_portal_setup_questionnaire_v1(text, text) TO service_role;
 
+-- Concurrent requests that share an idempotency key must return one consistent receipt.
+CREATE OR REPLACE FUNCTION admin_private.commercial_setup_questionnaire_store_receipt_v1(
+  p_request uuid,
+  p_customer uuid,
+  p_fingerprint text,
+  p_response jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  prior admin_private.customer_commercial_command_receipts;
+BEGIN
+  BEGIN
+    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+    VALUES (p_request, p_customer, p_fingerprint, p_response);
+    RETURN p_response;
+  EXCEPTION WHEN unique_violation THEN
+    SELECT * INTO prior
+    FROM admin_private.customer_commercial_command_receipts
+    WHERE request_id = p_request;
+    IF prior.request_id IS NULL THEN
+      RAISE;
+    END IF;
+    IF prior.customer_id IS DISTINCT FROM p_customer OR prior.fingerprint IS DISTINCT FROM p_fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN prior.response;
+  END;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.commercial_setup_questionnaire_store_receipt_v1(uuid, uuid, text, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.customer_portal_setup_questionnaire_command_v1(
   p_token_hash text,
   p_request uuid,
@@ -543,9 +624,9 @@ BEGIN
   context := admin_private.commercial_setup_questionnaire_context_v1(customer, p_selector);
   IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
     response := jsonb_build_object('status', context ->> 'status');
-    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-    VALUES (p_request, customer, fingerprint, response);
-    RETURN response;
+    RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+      p_request, customer, fingerprint, response
+    );
   END IF;
 
   overrides := coalesce(p_location_overrides, '[]'::jsonb);
@@ -553,25 +634,18 @@ BEGIN
     p_answers, coalesce(p_uncertainty, '{}'::jsonb), overrides, p_current_step
   ) THEN
     response := jsonb_build_object('status', 'invalid');
-    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-    VALUES (p_request, customer, fingerprint, response);
-    RETURN response;
+    RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+      p_request, customer, fingerprint, response
+    );
   END IF;
 
-  -- Reject overrides that name locations outside this subscription's selected set.
-  IF jsonb_array_length(overrides) > 0 AND EXISTS (
-    SELECT 1
-    FROM jsonb_array_elements(overrides) AS item(value)
-    WHERE NOT EXISTS (
-      SELECT 1
-      FROM jsonb_array_elements(context -> 'selectedLocations') AS allowed(value)
-      WHERE (allowed.value ->> 'locationId') = (item.value ->> 'locationId')
-    )
-  ) THEN
+  -- Customer location-specific editing is deferred in SETUP-02.
+  -- Non-empty override payloads are rejected; empty arrays preserve existing authorised overrides.
+  IF jsonb_array_length(overrides) > 0 THEN
     response := jsonb_build_object('status', 'invalid');
-    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-    VALUES (p_request, customer, fingerprint, response);
-    RETURN response;
+    RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+      p_request, customer, fingerprint, response
+    );
   END IF;
 
   SELECT * INTO draft
@@ -582,12 +656,13 @@ BEGIN
   IF draft.subscription_id IS NULL THEN
     IF p_expected_version <> 0 THEN
       response := jsonb_build_object('status', 'stale');
-      INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-      VALUES (p_request, customer, fingerprint, response);
-      RETURN response;
+      RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+        p_request, customer, fingerprint, response
+      );
     END IF;
     before_status := NULL;
     next_version := 1;
+    overrides := '[]'::jsonb;
     BEGIN
       INSERT INTO admin_private.commercial_setup_questionnaire_drafts (
         subscription_id, customer_id, business_id, onboarding_request_id,
@@ -618,27 +693,25 @@ BEGIN
       WHERE subscription_id = (context ->> 'subscriptionId')::uuid
       FOR UPDATE;
       response := jsonb_build_object('status', 'stale', 'recordVersion', draft.record_version);
-      INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-      VALUES (p_request, customer, fingerprint, response);
-      RETURN response;
+      RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+        p_request, customer, fingerprint, response
+      );
     END;
   ELSE
     IF draft.customer_id IS DISTINCT FROM customer THEN
       response := jsonb_build_object('status', 'forbidden');
-      INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-      VALUES (p_request, customer, fingerprint, response);
-      RETURN response;
+      RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+        p_request, customer, fingerprint, response
+      );
     END IF;
     IF draft.record_version IS DISTINCT FROM p_expected_version THEN
       response := jsonb_build_object('status', 'stale', 'recordVersion', draft.record_version);
-      INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-      VALUES (p_request, customer, fingerprint, response);
-      RETURN response;
+      RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+        p_request, customer, fingerprint, response
+      );
     END IF;
-    -- Empty override arrays from the current UI mean "leave existing overrides unchanged".
-    IF jsonb_array_length(overrides) = 0 THEN
-      overrides := draft.location_overrides;
-    END IF;
+    -- Empty override arrays mean "leave existing overrides unchanged".
+    overrides := draft.location_overrides;
     before_status := draft.status;
     next_version := draft.record_version + 1;
     UPDATE admin_private.commercial_setup_questionnaire_drafts
@@ -698,9 +771,9 @@ BEGIN
     'submittedAt', draft.submitted_at,
     'updatedAt', draft.updated_at
   );
-  INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-  VALUES (p_request, customer, fingerprint, response);
-  RETURN response;
+  RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+    p_request, customer, fingerprint, response
+  );
 END;
 $$;
 

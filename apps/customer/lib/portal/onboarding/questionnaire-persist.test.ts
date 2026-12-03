@@ -82,7 +82,7 @@ describe("questionnaire persist queue", () => {
     expect(hoursQueued.state.queued?.idempotencyKey).toBe(saveHours.idempotencyKey)
   })
 
-  it("parks uncertain failures for idempotent retry and skips definitive rejections", () => {
+  it("parks uncertain failures for idempotent retry and blocks writes on stale conflicts", () => {
     let state = createPersistQueueState(4)
     const first = snap({
       editRevision: 1,
@@ -96,13 +96,25 @@ describe("questionnaire persist queue", () => {
     expect(state.retry?.idempotencyKey).toBe(first.idempotencyKey)
     expect(state.retry?.version).toBe(4)
 
-    state = completePersist({ ...state, inFlight: first, retry: null }, first, "invalid").state
+    state = completePersist({ ...state, inFlight: first, retry: null, conflict: null }, first, "invalid").state
     expect(state.retry).toBeNull()
 
     state = enqueuePersist(createPersistQueueState(4), first).state
+    state = enqueuePersist(state, snap({
+      editRevision: 2,
+      version: 4,
+      idempotencyKey: "22222222-2222-4222-8222-222222222222",
+    })).state
     const stale = completePersist(state, first, "stale", 9)
     expect(stale.state.retry).toBeNull()
-    expect(stale.state.acknowledgedVersion).toBe(9)
+    expect(stale.state.queued).toBeNull()
+    expect(stale.next).toBeNull()
+    expect(stale.state.acknowledgedVersion).toBe(4)
+    expect(stale.state.conflict).toEqual({ remoteVersion: 9 })
+    expect(enqueuePersist(stale.state, snap({
+      editRevision: 3,
+      idempotencyKey: "33333333-3333-4333-8333-333333333333",
+    })).start).toBeNull()
 
     state = enqueuePersist(createPersistQueueState(4), first).state
     state = completePersist(state, first, "failed").state
@@ -227,20 +239,58 @@ describe("questionnaire persist controller integration", () => {
     expect(recovered.requestCompleted).toBe(true)
   })
 
-  it("updates acknowledged version on stale without parking an idempotent retry", async () => {
+  it("pauses automatic writes on stale without adopting the remote version for overwrite", async () => {
     const send = vi.fn(async (): Promise<PersistSendResult> => (
       { outcome: "stale", recordVersion: 12 }
     ))
     const controller = createQuestionnairePersistController({ send, initialVersion: 3 })
-    const result = await controller.persist(snap({
+    const first = snap({
       editRevision: 1,
       version: 3,
       idempotencyKey: "77777777-7777-4777-8777-777777777777",
-    }))
-    expect(result.outcome).toBe("stale")
-    expect(result.requestCompleted).toBe(false)
+      answers: { ...emptyQuestionnaireAnswers(), business: { ...emptyQuestionnaireAnswers().business, tradingName: "Local device" } },
+    })
+    const queued = snap({
+      editRevision: 2,
+      version: 3,
+      idempotencyKey: "88888888-8888-4888-8888-888888888888",
+      answers: { ...emptyQuestionnaireAnswers(), business: { ...emptyQuestionnaireAnswers().business, tradingName: "Would overwrite" } },
+    })
+    const firstPromise = controller.persist(first)
+    const queuedPromise = controller.persist(queued)
+    const [firstResult, queuedResult] = await Promise.all([firstPromise, queuedPromise])
+    expect(firstResult.outcome).toBe("stale")
+    expect(queuedResult.outcome).toBe("stale")
+    expect(queuedResult.requestCompleted).toBe(false)
     expect(controller.getState().retry).toBeNull()
+    expect(controller.getState().queued).toBeNull()
+    expect(controller.acknowledgedVersion()).toBe(3)
+    expect(controller.writesBlocked()).toBe(true)
+    expect(send).toHaveBeenCalledTimes(1)
+
+    send.mockClear()
+    send.mockResolvedValue({ outcome: "ok", recordVersion: 13 })
+    expect((await controller.persist(snap({
+      editRevision: 3,
+      idempotencyKey: "99999999-9999-4999-8999-999999999999",
+    }))).outcome).toBe("stale")
+    expect(send).not.toHaveBeenCalled()
+
+    controller.resolveConflictForOverwrite()
     expect(controller.acknowledgedVersion()).toBe(12)
+    expect(controller.writesBlocked()).toBe(false)
+    const overwritten = await controller.persist(snap({
+      editRevision: 3,
+      idempotencyKey: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      answers: first.answers,
+    }))
+    expect(overwritten.requestCompleted).toBe(true)
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      version: 12,
+      answers: expect.objectContaining({
+        business: expect.objectContaining({ tradingName: "Local device" }),
+      }),
+    }))
   })
 
   it("lets help and submit wait settle when an autosave is already pending", async () => {

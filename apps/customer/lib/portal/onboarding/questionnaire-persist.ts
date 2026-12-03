@@ -35,9 +35,16 @@ export type PersistQueueState = {
   queued: PersistSnapshot | null
   /** Uncertain request that must be retried with the same key and body. */
   retry: PersistSnapshot | null
-  /** Latest successfully acknowledged database record_version. */
+  /** Latest successfully acknowledged database record_version from a write we completed. */
   acknowledgedVersion: number
   savedRevision: number
+  /**
+   * Version conflict: another session wrote a newer draft.
+   * Automatic and queued writes stay paused until the customer resolves the conflict.
+   */
+  conflict: null | {
+    remoteVersion: number | null
+  }
 }
 
 export type PersistWaitResult = {
@@ -57,6 +64,7 @@ export function createPersistQueueState(acknowledgedVersion = 0): PersistQueueSt
     retry: null,
     acknowledgedVersion,
     savedRevision: 0,
+    conflict: null,
   }
 }
 
@@ -66,6 +74,10 @@ export function isUncertainPersistOutcome(outcome: PersistOutcome): boolean {
 
 export function isDefinitivePersistFailure(outcome: PersistOutcome): boolean {
   return outcome === "invalid" || outcome === "stale"
+}
+
+export function writesBlockedByConflict(state: PersistQueueState) {
+  return state.conflict != null
 }
 
 /** Same customer intent: revision, operation, and destination step must all match. */
@@ -87,6 +99,11 @@ export function enqueuePersist(
   state: PersistQueueState,
   snapshot: PersistSnapshot,
 ): { state: PersistQueueState; start: PersistSnapshot | null } {
+  // Version conflict: never automatically queue or dispatch writes that could overwrite newer answers.
+  if (writesBlockedByConflict(state)) {
+    return { state, start: null }
+  }
+
   // Uncertain prior request must be resolved before new edits are dispatched.
   if (state.retry && !state.inFlight) {
     if (sameRequestIdentity(state.retry, snapshot)) {
@@ -137,7 +154,8 @@ export function enqueuePersist(
  * Complete one in-flight request.
  * On success, any queued snapshot is rewritten to the latest acknowledged DB version.
  * On uncertain failure, the exact request is parked in `retry` for idempotent replay.
- * On definitive rejection, the request is not parked; queued work may continue.
+ * On validation failure, queued work may continue with the same acknowledged version.
+ * On stale conflict, queued work is dropped and further writes stay blocked until resolved.
  */
 export function completePersist(
   state: PersistQueueState,
@@ -172,6 +190,7 @@ export function completePersist(
       retry: null,
       acknowledgedVersion: nextVersion,
       savedRevision: completed.editRevision,
+      conflict: null,
     }
     return {
       state: nextState,
@@ -186,19 +205,43 @@ export function completePersist(
     }
   }
 
-  if (isDefinitivePersistFailure(outcome)) {
-    const nextVersion = outcome === "stale" && typeof acknowledgedVersion === "number"
-      ? acknowledgedVersion
-      : state.acknowledgedVersion
+  if (outcome === "stale") {
+    // A stale response proves another writer advanced the draft. It does not reconcile local answers.
+    // Do not adopt the remote version for automatic writes, and do not dispatch queued saves.
+    const nextState: PersistQueueState = {
+      inFlight: null,
+      queued: null,
+      retry: null,
+      acknowledgedVersion: state.acknowledgedVersion,
+      savedRevision: state.savedRevision,
+      conflict: {
+        remoteVersion: typeof acknowledgedVersion === "number" ? acknowledgedVersion : null,
+      },
+    }
+    return {
+      state: nextState,
+      next: null,
+      wait: {
+        ok: false,
+        requestCompleted: false,
+        outcome: "stale",
+        savedRevision: state.savedRevision,
+        acknowledgedVersion: state.acknowledgedVersion,
+      },
+    }
+  }
+
+  if (outcome === "invalid") {
     const queued = state.queued
-      ? withAcknowledgedVersion(state.queued, nextVersion)
+      ? withAcknowledgedVersion(state.queued, state.acknowledgedVersion)
       : null
     const nextState: PersistQueueState = {
       inFlight: queued,
       queued: null,
       retry: null,
-      acknowledgedVersion: nextVersion,
+      acknowledgedVersion: state.acknowledgedVersion,
       savedRevision: state.savedRevision,
+      conflict: null,
     }
     return {
       state: nextState,
@@ -206,9 +249,9 @@ export function completePersist(
       wait: {
         ok: false,
         requestCompleted: false,
-        outcome,
+        outcome: "invalid",
         savedRevision: state.savedRevision,
-        acknowledgedVersion: nextVersion,
+        acknowledgedVersion: state.acknowledgedVersion,
       },
     }
   }
@@ -230,6 +273,7 @@ export function completePersist(
     },
     acknowledgedVersion: state.acknowledgedVersion,
     savedRevision: state.savedRevision,
+    conflict: null,
   }
   return {
     state: nextState,
@@ -245,7 +289,7 @@ export function completePersist(
 }
 
 export function retryPersist(state: PersistQueueState): { state: PersistQueueState; start: PersistSnapshot | null } {
-  if (!state.retry || state.inFlight) {
+  if (writesBlockedByConflict(state) || !state.retry || state.inFlight) {
     return { state, start: null }
   }
   return {
@@ -254,6 +298,35 @@ export function retryPersist(state: PersistQueueState): { state: PersistQueueSta
       inFlight: state.retry,
     },
     start: state.retry,
+  }
+}
+
+/**
+ * Explicit customer choice to overwrite the remote draft with local answers.
+ * Adopts the remote version as the next expectedVersion so the write can succeed.
+ */
+export function resolveStaleConflictForOverwrite(state: PersistQueueState): PersistQueueState {
+  if (!state.conflict) return state
+  const remote = state.conflict.remoteVersion
+  return {
+    ...state,
+    conflict: null,
+    queued: null,
+    retry: null,
+    inFlight: null,
+    acknowledgedVersion: typeof remote === "number" ? remote : state.acknowledgedVersion,
+  }
+}
+
+/** Clear the conflict block after the customer reloads the saved questionnaire. */
+export function clearStaleConflict(state: PersistQueueState): PersistQueueState {
+  if (!state.conflict) return state
+  return {
+    ...state,
+    conflict: null,
+    queued: null,
+    retry: null,
+    inFlight: null,
   }
 }
 
@@ -266,7 +339,7 @@ export function shouldClearDirtyAfterSave(
 }
 
 export function hasOutstandingPersistWork(state: PersistQueueState) {
-  return Boolean(state.inFlight || state.queued || state.retry)
+  return Boolean(state.inFlight || state.queued || state.retry || state.conflict)
 }
 
 /**
@@ -303,7 +376,7 @@ export function createQuestionnairePersistController(options: {
       resolve({
         ok: false,
         requestCompleted: false,
-        outcome: state.retry ? "failed" : "idle",
+        outcome: state.conflict ? "stale" : state.retry ? "failed" : "idle",
         savedRevision: state.savedRevision,
         acknowledgedVersion: state.acknowledgedVersion,
       })
@@ -319,6 +392,7 @@ export function createQuestionnairePersistController(options: {
       requestCompleted,
       ok: requestCompleted
         && state.retry == null
+        && state.conflict == null
         && !state.inFlight
         && (!state.queued || state.queued.editRevision < snapshot.editRevision),
       acknowledgedVersion: state.acknowledgedVersion,
@@ -348,11 +422,15 @@ export function createQuestionnairePersistController(options: {
       if (result.outcome === "ok") {
         completedKeys.add(current.idempotencyKey)
       }
+      if (result.outcome === "stale") {
+        notify(finished.wait)
+        return finished.wait
+      }
       if (result.outcome !== "ok" && isUncertainPersistOutcome(result.outcome)) {
         notify(finished.wait)
         return finished.wait
       }
-      if (result.outcome !== "ok" && isDefinitivePersistFailure(result.outcome)) {
+      if (result.outcome === "invalid") {
         current = finished.next
         if (!current) {
           notify(finished.wait)
@@ -380,8 +458,26 @@ export function createQuestionnairePersistController(options: {
   return {
     getState: () => state,
     acknowledgedVersion: () => state.acknowledgedVersion,
+    writesBlocked: () => writesBlockedByConflict(state),
     hasCompleted: (idempotencyKey: string) => completedKeys.has(idempotencyKey),
+    resolveConflictForOverwrite() {
+      state = resolveStaleConflictForOverwrite(state)
+      return state
+    },
+    clearConflict() {
+      state = clearStaleConflict(state)
+      return state
+    },
     async persist(snapshot: PersistSnapshot): Promise<PersistWaitResult> {
+      if (writesBlockedByConflict(state)) {
+        return {
+          ok: false,
+          requestCompleted: false,
+          outcome: "stale",
+          savedRevision: state.savedRevision,
+          acknowledgedVersion: state.acknowledgedVersion,
+        }
+      }
       const enqueued = enqueuePersist(state, snapshot)
       state = enqueued.state
       const waited = enqueued.start
@@ -390,6 +486,15 @@ export function createQuestionnairePersistController(options: {
       return resultFor(snapshot, waited)
     },
     async retry(): Promise<PersistWaitResult> {
+      if (writesBlockedByConflict(state)) {
+        return {
+          ok: false,
+          requestCompleted: false,
+          outcome: "stale",
+          savedRevision: state.savedRevision,
+          acknowledgedVersion: state.acknowledgedVersion,
+        }
+      }
       const parked = state.retry
       if (!parked) {
         return {

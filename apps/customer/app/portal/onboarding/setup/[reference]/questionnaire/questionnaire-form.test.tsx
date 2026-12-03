@@ -301,4 +301,39 @@ describe("QuestionnaireForm persist integration", () => {
     expect(screen.getByRole("heading", { name: "Your business" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Retry save" })).toBeInTheDocument()
   })
+
+  it("pauses saving on a version conflict and keeps local answers until explicit resolution", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        json: async () => ({ status: "stale", recordVersion: 4, message: "This page is out of date." }),
+      })
+      .mockResolvedValueOnce(okBody(5))
+
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Local unsaved bakery name" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Save my answers over the other changes" })).toBeInTheDocument()
+    })
+    expect(screen.getByLabelText("Trading name")).toHaveValue("Local unsaved bakery name")
+    expect(screen.getByText(/updated somewhere else|out of date/i)).toBeInTheDocument()
+
+    // Autosave / continue remain paused until the customer chooses.
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole("button", { name: "Save my answers over the other changes" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).expectedVersion).toBe(4)
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).answers.business.tradingName).toBe(
+      "Local unsaved bakery name",
+    )
+    confirm.mockRestore()
+  })
 })

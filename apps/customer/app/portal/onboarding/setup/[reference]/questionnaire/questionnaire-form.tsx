@@ -176,7 +176,7 @@ export function QuestionnaireForm({
             const recordVersionValue = typeof body.recordVersion === "number" ? body.recordVersion : undefined
             setMessage(typeof body.message === "string"
               ? body.message
-              : "This page is out of date. Your answers are still here — save again to continue.")
+              : "This questionnaire was updated somewhere else. Your answers on this page are still here and have not been overwritten. Choose how to continue before saving again.")
             return {
               outcome: "stale",
               recordVersion: recordVersionValue,
@@ -230,7 +230,11 @@ export function QuestionnaireForm({
     editRevision.current += 1
     dirtyRef.current = true
     setDirty(true)
-    setSaveState("idle")
+    if (controllerRef.current?.writesBlocked()) {
+      setSaveState("stale")
+    } else {
+      setSaveState("idle")
+    }
     if (status === "submitted") {
       setMessage("You have edited answers since submission. Submit again when you are ready for review.")
     }
@@ -282,6 +286,12 @@ export function QuestionnaireForm({
       setSaveState("saved")
       return true
     }
+    if (state.conflict) {
+      dirtyRef.current = true
+      setDirty(true)
+      setSaveState("stale")
+      return false
+    }
     if (state.retry) {
       setSaveState(pendingLogin ? "reauth" : "failed")
       return false
@@ -302,6 +312,11 @@ export function QuestionnaireForm({
   ) {
     clearAutosaveTimer()
     const controller = controllerRef.current!
+    if (controller.writesBlocked()) {
+      setSaveState("stale")
+      setMessage("Saving is paused because this questionnaire changed elsewhere. Your answers on this page are still here.")
+      return false
+    }
     const snapshot: PersistSnapshot = {
       editRevision: editRevision.current,
       version: controller.acknowledgedVersion(),
@@ -320,7 +335,12 @@ export function QuestionnaireForm({
     clearAutosaveTimer()
     const controller = controllerRef.current!
     setPendingLogin(false)
-    // Uncertain failures replay the exact original request. Definitive rejections use a fresh save.
+    if (controller.writesBlocked()) {
+      setSaveState("stale")
+      setMessage("Saving is paused because this questionnaire changed elsewhere. Choose how to continue below.")
+      return false
+    }
+    // Uncertain failures replay the exact original request. Validation failures use a fresh save.
     const parked = controller.getState().retry
     if (parked) {
       const result = await controller.retry()
@@ -338,10 +358,35 @@ export function QuestionnaireForm({
     return persist("save", step, answers, uncertainty)
   }
 
+  const overwriteAfterConflict = async () => {
+    clearAutosaveTimer()
+    const controller = controllerRef.current!
+    if (!controller.getState().conflict) return
+    const confirmed = window.confirm(
+      "Save the answers on this page over the newer answers saved elsewhere? This cannot be undone from here.",
+    )
+    if (!confirmed) return
+    controller.resolveConflictForOverwrite()
+    setSaveState("idle")
+    setMessage("Saving your answers from this page over the other changes.")
+    await persist("save", step, answers, uncertainty)
+  }
+
+  const reloadAfterConflict = () => {
+    const confirmed = window.confirm(
+      "Reload the questionnaire saved on the server? Answers only on this page that were not saved will be lost.",
+    )
+    if (!confirmed) return
+    controllerRef.current?.clearConflict()
+    router.refresh()
+  }
+
   useEffect(() => {
     if (!dirty) return
+    if (controllerRef.current?.writesBlocked()) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
+      if (controllerRef.current?.writesBlocked()) return
       void persist("save", step, answers, uncertainty)
     }, 1200)
     return () => clearAutosaveTimer()
@@ -494,6 +539,18 @@ export function QuestionnaireForm({
         {saveState === "idle" && dirty ? "Unsaved changes" : null}
         {message ? ` — ${message}` : null}
       </p>
+      {saveState === "stale" ? (
+        <p className="setup-q-note">
+          <button type="button" className="portal-button" disabled={busy} onClick={() => void overwriteAfterConflict()}>
+            Save my answers over the other changes
+          </button>
+          {" "}
+          <button type="button" className="portal-button secondary" disabled={busy} onClick={reloadAfterConflict}>
+            Reload saved answers
+          </button>
+          {" "}Automatic saving is paused. Your answers on this page are still here.
+        </p>
+      ) : null}
       {saveState === "failed" || saveState === "reauth" || pendingLogin ? (
         <p className="setup-q-note">
           {pendingLogin || saveState === "reauth" ? (

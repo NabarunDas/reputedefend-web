@@ -595,4 +595,40 @@ describe("customer setup questionnaire drafts", () => {
     expect(await command(session, armed.prepared.ref, "save", 1, answers, {}, randomUUID(), "hours"))
       .toMatchObject({ status: "ok", draftStatus: "submitted", recordVersion: 2, currentStep: "hours" })
   })
+
+  it("does not let a stale second session silently overwrite newer saved answers", async () => {
+    const armed = await pay({ locations: [high] })
+    const deviceA = sampleAnswers("Harbour Bakery device A")
+    const deviceB = sampleAnswers("Harbour Bakery device B")
+    deviceA.business.description = "Answers saved first from device A."
+    deviceB.business.description = "Stale local answers from device B must not overwrite device A."
+
+    expect(await command(session, armed.prepared.ref, "save", 0, deviceA, {}, randomUUID(), "business"))
+      .toMatchObject({ status: "ok", recordVersion: 1 })
+
+    const newerOnA = {
+      ...deviceA,
+      business: { ...deviceA.business, description: "Newer answers saved again from device A." },
+    }
+    expect(await command(session, armed.prepared.ref, "save", 1, newerOnA, {}, randomUUID(), "business"))
+      .toMatchObject({ status: "ok", recordVersion: 2 })
+
+    // Device B still holds expectedVersion 1 from before device A's second save.
+    expect(await command(session, armed.prepared.ref, "save", 1, deviceB, {}, randomUUID(), "business"))
+      .toMatchObject({ status: "stale", recordVersion: 2 })
+
+    const stored = await rpc<Row>("customer_portal_setup_questionnaire_v1", [session, armed.prepared.ref])
+    expect(stored.draft).toMatchObject({ recordVersion: 2 })
+    expect(((stored.draft as Row).answers as Row).business).toMatchObject({
+      description: "Newer answers saved again from device A.",
+    })
+
+    // Even an explicit retry with the stale expected version cannot overwrite.
+    expect(await command(session, armed.prepared.ref, "save", 1, deviceB, {}, randomUUID(), "business"))
+      .toMatchObject({ status: "stale", recordVersion: 2 })
+    const unchanged = await rpc<Row>("customer_portal_setup_questionnaire_v1", [session, armed.prepared.ref])
+    expect(((unchanged.draft as Row).answers as Row).business).toMatchObject({
+      description: "Newer answers saved again from device A.",
+    })
+  })
 })

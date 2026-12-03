@@ -2133,6 +2133,25 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_commercial_payment_confirmation_v1",
     },
   },
+  {
+    // Source-only customer setup questionnaire drafts (TELLOYA-SETUP-02).
+    // Repository file: 28795 bytes. MD5 c0f70213b65bc4fb352a5643ebabefc2.
+    // SHA-256 d498ecd77ea7b240a2fb786f92426bb9a27148b23c4cf432f43d1db2e8e1969d.
+    // Schema and portal RPCs only. containsDataChange false. appliedToDev false
+    // until independently verified against hosted DEV. Do not apply from Cursor.
+    // Do not edit or replay applied migrations. Do not apply to Production.
+    version: "20261203010000",
+    filename: "20261203010000_customer_setup_questionnaire_v1.sql",
+    step: "Customer setup questionnaire drafts",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Customer setup questionnaire",
+      probe: "public.customer_portal_setup_questionnaire_v1",
+    },
+  },
 ]
 
 /**
@@ -2144,7 +2163,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261202200000`. The live DEV ledger contains 136 entries. The previous
+ * `20261202200000`. Repository migration head is `20261203010000` (source-only,
+ * pending). The live DEV ledger contains 136 entries. The previous
  * ledger contained 131 entries and ended at `20261130140000`. The previous
  * ledger contained 127 entries and ended at `20261128140000`. The previous
  * ledger contained 124 entries and ended at `20261113120000`. The ledger

@@ -16,7 +16,7 @@ describe("controlled Retell DEV operational readiness", () => {
     expect(readiness).toContain("3.0.4")
     expect(readiness).toContain("POST https://api.retellai.com/v3/create-web-call")
     expect(readiness).toContain("600 seconds")
-    expect(readiness).toContain("`pendingMigrations()` is empty")
+    expect(readiness).toContain("pending questionnaire migration")
     expect(readiness).toContain("`20261202200000`")
     expect(readiness).toContain("`20261201220000`")
     expect(readiness).toContain("`20261201120000`")

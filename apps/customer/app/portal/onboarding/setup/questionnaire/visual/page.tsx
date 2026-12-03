@@ -1,0 +1,78 @@
+import { notFound } from "next/navigation"
+import {
+  defaultWeeklyHours,
+  suggestedQuestionnaireAnswers,
+  type QuestionnaireStep,
+} from "@/lib/portal/onboarding/questionnaire-types"
+import { QuestionnaireForm } from "../../[reference]/questionnaire/questionnaire-form"
+
+export const metadata = { title: "Setup questionnaire visual" }
+
+export default async function QuestionnaireVisualPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ step?: string }>
+}) {
+  if (process.env.NODE_ENV === "production") notFound()
+  const params = searchParams ? await searchParams : {}
+  const step = (
+    params.step === "hours"
+    || params.step === "receptionist"
+    || params.step === "calls"
+    || params.step === "notifications"
+    || params.step === "review"
+      ? params.step
+      : "business"
+  ) as QuestionnaireStep
+
+  const prepopulate = {
+    tradingName: "ABC Plumbing",
+    contactName: "Alex Customer",
+    contactEmail: "alex@example.com",
+    contactPhone: null,
+    locations: [
+      { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" },
+      { locationId: "a033a000-0000-4000-8000-000000000025", locationName: "Showroom" },
+    ],
+    timezoneHint: "Europe/London",
+  }
+  const baseline = suggestedQuestionnaireAnswers(prepopulate)
+  const answers = {
+    ...baseline,
+    business: {
+      ...baseline.business,
+      description: "Local plumbing for homes and small businesses.",
+      servicesProvided: "Emergency repairs, boiler servicing, bathroom installs.",
+      areasCovered: "North London and surrounding areas.",
+    },
+    hours: {
+      ...baseline.hours,
+      openingHours: defaultWeeklyHours(),
+    },
+    receptionist: {
+      ...baseline.receptionist,
+      personality: "professional" as const,
+    },
+    calls: {
+      ...baseline.calls,
+      newEnquiries: "capture_details_and_message",
+      specialInstructions: "Always confirm the postcode before offering a visit window.",
+    },
+  }
+
+  return (
+    <QuestionnaireForm
+      reference="VC-26-W6WUPJ"
+      businessName="ABC Plumbing"
+      product="Telloya"
+      prepopulate={prepopulate}
+      initialAnswers={answers}
+      baselineAnswers={baseline}
+      initialUncertainty={{ "receptionist.accent": true }}
+      initialStep={step}
+      recordVersion={1}
+      draftStatus="draft"
+      submittedAt={null}
+    />
+  )
+}

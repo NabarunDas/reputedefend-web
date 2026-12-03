@@ -2,8 +2,7 @@ import type { SetupPrimaryAction } from "@/lib/portal/onboarding/setup-centre"
 
 /**
  * Shared questionnaire introduction for the Setup Centre.
- * Persistence and step navigation land in later approved phases.
- * Primary action stays honestly deferred until those questions open here.
+ * SETUP-02 wires a functional questionnaire route through primary.href.
  */
 export function QuestionnaireIntro({
   primary,
@@ -23,8 +22,8 @@ export function QuestionnaireIntro({
       </div>
       <div className="setup-centre-questionnaire-copy">
         <p>
-          No technical knowledge is needed. Complete as much as you can when the questions open here —
-          or ask our setup team for help at any time.
+          No technical knowledge is needed. Complete as much as you can — or ask our setup team for help
+          at any time. Incomplete answers are not a problem.
         </p>
         <p>
           We&apos;ll arrange a setup consultation to review your preferences and make sure everything is

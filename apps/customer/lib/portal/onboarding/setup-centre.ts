@@ -40,9 +40,14 @@ export type SetupPaymentSummary = {
 
 export type SetupPrimaryAction = {
   label: string
-  kind: "deferred" | "workspace" | "help"
+  kind: "deferred" | "questionnaire" | "workspace" | "help"
   href: string | null
   note: string
+}
+
+export type SetupQuestionnaireInput = {
+  state: "none" | "draft" | "submitted"
+  currentStep?: string | null
 }
 
 export type SetupCentreModel = {
@@ -164,15 +169,23 @@ function guardNote(subscription: HandoverSubscription): string | null {
  * handover and confirmation evidence. Deferred questionnaire steps stay current
  * or upcoming — never invent completion.
  */
+export function questionnaireHref(reference: string): string {
+  return `/portal/onboarding/setup/${encodeURIComponent(reference)}/questionnaire`
+}
+
 export function presentSetupCentre(
   subscription: HandoverSubscription,
   confirmation: CommercialPaymentConfirmation | null,
   plan: SetupCentrePlanInput | null = null,
+  questionnaire: SetupQuestionnaireInput | null = null,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
   const prefsComplete = prefs?.state === "complete"
   const prefsPartial = prefs?.state === "partial"
+  const questionnaireState = questionnaire?.state ?? "none"
+  const questionnaireSubmitted = questionnaireState === "submitted"
+  const questionnaireDraft = questionnaireState === "draft"
   const config = subscription.serviceConfiguration
   const configRecorded = config?.state === "recorded"
   const allocation = subscription.serviceAllocation
@@ -205,10 +218,10 @@ export function presentSetupCentre(
         ? "complete"
         : !financialVerified
           ? "upcoming"
-          : prefsComplete
+          : prefsComplete || questionnaireSubmitted
             ? "complete"
-            : prefsPartial
-              ? "waiting_telloya"
+            : prefsPartial || questionnaireDraft
+              ? "waiting_customer"
               : "current",
       detail: !financialVerified
         ? "Opens after payment is confirmed."
@@ -218,18 +231,24 @@ export function presentSetupCentre(
             : "Setup for this service is complete. Detailed preference history is shown when available.")
           : prefsComplete
             ? "Business preferences are recorded for your selected locations."
-            : prefsPartial
-              ? "Some locations still need preferences. Your setup team can help finish these."
-              : "We'll ask a few simple questions about your business. You can contact the setup team for help at any time.",
+            : questionnaireSubmitted
+              ? "Your answers are submitted for review. Final preferences are confirmed during your setup consultation."
+              : questionnaireDraft
+                ? "Your questionnaire draft is saved. Continue when you are ready — incomplete answers are fine."
+                : prefsPartial
+                  ? "Some locations still need preferences. Your setup team can help finish these."
+                  : "We'll ask a few simple questions about your business. You can contact the setup team for help at any time.",
     },
     {
       key: "consultation",
       label: "Setup consultation",
       // Consultation completion needs its own evidence — never invent it for active customers.
-      state: "upcoming",
+      state: questionnaireSubmitted && !activationComplete ? "waiting_telloya" : "upcoming",
       detail: activationComplete
         ? "Consultation history will appear here when that record is available."
-        : "We'll review your preferences together before your receptionist goes live. Contact the setup team to arrange a conversation — this page does not book an appointment.",
+        : questionnaireSubmitted
+          ? "Your answers are ready for review. Awaiting your setup consultation — this page does not book an appointment."
+          : "We'll review your preferences together before your receptionist goes live. Contact the setup team to arrange a conversation — this page does not book an appointment.",
     },
     {
       key: "preferences",
@@ -336,6 +355,7 @@ export function presentSetupCentre(
 
   const showQuestionnaireIntro = financialVerified && !activationComplete
   const workspaceHref = activationComplete ? "/portal/telloya" : null
+  const href = questionnaireHref(subscription.reference)
 
   const primaryAction: SetupPrimaryAction | null = activationComplete
     ? {
@@ -346,10 +366,16 @@ export function presentSetupCentre(
       }
     : showQuestionnaireIntro
       ? {
-          label: prefsPartial || prefsComplete ? "Continue your setup" : "Start personalising your receptionist",
-          kind: "deferred",
-          href: null,
-          note: "Guided questions are being prepared. Until they open here, contact the setup team and we will personalise your receptionist with you.",
+          label: questionnaireSubmitted
+            ? "Review your answers"
+            : questionnaireDraft || prefsPartial
+              ? "Continue your setup"
+              : "Start personalising your receptionist",
+          kind: "questionnaire",
+          href,
+          note: questionnaireSubmitted
+            ? "Submission is for your setup consultation. It does not finalise configuration or turn the receptionist on."
+            : "You can save as you go and come back later. Incomplete answers are fine — we will finish the details with you.",
         }
       : null
 
@@ -357,7 +383,7 @@ export function presentSetupCentre(
     ? {
         label: "Contact the setup team",
         href: SETUP_CONTACT_SUPPORT_HREF,
-        note: "This opens our contact page so you can reach the setup team. It does not submit a structured assistance request or book an appointment.",
+        note: "Need a little help? Complete as much as you can, and our setup team will help you with the remaining questions. This contact page does not book an appointment.",
       }
     : null
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useEffectEvent } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   SETUP_CONTACT_SUPPORT_HREF,
@@ -106,56 +106,55 @@ export function QuestionnaireForm({
   const [answers, setAnswers] = useState(initialAnswers)
   const [uncertainty, setUncertainty] = useState(initialUncertainty)
   const [version, setVersion] = useState(recordVersion)
-  const [status, setStatus] = useState<"none" | "draft" | "submitted">(draftStatus)
   const [saveState, setSaveState] = useState<SaveState>("idle")
   const [message, setMessage] = useState<string | null>(
-    submittedAt ? "Submitted for review. You can still edit and save again before your consultation." : null,
+    submittedAt || draftStatus === "submitted"
+      ? "Submitted for review. You can still edit and save again before your consultation."
+      : null,
   )
   const [busy, setBusy] = useState(false)
-  const dirty = useRef(false)
+  const [dirty, setDirty] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
   const progress = questionnaireProgress(answers, uncertainty)
   const stepIndex = QUESTIONNAIRE_STEPS.indexOf(step)
 
-  const patchBusiness = (patch: Partial<QuestionnaireAnswers["business"]>) => {
-    dirty.current = true
-    setAnswers(current => ({ ...current, business: { ...current.business, ...patch } }))
+  const markDirty = () => {
+    setDirty(true)
     setSaveState("idle")
+  }
+  const patchBusiness = (patch: Partial<QuestionnaireAnswers["business"]>) => {
+    markDirty()
+    setAnswers(current => ({ ...current, business: { ...current.business, ...patch } }))
   }
   const patchHours = (patch: Partial<QuestionnaireAnswers["hours"]>) => {
-    dirty.current = true
+    markDirty()
     setAnswers(current => ({ ...current, hours: { ...current.hours, ...patch } }))
-    setSaveState("idle")
   }
   const patchReceptionist = (patch: Partial<QuestionnaireAnswers["receptionist"]>) => {
-    dirty.current = true
+    markDirty()
     setAnswers(current => ({ ...current, receptionist: { ...current.receptionist, ...patch } }))
-    setSaveState("idle")
   }
   const patchCalls = (patch: Partial<QuestionnaireAnswers["calls"]>) => {
-    dirty.current = true
+    markDirty()
     setAnswers(current => ({ ...current, calls: { ...current.calls, ...patch } }))
-    setSaveState("idle")
   }
   const patchNotifications = (patch: Partial<QuestionnaireAnswers["notifications"]>) => {
-    dirty.current = true
+    markDirty()
     setAnswers(current => ({ ...current, notifications: { ...current.notifications, ...patch } }))
-    setSaveState("idle")
   }
   const toggleUnsure = (path: string) => {
-    dirty.current = true
+    markDirty()
     setUncertainty(current => {
       const next = { ...current }
       if (next[path]) delete next[path]
       else next[path] = true
       return next
     })
-    setSaveState("idle")
   }
 
-  const persist = useEffectEvent(async (operation: "save" | "submit", nextStep: QuestionnaireStep) => {
+  async function persist(operation: "save" | "submit", nextStep: QuestionnaireStep) {
     setBusy(true)
     setSaveState("saving")
     setMessage(null)
@@ -178,7 +177,7 @@ export function QuestionnaireForm({
       })
       const body = await response.json().catch(() => ({})) as Record<string, unknown>
       if (response.status === 401) {
-        window.location.href = `/login?next=${encodeURIComponent(`/portal/onboarding/setup/${reference}/questionnaire`)}`
+        router.push(`/login?next=${encodeURIComponent(`/portal/onboarding/setup/${reference}/questionnaire`)}`)
         return false
       }
       if (response.status === 409) {
@@ -191,9 +190,8 @@ export function QuestionnaireForm({
         setMessage(typeof body.message === "string" ? body.message : "We couldn't save your answers.")
         return false
       }
-      dirty.current = false
+      setDirty(false)
       if (typeof body.recordVersion === "number") setVersion(body.recordVersion)
-      if (body.draftStatus === "draft" || body.draftStatus === "submitted") setStatus(body.draftStatus)
       setSaveState("saved")
       setMessage(typeof body.message === "string" ? body.message : "Saved.")
       return true
@@ -204,21 +202,23 @@ export function QuestionnaireForm({
     } finally {
       setBusy(false)
     }
-  })
+  }
 
   useEffect(() => {
-    if (!dirty.current) return
+    if (!dirty) return
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      if (dirty.current) void persist("save", step)
+      void persist("save", step)
     }, 1200)
     return () => {
       if (timer.current) clearTimeout(timer.current)
     }
-  }, [answers, uncertainty, step, persist])
+    // Persist is intentionally recreated with answers/version; debounce uses the latest effect closure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- autosave should follow answer edits, not function identity
+  }, [answers, uncertainty, step, dirty, version, reference])
 
   const go = async (next: QuestionnaireStep) => {
-    const ok = dirty.current || version === 0 ? await persist("save", next) : true
+    const ok = dirty || version === 0 ? await persist("save", next) : true
     if (!ok) return
     setStep(next)
   }
@@ -304,7 +304,7 @@ export function QuestionnaireForm({
         {saveState === "saved" ? "Saved" : null}
         {saveState === "failed" ? "Couldn’t save" : null}
         {saveState === "stale" ? "Refresh needed" : null}
-        {saveState === "idle" && dirty.current ? "Unsaved changes" : null}
+        {saveState === "idle" && dirty ? "Unsaved changes" : null}
         {message ? ` — ${message}` : null}
       </p>
 

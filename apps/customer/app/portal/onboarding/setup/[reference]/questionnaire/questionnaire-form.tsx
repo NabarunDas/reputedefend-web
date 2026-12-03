@@ -314,30 +314,30 @@ export function QuestionnaireForm({
         {step === "business" ? (
           <div className="setup-q-grid">
             <Field id="tradingName" label="Trading name" hint="As used for your business records.">
-              <input id="tradingName" value={answers.business.tradingName ?? ""} onChange={event => patchBusiness({ tradingName: event.target.value })} />
+              <input id="tradingName" aria-label="Trading name" value={answers.business.tradingName ?? ""} onChange={event => patchBusiness({ tradingName: event.target.value })} />
             </Field>
             <Field id="customerFacingName" label="Name callers should hear" hint="How your receptionist should refer to the business.">
-              <input id="customerFacingName" value={answers.business.customerFacingName ?? ""} onChange={event => patchBusiness({ customerFacingName: event.target.value })} />
+              <input id="customerFacingName" aria-label="Name callers should hear" value={answers.business.customerFacingName ?? ""} onChange={event => patchBusiness({ customerFacingName: event.target.value })} />
             </Field>
             <Field id="website" label="Website" hint="Optional.">
-              <input id="website" value={answers.business.website ?? ""} onChange={event => patchBusiness({ website: event.target.value })} placeholder="https://" />
+              <input id="website" aria-label="Website" value={answers.business.website ?? ""} onChange={event => patchBusiness({ website: event.target.value })} placeholder="https://" />
             </Field>
             <Field id="description" label="Brief description" hint="A few sentences about what you do.">
-              <textarea id="description" rows={4} value={answers.business.description ?? ""} onChange={event => patchBusiness({ description: event.target.value })} />
+              <textarea id="description" aria-label="Brief description" rows={4} value={answers.business.description ?? ""} onChange={event => patchBusiness({ description: event.target.value })} />
               <Unsure path="business.description" uncertainty={uncertainty} onToggle={toggleUnsure} />
             </Field>
             <Field id="servicesProvided" label="Services you provide">
-              <textarea id="servicesProvided" rows={3} value={answers.business.servicesProvided ?? ""} onChange={event => patchBusiness({ servicesProvided: event.target.value })} />
+              <textarea id="servicesProvided" aria-label="Services you provide" rows={3} value={answers.business.servicesProvided ?? ""} onChange={event => patchBusiness({ servicesProvided: event.target.value })} />
             </Field>
             <Field id="areasCovered" label="Areas you cover">
-              <textarea id="areasCovered" rows={2} value={answers.business.areasCovered ?? ""} onChange={event => patchBusiness({ areasCovered: event.target.value })} />
+              <textarea id="areasCovered" aria-label="Areas you cover" rows={2} value={answers.business.areasCovered ?? ""} onChange={event => patchBusiness({ areasCovered: event.target.value })} />
             </Field>
             <Field id="servicesNotProvided" label="Services you do not provide" hint="Helps the receptionist avoid incorrect promises.">
-              <textarea id="servicesNotProvided" rows={2} value={answers.business.servicesNotProvided ?? ""} onChange={event => patchBusiness({ servicesNotProvided: event.target.value })} />
+              <textarea id="servicesNotProvided" aria-label="Services you do not provide" rows={2} value={answers.business.servicesNotProvided ?? ""} onChange={event => patchBusiness({ servicesNotProvided: event.target.value })} />
             </Field>
             <Field id="faqs" label="Common questions and approved answers" hint="One question per line as Question — Answer. Up to 12 pairs after saving.">
               <textarea
-                id="faqs"
+                id="faqs" aria-label="Common questions and approved answers"
                 rows={5}
                 value={answers.business.faqs.map(entry => `${entry.question} — ${entry.answer}`).join("\n")}
                 onChange={event => {
@@ -350,7 +350,7 @@ export function QuestionnaireForm({
               />
             </Field>
             <Field id="otherKnowledge" label="Other useful business knowledge">
-              <textarea id="otherKnowledge" rows={3} value={answers.business.otherKnowledge ?? ""} onChange={event => patchBusiness({ otherKnowledge: event.target.value })} />
+              <textarea id="otherKnowledge" aria-label="Other useful business knowledge" rows={3} value={answers.business.otherKnowledge ?? ""} onChange={event => patchBusiness({ otherKnowledge: event.target.value })} />
             </Field>
             <p className="setup-q-note">
               Contact details on file: {prepopulate.contactName ?? "—"} · {prepopulate.contactEmail ?? "—"}
@@ -362,7 +362,7 @@ export function QuestionnaireForm({
         {step === "hours" ? (
           <div className="setup-q-grid">
             <Field id="timezone" label="Timezone" hint="Must match a real timezone name, for example Europe/London.">
-              <input id="timezone" value={answers.hours.timezone ?? ""} onChange={event => patchHours({ timezone: event.target.value })} />
+              <input id="timezone" aria-label="Timezone" value={answers.hours.timezone ?? ""} onChange={event => patchHours({ timezone: event.target.value })} />
             </Field>
             <div className="setup-q-hours">
               <div className="setup-q-hours-head">
@@ -397,17 +397,17 @@ export function QuestionnaireForm({
               </ul>
             </div>
             <Field id="exceptionalHours" label="Holiday and exceptional hours">
-              <textarea id="exceptionalHours" rows={3} value={answers.hours.exceptionalHours ?? ""} onChange={event => patchHours({ exceptionalHours: event.target.value })} />
+              <textarea id="exceptionalHours" aria-label="Holiday and exceptional hours" rows={3} value={answers.hours.exceptionalHours ?? ""} onChange={event => patchHours({ exceptionalHours: event.target.value })} />
               <Unsure path="hours.exceptionalHours" uncertainty={uncertainty} onToggle={toggleUnsure} />
             </Field>
             <Field id="outOfHours" label="Out-of-hours handling">
-              <textarea id="outOfHours" rows={3} value={answers.hours.outOfHours ?? ""} onChange={event => patchHours({ outOfHours: event.target.value })} placeholder="Example: Take a message and offer a callback the next working morning." />
+              <textarea id="outOfHours" aria-label="Out-of-hours handling" rows={3} value={answers.hours.outOfHours ?? ""} onChange={event => patchHours({ outOfHours: event.target.value })} placeholder="Example: Take a message and offer a callback the next working morning." />
             </Field>
             <Field id="urgentRules" label="Emergency availability">
-              <textarea id="urgentRules" rows={3} value={answers.hours.urgentRules ?? ""} onChange={event => patchHours({ urgentRules: event.target.value })} />
+              <textarea id="urgentRules" aria-label="Emergency availability" rows={3} value={answers.hours.urgentRules ?? ""} onChange={event => patchHours({ urgentRules: event.target.value })} />
             </Field>
             <Field id="holidayNotes" label="Preferred callback windows" hint="Describe when you prefer callbacks, for example weekday mornings.">
-              <textarea id="holidayNotes" rows={2} value={answers.hours.holidayNotes ?? ""} onChange={event => patchHours({ holidayNotes: event.target.value })} />
+              <textarea id="holidayNotes" aria-label="Preferred callback windows" rows={2} value={answers.hours.holidayNotes ?? ""} onChange={event => patchHours({ holidayNotes: event.target.value })} />
             </Field>
           </div>
         ) : null}
@@ -430,15 +430,15 @@ export function QuestionnaireForm({
               <Unsure path="receptionist.voicePresentation" uncertainty={uncertainty} onToggle={toggleUnsure} />
             </fieldset>
             <Field id="accent" label="Preferred accent" hint="We will only use accents that are available for your language.">
-              <input id="accent" value={answers.receptionist.accent ?? ""} onChange={event => patchReceptionist({ accent: event.target.value })} placeholder="Example: British" />
+              <input id="accent" aria-label="Preferred accent" value={answers.receptionist.accent ?? ""} onChange={event => patchReceptionist({ accent: event.target.value })} placeholder="Example: British" />
               <Unsure path="receptionist.accent" uncertainty={uncertainty} onToggle={toggleUnsure} />
             </Field>
             <Field id="spokenLanguage" label="Primary language" hint="Use a language code such as en-GB.">
-              <input id="spokenLanguage" value={answers.receptionist.spokenLanguage ?? ""} onChange={event => patchReceptionist({ spokenLanguage: event.target.value })} />
+              <input id="spokenLanguage" aria-label="Primary language" value={answers.receptionist.spokenLanguage ?? ""} onChange={event => patchReceptionist({ spokenLanguage: event.target.value })} />
             </Field>
             <Field id="additionalLanguages" label="Additional languages" hint="Optional. Up to four, comma separated (for example fr, es).">
               <input
-                id="additionalLanguages"
+                id="additionalLanguages" aria-label="Additional languages"
                 value={answers.receptionist.additionalLanguages.join(", ")}
                 onChange={event => patchReceptionist({
                   additionalLanguages: event.target.value.split(",").map(item => item.trim()).filter(Boolean).slice(0, 4),
@@ -460,16 +460,16 @@ export function QuestionnaireForm({
               ))}
             </fieldset>
             <Field id="receptionistName" label="Receptionist name" hint="Optional.">
-              <input id="receptionistName" value={answers.receptionist.receptionistName ?? ""} onChange={event => patchReceptionist({ receptionistName: event.target.value })} />
+              <input id="receptionistName" aria-label="Receptionist name" value={answers.receptionist.receptionistName ?? ""} onChange={event => patchReceptionist({ receptionistName: event.target.value })} />
             </Field>
             <Field id="greeting" label="Welcome greeting" hint="Suggested greetings can be edited.">
-              <textarea id="greeting" rows={3} value={answers.receptionist.greeting ?? ""} onChange={event => patchReceptionist({ greeting: event.target.value })} />
+              <textarea id="greeting" aria-label="Welcome greeting" rows={3} value={answers.receptionist.greeting ?? ""} onChange={event => patchReceptionist({ greeting: event.target.value })} />
             </Field>
             <Field id="pronunciationNotes" label="Pronunciation notes" hint="Business names and important terms.">
-              <textarea id="pronunciationNotes" rows={3} value={answers.receptionist.pronunciationNotes ?? ""} onChange={event => patchReceptionist({ pronunciationNotes: event.target.value })} />
+              <textarea id="pronunciationNotes" aria-label="Pronunciation notes" rows={3} value={answers.receptionist.pronunciationNotes ?? ""} onChange={event => patchReceptionist({ pronunciationNotes: event.target.value })} />
             </Field>
             <Field id="communicationPreferences" label="Special communication preferences">
-              <textarea id="communicationPreferences" rows={3} value={answers.receptionist.communicationPreferences ?? ""} onChange={event => patchReceptionist({ communicationPreferences: event.target.value })} />
+              <textarea id="communicationPreferences" aria-label="Special communication preferences" rows={3} value={answers.receptionist.communicationPreferences ?? ""} onChange={event => patchReceptionist({ communicationPreferences: event.target.value })} />
             </Field>
             <p className="setup-q-note">No live voice preview in this step. We will confirm the available voice options with you.</p>
           </div>
@@ -496,6 +496,7 @@ export function QuestionnaireForm({
               <Field key={key} id={key} label={label}>
                 <textarea
                   id={key}
+                  aria-label={label}
                   rows={2}
                   value={answers.calls[key] ?? ""}
                   onChange={event => patchCalls({ [key]: event.target.value })}
@@ -524,10 +525,10 @@ export function QuestionnaireForm({
         {step === "notifications" ? (
           <div className="setup-q-grid">
             <Field id="primaryRecipientName" label="Primary recipient name" hint="Prefilled from your verified account details where available.">
-              <input id="primaryRecipientName" value={answers.notifications.primaryRecipientName ?? ""} onChange={event => patchNotifications({ primaryRecipientName: event.target.value })} />
+              <input id="primaryRecipientName" aria-label="Primary recipient name" value={answers.notifications.primaryRecipientName ?? ""} onChange={event => patchNotifications({ primaryRecipientName: event.target.value })} />
             </Field>
             <Field id="primaryRecipientEmail" label="Primary recipient email">
-              <input id="primaryRecipientEmail" value={answers.notifications.primaryRecipientEmail ?? ""} onChange={event => patchNotifications({ primaryRecipientEmail: event.target.value })} />
+              <input id="primaryRecipientEmail" aria-label="Primary recipient email" value={answers.notifications.primaryRecipientEmail ?? ""} onChange={event => patchNotifications({ primaryRecipientEmail: event.target.value })} />
             </Field>
             <Field
               id="additionalEmails"
@@ -535,7 +536,7 @@ export function QuestionnaireForm({
               hint="Optional. New addresses are stored as preferences only — unverified recipients will not receive real customer data in this phase."
             >
               <textarea
-                id="additionalEmails"
+                id="additionalEmails" aria-label="Additional recipients"
                 rows={2}
                 value={answers.notifications.additionalEmails.join("\n")}
                 onChange={event => patchNotifications({
@@ -545,10 +546,10 @@ export function QuestionnaireForm({
             </Field>
             <p className="setup-q-note">Supported delivery method right now: email. Choosing a method here does not send any messages yet.</p>
             <Field id="urgentNotification" label="Urgent enquiry notification requirements">
-              <textarea id="urgentNotification" rows={3} value={answers.notifications.urgentNotification ?? ""} onChange={event => patchNotifications({ urgentNotification: event.target.value })} />
+              <textarea id="urgentNotification" aria-label="Urgent enquiry notification requirements" rows={3} value={answers.notifications.urgentNotification ?? ""} onChange={event => patchNotifications({ urgentNotification: event.target.value })} />
             </Field>
             <Field id="summaryRequirements" label="What each enquiry summary should include">
-              <textarea id="summaryRequirements" rows={3} value={answers.notifications.summaryRequirements ?? ""} onChange={event => patchNotifications({ summaryRequirements: event.target.value })} />
+              <textarea id="summaryRequirements" aria-label="What each enquiry summary should include" rows={3} value={answers.notifications.summaryRequirements ?? ""} onChange={event => patchNotifications({ summaryRequirements: event.target.value })} />
             </Field>
           </div>
         ) : null}

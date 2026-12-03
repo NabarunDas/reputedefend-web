@@ -58,11 +58,11 @@ export function documentFromCommercialReceipt(
       value: receipt.providerTransactionRef,
     })
   }
-  const notes = ["Amount received."]
+  const notes: string[] = []
   if (receipt.taxBehaviour === "NOT_APPLICABLE") {
     notes.push("VAT has not been charged.")
   }
-  notes.push("This is a payment receipt, not a VAT invoice.")
+  notes.push("This is a payment receipt for the amount received. It is not a VAT invoice.")
   return {
     ...built,
     title: "Payment receipt",

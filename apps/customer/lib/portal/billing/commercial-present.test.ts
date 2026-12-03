@@ -45,9 +45,8 @@ describe("documentFromCommercialReceipt", () => {
     expect(document?.details.some(row => row.label === "Payment date")).toBe(false)
     expect(document?.details.some(row => row.label === "Stripe invoice reference" && row.value === "in_ABCPlumbingReceipt01")).toBe(true)
     expect(document?.notes).toEqual([
-      "Amount received.",
       "VAT has not been charged.",
-      "This is a payment receipt, not a VAT invoice.",
+      "This is a payment receipt for the amount received. It is not a VAT invoice.",
     ])
     const pdf = billingPdfText(buildBillingPdf(document!, logo))
     expect(pdf).toContain("Payment receipt")
@@ -75,8 +74,7 @@ describe("documentFromCommercialReceipt", () => {
     expect(document?.billTo.email).toBeUndefined()
     expect(document?.details.some(row => row.label === "Stripe invoice reference")).toBe(false)
     expect(document?.notes).toEqual([
-      "Amount received.",
-      "This is a payment receipt, not a VAT invoice.",
+      "This is a payment receipt for the amount received. It is not a VAT invoice.",
     ])
     expect(document?.notes.join(" ")).not.toMatch(/VAT has not been charged/)
   })

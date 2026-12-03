@@ -6741,6 +6741,13 @@ button.login-text-action:disabled {
   gap: 0.35rem;
 }
 
+.setup-q-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
 .setup-q-field > label:not(.setup-q-unsure),
 .setup-q-fieldset legend {
   font-weight: 650;
@@ -7231,7 +7238,7 @@ button.login-text-action:disabled {
   }
 
   .setup-q-help-rail {
-    order: -1;
+    order: 0;
   }
 }
 

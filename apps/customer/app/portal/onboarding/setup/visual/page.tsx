@@ -9,19 +9,25 @@ import { HandoverView } from "../handover-view"
  */
 export const metadata = { title: "Setup Centre visual" }
 
-type State = "paid" | "empty" | "progress" | "pending" | "active"
+type State = "paid" | "single" | "empty" | "progress" | "pending" | "active"
 
 function fixture(state: State): readonly HandoverSubscription[] {
   if (state === "empty") return []
+  const multi = state !== "single"
   const paid: HandoverSubscription = {
     reference: "VC-26-W6WUPJ",
     businessName: "ABC Plumbing",
     product: "Telloya",
     plan: "Basic",
-    locations: [
-      { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" },
-      { locationId: "a033a000-0000-4000-8000-000000000025", locationName: "Showroom" },
-    ],
+    locations: multi
+      ? [
+          { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" },
+          { locationId: "a033a000-0000-4000-8000-000000000025", locationName: "Showroom" },
+        ]
+      : [
+          // Matches business name — Setup Centre must not show a duplicate location card.
+          { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "ABC Plumbing" },
+        ],
     guard: {
       included: false,
       status: "not_subscribed",
@@ -139,7 +145,7 @@ export default async function SetupVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const raw = params.state
-  const state: State = raw === "empty" || raw === "progress" || raw === "pending" || raw === "active" ? raw : "paid"
+  const state: State = raw === "empty" || raw === "progress" || raw === "pending" || raw === "active" || raw === "single" ? raw : "paid"
   const subscriptions = fixture(state)
   const plans: Readonly<Record<string, { tier: "Basic" } | null>> = state === "empty"
     ? {}

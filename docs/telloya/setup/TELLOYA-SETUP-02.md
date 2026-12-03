@@ -11,7 +11,7 @@ Functional customer questionnaire for post-payment Telloya / Complete setup.
 - Setup Centre Start / Continue / Review CTAs driven by real draft evidence
 - Persistent Help me set up → save, then ProfileRelaunch contact page (SETUP-03 assistance deferred)
 - Shared typed questionnaire contract for future Admin-assisted editing
-- Source-only migration `20261203010000_customer_setup_questionnaire_v1.sql` (unapplied on hosted DEV)
+- Migration `20261203010000_customer_setup_questionnaire_v1.sql` (applied on hosted DEV as ledger entry 137; do not replay)
 
 **Not delivered (deferred)**
 
@@ -36,7 +36,7 @@ Draft answers are **not** `commercial_location_preferences`. Submission does not
 - Bytes: 28795
 - MD5: `c0f70213b65bc4fb352a5643ebabefc2`
 - SHA-256: `d498ecd77ea7b240a2fb786f92426bb9a27148b23c4cf432f43d1db2e8e1969d`
-- Manifest: `appliedToDev: false` until independently verified against hosted DEV (136 / head `20261202200000`)
+- Manifest: `appliedToDev: true` after independent verification against hosted DEV (137 / head `20261203010000`)
 
 ## Field mapping and contract
 

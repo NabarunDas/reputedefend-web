@@ -2153,23 +2153,43 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only: keep authoritative plan tier on customer setup handover
-    // (TELLOYA-SETUP-02A). Repository file: 2531 characters. MD5
-    // 663457a463998e19219fea2048f816f7. SHA-256
-    // b969d1e9c79b1393d5591ca3c7f08729d7c9b540d219ee1625bc21182d50b595.
-    // Function change only. containsDataChange false. appliedToDev false
-    // until independently verified. Do not apply from Cursor. Do not edit
-    // applied migrations. Do not apply to Production.
+    // Keep authoritative plan tier on customer setup handover
+    // (TELLOYA-SETUP-02A). Applied once to DEV as ledger entry 138 / head
+    // 20261203120000 and independently verified. Repository file: 2531
+    // characters / 2533 bytes. MD5 663457a463998e19219fea2048f816f7.
+    // SHA-256 b969d1e9c79b1393d5591ca3c7f08729d7c9b540d219ee1625bc21182d50b595.
+    // Function change only. containsDataChange false. appliedToDev true.
+    // Do not edit or replay. Do not apply to Production from this workstream.
     version: "20261203120000",
     filename: "20261203120000_customer_portal_setup_handover_plan_v1.sql",
     step: "Customer setup handover plan tier",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Customer commercial setup handover",
       probe: "public.customer_portal_setup_handover_v1",
+    },
+  },
+  {
+    // Source-only: commercial receipt BillingDocument fields + history list
+    // (TELLOYA-SETUP-02B). Repository file: 8125 characters / 8127 bytes.
+    // MD5 a62be4f92f9192605bb42f52b835eaff. SHA-256
+    // 061207f5d527603651360cfe3944f1d9cebff5fc0289a6a7e65fbd1039c2534b.
+    // Function change only. containsDataChange false. appliedToDev false
+    // until independently verified. Do not apply from Cursor. Do not edit
+    // applied migrations. Do not apply to Production.
+    version: "20261203180000",
+    filename: "20261203180000_customer_portal_commercial_receipt_document_v1.sql",
+    step: "Customer commercial receipt document presentation",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Customer commercial receipt document",
+      probe: "public.customer_portal_commercial_receipt_v1",
     },
   },
 ]
@@ -2183,9 +2203,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261203010000` (entry 137). Repository migration head is `20261203120000`
- * (source-only, pending — exposes handover plan tier for Setup Centre).
- * The previous live DEV ledger contained 136 entries and ended at
+ * `20261203120000` (entry 138). Repository migration head is `20261203180000`
+ * (source-only, pending — commercial receipt BillingDocument fields + history).
+ * The previous live DEV ledger contained 137 entries and ended at
+ * `20261203010000`. The previous ledger contained 136 entries and ended at
  * `20261202200000`. The previous ledger contained 131 entries and ended at
  * `20261130140000`. The previous ledger contained 127 entries and ended at
  * `20261128140000`. The previous ledger contained 124 entries and ended at
@@ -2341,13 +2362,14 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261203010000` (137 ledger entries). Repository
- * migration head is `20261203120000`. `pendingMigrations()` contains only
- * `20261203120000_customer_portal_setup_handover_plan_v1.sql`.
+ * Applied DEV head is `20261203120000` (138 ledger entries). Repository
+ * migration head is `20261203180000`. `pendingMigrations()` contains only
+ * `20261203180000_customer_portal_commercial_receipt_document_v1.sql`.
+ * `20261203120000_customer_portal_setup_handover_plan_v1.sql`,
  * `20261202180000_telloya_offer_commercial_eligibility_v1.sql` and
  * `20261202200000_telloya_commercial_payment_confirmation_v1.sql` are
  * applied on hosted DEV and must not be replayed. Do not apply them to
- * Production. Verified DEV ledger contains 136 entries. Draft TELLOYA_OFFER V2 catalogue row exists; delivered V1 snapshots
+ * Production. Verified DEV ledger contains 138 entries. Draft TELLOYA_OFFER V2 catalogue row exists; delivered V1 snapshots
  * remain sendable. Do not approve the draft, enable mail, or resend historical
  * offers from this record alone.
  * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV

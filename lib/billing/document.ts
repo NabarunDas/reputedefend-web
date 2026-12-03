@@ -37,7 +37,7 @@ export type BillingRow = { label: string; value: string }
 
 export type BillingDocument = {
   kind: BillingKind
-  title: "Quotation" | "Invoice" | "Receipt" | "Credit note" | "VAT Invoice"
+  title: "Quotation" | "Invoice" | "Receipt" | "Payment receipt" | "Credit note" | "VAT Invoice"
   reference: string
   issuedOn: string
   issuedOnLabel: string

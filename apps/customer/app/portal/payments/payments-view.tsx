@@ -11,6 +11,7 @@ import {
   trackLabel,
 } from "@/lib/portal/payments/model"
 import type { CommercialPaymentNotice } from "@/lib/portal/onboarding/payment-notice"
+import type { CommercialReceiptSummary } from "@/lib/portal/payments/commercial-confirmation"
 import type { PaymentAction, PaymentCase, PaymentObligation, PaymentOrder } from "@/lib/portal/payments/parse"
 import { formatPortalDate } from "@/lib/portal/cases/model"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
@@ -103,16 +104,24 @@ function commercialNext(notice: CommercialPaymentNotice) {
   return "Payment has not been completed. Payment setup is being prepared. Nothing has been paid and the service has not started."
 }
 
+function commercialReceiptLabel(item: CommercialReceiptSummary) {
+  if (item.product === "Complete") return "Complete"
+  if (item.planTier) return `Telloya ${item.planTier}`
+  return "Telloya"
+}
+
 export function PaymentsView({
   cases,
   focused,
   freshOrders = [],
   commercialNotices = [],
+  commercialReceipts = [],
 }: {
   cases: PaymentCase[]
   focused: boolean
   freshOrders?: string[]
   commercialNotices?: CommercialPaymentNotice[]
+  commercialReceipts?: CommercialReceiptSummary[]
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
@@ -198,7 +207,34 @@ export function PaymentsView({
           </ul>
         </section>
       ) : null}
-      {cases.length === 0 ? <p className="state-panel">You don&apos;t have any payments yet.</p> : null}
+      {commercialReceipts.length > 0 ? (
+        <section aria-labelledby="commercial-receipt-history">
+          <h2 id="commercial-receipt-history">Telloya &amp; Complete receipts</h2>
+          <ul className="payments-receipt-list">
+            {commercialReceipts.map(item => (
+              <li key={item.selector}>
+                <p>{commercialReceiptLabel(item)} · {item.transactionRef}</p>
+                <p>{item.businessName}</p>
+                <p className="payments-paid-line">
+                  Recorded {moneyLabel(item.amountMinor, item.currency)} · {formatPortalDate(item.recordedAt)}
+                </p>
+                <p className="portal-actions payments-actions">
+                  <a className="portal-button" href={`/portal/payments/commercial-receipt?selector=${item.selector}`}>
+                    View receipt
+                  </a>
+                  <a
+                    className="portal-button secondary"
+                    href={`/api/portal/payments/commercial-receipt?selector=${item.selector}`}
+                  >
+                    Download PDF
+                  </a>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {cases.length === 0 && commercialReceipts.length === 0 ? <p className="state-panel">You don&apos;t have any payments yet.</p> : null}
       {cases.map(item => (
         <PaymentCaseSection
           key={item.reference}

@@ -57,6 +57,7 @@ export async function proxy(request: NextRequest) {
   const portalRead = method === "GET" && (
     pathname === "/api/portal/auth/session"
     || pathname === "/api/portal/payments/receipt"
+    || pathname === "/api/portal/payments/commercial-receipt"
     || pathname === "/api/portal/payments/invoice"
     || pathname === "/api/portal/payments/invoice-document"
     || pathname === "/api/portal/service/quotation"

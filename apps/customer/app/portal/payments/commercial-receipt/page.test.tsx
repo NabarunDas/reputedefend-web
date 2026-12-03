@@ -33,7 +33,7 @@ beforeEach(() => {
 })
 
 describe("commercial receipt page", () => {
-  it("renders a payment receipt (not a VAT invoice) with billing access for non-VAT settlements", async () => {
+  it("renders the shared BillingDocument payment receipt for non-VAT settlements", async () => {
     loadCommercialReceipt.mockResolvedValue({
       status: "ready",
       document: {
@@ -42,7 +42,9 @@ describe("commercial receipt page", () => {
         providerTransactionRef: "in_ABCPlumbingReceipt01",
         offerRef: "VC-26-W6WUPJ",
         product: "Telloya",
+        planTier: "Growth",
         businessName: "ABC Plumbing",
+        billToEmail: "accounts@abc.example",
         amountMinor: 4900,
         currency: "GBP",
         cadence: "MONTH",
@@ -59,24 +61,34 @@ describe("commercial receipt page", () => {
       searchParams: Promise.resolve({ selector }),
     })
     const html = renderToStaticMarkup(element)
-    expect(html).toContain("Telloya payment receipt")
+    expect(html).toContain("Payment receipt")
     expect(html).toContain("CM-26-8E894A")
-    expect(html).toContain("This is a payment receipt for the amount received. It is not a VAT invoice.")
-    expect(html).toContain("£49.00")
+    expect(html).toContain("Telloya Growth")
+    expect(html).toContain("VAT has not been charged.")
+    expect(html).toContain("This is a payment receipt, not a VAT invoice.")
+    expect(html).toContain("Recorded")
+    expect(html).toContain("Stripe invoice reference")
     expect(html).toContain('href="/portal/payments"')
     expect(html).toContain("Back to billing")
+    expect(html).toContain('href="/portal/onboarding/setup"')
+    expect(html).toContain("Back to Setup Centre")
+    expect(html).toContain(`/api/portal/payments/commercial-receipt?selector=${selector}`)
+    expect(html).toContain("Download PDF")
+    expect(html).toContain("Print")
   })
 
-  it("keeps taxable receipts on the same payment-receipt design", async () => {
+  it("keeps taxable Complete receipts on the same BillingDocument design", async () => {
     loadCommercialReceipt.mockResolvedValue({
       status: "ready",
       document: {
         selector,
-        transactionRef: "CM-26-TAX001",
+        transactionRef: "CM-26-AA1650",
         providerTransactionRef: null,
         offerRef: "VC-26-W6WUPJ",
         product: "Complete",
+        planTier: null,
         businessName: "Harbour Bakery",
+        billToEmail: null,
         amountMinor: 9900,
         currency: "GBP",
         cadence: "MONTH",
@@ -93,8 +105,9 @@ describe("commercial receipt page", () => {
       searchParams: Promise.resolve({ selector }),
     })
     const html = renderToStaticMarkup(element)
-    expect(html).toContain("Complete payment receipt")
-    expect(html).toContain("It is not a VAT invoice.")
+    expect(html).toContain("Payment receipt")
+    expect(html).toContain("Complete")
+    expect(html).toContain("This is a payment receipt, not a VAT invoice.")
     expect(html).toContain("£99.00")
   })
 })

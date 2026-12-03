@@ -19,13 +19,13 @@ describe("the migration chain manifest", () => {
   })
 
   it("records the observed DEV ledger head, with Production/AWS still at SEC-08", () => {
-    expect(appliedMigrationHead.filename).toBe("20261203010000_customer_setup_questionnaire_v1.sql")
-    expect(appliedMigrationHead.version).toBe("20261203010000")
+    expect(appliedMigrationHead.filename).toBe("20261203120000_customer_portal_setup_handover_plan_v1.sql")
+    expect(appliedMigrationHead.version).toBe("20261203120000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261203120000_customer_portal_setup_handover_plan_v1.sql")
-    expect(migrationHead.version).toBe("20261203120000")
+    expect(migrationHead.filename).toBe("20261203180000_customer_portal_commercial_receipt_document_v1.sql")
+    expect(migrationHead.version).toBe("20261203180000")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
@@ -41,7 +41,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261203120000_customer_portal_setup_handover_plan_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261203180000_customer_portal_commercial_receipt_document_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -113,7 +113,7 @@ describe("the migration chain manifest", () => {
       "20260916000000_relaunch_guard_data_foundation_v1.sql",
     ]
     expect(ledgerGap.every(filename => findMigration(filename)?.appliedToDev === true)).toBe(true)
-    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(134)
+    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(135)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration("20261028120000_guided_postpayment_handover_v1.sql")?.appliedToDev).toBe(true)
@@ -185,15 +185,15 @@ describe("the migration chain manifest", () => {
     // Do not replay 20261107120000. Do not apply 20261107120000 to Production.
     // Do not replay 20261106200000. Do not apply 20261106200000 to Production.
     expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
-      category: "Customer setup questionnaire",
-      probe: "public.customer_portal_setup_questionnaire_v1",
+      category: "Customer commercial setup handover",
+      probe: "public.customer_portal_setup_handover_v1",
     })
     expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Customer commercial setup handover",
-      probe: "public.customer_portal_setup_handover_v1",
+      category: "Customer commercial receipt document",
+      probe: "public.customer_portal_commercial_receipt_v1",
     })
     expect(findMigration("20261203010000_customer_setup_questionnaire_v1.sql")).toMatchObject({
       version: "20261203010000",
@@ -219,6 +219,21 @@ describe("the migration chain manifest", () => {
     )
     expect(planHandoverSql).toContain("acceptance.plan_tier")
     expect(planHandoverSql).not.toContain("- 'plan'")
+    expect(findMigration("20261203120000_customer_portal_setup_handover_plan_v1.sql")).toMatchObject({
+      version: "20261203120000",
+      appliedToDev: true,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
+    const receiptDocumentSql = readFileSync(new URL("20261203180000_customer_portal_commercial_receipt_document_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(receiptDocumentSql)).toBe(8127)
+    expect(createHash("md5").update(receiptDocumentSql).digest("hex")).toBe("a62be4f92f9192605bb42f52b835eaff")
+    expect(createHash("sha256").update(receiptDocumentSql).digest("hex")).toBe(
+      "061207f5d527603651360cfe3944f1d9cebff5fc0289a6a7e65fbd1039c2534b",
+    )
+    expect(receiptDocumentSql).toContain("planTier")
+    expect(receiptDocumentSql).toContain("billToEmail")
+    expect(receiptDocumentSql).toContain("customer_portal_commercial_receipts_v1")
     expect(findMigration("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")).toMatchObject({
       version: "20261201220000",
       appliedToDev: true,

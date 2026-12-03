@@ -143,7 +143,7 @@ const SUGGESTED_FAQ_BY_INDUSTRY: Record<BusinessIndustry, string[]> = {
   accountant: [
     "What are your opening hours?",
     "What services do you provide?",
-    "Do you work with limited companies and sole traders?",
+    "Do you work with limited companies and individuals?",
     "How do I become a new client?",
     "Do you offer fixed-fee packages?",
     "Can you help with Self Assessment?",

@@ -1,12 +1,27 @@
 import { redirect } from "next/navigation"
 import { portalAvailable } from "@/lib/portal/config"
-import { commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
+import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
+import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
+import type { SetupCentrePlanInput } from "@/lib/portal/onboarding/setup-centre"
+import {
+  loadCommercialPaymentConfirmation,
+  type CommercialPaymentConfirmation,
+} from "@/lib/portal/payments/commercial-confirmation"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
 import { HandoverUnavailable, HandoverView } from "./handover-view"
 
-export const metadata = { title: "Service setup" }
+export const metadata = { title: "Setup Centre" }
+
+async function planForSubscription(reference: string, handoverPlan: string | null): Promise<SetupCentrePlanInput | null> {
+  if (handoverPlan) return { tier: handoverPlan }
+  if (!commercialOfferReadEnabled()) return null
+  const offer = await loadCommercialOffer(reference)
+  // Authoritative subscribed plan comes from the accepted offer (or handover plan above).
+  if (offer.status !== "accepted") return null
+  return { tier: offer.conditions.tier }
+}
 
 export default async function SetupHandoverPage() {
   if (!portalAvailable()) redirect("/")
@@ -21,5 +36,24 @@ export default async function SetupHandoverPage() {
   const loaded = await loadSetupHandover()
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "unavailable") return <HandoverUnavailable />
-  return <HandoverView subscriptions={loaded.subscriptions} />
+
+  const confirmations: Record<string, CommercialPaymentConfirmation | null> = {}
+  const plans: Record<string, SetupCentrePlanInput | null> = {}
+  await Promise.all(loaded.subscriptions.map(async subscription => {
+    plans[subscription.reference] = await planForSubscription(subscription.reference, subscription.plan)
+    if (subscription.financialStatus !== "verified") {
+      confirmations[subscription.reference] = null
+      return
+    }
+    const result = await loadCommercialPaymentConfirmation(subscription.reference, null)
+    confirmations[subscription.reference] = result.status === "ready" ? result.confirmation : null
+  }))
+
+  return (
+    <HandoverView
+      subscriptions={loaded.subscriptions}
+      confirmations={confirmations}
+      plans={plans}
+    />
+  )
 }

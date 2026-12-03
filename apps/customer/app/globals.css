@@ -6339,3 +6339,318 @@ button.login-text-action:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* TELLOYA-SETUP-01 — Premium Setup Centre */
+.setup-centre {
+  display: grid;
+  gap: 1.25rem;
+  width: min(52rem, 100%);
+  max-width: none;
+}
+
+.setup-centre-subscription {
+  display: grid;
+  gap: 1.15rem;
+}
+
+.setup-centre-hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 0.55rem;
+  padding: clamp(1.35rem, 3vw, 1.9rem);
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--lime) 22%, #01201A);
+  color: #F4F7F4;
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 20%, transparent), transparent 55%),
+    linear-gradient(165deg, #01201A 0%, var(--night) 48%, #041D18 100%);
+  box-shadow: var(--shadow-card);
+}
+
+.setup-centre-hero-glow {
+  position: absolute;
+  inset: auto -10% -40% 40%;
+  height: 70%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lime) 18%, transparent), transparent 70%);
+  pointer-events: none;
+}
+
+.setup-centre-hero-lockup {
+  position: relative;
+  z-index: 1;
+  width: min(11.5rem, 68%);
+  height: auto;
+}
+
+.setup-centre-kicker {
+  position: relative;
+  z-index: 1;
+  margin: 0.35rem 0 0;
+  color: color-mix(in srgb, var(--lime) 78%, white);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.setup-centre-hero-title {
+  position: relative;
+  z-index: 1;
+  margin: 0.2rem 0 0;
+  max-width: 16ch;
+  color: #fffdf6;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.9rem, 4.5vw, 2.7rem);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.setup-centre-hero-title em {
+  display: block;
+  color: #c4f38e;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.setup-centre-hero-lead {
+  position: relative;
+  z-index: 1;
+  margin: 0.45rem 0 0;
+  max-width: 38ch;
+  color: color-mix(in srgb, #D7E5DB 86%, white);
+  font-size: 1.02rem;
+  line-height: 1.45;
+}
+
+.setup-centre-plain-hero {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.setup-centre-plain-hero h1,
+.setup-centre-plain-hero .lead {
+  margin: 0;
+}
+
+.setup-centre-payment,
+.setup-centre-questionnaire,
+.setup-centre-progress,
+.setup-centre-locations,
+.setup-centre-guard,
+.setup-centre-forwarding {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem 1.15rem 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--green) 16%, var(--line));
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--lime) 10%, var(--surface)), var(--surface));
+  box-shadow: var(--shadow-card);
+}
+
+.setup-centre-section-head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.setup-centre-section-head h2,
+.setup-centre-payment-head h2,
+.setup-centre-locations h2,
+.setup-centre-guard h2,
+.setup-centre-forwarding h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.setup-centre-section-head .lead,
+.setup-centre-payment-head .muted {
+  margin: 0;
+}
+
+.setup-centre-payment-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.setup-centre-payment-facts div {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.setup-centre-payment-facts dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.setup-centre-payment-facts dd {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.setup-centre-payment-actions,
+.setup-centre-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 0.15rem 0 0;
+}
+
+.setup-centre-payment-note,
+.setup-centre-questionnaire-copy,
+.setup-centre-actions-note {
+  margin: 0;
+}
+
+.setup-centre-questionnaire-copy {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.setup-centre-actions .portal-button:disabled,
+.setup-centre-actions .portal-button[aria-disabled="true"] {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.setup-centre-milestones {
+  list-style: none;
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+}
+
+.setup-centre-milestone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, var(--green));
+  background: color-mix(in srgb, var(--surface) 92%, white);
+}
+
+.setup-centre-milestone.is-current {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lime) 35%, transparent);
+}
+
+.setup-centre-milestone.is-complete {
+  border-color: color-mix(in srgb, var(--green) 28%, var(--line));
+}
+
+.setup-centre-milestone-mark {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.setup-centre-milestone.is-complete .setup-centre-milestone-mark {
+  background: color-mix(in srgb, var(--green) 18%, var(--paper));
+  color: var(--green);
+}
+
+.setup-centre-milestone.is-current .setup-centre-milestone-mark {
+  background: color-mix(in srgb, var(--accent) 18%, var(--paper));
+  color: var(--accent);
+}
+
+.setup-centre-milestone-label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.7rem;
+  align-items: baseline;
+  margin: 0;
+  font-weight: 700;
+}
+
+.setup-centre-milestone-state {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.setup-centre-milestone-detail {
+  margin: 0.2rem 0 0;
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  font-size: 0.94rem;
+}
+
+.setup-centre-location-list {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.setup-centre-location-card {
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  padding: 0.15rem 0.85rem;
+  background: var(--surface);
+}
+
+.setup-centre-location-card summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  padding: 0.7rem 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.setup-centre-location-body {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0 0 0.75rem;
+}
+
+.setup-centre-forwarding-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.setup-centre-forwarding-card:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.setup-centre-forwarding-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+@media (max-width: 640px) {
+  .setup-centre-payment-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .setup-centre-actions .portal-button,
+  .setup-centre-payment-actions .portal-button {
+    width: 100%;
+  }
+}
+
+@media (min-width: 1024px) {
+  .setup-centre-hero-title {
+    max-width: 18ch;
+  }
+}

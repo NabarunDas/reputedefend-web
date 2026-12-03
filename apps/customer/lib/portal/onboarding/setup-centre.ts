@@ -5,7 +5,7 @@ import {
   assistanceOpen,
   type SetupAssistanceView,
   type SetupConsultationView,
-} from "./setup-assistance"
+} from "./setup-assistance-model"
 
 export type SetupMilestoneState =
   | "complete"

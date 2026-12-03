@@ -29,7 +29,7 @@ import {
   type QuestionnaireStep,
   type QuestionnaireUncertainty,
 } from "@/lib/portal/onboarding/questionnaire-types"
-import type { SetupAssistanceView } from "@/lib/portal/onboarding/setup-assistance"
+import type { SetupAssistanceView } from "@/lib/portal/onboarding/setup-assistance-model"
 import { marketingOrigin } from "@/lib/brand"
 import {
   MAX_FAQ_PAIRS,

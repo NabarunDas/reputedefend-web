@@ -11,7 +11,7 @@ import {
   type AssistanceDay,
   type SetupAssistanceContact,
   type SetupAssistanceView,
-} from "@/lib/portal/onboarding/setup-assistance"
+} from "@/lib/portal/onboarding/setup-assistance-model"
 import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 import type { QuestionnaireStep } from "@/lib/portal/onboarding/questionnaire-types"
 

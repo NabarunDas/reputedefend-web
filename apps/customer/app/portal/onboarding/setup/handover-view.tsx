@@ -1,7 +1,7 @@
 import Image from "next/image"
 import type { CommercialPaymentConfirmation } from "@/lib/portal/payments/commercial-confirmation"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
-import type { SetupAssistanceView, SetupConsultationView } from "@/lib/portal/onboarding/setup-assistance"
+import type { SetupAssistanceView, SetupConsultationView } from "@/lib/portal/onboarding/setup-assistance-model"
 import {
   presentSetupCentre,
   type SetupAssistanceInput,

@@ -1,7 +1,7 @@
 "use client"
 
 import type { SetupPrimaryAction } from "@/lib/portal/onboarding/setup-centre"
-import type { SetupAssistanceContact, SetupAssistanceView } from "@/lib/portal/onboarding/setup-assistance"
+import type { SetupAssistanceContact, SetupAssistanceView } from "@/lib/portal/onboarding/setup-assistance-model"
 import { SetupAssistancePanel } from "./setup-assistance-panel"
 
 /**

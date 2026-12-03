@@ -18,7 +18,7 @@ import {
   parseSetupConsultationView,
   type SetupAssistanceView,
   type SetupConsultationView,
-} from "./setup-assistance"
+} from "./setup-assistance-model"
 
 function prepopulate(value: unknown): QuestionnairePrepopulate | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null

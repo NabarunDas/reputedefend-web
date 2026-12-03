@@ -4,7 +4,7 @@
  */
 
 import { isCallHandlingPreference } from "./questionnaire-call-options"
-import type { SetupAssistanceView, SetupConsultationView } from "./setup-assistance"
+import type { SetupAssistanceView, SetupConsultationView } from "./setup-assistance-model"
 
 export const QUESTIONNAIRE_SCHEMA_VERSION = 1
 

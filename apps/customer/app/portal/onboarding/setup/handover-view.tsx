@@ -157,7 +157,7 @@ function ProgressJourney({ model }: { model: SetupCentreModel }) {
 function LocationProgress({ model }: { model: SetupCentreModel }) {
   // Single-location businesses fold any distinct branch label into the payment
   // summary. A dedicated card only duplicates the business name when the
-  // location label matches (common for sole-trader handovers).
+  // location label matches the trading name on the handover.
   if (!model.multiLocation) return null
   return (
     <section className="setup-centre-locations" aria-labelledby="setup-location-heading">

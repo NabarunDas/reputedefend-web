@@ -337,6 +337,128 @@ describe("QuestionnaireForm persist integration", () => {
     confirm.mockRestore()
   })
 
+  it("includes pending Add service text when saving and continuing", async () => {
+    fetchMock.mockResolvedValue(okBody(2))
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Add a service"), { target: { value: "Emergency callouts" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      answers: { business: { servicesProvided: string | null } }
+    }
+    expect(body.answers.business.servicesProvided).toMatch(/Emergency callouts/i)
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your working hours" })).toBeInTheDocument()
+    })
+  })
+
+  it("saves and resumes partially completed FAQ cards without dropping them", async () => {
+    fetchMock.mockResolvedValue(okBody(2))
+    renderForm()
+    fireEvent.click(screen.getByRole("button", { name: "Add question" }))
+    fireEvent.change(screen.getByLabelText("FAQ question 1"), { target: { value: "Do you offer quotes?" } })
+    // Leave the answer empty on purpose — draft must keep the incomplete card.
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      answers: { business: { faqs: { question: string; answer: string }[] } }
+    }
+    expect(body.answers.business.faqs).toEqual([
+      { question: "Do you offer quotes?", answer: "" },
+    ])
+  })
+
+  it("includes pending Add service text when saving and exiting", async () => {
+    fetchMock.mockResolvedValue(okBody(2))
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Add a service"), { target: { value: "Boiler servicing" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and exit" }))
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      answers: { business: { servicesProvided: string | null } }
+    }
+    expect(body.answers.business.servicesProvided).toMatch(/Boiler servicing/i)
+    expect(push).toHaveBeenCalledWith("/portal/onboarding/setup")
+  })
+
+  it("includes pending Add service text when choosing Help me set up", async () => {
+    const hrefSetter = vi.fn()
+    const originalLocation = window.location
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        set href(value: string) { hrefSetter(value) },
+        get href() { return originalLocation.href },
+      },
+    })
+    fetchMock.mockResolvedValue(okBody(2))
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Add a service"), { target: { value: "Bathroom installs" } })
+    fireEvent.click(screen.getAllByRole("button", { name: "Help me set up" })[0]!)
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled()
+    })
+    const bodies = fetchMock.mock.calls.map(call => JSON.parse(String(call[1]?.body)))
+    expect(bodies.some(body => String(body.answers?.business?.servicesProvided ?? "").includes("Bathroom installs"))).toBe(true)
+
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: originalLocation,
+    })
+  })
+
+  it("keeps flushed Add service text when submitting for review", async () => {
+    let version = 1
+    fetchMock.mockImplementation(async () => {
+      version += 1
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "ok",
+          recordVersion: version,
+          draftStatus: version >= 3 ? "submitted" : "draft",
+          message: version >= 3 ? "Submitted." : "Saved.",
+        }),
+      }
+    })
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Add a service"), { target: { value: "Leak detection" } })
+    // Jump to review via the step rail — persist must flush the pending service first.
+    fireEvent.click(screen.getByRole("button", { name: /Review/i }))
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Submit for review" })).toBeInTheDocument()
+    })
+    const saveBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      answers: { business: { servicesProvided: string | null } }
+    }
+    expect(saveBody.answers.business.servicesProvided).toMatch(/Leak detection/i)
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit for review" }))
+    await waitFor(() => {
+      const submitCall = fetchMock.mock.calls.find(call => {
+        const body = JSON.parse(String(call[1]?.body)) as { operation?: string }
+        return body.operation === "submit"
+      })
+      expect(submitCall).toBeTruthy()
+      const body = JSON.parse(String(submitCall![1]?.body)) as {
+        answers: { business: { servicesProvided: string | null } }
+      }
+      expect(body.answers.business.servicesProvided).toMatch(/Leak detection/i)
+    })
+  })
+
   it("reloads via location.assign after confirming Reload saved answers", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
     const assign = vi.fn()

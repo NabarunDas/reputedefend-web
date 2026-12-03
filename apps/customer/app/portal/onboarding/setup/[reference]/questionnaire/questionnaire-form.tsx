@@ -171,6 +171,7 @@ export function QuestionnaireForm({
   const [emailError, setEmailError] = useState<string | null>(null)
   const [faqError, setFaqError] = useState<string | null>(null)
   const [serviceDraft, setServiceDraft] = useState("")
+  const serviceDraftRef = useRef("")
   const [outOfHoursCustom, setOutOfHoursCustom] = useState(() => {
     const current = initialAnswers.hours.outOfHours
     if (!current) return false
@@ -352,6 +353,26 @@ export function QuestionnaireForm({
     return false
   }
 
+  const mergePendingService = (current: QuestionnaireAnswers): QuestionnaireAnswers => {
+    const trimmed = serviceDraftRef.current.trim()
+    if (!trimmed) return current
+    const tags = parseListField(current.business.servicesProvided)
+    if (tags.some(tag => tag.toLowerCase() === trimmed.toLowerCase())) return current
+    return {
+      ...current,
+      business: {
+        ...current.business,
+        servicesProvided: joinListField([...tags, trimmed]),
+      },
+    }
+  }
+
+  const clearPendingServiceDraft = () => {
+    if (!serviceDraftRef.current) return
+    serviceDraftRef.current = ""
+    setServiceDraft("")
+  }
+
   async function persist(
     operation: "save" | "submit",
     nextStep: QuestionnaireStep,
@@ -365,11 +386,19 @@ export function QuestionnaireForm({
       setMessage("Saving is paused because this questionnaire changed elsewhere. Your answers on this page are still here.")
       return false
     }
+    const mergedAnswers = mergePendingService(nextAnswers)
+    if (mergedAnswers !== nextAnswers) {
+      editRevision.current += 1
+      dirtyRef.current = true
+      setDirty(true)
+      setAnswers(mergedAnswers)
+    }
+    if (serviceDraftRef.current.trim()) clearPendingServiceDraft()
     const snapshot: PersistSnapshot = {
       editRevision: editRevision.current,
       version: controller.acknowledgedVersion(),
       step: nextStep,
-      answers: nextAnswers,
+      answers: mergedAnswers,
       uncertainty: nextUncertainty,
       locationOverrides: [],
       operation,
@@ -520,14 +549,14 @@ export function QuestionnaireForm({
   }
 
   const addServiceTag = () => {
-    const trimmed = serviceDraft.trim()
+    const trimmed = serviceDraftRef.current.trim() || serviceDraft.trim()
     if (!trimmed) return
     if (serviceTags.some(tag => tag.toLowerCase() === trimmed.toLowerCase())) {
-      setServiceDraft("")
+      clearPendingServiceDraft()
       return
     }
     patchBusiness({ servicesProvided: joinListField([...serviceTags, trimmed]) })
-    setServiceDraft("")
+    clearPendingServiceDraft()
   }
 
   const removeServiceTag = (index: number) => {
@@ -741,7 +770,10 @@ export function QuestionnaireForm({
                       id="servicesProvided"
                       aria-label="Add a service"
                       value={serviceDraft}
-                      onChange={event => setServiceDraft(event.target.value)}
+                      onChange={event => {
+                        serviceDraftRef.current = event.target.value
+                        setServiceDraft(event.target.value)
+                      }}
                       onKeyDown={event => {
                         if (event.key === "Enter") {
                           event.preventDefault()
@@ -789,33 +821,47 @@ export function QuestionnaireForm({
                     <span className="setup-q-badge">Up to {MAX_FAQ_PAIRS}</span>
                   </div>
                   <p className="setup-q-hint">
-                    Add question-and-answer pairs your receptionist can use. Empty cards are not saved.
+                    Add question-and-answer pairs. Incomplete cards stay in your draft until you finish them.
+                    Only complete pairs will be used when we finalise your receptionist.
                   </p>
                   <div className="setup-q-faq-list">
-                    {answers.business.faqs.map((entry, index) => (
-                      <article key={`faq-${index}`} className="setup-q-faq-card">
-                        <Field id={`faq-question-${index}`} label={`Question ${index + 1}`} example={index === 0 ? examples.faqQuestion : undefined}>
-                          <input
+                    {answers.business.faqs.map((entry, index) => {
+                      const incomplete = !(entry.question.trim() && entry.answer.trim())
+                      return (
+                        <article key={`faq-${index}`} className="setup-q-faq-card" data-incomplete={incomplete || undefined}>
+                          <Field
                             id={`faq-question-${index}`}
-                            aria-label={`FAQ question ${index + 1}`}
-                            value={entry.question}
-                            onChange={event => updateFaq(index, { question: event.target.value })}
-                          />
-                        </Field>
-                        <Field id={`faq-answer-${index}`} label="Approved answer" example={index === 0 ? examples.faqAnswer : undefined}>
-                          <textarea
+                            label={`Question ${index + 1}`}
+                            badge={incomplete ? "Incomplete" : undefined}
+                            example={index === 0 ? examples.faqQuestion : undefined}
+                          >
+                            <input
+                              id={`faq-question-${index}`}
+                              aria-label={`FAQ question ${index + 1}`}
+                              value={entry.question}
+                              onChange={event => updateFaq(index, { question: event.target.value })}
+                            />
+                          </Field>
+                          <Field
                             id={`faq-answer-${index}`}
-                            aria-label={`FAQ answer ${index + 1}`}
-                            rows={3}
-                            value={entry.answer}
-                            onChange={event => updateFaq(index, { answer: event.target.value })}
-                          />
-                        </Field>
-                        <button type="button" className="portal-button secondary" onClick={() => removeFaq(index)}>
-                          Remove
-                        </button>
-                      </article>
-                    ))}
+                            label="Answer"
+                            badge={incomplete ? "Incomplete" : undefined}
+                            example={index === 0 ? examples.faqAnswer : undefined}
+                          >
+                            <textarea
+                              id={`faq-answer-${index}`}
+                              aria-label={`FAQ answer ${index + 1}`}
+                              rows={3}
+                              value={entry.answer}
+                              onChange={event => updateFaq(index, { answer: event.target.value })}
+                            />
+                          </Field>
+                          <button type="button" className="portal-button secondary" onClick={() => removeFaq(index)}>
+                            Remove
+                          </button>
+                        </article>
+                      )
+                    })}
                   </div>
                   <button type="button" className="portal-button secondary" onClick={addFaq}>
                     Add question

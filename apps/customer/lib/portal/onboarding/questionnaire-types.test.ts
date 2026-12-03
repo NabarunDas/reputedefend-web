@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
+  approvedFaqEntries,
   buildQuestionnaireReview,
   emptyQuestionnaireAnswers,
+  formatFaqEntriesForReview,
+  isCompleteFaqEntry,
   parseQuestionnaireAnswers,
   parseQuestionnaireLocationOverrides,
   parseQuestionnaireUncertainty,
@@ -25,6 +28,42 @@ describe("questionnaire contract", () => {
     expect(parsed?.business.faqs).toHaveLength(1)
     expect(parsed?.hours.timezone).toBe("Europe/London")
     expect(parseQuestionnaireAnswers({ business: { unknown: "x" } })).toBeNull()
+  })
+
+  it("preserves partially completed FAQ entries when saving and resuming drafts", () => {
+    const parsed = parseQuestionnaireAnswers({
+      business: {
+        faqs: [
+          { question: "Do you cover evenings?", answer: "Yes, for emergencies." },
+          { question: "Do you offer quotes?", answer: "" },
+          { question: "", answer: "We can call you back." },
+          { question: "", answer: "" },
+        ],
+      },
+    })
+    expect(parsed?.business.faqs).toEqual([
+      { question: "Do you cover evenings?", answer: "Yes, for emergencies." },
+      { question: "Do you offer quotes?", answer: "" },
+      { question: "", answer: "We can call you back." },
+      { question: "", answer: "" },
+    ])
+    expect(isCompleteFaqEntry(parsed!.business.faqs[0]!)).toBe(true)
+    expect(isCompleteFaqEntry(parsed!.business.faqs[1]!)).toBe(false)
+    expect(approvedFaqEntries(parsed!.business.faqs)).toEqual([
+      { question: "Do you cover evenings?", answer: "Yes, for emergencies." },
+    ])
+    expect(formatFaqEntriesForReview(parsed!.business.faqs)).toContain("Incomplete:")
+    expect(formatFaqEntriesForReview(parsed!.business.faqs)).toContain("Do you offer quotes?")
+    const resumed = parseQuestionnaireAnswers({ business: { faqs: parsed!.business.faqs } })
+    expect(resumed?.business.faqs).toEqual(parsed?.business.faqs)
+  })
+
+  it("rejects over-long FAQ sides without dropping other valid cards silently", () => {
+    expect(parseQuestionnaireAnswers({
+      business: {
+        faqs: [{ question: "x".repeat(201), answer: "Fine answer" }],
+      },
+    })).toBeNull()
   })
 
   it("keeps uncertainty markers separate from answers", () => {

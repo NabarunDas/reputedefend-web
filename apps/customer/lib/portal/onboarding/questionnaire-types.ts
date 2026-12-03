@@ -45,6 +45,33 @@ export type CallbackWindow = {
 
 export type FaqEntry = { question: string; answer: string }
 
+/** Draft FAQs may be partial. Only complete pairs are final approved FAQs. */
+export function isCompleteFaqEntry(entry: FaqEntry): boolean {
+  return entry.question.trim().length > 0 && entry.answer.trim().length > 0
+}
+
+/**
+ * Final approved FAQ pairs for receptionist configuration and similar confirmed
+ * outputs. Incomplete draft cards stay in questionnaire answers/submissions but
+ * must not feed confirmed configuration.
+ */
+export function approvedFaqEntries(entries: readonly FaqEntry[]): FaqEntry[] {
+  return entries.filter(isCompleteFaqEntry).map(entry => ({
+    question: entry.question.trim(),
+    answer: entry.answer.trim(),
+  }))
+}
+
+export function formatFaqEntriesForReview(entries: readonly FaqEntry[]): string | null {
+  if (entries.length === 0) return null
+  return entries.map(entry => {
+    if (isCompleteFaqEntry(entry)) return `${entry.question.trim()} — ${entry.answer.trim()}`
+    const question = entry.question.trim() || "(question still needed)"
+    const answer = entry.answer.trim() || "(answer still needed)"
+    return `Incomplete: ${question} — ${answer}`
+  }).join("\n")
+}
+
 export type QuestionnaireAnswers = {
   business: {
     tradingName: string | null
@@ -260,16 +287,26 @@ function openingHours(value: unknown): OpeningHourDay[] | null | undefined {
   return days
 }
 
+/** FAQ side text may be blank in drafts; over-length or non-strings are rejected. */
+function faqSide(value: unknown, max: number): string | undefined {
+  if (value === null || value === undefined) return ""
+  if (typeof value !== "string") return undefined
+  const trimmed = value.trim()
+  if (trimmed.length > max) return undefined
+  return trimmed
+}
+
 function faqs(value: unknown): FaqEntry[] | undefined {
   if (!Array.isArray(value) || value.length > 12) return undefined
   const rows: FaqEntry[] = []
   for (const entry of value) {
     if (!entry || typeof entry !== "object") return undefined
     const row = entry as Record<string, unknown>
-    const question = text(row.question, 200)
-    const answer = text(row.answer, 800)
+    const question = faqSide(row.question, 200)
+    const answer = faqSide(row.answer, 800)
     if (question === undefined || answer === undefined) return undefined
-    if (!question || !answer) continue
+    // Keep partial and blank cards so customers can save and resume them.
+    // Confirmed receptionist configuration must use approvedFaqEntries() only.
     rows.push({ question, answer })
   }
   return rows
@@ -408,7 +445,7 @@ export function buildQuestionnaireReview(
     ["business.servicesProvided", "Services you provide", answers.business.servicesProvided, baseline.business.servicesProvided],
     ["business.areasCovered", "Areas you cover", answers.business.areasCovered, baseline.business.areasCovered],
     ["business.servicesNotProvided", "Services you do not provide", answers.business.servicesNotProvided, baseline.business.servicesNotProvided],
-    ["business.faqs", "FAQs", answers.business.faqs.map(entry => `${entry.question} — ${entry.answer}`).join("\n") || null, baseline.business.faqs.map(entry => `${entry.question} — ${entry.answer}`).join("\n") || null],
+    ["business.faqs", "FAQs", formatFaqEntriesForReview(answers.business.faqs), formatFaqEntriesForReview(baseline.business.faqs)],
     ["business.otherKnowledge", "Other useful knowledge", answers.business.otherKnowledge, baseline.business.otherKnowledge],
   ].map(([key, label, value, base]) => ({
     key: key as string,

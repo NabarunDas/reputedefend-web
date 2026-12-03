@@ -62,11 +62,12 @@ Uncertainty markers (for example `receptionist.accent`) live in `uncertainty`, n
 
 | Field | Path | Mapping |
 | --- | --- | --- |
-| Enquiry type rules | `calls.*` narrative fields | Draft / Extended |
-| Enquiry capture fields | `calls.enquiryDetails` | Preference-shaped (1–8, existing limits) |
+| Enquiry type rules | `calls.newEnquiries` … `calls.escalation` | Draft / Extended — store recommended preference codes from `questionnaire-call-options.ts` |
+| Extra instructions | `calls.specialInstructions` | Draft / Extended |
+| Enquiry capture fields | `calls.enquiryDetails` | Preference-shaped (0–8 items, 3–80 chars, no duplicates; predefined + custom) |
 | Direct contact / escalation | `calls.directContactRules`, `calls.escalation` | Preference-shaped / Extended |
 
-Do not collect credentials or payment card details. Receptionist must not make unauthorised promises.
+Do not collect credentials or payment card details. Receptionist must not make unauthorised promises. Never silently truncate enquiry details, languages, or recipients — reject over-limit input with guidance.
 
 ## Section E — Receiving your enquiries
 
@@ -90,5 +91,7 @@ Submission must not confirm preferences, create configuration evidence, provisio
 
 ## Location scope
 
-- Business-level answers are the default for SETUP-02 UI.
-- `location_overrides` column supports future per-location hour/call overrides without a second preference system.
+- Business-level answers are the default for SETUP-02 UI; location-specific editing is disabled until assisted setup.
+- `location_overrides` uses a typed contract (`locationId`, `locationName`, optional `hours`/`calls`).
+- Empty override arrays mean “leave existing overrides unchanged”.
+- Non-empty overrides are validated and must name selected subscription locations only.

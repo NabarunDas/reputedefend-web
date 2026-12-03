@@ -273,7 +273,13 @@ function faqs(value: unknown): FaqEntry[] | undefined {
   return rows
 }
 
-function stringList(value: unknown, maxItems: number, maxLen: number, minLen = 1): string[] | undefined {
+function stringList(
+  value: unknown,
+  maxItems: number,
+  maxLen: number,
+  minLen = 1,
+  options: { rejectDuplicates?: boolean } = {},
+): string[] | undefined {
   if (!Array.isArray(value) || value.length > maxItems) return undefined
   const rows: string[] = []
   const seen = new Set<string>()
@@ -282,11 +288,231 @@ function stringList(value: unknown, maxItems: number, maxLen: number, minLen = 1
     const trimmed = entry.trim()
     if (trimmed.length < minLen || trimmed.length > maxLen) return undefined
     const key = trimmed.toLowerCase()
-    if (seen.has(key)) continue
+    if (seen.has(key)) {
+      if (options.rejectDuplicates) return undefined
+      continue
+    }
     seen.add(key)
     rows.push(trimmed)
   }
   return rows
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/** Strict location-override contract. Empty array means “no override edits in this request”. */
+export function parseQuestionnaireLocationOverrides(
+  value: unknown,
+  allowedLocationIds?: ReadonlySet<string>,
+): QuestionnaireLocationOverride[] | null {
+  if (!Array.isArray(value) || value.length > 20) return null
+  const rows: QuestionnaireLocationOverride[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null
+    const row = entry as Record<string, unknown>
+    const keys = Object.keys(row)
+    if (keys.some(key => !["locationId", "locationName", "hours", "calls"].includes(key))) return null
+    if (typeof row.locationId !== "string" || !UUID.test(row.locationId)) return null
+    if (typeof row.locationName !== "string") return null
+    const locationName = text(row.locationName, 120)
+    if (!locationName) return null
+    if (seen.has(row.locationId.toLowerCase())) return null
+    seen.add(row.locationId.toLowerCase())
+    if (allowedLocationIds && !allowedLocationIds.has(row.locationId)) return null
+    let hours: Partial<QuestionnaireAnswers["hours"]> | null | undefined
+    if (row.hours === null) hours = null
+    else if (row.hours !== undefined) {
+      const parsed = parseQuestionnaireAnswers({ hours: row.hours })
+      if (!parsed) return null
+      hours = parsed.hours
+    }
+    let calls: Partial<QuestionnaireAnswers["calls"]> | null | undefined
+    if (row.calls === null) calls = null
+    else if (row.calls !== undefined) {
+      const parsed = parseQuestionnaireAnswers({ calls: row.calls })
+      if (!parsed) return null
+      calls = parsed.calls
+    }
+    rows.push({
+      locationId: row.locationId,
+      locationName,
+      ...(hours !== undefined ? { hours } : {}),
+      ...(calls !== undefined ? { calls } : {}),
+    })
+  }
+  return rows
+}
+
+export type ReviewFieldKind = "provided" | "suggested" | "unanswered" | "needs_help"
+
+export type ReviewField = {
+  key: string
+  label: string
+  value: string | null
+  kind: ReviewFieldKind
+}
+
+export type ReviewSection = {
+  step: QuestionnaireStep
+  label: string
+  fields: ReviewField[]
+  complete: boolean
+}
+
+function displayValue(value: unknown): string | null {
+  if (value == null) return null
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    return trimmed.length > 0 ? trimmed : null
+  }
+  if (typeof value === "boolean") return value ? "Yes" : "No"
+  if (Array.isArray(value)) {
+    if (value.length === 0) return null
+    if (value.every(item => typeof item === "string")) return value.join(", ")
+    return JSON.stringify(value)
+  }
+  if (typeof value === "object") return JSON.stringify(value)
+  return String(value)
+}
+
+function fieldKind(
+  path: string,
+  current: unknown,
+  baseline: unknown,
+  uncertainty: QuestionnaireUncertainty,
+): ReviewFieldKind {
+  if (uncertainty[path]) return "needs_help"
+  const shown = displayValue(current)
+  if (!shown) return "unanswered"
+  const base = displayValue(baseline)
+  if (base != null && base === shown) return "suggested"
+  return "provided"
+}
+
+/** Grouped review model. Suggested defaults are not treated as completed answers. */
+export function buildQuestionnaireReview(
+  answers: QuestionnaireAnswers,
+  uncertainty: QuestionnaireUncertainty,
+  baseline: QuestionnaireAnswers,
+): ReviewSection[] {
+  const sections: ReviewSection[] = []
+
+  const businessFields: ReviewField[] = [
+    ["business.tradingName", "Trading name", answers.business.tradingName, baseline.business.tradingName],
+    ["business.customerFacingName", "Name callers should hear", answers.business.customerFacingName, baseline.business.customerFacingName],
+    ["business.website", "Website", answers.business.website, baseline.business.website],
+    ["business.description", "Brief description", answers.business.description, baseline.business.description],
+    ["business.servicesProvided", "Services you provide", answers.business.servicesProvided, baseline.business.servicesProvided],
+    ["business.areasCovered", "Areas you cover", answers.business.areasCovered, baseline.business.areasCovered],
+    ["business.servicesNotProvided", "Services you do not provide", answers.business.servicesNotProvided, baseline.business.servicesNotProvided],
+    ["business.faqs", "FAQs", answers.business.faqs.map(entry => `${entry.question} — ${entry.answer}`).join("\n") || null, baseline.business.faqs.map(entry => `${entry.question} — ${entry.answer}`).join("\n") || null],
+    ["business.otherKnowledge", "Other useful knowledge", answers.business.otherKnowledge, baseline.business.otherKnowledge],
+  ].map(([key, label, value, base]) => ({
+    key: key as string,
+    label: label as string,
+    value: displayValue(value),
+    kind: fieldKind(key as string, value, base, uncertainty),
+  }))
+  sections.push({
+    step: "business",
+    label: QUESTIONNAIRE_STEP_LABELS.business,
+    fields: businessFields,
+    complete: businessFields.some(field => field.kind === "provided"),
+  })
+
+  const hoursFields: ReviewField[] = [
+    ["hours.timezone", "Timezone", answers.hours.timezone, baseline.hours.timezone],
+    ["hours.openingHours", "Opening hours", answers.hours.openingHours, baseline.hours.openingHours],
+    ["hours.exceptionalHours", "Holiday and exceptional hours", answers.hours.exceptionalHours, baseline.hours.exceptionalHours],
+    ["hours.outOfHours", "Out-of-hours handling", answers.hours.outOfHours, baseline.hours.outOfHours],
+    ["hours.urgentRules", "Emergency availability", answers.hours.urgentRules, baseline.hours.urgentRules],
+    ["hours.holidayNotes", "Preferred callback windows", answers.hours.holidayNotes, baseline.hours.holidayNotes],
+  ].map(([key, label, value, base]) => ({
+    key: key as string,
+    label: label as string,
+    value: key === "hours.openingHours" && Array.isArray(value)
+      ? (value as OpeningHourDay[]).map(day => (
+        day.closed ? `${day.day}: closed` : `${day.day}: ${day.opens}-${day.closes}`
+      )).join("; ")
+      : displayValue(value),
+    kind: fieldKind(key as string, value, base, uncertainty),
+  }))
+  sections.push({
+    step: "hours",
+    label: QUESTIONNAIRE_STEP_LABELS.hours,
+    fields: hoursFields,
+    complete: hoursFields.some(field => field.kind === "provided"),
+  })
+
+  const receptionistFields: ReviewField[] = [
+    ["receptionist.voicePresentation", "Preferred voice", answers.receptionist.voicePresentation, baseline.receptionist.voicePresentation],
+    ["receptionist.accent", "Preferred accent", answers.receptionist.accent, baseline.receptionist.accent],
+    ["receptionist.spokenLanguage", "Primary language", answers.receptionist.spokenLanguage, baseline.receptionist.spokenLanguage],
+    ["receptionist.additionalLanguages", "Additional languages", answers.receptionist.additionalLanguages, baseline.receptionist.additionalLanguages],
+    ["receptionist.personality", "Personality", answers.receptionist.personality, baseline.receptionist.personality],
+    ["receptionist.receptionistName", "Receptionist name", answers.receptionist.receptionistName, baseline.receptionist.receptionistName],
+    ["receptionist.greeting", "Welcome greeting", answers.receptionist.greeting, baseline.receptionist.greeting],
+    ["receptionist.pronunciationNotes", "Pronunciation notes", answers.receptionist.pronunciationNotes, baseline.receptionist.pronunciationNotes],
+    ["receptionist.communicationPreferences", "Communication preferences", answers.receptionist.communicationPreferences, baseline.receptionist.communicationPreferences],
+  ].map(([key, label, value, base]) => ({
+    key: key as string,
+    label: label as string,
+    value: displayValue(value),
+    kind: fieldKind(key as string, value, base, uncertainty),
+  }))
+  sections.push({
+    step: "receptionist",
+    label: QUESTIONNAIRE_STEP_LABELS.receptionist,
+    fields: receptionistFields,
+    complete: receptionistFields.some(field => field.kind === "provided"),
+  })
+
+  const callFields: ReviewField[] = [
+    ["calls.newEnquiries", "New enquiries", answers.calls.newEnquiries, baseline.calls.newEnquiries],
+    ["calls.existingCustomers", "Existing customer calls", answers.calls.existingCustomers, baseline.calls.existingCustomers],
+    ["calls.urgentEnquiries", "Urgent enquiries", answers.calls.urgentEnquiries, baseline.calls.urgentEnquiries],
+    ["calls.callbackRequests", "Callback requests", answers.calls.callbackRequests, baseline.calls.callbackRequests],
+    ["calls.complaints", "Complaints", answers.calls.complaints, baseline.calls.complaints],
+    ["calls.salesUnwanted", "Sales or unwanted calls", answers.calls.salesUnwanted, baseline.calls.salesUnwanted],
+    ["calls.unanswerable", "Questions the receptionist cannot answer", answers.calls.unanswerable, baseline.calls.unanswerable],
+    ["calls.escalation", "Escalation and direct contact", answers.calls.escalation, baseline.calls.escalation],
+    ["calls.specialInstructions", "Special instructions", answers.calls.specialInstructions, baseline.calls.specialInstructions],
+    ["calls.enquiryDetails", "Details to capture", answers.calls.enquiryDetails, baseline.calls.enquiryDetails],
+    ["calls.directContactRules", "Direct contact rules", answers.calls.directContactRules, baseline.calls.directContactRules],
+  ].map(([key, label, value, base]) => ({
+    key: key as string,
+    label: label as string,
+    value: displayValue(value),
+    kind: fieldKind(key as string, value, base, uncertainty),
+  }))
+  sections.push({
+    step: "calls",
+    label: QUESTIONNAIRE_STEP_LABELS.calls,
+    fields: callFields,
+    complete: callFields.some(field => field.kind === "provided"),
+  })
+
+  const notificationFields: ReviewField[] = [
+    ["notifications.primaryRecipientName", "Primary recipient name", answers.notifications.primaryRecipientName, baseline.notifications.primaryRecipientName],
+    ["notifications.primaryRecipientEmail", "Primary recipient email", answers.notifications.primaryRecipientEmail, baseline.notifications.primaryRecipientEmail],
+    ["notifications.additionalEmails", "Additional recipients", answers.notifications.additionalEmails, baseline.notifications.additionalEmails],
+    ["notifications.urgentNotification", "Urgent notifications", answers.notifications.urgentNotification, baseline.notifications.urgentNotification],
+    ["notifications.summaryRequirements", "Summary requirements", answers.notifications.summaryRequirements, baseline.notifications.summaryRequirements],
+  ].map(([key, label, value, base]) => ({
+    key: key as string,
+    label: label as string,
+    value: displayValue(value),
+    kind: fieldKind(key as string, value, base, uncertainty),
+  }))
+  sections.push({
+    step: "notifications",
+    label: QUESTIONNAIRE_STEP_LABELS.notifications,
+    fields: notificationFields,
+    complete: notificationFields.some(field => field.kind === "provided"),
+  })
+
+  return sections
 }
 
 /** Parse draft answers. Rejects unexpected fields and oversized values. */
@@ -390,7 +616,9 @@ export function parseQuestionnaireAnswers(value: unknown): QuestionnaireAnswers 
     const accent = r.accent === undefined ? null : text(r.accent, 40)
     const spokenLanguage = r.spokenLanguage === undefined ? null : text(r.spokenLanguage, 5)
     if (spokenLanguage && !LANG.test(spokenLanguage)) return null
-    const additional = r.additionalLanguages === undefined ? [] : stringList(r.additionalLanguages, 4, 5)
+    const additional = r.additionalLanguages === undefined
+      ? []
+      : stringList(r.additionalLanguages, 4, 5, 1, { rejectDuplicates: true })
     if (additional === undefined) return null
     if (additional.some(lang => !LANG.test(lang) || lang === spokenLanguage)) return null
     const receptionistName = r.receptionistName === undefined ? null : text(r.receptionistName, 40)
@@ -429,7 +657,9 @@ export function parseQuestionnaireAnswers(value: unknown): QuestionnaireAnswers 
       if (value === undefined) return null
       parsed[key] = value ?? null
     }
-    const enquiryDetails = c.enquiryDetails === undefined ? [] : stringList(c.enquiryDetails, 8, 80, 3)
+    const enquiryDetails = c.enquiryDetails === undefined
+      ? []
+      : stringList(c.enquiryDetails, 8, 80, 3, { rejectDuplicates: true })
     if (enquiryDetails === undefined) return null
     base.calls = {
       newEnquiries: parsed.newEnquiries,
@@ -459,7 +689,9 @@ export function parseQuestionnaireAnswers(value: unknown): QuestionnaireAnswers 
     const urgentNotification = n.urgentNotification === undefined ? null : text(n.urgentNotification, 800)
     const summaryRequirements = n.summaryRequirements === undefined ? null : text(n.summaryRequirements, 800)
     if ([primaryRecipientName, primaryRecipientEmail, urgentNotification, summaryRequirements].includes(undefined)) return null
-    const additionalEmails = n.additionalEmails === undefined ? [] : stringList(n.additionalEmails, 5, 200)
+    const additionalEmails = n.additionalEmails === undefined
+      ? []
+      : stringList(n.additionalEmails, 5, 200, 1, { rejectDuplicates: true })
     if (additionalEmails === undefined) return null
     let deliveryMethods: ("email")[] = ["email"]
     if (n.deliveryMethods !== undefined) {
@@ -515,23 +747,51 @@ export function suggestedGreeting(businessName: string | null): string {
   return `Thank you for calling ${name}. How can I help you today?`
 }
 
-/** Soft progress for Setup Centre — not a completion percentage of activation. */
-export function questionnaireProgress(answers: QuestionnaireAnswers, uncertainty: QuestionnaireUncertainty): {
+/** Soft progress for Setup Centre — suggested defaults alone do not count as completed. */
+export function questionnaireProgress(
+  answers: QuestionnaireAnswers,
+  uncertainty: QuestionnaireUncertainty,
+  baseline: QuestionnaireAnswers = emptyAnswers(),
+): {
   answeredSections: number
   unsureCount: number
   unansweredHints: string[]
 } {
-  const unansweredHints: string[] = []
-  let answeredSections = 0
-  if (answers.business.description || answers.business.servicesProvided || answers.business.faqs.length > 0) answeredSections += 1
-  else unansweredHints.push("Business details")
-  if (answers.hours.timezone || answers.hours.openingHours) answeredSections += 1
-  else unansweredHints.push("Working hours")
-  if (answers.receptionist.voicePresentation || answers.receptionist.greeting || answers.receptionist.personality) answeredSections += 1
-  else unansweredHints.push("Receptionist")
-  if (answers.calls.enquiryDetails.length > 0 || answers.calls.newEnquiries || answers.calls.callbackRequests) answeredSections += 1
-  else unansweredHints.push("Call handling")
-  if (answers.notifications.primaryRecipientEmail || answers.notifications.urgentNotification) answeredSections += 1
-  else unansweredHints.push("Enquiry notifications")
-  return { answeredSections, unsureCount: Object.keys(uncertainty).length, unansweredHints }
+  const review = buildQuestionnaireReview(answers, uncertainty, baseline)
+  const unansweredHints = review
+    .filter(section => !section.complete)
+    .map(section => section.label)
+  return {
+    answeredSections: review.filter(section => section.complete).length,
+    unsureCount: Object.keys(uncertainty).length,
+    unansweredHints,
+  }
+}
+
+/** Suggested starting answers shown before the customer confirms anything. */
+export function suggestedQuestionnaireAnswers(prepopulate: QuestionnairePrepopulate): QuestionnaireAnswers {
+  const base = emptyAnswers()
+  base.business.tradingName = prepopulate.tradingName
+  base.business.customerFacingName = prepopulate.tradingName
+  base.hours.timezone = prepopulate.timezoneHint
+  base.receptionist.greeting = suggestedGreeting(prepopulate.tradingName)
+  base.receptionist.spokenLanguage = "en-GB"
+  base.receptionist.voicePresentation = "no_preference"
+  base.notifications.primaryRecipientName = prepopulate.contactName
+  base.notifications.primaryRecipientEmail = prepopulate.contactEmail
+  base.calls.enquiryDetails = [
+    "Caller name",
+    "Telephone number",
+    "Reason for calling",
+    "Preferred callback time",
+  ]
+  base.calls.newEnquiries = "capture_details_and_message"
+  base.calls.existingCustomers = "offer_callback"
+  base.calls.urgentEnquiries = "escalate_urgently"
+  base.calls.callbackRequests = "offer_callback"
+  base.calls.complaints = "capture_details_and_message"
+  base.calls.salesUnwanted = "polite_decline"
+  base.calls.unanswerable = "offer_callback"
+  base.calls.escalation = "share_approved_contact"
+  return base
 }

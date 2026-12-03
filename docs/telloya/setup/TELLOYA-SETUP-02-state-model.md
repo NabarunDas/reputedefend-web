@@ -28,11 +28,14 @@ Questionnaire submission must **not**:
 
 ## Persistence rules
 
-- Server-side drafts only (no localStorage / URL answer storage)
+- Server-side drafts only (no localStorage / URL / sessionStorage answer storage)
 - Optimistic concurrency via `record_version` / `expectedVersion`
 - Idempotent commands via `customer_commercial_command_receipts`
 - Uncertainty markers stored separately from confirmed answer values
 - Autosave may debounce; never claim unsaved answers are saved
+- Concurrent first-draft inserts return `stale` instead of unhandled unique violations
+- Empty `locationOverrides` on save means leave existing overrides unchanged
+- `save` after `submitted` keeps `submitted` when answers/uncertainty/overrides are unchanged; answer edits return the draft to `draft` until resubmit
 
 ## Assistance (boundary only)
 

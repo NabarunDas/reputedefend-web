@@ -307,6 +307,7 @@ async function command(
   uncertainty: Record<string, true> = {},
   request = randomUUID(),
   step = "business",
+  locationOverrides: unknown[] = [],
 ) {
   return rpc<Row>("customer_portal_setup_questionnaire_command_v1", [
     token,
@@ -317,7 +318,7 @@ async function command(
     step,
     answers,
     uncertainty,
-    [],
+    locationOverrides,
   ])
 }
 
@@ -484,5 +485,69 @@ describe("customer setup questionnaire drafts", () => {
       { ...answers, business: { ...answers.business, unexpected: "x" } as never },
     )
     expect(invalid).toMatchObject({ status: "invalid" })
+
+    const navigateOnly = await command(session, armed.prepared.ref, "save", 2, answers, {}, randomUUID(), "hours")
+    expect(navigateOnly).toMatchObject({ status: "ok", draftStatus: "submitted", recordVersion: 3, currentStep: "hours" })
+
+    const edited = { ...answers, business: { ...answers.business, description: "Updated bakery description for consultation." } }
+    const afterEdit = await command(session, armed.prepared.ref, "save", 3, edited, {}, randomUUID(), "business")
+    expect(afterEdit).toMatchObject({ status: "ok", draftStatus: "draft", recordVersion: 4 })
+
+    const resubmit = await command(session, armed.prepared.ref, "submit", 4, edited, {}, randomUUID(), "review")
+    expect(resubmit).toMatchObject({ status: "ok", draftStatus: "submitted", recordVersion: 5 })
+
+    const seededOverride = await command(
+      session,
+      armed.prepared.ref,
+      "save",
+      5,
+      edited,
+      {},
+      randomUUID(),
+      "review",
+      [{ locationId: high, locationName: "High Street", hours: { timezone: "Europe/London" } }],
+    )
+    expect(seededOverride).toMatchObject({ status: "ok", draftStatus: "draft", recordVersion: 6 })
+    const withOverride = await rpc<Row>("customer_portal_setup_questionnaire_v1", [session, armed.prepared.ref])
+    expect(((withOverride.draft as Row).locationOverrides as Row[])[0]).toMatchObject({
+      locationId: high,
+      locationName: "High Street",
+    })
+
+    const preserveOverrides = await command(session, armed.prepared.ref, "save", 6, edited, {}, randomUUID(), "business", [])
+    expect(preserveOverrides).toMatchObject({ status: "ok", recordVersion: 7 })
+    const preserved = await rpc<Row>("customer_portal_setup_questionnaire_v1", [session, armed.prepared.ref])
+    expect(((preserved.draft as Row).locationOverrides as Row[])[0]).toMatchObject({ locationId: high })
+
+    expect(await command(
+      session,
+      armed.prepared.ref,
+      "save",
+      7,
+      edited,
+      {},
+      randomUUID(),
+      "business",
+      [{ locationId: yard, locationName: "Yard" }],
+    )).toMatchObject({ status: "invalid" })
+
+    expect(await command(
+      session,
+      armed.prepared.ref,
+      "save",
+      7,
+      { ...edited, calls: { ...edited.calls, enquiryDetails: ["Caller name", "caller name"] } },
+    )).toMatchObject({ status: "invalid" })
+  })
+
+  it("returns stale for a raced first-draft create against an existing row", async () => {
+    const armed = await pay({ locations: [high] })
+    const answers = sampleAnswers()
+    const first = await command(session, armed.prepared.ref, "save", 0, answers)
+    expect(first).toMatchObject({ status: "ok", recordVersion: 1 })
+    const raced = await command(session, armed.prepared.ref, "save", 0, answers)
+    expect(raced).toMatchObject({ status: "stale", recordVersion: 1 })
+    const source = readFileSync(sqlPath, "utf8")
+    expect(source).toContain("EXCEPTION WHEN unique_violation THEN")
   })
 })

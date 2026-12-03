@@ -6842,12 +6842,109 @@ button.login-text-action:disabled {
 }
 
 .setup-q-review-sections {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.15rem;
+}
+
+.setup-q-review-section {
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+}
+
+.setup-q-review-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.setup-q-review-section-head h3 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.15rem;
+  color: var(--green);
+}
+
+.setup-q-review-fields {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.setup-q-review-fields li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.7rem;
+  align-items: baseline;
+}
+
+.setup-q-review-fields p {
+  margin: 0.2rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-q-review-kind {
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.setup-q-review-fields li[data-kind="needs_help"] .setup-q-review-kind {
+  color: #8a5a00;
+}
+
+.setup-q-review-fields li[data-kind="unanswered"] p {
+  color: var(--muted);
+}
+
+.setup-q-status-pill {
+  display: inline-block;
+  margin: 0.7rem 0 0;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--green) 8%, white);
+  color: var(--green);
+  font-size: 0.9rem;
+}
+
+.setup-q-error {
+  margin: 0.45rem 0 0;
+  color: #8a1f1f;
+}
+
+.setup-q-choice-hint {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.setup-q-custom-list {
+  list-style: none;
+  margin: 0.7rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.setup-q-custom-list li {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setup-q-custom-add {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
 }
 
 .setup-questionnaire-footer {

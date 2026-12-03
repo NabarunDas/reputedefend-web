@@ -4,8 +4,7 @@ import { commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag
 import { OFFER_REF } from "@/lib/portal/onboarding/offer-types"
 import { loadSetupQuestionnaire } from "@/lib/portal/onboarding/questionnaire-load"
 import {
-  emptyQuestionnaireAnswers,
-  suggestedGreeting,
+  suggestedQuestionnaireAnswers,
 } from "@/lib/portal/onboarding/questionnaire-types"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
@@ -58,24 +57,8 @@ export default async function SetupQuestionnairePage({
     )
   }
 
-  const answers = loaded.draft?.answers ?? (() => {
-    const base = emptyQuestionnaireAnswers()
-    base.business.tradingName = loaded.prepopulate.tradingName
-    base.business.customerFacingName = loaded.prepopulate.tradingName
-    base.hours.timezone = loaded.prepopulate.timezoneHint
-    base.receptionist.greeting = suggestedGreeting(loaded.prepopulate.tradingName)
-    base.receptionist.spokenLanguage = "en-GB"
-    base.receptionist.voicePresentation = "no_preference"
-    base.notifications.primaryRecipientName = loaded.prepopulate.contactName
-    base.notifications.primaryRecipientEmail = loaded.prepopulate.contactEmail
-    base.calls.enquiryDetails = [
-      "Caller name",
-      "Telephone number",
-      "Reason for calling",
-      "Preferred callback time",
-    ]
-    return base
-  })()
+  const baseline = suggestedQuestionnaireAnswers(loaded.prepopulate)
+  const answers = loaded.draft?.answers ?? baseline
 
   return (
     <QuestionnaireForm
@@ -84,11 +67,13 @@ export default async function SetupQuestionnairePage({
       product={loaded.product}
       prepopulate={loaded.prepopulate}
       initialAnswers={answers}
+      baselineAnswers={baseline}
       initialUncertainty={loaded.draft?.uncertainty ?? {}}
       initialStep={loaded.draft?.currentStep ?? "business"}
       recordVersion={loaded.draft?.recordVersion ?? 0}
       draftStatus={loaded.draft?.status ?? "none"}
       submittedAt={loaded.draft?.submittedAt ?? null}
+      initialLocationOverrides={loaded.draft?.locationOverrides ?? []}
     />
   )
 }

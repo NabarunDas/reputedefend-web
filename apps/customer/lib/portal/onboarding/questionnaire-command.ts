@@ -9,6 +9,7 @@ import { OFFER_REF } from "./offer-types"
 import {
   isQuestionnaireStep,
   parseQuestionnaireAnswers,
+  parseQuestionnaireLocationOverrides,
   parseQuestionnaireUncertainty,
 } from "./questionnaire-types"
 
@@ -78,7 +79,10 @@ export async function setupQuestionnaireCommand(request: NextRequest) {
   const answers = parseQuestionnaireAnswers(body.answers)
   const uncertainty = parseQuestionnaireUncertainty(body.uncertainty)
   if (!answers || !uncertainty) return reply(INVALID, 400)
-  if (!Array.isArray(body.locationOverrides) || body.locationOverrides.length > 20) return reply(INVALID, 400)
+  // Empty array means “do not edit location overrides” (UI disables them in SETUP-02).
+  // Non-empty arrays are validated against the shared override contract; membership is enforced in SQL.
+  const locationOverrides = parseQuestionnaireLocationOverrides(body.locationOverrides)
+  if (!locationOverrides) return reply(INVALID, 400)
 
   try {
     const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_setup_questionnaire_command_v1", {
@@ -90,7 +94,7 @@ export async function setupQuestionnaireCommand(request: NextRequest) {
       p_current_step: body.currentStep,
       p_answers: answers,
       p_uncertainty: uncertainty,
-      p_location_overrides: body.locationOverrides,
+      p_location_overrides: locationOverrides,
     })
     if (row == null) return reply(SIGN_IN)
     const status = typeof row.status === "string" ? row.status : ""

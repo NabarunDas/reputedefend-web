@@ -116,6 +116,43 @@ BEGIN
   THEN
     RETURN false;
   END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(p_location_overrides) WITH ORDINALITY AS item(value, ordinality)
+    WHERE jsonb_typeof(item.value) <> 'object'
+       OR NOT (item.value ? 'locationId')
+       OR NOT (item.value ? 'locationName')
+       OR jsonb_typeof(item.value -> 'locationId') <> 'string'
+       OR jsonb_typeof(item.value -> 'locationName') <> 'string'
+       OR (item.value ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+       OR char_length(btrim(item.value ->> 'locationName')) < 1
+       OR char_length(btrim(item.value ->> 'locationName')) > 120
+       OR EXISTS (
+         SELECT 1
+         FROM jsonb_object_keys(item.value) AS keys(key)
+         WHERE keys.key NOT IN ('locationId', 'locationName', 'hours', 'calls')
+       )
+       OR (
+         item.value ? 'hours'
+         AND jsonb_typeof(item.value -> 'hours') IS DISTINCT FROM 'null'
+         AND jsonb_typeof(item.value -> 'hours') <> 'object'
+       )
+       OR (
+         item.value ? 'calls'
+         AND jsonb_typeof(item.value -> 'calls') IS DISTINCT FROM 'null'
+         AND jsonb_typeof(item.value -> 'calls') <> 'object'
+       )
+  ) THEN
+    RETURN false;
+  END IF;
+  IF EXISTS (
+    SELECT lower(item.value ->> 'locationId')
+    FROM jsonb_array_elements(p_location_overrides) AS item(value)
+    GROUP BY 1
+    HAVING count(*) > 1
+  ) THEN
+    RETURN false;
+  END IF;
 
   FOR section IN SELECT jsonb_object_keys(p_answers)
   LOOP
@@ -209,13 +246,32 @@ BEGIN
         RETURN false;
       END IF;
     END LOOP;
-    IF (p_answers -> 'calls' ? 'enquiryDetails')
-      AND (
-        jsonb_typeof(p_answers #>'{calls,enquiryDetails}') <> 'array'
+    IF (p_answers -> 'calls' ? 'enquiryDetails') THEN
+      IF jsonb_typeof(p_answers #>'{calls,enquiryDetails}') <> 'array'
         OR jsonb_array_length(p_answers #>'{calls,enquiryDetails}') > 8
-      )
-    THEN
-      RETURN false;
+      THEN
+        RETURN false;
+      END IF;
+      IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(p_answers #>'{calls,enquiryDetails}') AS item(value)
+        WHERE jsonb_typeof(item.value) <> 'string'
+           OR char_length(btrim(item.value #>> '{}')) < 3
+           OR char_length(btrim(item.value #>> '{}')) > 80
+      ) THEN
+        RETURN false;
+      END IF;
+      IF EXISTS (
+        SELECT 1
+        FROM (
+          SELECT lower(btrim(item.value #>> '{}')) AS normalised
+          FROM jsonb_array_elements(p_answers #>'{calls,enquiryDetails}') AS item(value)
+        ) normalised
+        GROUP BY normalised.normalised
+        HAVING count(*) > 1
+      ) THEN
+        RETURN false;
+      END IF;
     END IF;
   END IF;
 
@@ -340,6 +396,7 @@ BEGIN
     'businessName', COALESCE(NULLIF(pg_catalog.btrim(handover ->> 'businessName'), ''), 'Your business'),
     'product', handover ->> 'product',
     'financialVerified', true,
+    'selectedLocations', locations,
     'prepopulate', jsonb_build_object(
       'tradingName', COALESCE(NULLIF(pg_catalog.btrim(handover ->> 'businessName'), ''), NULL),
       'contactName', COALESCE(NULLIF(pg_catalog.btrim(customer_row.full_name), ''), NULL),
@@ -501,6 +558,22 @@ BEGIN
     RETURN response;
   END IF;
 
+  -- Reject overrides that name locations outside this subscription's selected set.
+  IF jsonb_array_length(overrides) > 0 AND EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(overrides) AS item(value)
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(context -> 'selectedLocations') AS allowed(value)
+      WHERE (allowed.value ->> 'locationId') = (item.value ->> 'locationId')
+    )
+  ) THEN
+    response := jsonb_build_object('status', 'invalid');
+    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+    VALUES (p_request, customer, fingerprint, response);
+    RETURN response;
+  END IF;
+
   SELECT * INTO draft
   FROM admin_private.commercial_setup_questionnaire_drafts
   WHERE subscription_id = (context ->> 'subscriptionId')::uuid
@@ -515,29 +588,40 @@ BEGIN
     END IF;
     before_status := NULL;
     next_version := 1;
-    INSERT INTO admin_private.commercial_setup_questionnaire_drafts (
-      subscription_id, customer_id, business_id, onboarding_request_id,
-      schema_version, record_version, status, current_step, answers, uncertainty,
-      location_overrides, submitted_at, actor_kind, actor_customer_id, created_at, updated_at
-    ) VALUES (
-      (context ->> 'subscriptionId')::uuid,
-      customer,
-      (context ->> 'businessId')::uuid,
-      (context ->> 'onboardingRequestId')::uuid,
-      1,
-      next_version,
-      CASE WHEN p_operation = 'submit' THEN 'submitted' ELSE 'draft' END,
-      p_current_step,
-      p_answers,
-      coalesce(p_uncertainty, '{}'::jsonb),
-      overrides,
-      CASE WHEN p_operation = 'submit' THEN now_ts ELSE NULL END,
-      'customer',
-      customer,
-      now_ts,
-      now_ts
-    )
-    RETURNING * INTO draft;
+    BEGIN
+      INSERT INTO admin_private.commercial_setup_questionnaire_drafts (
+        subscription_id, customer_id, business_id, onboarding_request_id,
+        schema_version, record_version, status, current_step, answers, uncertainty,
+        location_overrides, submitted_at, actor_kind, actor_customer_id, created_at, updated_at
+      ) VALUES (
+        (context ->> 'subscriptionId')::uuid,
+        customer,
+        (context ->> 'businessId')::uuid,
+        (context ->> 'onboardingRequestId')::uuid,
+        1,
+        next_version,
+        CASE WHEN p_operation = 'submit' THEN 'submitted' ELSE 'draft' END,
+        p_current_step,
+        p_answers,
+        coalesce(p_uncertainty, '{}'::jsonb),
+        overrides,
+        CASE WHEN p_operation = 'submit' THEN now_ts ELSE NULL END,
+        'customer',
+        customer,
+        now_ts,
+        now_ts
+      )
+      RETURNING * INTO draft;
+    EXCEPTION WHEN unique_violation THEN
+      SELECT * INTO draft
+      FROM admin_private.commercial_setup_questionnaire_drafts
+      WHERE subscription_id = (context ->> 'subscriptionId')::uuid
+      FOR UPDATE;
+      response := jsonb_build_object('status', 'stale', 'recordVersion', draft.record_version);
+      INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+      VALUES (p_request, customer, fingerprint, response);
+      RETURN response;
+    END;
   ELSE
     IF draft.customer_id IS DISTINCT FROM customer THEN
       response := jsonb_build_object('status', 'forbidden');
@@ -551,17 +635,34 @@ BEGIN
       VALUES (p_request, customer, fingerprint, response);
       RETURN response;
     END IF;
+    -- Empty override arrays from the current UI mean "leave existing overrides unchanged".
+    IF jsonb_array_length(overrides) = 0 THEN
+      overrides := draft.location_overrides;
+    END IF;
     before_status := draft.status;
     next_version := draft.record_version + 1;
     UPDATE admin_private.commercial_setup_questionnaire_drafts
     SET record_version = next_version,
-        status = CASE WHEN p_operation = 'submit' THEN 'submitted' ELSE 'draft' END,
+        status = CASE
+          WHEN p_operation = 'submit' THEN 'submitted'
+          WHEN draft.status = 'submitted'
+            AND draft.answers IS NOT DISTINCT FROM p_answers
+            AND draft.uncertainty IS NOT DISTINCT FROM coalesce(p_uncertainty, '{}'::jsonb)
+            AND draft.location_overrides IS NOT DISTINCT FROM overrides
+          THEN 'submitted'
+          ELSE 'draft'
+        END,
         current_step = p_current_step,
         answers = p_answers,
         uncertainty = coalesce(p_uncertainty, '{}'::jsonb),
         location_overrides = overrides,
         submitted_at = CASE
           WHEN p_operation = 'submit' THEN coalesce(draft.submitted_at, now_ts)
+          WHEN draft.status = 'submitted'
+            AND draft.answers IS NOT DISTINCT FROM p_answers
+            AND draft.uncertainty IS NOT DISTINCT FROM coalesce(p_uncertainty, '{}'::jsonb)
+            AND draft.location_overrides IS NOT DISTINCT FROM overrides
+          THEN draft.submitted_at
           ELSE NULL
         END,
         actor_customer_id = customer,

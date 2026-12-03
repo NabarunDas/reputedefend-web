@@ -6,9 +6,9 @@ import { OFFER_REF } from "./offer-types"
 import {
   isQuestionnaireStep,
   parseQuestionnaireAnswers,
+  parseQuestionnaireLocationOverrides,
   parseQuestionnaireUncertainty,
   type QuestionnaireDraftView,
-  type QuestionnaireLocationOverride,
   type QuestionnairePrepopulate,
   type QuestionnaireRead,
 } from "./questionnaire-types"
@@ -45,17 +45,8 @@ function draftView(value: unknown): QuestionnaireDraftView | null {
   const answers = parseQuestionnaireAnswers(row.answers)
   const uncertainty = parseQuestionnaireUncertainty(row.uncertainty)
   if (!answers || !uncertainty) return null
-  if (!Array.isArray(row.locationOverrides)) return null
-  const locationOverrides: QuestionnaireLocationOverride[] = []
-  for (const entry of row.locationOverrides) {
-    if (!entry || typeof entry !== "object") return null
-    const location = entry as Record<string, unknown>
-    if (typeof location.locationId !== "string" || typeof location.locationName !== "string") return null
-    locationOverrides.push({
-      locationId: location.locationId,
-      locationName: location.locationName,
-    })
-  }
+  const locationOverrides = parseQuestionnaireLocationOverrides(row.locationOverrides)
+  if (!locationOverrides) return null
   if (row.submittedAt != null && (typeof row.submittedAt !== "string" || Number.isNaN(new Date(row.submittedAt).getTime()))) {
     return null
   }

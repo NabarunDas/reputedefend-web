@@ -33,9 +33,9 @@ Draft answers are **not** `commercial_location_preferences`. Submission does not
 ### Migration
 
 - File: `supabase/migrations/20261203010000_customer_setup_questionnaire_v1.sql`
-- Bytes: 22696
-- MD5: `76dd661dd15ad1f48434983d6271ae3d`
-- SHA-256: `5e12a3655e8523348b7f4a16e11044a00e887ea21d15edee6191c6daa0b6ec18`
+- Bytes: 26883
+- MD5: `24631e77f754dc8b75229e2cae375a17`
+- SHA-256: `37cde2c159d683c723f8c4bd2756d1cf86cebe2016440d29f7e2d08969a55359`
 - Manifest: `appliedToDev: false` until independently verified against hosted DEV (136 / head `20261202200000`)
 
 ## Field mapping and contract
@@ -69,10 +69,18 @@ Questionnaire submission marks business progress and sets consultation to waitin
 ## Known limitations
 
 - Help me set up does not create an Admin assistance request (SETUP-03)
-- Location overrides table column exists; UI currently saves business-level answers first
+- Location-specific editing is disabled in the customer UI; existing overrides are preserved and validated when supplied
 - Additional notification recipients are stored but not verified for delivery in this phase
 - No live voice preview
 - Hosted DEV has not applied `20261203010000`
+
+## Final integration safeguards
+
+- Serialized client saves with edit-revision tracking; older responses cannot clear newer dirty state
+- Session expiry keeps in-memory answers and offers sign-in/retry without localStorage
+- Navigation-only saves preserve `submitted` status; answer edits require resubmit
+- Review summarises provided / suggested / unanswered / needs-help answers
+- Custom enquiry questions share the existing 8-item preference limits with explicit validation
 
 ## Recommended SETUP-03
 

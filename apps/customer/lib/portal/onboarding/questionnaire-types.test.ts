@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
+  buildQuestionnaireReview,
   emptyQuestionnaireAnswers,
   parseQuestionnaireAnswers,
+  parseQuestionnaireLocationOverrides,
   parseQuestionnaireUncertainty,
   questionnaireProgress,
+  suggestedQuestionnaireAnswers,
 } from "./questionnaire-types"
 
 describe("questionnaire contract", () => {
@@ -34,11 +37,52 @@ describe("questionnaire contract", () => {
     expect(progress.answeredSections).toBe(0)
   })
 
-  it("enforces enquiry detail limits", () => {
+  it("enforces enquiry detail limits without silent truncation", () => {
     const tooMany = Array.from({ length: 9 }, (_, index) => `Field ${index + 1} xx`)
     expect(parseQuestionnaireAnswers({ calls: { enquiryDetails: tooMany } })).toBeNull()
     expect(parseQuestionnaireAnswers({
-      calls: { enquiryDetails: ["Caller name", "Telephone number", "Reason for calling"] },
-    })?.calls.enquiryDetails).toEqual(["Caller name", "Telephone number", "Reason for calling"])
+      calls: { enquiryDetails: ["Caller name", "caller name"] },
+    })).toBeNull()
+    expect(parseQuestionnaireAnswers({
+      calls: { enquiryDetails: ["Caller name", "Telephone number", "Custom site access code"] },
+    })?.calls.enquiryDetails).toEqual(["Caller name", "Telephone number", "Custom site access code"])
+  })
+
+  it("validates location overrides and rejects unexpected nested fields", () => {
+    const locationId = "a033a100-0000-4000-8000-000000000021"
+    expect(parseQuestionnaireLocationOverrides([])).toEqual([])
+    expect(parseQuestionnaireLocationOverrides([
+      { locationId, locationName: "High Street", hours: { timezone: "Europe/London" } },
+    ])).toEqual([
+      { locationId, locationName: "High Street", hours: expect.objectContaining({ timezone: "Europe/London" }) },
+    ])
+    expect(parseQuestionnaireLocationOverrides([
+      { locationId, locationName: "High Street", unexpected: true },
+    ])).toBeNull()
+    expect(parseQuestionnaireLocationOverrides([
+      { locationId, locationName: "High Street" },
+    ], new Set(["someone-else"]))).toBeNull()
+  })
+
+  it("does not treat suggested defaults as completed review answers", () => {
+    const prepopulate = {
+      tradingName: "Harbour Bakery",
+      contactName: "Alex",
+      contactEmail: "alex@example.com",
+      contactPhone: null,
+      locations: [],
+      timezoneHint: "Europe/London",
+    }
+    const baseline = suggestedQuestionnaireAnswers(prepopulate)
+    const review = buildQuestionnaireReview(baseline, {}, baseline)
+    expect(review.every(section => !section.complete)).toBe(true)
+    const edited = {
+      ...baseline,
+      business: { ...baseline.business, description: "Fresh bread every morning." },
+    }
+    const progress = questionnaireProgress(edited, {}, baseline)
+    expect(progress.answeredSections).toBe(1)
+    expect(buildQuestionnaireReview(edited, { "business.description": true }, baseline)[0]?.fields
+      .find(field => field.key === "business.description")?.kind).toBe("needs_help")
   })
 })

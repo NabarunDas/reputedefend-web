@@ -6,8 +6,23 @@ import {
   SETUP_CONTACT_SUPPORT_HREF,
 } from "@/lib/portal/onboarding/setup-centre"
 import {
+  CALL_HANDLING_OPTIONS,
+  CALL_SCENARIOS,
+  MAX_ENQUIRY_DETAILS,
+  PREDEFINED_ENQUIRY_DETAILS,
+  callHandlingLabel,
+  type CallScenarioKey,
+} from "@/lib/portal/onboarding/questionnaire-call-options"
+import {
+  completePersist,
+  createPersistQueueState,
+  enqueuePersist,
+  type PersistSnapshot,
+} from "@/lib/portal/onboarding/questionnaire-persist"
+import {
   QUESTIONNAIRE_STEP_LABELS,
   QUESTIONNAIRE_STEPS,
+  buildQuestionnaireReview,
   defaultWeeklyHours,
   questionnaireProgress,
   type OpeningHourDay,
@@ -17,7 +32,7 @@ import {
   type QuestionnaireUncertainty,
 } from "@/lib/portal/onboarding/questionnaire-types"
 
-type SaveState = "idle" | "saving" | "saved" | "failed" | "stale"
+type SaveState = "idle" | "saving" | "saved" | "failed" | "stale" | "reauth"
 
 const DAY_LABELS: Record<OpeningHourDay["day"], string> = {
   mon: "Monday",
@@ -28,17 +43,6 @@ const DAY_LABELS: Record<OpeningHourDay["day"], string> = {
   sat: "Saturday",
   sun: "Sunday",
 }
-
-const ENQUIRY_OPTIONS = [
-  "Caller name",
-  "Telephone number",
-  "Email address",
-  "Reason for calling",
-  "Service required",
-  "Address or postcode",
-  "Urgency",
-  "Preferred callback time",
-]
 
 function Field({
   id,
@@ -78,74 +82,132 @@ function Unsure({
   )
 }
 
+function kindLabel(kind: string) {
+  if (kind === "provided") return "Your answer"
+  if (kind === "suggested") return "Suggested default"
+  if (kind === "needs_help") return "Needs help"
+  return "Not answered yet"
+}
+
 export function QuestionnaireForm({
   reference,
   businessName,
   product,
   prepopulate,
   initialAnswers,
+  baselineAnswers,
   initialUncertainty,
   initialStep,
   recordVersion,
   draftStatus,
   submittedAt,
+  initialLocationOverrides = [],
 }: {
   reference: string
   businessName: string
   product: "Telloya" | "Complete"
   prepopulate: QuestionnairePrepopulate
   initialAnswers: QuestionnaireAnswers
+  baselineAnswers: QuestionnaireAnswers
   initialUncertainty: QuestionnaireUncertainty
   initialStep: QuestionnaireStep
   recordVersion: number
   draftStatus: "none" | "draft" | "submitted"
   submittedAt: string | null
+  initialLocationOverrides?: { locationId: string; locationName: string }[]
 }) {
   const router = useRouter()
   const [step, setStep] = useState<QuestionnaireStep>(initialStep)
   const [answers, setAnswers] = useState(initialAnswers)
   const [uncertainty, setUncertainty] = useState(initialUncertainty)
   const [version, setVersion] = useState(recordVersion)
+  const [status, setStatus] = useState<"none" | "draft" | "submitted">(draftStatus)
+  const [submittedStamp, setSubmittedStamp] = useState(submittedAt)
   const [saveState, setSaveState] = useState<SaveState>("idle")
   const [message, setMessage] = useState<string | null>(
-    submittedAt || draftStatus === "submitted"
-      ? "Submitted for review. You can still edit and save again before your consultation."
+    draftStatus === "submitted"
+      ? "Submitted for review. Navigation and Help keep this submission unless you change answers."
       : null,
   )
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [customEnquiry, setCustomEnquiry] = useState("")
+  const [enquiryError, setEnquiryError] = useState<string | null>(null)
+  const [languageError, setLanguageError] = useState<string | null>(null)
+  const [emailError, setEmailError] = useState<string | null>(null)
+  const [pendingLogin, setPendingLogin] = useState(false)
+
+  const editRevision = useRef(0)
+  const answersRef = useRef(answers)
+  const uncertaintyRef = useRef(uncertainty)
+  const stepRef = useRef(step)
+  const versionRef = useRef(version)
+  const dirtyRef = useRef(dirty)
+  const queueRef = useRef(createPersistQueueState())
+  const queueWaiters = useRef<Array<() => void>>([])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const locationOverridesRef = useRef(initialLocationOverrides)
+
+  const notifyQueueIdle = () => {
+    if (queueRef.current.inFlight || queueRef.current.queued) return
+    const waiters = queueWaiters.current.splice(0)
+    for (const resolve of waiters) resolve()
+  }
+
+  const waitForQueueIdle = () => new Promise<void>(resolve => {
+    if (!queueRef.current.inFlight && !queueRef.current.queued) {
+      resolve()
+      return
+    }
+    queueWaiters.current.push(resolve)
+  })
+
+  answersRef.current = answers
+  uncertaintyRef.current = uncertainty
+  stepRef.current = step
+  versionRef.current = version
+  dirtyRef.current = dirty
 
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
-  const progress = questionnaireProgress(answers, uncertainty)
+  const progress = questionnaireProgress(answers, uncertainty, baselineAnswers)
+  const review = buildQuestionnaireReview(answers, uncertainty, baselineAnswers)
   const stepIndex = QUESTIONNAIRE_STEPS.indexOf(step)
+  const customEnquiryItems = answers.calls.enquiryDetails.filter(
+    item => !(PREDEFINED_ENQUIRY_DETAILS as readonly string[]).includes(item),
+  )
 
-  const markDirty = () => {
+  const bumpRevision = () => {
+    editRevision.current += 1
     setDirty(true)
+    dirtyRef.current = true
     setSaveState("idle")
+    if (status === "submitted") {
+      setMessage("You have edited answers since submission. Submit again when you are ready for review.")
+    }
   }
+
   const patchBusiness = (patch: Partial<QuestionnaireAnswers["business"]>) => {
-    markDirty()
+    bumpRevision()
     setAnswers(current => ({ ...current, business: { ...current.business, ...patch } }))
   }
   const patchHours = (patch: Partial<QuestionnaireAnswers["hours"]>) => {
-    markDirty()
+    bumpRevision()
     setAnswers(current => ({ ...current, hours: { ...current.hours, ...patch } }))
   }
   const patchReceptionist = (patch: Partial<QuestionnaireAnswers["receptionist"]>) => {
-    markDirty()
+    bumpRevision()
     setAnswers(current => ({ ...current, receptionist: { ...current.receptionist, ...patch } }))
   }
   const patchCalls = (patch: Partial<QuestionnaireAnswers["calls"]>) => {
-    markDirty()
+    bumpRevision()
     setAnswers(current => ({ ...current, calls: { ...current.calls, ...patch } }))
   }
   const patchNotifications = (patch: Partial<QuestionnaireAnswers["notifications"]>) => {
-    markDirty()
+    bumpRevision()
     setAnswers(current => ({ ...current, notifications: { ...current.notifications, ...patch } }))
   }
   const toggleUnsure = (path: string) => {
-    markDirty()
+    bumpRevision()
     setUncertainty(current => {
       const next = { ...current }
       if (next[path]) delete next[path]
@@ -154,84 +216,163 @@ export function QuestionnaireForm({
     })
   }
 
-  async function persist(operation: "save" | "submit", nextStep: QuestionnaireStep) {
+  const clearAutosaveTimer = () => {
+    if (timer.current) {
+      clearTimeout(timer.current)
+      timer.current = null
+    }
+  }
+
+  const snapshotFor = (operation: "save" | "submit", nextStep: QuestionnaireStep): PersistSnapshot => ({
+    editRevision: editRevision.current,
+    version: versionRef.current,
+    step: nextStep,
+    answers: answersRef.current,
+    uncertainty: uncertaintyRef.current,
+    locationOverrides: [],
+    operation,
+    idempotencyKey: crypto.randomUUID(),
+  })
+
+  async function runSnapshot(snapshot: PersistSnapshot): Promise<"ok" | "failed" | "stale" | "unauthenticated"> {
     setBusy(true)
     setSaveState("saving")
-    setMessage(null)
     try {
       const response = await fetch("/api/portal/onboarding/setup/questionnaire", {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "idempotency-key": crypto.randomUUID(),
+          "idempotency-key": snapshot.idempotencyKey,
         },
         body: JSON.stringify({
           selector: reference,
-          operation,
-          expectedVersion: version,
-          currentStep: nextStep,
-          answers,
-          uncertainty,
-          locationOverrides: [],
+          operation: snapshot.operation,
+          expectedVersion: snapshot.version,
+          currentStep: snapshot.step,
+          answers: snapshot.answers,
+          uncertainty: snapshot.uncertainty,
+          locationOverrides: snapshot.locationOverrides,
         }),
       })
       const body = await response.json().catch(() => ({})) as Record<string, unknown>
       if (response.status === 401) {
-        router.push(`/login?next=${encodeURIComponent(`/portal/onboarding/setup/${reference}/questionnaire`)}`)
-        return false
+        setSaveState("reauth")
+        setPendingLogin(true)
+        setMessage("Your sign-in expired. Your answers are still on this page — sign in again, then retry save.")
+        return "unauthenticated"
       }
       if (response.status === 409) {
         setSaveState("stale")
         setMessage(typeof body.message === "string" ? body.message : "This page is out of date.")
-        return false
+        return "stale"
       }
       if (!response.ok) {
         setSaveState("failed")
         setMessage(typeof body.message === "string" ? body.message : "We couldn't save your answers.")
-        return false
+        return "failed"
       }
-      setDirty(false)
-      if (typeof body.recordVersion === "number") setVersion(body.recordVersion)
-      setSaveState("saved")
+      if (typeof body.recordVersion === "number") {
+        setVersion(body.recordVersion)
+        versionRef.current = body.recordVersion
+      }
+      if (body.draftStatus === "draft" || body.draftStatus === "submitted") {
+        setStatus(body.draftStatus)
+      }
+      if (typeof body.submittedAt === "string" || body.submittedAt === null) {
+        setSubmittedStamp(typeof body.submittedAt === "string" ? body.submittedAt : null)
+      }
       setMessage(typeof body.message === "string" ? body.message : "Saved.")
-      return true
+      return "ok"
     } catch {
       setSaveState("failed")
       setMessage("We couldn't save your answers. Please try again.")
-      return false
+      return "failed"
     } finally {
       setBusy(false)
     }
   }
 
+  async function drainQueue(seed: PersistSnapshot | null) {
+    let current = seed
+    while (current) {
+      const outcome = await runSnapshot(current)
+      const finished = completePersist(queueRef.current, current, outcome)
+      queueRef.current = finished.state
+      if (outcome === "ok") {
+        if (editRevision.current === finished.state.savedRevision && !finished.state.queued && !finished.state.inFlight) {
+          setDirty(false)
+          dirtyRef.current = false
+          setSaveState("saved")
+        } else if (finished.next) {
+          setSaveState("saving")
+        } else if (editRevision.current > finished.state.savedRevision) {
+          setDirty(true)
+          dirtyRef.current = true
+          setSaveState("idle")
+        } else {
+          setSaveState("saved")
+        }
+      }
+      current = finished.next
+      if (outcome !== "ok") break
+    }
+    notifyQueueIdle()
+  }
+
+  async function persist(operation: "save" | "submit", nextStep: QuestionnaireStep) {
+    clearAutosaveTimer()
+    const snapshot = snapshotFor(operation, nextStep)
+    const enqueued = enqueuePersist(queueRef.current, snapshot)
+    queueRef.current = enqueued.state
+    if (enqueued.start) await drainQueue(enqueued.start)
+    else await waitForQueueIdle()
+    return queueRef.current.savedRevision >= snapshot.editRevision
+      && !queueRef.current.inFlight
+      && (!queueRef.current.queued || queueRef.current.queued.editRevision < snapshot.editRevision)
+  }
+
   useEffect(() => {
     if (!dirty) return
-    if (timer.current) clearTimeout(timer.current)
+    clearAutosaveTimer()
     timer.current = setTimeout(() => {
-      void persist("save", step)
+      void persist("save", stepRef.current)
     }, 1200)
-    return () => {
-      if (timer.current) clearTimeout(timer.current)
+    return () => clearAutosaveTimer()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce against answer edits only
+  }, [answers, uncertainty, dirty])
+
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return
+      event.preventDefault()
+      event.returnValue = ""
     }
-    // Persist is intentionally recreated with answers/version; debounce uses the latest effect closure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- autosave should follow answer edits, not function identity
-  }, [answers, uncertainty, step, dirty, version, reference])
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [])
+
+  const confirmLeave = () => {
+    if (!dirtyRef.current) return true
+    return window.confirm("You have unsaved changes. Leave this page anyway? Unsaved answers may be lost.")
+  }
 
   const go = async (next: QuestionnaireStep) => {
-    const ok = dirty || version === 0 ? await persist("save", next) : true
+    // Always persist the destination step, even when answers are unchanged.
+    const ok = await persist("save", next)
     if (!ok) return
     setStep(next)
+    stepRef.current = next
   }
 
   const saveAndExit = async () => {
-    const ok = await persist("save", step)
+    const ok = await persist("save", stepRef.current)
     if (!ok) return
     router.push("/portal/onboarding/setup")
     router.refresh()
   }
 
   const help = async () => {
-    const ok = await persist("save", step)
+    const ok = await persist("save", stepRef.current)
     if (!ok) {
       setMessage("We couldn't save your answers before opening help. Please try again so nothing is lost.")
       return
@@ -243,7 +384,13 @@ export function QuestionnaireForm({
     const ok = await persist("submit", "review")
     if (!ok) return
     setStep("review")
+    stepRef.current = "review"
     router.refresh()
+  }
+
+  const retryAfterLogin = () => {
+    const next = `/portal/onboarding/setup/${reference}/questionnaire`
+    router.push(`/login?next=${encodeURIComponent(next)}`)
   }
 
   const setDay = (day: OpeningHourDay["day"], patch: Partial<OpeningHourDay>) => {
@@ -266,13 +413,46 @@ export function QuestionnaireForm({
 
   const toggleEnquiry = (label: string) => {
     const current = answers.calls.enquiryDetails
-    patchCalls({
-      enquiryDetails: current.includes(label)
-        ? current.filter(item => item !== label)
-        : current.length >= 8
-          ? current
-          : [...current, label],
-    })
+    if (current.includes(label)) {
+      setEnquiryError(null)
+      patchCalls({ enquiryDetails: current.filter(item => item !== label) })
+      return
+    }
+    if (current.length >= MAX_ENQUIRY_DETAILS) {
+      setEnquiryError(`You can capture up to ${MAX_ENQUIRY_DETAILS} details. Remove one before adding another.`)
+      return
+    }
+    setEnquiryError(null)
+    patchCalls({ enquiryDetails: [...current, label] })
+  }
+
+  const addCustomEnquiry = () => {
+    const trimmed = customEnquiry.trim()
+    if (trimmed.length < 3 || trimmed.length > 80) {
+      setEnquiryError("Custom questions must be between 3 and 80 characters.")
+      return
+    }
+    if (answers.calls.enquiryDetails.some(item => item.toLowerCase() === trimmed.toLowerCase())) {
+      setEnquiryError("That question is already included.")
+      return
+    }
+    if (answers.calls.enquiryDetails.length >= MAX_ENQUIRY_DETAILS) {
+      setEnquiryError(`You can capture up to ${MAX_ENQUIRY_DETAILS} details in total.`)
+      return
+    }
+    setEnquiryError(null)
+    setCustomEnquiry("")
+    patchCalls({ enquiryDetails: [...answers.calls.enquiryDetails, trimmed] })
+  }
+
+  const statusCopy = () => {
+    if (status === "submitted") {
+      return submittedStamp
+        ? `Submitted for review${dirty ? " — local edits not yet resubmitted" : ""}`
+        : "Submitted for review"
+    }
+    if (status === "draft") return "Draft in progress"
+    return "Not started"
   }
 
   return (
@@ -284,6 +464,7 @@ export function QuestionnaireForm({
           For {businessName}. Complete as much as you can — we&apos;ll finish the details with you
           during your setup consultation.
         </p>
+        <p className="setup-q-status-pill" role="status">{statusCopy()}</p>
       </header>
 
       <nav className="setup-questionnaire-steps" aria-label="Questionnaire sections">
@@ -304,9 +485,18 @@ export function QuestionnaireForm({
         {saveState === "saved" ? "Saved" : null}
         {saveState === "failed" ? "Couldn’t save" : null}
         {saveState === "stale" ? "Refresh needed" : null}
+        {saveState === "reauth" ? "Sign-in needed" : null}
         {saveState === "idle" && dirty ? "Unsaved changes" : null}
         {message ? ` — ${message}` : null}
       </p>
+      {pendingLogin ? (
+        <p className="setup-q-note">
+          <button type="button" className="portal-button" onClick={retryAfterLogin}>
+            Sign in and keep these answers
+          </button>
+          {" "}Your answers stay on this page until you leave or refresh.
+        </p>
+      ) : null}
 
       <section className="setup-questionnaire-panel" aria-labelledby="setup-q-step-heading">
         <h2 id="setup-q-step-heading">{QUESTIONNAIRE_STEP_LABELS[step]}</h2>
@@ -335,16 +525,21 @@ export function QuestionnaireForm({
             <Field id="servicesNotProvided" label="Services you do not provide" hint="Helps the receptionist avoid incorrect promises.">
               <textarea id="servicesNotProvided" aria-label="Services you do not provide" rows={2} value={answers.business.servicesNotProvided ?? ""} onChange={event => patchBusiness({ servicesNotProvided: event.target.value })} />
             </Field>
-            <Field id="faqs" label="Common questions and approved answers" hint="One question per line as Question — Answer. Up to 12 pairs after saving.">
+            <Field id="faqs" label="Common questions and approved answers" hint="One question per line as Question — Answer. Up to 12 pairs. Extra lines are not saved until they fit the limit.">
               <textarea
                 id="faqs" aria-label="Common questions and approved answers"
                 rows={5}
                 value={answers.business.faqs.map(entry => `${entry.question} — ${entry.answer}`).join("\n")}
                 onChange={event => {
-                  const faqs = event.target.value.split("\n").map(line => {
+                  const lines = event.target.value.split("\n")
+                  if (lines.length > 12) {
+                    setMessage("You can save up to 12 FAQ pairs. Extra lines were kept on screen but will not save until you reduce them.")
+                  }
+                  const faqs = lines.map(line => {
                     const [question, ...rest] = line.split("—")
                     return { question: (question ?? "").trim(), answer: rest.join("—").trim() }
-                  }).filter(entry => entry.question && entry.answer).slice(0, 12)
+                  }).filter(entry => entry.question && entry.answer)
+                  if (faqs.length > 12) return
                   patchBusiness({ faqs })
                 }}
               />
@@ -356,6 +551,11 @@ export function QuestionnaireForm({
               Contact details on file: {prepopulate.contactName ?? "—"} · {prepopulate.contactEmail ?? "—"}
               {prepopulate.contactPhone ? ` · ${prepopulate.contactPhone}` : ""}. Legal and billing details stay under existing account controls.
             </p>
+            {prepopulate.locations.length > 1 ? (
+              <p className="setup-q-note">
+                This subscription covers {prepopulate.locations.length} locations. Location-specific overrides are preserved if already stored, but editing them is deferred until assisted setup.
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -436,14 +636,26 @@ export function QuestionnaireForm({
             <Field id="spokenLanguage" label="Primary language" hint="Use a language code such as en-GB.">
               <input id="spokenLanguage" aria-label="Primary language" value={answers.receptionist.spokenLanguage ?? ""} onChange={event => patchReceptionist({ spokenLanguage: event.target.value })} />
             </Field>
-            <Field id="additionalLanguages" label="Additional languages" hint="Optional. Up to four, comma separated (for example fr, es).">
+            <Field id="additionalLanguages" label="Additional languages" hint="Optional. Up to four, comma separated (for example fr, es). Duplicates are rejected.">
               <input
                 id="additionalLanguages" aria-label="Additional languages"
                 value={answers.receptionist.additionalLanguages.join(", ")}
-                onChange={event => patchReceptionist({
-                  additionalLanguages: event.target.value.split(",").map(item => item.trim()).filter(Boolean).slice(0, 4),
-                })}
+                onChange={event => {
+                  const parts = event.target.value.split(",").map(item => item.trim()).filter(Boolean)
+                  if (parts.length > 4) {
+                    setLanguageError("You can add up to four additional languages. Remove one before adding another.")
+                    return
+                  }
+                  const lowered = parts.map(item => item.toLowerCase())
+                  if (new Set(lowered).size !== lowered.length) {
+                    setLanguageError("Each additional language can only appear once.")
+                    return
+                  }
+                  setLanguageError(null)
+                  patchReceptionist({ additionalLanguages: parts })
+                }}
               />
+              {languageError ? <p className="setup-q-error" role="alert">{languageError}</p> : null}
             </Field>
             <fieldset className="setup-q-fieldset">
               <legend>Personality and tone</legend>
@@ -481,33 +693,54 @@ export function QuestionnaireForm({
               Your receptionist must not make unauthorised promises, confirm appointments, or guarantee callbacks.
               Do not include passwords, payment card details, or other sensitive credentials.
             </p>
-            {([
-              ["newEnquiries", "New enquiries"],
-              ["existingCustomers", "Existing customer calls"],
-              ["urgentEnquiries", "Urgent enquiries"],
-              ["callbackRequests", "Callback requests"],
-              ["complaints", "Complaints"],
-              ["salesUnwanted", "Sales or unwanted calls"],
-              ["unanswerable", "Questions the receptionist cannot answer"],
-              ["escalation", "Escalation and direct contact"],
-              ["specialInstructions", "Special instructions"],
-              ["directContactRules", "When to share a direct contact number"],
-            ] as const).map(([key, label]) => (
-              <Field key={key} id={key} label={label}>
-                <textarea
-                  id={key}
-                  aria-label={label}
-                  rows={2}
-                  value={answers.calls[key] ?? ""}
-                  onChange={event => patchCalls({ [key]: event.target.value })}
-                />
-              </Field>
+            {CALL_SCENARIOS.map(scenario => (
+              <fieldset key={scenario.key} className="setup-q-fieldset">
+                <legend>{scenario.label}</legend>
+                <p className="setup-q-hint">
+                  Recommended: {CALL_HANDLING_OPTIONS.find(option => option.value === scenario.recommended)?.label}
+                </p>
+                {CALL_HANDLING_OPTIONS.map(option => (
+                  <label key={option.value} className="setup-q-choice">
+                    <input
+                      type="radio"
+                      name={scenario.key}
+                      checked={answers.calls[scenario.key as CallScenarioKey] === option.value}
+                      onChange={() => patchCalls({ [scenario.key]: option.value })}
+                    />
+                    <span>
+                      {option.label}
+                      <span className="setup-q-choice-hint">{option.hint}</span>
+                    </span>
+                  </label>
+                ))}
+                <Unsure path={`calls.${scenario.key}`} uncertainty={uncertainty} onToggle={toggleUnsure} />
+              </fieldset>
             ))}
+            <Field id="specialInstructions" label="Extra instructions" hint="Optional. Use when a recommended choice needs more detail.">
+              <textarea
+                id="specialInstructions"
+                aria-label="Extra instructions"
+                rows={3}
+                value={answers.calls.specialInstructions ?? ""}
+                onChange={event => patchCalls({ specialInstructions: event.target.value })}
+              />
+            </Field>
+            <Field id="directContactRules" label="Approved direct contact details" hint="Optional. Only contacts you are happy for the receptionist to share.">
+              <textarea
+                id="directContactRules"
+                aria-label="Approved direct contact details"
+                rows={2}
+                value={answers.calls.directContactRules ?? ""}
+                onChange={event => patchCalls({ directContactRules: event.target.value })}
+              />
+            </Field>
             <fieldset className="setup-q-fieldset">
-              <legend>Details to capture (choose up to 8)</legend>
-              <p className="setup-q-hint">Limits match the enquiry details already supported for Telloya.</p>
+              <legend>Details to capture (up to {MAX_ENQUIRY_DETAILS})</legend>
+              <p className="setup-q-hint">
+                Choose from the list or add your own short questions. Limits match Telloya enquiry details (3–80 characters each).
+              </p>
               <div className="setup-q-chips">
-                {ENQUIRY_OPTIONS.map(option => (
+                {PREDEFINED_ENQUIRY_DETAILS.map(option => (
                   <label key={option} className="setup-q-choice">
                     <input
                       type="checkbox"
@@ -518,6 +751,31 @@ export function QuestionnaireForm({
                   </label>
                 ))}
               </div>
+              {customEnquiryItems.length > 0 ? (
+                <ul className="setup-q-custom-list">
+                  {customEnquiryItems.map(item => (
+                    <li key={item}>
+                      <span>{item}</span>
+                      <button type="button" className="portal-button secondary" onClick={() => toggleEnquiry(item)}>
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="setup-q-custom-add">
+                <input
+                  id="customEnquiry"
+                  aria-label="Add a custom question"
+                  value={customEnquiry}
+                  onChange={event => setCustomEnquiry(event.target.value)}
+                  placeholder="Example: Preferred appointment day"
+                />
+                <button type="button" className="portal-button secondary" onClick={addCustomEnquiry}>
+                  Add custom question
+                </button>
+              </div>
+              {enquiryError ? <p className="setup-q-error" role="alert">{enquiryError}</p> : null}
             </fieldset>
           </div>
         ) : null}
@@ -533,16 +791,28 @@ export function QuestionnaireForm({
             <Field
               id="additionalEmails"
               label="Additional recipients"
-              hint="Optional. New addresses are stored as preferences only — unverified recipients will not receive real customer data in this phase."
+              hint="Optional. Up to five. New addresses are stored as preferences only — unverified recipients will not receive real customer data in this phase."
             >
               <textarea
                 id="additionalEmails" aria-label="Additional recipients"
                 rows={2}
                 value={answers.notifications.additionalEmails.join("\n")}
-                onChange={event => patchNotifications({
-                  additionalEmails: event.target.value.split("\n").map(item => item.trim()).filter(Boolean).slice(0, 5),
-                })}
+                onChange={event => {
+                  const parts = event.target.value.split("\n").map(item => item.trim()).filter(Boolean)
+                  if (parts.length > 5) {
+                    setEmailError("You can add up to five additional recipients.")
+                    return
+                  }
+                  const lowered = parts.map(item => item.toLowerCase())
+                  if (new Set(lowered).size !== lowered.length) {
+                    setEmailError("Each recipient can only appear once.")
+                    return
+                  }
+                  setEmailError(null)
+                  patchNotifications({ additionalEmails: parts })
+                }}
               />
+              {emailError ? <p className="setup-q-error" role="alert">{emailError}</p> : null}
             </Field>
             <p className="setup-q-note">Supported delivery method right now: email. Choosing a method here does not send any messages yet.</p>
             <Field id="urgentNotification" label="Urgent enquiry notification requirements">
@@ -562,7 +832,7 @@ export function QuestionnaireForm({
             </p>
             <dl className="setup-q-review-list">
               <div>
-                <dt>Completed sections</dt>
+                <dt>Completed with your answers</dt>
                 <dd>{progress.answeredSections} of 5</dd>
               </div>
               <div>
@@ -573,16 +843,46 @@ export function QuestionnaireForm({
                 <dt>Still light on detail</dt>
                 <dd>{progress.unansweredHints.length ? progress.unansweredHints.join(", ") : "Looking good"}</dd>
               </div>
+              <div>
+                <dt>Submission status</dt>
+                <dd>{statusCopy()}</dd>
+              </div>
             </dl>
-            <ul className="setup-q-review-sections">
-              {QUESTIONNAIRE_STEPS.filter(key => key !== "review").map(key => (
-                <li key={key}>
-                  <button type="button" className="portal-button secondary" onClick={() => void go(key)}>
-                    Edit {QUESTIONNAIRE_STEP_LABELS[key]}
-                  </button>
-                </li>
+            {locationOverridesRef.current.length > 0 ? (
+              <p className="setup-q-note">
+                Stored location-specific answers exist for {locationOverridesRef.current.map(item => item.locationName).join(", ")}.
+                They are preserved and will be reviewed during assisted setup.
+              </p>
+            ) : null}
+            <div className="setup-q-review-sections">
+              {review.map(section => (
+                <article key={section.step} className="setup-q-review-section">
+                  <div className="setup-q-review-section-head">
+                    <h3>{section.label}</h3>
+                    <button type="button" className="portal-button secondary" onClick={() => void go(section.step)}>
+                      Edit {section.label}
+                    </button>
+                  </div>
+                  <ul className="setup-q-review-fields">
+                    {section.fields.map(field => (
+                      <li key={field.key} data-kind={field.kind}>
+                        <div>
+                          <strong>{field.label}</strong>
+                          <span className="setup-q-review-kind">{kindLabel(field.kind)}</span>
+                        </div>
+                        <p>
+                          {field.value
+                            ? (field.key.startsWith("calls.") && field.key !== "calls.enquiryDetails" && field.key !== "calls.specialInstructions" && field.key !== "calls.directContactRules"
+                              ? callHandlingLabel(field.value) ?? field.value
+                              : field.value)
+                            : "—"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
               ))}
-            </ul>
+            </div>
             <p className="setup-q-note">
               Thank you. We&apos;ll review your answers with you during your setup consultation and finalise
               how your receptionist should work before preparing it for your business.
@@ -604,7 +904,7 @@ export function QuestionnaireForm({
             </button>
           ) : (
             <button type="button" className="portal-button" disabled={busy} onClick={() => void submit()}>
-              Submit for review
+              {status === "submitted" && dirty ? "Resubmit for review" : "Submit for review"}
             </button>
           )}
           <button type="button" className="portal-button secondary" disabled={busy} onClick={() => void saveAndExit()}>
@@ -618,7 +918,16 @@ export function QuestionnaireForm({
           Need a little help? Complete as much as you can, and our setup team will help you with the remaining questions.
           Help opens our contact page after your answers are saved. It does not book an appointment.
         </p>
-        <p><a href="/portal/onboarding/setup">Back to Setup Centre</a></p>
+        <p>
+          <a
+            href="/portal/onboarding/setup"
+            onClick={event => {
+              if (!confirmLeave()) event.preventDefault()
+            }}
+          >
+            Back to Setup Centre
+          </a>
+        </p>
       </div>
     </div>
   )

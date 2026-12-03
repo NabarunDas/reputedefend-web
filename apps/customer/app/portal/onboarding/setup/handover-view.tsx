@@ -87,7 +87,12 @@ function PaymentSummary({ model }: { model: SetupCentreModel }) {
       <dl className="setup-centre-payment-facts">
         <div>
           <dt>Business</dt>
-          <dd>{payment.businessName}</dd>
+          <dd>
+            {payment.businessName}
+            {payment.locationLabel ? (
+              <span className="setup-centre-payment-location">{payment.locationLabel}</span>
+            ) : null}
+          </dd>
         </div>
         <div>
           <dt>Plan</dt>
@@ -150,20 +155,14 @@ function ProgressJourney({ model }: { model: SetupCentreModel }) {
 }
 
 function LocationProgress({ model }: { model: SetupCentreModel }) {
-  if (model.locations.length === 0) return null
-  if (!model.multiLocation) {
-    const only = model.locationCards[0]
-    return (
-      <section className="setup-centre-locations" aria-labelledby="setup-location-heading">
-        <h2 id="setup-location-heading">Your location</h2>
-        <p>{only?.locationName ?? model.locations[0].locationName}</p>
-      </section>
-    )
-  }
+  // Single-location businesses fold any distinct branch label into the payment
+  // summary. A dedicated card only duplicates the business name when the
+  // location label matches (common for sole-trader handovers).
+  if (!model.multiLocation) return null
   return (
     <section className="setup-centre-locations" aria-labelledby="setup-location-heading">
       <h2 id="setup-location-heading">Your locations</h2>
-      <p className="lead">Progress can differ by location. Open a location for detail.</p>
+      <p className="lead">Each branch can progress at its own pace.</p>
       <div className="setup-centre-location-list">
         {model.locationCards.map(card => (
           <details key={card.locationId} className="setup-centre-location-card">

@@ -133,7 +133,7 @@ describe("QuestionnaireForm persist integration", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1)
     })
 
-    fireEvent.change(screen.getByLabelText("Brief description"), {
+    fireEvent.change(screen.getByLabelText("What does your business do?"), {
       target: { value: "Updated description while save was still in flight." },
     })
 
@@ -146,7 +146,7 @@ describe("QuestionnaireForm persist integration", () => {
 
     expect(screen.getByRole("heading", { name: "Your business" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Your working hours" })).not.toBeInTheDocument()
-    expect(screen.getByLabelText("Brief description")).toHaveValue(
+    expect(screen.getByLabelText("What does your business do?")).toHaveValue(
       "Updated description while save was still in flight.",
     )
     expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
@@ -334,6 +334,40 @@ describe("QuestionnaireForm persist integration", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).answers.business.tradingName).toBe(
       "Local unsaved bakery name",
     )
+    confirm.mockRestore()
+  })
+
+  it("reloads via location.assign after confirming Reload saved answers", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
+    const assign = vi.fn()
+    const originalLocation = window.location
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, assign },
+    })
+
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: async () => ({ status: "stale", recordVersion: 4, message: "This page is out of date." }),
+    })
+
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Will be discarded on reload" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Reload saved answers" })).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload saved answers" }))
+    expect(assign).toHaveBeenCalledWith("/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire")
+    expect(refresh).not.toHaveBeenCalled()
+
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: originalLocation,
+    })
     confirm.mockRestore()
   })
 })

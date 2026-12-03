@@ -88,12 +88,13 @@ describe("premium Setup Centre", () => {
       `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`,
     )
     expect(screen.getByRole("heading", { name: "Personalise your AI receptionist" })).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Start personalising your receptionist" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Start personalising" })).toHaveAttribute(
       "href",
       "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
     )
-    expect(screen.getByRole("link", { name: "Contact the setup team" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
-    expect(screen.getByText(/Incomplete answers are fine/i)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Help me set up" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
+    expect(screen.getByText(/No technical knowledge needed/i)).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Your location" })).toBeNull()
     expect(document.body.textContent).not.toMatch(/next release|browser storage|SETUP-0/i)
     const journey = screen.getByRole("list", { name: "Telloya setup journey" })
     expect(journey.textContent).toContain("Tell us about your business")
@@ -147,7 +148,8 @@ describe("premium Setup Centre", () => {
     expect(screen.getByRole("heading", { name: "Setup Centre" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment pending" })).toBeTruthy()
     expect(screen.queryByText("Your payment is confirmed. Let's personalise your AI receptionist around the way you work.")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Start personalising your receptionist" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
     expect(screen.getByText("We are still confirming your payment.").closest("li")?.textContent).toContain("Next")
   })
 
@@ -184,7 +186,7 @@ describe("premium Setup Centre", () => {
       "href",
       "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
     )
-    expect(screen.getByRole("link", { name: "Contact the setup team" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
+    expect(screen.getByRole("link", { name: "Help me set up" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
     expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
     expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls yet/i)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls/)
@@ -291,7 +293,8 @@ describe("premium Setup Centre", () => {
     const journey = screen.getByRole("list", { name: "Telloya setup journey" })
     expect(journey.textContent).toMatch(/Tell us about your business[\s\S]*Complete/)
     expect(journey.textContent).toMatch(/Setup consultation[\s\S]*(Waiting for Telloya|Awaiting your setup consultation)/i)
-    expect(document.body.textContent).toMatch(/does not finalise configuration/i)
+    expect(document.body.textContent).toMatch(/We.ll finalise everything together/i)
+    expect(document.body.textContent).toMatch(/does not record an assistance request/i)
   })
 
   it("routes active service to the workspace without implying onboarding is still required", () => {
@@ -306,7 +309,8 @@ describe("premium Setup Centre", () => {
     expect(screen.getByText("Telloya Pro")).toBeTruthy()
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
     expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Start personalising your receptionist" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
     expect(screen.getByRole("heading", { name: "Your Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open your Telloya workspace" })).toHaveAttribute("href", "/portal/telloya")
     expect(screen.getByText("Tell us about your business").closest("li")?.textContent).toContain("Complete")

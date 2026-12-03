@@ -25,12 +25,22 @@ import {
   buildQuestionnaireReview,
   defaultWeeklyHours,
   questionnaireProgress,
+  type FaqEntry,
   type OpeningHourDay,
   type QuestionnaireAnswers,
   type QuestionnairePrepopulate,
   type QuestionnaireStep,
   type QuestionnaireUncertainty,
 } from "@/lib/portal/onboarding/questionnaire-types"
+import {
+  MAX_FAQ_PAIRS,
+  OUT_OF_HOURS_OPTIONS,
+  PERSONALITY_OPTIONS,
+  VOICE_OPTIONS,
+  examplesForBusiness,
+  joinListField,
+  parseListField,
+} from "@/lib/portal/onboarding/questionnaire-ux"
 
 type SaveState = "idle" | "saving" | "saved" | "failed" | "stale" | "reauth"
 
@@ -44,22 +54,32 @@ const DAY_LABELS: Record<OpeningHourDay["day"], string> = {
   sun: "Sunday",
 }
 
+const WEEKDAY_DAYS: OpeningHourDay["day"][] = ["tue", "wed", "thu", "fri"]
+
 function Field({
   id,
   label,
   hint,
+  badge,
+  example,
   children,
 }: {
   id: string
   label: string
   hint?: string
+  badge?: string
+  example?: string
   children: React.ReactNode
 }) {
   return (
     <div className="setup-q-field">
-      <label htmlFor={id}>{label}</label>
+      <div className="setup-q-field-heading">
+        <label htmlFor={id}>{label}</label>
+        {badge ? <span className="setup-q-badge">{badge}</span> : null}
+      </div>
       {hint ? <p className="setup-q-hint" id={`${id}-hint`}>{hint}</p> : null}
       {children}
+      {example ? <p className="setup-q-example" id={`${id}-example`}>Example: {example}</p> : null}
     </div>
   )
 }
@@ -77,8 +97,23 @@ function Unsure({
   return (
     <label className="setup-q-unsure">
       <input type="checkbox" checked={checked} onChange={() => onToggle(path)} />
-      I&apos;m not sure — help me choose
+      Help me choose
     </label>
+  )
+}
+
+function HelpRail({ onHelp, busy }: { onHelp: () => void; busy: boolean }) {
+  return (
+    <aside className="setup-centre-questionnaire-help setup-q-help-rail" aria-label="Help me set up">
+      <p className="setup-centre-questionnaire-help-title">Help me set up</p>
+      <p className="muted">Prefer a helping hand? Our team can guide you through the questions.</p>
+      <button type="button" className="portal-button secondary" disabled={busy} onClick={onHelp}>
+        Help me set up
+      </button>
+      <p className="setup-centre-actions-note muted">
+        We save your answers first, then open our contact page. This does not book an appointment.
+      </p>
+    </aside>
   )
 }
 
@@ -134,6 +169,13 @@ export function QuestionnaireForm({
   const [enquiryError, setEnquiryError] = useState<string | null>(null)
   const [languageError, setLanguageError] = useState<string | null>(null)
   const [emailError, setEmailError] = useState<string | null>(null)
+  const [faqError, setFaqError] = useState<string | null>(null)
+  const [serviceDraft, setServiceDraft] = useState("")
+  const [outOfHoursCustom, setOutOfHoursCustom] = useState(() => {
+    const current = initialAnswers.hours.outOfHours
+    if (!current) return false
+    return !OUT_OF_HOURS_OPTIONS.some(option => option.text === current)
+  })
   const [pendingLogin, setPendingLogin] = useState(false)
 
   const editRevision = useRef(0)
@@ -225,6 +267,12 @@ export function QuestionnaireForm({
   const customEnquiryItems = answers.calls.enquiryDetails.filter(
     item => !(PREDEFINED_ENQUIRY_DETAILS as readonly string[]).includes(item),
   )
+  const examples = examplesForBusiness(answers.business.tradingName || businessName)
+  const serviceTags = parseListField(answers.business.servicesProvided)
+  const matchedOutOfHours = OUT_OF_HOURS_OPTIONS.find(option => option.text === answers.hours.outOfHours)
+  const showSpecialInstructions =
+    Boolean(answers.calls.specialInstructions?.trim())
+    || CALL_SCENARIOS.some(scenario => answers.calls[scenario.key as CallScenarioKey] === "follow_extra_instructions")
 
   const bumpRevision = () => {
     editRevision.current += 1
@@ -378,7 +426,7 @@ export function QuestionnaireForm({
     )
     if (!confirmed) return
     controllerRef.current?.clearConflict()
-    router.refresh()
+    window.location.assign(`/portal/onboarding/setup/${encodeURIComponent(reference)}/questionnaire`)
   }
 
   useEffect(() => {
@@ -454,11 +502,68 @@ export function QuestionnaireForm({
     if (!monday) return
     patchHours({
       openingHours: hours.map(entry => (
-        entry.day === "mon" || entry.day === "sat" || entry.day === "sun"
-          ? entry
-          : { ...monday, day: entry.day }
+        WEEKDAY_DAYS.includes(entry.day)
+          ? { ...monday, day: entry.day }
+          : entry
       )),
     })
+  }
+
+  const copyMondayToAll = () => {
+    const monday = hours.find(entry => entry.day === "mon")
+    if (!monday) return
+    patchHours({
+      openingHours: hours.map(entry => (
+        entry.day === "mon" ? entry : { ...monday, day: entry.day }
+      )),
+    })
+  }
+
+  const addServiceTag = () => {
+    const trimmed = serviceDraft.trim()
+    if (!trimmed) return
+    if (serviceTags.some(tag => tag.toLowerCase() === trimmed.toLowerCase())) {
+      setServiceDraft("")
+      return
+    }
+    patchBusiness({ servicesProvided: joinListField([...serviceTags, trimmed]) })
+    setServiceDraft("")
+  }
+
+  const removeServiceTag = (index: number) => {
+    patchBusiness({ servicesProvided: joinListField(serviceTags.filter((_, i) => i !== index)) })
+  }
+
+  const updateFaq = (index: number, patch: Partial<FaqEntry>) => {
+    setFaqError(null)
+    patchBusiness({
+      faqs: answers.business.faqs.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)),
+    })
+  }
+
+  const addFaq = () => {
+    if (answers.business.faqs.length >= MAX_FAQ_PAIRS) {
+      setFaqError(`You can add up to ${MAX_FAQ_PAIRS} questions. Remove one before adding another.`)
+      return
+    }
+    setFaqError(null)
+    patchBusiness({ faqs: [...answers.business.faqs, { question: "", answer: "" }] })
+  }
+
+  const removeFaq = (index: number) => {
+    setFaqError(null)
+    patchBusiness({ faqs: answers.business.faqs.filter((_, i) => i !== index) })
+  }
+
+  const selectOutOfHours = (value: typeof OUT_OF_HOURS_OPTIONS[number]["value"] | "custom") => {
+    if (value === "custom") {
+      setOutOfHoursCustom(true)
+      if (matchedOutOfHours) patchHours({ outOfHours: "" })
+      return
+    }
+    setOutOfHoursCustom(false)
+    const option = OUT_OF_HOURS_OPTIONS.find(entry => entry.value === value)
+    if (option) patchHours({ outOfHours: option.text })
   }
 
   const toggleEnquiry = (label: string) => {
@@ -517,487 +622,834 @@ export function QuestionnaireForm({
         <p className="setup-q-status-pill" role="status">{statusCopy()}</p>
       </header>
 
-      <nav className="setup-questionnaire-steps" aria-label="Questionnaire sections">
-        <ol>
-          {QUESTIONNAIRE_STEPS.map((key, index) => (
-            <li key={key} className={key === step ? "is-current" : index < stepIndex ? "is-done" : undefined}>
-              <button type="button" onClick={() => void go(key)} disabled={busy}>
-                <span className="setup-questionnaire-step-index">{index + 1}</span>
-                <span>{QUESTIONNAIRE_STEP_LABELS[key]}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <div className="setup-questionnaire-layout">
+        <div className="setup-questionnaire-main">
+          <nav className="setup-questionnaire-steps" aria-label="Questionnaire sections">
+            <ol>
+              {QUESTIONNAIRE_STEPS.map((key, index) => (
+                <li key={key} className={key === step ? "is-current" : index < stepIndex ? "is-done" : undefined}>
+                  <button type="button" onClick={() => void go(key)} disabled={busy}>
+                    <span className="setup-questionnaire-step-index">{index + 1}</span>
+                    <span>{QUESTIONNAIRE_STEP_LABELS[key]}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
 
-      <p className="setup-questionnaire-save" role="status" aria-live="polite">
-        {saveState === "saving" ? "Saving…" : null}
-        {saveState === "saved" ? "Saved" : null}
-        {saveState === "failed" ? "Couldn’t save" : null}
-        {saveState === "stale" ? "Refresh needed" : null}
-        {saveState === "reauth" ? "Sign-in needed" : null}
-        {saveState === "idle" && dirty ? "Unsaved changes" : null}
-        {message ? ` — ${message}` : null}
-      </p>
-      {saveState === "stale" ? (
-        <p className="setup-q-note">
-          <button type="button" className="portal-button" disabled={busy} onClick={() => void overwriteAfterConflict()}>
-            Save my answers over the other changes
-          </button>
-          {" "}
-          <button type="button" className="portal-button secondary" disabled={busy} onClick={reloadAfterConflict}>
-            Reload saved answers
-          </button>
-          {" "}Automatic saving is paused. Your answers on this page are still here.
-        </p>
-      ) : null}
-      {saveState === "failed" || saveState === "reauth" || pendingLogin ? (
-        <p className="setup-q-note">
-          {pendingLogin || saveState === "reauth" ? (
-            <>
-              <button type="button" className="portal-button" onClick={openReauthentication}>
-                Sign in without leaving this page
+          <p className="setup-questionnaire-save" role="status" aria-live="polite">
+            {saveState === "saving" ? "Saving…" : null}
+            {saveState === "saved" ? "Saved" : null}
+            {saveState === "failed" ? "Couldn’t save" : null}
+            {saveState === "stale" ? "Refresh needed" : null}
+            {saveState === "reauth" ? "Sign-in needed" : null}
+            {saveState === "idle" && dirty ? "Unsaved changes" : null}
+            {message ? ` — ${message}` : null}
+          </p>
+          {saveState === "stale" ? (
+            <p className="setup-q-note">
+              <button type="button" className="portal-button" disabled={busy} onClick={() => void overwriteAfterConflict()}>
+                Save my answers over the other changes
               </button>
               {" "}
-            </>
+              <button type="button" className="portal-button secondary" disabled={busy} onClick={reloadAfterConflict}>
+                Reload saved answers
+              </button>
+              {" "}Automatic saving is paused. Your answers on this page are still here.
+            </p>
           ) : null}
-          <button type="button" className="portal-button" disabled={busy} onClick={() => void retrySave()}>
-            Retry save
-          </button>
-          {" "}Your answers stay on this page until you leave or refresh. Nothing has been discarded.
-        </p>
-      ) : null}
-
-      <section className="setup-questionnaire-panel" aria-labelledby="setup-q-step-heading">
-        <h2 id="setup-q-step-heading">{QUESTIONNAIRE_STEP_LABELS[step]}</h2>
-
-        {step === "business" ? (
-          <div className="setup-q-grid">
-            <Field id="tradingName" label="Trading name" hint="As used for your business records.">
-              <input id="tradingName" aria-label="Trading name" value={answers.business.tradingName ?? ""} onChange={event => patchBusiness({ tradingName: event.target.value })} />
-            </Field>
-            <Field id="customerFacingName" label="Name callers should hear" hint="How your receptionist should refer to the business.">
-              <input id="customerFacingName" aria-label="Name callers should hear" value={answers.business.customerFacingName ?? ""} onChange={event => patchBusiness({ customerFacingName: event.target.value })} />
-            </Field>
-            <Field id="website" label="Website" hint="Optional.">
-              <input id="website" aria-label="Website" value={answers.business.website ?? ""} onChange={event => patchBusiness({ website: event.target.value })} placeholder="https://" />
-            </Field>
-            <Field id="description" label="Brief description" hint="A few sentences about what you do.">
-              <textarea id="description" aria-label="Brief description" rows={4} value={answers.business.description ?? ""} onChange={event => patchBusiness({ description: event.target.value })} />
-              <Unsure path="business.description" uncertainty={uncertainty} onToggle={toggleUnsure} />
-            </Field>
-            <Field id="servicesProvided" label="Services you provide">
-              <textarea id="servicesProvided" aria-label="Services you provide" rows={3} value={answers.business.servicesProvided ?? ""} onChange={event => patchBusiness({ servicesProvided: event.target.value })} />
-            </Field>
-            <Field id="areasCovered" label="Areas you cover">
-              <textarea id="areasCovered" aria-label="Areas you cover" rows={2} value={answers.business.areasCovered ?? ""} onChange={event => patchBusiness({ areasCovered: event.target.value })} />
-            </Field>
-            <Field id="servicesNotProvided" label="Services you do not provide" hint="Helps the receptionist avoid incorrect promises.">
-              <textarea id="servicesNotProvided" aria-label="Services you do not provide" rows={2} value={answers.business.servicesNotProvided ?? ""} onChange={event => patchBusiness({ servicesNotProvided: event.target.value })} />
-            </Field>
-            <Field id="faqs" label="Common questions and approved answers" hint="One question per line as Question — Answer. Up to 12 pairs. Extra lines are not saved until they fit the limit.">
-              <textarea
-                id="faqs" aria-label="Common questions and approved answers"
-                rows={5}
-                value={answers.business.faqs.map(entry => `${entry.question} — ${entry.answer}`).join("\n")}
-                onChange={event => {
-                  const lines = event.target.value.split("\n")
-                  if (lines.length > 12) {
-                    setMessage("You can save up to 12 FAQ pairs. Extra lines were kept on screen but will not save until you reduce them.")
-                  }
-                  const faqs = lines.map(line => {
-                    const [question, ...rest] = line.split("—")
-                    return { question: (question ?? "").trim(), answer: rest.join("—").trim() }
-                  }).filter(entry => entry.question && entry.answer)
-                  if (faqs.length > 12) return
-                  patchBusiness({ faqs })
-                }}
-              />
-            </Field>
-            <Field id="otherKnowledge" label="Other useful business knowledge">
-              <textarea id="otherKnowledge" aria-label="Other useful business knowledge" rows={3} value={answers.business.otherKnowledge ?? ""} onChange={event => patchBusiness({ otherKnowledge: event.target.value })} />
-            </Field>
+          {saveState === "failed" || saveState === "reauth" || pendingLogin ? (
             <p className="setup-q-note">
-              Contact details on file: {prepopulate.contactName ?? "—"} · {prepopulate.contactEmail ?? "—"}
-              {prepopulate.contactPhone ? ` · ${prepopulate.contactPhone}` : ""}. Legal and billing details stay under existing account controls.
-            </p>
-            {prepopulate.locations.length > 1 ? (
-              <p className="setup-q-note">
-                This subscription covers {prepopulate.locations.length} locations. Location-specific overrides are preserved if already stored, but editing them is deferred until assisted setup.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {step === "hours" ? (
-          <div className="setup-q-grid">
-            <Field id="timezone" label="Timezone" hint="Must match a real timezone name, for example Europe/London.">
-              <input id="timezone" aria-label="Timezone" value={answers.hours.timezone ?? ""} onChange={event => patchHours({ timezone: event.target.value })} />
-            </Field>
-            <div className="setup-q-hours">
-              <div className="setup-q-hours-head">
-                <h3>Normal opening hours</h3>
-                <button type="button" className="portal-button secondary" onClick={copyMonday}>Copy Monday to weekdays</button>
-              </div>
-              <p className="setup-q-hint">
-                Missed-call handling by your receptionist is separate from these business opening hours.
-              </p>
-              <ul className="setup-q-hours-list">
-                {hours.map(entry => (
-                  <li key={entry.day}>
-                    <span>{DAY_LABELS[entry.day]}</span>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={entry.closed}
-                        onChange={event => setDay(entry.day, event.target.checked
-                          ? { closed: true, opens: null, closes: null, breaks: [] }
-                          : { closed: false, opens: "09:00", closes: "17:30", breaks: [] })}
-                      />
-                      Closed
-                    </label>
-                    {!entry.closed ? (
-                      <>
-                        <input aria-label={`${DAY_LABELS[entry.day]} opens`} type="time" value={entry.opens ?? ""} onChange={event => setDay(entry.day, { opens: event.target.value || null })} />
-                        <input aria-label={`${DAY_LABELS[entry.day]} closes`} type="time" value={entry.closes ?? ""} onChange={event => setDay(entry.day, { closes: event.target.value || null })} />
-                      </>
-                    ) : <span className="muted">Closed</span>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <Field id="exceptionalHours" label="Holiday and exceptional hours">
-              <textarea id="exceptionalHours" aria-label="Holiday and exceptional hours" rows={3} value={answers.hours.exceptionalHours ?? ""} onChange={event => patchHours({ exceptionalHours: event.target.value })} />
-              <Unsure path="hours.exceptionalHours" uncertainty={uncertainty} onToggle={toggleUnsure} />
-            </Field>
-            <Field id="outOfHours" label="Out-of-hours handling">
-              <textarea id="outOfHours" aria-label="Out-of-hours handling" rows={3} value={answers.hours.outOfHours ?? ""} onChange={event => patchHours({ outOfHours: event.target.value })} placeholder="Example: Take a message and offer a callback the next working morning." />
-            </Field>
-            <Field id="urgentRules" label="Emergency availability">
-              <textarea id="urgentRules" aria-label="Emergency availability" rows={3} value={answers.hours.urgentRules ?? ""} onChange={event => patchHours({ urgentRules: event.target.value })} />
-            </Field>
-            <Field id="holidayNotes" label="Preferred callback windows" hint="Describe when you prefer callbacks, for example weekday mornings.">
-              <textarea id="holidayNotes" aria-label="Preferred callback windows" rows={2} value={answers.hours.holidayNotes ?? ""} onChange={event => patchHours({ holidayNotes: event.target.value })} />
-            </Field>
-          </div>
-        ) : null}
-
-        {step === "receptionist" ? (
-          <div className="setup-q-grid">
-            <fieldset className="setup-q-fieldset">
-              <legend>Preferred voice</legend>
-              {(["female", "male", "no_preference"] as const).map(option => (
-                <label key={option} className="setup-q-choice">
-                  <input
-                    type="radio"
-                    name="voice"
-                    checked={answers.receptionist.voicePresentation === option}
-                    onChange={() => patchReceptionist({ voicePresentation: option })}
-                  />
-                  {option === "no_preference" ? "Let Telloya recommend" : option === "female" ? "Female" : "Male"}
-                </label>
-              ))}
-              <Unsure path="receptionist.voicePresentation" uncertainty={uncertainty} onToggle={toggleUnsure} />
-            </fieldset>
-            <Field id="accent" label="Preferred accent" hint="We will only use accents that are available for your language.">
-              <input id="accent" aria-label="Preferred accent" value={answers.receptionist.accent ?? ""} onChange={event => patchReceptionist({ accent: event.target.value })} placeholder="Example: British" />
-              <Unsure path="receptionist.accent" uncertainty={uncertainty} onToggle={toggleUnsure} />
-            </Field>
-            <Field id="spokenLanguage" label="Primary language" hint="Use a language code such as en-GB.">
-              <input id="spokenLanguage" aria-label="Primary language" value={answers.receptionist.spokenLanguage ?? ""} onChange={event => patchReceptionist({ spokenLanguage: event.target.value })} />
-            </Field>
-            <Field id="additionalLanguages" label="Additional languages" hint="Optional. Up to four, comma separated (for example fr, es). Duplicates are rejected.">
-              <input
-                id="additionalLanguages" aria-label="Additional languages"
-                value={answers.receptionist.additionalLanguages.join(", ")}
-                onChange={event => {
-                  const parts = event.target.value.split(",").map(item => item.trim()).filter(Boolean)
-                  if (parts.length > 4) {
-                    setLanguageError("You can add up to four additional languages. Remove one before adding another.")
-                    return
-                  }
-                  const lowered = parts.map(item => item.toLowerCase())
-                  if (new Set(lowered).size !== lowered.length) {
-                    setLanguageError("Each additional language can only appear once.")
-                    return
-                  }
-                  setLanguageError(null)
-                  patchReceptionist({ additionalLanguages: parts })
-                }}
-              />
-              {languageError ? <p className="setup-q-error" role="alert">{languageError}</p> : null}
-            </Field>
-            <fieldset className="setup-q-fieldset">
-              <legend>Personality and tone</legend>
-              {(["friendly", "professional", "calm", "reassuring"] as const).map(option => (
-                <label key={option} className="setup-q-choice">
-                  <input
-                    type="radio"
-                    name="personality"
-                    checked={answers.receptionist.personality === option}
-                    onChange={() => patchReceptionist({ personality: option })}
-                  />
-                  {option[0]!.toUpperCase() + option.slice(1)}
-                </label>
-              ))}
-            </fieldset>
-            <Field id="receptionistName" label="Receptionist name" hint="Optional.">
-              <input id="receptionistName" aria-label="Receptionist name" value={answers.receptionist.receptionistName ?? ""} onChange={event => patchReceptionist({ receptionistName: event.target.value })} />
-            </Field>
-            <Field id="greeting" label="Welcome greeting" hint="Suggested greetings can be edited.">
-              <textarea id="greeting" aria-label="Welcome greeting" rows={3} value={answers.receptionist.greeting ?? ""} onChange={event => patchReceptionist({ greeting: event.target.value })} />
-            </Field>
-            <Field id="pronunciationNotes" label="Pronunciation notes" hint="Business names and important terms.">
-              <textarea id="pronunciationNotes" aria-label="Pronunciation notes" rows={3} value={answers.receptionist.pronunciationNotes ?? ""} onChange={event => patchReceptionist({ pronunciationNotes: event.target.value })} />
-            </Field>
-            <Field id="communicationPreferences" label="Special communication preferences">
-              <textarea id="communicationPreferences" aria-label="Special communication preferences" rows={3} value={answers.receptionist.communicationPreferences ?? ""} onChange={event => patchReceptionist({ communicationPreferences: event.target.value })} />
-            </Field>
-            <p className="setup-q-note">No live voice preview in this step. We will confirm the available voice options with you.</p>
-          </div>
-        ) : null}
-
-        {step === "calls" ? (
-          <div className="setup-q-grid">
-            <p className="setup-q-note">
-              Your receptionist must not make unauthorised promises, confirm appointments, or guarantee callbacks.
-              Do not include passwords, payment card details, or other sensitive credentials.
-            </p>
-            {CALL_SCENARIOS.map(scenario => (
-              <fieldset key={scenario.key} className="setup-q-fieldset">
-                <legend>{scenario.label}</legend>
-                <p className="setup-q-hint">
-                  Recommended: {CALL_HANDLING_OPTIONS.find(option => option.value === scenario.recommended)?.label}
-                </p>
-                {CALL_HANDLING_OPTIONS.map(option => (
-                  <label key={option.value} className="setup-q-choice">
-                    <input
-                      type="radio"
-                      name={scenario.key}
-                      checked={answers.calls[scenario.key as CallScenarioKey] === option.value}
-                      onChange={() => patchCalls({ [scenario.key]: option.value })}
-                    />
-                    <span>
-                      {option.label}
-                      <span className="setup-q-choice-hint">{option.hint}</span>
-                    </span>
-                  </label>
-                ))}
-                <Unsure path={`calls.${scenario.key}`} uncertainty={uncertainty} onToggle={toggleUnsure} />
-              </fieldset>
-            ))}
-            <Field id="specialInstructions" label="Extra instructions" hint="Optional. Use when a recommended choice needs more detail.">
-              <textarea
-                id="specialInstructions"
-                aria-label="Extra instructions"
-                rows={3}
-                value={answers.calls.specialInstructions ?? ""}
-                onChange={event => patchCalls({ specialInstructions: event.target.value })}
-              />
-            </Field>
-            <Field id="directContactRules" label="Approved direct contact details" hint="Optional. Only contacts you are happy for the receptionist to share.">
-              <textarea
-                id="directContactRules"
-                aria-label="Approved direct contact details"
-                rows={2}
-                value={answers.calls.directContactRules ?? ""}
-                onChange={event => patchCalls({ directContactRules: event.target.value })}
-              />
-            </Field>
-            <fieldset className="setup-q-fieldset">
-              <legend>Details to capture (up to {MAX_ENQUIRY_DETAILS})</legend>
-              <p className="setup-q-hint">
-                Choose from the list or add your own short questions. Limits match Telloya enquiry details (3–80 characters each).
-              </p>
-              <div className="setup-q-chips">
-                {PREDEFINED_ENQUIRY_DETAILS.map(option => (
-                  <label key={option} className="setup-q-choice">
-                    <input
-                      type="checkbox"
-                      checked={answers.calls.enquiryDetails.includes(option)}
-                      onChange={() => toggleEnquiry(option)}
-                    />
-                    {option}
-                  </label>
-                ))}
-              </div>
-              {customEnquiryItems.length > 0 ? (
-                <ul className="setup-q-custom-list">
-                  {customEnquiryItems.map(item => (
-                    <li key={item}>
-                      <span>{item}</span>
-                      <button type="button" className="portal-button secondary" onClick={() => toggleEnquiry(item)}>
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {pendingLogin || saveState === "reauth" ? (
+                <>
+                  <button type="button" className="portal-button" onClick={openReauthentication}>
+                    Sign in without leaving this page
+                  </button>
+                  {" "}
+                </>
               ) : null}
-              <div className="setup-q-custom-add">
-                <input
-                  id="customEnquiry"
-                  aria-label="Add a custom question"
-                  value={customEnquiry}
-                  onChange={event => setCustomEnquiry(event.target.value)}
-                  placeholder="Example: Preferred appointment day"
-                />
-                <button type="button" className="portal-button secondary" onClick={addCustomEnquiry}>
-                  Add custom question
-                </button>
-              </div>
-              {enquiryError ? <p className="setup-q-error" role="alert">{enquiryError}</p> : null}
-            </fieldset>
-          </div>
-        ) : null}
-
-        {step === "notifications" ? (
-          <div className="setup-q-grid">
-            <Field id="primaryRecipientName" label="Primary recipient name" hint="Prefilled from your verified account details where available.">
-              <input id="primaryRecipientName" aria-label="Primary recipient name" value={answers.notifications.primaryRecipientName ?? ""} onChange={event => patchNotifications({ primaryRecipientName: event.target.value })} />
-            </Field>
-            <Field id="primaryRecipientEmail" label="Primary recipient email">
-              <input id="primaryRecipientEmail" aria-label="Primary recipient email" value={answers.notifications.primaryRecipientEmail ?? ""} onChange={event => patchNotifications({ primaryRecipientEmail: event.target.value })} />
-            </Field>
-            <Field
-              id="additionalEmails"
-              label="Additional recipients"
-              hint="Optional. Up to five. New addresses are stored as preferences only — unverified recipients will not receive real customer data in this phase."
-            >
-              <textarea
-                id="additionalEmails" aria-label="Additional recipients"
-                rows={2}
-                value={answers.notifications.additionalEmails.join("\n")}
-                onChange={event => {
-                  const parts = event.target.value.split("\n").map(item => item.trim()).filter(Boolean)
-                  if (parts.length > 5) {
-                    setEmailError("You can add up to five additional recipients.")
-                    return
-                  }
-                  const lowered = parts.map(item => item.toLowerCase())
-                  if (new Set(lowered).size !== lowered.length) {
-                    setEmailError("Each recipient can only appear once.")
-                    return
-                  }
-                  setEmailError(null)
-                  patchNotifications({ additionalEmails: parts })
-                }}
-              />
-              {emailError ? <p className="setup-q-error" role="alert">{emailError}</p> : null}
-            </Field>
-            <p className="setup-q-note">Supported delivery method right now: email. Choosing a method here does not send any messages yet.</p>
-            <Field id="urgentNotification" label="Urgent enquiry notification requirements">
-              <textarea id="urgentNotification" aria-label="Urgent enquiry notification requirements" rows={3} value={answers.notifications.urgentNotification ?? ""} onChange={event => patchNotifications({ urgentNotification: event.target.value })} />
-            </Field>
-            <Field id="summaryRequirements" label="What each enquiry summary should include">
-              <textarea id="summaryRequirements" aria-label="What each enquiry summary should include" rows={3} value={answers.notifications.summaryRequirements ?? ""} onChange={event => patchNotifications({ summaryRequirements: event.target.value })} />
-            </Field>
-          </div>
-        ) : null}
-
-        {step === "review" ? (
-          <div className="setup-q-review">
-            <p className="lead">
-              Check your answers below. You can return to any section to edit. Submission is for your setup
-              consultation — it does not finalise configuration or turn the receptionist on.
+              <button type="button" className="portal-button" disabled={busy} onClick={() => void retrySave()}>
+                Retry save
+              </button>
+              {" "}Your answers stay on this page until you leave or refresh. Nothing has been discarded.
             </p>
-            <dl className="setup-q-review-list">
-              <div>
-                <dt>Completed with your answers</dt>
-                <dd>{progress.answeredSections} of 5</dd>
-              </div>
-              <div>
-                <dt>Marked for help</dt>
-                <dd>{progress.unsureCount}</dd>
-              </div>
-              <div>
-                <dt>Still light on detail</dt>
-                <dd>{progress.unansweredHints.length ? progress.unansweredHints.join(", ") : "Looking good"}</dd>
-              </div>
-              <div>
-                <dt>Submission status</dt>
-                <dd>{statusCopy()}</dd>
-              </div>
-            </dl>
-            {initialLocationOverrides.length > 0 ? (
-              <p className="setup-q-note">
-                Stored location-specific answers exist for {initialLocationOverrides.map(item => item.locationName).join(", ")}.
-                They are preserved and will be reviewed during assisted setup.
-              </p>
-            ) : null}
-            <div className="setup-q-review-sections">
-              {review.map(section => (
-                <article key={section.step} className="setup-q-review-section">
-                  <div className="setup-q-review-section-head">
-                    <h3>{section.label}</h3>
-                    <button type="button" className="portal-button secondary" onClick={() => void go(section.step)}>
-                      Edit {section.label}
+          ) : null}
+
+          <section className="setup-questionnaire-panel" aria-labelledby="setup-q-step-heading">
+            <h2 id="setup-q-step-heading">{QUESTIONNAIRE_STEP_LABELS[step]}</h2>
+
+            {step === "business" ? (
+              <div className="setup-q-grid">
+                <Field id="tradingName" label="Trading name" hint="As used for your business records.">
+                  <input
+                    id="tradingName"
+                    aria-label="Trading name"
+                    value={answers.business.tradingName ?? ""}
+                    onChange={event => patchBusiness({ tradingName: event.target.value })}
+                  />
+                </Field>
+                <Field id="customerFacingName" label="Name callers should hear" hint="How your receptionist should refer to the business.">
+                  <input
+                    id="customerFacingName"
+                    aria-label="Name callers should hear"
+                    value={answers.business.customerFacingName ?? ""}
+                    onChange={event => patchBusiness({ customerFacingName: event.target.value })}
+                  />
+                </Field>
+                <Field id="website" label="Website" badge="Optional">
+                  <input
+                    id="website"
+                    aria-label="Website"
+                    value={answers.business.website ?? ""}
+                    onChange={event => patchBusiness({ website: event.target.value })}
+                    placeholder="https://"
+                  />
+                </Field>
+                <Field
+                  id="description"
+                  label="What does your business do?"
+                  hint="A short explanation your receptionist can use when callers ask."
+                  example={examples.description}
+                >
+                  <textarea
+                    id="description"
+                    aria-label="What does your business do?"
+                    rows={4}
+                    value={answers.business.description ?? ""}
+                    onChange={event => patchBusiness({ description: event.target.value })}
+                  />
+                  <Unsure path="business.description" uncertainty={uncertainty} onToggle={toggleUnsure} />
+                </Field>
+                <Field
+                  id="servicesProvided"
+                  label="What services do you offer?"
+                  hint="Add each service as a short tag. These stay stored as one list for your draft."
+                  example={examples.services.join(", ")}
+                >
+                  <div className="setup-q-service-tags" aria-live="polite">
+                    {serviceTags.map((tag, index) => (
+                      <span key={`${tag}-${index}`} className="setup-q-service-tag">
+                        {tag}
+                        <button type="button" onClick={() => removeServiceTag(index)} aria-label={`Remove ${tag}`}>
+                          Remove
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="setup-q-service-add">
+                    <input
+                      id="servicesProvided"
+                      aria-label="Add a service"
+                      value={serviceDraft}
+                      onChange={event => setServiceDraft(event.target.value)}
+                      onKeyDown={event => {
+                        if (event.key === "Enter") {
+                          event.preventDefault()
+                          addServiceTag()
+                        }
+                      }}
+                      placeholder="e.g. Boiler servicing"
+                    />
+                    <button type="button" className="portal-button secondary" onClick={addServiceTag}>
+                      Add service
                     </button>
                   </div>
-                  <ul className="setup-q-review-fields">
-                    {section.fields.map(field => (
-                      <li key={field.key} data-kind={field.kind}>
-                        <div>
-                          <strong>{field.label}</strong>
-                          <span className="setup-q-review-kind">{kindLabel(field.kind)}</span>
+                </Field>
+                <Field
+                  id="areasCovered"
+                  label="Where do you provide your services?"
+                  example={examples.areas}
+                >
+                  <textarea
+                    id="areasCovered"
+                    aria-label="Where do you provide your services?"
+                    rows={2}
+                    value={answers.business.areasCovered ?? ""}
+                    onChange={event => patchBusiness({ areasCovered: event.target.value })}
+                  />
+                </Field>
+                <Field
+                  id="servicesNotProvided"
+                  label="Are there any jobs you don't take on?"
+                  badge="Optional"
+                  hint="Helps the receptionist avoid incorrect promises."
+                  example={examples.notProvided}
+                >
+                  <textarea
+                    id="servicesNotProvided"
+                    aria-label="Are there any jobs you don't take on?"
+                    rows={2}
+                    value={answers.business.servicesNotProvided ?? ""}
+                    onChange={event => patchBusiness({ servicesNotProvided: event.target.value })}
+                  />
+                </Field>
+                <div className="setup-q-field">
+                  <div className="setup-q-field-heading">
+                    <h3 className="setup-q-subheading">Common questions callers ask</h3>
+                    <span className="setup-q-badge">Up to {MAX_FAQ_PAIRS}</span>
+                  </div>
+                  <p className="setup-q-hint">
+                    Add question-and-answer pairs your receptionist can use. Empty cards are not saved.
+                  </p>
+                  <div className="setup-q-faq-list">
+                    {answers.business.faqs.map((entry, index) => (
+                      <article key={`faq-${index}`} className="setup-q-faq-card">
+                        <Field id={`faq-question-${index}`} label={`Question ${index + 1}`} example={index === 0 ? examples.faqQuestion : undefined}>
+                          <input
+                            id={`faq-question-${index}`}
+                            aria-label={`FAQ question ${index + 1}`}
+                            value={entry.question}
+                            onChange={event => updateFaq(index, { question: event.target.value })}
+                          />
+                        </Field>
+                        <Field id={`faq-answer-${index}`} label="Approved answer" example={index === 0 ? examples.faqAnswer : undefined}>
+                          <textarea
+                            id={`faq-answer-${index}`}
+                            aria-label={`FAQ answer ${index + 1}`}
+                            rows={3}
+                            value={entry.answer}
+                            onChange={event => updateFaq(index, { answer: event.target.value })}
+                          />
+                        </Field>
+                        <button type="button" className="portal-button secondary" onClick={() => removeFaq(index)}>
+                          Remove
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                  <button type="button" className="portal-button secondary" onClick={addFaq}>
+                    Add question
+                  </button>
+                  {faqError ? <p className="setup-q-error" role="alert">{faqError}</p> : null}
+                </div>
+                <Field
+                  id="otherKnowledge"
+                  label="What else would you like your receptionist to know?"
+                  badge="Optional"
+                  example={examples.otherKnowledge}
+                >
+                  <textarea
+                    id="otherKnowledge"
+                    aria-label="What else would you like your receptionist to know?"
+                    rows={3}
+                    value={answers.business.otherKnowledge ?? ""}
+                    onChange={event => patchBusiness({ otherKnowledge: event.target.value })}
+                  />
+                </Field>
+                <p className="setup-q-note">
+                  Contact details on file: {prepopulate.contactName ?? "—"} · {prepopulate.contactEmail ?? "—"}
+                  {prepopulate.contactPhone ? ` · ${prepopulate.contactPhone}` : ""}. Legal and billing details stay under existing account controls.
+                </p>
+                {prepopulate.locations.length > 1 ? (
+                  <p className="setup-q-note">
+                    This subscription covers {prepopulate.locations.length} locations. Location-specific overrides are preserved if already stored, but editing them is deferred until assisted setup.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {step === "hours" ? (
+              <div className="setup-q-grid">
+                <Field id="timezone" label="Timezone" hint="Use a real timezone name, for example Europe/London.">
+                  <input
+                    id="timezone"
+                    aria-label="Timezone"
+                    value={answers.hours.timezone ?? ""}
+                    onChange={event => patchHours({ timezone: event.target.value })}
+                  />
+                </Field>
+                <div className="setup-q-hours">
+                  <div className="setup-q-hours-head">
+                    <h3>Normal opening hours</h3>
+                    <div className="setup-q-hours-actions">
+                      <button type="button" className="portal-button secondary" onClick={copyMonday}>
+                        Copy Monday to weekdays
+                      </button>
+                      <button type="button" className="portal-button secondary" onClick={copyMondayToAll}>
+                        Copy Monday to all days
+                      </button>
+                    </div>
+                  </div>
+                  <p className="setup-q-hint">
+                    Missed-call handling by your receptionist is separate from these business opening hours.
+                  </p>
+                  <ul className="setup-q-hours-list">
+                    {hours.map(entry => (
+                      <li key={entry.day} className={entry.closed ? "is-closed" : undefined}>
+                        <span className="setup-q-hours-day">{DAY_LABELS[entry.day]}</span>
+                        <div className="setup-q-hours-toggle" role="group" aria-label={`${DAY_LABELS[entry.day]} open or closed`}>
+                          <button
+                            type="button"
+                            className={!entry.closed ? "is-active" : undefined}
+                            aria-pressed={!entry.closed}
+                            onClick={() => setDay(entry.day, {
+                              closed: false,
+                              opens: entry.opens ?? "09:00",
+                              closes: entry.closes ?? "17:30",
+                              breaks: entry.breaks ?? [],
+                            })}
+                          >
+                            Open
+                          </button>
+                          <button
+                            type="button"
+                            className={entry.closed ? "is-active" : undefined}
+                            aria-pressed={entry.closed}
+                            onClick={() => setDay(entry.day, {
+                              closed: true,
+                              opens: null,
+                              closes: null,
+                              breaks: [],
+                            })}
+                          >
+                            Closed
+                          </button>
                         </div>
-                        <p>
-                          {field.value
-                            ? (field.key.startsWith("calls.") && field.key !== "calls.enquiryDetails" && field.key !== "calls.specialInstructions" && field.key !== "calls.directContactRules"
-                              ? callHandlingLabel(field.value) ?? field.value
-                              : field.value)
-                            : "—"}
-                        </p>
+                        {!entry.closed ? (
+                          <>
+                            <input
+                              aria-label={`${DAY_LABELS[entry.day]} opens`}
+                              type="time"
+                              value={entry.opens ?? ""}
+                              onChange={event => setDay(entry.day, { opens: event.target.value || null })}
+                            />
+                            <input
+                              aria-label={`${DAY_LABELS[entry.day]} closes`}
+                              type="time"
+                              value={entry.closes ?? ""}
+                              onChange={event => setDay(entry.day, { closes: event.target.value || null })}
+                            />
+                          </>
+                        ) : <span className="muted setup-q-hours-closed-label">Closed all day</span>}
                       </li>
                     ))}
                   </ul>
-                </article>
-              ))}
+                </div>
+                <Field id="exceptionalHours" label="Holiday and exceptional hours">
+                  <textarea
+                    id="exceptionalHours"
+                    aria-label="Holiday and exceptional hours"
+                    rows={3}
+                    value={answers.hours.exceptionalHours ?? ""}
+                    onChange={event => patchHours({ exceptionalHours: event.target.value })}
+                  />
+                  <Unsure path="hours.exceptionalHours" uncertainty={uncertainty} onToggle={toggleUnsure} />
+                </Field>
+                <fieldset className="setup-q-fieldset">
+                  <legend>What should happen outside opening hours?</legend>
+                  <p className="setup-q-hint">
+                    Choose a recommended option, or write your own. Missed-call forwarding is set up separately.
+                  </p>
+                  <div className="setup-q-option-cards">
+                    {OUT_OF_HOURS_OPTIONS.map(option => (
+                      <label key={option.value} className={`setup-q-option-card${matchedOutOfHours?.value === option.value && !outOfHoursCustom ? " is-selected" : ""}`}>
+                        <input
+                          type="radio"
+                          name="outOfHours"
+                          checked={!outOfHoursCustom && matchedOutOfHours?.value === option.value}
+                          onChange={() => selectOutOfHours(option.value)}
+                        />
+                        <span>
+                          <strong>{option.label}</strong>
+                          <span className="setup-q-choice-hint">{option.text}</span>
+                        </span>
+                      </label>
+                    ))}
+                    <label className={`setup-q-option-card${outOfHoursCustom ? " is-selected" : ""}`}>
+                      <input
+                        type="radio"
+                        name="outOfHours"
+                        checked={outOfHoursCustom}
+                        onChange={() => selectOutOfHours("custom")}
+                      />
+                      <span>
+                        <strong>Write my own instructions</strong>
+                        <span className="setup-q-choice-hint">Use this when none of the recommended options fit.</span>
+                      </span>
+                    </label>
+                  </div>
+                  {outOfHoursCustom || (!matchedOutOfHours && Boolean(answers.hours.outOfHours)) ? (
+                    <Field id="outOfHours" label="Custom out-of-hours instructions">
+                      <textarea
+                        id="outOfHours"
+                        aria-label="Out-of-hours handling"
+                        rows={3}
+                        value={answers.hours.outOfHours ?? ""}
+                        onChange={event => {
+                          setOutOfHoursCustom(true)
+                          patchHours({ outOfHours: event.target.value })
+                        }}
+                      />
+                    </Field>
+                  ) : null}
+                </fieldset>
+                <Field id="urgentRules" label="Emergency availability">
+                  <textarea
+                    id="urgentRules"
+                    aria-label="Emergency availability"
+                    rows={3}
+                    value={answers.hours.urgentRules ?? ""}
+                    onChange={event => patchHours({ urgentRules: event.target.value })}
+                  />
+                </Field>
+                <Field
+                  id="holidayNotes"
+                  label="Preferred callback windows"
+                  hint="Describe when you prefer callbacks, for example weekday mornings."
+                >
+                  <textarea
+                    id="holidayNotes"
+                    aria-label="Preferred callback windows"
+                    rows={2}
+                    value={answers.hours.holidayNotes ?? ""}
+                    onChange={event => patchHours({ holidayNotes: event.target.value })}
+                    placeholder="Weekday mornings"
+                  />
+                </Field>
+              </div>
+            ) : null}
+
+            {step === "receptionist" ? (
+              <div className="setup-q-grid">
+                <fieldset className="setup-q-fieldset">
+                  <legend>Preferred voice</legend>
+                  <p className="setup-q-hint">No live voice previews here — we will confirm available voices with you.</p>
+                  <div className="setup-q-option-cards setup-q-option-cards--voice">
+                    {VOICE_OPTIONS.map(option => (
+                      <label
+                        key={option.value}
+                        className={`setup-q-option-card${answers.receptionist.voicePresentation === option.value ? " is-selected" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name="voice"
+                          checked={answers.receptionist.voicePresentation === option.value}
+                          onChange={() => patchReceptionist({ voicePresentation: option.value })}
+                        />
+                        <span>
+                          <strong>{option.label}</strong>
+                          <span className="setup-q-choice-hint">{option.detail}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <Unsure path="receptionist.voicePresentation" uncertainty={uncertainty} onToggle={toggleUnsure} />
+                </fieldset>
+                <Field id="accent" label="Preferred accent" hint="We will only use accents that are available for your language.">
+                  <input
+                    id="accent"
+                    aria-label="Preferred accent"
+                    value={answers.receptionist.accent ?? ""}
+                    onChange={event => patchReceptionist({ accent: event.target.value })}
+                    placeholder="British"
+                  />
+                  <Unsure path="receptionist.accent" uncertainty={uncertainty} onToggle={toggleUnsure} />
+                </Field>
+                <Field id="spokenLanguage" label="Primary language" hint="Use a language code such as en-GB.">
+                  <input
+                    id="spokenLanguage"
+                    aria-label="Primary language"
+                    value={answers.receptionist.spokenLanguage ?? ""}
+                    onChange={event => patchReceptionist({ spokenLanguage: event.target.value })}
+                  />
+                </Field>
+                <Field
+                  id="additionalLanguages"
+                  label="Additional languages"
+                  badge="Optional"
+                  hint="Up to four, comma separated (for example fr, es). Duplicates are rejected."
+                >
+                  <input
+                    id="additionalLanguages"
+                    aria-label="Additional languages"
+                    value={answers.receptionist.additionalLanguages.join(", ")}
+                    onChange={event => {
+                      const parts = event.target.value.split(",").map(item => item.trim()).filter(Boolean)
+                      if (parts.length > 4) {
+                        setLanguageError("You can add up to four additional languages. Remove one before adding another.")
+                        return
+                      }
+                      const lowered = parts.map(item => item.toLowerCase())
+                      if (new Set(lowered).size !== lowered.length) {
+                        setLanguageError("Each additional language can only appear once.")
+                        return
+                      }
+                      setLanguageError(null)
+                      patchReceptionist({ additionalLanguages: parts })
+                    }}
+                  />
+                  {languageError ? <p className="setup-q-error" role="alert">{languageError}</p> : null}
+                </Field>
+                <fieldset className="setup-q-fieldset">
+                  <legend>Personality and tone</legend>
+                  <div className="setup-q-option-cards setup-q-option-cards--personality">
+                    {PERSONALITY_OPTIONS.map(option => (
+                      <label
+                        key={option.value}
+                        className={`setup-q-option-card${answers.receptionist.personality === option.value ? " is-selected" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name="personality"
+                          checked={answers.receptionist.personality === option.value}
+                          onChange={() => patchReceptionist({ personality: option.value })}
+                        />
+                        <span>
+                          <strong>{option.label}</strong>
+                          <span className="setup-q-choice-hint">{option.detail}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <Field id="receptionistName" label="Receptionist name" badge="Optional">
+                  <input
+                    id="receptionistName"
+                    aria-label="Receptionist name"
+                    value={answers.receptionist.receptionistName ?? ""}
+                    onChange={event => patchReceptionist({ receptionistName: event.target.value })}
+                  />
+                </Field>
+                <Field
+                  id="greeting"
+                  label="Welcome greeting"
+                  hint="Suggested greetings can be edited. Examples are guidance only until you choose one."
+                  example={examples.greeting}
+                >
+                  <textarea
+                    id="greeting"
+                    aria-label="Welcome greeting"
+                    rows={3}
+                    value={answers.receptionist.greeting ?? ""}
+                    onChange={event => patchReceptionist({ greeting: event.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className="portal-button secondary"
+                    onClick={() => patchReceptionist({ greeting: examples.greeting })}
+                  >
+                    Use suggested greeting
+                  </button>
+                </Field>
+                <Field id="pronunciationNotes" label="Pronunciation notes" hint="Business names and important terms.">
+                  <textarea
+                    id="pronunciationNotes"
+                    aria-label="Pronunciation notes"
+                    rows={3}
+                    value={answers.receptionist.pronunciationNotes ?? ""}
+                    onChange={event => patchReceptionist({ pronunciationNotes: event.target.value })}
+                  />
+                </Field>
+                <Field id="communicationPreferences" label="Special communication preferences">
+                  <textarea
+                    id="communicationPreferences"
+                    aria-label="Special communication preferences"
+                    rows={3}
+                    value={answers.receptionist.communicationPreferences ?? ""}
+                    onChange={event => patchReceptionist({ communicationPreferences: event.target.value })}
+                  />
+                </Field>
+              </div>
+            ) : null}
+
+            {step === "calls" ? (
+              <div className="setup-q-grid">
+                <p className="setup-q-note">
+                  Your receptionist must not make unauthorised promises, confirm appointments, or guarantee callbacks.
+                  Do not include passwords, payment card details, or other sensitive credentials.
+                </p>
+                {CALL_SCENARIOS.map(scenario => {
+                  const recommended = CALL_HANDLING_OPTIONS.find(option => option.value === scenario.recommended)
+                  return (
+                    <fieldset key={scenario.key} className="setup-q-fieldset">
+                      <legend>{scenario.label}</legend>
+                      <p className="setup-q-hint">
+                        Recommended: {recommended?.label}
+                        {recommended?.hint ? ` — ${recommended.hint}` : ""}
+                      </p>
+                      <div className="setup-q-option-cards setup-q-option-cards--calls">
+                        {CALL_HANDLING_OPTIONS.map(option => (
+                          <label
+                            key={option.value}
+                            className={`setup-q-option-card${answers.calls[scenario.key as CallScenarioKey] === option.value ? " is-selected" : ""}${option.value === scenario.recommended ? " is-recommended" : ""}`}
+                          >
+                            <input
+                              type="radio"
+                              name={scenario.key}
+                              checked={answers.calls[scenario.key as CallScenarioKey] === option.value}
+                              onChange={() => patchCalls({ [scenario.key]: option.value })}
+                            />
+                            <span>
+                              <strong>{option.label}</strong>
+                              <span className="setup-q-choice-hint">{option.hint}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <Unsure path={`calls.${scenario.key}`} uncertainty={uncertainty} onToggle={toggleUnsure} />
+                    </fieldset>
+                  )
+                })}
+                {showSpecialInstructions ? (
+                  <Field
+                    id="specialInstructions"
+                    label="Extra instructions"
+                    hint="Use when a recommended choice needs more detail, or when you chose “Follow the extra instructions below”."
+                  >
+                    <textarea
+                      id="specialInstructions"
+                      aria-label="Extra instructions"
+                      rows={3}
+                      value={answers.calls.specialInstructions ?? ""}
+                      onChange={event => patchCalls({ specialInstructions: event.target.value })}
+                    />
+                  </Field>
+                ) : (
+                  <p className="setup-q-note">
+                    Extra instructions appear when you choose “Follow the extra instructions below” or already have notes saved.
+                  </p>
+                )}
+                <Field
+                  id="directContactRules"
+                  label="Approved direct contact details"
+                  badge="Optional"
+                  hint="Only contacts you are happy for the receptionist to share."
+                >
+                  <textarea
+                    id="directContactRules"
+                    aria-label="Approved direct contact details"
+                    rows={2}
+                    value={answers.calls.directContactRules ?? ""}
+                    onChange={event => patchCalls({ directContactRules: event.target.value })}
+                  />
+                </Field>
+                <fieldset className="setup-q-fieldset">
+                  <legend>Details to capture (up to {MAX_ENQUIRY_DETAILS})</legend>
+                  <p className="setup-q-hint">
+                    Choose from the list or add your own short questions. Limits match Telloya enquiry details (3–80 characters each).
+                  </p>
+                  <div className="setup-q-chips">
+                    {PREDEFINED_ENQUIRY_DETAILS.map(option => (
+                      <label key={option} className="setup-q-choice">
+                        <input
+                          type="checkbox"
+                          checked={answers.calls.enquiryDetails.includes(option)}
+                          onChange={() => toggleEnquiry(option)}
+                        />
+                        {option}
+                      </label>
+                    ))}
+                  </div>
+                  {customEnquiryItems.length > 0 ? (
+                    <ul className="setup-q-custom-list">
+                      {customEnquiryItems.map(item => (
+                        <li key={item}>
+                          <span>{item}</span>
+                          <button type="button" className="portal-button secondary" onClick={() => toggleEnquiry(item)}>
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <div className="setup-q-custom-add">
+                    <input
+                      id="customEnquiry"
+                      aria-label="Add a custom question"
+                      value={customEnquiry}
+                      onChange={event => setCustomEnquiry(event.target.value)}
+                      placeholder="Preferred appointment day"
+                    />
+                    <button type="button" className="portal-button secondary" onClick={addCustomEnquiry}>
+                      Add custom question
+                    </button>
+                  </div>
+                  {enquiryError ? <p className="setup-q-error" role="alert">{enquiryError}</p> : null}
+                </fieldset>
+              </div>
+            ) : null}
+
+            {step === "notifications" ? (
+              <div className="setup-q-grid">
+                <p className="setup-q-note">
+                  Enquiry summaries arrive by email. Choosing who should receive them here does not send any messages yet.
+                </p>
+                <Field
+                  id="primaryRecipientName"
+                  label="Who should receive enquiry summaries?"
+                  hint="We prefill this from your account details where available."
+                >
+                  <input
+                    id="primaryRecipientName"
+                    aria-label="Who should receive enquiry summaries?"
+                    value={answers.notifications.primaryRecipientName ?? ""}
+                    onChange={event => patchNotifications({ primaryRecipientName: event.target.value })}
+                  />
+                </Field>
+                <Field id="primaryRecipientEmail" label="Their email address">
+                  <input
+                    id="primaryRecipientEmail"
+                    aria-label="Their email address"
+                    value={answers.notifications.primaryRecipientEmail ?? ""}
+                    onChange={event => patchNotifications({ primaryRecipientEmail: event.target.value })}
+                  />
+                </Field>
+                <Field
+                  id="additionalEmails"
+                  label="Anyone else who should get a copy?"
+                  badge="Optional"
+                  hint="Up to five extra email addresses. One address per line."
+                >
+                  <textarea
+                    id="additionalEmails"
+                    aria-label="Anyone else who should get a copy?"
+                    rows={2}
+                    value={answers.notifications.additionalEmails.join("\n")}
+                    onChange={event => {
+                      const parts = event.target.value.split("\n").map(item => item.trim()).filter(Boolean)
+                      if (parts.length > 5) {
+                        setEmailError("You can add up to five additional recipients.")
+                        return
+                      }
+                      const lowered = parts.map(item => item.toLowerCase())
+                      if (new Set(lowered).size !== lowered.length) {
+                        setEmailError("Each recipient can only appear once.")
+                        return
+                      }
+                      setEmailError(null)
+                      patchNotifications({ additionalEmails: parts })
+                    }}
+                  />
+                  {emailError ? <p className="setup-q-error" role="alert">{emailError}</p> : null}
+                </Field>
+                <Field id="urgentNotification" label="How should we flag urgent enquiries?">
+                  <textarea
+                    id="urgentNotification"
+                    aria-label="How should we flag urgent enquiries?"
+                    rows={3}
+                    value={answers.notifications.urgentNotification ?? ""}
+                    onChange={event => patchNotifications({ urgentNotification: event.target.value })}
+                  />
+                </Field>
+                <Field id="summaryRequirements" label="What should each enquiry summary include?">
+                  <textarea
+                    id="summaryRequirements"
+                    aria-label="What should each enquiry summary include?"
+                    rows={3}
+                    value={answers.notifications.summaryRequirements ?? ""}
+                    onChange={event => patchNotifications({ summaryRequirements: event.target.value })}
+                  />
+                </Field>
+              </div>
+            ) : null}
+
+            {step === "review" ? (
+              <div className="setup-q-review">
+                <p className="lead">
+                  Check your answers below. You can return to any section to edit. Submission is for your setup
+                  consultation — it does not finalise configuration or turn the receptionist on.
+                </p>
+                <dl className="setup-q-review-list">
+                  <div>
+                    <dt>Completed with your answers</dt>
+                    <dd>{progress.answeredSections} of 5</dd>
+                  </div>
+                  <div>
+                    <dt>Marked for help</dt>
+                    <dd>{progress.unsureCount}</dd>
+                  </div>
+                  <div>
+                    <dt>Still light on detail</dt>
+                    <dd>{progress.unansweredHints.length ? progress.unansweredHints.join(", ") : "Looking good"}</dd>
+                  </div>
+                  <div>
+                    <dt>Submission status</dt>
+                    <dd>{statusCopy()}</dd>
+                  </div>
+                </dl>
+                {initialLocationOverrides.length > 0 ? (
+                  <p className="setup-q-note">
+                    Stored location-specific answers exist for {initialLocationOverrides.map(item => item.locationName).join(", ")}.
+                    They are preserved and will be reviewed during assisted setup.
+                  </p>
+                ) : null}
+                <div className="setup-q-review-sections">
+                  {review.map(section => (
+                    <article key={section.step} className="setup-q-review-section">
+                      <div className="setup-q-review-section-head">
+                        <h3>{section.label}</h3>
+                        <button type="button" className="portal-button secondary" onClick={() => void go(section.step)}>
+                          Edit {section.label}
+                        </button>
+                      </div>
+                      <ul className="setup-q-review-fields">
+                        {section.fields.map(field => (
+                          <li key={field.key} data-kind={field.kind}>
+                            <div>
+                              <strong>{field.label}</strong>
+                              <span className="setup-q-review-kind">{kindLabel(field.kind)}</span>
+                            </div>
+                            <p>
+                              {field.value
+                                ? (field.key.startsWith("calls.") && field.key !== "calls.enquiryDetails" && field.key !== "calls.specialInstructions" && field.key !== "calls.directContactRules"
+                                  ? callHandlingLabel(field.value) ?? field.value
+                                  : field.value)
+                                : "—"}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </article>
+                  ))}
+                </div>
+                <p className="setup-q-note">
+                  Thank you. We&apos;ll review your answers with you during your setup consultation and finalise
+                  how your receptionist should work before preparing it for your business.
+                </p>
+              </div>
+            ) : null}
+          </section>
+
+          <div className="setup-questionnaire-footer">
+            <div className="setup-centre-actions">
+              {stepIndex > 0 ? (
+                <button type="button" className="portal-button secondary" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex - 1]!)}>
+                  Back
+                </button>
+              ) : null}
+              {step !== "review" ? (
+                <button type="button" className="portal-button" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex + 1]!)}>
+                  Save and continue
+                </button>
+              ) : (
+                <button type="button" className="portal-button" onClick={() => void submit()}>
+                  {status === "submitted" && dirty ? "Resubmit for review" : "Submit for review"}
+                </button>
+              )}
+              <button type="button" className="portal-button secondary" onClick={() => void saveAndExit()}>
+                Save and exit
+              </button>
+              <button type="button" className="portal-button secondary" onClick={() => void help()}>
+                Help me set up
+              </button>
             </div>
-            <p className="setup-q-note">
-              Thank you. We&apos;ll review your answers with you during your setup consultation and finalise
-              how your receptionist should work before preparing it for your business.
+            <p className="setup-centre-actions-note muted">
+              Prefer a helping hand? Our team can guide you through the questions.
+            </p>
+            <p>
+              <a
+                href="/portal/onboarding/setup"
+                onClick={event => {
+                  if (!confirmLeave()) event.preventDefault()
+                }}
+              >
+                Back to Setup Centre
+              </a>
             </p>
           </div>
-        ) : null}
-      </section>
-
-      <div className="setup-questionnaire-footer">
-        <div className="setup-centre-actions">
-          {stepIndex > 0 ? (
-            <button type="button" className="portal-button secondary" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex - 1]!)}>
-              Back
-            </button>
-          ) : null}
-          {step !== "review" ? (
-            <button type="button" className="portal-button" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex + 1]!)}>
-              Save and continue
-            </button>
-          ) : (
-            <button type="button" className="portal-button" onClick={() => void submit()}>
-              {status === "submitted" && dirty ? "Resubmit for review" : "Submit for review"}
-            </button>
-          )}
-          <button type="button" className="portal-button secondary" onClick={() => void saveAndExit()}>
-            Save and exit
-          </button>
-          <button type="button" className="portal-button secondary" onClick={() => void help()}>
-            Help me set up
-          </button>
         </div>
-        <p className="setup-centre-actions-note muted">
-          Need a little help? Complete as much as you can, and our setup team will help you with the remaining questions.
-          Help opens our contact page after your answers are saved. It does not book an appointment.
-        </p>
-        <p>
-          <a
-            href="/portal/onboarding/setup"
-            onClick={event => {
-              if (!confirmLeave()) event.preventDefault()
-            }}
-          >
-            Back to Setup Centre
-          </a>
-        </p>
+
+        <HelpRail onHelp={() => void help()} busy={busy} />
       </div>
     </div>
   )

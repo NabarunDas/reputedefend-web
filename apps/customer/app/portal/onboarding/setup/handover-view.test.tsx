@@ -88,10 +88,12 @@ describe("premium Setup Centre", () => {
       `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`,
     )
     expect(screen.getByRole("heading", { name: "Personalise your AI receptionist" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Start personalising your receptionist" })).toBeDisabled()
+    expect(screen.getByRole("link", { name: "Start personalising your receptionist" })).toHaveAttribute(
+      "href",
+      "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
+    )
     expect(screen.getByRole("link", { name: "Contact the setup team" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
-    expect(screen.getByText(/does not submit a structured assistance request or book an appointment/i)).toBeTruthy()
-    expect(screen.getByText(/Guided questions are being prepared/i)).toBeTruthy()
+    expect(screen.getByText(/Incomplete answers are fine/i)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/next release|browser storage|SETUP-0/i)
     const journey = screen.getByRole("list", { name: "Telloya setup journey" })
     expect(journey.textContent).toContain("Tell us about your business")
@@ -178,7 +180,10 @@ describe("premium Setup Centre", () => {
     }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Growth" } }} />)
     expect(screen.getByText(/Setup is underway/i)).toBeTruthy()
     expect(screen.getByText("Telloya Growth")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Continue your setup" })).toBeDisabled()
+    expect(screen.getByRole("link", { name: "Continue your setup" })).toHaveAttribute(
+      "href",
+      "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
+    )
     expect(screen.getByRole("link", { name: "Contact the setup team" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
     expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
     expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls yet/i)
@@ -268,6 +273,25 @@ describe("premium Setup Centre", () => {
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
     expect(document.body.textContent).toMatch(/not proof that forwarding is switched on/)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls|Service activated/)
+  })
+
+  it("shows review CTA when questionnaire answers are submitted for consultation", () => {
+    render(
+      <HandoverView
+        subscriptions={[paid]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Basic" } }}
+        questionnaires={{ [paid.reference]: { state: "submitted" } }}
+      />,
+    )
+    expect(screen.getByRole("link", { name: "Review your answers" })).toHaveAttribute(
+      "href",
+      "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
+    )
+    const journey = screen.getByRole("list", { name: "Telloya setup journey" })
+    expect(journey.textContent).toMatch(/Tell us about your business[\s\S]*Complete/)
+    expect(journey.textContent).toMatch(/Setup consultation[\s\S]*(Waiting for Telloya|Awaiting your setup consultation)/i)
+    expect(document.body.textContent).toMatch(/does not finalise configuration/i)
   })
 
   it("routes active service to the workspace without implying onboarding is still required", () => {

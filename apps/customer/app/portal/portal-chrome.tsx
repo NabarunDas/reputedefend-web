@@ -52,7 +52,8 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       pathname === "/portal/products/visual"
       || pathname === "/portal/onboarding/offer/visual"
       || pathname === "/portal/onboarding/visual"
-      || pathname === "/portal/onboarding/setup/visual"
+      ||       pathname === "/portal/onboarding/setup/visual"
+      || pathname === "/portal/onboarding/setup/questionnaire/visual"
       || pathname === "/portal/telloya/visual"
       || pathname.startsWith("/portal/telloya/visual/")
     )

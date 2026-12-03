@@ -6,6 +6,7 @@ import {
   type SetupCentreModel,
   type SetupCentrePlanInput,
   type SetupMilestoneState,
+  type SetupQuestionnaireInput,
 } from "@/lib/portal/onboarding/setup-centre"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
 import { CopyForwardingNumber } from "./copy-number"
@@ -240,12 +241,14 @@ function SubscriptionSetup({
   subscription,
   confirmation,
   plan,
+  questionnaire,
 }: {
   subscription: HandoverSubscription
   confirmation: CommercialPaymentConfirmation | null
   plan: SetupCentrePlanInput | null
+  questionnaire: SetupQuestionnaireInput | null
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire)
   return (
     <article className="setup-centre-subscription">
       <SetupHero model={model} />
@@ -276,10 +279,12 @@ export function HandoverView({
   subscriptions,
   confirmations = {},
   plans = {},
+  questionnaires = {},
 }: {
   subscriptions: readonly HandoverSubscription[]
   confirmations?: Readonly<Record<string, CommercialPaymentConfirmation | null>>
   plans?: Readonly<Record<string, SetupCentrePlanInput | null>>
+  questionnaires?: Readonly<Record<string, SetupQuestionnaireInput | null>>
 }) {
   return (
     <div className="setup-centre">
@@ -301,6 +306,7 @@ export function HandoverView({
             subscription={subscription}
             confirmation={confirmations[subscription.reference] ?? null}
             plan={plans[subscription.reference] ?? (subscription.plan ? { tier: subscription.plan } : null)}
+            questionnaire={questionnaires[subscription.reference] ?? null}
           />
         ))
       )}

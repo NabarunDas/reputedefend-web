@@ -24,9 +24,9 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261202200000_telloya_commercial_payment_confirmation_v1.sql")
-    expect(migrationHead.version).toBe("20261202200000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261203010000_customer_setup_questionnaire_v1.sql")
+    expect(migrationHead.version).toBe("20261203010000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
@@ -41,7 +41,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261203010000_customer_setup_questionnaire_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -188,13 +188,19 @@ describe("the migration chain manifest", () => {
       category: "Customer commercial payment confirmation",
       probe: "public.customer_portal_commercial_payment_confirmation_v1",
     })
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Customer commercial payment confirmation",
-      probe: "public.customer_portal_commercial_payment_confirmation_v1",
+      category: "Customer setup questionnaire",
+      probe: "public.customer_portal_setup_questionnaire_v1",
     })
+    const questionnaireSql = readFileSync(new URL("20261203010000_customer_setup_questionnaire_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(questionnaireSql)).toBe(22696)
+    expect(createHash("md5").update(questionnaireSql).digest("hex")).toBe("76dd661dd15ad1f48434983d6271ae3d")
+    expect(createHash("sha256").update(questionnaireSql).digest("hex")).toBe(
+      "5e12a3655e8523348b7f4a16e11044a00e887ea21d15edee6191c6daa0b6ec18",
+    )
     expect(findMigration("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")).toMatchObject({
       version: "20261201220000",
       appliedToDev: true,

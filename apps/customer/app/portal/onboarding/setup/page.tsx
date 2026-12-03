@@ -3,7 +3,8 @@ import { portalAvailable } from "@/lib/portal/config"
 import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
-import type { SetupCentrePlanInput } from "@/lib/portal/onboarding/setup-centre"
+import { loadQuestionnaireSummaries } from "@/lib/portal/onboarding/questionnaire-load"
+import type { SetupCentrePlanInput, SetupQuestionnaireInput } from "@/lib/portal/onboarding/setup-centre"
 import {
   loadCommercialPaymentConfirmation,
   type CommercialPaymentConfirmation,
@@ -49,11 +50,25 @@ export default async function SetupHandoverPage() {
     confirmations[subscription.reference] = result.status === "ready" ? result.confirmation : null
   }))
 
+  const summaries = await loadQuestionnaireSummaries(
+    loaded.subscriptions
+      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
+      .map(subscription => subscription.reference),
+  )
+  const questionnaires: Record<string, SetupQuestionnaireInput | null> = {}
+  for (const subscription of loaded.subscriptions) {
+    const summary = summaries[subscription.reference]
+    questionnaires[subscription.reference] = summary
+      ? { state: summary.state, currentStep: summary.currentStep }
+      : { state: "none" }
+  }
+
   return (
     <HandoverView
       subscriptions={loaded.subscriptions}
       confirmations={confirmations}
       plans={plans}
+      questionnaires={questionnaires}
     />
   )
 }

@@ -81,11 +81,27 @@ describe("presentSetupCentre", () => {
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("current")
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
     expect(model.milestones.filter(step => step.state === "current")).toHaveLength(1)
-    expect(model.primaryAction?.kind).toBe("deferred")
-    expect(model.primaryAction?.href).toBeNull()
+    expect(model.primaryAction?.kind).toBe("questionnaire")
+    expect(model.primaryAction?.href).toBe("/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire")
     expect(model.helpAction?.href).toBe(SETUP_CONTACT_SUPPORT_HREF)
     expect(model.helpAction?.label).toBe("Contact the setup team")
     expect(model.showGuard).toBe(false)
+  })
+
+  it("shows continue CTA while a questionnaire draft is in progress", () => {
+    const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "draft", currentStep: "hours" })
+    expect(model.primaryAction?.label).toBe("Continue your setup")
+    expect(model.primaryAction?.kind).toBe("questionnaire")
+    expect(model.milestones.find(step => step.key === "business")?.state).toBe("waiting_customer")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
+  })
+
+  it("shows review CTA after questionnaire submission without inventing consultation completion", () => {
+    const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "submitted" })
+    expect(model.primaryAction?.label).toBe("Review your answers")
+    expect(model.milestones.find(step => step.key === "business")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("waiting_telloya")
+    expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/Awaiting your setup consultation/i)
   })
 
   it("does not infer Basic from a £49 confirmation when plan evidence is missing", () => {

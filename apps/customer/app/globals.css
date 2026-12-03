@@ -6654,3 +6654,221 @@ button.login-text-action:disabled {
     max-width: 18ch;
   }
 }
+
+.setup-questionnaire {
+  --ink: #0b2f28;
+  --muted: #5f746e;
+  --line: color-mix(in srgb, #0b2f28 12%, white);
+  --surface: #f7faf7;
+  --emerald: #0b3d34;
+  --lime: #c6f26d;
+  color: var(--ink);
+  display: grid;
+  gap: 1.25rem;
+  max-width: 46rem;
+}
+
+.setup-questionnaire-hero h1 {
+  margin: 0.2rem 0 0.45rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  line-height: 1.1;
+}
+
+.setup-questionnaire-steps ol {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+}
+
+.setup-questionnaire-steps button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.45rem;
+  align-items: center;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: inherit;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.setup-questionnaire-steps .is-current button {
+  border-color: color-mix(in srgb, var(--emerald) 45%, white);
+  background: color-mix(in srgb, var(--lime) 35%, white);
+}
+
+.setup-questionnaire-step-index {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--emerald);
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.setup-questionnaire-save {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.setup-questionnaire-panel {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.setup-q-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.setup-q-field,
+.setup-q-fieldset {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.setup-q-field > label:not(.setup-q-unsure),
+.setup-q-fieldset legend {
+  font-weight: 650;
+}
+
+.setup-q-hint,
+.setup-q-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.setup-q-field input:not([type="checkbox"]):not([type="radio"]),
+.setup-q-field textarea,
+.setup-q-hours-list input[type="time"] {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+  background: white;
+}
+
+.setup-q-unsure input[type="checkbox"],
+.setup-q-choice input[type="checkbox"],
+.setup-q-choice input[type="radio"] {
+  width: auto;
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+}
+
+.setup-q-unsure,
+.setup-q-choice {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  max-width: 28rem;
+  font-size: 0.92rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.setup-q-unsure {
+  margin-top: 0.2rem;
+}
+
+.setup-q-chips {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.setup-q-hours-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.setup-q-hours-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.setup-q-hours-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.setup-q-hours-list li {
+  display: grid;
+  grid-template-columns: 6.5rem auto 1fr 1fr;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.setup-q-review-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.setup-q-review-list div {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.setup-q-review-list dt {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.setup-q-review-list dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.setup-q-review-sections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.setup-questionnaire-footer {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 768px) {
+  .setup-questionnaire-steps ol {
+    grid-template-columns: 1fr;
+  }
+
+  .setup-q-hours-list li {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 1024px) {
+  .setup-questionnaire {
+    max-width: 52rem;
+  }
+}

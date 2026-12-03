@@ -1,0 +1,82 @@
+# TELLOYA-SETUP-02 — Guided Business and Receptionist Questionnaire
+
+## Implementation summary
+
+Functional customer questionnaire for post-payment Telloya / Complete setup.
+
+**Delivered**
+
+- Route `/portal/onboarding/setup/[reference]/questionnaire` with six guided sections
+- Server-side draft persistence (`save` / `submit`) with optimistic concurrency and idempotent requests
+- Setup Centre Start / Continue / Review CTAs driven by real draft evidence
+- Persistent Help me set up → save, then ProfileRelaunch contact page (SETUP-03 assistance deferred)
+- Shared typed questionnaire contract for future Admin-assisted editing
+- Source-only migration `20261203010000_customer_setup_questionnaire_v1.sql` (unapplied on hosted DEV)
+
+**Not delivered (deferred)**
+
+- SETUP-03 structured assistance / consultation scheduling / Admin tasking
+- SETUP-04 final preference confirmation and configuration conversion
+- Provider / Retell / telephone / payment / Production / hosted apply
+
+## Data model
+
+| Object | Purpose |
+| --- | --- |
+| `admin_private.commercial_setup_questionnaire_drafts` | One draft per commercial subscription |
+| `admin_private.commercial_setup_questionnaire_events` | Save/submit audit trail |
+| `public.customer_portal_setup_questionnaire_v1` | Owned read + prepopulate |
+| `public.customer_portal_setup_questionnaire_command_v1` | Save / submit command |
+
+Draft answers are **not** `commercial_location_preferences`. Submission does not confirm preferences, create configuration evidence, provision a provider, allocate a number, or activate a service.
+
+### Migration
+
+- File: `supabase/migrations/20261203010000_customer_setup_questionnaire_v1.sql`
+- Bytes: 22696
+- MD5: `76dd661dd15ad1f48434983d6271ae3d`
+- SHA-256: `5e12a3655e8523348b7f4a16e11044a00e887ea21d15edee6191c6daa0b6ec18`
+- Manifest: `appliedToDev: false` until independently verified against hosted DEV (136 / head `20261202200000`)
+
+## Field mapping and contract
+
+See `TELLOYA-SETUP-02-field-mapping.md` and `apps/customer/lib/portal/onboarding/questionnaire-types.ts`.
+
+Extended fields (website, FAQ, personality, notification preferences, etc.) live in the draft contract with a documented path into later confirmation/configuration. Preference-shaped fields remain compatible with `commercial_preference_payload_ok_v1` for SETUP-04.
+
+## Security assessment
+
+- Portal session via `p_token_hash` only; commercial public ref is the browser selector
+- Ownership: subscription.customer_id, verified membership, financial verified via handover projection
+- Active subscriptions cannot enter initial questionnaire (`status: active` → workspace)
+- Payload allow-lists, size caps, unexpected-field rejection
+- Tables RLS enabled; grants revoked from PUBLIC/anon/authenticated/service_role; EXECUTE service_role only
+- Optimistic concurrency on `record_version`; command receipts for idempotency
+- No localStorage / URL persistence of questionnaire answers
+- Customer text is never executed as instructions or used to trigger provider operations
+
+## Setup Centre states
+
+| Evidence | Primary CTA |
+| --- | --- |
+| No draft | Start personalising your receptionist |
+| Draft | Continue your setup |
+| Submitted | Review your answers |
+| Operationally active | Open your Telloya workspace (no questionnaire intro) |
+
+Questionnaire submission marks business progress and sets consultation to waiting for Telloya without inventing consultation completion.
+
+## Known limitations
+
+- Help me set up does not create an Admin assistance request (SETUP-03)
+- Location overrides table column exists; UI currently saves business-level answers first
+- Additional notification recipients are stored but not verified for delivery in this phase
+- No live voice preview
+- Hosted DEV has not applied `20261203010000`
+
+## Recommended SETUP-03
+
+1. Structured assistance request after successful save
+2. Idempotent Admin work items without duplicates
+3. Consultation scheduling evidence projected into Setup Centre
+4. Admin-assisted editing of the same draft contract

@@ -5,6 +5,26 @@ import { backend, tokenHash } from "../auth/backend"
 import { sessionCookie } from "../auth/config"
 import { requireStaff } from "../require-staff"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+import {
+  SETUP_QUEUE_FILTERS,
+  type AssistanceQueueStatus,
+  type ConsultationQueueStatus,
+  type QuestionnaireQueueStatus,
+  type SetupQueueFilter,
+} from "./setup-queue-shared"
+
+export {
+  SETUP_QUEUE_FILTERS,
+  assistanceStatusLabel,
+  consultationStatusLabel,
+  filterSetupQueueItems,
+  questionnaireStatusLabel,
+  setupFilterLabel,
+  type AssistanceQueueStatus,
+  type ConsultationQueueStatus,
+  type QuestionnaireQueueStatus,
+  type SetupQueueFilter,
+} from "./setup-queue-shared"
 
 export type SetupChecklistStep = {
   key: "payment" | "preferences" | "agent" | "number" | "test" | "activation"
@@ -189,6 +209,16 @@ export type SetupQueueItem = {
   allocationProgress: AllocationProgress | null
   forwardingProgress: ForwardingProgress | null
   testProgress?: AgentTestProgress | null
+  /** SETUP-03 enrichment. Missing on older queue shapes → null. */
+  questionnaireStatus: QuestionnaireQueueStatus | null
+  questionnaireUpdatedAt: string | null
+  questionnaireStep: string | null
+  questionnaireRecordVersion: number | null
+  assistanceStatus: AssistanceQueueStatus | null
+  assistanceUpdatedAt: string | null
+  consultationStatus: ConsultationQueueStatus | null
+  consultationArrangedAt: string | null
+  setupFilter: SetupQueueFilter | null
 }
 
 const stepKeys = ["payment", "preferences", "agent", "number", "test", "activation"] as const
@@ -539,6 +569,57 @@ function checklist(value: unknown): SetupChecklistStep[] | null {
   return steps
 }
 
+function optionalIso(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string" || Number.isNaN(new Date(value).getTime())) return undefined
+  return value
+}
+
+function optionalNonNegativeInt(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return undefined
+  return value
+}
+
+function optionalQuestionnaireStatus(value: unknown): QuestionnaireQueueStatus | null | undefined {
+  if (value === undefined || value === null) return null
+  if (value === "none" || value === "draft" || value === "submitted") return value
+  return undefined
+}
+
+function optionalAssistanceStatus(value: unknown): AssistanceQueueStatus | null | undefined {
+  if (value === undefined || value === null) return null
+  if (value === "none" || value === "open" || value === "resolved" || value === "cancelled") return value
+  return undefined
+}
+
+function optionalConsultationStatus(value: unknown): ConsultationQueueStatus | null | undefined {
+  if (value === undefined || value === null) return null
+  if (
+    value === "none"
+    || value === "to_arrange"
+    || value === "requested"
+    || value === "arranged"
+    || value === "completed"
+    || value === "cancelled"
+    || value === "reschedule_required"
+  ) return value
+  return undefined
+}
+
+function optionalSetupFilter(value: unknown): SetupQueueFilter | null | undefined {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string") return undefined
+  if ((SETUP_QUEUE_FILTERS as readonly string[]).includes(value)) return value as SetupQueueFilter
+  return undefined
+}
+
+function optionalStepText(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string") return undefined
+  return value
+}
+
 export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
   if (!value || typeof value !== "object") return null
   const body = value as Record<string, unknown>
@@ -624,6 +705,24 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
     const tests = testProgress(row.testProgress)
     if (tests === undefined) return null
     if (subscriptionId === undefined || customerId === undefined || onboardingRequestId === undefined || subscriptionVersion === undefined || onboardingVersion === undefined || setupStartedAt === undefined) return null
+    const questionnaireStatus = optionalQuestionnaireStatus(row.questionnaireStatus)
+    if (questionnaireStatus === undefined) return null
+    const questionnaireUpdatedAt = optionalIso(row.questionnaireUpdatedAt)
+    if (questionnaireUpdatedAt === undefined) return null
+    const questionnaireStep = optionalStepText(row.questionnaireStep)
+    if (questionnaireStep === undefined) return null
+    const questionnaireRecordVersion = optionalNonNegativeInt(row.questionnaireRecordVersion)
+    if (questionnaireRecordVersion === undefined) return null
+    const assistanceStatus = optionalAssistanceStatus(row.assistanceStatus)
+    if (assistanceStatus === undefined) return null
+    const assistanceUpdatedAt = optionalIso(row.assistanceUpdatedAt)
+    if (assistanceUpdatedAt === undefined) return null
+    const consultationStatus = optionalConsultationStatus(row.consultationStatus)
+    if (consultationStatus === undefined) return null
+    const consultationArrangedAt = optionalIso(row.consultationArrangedAt)
+    if (consultationArrangedAt === undefined) return null
+    const setupFilter = optionalSetupFilter(row.setupFilter)
+    if (setupFilter === undefined) return null
     if (JSON.stringify(row).includes("cus_") || JSON.stringify(row).includes("evt_")) return null
     items.push({
       reference: row.reference,
@@ -665,6 +764,15 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       allocationProgress: allocation,
       forwardingProgress: forwarding,
       testProgress: tests,
+      questionnaireStatus,
+      questionnaireUpdatedAt,
+      questionnaireStep,
+      questionnaireRecordVersion,
+      assistanceStatus,
+      assistanceUpdatedAt,
+      consultationStatus,
+      consultationArrangedAt,
+      setupFilter,
     })
   }
   return items

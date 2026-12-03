@@ -1,11 +1,23 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ukDate } from "@/lib/admin/activity"
 import type { AgentTestLocationProgress, AllocationLocationProgress, ConfigurationLocationProgress, ForwardingLocationProgress, SetupQueueItem } from "@/lib/commercial/setup-queue"
+import {
+  SETUP_QUEUE_FILTERS,
+  filterSetupQueueItems,
+  setupFilterLabel,
+  type SetupQueueFilter,
+} from "@/lib/commercial/setup-queue-shared"
 import { startControlledReceptionistCall } from "@/lib/commercial/controlled-web-call"
 import { Badge, EmptyState, Notice } from "../../ui"
+import {
+  SetupAssistancePanel,
+  SetupConsultationPanel,
+  SetupEnrichmentSummary,
+  SetupQuestionnairePanel,
+} from "./setup-enrichment-panels"
 
 const futureCommands = [
   "Begin setup",
@@ -1840,6 +1852,8 @@ function VerifyAgentTestCall({ item, lane }: { item: SetupQueueItem; lane: "dev"
 }
 
 export function SetupQueueView({ items, beginSetupEnabled = false, confirmPreferencesEnabled = false, confirmAiConfigurationEnabled = false, recordNumberAllocationEnabled = false, recordForwardingInstructionsEnabled = false, initiateAgentTestCallEnabled = false, verifyAgentTestCallEnabled = false, providerLane = null }: { items: readonly SetupQueueItem[]; beginSetupEnabled?: boolean; confirmPreferencesEnabled?: boolean; confirmAiConfigurationEnabled?: boolean; recordNumberAllocationEnabled?: boolean; recordForwardingInstructionsEnabled?: boolean; initiateAgentTestCallEnabled?: boolean; verifyAgentTestCallEnabled?: boolean; providerLane?: "dev" | "production" | null }) {
+  const [filter, setFilter] = useState<SetupQueueFilter | "all">("all")
+  const visible = useMemo(() => filterSetupQueueItems(items, filter), [items, filter])
   const later = futureCommands.filter(command => {
     if (beginSetupEnabled && command === "Begin setup") return false
     if (confirmPreferencesEnabled && command === "Confirm business preferences") return false
@@ -1852,67 +1866,94 @@ export function SetupQueueView({ items, beginSetupEnabled = false, confirmPrefer
   })
   return <>
     {items.length === 0 ? <EmptyState>No paid Telloya or Complete subscription is waiting for setup.</EmptyState> : (
-      <div className="table-scroll" role="region" aria-label="Paid subscriptions awaiting setup" tabIndex={0}>
-        <table>
-          <caption>Paid subscriptions whose service is not active. Payment is taken from stored evidence.</caption>
-          <thead>
-            <tr>
-              <th scope="col">Customer</th>
-              <th scope="col">Subscription</th>
-              <th scope="col">Locations</th>
-              <th scope="col">Payment</th>
-              <th scope="col">Setup</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map(item => (
-              <tr key={item.reference}>
-                <td>
-                  <span>{item.customerName}</span><br />
-                  <span>{item.businessName}</span>
-                </td>
-                <td>
-                  <Badge tone="info">{item.product}</Badge><br />
-                  {item.reference}<br />
-                  <span className="muted">{item.plan} · {money(item.monthlyPriceMinor)} a month</span>
-                </td>
-                <td>
-                  {item.locations.length === 0 ? "No location selected" : item.locations.map(location => location.locationName).join(", ")}
-                  {item.guard.included ? (
-                    <>
-                      <br />
+      <>
+        <div role="group" aria-label="Setup queue filters">
+          <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{setupFilterLabel("all")}</button>
+          {SETUP_QUEUE_FILTERS.map(value => (
+            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
+              {setupFilterLabel(value)}
+            </button>
+          ))}
+        </div>
+        {visible.length === 0 ? (
+          <EmptyState>No subscriptions match this setup filter.</EmptyState>
+        ) : (
+          <div className="table-scroll" role="region" aria-label="Paid subscriptions awaiting setup" tabIndex={0}>
+            <table>
+              <caption>Paid subscriptions whose service is not active. Payment is taken from stored evidence.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Business</th>
+                  <th scope="col">Plan</th>
+                  <th scope="col">Payment</th>
+                  <th scope="col">Questionnaire</th>
+                  <th scope="col">Assistance</th>
+                  <th scope="col">Consultation</th>
+                  <th scope="col">Next action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map(item => (
+                  <tr key={item.reference}>
+                    <td>
+                      <span>{item.businessName}</span><br />
+                      <span className="muted">{item.customerName}</span><br />
+                      <Badge tone="info">{item.product}</Badge>{" "}{item.reference}
+                    </td>
+                    <td>
+                      <span>{item.plan} · {money(item.monthlyPriceMinor)} a month</span><br />
                       <span className="muted">
-                        Guard locations included: {item.guard.quantity}. Monitoring has not started.
-                        {item.guard.assignment === "pending_confirmation"
-                          ? " Location assignment is pending confirmation."
-                          : ` Assigned: ${item.guard.locations.map(location => location.locationName).join(", ")}.`}
+                        {item.locations.length === 0 ? "No location selected" : item.locations.map(location => location.locationName).join(", ")}
                       </span>
-                    </>
-                  ) : null}
-                </td>
-                <td>
-                  <Badge tone="success">Verified initial settlement</Badge><br />
-                  <span className="muted">{ukDate(item.paymentConfirmedAt)}</span><br />
-                  <span className="muted">{ukDate(item.periodStart)} to {ukDate(item.periodEnd)}. A later period is not shown as paid.</span>
-                </td>
-                <td>
-                  {operationalLabel(item.operationalStatus)}<br />
-                  {item.customerDisplay}<br />
-                  <span className="muted">Next action: {item.nextAction}</span>
-                  {item.setupStartedAt ? <><br /><span className="muted">Started {ukDate(item.setupStartedAt)} UK</span></> : null}
-                  {beginSetupEnabled ? <BeginSetup item={item} /> : null}
-                  {confirmPreferencesEnabled ? <ConfirmPreferences item={item} /> : null}
-                  {confirmAiConfigurationEnabled ? <ConfirmAiConfiguration item={item} providerLane={providerLane} /> : null}
-                  {recordNumberAllocationEnabled ? <RecordNumberAllocation item={item} providerLane={providerLane} /> : null}
-                  {recordForwardingInstructionsEnabled && providerLane ? <RecordForwardingInstructions item={item} lane={providerLane} /> : null}
-                  {initiateAgentTestCallEnabled && providerLane ? <InitiateAgentTestCall item={item} lane={providerLane} /> : null}
-                  {verifyAgentTestCallEnabled && providerLane ? <VerifyAgentTestCall item={item} lane={providerLane} /> : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                      {item.guard.included ? (
+                        <>
+                          <br />
+                          <span className="muted">
+                            Guard locations included: {item.guard.quantity}. Monitoring has not started.
+                            {item.guard.assignment === "pending_confirmation"
+                              ? " Location assignment is pending confirmation."
+                              : ` Assigned: ${item.guard.locations.map(location => location.locationName).join(", ")}.`}
+                          </span>
+                        </>
+                      ) : null}
+                    </td>
+                    <td>
+                      <Badge tone="success">Verified initial settlement</Badge><br />
+                      <span className="muted">{ukDate(item.paymentConfirmedAt)}</span><br />
+                      <span className="muted">{ukDate(item.periodStart)} to {ukDate(item.periodEnd)}. A later period is not shown as paid.</span>
+                    </td>
+                    <td>
+                      <SetupEnrichmentSummary item={item} />
+                    </td>
+                    <td>
+                      {assistanceCell(item)}
+                      <SetupAssistancePanel item={item} />
+                    </td>
+                    <td>
+                      {consultationCell(item)}
+                      <SetupConsultationPanel item={item} />
+                    </td>
+                    <td>
+                      {operationalLabel(item.operationalStatus)}<br />
+                      {item.customerDisplay}<br />
+                      <span className="muted">Next action: {item.nextAction}</span>
+                      {item.setupStartedAt ? <><br /><span className="muted">Started {ukDate(item.setupStartedAt)} UK</span></> : null}
+                      <SetupQuestionnairePanel item={item} />
+                      {beginSetupEnabled ? <BeginSetup item={item} /> : null}
+                      {confirmPreferencesEnabled ? <ConfirmPreferences item={item} /> : null}
+                      {confirmAiConfigurationEnabled ? <ConfirmAiConfiguration item={item} providerLane={providerLane} /> : null}
+                      {recordNumberAllocationEnabled ? <RecordNumberAllocation item={item} providerLane={providerLane} /> : null}
+                      {recordForwardingInstructionsEnabled && providerLane ? <RecordForwardingInstructions item={item} lane={providerLane} /> : null}
+                      {initiateAgentTestCallEnabled && providerLane ? <InitiateAgentTestCall item={item} lane={providerLane} /> : null}
+                      {verifyAgentTestCallEnabled && providerLane ? <VerifyAgentTestCall item={item} lane={providerLane} /> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
     )}
     <h2>Later setup commands</h2>
     <p>These actions are not available from this page. A later phase can record each one as its own audited command. None of them runs because a subscription is financially active. Confirm business preferences records the customer’s confirmed hours and service behaviour for each selected location. Confirm AI configuration records an operator-attested provider configuration for one location. Record provider and number allocation records an assigned telephone number for one location. It does not make that number active, start forwarding, or record a test call. Record forwarding instructions prepares location-specific notes for a later connection. Sharing those notes does not enable forwarding. Start controlled receptionist test asks the provider to open a web conversation for the configured receptionist. It does not place a telephone call or accept a typed call reference. Verify AI receptionist test call checks a controlled conversation. It does not verify telephone forwarding or show that the receptionist is answering calls.</p>
@@ -1920,4 +1961,28 @@ export function SetupQueueView({ items, beginSetupEnabled = false, confirmPrefer
       {later.map(command => <li key={command}>{command}</li>)}
     </ul>
   </>
+}
+
+function assistanceCell(item: SetupQueueItem) {
+  if (item.assistanceStatus === "open") return <Badge tone="warning">Open</Badge>
+  if (item.assistanceStatus === "resolved") return <span className="muted">Resolved</span>
+  if (item.assistanceStatus === "cancelled") return <span className="muted">Cancelled</span>
+  if (item.assistanceStatus === "none") return <span className="muted">None</span>
+  return <span className="muted">Unknown</span>
+}
+
+function consultationCell(item: SetupQueueItem) {
+  if (item.consultationStatus === "arranged") {
+    return <>
+      <Badge tone="info">Arranged</Badge>
+      {item.consultationArrangedAt ? <><br /><span className="muted">{ukDate(item.consultationArrangedAt)}</span></> : null}
+    </>
+  }
+  if (item.consultationStatus === "completed") return <Badge tone="success">Completed</Badge>
+  if (item.consultationStatus === "to_arrange" || item.consultationStatus === "requested" || item.consultationStatus === "reschedule_required") {
+    return <Badge tone="warning">To arrange</Badge>
+  }
+  if (item.consultationStatus === "cancelled") return <span className="muted">Cancelled</span>
+  if (item.consultationStatus === "none") return <span className="muted">None</span>
+  return <span className="muted">Unknown</span>
 }

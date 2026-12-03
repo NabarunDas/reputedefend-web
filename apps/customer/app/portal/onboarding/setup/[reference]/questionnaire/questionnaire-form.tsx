@@ -3,9 +3,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
-  SETUP_CONTACT_SUPPORT_HREF,
-} from "@/lib/portal/onboarding/setup-centre"
-import {
   CALL_HANDLING_OPTIONS,
   CALL_SCENARIOS,
   MAX_ENQUIRY_DETAILS,
@@ -32,6 +29,7 @@ import {
   type QuestionnaireStep,
   type QuestionnaireUncertainty,
 } from "@/lib/portal/onboarding/questionnaire-types"
+import type { SetupAssistanceView } from "@/lib/portal/onboarding/setup-assistance"
 import { marketingOrigin } from "@/lib/brand"
 import {
   MAX_FAQ_PAIRS,
@@ -44,6 +42,7 @@ import {
   parseListField,
   suggestedFaqQuestions,
 } from "@/lib/portal/onboarding/questionnaire-ux"
+import { SetupAssistancePanel } from "../../setup-assistance-panel"
 
 type SaveState = "idle" | "saving" | "saved" | "failed" | "stale" | "reauth"
 
@@ -105,17 +104,14 @@ function Unsure({
   )
 }
 
-function HelpRail({ onHelp, busy }: { onHelp: () => void; busy: boolean }) {
+function HelpRail({
+  children,
+}: {
+  children: React.ReactNode
+}) {
   return (
-    <aside className="setup-centre-questionnaire-help setup-q-help-rail" aria-label="Help me set up">
-      <p className="setup-centre-questionnaire-help-title">Help me set up</p>
-      <p className="muted">Prefer a helping hand? Our team can guide you through the questions.</p>
-      <button type="button" className="portal-button secondary" disabled={busy} onClick={onHelp}>
-        Help me set up
-      </button>
-      <p className="setup-centre-actions-note muted">
-        We save your answers first, then open our contact page. This does not book an appointment.
-      </p>
+    <aside className="setup-q-help-rail" aria-label="Help me set up">
+      {children}
     </aside>
   )
 }
@@ -137,17 +133,11 @@ function PrivacyReassurance() {
   )
 }
 
-function MobileHelpDetails({ onHelp, busy }: { onHelp: () => void; busy: boolean }) {
+function MobileHelpDetails({ children }: { children: React.ReactNode }) {
   return (
     <details className="setup-q-mobile-help">
       <summary>Need help with setup?</summary>
-      <p className="muted">Our team can guide you through the questions.</p>
-      <button type="button" className="portal-button secondary" disabled={busy} onClick={onHelp}>
-        Help me set up
-      </button>
-      <p className="setup-centre-actions-note muted">
-        We save your answers first, then open our contact page. This does not book an appointment.
-      </p>
+      {children}
     </details>
   )
 }
@@ -172,6 +162,7 @@ export function QuestionnaireForm({
   draftStatus,
   submittedAt,
   initialLocationOverrides = [],
+  initialAssistance = null,
 }: {
   reference: string
   businessName: string
@@ -185,6 +176,7 @@ export function QuestionnaireForm({
   draftStatus: "none" | "draft" | "submitted"
   submittedAt: string | null
   initialLocationOverrides?: { locationId: string; locationName: string }[]
+  initialAssistance?: SetupAssistanceView | null
 }) {
   const router = useRouter()
   const [step, setStep] = useState<QuestionnaireStep>(initialStep)
@@ -537,14 +529,33 @@ export function QuestionnaireForm({
     router.refresh()
   }
 
-  const help = async () => {
+  const saveBeforeAssistance = async () => {
     const ok = await persist("save", step, answers, uncertainty)
     if (!ok) {
       setMessage("We couldn't save your answers before opening help. Please try again so nothing is lost.")
-      return
+      return false
     }
-    window.location.href = SETUP_CONTACT_SUPPORT_HREF
+    return true
   }
+
+  const renderAssistance = (key: string) => (
+    <SetupAssistancePanel
+      key={key}
+      instanceId={key}
+      reference={reference}
+      contact={{
+        contactName: prepopulate.contactName,
+        contactEmail: prepopulate.contactEmail,
+        contactPhone: prepopulate.contactPhone,
+        timezoneHint: prepopulate.timezoneHint ?? answers.hours.timezone,
+      }}
+      initialAssistance={initialAssistance}
+      questionnaireStep={step}
+      beforeOpen={saveBeforeAssistance}
+      beforeSubmit={saveBeforeAssistance}
+      compact
+    />
+  )
 
   const submit = async () => {
     const ok = await persist("submit", "review", answers, uncertainty)
@@ -1558,11 +1569,13 @@ export function QuestionnaireForm({
               <button type="button" className="portal-button secondary" onClick={() => void saveAndExit()}>
                 Save and exit
               </button>
-              <button type="button" className="portal-button secondary setup-q-help-inline" onClick={() => void help()}>
-                Help me set up
-              </button>
             </div>
-            <MobileHelpDetails onHelp={() => void help()} busy={busy} />
+            <div className="setup-q-help-inline">
+              {renderAssistance("inline")}
+            </div>
+            <MobileHelpDetails>
+              {renderAssistance("mobile")}
+            </MobileHelpDetails>
             <p>
               <a
                 href="/portal/onboarding/setup"
@@ -1576,7 +1589,9 @@ export function QuestionnaireForm({
           </div>
         </div>
 
-        <HelpRail onHelp={() => void help()} busy={busy} />
+        <HelpRail>
+          {renderAssistance("rail")}
+        </HelpRail>
       </div>
     </div>
   )

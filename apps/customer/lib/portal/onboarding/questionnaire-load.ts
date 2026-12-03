@@ -12,6 +12,13 @@ import {
   type QuestionnairePrepopulate,
   type QuestionnaireRead,
 } from "./questionnaire-types"
+import {
+  assistanceOpen,
+  parseSetupAssistanceView,
+  parseSetupConsultationView,
+  type SetupAssistanceView,
+  type SetupConsultationView,
+} from "./setup-assistance"
 
 function prepopulate(value: unknown): QuestionnairePrepopulate | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
@@ -92,6 +99,16 @@ export async function loadSetupQuestionnaire(reference: string): Promise<Questio
       draft = draftView(body.draft)
       if (!draft) return { status: "unavailable" }
     }
+    let assistance: SetupAssistanceView | null = null
+    if (body.assistance != null) {
+      assistance = parseSetupAssistanceView(body.assistance)
+      if (!assistance) return { status: "unavailable" }
+    }
+    let consultation: SetupConsultationView | null = null
+    if (body.consultation != null) {
+      consultation = parseSetupConsultationView(body.consultation)
+      if (!consultation) return { status: "unavailable" }
+    }
     return {
       status: "ready",
       reference: body.reference,
@@ -100,6 +117,8 @@ export async function loadSetupQuestionnaire(reference: string): Promise<Questio
       financialVerified: true,
       draft,
       prepopulate: populated,
+      assistance,
+      consultation,
     }
   } catch {
     return { status: "unavailable" }
@@ -111,6 +130,13 @@ export type QuestionnaireSummary = {
   state: "none" | "draft" | "submitted"
   currentStep: string | null
   recordVersion: number | null
+  assistance: SetupAssistanceView | null
+  consultation: SetupConsultationView | null
+  helpRequested: boolean
+  contactName: string | null
+  contactEmail: string | null
+  contactPhone: string | null
+  timezoneHint: string | null
 }
 
 export async function loadQuestionnaireSummaries(
@@ -120,18 +146,33 @@ export async function loadQuestionnaireSummaries(
   await Promise.all(references.map(async reference => {
     const loaded = await loadSetupQuestionnaire(reference)
     if (loaded.status !== "ready") {
-      out[reference] = { reference, state: "none", currentStep: null, recordVersion: null }
-      return
-    }
-    if (!loaded.draft) {
-      out[reference] = { reference, state: "none", currentStep: null, recordVersion: null }
+      out[reference] = {
+        reference,
+        state: "none",
+        currentStep: null,
+        recordVersion: null,
+        assistance: null,
+        consultation: null,
+        helpRequested: false,
+        contactName: null,
+        contactEmail: null,
+        contactPhone: null,
+        timezoneHint: null,
+      }
       return
     }
     out[reference] = {
       reference,
-      state: loaded.draft.status,
-      currentStep: loaded.draft.currentStep,
-      recordVersion: loaded.draft.recordVersion,
+      state: loaded.draft?.status ?? "none",
+      currentStep: loaded.draft?.currentStep ?? null,
+      recordVersion: loaded.draft?.recordVersion ?? null,
+      assistance: loaded.assistance,
+      consultation: loaded.consultation,
+      helpRequested: assistanceOpen(loaded.assistance),
+      contactName: loaded.prepopulate.contactName,
+      contactEmail: loaded.prepopulate.contactEmail,
+      contactPhone: loaded.prepopulate.contactPhone,
+      timezoneHint: loaded.prepopulate.timezoneHint,
     }
   }))
   return out

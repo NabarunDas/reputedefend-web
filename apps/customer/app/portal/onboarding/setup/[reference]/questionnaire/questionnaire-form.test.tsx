@@ -483,17 +483,7 @@ describe("QuestionnaireForm persist integration", () => {
     expect(push).toHaveBeenCalledWith("/portal/onboarding/setup")
   })
 
-  it("includes pending Add service text when choosing Help me set up", async () => {
-    const hrefSetter = vi.fn()
-    const originalLocation = window.location
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: {
-        ...originalLocation,
-        set href(value: string) { hrefSetter(value) },
-        get href() { return originalLocation.href },
-      },
-    })
+  it("saves pending answers then opens the in-portal assistance panel", async () => {
     fetchMock.mockResolvedValue(okBody(2))
     renderForm()
     fireEvent.change(screen.getByLabelText("Add a service"), { target: { value: "Bathroom installs" } })
@@ -502,12 +492,60 @@ describe("QuestionnaireForm persist integration", () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled()
     })
-    const bodies = fetchMock.mock.calls.map(call => JSON.parse(String(call[1]?.body)))
+    const questionnaireCalls = fetchMock.mock.calls.filter(call => String(call[0]).includes("/questionnaire"))
+    const bodies = questionnaireCalls.map(call => JSON.parse(String(call[1]?.body)))
     expect(bodies.some(body => String(body.answers?.business?.servicesProvided ?? "").includes("Bathroom installs"))).toBe(true)
+    await waitFor(() => {
+      expect(screen.getAllByRole("heading", { name: "Request setup help" }).length).toBeGreaterThan(0)
+    })
+    expect(screen.getAllByText("Alex Baker").length).toBeGreaterThan(0)
+    expect(screen.queryByRole("link", { name: "Help me set up" })).toBeNull()
+  })
 
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: originalLocation,
+  it("submits assistance preferences through the assistance API after saving", async () => {
+    fetchMock.mockImplementation(async (url: RequestInfo | URL) => {
+      const path = String(url)
+      if (path.includes("/assistance")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            message: "Your setup assistance request has been received.\n\nOur team will contact you to arrange a suitable time. You can continue answering your setup questions whenever you like.",
+            alreadyOpen: false,
+            assistance: {
+              status: "open",
+              contactMethod: "either",
+              preferredDays: ["mon"],
+              preferredTimeWindow: null,
+              timezone: "Europe/London",
+              notes: null,
+              updatedAt: "2026-12-03T12:00:00.000Z",
+              recordVersion: 1,
+            },
+          }),
+        }
+      }
+      return okBody(2)
+    })
+    renderForm()
+    fireEvent.click(screen.getAllByRole("button", { name: "Help me set up" })[0]!)
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: "Send help request" }).length).toBeGreaterThan(0)
+    })
+    fireEvent.click(screen.getAllByRole("button", { name: "Send help request" })[0]!)
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(call => String(call[0]).includes("/assistance"))).toBe(true)
+    })
+    const assistanceCall = fetchMock.mock.calls.find(call => String(call[0]).includes("/assistance"))
+    const body = JSON.parse(String(assistanceCall?.[1]?.body)) as {
+      operation: string
+      payload: { contactName: string | null; contactEmail: string | null }
+    }
+    expect(body.operation).toBe("request")
+    expect(body.payload.contactName).toBe("Alex Baker")
+    expect(body.payload.contactEmail).toBe("alex@example.com")
+    await waitFor(() => {
+      expect(document.body.textContent).toMatch(/Your setup assistance request has been received/i)
     })
   })
 

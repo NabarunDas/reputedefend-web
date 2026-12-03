@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
@@ -92,7 +92,8 @@ describe("premium Setup Centre", () => {
       "href",
       "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
     )
-    expect(screen.getByRole("link", { name: "Help me set up" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
+    expect(screen.getByRole("button", { name: "Help me set up" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Help me set up" })).toBeNull()
     expect(screen.getByText(/No technical knowledge needed/i)).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Your location" })).toBeNull()
     expect(document.body.textContent).not.toMatch(/next release|browser storage|SETUP-0/i)
@@ -186,7 +187,7 @@ describe("premium Setup Centre", () => {
       "href",
       "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
     )
-    expect(screen.getByRole("link", { name: "Help me set up" })).toHaveAttribute("href", SETUP_CONTACT_SUPPORT_HREF)
+    expect(screen.getByRole("button", { name: "Help me set up" })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
     expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls yet/i)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls/)
@@ -294,7 +295,64 @@ describe("premium Setup Centre", () => {
     expect(journey.textContent).toMatch(/Tell us about your business[\s\S]*Complete/)
     expect(journey.textContent).toMatch(/Setup consultation[\s\S]*(Waiting for Telloya|Awaiting your setup consultation)/i)
     expect(document.body.textContent).toMatch(/We.ll finalise everything together/i)
-    expect(document.body.textContent).toMatch(/does not record an assistance request/i)
+    expect(document.body.textContent).toMatch(/does not book an appointment/i)
+    expect(screen.getByRole("button", { name: "Help me set up" })).toBeTruthy()
+  })
+
+  it("opens the in-portal assistance panel instead of only linking to external contact", () => {
+    render(
+      <HandoverView
+        subscriptions={[paid]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Basic" } }}
+        contacts={{
+          [paid.reference]: {
+            contactName: "Alex Customer",
+            contactEmail: "alex@example.com",
+            contactPhone: "+441632960001",
+            timezoneHint: "Europe/London",
+          },
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Help me set up" }))
+    expect(screen.getByRole("heading", { name: "Request setup help" })).toBeTruthy()
+    expect(screen.getByText("Alex Customer")).toBeTruthy()
+    expect(screen.getByText("alex@example.com")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Send help request" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact ProfileRelaunch" })).toHaveAttribute(
+      "href",
+      SETUP_CONTACT_SUPPORT_HREF,
+    )
+    expect(document.body.textContent).not.toMatch(/invent available times|booked for you/i)
+  })
+
+  it("shows arranged consultation appointment details only when arranged", () => {
+    render(
+      <HandoverView
+        subscriptions={[paid]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Basic" } }}
+        questionnaires={{ [paid.reference]: { state: "submitted" } }}
+        assistanceEvidence={{
+          [paid.reference]: {
+            assistance: null,
+            consultation: {
+              status: "arranged",
+              arrangedAt: "2026-12-10T10:00:00.000Z",
+              arrangedTimezone: "Europe/London",
+              contactMethod: "telephone",
+              meetingDetails: "We will call your verified number",
+              customerNotes: null,
+              completedAt: null,
+            },
+          },
+        }}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Your consultation appointment" })).toBeTruthy()
+    expect(screen.getByText(/We will call your verified number/i)).toBeTruthy()
+    expect(screen.getByText("Telephone")).toBeTruthy()
   })
 
   it("routes active service to the workspace without implying onboarding is still required", () => {

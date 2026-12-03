@@ -1,8 +1,10 @@
 import Image from "next/image"
 import type { CommercialPaymentConfirmation } from "@/lib/portal/payments/commercial-confirmation"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
+import type { SetupAssistanceView, SetupConsultationView } from "@/lib/portal/onboarding/setup-assistance"
 import {
   presentSetupCentre,
+  type SetupAssistanceInput,
   type SetupCentreModel,
   type SetupCentrePlanInput,
   type SetupMilestoneState,
@@ -236,18 +238,62 @@ function ActiveWorkspace({ model }: { model: SetupCentreModel }) {
   )
 }
 
+function ConsultationAppointment({ model }: { model: SetupCentreModel }) {
+  if (!model.consultationAppointment) return null
+  const appointment = model.consultationAppointment
+  return (
+    <section className="setup-centre-consultation" aria-labelledby="setup-consultation-heading">
+      <h2 id="setup-consultation-heading">Your consultation appointment</h2>
+      <p className="lead">Confirmed by your setup team — this page does not invent available times.</p>
+      <dl className="setup-centre-payment-facts">
+        <div>
+          <dt>When</dt>
+          <dd>{appointment.arrangedAtLabel}</dd>
+        </div>
+        {appointment.timezone ? (
+          <div>
+            <dt>Timezone</dt>
+            <dd>{appointment.timezone}</dd>
+          </div>
+        ) : null}
+        {appointment.contactMethod ? (
+          <div>
+            <dt>How</dt>
+            <dd>{appointment.contactMethod}</dd>
+          </div>
+        ) : null}
+        {appointment.meetingDetails ? (
+          <div>
+            <dt>Details</dt>
+            <dd>{appointment.meetingDetails}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </section>
+  )
+}
+
 function SubscriptionSetup({
   subscription,
   confirmation,
   plan,
   questionnaire,
+  evidence,
+  contact,
 }: {
   subscription: HandoverSubscription
   confirmation: CommercialPaymentConfirmation | null
   plan: SetupCentrePlanInput | null
   questionnaire: SetupQuestionnaireInput | null
+  evidence: SetupAssistanceInput | null
+  contact: {
+    contactName: string | null
+    contactEmail: string | null
+    contactPhone: string | null
+    timezoneHint: string | null
+  }
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence)
   return (
     <article className="setup-centre-subscription">
       <SetupHero model={model} />
@@ -257,10 +303,17 @@ function SubscriptionSetup({
         <StateBanner tone="neutral">{subscription.customerDisplay}</StateBanner>
       )}
       {model.showQuestionnaireIntro && model.primaryAction && model.helpAction ? (
-        <QuestionnaireIntro primary={model.primaryAction} help={model.helpAction} />
+        <QuestionnaireIntro
+          primary={model.primaryAction}
+          help={model.helpAction}
+          reference={subscription.reference}
+          contact={contact}
+          assistance={evidence?.assistance ?? null}
+        />
       ) : null}
       <ActiveWorkspace model={model} />
       <ProgressJourney model={model} />
+      <ConsultationAppointment model={model} />
       <LocationProgress model={model} />
       {model.showGuard && model.guardNote ? (
         <section className="setup-centre-guard" aria-labelledby="setup-guard-heading">
@@ -279,11 +332,23 @@ export function HandoverView({
   confirmations = {},
   plans = {},
   questionnaires = {},
+  assistanceEvidence = {},
+  contacts = {},
 }: {
   subscriptions: readonly HandoverSubscription[]
   confirmations?: Readonly<Record<string, CommercialPaymentConfirmation | null>>
   plans?: Readonly<Record<string, SetupCentrePlanInput | null>>
   questionnaires?: Readonly<Record<string, SetupQuestionnaireInput | null>>
+  assistanceEvidence?: Readonly<Record<string, {
+    assistance: SetupAssistanceView | null
+    consultation: SetupConsultationView | null
+  } | null>>
+  contacts?: Readonly<Record<string, {
+    contactName: string | null
+    contactEmail: string | null
+    contactPhone: string | null
+    timezoneHint: string | null
+  }>>
 }) {
   return (
     <div className="setup-centre">
@@ -306,6 +371,13 @@ export function HandoverView({
             confirmation={confirmations[subscription.reference] ?? null}
             plan={plans[subscription.reference] ?? (subscription.plan ? { tier: subscription.plan } : null)}
             questionnaire={questionnaires[subscription.reference] ?? null}
+            evidence={assistanceEvidence[subscription.reference] ?? null}
+            contact={contacts[subscription.reference] ?? {
+              contactName: null,
+              contactEmail: null,
+              contactPhone: null,
+              timezoneHint: null,
+            }}
           />
         ))
       )}

@@ -56,11 +56,37 @@ export default async function SetupHandoverPage() {
       .map(subscription => subscription.reference),
   )
   const questionnaires: Record<string, SetupQuestionnaireInput | null> = {}
+  const assistanceEvidence: Record<string, {
+    assistance: NonNullable<(typeof summaries)[string]>["assistance"]
+    consultation: NonNullable<(typeof summaries)[string]>["consultation"]
+  } | null> = {}
+  const contacts: Record<string, {
+    contactName: string | null
+    contactEmail: string | null
+    contactPhone: string | null
+    timezoneHint: string | null
+  }> = {}
   for (const subscription of loaded.subscriptions) {
     const summary = summaries[subscription.reference]
     questionnaires[subscription.reference] = summary
       ? { state: summary.state, currentStep: summary.currentStep }
       : { state: "none" }
+    assistanceEvidence[subscription.reference] = summary
+      ? { assistance: summary.assistance, consultation: summary.consultation }
+      : null
+    contacts[subscription.reference] = summary
+      ? {
+          contactName: summary.contactName,
+          contactEmail: summary.contactEmail,
+          contactPhone: summary.contactPhone,
+          timezoneHint: summary.timezoneHint,
+        }
+      : {
+          contactName: null,
+          contactEmail: null,
+          contactPhone: null,
+          timezoneHint: null,
+        }
   }
 
   return (
@@ -69,6 +95,8 @@ export default async function SetupHandoverPage() {
       confirmations={confirmations}
       plans={plans}
       questionnaires={questionnaires}
+      assistanceEvidence={assistanceEvidence}
+      contacts={contacts}
     />
   )
 }

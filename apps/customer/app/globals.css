@@ -7486,3 +7486,132 @@ button.login-text-action:disabled {
     max-width: 72rem;
   }
 }
+
+.setup-assistance {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.setup-assistance.is-compact .setup-assistance-panel {
+  padding: 0.85rem 0.9rem;
+}
+
+.setup-assistance-panel {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem 1.05rem;
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--lime) 18%, var(--surface)) 0%,
+      color-mix(in srgb, var(--ivory, #F7F8F3) 88%, white) 100%
+    );
+}
+
+.setup-assistance-panel-head h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+}
+
+.setup-assistance-panel-head p {
+  margin: 0;
+}
+
+.setup-assistance-confirmation,
+.setup-assistance-status {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-sm, 0.45rem);
+  border: 1px solid color-mix(in srgb, var(--green) 22%, var(--line));
+  background: color-mix(in srgb, var(--lime) 22%, white);
+  color: var(--green-dark, #0b3d2e);
+  white-space: pre-line;
+  font-size: 0.95rem;
+}
+
+.setup-assistance-error {
+  margin: 0;
+  color: color-mix(in srgb, #8b1e1e 85%, var(--ink));
+  font-size: 0.92rem;
+}
+
+.setup-assistance-contact {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-sm, 0.45rem);
+  background: color-mix(in srgb, var(--ivory, #F7F8F3) 70%, white);
+  border: 1px solid color-mix(in srgb, var(--green) 12%, var(--line));
+}
+
+.setup-assistance-contact-title {
+  margin: 0;
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+
+.setup-assistance-contact-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.setup-assistance-contact-facts div {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.45rem;
+  align-items: baseline;
+}
+
+.setup-assistance-contact-facts dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.setup-assistance-contact-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-assistance-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.setup-assistance-fieldset legend {
+  margin: 0 0 0.4rem;
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+
+.setup-assistance-options,
+.setup-assistance-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+}
+
+.setup-assistance-option {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.92rem;
+}
+
+.setup-centre-consultation {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--lime) 12%, var(--surface));
+}
+
+.setup-centre-consultation h2 {
+  margin: 0;
+}

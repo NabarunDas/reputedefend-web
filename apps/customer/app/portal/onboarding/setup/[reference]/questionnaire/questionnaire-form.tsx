@@ -14,6 +14,7 @@ import {
   type CallScenarioKey,
 } from "@/lib/portal/onboarding/questionnaire-call-options"
 import {
+  canSettlePersistSuccess,
   createQuestionnairePersistController,
   type PersistSendResult,
   type PersistSnapshot,
@@ -173,12 +174,21 @@ export function QuestionnaireForm({
           if (response.status === 409) {
             setSaveState("stale")
             const recordVersionValue = typeof body.recordVersion === "number" ? body.recordVersion : undefined
-            setMessage(typeof body.message === "string" ? body.message : "This page is out of date.")
+            setMessage(typeof body.message === "string"
+              ? body.message
+              : "This page is out of date. Your answers are still here — save again to continue.")
             return {
               outcome: "stale",
               recordVersion: recordVersionValue,
               message: typeof body.message === "string" ? body.message : undefined,
             }
+          }
+          if (response.status === 400 || response.status === 422) {
+            setSaveState("failed")
+            setMessage(typeof body.message === "string"
+              ? body.message
+              : "Please check your answers. Nothing was discarded — correct the fields and save again.")
+            return { outcome: "invalid", message: typeof body.message === "string" ? body.message : undefined }
           }
           if (!response.ok) {
             setSaveState("failed")
@@ -263,9 +273,10 @@ export function QuestionnaireForm({
     }
   }
 
-  const applyPersistResult = (ok: boolean, targetRevision: number) => {
+  const applyPersistResult = (requestCompleted: boolean) => {
     const state = controllerRef.current!.getState()
-    if (ok && state.savedRevision >= targetRevision && !state.retry && !state.inFlight && !state.queued) {
+    // Always compare against the live edit revision so newer unsaved edits stay dirty.
+    if (canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
       dirtyRef.current = false
       setDirty(false)
       setSaveState("saved")
@@ -302,20 +313,29 @@ export function QuestionnaireForm({
       idempotencyKey: crypto.randomUUID(),
     }
     const result = await controller.persist(snapshot)
-    return applyPersistResult(result.ok, snapshot.editRevision)
+    return applyPersistResult(result.requestCompleted)
   }
 
   async function retrySave() {
     clearAutosaveTimer()
     const controller = controllerRef.current!
-    const before = controller.getState().retry
-    if (!before) {
-      setMessage("There is nothing to retry right now.")
-      return false
-    }
     setPendingLogin(false)
-    const result = await controller.retry()
-    return applyPersistResult(result.ok, before.editRevision)
+    // Uncertain failures replay the exact original request. Definitive rejections use a fresh save.
+    const parked = controller.getState().retry
+    if (parked) {
+      const result = await controller.retry()
+      const ok = applyPersistResult(result.requestCompleted)
+      if (!ok) return false
+      if (parked.operation === "submit") {
+        setStep("review")
+        router.refresh()
+      } else if (parked.step !== step) {
+        setStep(parked.step)
+      }
+      return true
+    }
+    setMessage("Saving your current answers again. Previous rejected requests are not replayed.")
+    return persist("save", step, answers, uncertainty)
   }
 
   useEffect(() => {
@@ -887,23 +907,23 @@ export function QuestionnaireForm({
       <div className="setup-questionnaire-footer">
         <div className="setup-centre-actions">
           {stepIndex > 0 ? (
-            <button type="button" className="portal-button secondary" disabled={busy} onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex - 1]!)}>
+            <button type="button" className="portal-button secondary" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex - 1]!)}>
               Back
             </button>
           ) : null}
           {step !== "review" ? (
-            <button type="button" className="portal-button" disabled={busy} onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex + 1]!)}>
+            <button type="button" className="portal-button" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex + 1]!)}>
               Save and continue
             </button>
           ) : (
-            <button type="button" className="portal-button" disabled={busy} onClick={() => void submit()}>
+            <button type="button" className="portal-button" onClick={() => void submit()}>
               {status === "submitted" && dirty ? "Resubmit for review" : "Submit for review"}
             </button>
           )}
-          <button type="button" className="portal-button secondary" disabled={busy} onClick={() => void saveAndExit()}>
+          <button type="button" className="portal-button secondary" onClick={() => void saveAndExit()}>
             Save and exit
           </button>
-          <button type="button" className="portal-button secondary" disabled={busy} onClick={() => void help()}>
+          <button type="button" className="portal-button secondary" onClick={() => void help()}>
             Help me set up
           </button>
         </div>

@@ -18,7 +18,8 @@ export type PersistSnapshot = {
   idempotencyKey: string
 }
 
-export type PersistOutcome = "ok" | "failed" | "stale" | "unauthenticated"
+/** Uncertain outcomes may safely replay the exact request. Definitive ones must not. */
+export type PersistOutcome = "ok" | "failed" | "stale" | "invalid" | "unauthenticated"
 
 export type PersistSendResult = {
   outcome: PersistOutcome
@@ -30,9 +31,9 @@ export type PersistSendResult = {
 
 export type PersistQueueState = {
   inFlight: PersistSnapshot | null
-  /** Newer work waiting until the in-flight request succeeds. */
+  /** Newer work waiting until the in-flight request succeeds or is definitively rejected. */
   queued: PersistSnapshot | null
-  /** Uncertain/failed request that must be retried with the same key and body. */
+  /** Uncertain request that must be retried with the same key and body. */
   retry: PersistSnapshot | null
   /** Latest successfully acknowledged database record_version. */
   acknowledgedVersion: number
@@ -40,7 +41,10 @@ export type PersistQueueState = {
 }
 
 export type PersistWaitResult = {
+  /** True only when this specific request completed successfully and nothing blocks settlement. */
   ok: boolean
+  /** True when this specific request's idempotency key was accepted by the server. */
+  requestCompleted: boolean
   outcome: PersistOutcome | "idle"
   savedRevision: number
   acknowledgedVersion: number
@@ -56,8 +60,19 @@ export function createPersistQueueState(acknowledgedVersion = 0): PersistQueueSt
   }
 }
 
-function sameRetryTarget(left: PersistSnapshot, right: PersistSnapshot) {
-  return left.editRevision === right.editRevision && left.operation === right.operation
+export function isUncertainPersistOutcome(outcome: PersistOutcome): boolean {
+  return outcome === "failed" || outcome === "unauthenticated"
+}
+
+export function isDefinitivePersistFailure(outcome: PersistOutcome): boolean {
+  return outcome === "invalid" || outcome === "stale"
+}
+
+/** Same customer intent: revision, operation, and destination step must all match. */
+export function sameRequestIdentity(left: PersistSnapshot, right: PersistSnapshot) {
+  return left.editRevision === right.editRevision
+    && left.operation === right.operation
+    && left.step === right.step
 }
 
 function withAcknowledgedVersion(snapshot: PersistSnapshot, version: number): PersistSnapshot {
@@ -74,7 +89,7 @@ export function enqueuePersist(
 ): { state: PersistQueueState; start: PersistSnapshot | null } {
   // Uncertain prior request must be resolved before new edits are dispatched.
   if (state.retry && !state.inFlight) {
-    if (sameRetryTarget(state.retry, snapshot)) {
+    if (sameRequestIdentity(state.retry, snapshot)) {
       return {
         state: { ...state, inFlight: state.retry, queued: null, retry: state.retry },
         start: state.retry,
@@ -109,8 +124,7 @@ export function enqueuePersist(
       ...state,
       queued: {
         ...withAcknowledgedVersion(snapshot, state.acknowledgedVersion),
-        // Keep the immutable key of an already-queued same revision; otherwise take the new key.
-        idempotencyKey: state.queued && sameRetryTarget(state.queued, snapshot)
+        idempotencyKey: state.queued && sameRequestIdentity(state.queued, snapshot)
           ? state.queued.idempotencyKey
           : snapshot.idempotencyKey,
       },
@@ -122,7 +136,8 @@ export function enqueuePersist(
 /**
  * Complete one in-flight request.
  * On success, any queued snapshot is rewritten to the latest acknowledged DB version.
- * On failure/uncertainty, the exact request is parked in `retry` for idempotent replay.
+ * On uncertain failure, the exact request is parked in `retry` for idempotent replay.
+ * On definitive rejection, the request is not parked; queued work may continue.
  */
 export function completePersist(
   state: PersistQueueState,
@@ -136,6 +151,7 @@ export function completePersist(
       next: null,
       wait: {
         ok: false,
+        requestCompleted: false,
         outcome,
         savedRevision: state.savedRevision,
         acknowledgedVersion: state.acknowledgedVersion,
@@ -162,6 +178,7 @@ export function completePersist(
       next: queued,
       wait: {
         ok: queued == null,
+        requestCompleted: true,
         outcome: "ok",
         savedRevision: completed.editRevision,
         acknowledgedVersion: nextVersion,
@@ -169,7 +186,34 @@ export function completePersist(
     }
   }
 
-  // Keep newer queued edits, but do not dispatch them until the uncertain request is resolved.
+  if (isDefinitivePersistFailure(outcome)) {
+    const nextVersion = outcome === "stale" && typeof acknowledgedVersion === "number"
+      ? acknowledgedVersion
+      : state.acknowledgedVersion
+    const queued = state.queued
+      ? withAcknowledgedVersion(state.queued, nextVersion)
+      : null
+    const nextState: PersistQueueState = {
+      inFlight: queued,
+      queued: null,
+      retry: null,
+      acknowledgedVersion: nextVersion,
+      savedRevision: state.savedRevision,
+    }
+    return {
+      state: nextState,
+      next: queued,
+      wait: {
+        ok: false,
+        requestCompleted: false,
+        outcome,
+        savedRevision: state.savedRevision,
+        acknowledgedVersion: nextVersion,
+      },
+    }
+  }
+
+  // Uncertain failure: keep newer queued edits, park exact request for idempotent replay.
   const nextState: PersistQueueState = {
     inFlight: null,
     queued: state.queued,
@@ -182,6 +226,7 @@ export function completePersist(
       locationOverrides: completed.locationOverrides,
       operation: completed.operation,
       step: completed.step,
+      editRevision: completed.editRevision,
     },
     acknowledgedVersion: state.acknowledgedVersion,
     savedRevision: state.savedRevision,
@@ -191,6 +236,7 @@ export function completePersist(
     next: null,
     wait: {
       ok: false,
+      requestCompleted: false,
       outcome,
       savedRevision: state.savedRevision,
       acknowledgedVersion: state.acknowledgedVersion,
@@ -216,18 +262,25 @@ export function shouldClearDirtyAfterSave(
   currentRevision: number,
   hasOutstandingWork: boolean,
 ): boolean {
-  return !hasOutstandingWork && savedRevision === currentRevision
+  return !hasOutstandingWork && savedRevision >= currentRevision
 }
 
 export function hasOutstandingPersistWork(state: PersistQueueState) {
   return Boolean(state.inFlight || state.queued || state.retry)
 }
 
-function settledOk(state: PersistQueueState, targetRevision: number): boolean {
-  return state.retry == null
-    && !state.inFlight
-    && state.savedRevision >= targetRevision
-    && (!state.queued || state.queued.editRevision < targetRevision)
+/**
+ * Whether the form may clear dirty state / navigate after a persist attempt.
+ * Compares against the live edit revision so newer unsaved edits are never discarded.
+ */
+export function canSettlePersistSuccess(
+  state: PersistQueueState,
+  requestCompleted: boolean,
+  currentEditRevision: number,
+): boolean {
+  return requestCompleted
+    && !hasOutstandingPersistWork(state)
+    && state.savedRevision >= currentEditRevision
 }
 
 /** Testable controller used by the questionnaire form. */
@@ -236,6 +289,7 @@ export function createQuestionnairePersistController(options: {
   initialVersion?: number
 }) {
   let state = createPersistQueueState(options.initialVersion ?? 0)
+  const completedKeys = new Set<string>()
   const waiters = new Set<(result: PersistWaitResult) => void>()
 
   const notify = (result: PersistWaitResult) => {
@@ -247,7 +301,8 @@ export function createQuestionnairePersistController(options: {
   const waitUntilSettled = () => new Promise<PersistWaitResult>(resolve => {
     if (!state.inFlight) {
       resolve({
-        ok: settledOk(state, state.savedRevision),
+        ok: false,
+        requestCompleted: false,
         outcome: state.retry ? "failed" : "idle",
         savedRevision: state.savedRevision,
         acknowledgedVersion: state.acknowledgedVersion,
@@ -257,10 +312,25 @@ export function createQuestionnairePersistController(options: {
     waiters.add(resolve)
   })
 
+  const resultFor = (snapshot: PersistSnapshot, waited: PersistWaitResult): PersistWaitResult => {
+    const requestCompleted = completedKeys.has(snapshot.idempotencyKey)
+    return {
+      ...waited,
+      requestCompleted,
+      ok: requestCompleted
+        && state.retry == null
+        && !state.inFlight
+        && (!state.queued || state.queued.editRevision < snapshot.editRevision),
+      acknowledgedVersion: state.acknowledgedVersion,
+      savedRevision: state.savedRevision,
+    }
+  }
+
   const drain = async (seed: PersistSnapshot | null) => {
     let current = seed
     let lastWait: PersistWaitResult = {
       ok: true,
+      requestCompleted: false,
       outcome: "idle",
       savedRevision: state.savedRevision,
       acknowledgedVersion: state.acknowledgedVersion,
@@ -275,15 +345,26 @@ export function createQuestionnairePersistController(options: {
       )
       state = finished.state
       lastWait = finished.wait
-      if (result.outcome !== "ok") {
-        // Always resolve waiters on failure so navigation/help/submit never hang.
+      if (result.outcome === "ok") {
+        completedKeys.add(current.idempotencyKey)
+      }
+      if (result.outcome !== "ok" && isUncertainPersistOutcome(result.outcome)) {
         notify(finished.wait)
         return finished.wait
+      }
+      if (result.outcome !== "ok" && isDefinitivePersistFailure(result.outcome)) {
+        current = finished.next
+        if (!current) {
+          notify(finished.wait)
+          return finished.wait
+        }
+        continue
       }
       current = finished.next
       if (!current) {
         const done: PersistWaitResult = {
           ok: true,
+          requestCompleted: true,
           outcome: "ok",
           savedRevision: state.savedRevision,
           acknowledgedVersion: state.acknowledgedVersion,
@@ -299,40 +380,39 @@ export function createQuestionnairePersistController(options: {
   return {
     getState: () => state,
     acknowledgedVersion: () => state.acknowledgedVersion,
+    hasCompleted: (idempotencyKey: string) => completedKeys.has(idempotencyKey),
     async persist(snapshot: PersistSnapshot): Promise<PersistWaitResult> {
-      // Enqueue synchronously so edits during an in-flight save join the queue and
-      // receive the acknowledged version when that save completes.
       const enqueued = enqueuePersist(state, snapshot)
       state = enqueued.state
       const waited = enqueued.start
         ? await drain(enqueued.start)
         : await waitUntilSettled()
-      return {
-        ...waited,
-        ok: settledOk(state, snapshot.editRevision),
-        acknowledgedVersion: state.acknowledgedVersion,
-        savedRevision: state.savedRevision,
-      }
+      return resultFor(snapshot, waited)
     },
     async retry(): Promise<PersistWaitResult> {
-      const targetRevision = state.retry?.editRevision ?? state.savedRevision
+      const parked = state.retry
+      if (!parked) {
+        return {
+          ok: false,
+          requestCompleted: false,
+          outcome: "failed",
+          savedRevision: state.savedRevision,
+          acknowledgedVersion: state.acknowledgedVersion,
+        }
+      }
       const restarted = retryPersist(state)
       state = restarted.state
       if (!restarted.start) {
         return {
           ok: false,
+          requestCompleted: false,
           outcome: "failed",
           savedRevision: state.savedRevision,
           acknowledgedVersion: state.acknowledgedVersion,
         }
       }
       const waited = await drain(restarted.start)
-      return {
-        ...waited,
-        ok: settledOk(state, targetRevision),
-        acknowledgedVersion: state.acknowledgedVersion,
-        savedRevision: state.savedRevision,
-      }
+      return resultFor(parked, waited)
     },
   }
 }

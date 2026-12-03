@@ -1,0 +1,304 @@
+// @vitest-environment jsdom
+import React from "react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import "@testing-library/jest-dom/vitest"
+import {
+  emptyQuestionnaireAnswers,
+  suggestedQuestionnaireAnswers,
+} from "@/lib/portal/onboarding/questionnaire-types"
+
+const push = vi.fn()
+const refresh = vi.fn()
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }))
+
+import { QuestionnaireForm } from "./questionnaire-form"
+
+const fetchMock = vi.fn()
+const openMock = vi.fn()
+
+const prepopulate = {
+  tradingName: "Harbour Bakery",
+  contactName: "Alex Baker",
+  contactEmail: "alex@example.com",
+  contactPhone: null,
+  locations: [{ locationId: "a033a100-0000-4000-8000-000000000021", locationName: "High Street" }],
+  timezoneHint: "Europe/London",
+}
+
+function renderForm(overrides: Partial<React.ComponentProps<typeof QuestionnaireForm>> = {}) {
+  const baseline = suggestedQuestionnaireAnswers(prepopulate)
+  const answers = {
+    ...baseline,
+    business: {
+      ...baseline.business,
+      description: "Local bakery for the neighbourhood.",
+    },
+  }
+  return render(
+    <QuestionnaireForm
+      reference="VC-26-W6WUPJ"
+      businessName="Harbour Bakery"
+      product="Telloya"
+      prepopulate={prepopulate}
+      initialAnswers={answers}
+      baselineAnswers={baseline}
+      initialUncertainty={{}}
+      initialStep="business"
+      recordVersion={1}
+      draftStatus="draft"
+      submittedAt={null}
+      {...overrides}
+    />,
+  )
+}
+
+function okBody(recordVersion: number) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      status: "ok",
+      recordVersion,
+      draftStatus: "draft",
+      message: "Saved.",
+    }),
+  }
+}
+
+beforeEach(() => {
+  push.mockReset()
+  refresh.mockReset()
+  fetchMock.mockReset()
+  openMock.mockReset()
+  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("open", openMock)
+  let uuid = 0
+  vi.stubGlobal("crypto", {
+    randomUUID: vi.fn(() => {
+      uuid += 1
+      return `${uuid.toString().padStart(8, "0")}-1111-4111-8111-111111111111`
+    }),
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe("QuestionnaireForm persist integration", () => {
+  it("keeps dirty state when the customer edits during an in-flight save before the next autosave", async () => {
+    let resolveSave!: (value: unknown) => void
+    fetchMock.mockImplementation(() => new Promise(resolve => {
+      resolveSave = resolve
+    }))
+
+    vi.useFakeTimers()
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "First save" } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Edited during save" } })
+    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSave(okBody(2))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+    expect(screen.queryByText(/^Saved(?:\s|$)/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Trading name")).toHaveValue("Edited during save")
+  })
+
+  it("does not navigate when newer unsaved edits exist after a completed request", async () => {
+    let resolveSave!: (value: unknown) => void
+    fetchMock.mockImplementation(() => new Promise(resolve => {
+      resolveSave = resolve
+    }))
+
+    renderForm()
+    const continueClick = act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    })
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    fireEvent.change(screen.getByLabelText("Brief description"), {
+      target: { value: "Updated description while save was still in flight." },
+    })
+
+    await act(async () => {
+      resolveSave(okBody(2))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await continueClick
+
+    expect(screen.getByRole("heading", { name: "Your business" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Your working hours" })).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Brief description")).toHaveValue(
+      "Updated description while save was still in flight.",
+    )
+    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+  })
+
+  it("does not indefinitely retry a definitive validation failure with the same idempotency key", async () => {
+    const keys: string[] = []
+    let uuid = 0
+    vi.stubGlobal("crypto", {
+      randomUUID: vi.fn(() => {
+        uuid += 1
+        const key = `${uuid.toString().padStart(8, "0")}-1111-4111-8111-111111111111`
+        keys.push(key)
+        return key
+      }),
+    })
+
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ status: "invalid", message: "Please check your answers and try again." }),
+      })
+      .mockResolvedValueOnce(okBody(2))
+
+    renderForm({ initialAnswers: emptyQuestionnaireAnswers() })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Retry save" })).toBeInTheDocument()
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    expect(keys[0]).not.toBe(keys[1])
+    expect(fetchMock.mock.calls[0]?.[1]?.headers?.["idempotency-key"]).toBe(keys[0])
+    expect(fetchMock.mock.calls[1]?.[1]?.headers?.["idempotency-key"]).toBe(keys[1])
+  })
+
+  it("replays the exact original request after an uncertain network failure", async () => {
+    const key = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    vi.stubGlobal("crypto", {
+      randomUUID: vi.fn(() => key),
+    })
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("network down"))
+      .mockResolvedValueOnce(okBody(2))
+
+    renderForm()
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Retry save" })).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    expect(fetchMock.mock.calls[0]?.[1]?.headers?.["idempotency-key"]).toBe(key)
+    expect(fetchMock.mock.calls[1]?.[1]?.headers?.["idempotency-key"]).toBe(key)
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your working hours" })).toBeInTheDocument()
+    })
+  })
+
+  it("keeps answers available after session expiry and recovers without same-page navigation", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ status: "unauthenticated" }),
+      })
+      .mockResolvedValueOnce(okBody(2))
+
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Keep this trading name" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Sign in without leaving this page" })).toBeInTheDocument()
+    })
+    expect(screen.getByLabelText("Trading name")).toHaveValue("Keep this trading name")
+    expect(push).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in without leaving this page" }))
+    expect(openMock).toHaveBeenCalledWith(
+      "/login",
+      "telloya-setup-reauth",
+      expect.stringContaining("noopener"),
+    )
+
+    expect(screen.getByLabelText("Trading name")).toHaveValue("Keep this trading name")
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    // Idempotent retry completes the original navigation save without discarding answers.
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your working hours" })).toBeInTheDocument()
+    })
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it("does not treat a successful earlier save as success for a different destination step", async () => {
+    let resolveFirst!: (value: unknown) => void
+    const bodies: Array<{ expectedVersion: number; currentStep: string }> = []
+    let calls = 0
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { expectedVersion: number; currentStep: string }
+      bodies.push(body)
+      calls += 1
+      if (calls === 1) {
+        return new Promise(resolve => {
+          resolveFirst = resolve
+        })
+      }
+      return {
+        ok: false,
+        status: 500,
+        json: async () => ({ message: "temporary failure" }),
+      }
+    })
+
+    vi.useFakeTimers()
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Shared revision save" } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Queue navigation while the autosave is still in flight.
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveFirst(okBody(2))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    vi.useRealTimers()
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    expect(bodies[0]?.currentStep).toBe("business")
+    expect(bodies[1]?.currentStep).toBe("hours")
+    expect(screen.getByRole("heading", { name: "Your business" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Retry save" })).toBeInTheDocument()
+  })
+})

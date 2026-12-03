@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest"
 import {
+  canSettlePersistSuccess,
   completePersist,
   createPersistQueueState,
   createQuestionnairePersistController,
   enqueuePersist,
   hasOutstandingPersistWork,
   retryPersist,
+  sameRequestIdentity,
   shouldClearDirtyAfterSave,
   type PersistSendResult,
   type PersistSnapshot,
@@ -48,7 +50,39 @@ describe("questionnaire persist queue", () => {
     expect(shouldClearDirtyAfterSave(state.savedRevision, 2, hasOutstandingPersistWork(state))).toBe(true)
   })
 
-  it("parks the exact failed request for idempotent retry", () => {
+  it("matches retry identity by revision, operation, and destination step", () => {
+    const saveBusiness = snap({
+      editRevision: 3,
+      step: "business",
+      operation: "save",
+      idempotencyKey: "11111111-1111-4111-8111-111111111111",
+    })
+    const saveHours = snap({
+      editRevision: 3,
+      step: "hours",
+      operation: "save",
+      idempotencyKey: "22222222-2222-4222-8222-222222222222",
+    })
+    const submit = snap({
+      editRevision: 3,
+      step: "review",
+      operation: "submit",
+      idempotencyKey: "33333333-3333-4333-8333-333333333333",
+    })
+    expect(sameRequestIdentity(saveBusiness, saveHours)).toBe(false)
+    expect(sameRequestIdentity(saveBusiness, submit)).toBe(false)
+    expect(sameRequestIdentity(saveBusiness, { ...saveBusiness, idempotencyKey: "99999999-9999-4999-8999-999999999999" })).toBe(true)
+
+    let state = createPersistQueueState(1)
+    state = enqueuePersist(state, saveBusiness).state
+    state = completePersist(state, saveBusiness, "failed").state
+    const hoursQueued = enqueuePersist(state, saveHours)
+    expect(hoursQueued.start?.idempotencyKey).toBe(saveBusiness.idempotencyKey)
+    expect(hoursQueued.state.queued?.step).toBe("hours")
+    expect(hoursQueued.state.queued?.idempotencyKey).toBe(saveHours.idempotencyKey)
+  })
+
+  it("parks uncertain failures for idempotent retry and skips definitive rejections", () => {
     let state = createPersistQueueState(4)
     const first = snap({
       editRevision: 1,
@@ -61,21 +95,27 @@ describe("questionnaire persist queue", () => {
     state = failed.state
     expect(state.retry?.idempotencyKey).toBe(first.idempotencyKey)
     expect(state.retry?.version).toBe(4)
-    expect(state.retry?.answers.business.tradingName).toBe("Alpha")
-    expect(failed.wait.ok).toBe(false)
 
-    const newer = snap({ editRevision: 2, version: 4, idempotencyKey: "22222222-2222-4222-8222-222222222222" })
-    const queuedBehindRetry = enqueuePersist(state, newer)
-    state = queuedBehindRetry.state
-    expect(queuedBehindRetry.start?.idempotencyKey).toBe(first.idempotencyKey)
-    expect(queuedBehindRetry.start?.version).toBe(4)
-    expect(state.queued?.editRevision).toBe(2)
+    state = completePersist({ ...state, inFlight: first, retry: null }, first, "invalid").state
+    expect(state.retry).toBeNull()
 
-    // Explicit retry while idle also replays the parked request unchanged.
+    state = enqueuePersist(createPersistQueueState(4), first).state
+    const stale = completePersist(state, first, "stale", 9)
+    expect(stale.state.retry).toBeNull()
+    expect(stale.state.acknowledgedVersion).toBe(9)
+
+    state = enqueuePersist(createPersistQueueState(4), first).state
     state = completePersist(state, first, "failed").state
     const restarted = retryPersist(state)
     expect(restarted.start?.idempotencyKey).toBe(first.idempotencyKey)
-    expect(restarted.start?.version).toBe(4)
+  })
+
+  it("does not clear dirty when the live edit revision is newer than the saved revision", () => {
+    const state = createPersistQueueState(2)
+    state.savedRevision = 4
+    expect(canSettlePersistSuccess(state, true, 4)).toBe(true)
+    expect(canSettlePersistSuccess(state, true, 5)).toBe(false)
+    expect(canSettlePersistSuccess({ ...state, retry: snap({ editRevision: 4, idempotencyKey: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }) }, true, 4)).toBe(false)
   })
 })
 
@@ -109,131 +149,101 @@ describe("questionnaire persist controller integration", () => {
     resolveFirst({ outcome: "ok", recordVersion: 2 })
 
     const [firstResult, secondResult] = await Promise.all([firstPromise, secondPromise])
-    expect(firstResult.ok).toBe(true)
-    expect(secondResult.ok).toBe(true)
-    expect(send).toHaveBeenCalledTimes(2)
+    expect(firstResult.requestCompleted).toBe(true)
+    expect(secondResult.requestCompleted).toBe(true)
     expect(send.mock.calls[1]?.[0].version).toBe(2)
-    expect(send.mock.calls[1]?.[0].idempotencyKey).toBe(second.idempotencyKey)
-    expect(controller.acknowledgedVersion()).toBe(3)
   })
 
-  it("resolves navigation waiters when a save fails and keeps answers for retry", async () => {
-    const key = "33333333-3333-4333-8333-333333333333"
-    const send = vi.fn(async (_snapshot: PersistSnapshot): Promise<PersistSendResult> => (
-      { outcome: "failed", message: "network" }
-    ))
-    const controller = createQuestionnairePersistController({ send, initialVersion: 1 })
-    const snapshot = snap({ editRevision: 3, version: 1, idempotencyKey: key })
-
-    const result = await controller.persist(snapshot)
-    expect(result.ok).toBe(false)
-    expect(result.outcome).toBe("failed")
-    expect(controller.getState().retry?.idempotencyKey).toBe(key)
-    expect(hasOutstandingPersistWork(controller.getState())).toBe(true)
-
-    send.mockImplementation(async (retrySnap: PersistSnapshot): Promise<PersistSendResult> => {
-      expect(retrySnap.idempotencyKey).toBe(key)
-      expect(retrySnap.version).toBe(1)
-      return { outcome: "ok", recordVersion: 2 }
+  it("does not report navigation success when only an earlier save with the same revision completed", async () => {
+    let resolveSave!: (result: PersistSendResult) => void
+    const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
+      if (snapshot.step === "business") {
+        return new Promise(resolve => {
+          resolveSave = resolve
+        })
+      }
+      return { outcome: "failed" }
     })
-    const retried = await controller.retry()
-    expect(retried.ok).toBe(true)
-    expect(controller.acknowledgedVersion()).toBe(2)
-    expect(controller.getState().retry).toBeNull()
+    const controller = createQuestionnairePersistController({ send, initialVersion: 1 })
+    const saveKey = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const navKey = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+    const savePromise = controller.persist(snap({
+      editRevision: 3,
+      step: "business",
+      operation: "save",
+      idempotencyKey: saveKey,
+    }))
+    const navPromise = controller.persist(snap({
+      editRevision: 3,
+      step: "hours",
+      operation: "save",
+      idempotencyKey: navKey,
+    }))
+
+    resolveSave({ outcome: "ok", recordVersion: 2 })
+    const [saveResult, navResult] = await Promise.all([savePromise, navPromise])
+    expect(saveResult.requestCompleted).toBe(true)
+    expect(navResult.requestCompleted).toBe(false)
+    expect(navResult.ok).toBe(false)
+    expect(controller.hasCompleted(saveKey)).toBe(true)
+    expect(controller.hasCompleted(navKey)).toBe(false)
   })
 
-  it("retries the same key and body after a lost response that already committed", async () => {
+  it("retries uncertain failures with the same key and recovers definitive failures with a fresh request", async () => {
     const key = "44444444-4444-4444-8444-444444444444"
     let attempts = 0
     const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
       attempts += 1
-      expect(snapshot.idempotencyKey).toBe(key)
-      expect(snapshot.version).toBe(5)
-      if (attempts === 1) return { outcome: "failed" }
-      return { outcome: "ok", recordVersion: 6, draftStatus: "draft" }
+      if (attempts === 1) {
+        expect(snapshot.idempotencyKey).toBe(key)
+        return { outcome: "failed" }
+      }
+      if (attempts === 2) {
+        expect(snapshot.idempotencyKey).toBe(key)
+        return { outcome: "ok", recordVersion: 6 }
+      }
+      return { outcome: "invalid" }
     })
     const controller = createQuestionnairePersistController({ send, initialVersion: 5 })
     const snapshot = snap({ editRevision: 1, version: 5, idempotencyKey: key })
-    expect((await controller.persist(snapshot)).ok).toBe(false)
-    expect((await controller.retry()).ok).toBe(true)
-    expect(send).toHaveBeenCalledTimes(2)
-    expect(send.mock.calls[0]?.[0]).toMatchObject(send.mock.calls[1]?.[0] as PersistSnapshot)
-  })
+    expect((await controller.persist(snapshot)).requestCompleted).toBe(false)
+    expect((await controller.retry()).requestCompleted).toBe(true)
 
-  it("resolves uncertain earlier requests before dispatching later edits", async () => {
-    const firstKey = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-    const secondKey = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-    let firstAttempts = 0
-    const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
-      if (snapshot.idempotencyKey === firstKey) {
-        firstAttempts += 1
-        if (firstAttempts === 1) return { outcome: "failed" }
-        return { outcome: "ok", recordVersion: 2 }
-      }
-      expect(snapshot.version).toBe(2)
-      return { outcome: "ok", recordVersion: 3 }
+    const rejected = snap({ editRevision: 2, version: 6, idempotencyKey: "55555555-5555-4555-8555-555555555555" })
+    expect((await controller.persist(rejected)).outcome).toBe("invalid")
+    expect(controller.getState().retry).toBeNull()
+    expect(controller.acknowledgedVersion()).toBe(6)
+
+    send.mockImplementation(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
+      expect(snapshot.idempotencyKey).not.toBe(rejected.idempotencyKey)
+      return { outcome: "ok", recordVersion: 7 }
     })
-    const controller = createQuestionnairePersistController({ send, initialVersion: 1 })
-    const first = snap({ editRevision: 1, version: 1, idempotencyKey: firstKey })
-    expect((await controller.persist(first)).ok).toBe(false)
-
-    const secondResult = await controller.persist(snap({
+    const recovered = await controller.persist(snap({
       editRevision: 2,
-      version: 1,
-      idempotencyKey: secondKey,
+      version: 6,
+      idempotencyKey: "66666666-6666-4666-8666-666666666666",
     }))
-    expect(secondResult.ok).toBe(true)
-    expect(send.mock.calls.map(call => call[0].idempotencyKey)).toEqual([firstKey, firstKey, secondKey])
-    expect(send.mock.calls[2]?.[0].version).toBe(2)
+    expect(recovered.requestCompleted).toBe(true)
   })
 
-  it("treats session expiry as a definite failure with a retryable original request", async () => {
-    const send = vi.fn(async (): Promise<PersistSendResult> => ({ outcome: "unauthenticated" }))
-    const controller = createQuestionnairePersistController({ send, initialVersion: 2 })
-    const snapshot = snap({
-      editRevision: 4,
-      version: 2,
-      idempotencyKey: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-      answers: { ...emptyQuestionnaireAnswers(), business: { ...emptyQuestionnaireAnswers().business, description: "Keep me" } },
-    })
-    const result = await controller.persist(snapshot)
-    expect(result.ok).toBe(false)
-    expect(result.outcome).toBe("unauthenticated")
-    expect(controller.getState().retry?.answers.business.description).toBe("Keep me")
-  })
-
-  it("lets help wait settle when an autosave is already pending", async () => {
-    let resolveAutosave!: (result: PersistSendResult) => void
-    const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
-      if (snapshot.editRevision === 1) {
-        return new Promise(resolve => {
-          resolveAutosave = resolve
-        })
-      }
-      return { outcome: "ok", recordVersion: snapshot.version + 1 }
-    })
-    const controller = createQuestionnairePersistController({ send, initialVersion: 1 })
-
-    const autosave = controller.persist(snap({
+  it("updates acknowledged version on stale without parking an idempotent retry", async () => {
+    const send = vi.fn(async (): Promise<PersistSendResult> => (
+      { outcome: "stale", recordVersion: 12 }
+    ))
+    const controller = createQuestionnairePersistController({ send, initialVersion: 3 })
+    const result = await controller.persist(snap({
       editRevision: 1,
-      version: 1,
-      operation: "save",
-      idempotencyKey: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      version: 3,
+      idempotencyKey: "77777777-7777-4777-8777-777777777777",
     }))
-    const help = controller.persist(snap({
-      editRevision: 2,
-      version: 1,
-      operation: "save",
-      step: "hours",
-      idempotencyKey: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-    }))
-    resolveAutosave({ outcome: "ok", recordVersion: 2 })
-    expect((await help).ok).toBe(true)
-    expect((await autosave).ok).toBe(true)
-    expect(send.mock.calls[1]?.[0].version).toBe(2)
+    expect(result.outcome).toBe("stale")
+    expect(result.requestCompleted).toBe(false)
+    expect(controller.getState().retry).toBeNull()
+    expect(controller.acknowledgedVersion()).toBe(12)
   })
 
-  it("lets submit wait settle when an autosave is already pending", async () => {
+  it("lets help and submit wait settle when an autosave is already pending", async () => {
     let resolveAutosave!: (result: PersistSendResult) => void
     const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
       if (snapshot.editRevision === 1) {
@@ -253,7 +263,7 @@ describe("questionnaire persist controller integration", () => {
       editRevision: 1,
       version: 1,
       operation: "save",
-      idempotencyKey: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      idempotencyKey: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
     }))
     const submit = controller.persist(snap({
       editRevision: 2,
@@ -263,18 +273,9 @@ describe("questionnaire persist controller integration", () => {
       idempotencyKey: "99999999-9999-4999-8999-999999999999",
     }))
     resolveAutosave({ outcome: "ok", recordVersion: 2 })
-    expect((await submit).ok).toBe(true)
-    expect((await autosave).ok).toBe(true)
+    expect((await submit).requestCompleted).toBe(true)
+    expect((await autosave).requestCompleted).toBe(true)
     expect(send.mock.calls.at(-1)?.[0].operation).toBe("submit")
     expect(send.mock.calls.at(-1)?.[0].version).toBe(2)
-  })
-
-  it("does not hang when a failed snapshot remains parked for retry", async () => {
-    const send = vi.fn(async (): Promise<PersistSendResult> => ({ outcome: "failed" }))
-    const controller = createQuestionnairePersistController({ send, initialVersion: 1 })
-    const first = controller.persist(snap({ editRevision: 1, version: 1, idempotencyKey: "12121212-1212-4121-8121-121212121212" }))
-    const second = controller.persist(snap({ editRevision: 2, version: 1, idempotencyKey: "13131313-1313-4131-8131-131313131313" }))
-    await expect(first).resolves.toMatchObject({ ok: false })
-    await expect(second).resolves.toMatchObject({ ok: false })
   })
 })

@@ -165,6 +165,8 @@ export async function loadCommercialPaymentConfirmation(
   }
 }
 
+export type CommercialReceiptTaxBehaviour = "NOT_APPLICABLE" | "INCLUSIVE" | "EXCLUSIVE"
+
 export type CommercialReceiptDocument = {
   selector: string
   transactionRef: string
@@ -175,8 +177,12 @@ export type CommercialReceiptDocument = {
   amountMinor: number
   currency: "GBP"
   cadence: "MONTH" | "YEAR" | "ONCE"
-  taxBehaviour: string
-  taxAmountMinor: number
+  taxBehaviour: CommercialReceiptTaxBehaviour
+  /**
+   * Null is valid only for NOT_APPLICABLE (non-VAT) settlements. Taxable
+   * INCLUSIVE / EXCLUSIVE receipts require a non-negative integer amount.
+   */
+  taxAmountMinor: number | null
   paidAt: string
   periodStart: string
   periodEnd: string
@@ -189,6 +195,77 @@ export type CommercialReceiptLoad =
   | { status: "not_found" }
   | { status: "unavailable" }
 
+function parseCommercialReceiptTax(
+  taxBehaviour: unknown,
+  taxAmountMinor: unknown,
+): { taxBehaviour: CommercialReceiptTaxBehaviour; taxAmountMinor: number | null } | null {
+  if (taxBehaviour !== "NOT_APPLICABLE" && taxBehaviour !== "INCLUSIVE" && taxBehaviour !== "EXCLUSIVE") {
+    return null
+  }
+  if (taxBehaviour === "NOT_APPLICABLE") {
+    // Legitimate non-VAT settlements may store tax_amount_minor as null.
+    if (taxAmountMinor == null) return { taxBehaviour, taxAmountMinor: null }
+    if (!Number.isInteger(taxAmountMinor) || (taxAmountMinor as number) < 0) return null
+    return { taxBehaviour, taxAmountMinor: taxAmountMinor as number }
+  }
+  // Taxable receipts keep strict validation: tax amount must be present.
+  if (!Number.isInteger(taxAmountMinor) || (taxAmountMinor as number) < 0) return null
+  return { taxBehaviour, taxAmountMinor: taxAmountMinor as number }
+}
+
+/**
+ * Pure parser for session-owned commercial receipt RPC payloads.
+ * Ownership is enforced by the RPC; this only validates the contract shape.
+ */
+export function parseCommercialReceiptDocument(
+  value: unknown,
+  expectedSelector: string,
+): CommercialReceiptDocument | "not_found" | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const body = value as Record<string, unknown>
+  if (body.status === "not_found") return "not_found"
+  if (body.status !== "ready") return null
+  if (typeof body.selector !== "string" || body.selector !== expectedSelector) return null
+  if (typeof body.transactionRef !== "string" || !TRANSACTION_REF.test(body.transactionRef)) return null
+  const providerTransactionRef =
+    body.providerTransactionRef == null
+      ? null
+      : typeof body.providerTransactionRef === "string" && /^in_[A-Za-z0-9]+$/.test(body.providerTransactionRef)
+        ? body.providerTransactionRef
+        : null
+  if (body.providerTransactionRef != null && providerTransactionRef == null) return null
+  if (typeof body.offerRef !== "string" || !OFFER_REF.test(body.offerRef)) return null
+  if (body.product !== "Telloya" && body.product !== "Complete") return null
+  if (typeof body.businessName !== "string" || body.businessName.trim().length === 0) return null
+  if (!Number.isInteger(body.amountMinor) || (body.amountMinor as number) < 1) return null
+  if (body.currency !== "GBP") return null
+  if (body.cadence !== "MONTH" && body.cadence !== "YEAR" && body.cadence !== "ONCE") return null
+  const tax = parseCommercialReceiptTax(body.taxBehaviour, body.taxAmountMinor)
+  if (!tax) return null
+  const paidAt = instant(body.paidAt)
+  const periodStart = instant(body.periodStart)
+  const periodEnd = instant(body.periodEnd)
+  if (!paidAt || !periodStart || !periodEnd) return null
+  if (body.paymentScope !== "initial_settlement") return null
+  return {
+    selector: expectedSelector,
+    transactionRef: body.transactionRef,
+    providerTransactionRef,
+    offerRef: body.offerRef,
+    product: body.product,
+    businessName: body.businessName,
+    amountMinor: body.amountMinor as number,
+    currency: "GBP",
+    cadence: body.cadence,
+    taxBehaviour: tax.taxBehaviour,
+    taxAmountMinor: tax.taxAmountMinor,
+    paidAt,
+    periodStart,
+    periodEnd,
+    paymentScope: "initial_settlement",
+  }
+}
+
 export async function loadCommercialReceipt(selector: string): Promise<CommercialReceiptLoad> {
   const token = await portalToken()
   if (!token) return { status: "unauthenticated" }
@@ -199,52 +276,10 @@ export async function loadCommercialReceipt(selector: string): Promise<Commercia
       p_selector: selector,
     })
     if (row == null) return { status: "unauthenticated" }
-    if (!row || typeof row !== "object" || Array.isArray(row)) return { status: "unavailable" }
-    const body = row as Record<string, unknown>
-    if (body.status === "not_found") return { status: "not_found" }
-    if (body.status !== "ready") return { status: "unavailable" }
-    if (typeof body.selector !== "string" || body.selector !== selector) return { status: "unavailable" }
-    if (typeof body.transactionRef !== "string" || !TRANSACTION_REF.test(body.transactionRef)) return { status: "unavailable" }
-    const providerTransactionRef =
-      body.providerTransactionRef == null
-        ? null
-        : typeof body.providerTransactionRef === "string" && /^in_[A-Za-z0-9]+$/.test(body.providerTransactionRef)
-          ? body.providerTransactionRef
-          : null
-    if (body.providerTransactionRef != null && providerTransactionRef == null) return { status: "unavailable" }
-    if (typeof body.offerRef !== "string" || !OFFER_REF.test(body.offerRef)) return { status: "unavailable" }
-    if (body.product !== "Telloya" && body.product !== "Complete") return { status: "unavailable" }
-    if (typeof body.businessName !== "string" || body.businessName.trim().length === 0) return { status: "unavailable" }
-    if (!Number.isInteger(body.amountMinor) || (body.amountMinor as number) < 1) return { status: "unavailable" }
-    if (body.currency !== "GBP") return { status: "unavailable" }
-    if (body.cadence !== "MONTH" && body.cadence !== "YEAR" && body.cadence !== "ONCE") return { status: "unavailable" }
-    if (typeof body.taxBehaviour !== "string") return { status: "unavailable" }
-    if (!Number.isInteger(body.taxAmountMinor) || (body.taxAmountMinor as number) < 0) return { status: "unavailable" }
-    const paidAt = instant(body.paidAt)
-    const periodStart = instant(body.periodStart)
-    const periodEnd = instant(body.periodEnd)
-    if (!paidAt || !periodStart || !periodEnd) return { status: "unavailable" }
-    if (body.paymentScope !== "initial_settlement") return { status: "unavailable" }
-    return {
-      status: "ready",
-      document: {
-        selector,
-        transactionRef: body.transactionRef,
-        providerTransactionRef,
-        offerRef: body.offerRef,
-        product: body.product,
-        businessName: body.businessName,
-        amountMinor: body.amountMinor as number,
-        currency: "GBP",
-        cadence: body.cadence,
-        taxBehaviour: body.taxBehaviour,
-        taxAmountMinor: body.taxAmountMinor as number,
-        paidAt,
-        periodStart,
-        periodEnd,
-        paymentScope: "initial_settlement",
-      },
-    }
+    const parsed = parseCommercialReceiptDocument(row, selector)
+    if (parsed === "not_found") return { status: "not_found" }
+    if (!parsed) return { status: "unavailable" }
+    return { status: "ready", document: parsed }
   } catch {
     return { status: "unavailable" }
   }

@@ -3,7 +3,7 @@ import { portalAvailable } from "@/lib/portal/config"
 import { loadCommercialReceipt } from "@/lib/portal/payments/commercial-confirmation"
 import { formatMoney } from "../../../../../../lib/money"
 
-export const metadata = { title: "Commercial receipt" }
+export const metadata = { title: "Payment receipt" }
 
 const SELECTOR = /^cm-[a-f0-9]{64}$/
 
@@ -47,9 +47,9 @@ export default async function CommercialReceiptPage({
   return (
     <section className="commercial-return">
       <article className="commercial-return-card">
-        <p className="commercial-return-kicker">{doc.product} receipt</p>
+        <p className="commercial-return-kicker">{doc.product} payment receipt</p>
         <h1>{doc.transactionRef}</h1>
-        <p>This is a receipt for the amount received. It is not a VAT invoice.</p>
+        <p>This is a payment receipt for the amount received. It is not a VAT invoice.</p>
         <dl className="commercial-return-facts">
           <div><dt>Offer</dt><dd>{doc.offerRef}</dd></div>
           <div><dt>Business</dt><dd>{doc.businessName}</dd></div>

@@ -1,6 +1,7 @@
 /**
- * Customer-facing questionnaire copy helpers (TELLOYA-SETUP-02A).
- * Examples stay outside persisted answers — never write placeholders into drafts.
+ * Customer-facing questionnaire copy helpers (TELLOYA-SETUP-02 / 02B).
+ * Examples and FAQ suggestions stay outside persisted answers — never write
+ * placeholders into drafts until the customer explicitly adds them.
  */
 
 export const MAX_FAQ_PAIRS = 12
@@ -15,6 +16,15 @@ export type BusinessExampleSet = {
   faqAnswer: string
   greeting: string
 }
+
+export type BusinessIndustry =
+  | "plumbing"
+  | "electrical"
+  | "dental"
+  | "salon"
+  | "garage"
+  | "accountant"
+  | "generic"
 
 const TRADE_HINTS: { match: RegExp; examples: BusinessExampleSet }[] = [
   {
@@ -69,6 +79,89 @@ const GENERIC: BusinessExampleSet = {
   greeting: "Thank you for calling {business}. How can I help you today?",
 }
 
+/** Industry inference for illustrative FAQ suggestions — not confirmed business facts. */
+const INDUSTRY_HINTS: { match: RegExp; industry: BusinessIndustry }[] = [
+  { match: /plumb|drain|heating|boiler/i, industry: "plumbing" },
+  { match: /electr|wiring|socket|fuse|light(?:ing)?\b/i, industry: "electrical" },
+  { match: /dentist|dental|orthodont/i, industry: "dental" },
+  { match: /salon|hair|beauty|barber/i, industry: "salon" },
+  { match: /garage|auto(?:motive)?|motor|car\b|vehicle|\bMOT\b/i, industry: "garage" },
+  { match: /accountan|bookkeep|tax advis|chartered account/i, industry: "accountant" },
+]
+
+const SUGGESTED_FAQ_BY_INDUSTRY: Record<BusinessIndustry, string[]> = {
+  plumbing: [
+    "What are your opening hours?",
+    "Which areas do you cover?",
+    "Do you offer emergency callouts?",
+    "Do you provide free quotations?",
+    "Is there a callout charge?",
+    "How soon can you visit?",
+    "What services do you provide?",
+    "Can I arrange a callback?",
+  ],
+  electrical: [
+    "What are your opening hours?",
+    "Which areas do you cover?",
+    "Do you handle emergency electrical work?",
+    "Are you NICEIC or similarly registered?",
+    "Do you provide free quotations?",
+    "What electrical services do you offer?",
+    "How soon can an electrician visit?",
+    "Can I arrange a callback?",
+  ],
+  dental: [
+    "What are your opening hours?",
+    "Do you accept new patients?",
+    "Do you offer emergency dental appointments?",
+    "Are you currently taking NHS patients?",
+    "What treatments do you provide?",
+    "How do I book a check-up?",
+    "Where are you located and is parking available?",
+    "Can I arrange a callback from the practice?",
+  ],
+  salon: [
+    "What are your opening hours?",
+    "Do I need an appointment?",
+    "What services do you offer?",
+    "How long does a typical appointment take?",
+    "Do you take walk-ins?",
+    "What are your prices?",
+    "Where are you based?",
+    "Can I leave a message for a callback?",
+  ],
+  garage: [
+    "What are your opening hours?",
+    "Do you offer MOTs?",
+    "Do you provide free quotations?",
+    "Can I drop my car off early?",
+    "Do you offer courtesy cars?",
+    "Which makes and models do you service?",
+    "How long does a service usually take?",
+    "Can I arrange a callback?",
+  ],
+  accountant: [
+    "What are your opening hours?",
+    "What services do you provide?",
+    "Do you work with limited companies and sole traders?",
+    "How do I become a new client?",
+    "Do you offer fixed-fee packages?",
+    "Can you help with Self Assessment?",
+    "How should I send you my documents?",
+    "Can I arrange a callback?",
+  ],
+  generic: [
+    "What are your opening hours?",
+    "Where are you based?",
+    "What services do you provide?",
+    "Do you provide free quotations?",
+    "Which areas do you cover?",
+    "How soon can you help?",
+    "How do I book or make an enquiry?",
+    "Can I arrange a callback?",
+  ],
+}
+
 export function examplesForBusiness(businessName: string): BusinessExampleSet {
   const matched = TRADE_HINTS.find(entry => entry.match.test(businessName))
   const base = matched?.examples ?? GENERIC
@@ -76,6 +169,24 @@ export function examplesForBusiness(businessName: string): BusinessExampleSet {
     ...base,
     greeting: base.greeting.replace("{business}", businessName.trim() || "us"),
   }
+}
+
+export function inferBusinessIndustry(businessName: string): BusinessIndustry {
+  return INDUSTRY_HINTS.find(entry => entry.match.test(businessName))?.industry ?? "generic"
+}
+
+/** Normalise FAQ question text for case-insensitive duplicate checks. */
+export function faqQuestionKey(question: string): string {
+  return question.trim().toLowerCase()
+}
+
+/**
+ * Industry-relevant FAQ question strings for the customer to opt into.
+ * Inferred from the business name only — treat as illustrative examples, not facts.
+ * Never persist these until the customer adds one.
+ */
+export function suggestedFaqQuestions(businessName: string): string[] {
+  return [...SUGGESTED_FAQ_BY_INDUSTRY[inferBusinessIndustry(businessName)]]
 }
 
 export function parseListField(value: string | null | undefined): string[] {

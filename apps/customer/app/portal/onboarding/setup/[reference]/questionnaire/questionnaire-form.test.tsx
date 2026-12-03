@@ -374,6 +374,99 @@ describe("QuestionnaireForm persist integration", () => {
     ])
   })
 
+  it("adds a suggested FAQ question with a blank answer through the edit path", async () => {
+    fetchMock.mockResolvedValue(okBody(2))
+    const baseline = suggestedQuestionnaireAnswers(prepopulate)
+    renderForm({
+      businessName: "Guildford Plumbing Co",
+      initialAnswers: {
+        ...baseline,
+        business: {
+          ...baseline.business,
+          tradingName: "Guildford Plumbing Co",
+          description: "Local plumbing.",
+          faqs: [],
+        },
+      },
+    })
+
+    fireEvent.click(screen.getByText("Suggested questions"))
+    fireEvent.click(screen.getByRole("button", { name: "Do you offer emergency callouts?" }))
+
+    expect(screen.getByLabelText("FAQ question 1")).toHaveValue("Do you offer emergency callouts?")
+    expect(screen.getByLabelText("FAQ answer 1")).toHaveValue("")
+    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+      answers: { business: { faqs: { question: string; answer: string }[] } }
+    }
+    expect(body.answers.business.faqs).toEqual([
+      { question: "Do you offer emergency callouts?", answer: "" },
+    ])
+  })
+
+  it("prevents adding a suggested FAQ that already exists case-insensitively", async () => {
+    const baseline = suggestedQuestionnaireAnswers(prepopulate)
+    renderForm({
+      businessName: "Guildford Plumbing Co",
+      initialAnswers: {
+        ...baseline,
+        business: {
+          ...baseline.business,
+          tradingName: "Guildford Plumbing Co",
+          description: "Local plumbing.",
+          faqs: [{ question: "  do you offer EMERGENCY callouts? ", answer: "Yes when available." }],
+        },
+      },
+    })
+
+    fireEvent.click(screen.getByText("Suggested questions"))
+    // Case-insensitive trim match hides the suggestion so it cannot be re-added.
+    expect(screen.queryByRole("button", { name: "Do you offer emergency callouts?" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Which areas do you cover?" })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Which areas do you cover?" }))
+    expect(screen.getByLabelText("FAQ question 2")).toHaveValue("Which areas do you cover?")
+    expect(screen.queryByRole("button", { name: "Which areas do you cover?" })).not.toBeInTheDocument()
+  })
+
+  it("does not silently truncate when FAQ limit is reached", async () => {
+    const baseline = suggestedQuestionnaireAnswers(prepopulate)
+    const faqs = Array.from({ length: 12 }, (_, index) => ({
+      question: `Saved question ${index + 1}`,
+      answer: index === 0 ? "Answered" : "",
+    }))
+    renderForm({
+      businessName: "Guildford Plumbing Co",
+      initialAnswers: {
+        ...baseline,
+        business: {
+          ...baseline.business,
+          tradingName: "Guildford Plumbing Co",
+          faqs,
+        },
+      },
+    })
+
+    fireEvent.click(screen.getByText("Suggested questions"))
+    fireEvent.click(screen.getByRole("button", { name: "Do you offer emergency callouts?" }))
+    expect(screen.getByRole("alert")).toHaveTextContent(/up to 12 questions/i)
+    expect(screen.getByLabelText("FAQ question 12")).toHaveValue("Saved question 12")
+    expect(screen.queryByLabelText("FAQ question 13")).not.toBeInTheDocument()
+  })
+
+  it("shows privacy reassurance with the ProfileRelaunch privacy notice link", () => {
+    renderForm()
+    expect(screen.getByRole("heading", { name: "Your business. Your information." })).toBeInTheDocument()
+    const privacy = screen.getByRole("link", { name: "privacy notice" })
+    expect(privacy).toHaveAttribute("href", "https://profilerelaunch.com/privacy")
+    expect(screen.getByText(/personalise and operate your AI receptionist/i)).toBeInTheDocument()
+  })
+
   it("includes pending Add service text when saving and exiting", async () => {
     fetchMock.mockResolvedValue(okBody(2))
     renderForm()

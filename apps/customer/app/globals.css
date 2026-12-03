@@ -6656,23 +6656,70 @@ button.login-text-action:disabled {
 }
 
 .setup-questionnaire {
-  --ink: #0b2f28;
-  --muted: #5f746e;
-  --line: color-mix(in srgb, #0b2f28 12%, white);
-  --surface: #f7faf7;
+  --ink: #10261F;
+  --muted: #5D6D66;
+  --line: color-mix(in srgb, #0b3d34 14%, #F7F8F3);
+  --surface: #FFFFFF;
+  --ivory: #F7F8F3;
   --emerald: #0b3d34;
-  --lime: #c6f26d;
+  --emerald-deep: #001A15;
+  --lime: #C5E8B4;
+  --lime-bright: #c6f26d;
   color: var(--ink);
   display: grid;
-  gap: 1.25rem;
+  gap: 1.15rem;
   max-width: 46rem;
 }
 
+.setup-questionnaire-hero {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1rem 1.1rem 1.05rem;
+  border: 1px solid color-mix(in srgb, var(--emerald) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime) 22%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--emerald-deep) 100%);
+  color: #fffdf6;
+  box-shadow: var(--shadow-soft);
+}
+
+.setup-questionnaire-hero-brand {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.setup-questionnaire-kicker {
+  margin: 0;
+  color: color-mix(in srgb, var(--lime) 78%, white);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .setup-questionnaire-hero h1 {
-  margin: 0.2rem 0 0.45rem;
+  margin: 0;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(1.8rem, 4vw, 2.5rem);
-  line-height: 1.1;
+  font-size: clamp(1.55rem, 3.4vw, 2.15rem);
+  line-height: 1.12;
+  color: #fffdf6;
+  font-weight: 700;
+}
+
+.setup-questionnaire-hero .lead {
+  margin: 0;
+  max-width: 42ch;
+  color: color-mix(in srgb, #D7E5DB 88%, white);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.setup-questionnaire-hero .setup-q-status-pill {
+  margin-top: 0.15rem;
+  border-color: color-mix(in srgb, var(--lime) 35%, transparent);
+  background: color-mix(in srgb, var(--lime) 16%, transparent);
+  color: color-mix(in srgb, var(--lime) 82%, white);
 }
 
 .setup-questionnaire-steps ol {
@@ -6693,16 +6740,26 @@ button.login-text-action:disabled {
   text-align: left;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--ivory) 70%, white);
   color: inherit;
   padding: 0.55rem 0.65rem;
   font: inherit;
   cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.setup-questionnaire-steps button:hover {
+  border-color: color-mix(in srgb, var(--emerald) 28%, var(--line));
 }
 
 .setup-questionnaire-steps .is-current button {
-  border-color: color-mix(in srgb, var(--emerald) 45%, white);
-  background: color-mix(in srgb, var(--lime) 35%, white);
+  border-color: color-mix(in srgb, var(--emerald) 42%, white);
+  background: color-mix(in srgb, var(--lime) 32%, white);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lime) 40%, transparent);
+}
+
+.setup-questionnaire-steps .is-done button {
+  border-color: color-mix(in srgb, var(--green) 24%, var(--line));
 }
 
 .setup-questionnaire-step-index {
@@ -6717,17 +6774,40 @@ button.login-text-action:disabled {
   font-weight: 700;
 }
 
+.setup-questionnaire-steps .is-done .setup-questionnaire-step-index {
+  background: var(--green-dark);
+}
+
 .setup-questionnaire-save {
   margin: 0;
   color: var(--muted);
   font-size: 0.92rem;
 }
 
+.setup-questionnaire-save--panel {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--ivory) 78%, white);
+}
+
 .setup-questionnaire-panel {
   display: grid;
   gap: 1rem;
-  padding: 1rem 0 0;
-  border-top: 1px solid var(--line);
+  padding: 1.1rem 1.05rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--lime) 10%, white), var(--surface) 42%);
+  box-shadow: var(--shadow-soft);
+}
+
+.setup-questionnaire-panel > h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.25rem, 2.4vw, 1.55rem);
+  color: var(--emerald);
+  line-height: 1.2;
 }
 
 .setup-q-grid {
@@ -7067,16 +7147,123 @@ button.login-text-action:disabled {
 }
 
 .setup-q-example {
-  margin: 0.15rem 0 0;
-  color: var(--muted);
+  margin: 0.35rem 0 0;
+  padding: 0.45rem 0.65rem;
+  border-left: 3px solid color-mix(in srgb, var(--lime) 65%, var(--green));
+  border-radius: 0 0.45rem 0.45rem 0;
+  background: color-mix(in srgb, var(--ivory, #F7F8F3) 82%, white);
+  color: color-mix(in srgb, var(--muted) 92%, var(--ink));
   font-size: 0.88rem;
   font-style: italic;
 }
 
 .setup-q-subheading {
   margin: 0;
-  font-size: 1rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.05rem;
   font-weight: 650;
+  color: var(--emerald, var(--green-dark));
+}
+
+.setup-q-privacy {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--lime) 14%, white);
+}
+
+.setup-q-privacy h3 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.05rem;
+  color: var(--emerald, var(--green-dark));
+  line-height: 1.25;
+}
+
+.setup-q-privacy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.setup-q-privacy a {
+  color: var(--green-dark);
+  font-weight: 650;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.12em;
+}
+
+.setup-q-faq-suggestions {
+  margin: 0.15rem 0 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px dashed color-mix(in srgb, var(--green) 28%, var(--line));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--ivory, #F7F8F3) 88%, white);
+}
+
+.setup-q-faq-suggestions > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--green-dark);
+  list-style-position: outside;
+}
+
+.setup-q-faq-suggestions[open] > summary {
+  margin-bottom: 0.45rem;
+}
+
+.setup-q-faq-suggestion-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.setup-q-faq-suggestion {
+  width: 100%;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: 0.65rem;
+  background: white;
+  color: inherit;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.setup-q-faq-suggestion:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: color-mix(in srgb, var(--lime) 18%, white);
+}
+
+.setup-q-mobile-help {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--lime) 12%, white);
+}
+
+.setup-q-mobile-help > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.setup-q-mobile-help[open] > summary {
+  margin-bottom: 0.25rem;
+}
+
+.setup-q-help-inline {
+  display: none;
 }
 
 .setup-q-service-tags {
@@ -7121,9 +7308,15 @@ button.login-text-action:disabled {
 .setup-q-faq-card {
   display: grid;
   gap: 0.7rem;
-  padding: 0.85rem 0.9rem;
-  border-top: 1px solid var(--line);
-  background: transparent;
+  padding: 0.9rem 0.95rem;
+  border: 1px solid color-mix(in srgb, var(--green) 14%, var(--line));
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--surface) 94%, white);
+}
+
+.setup-q-faq-card[data-incomplete] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--ivory, #F7F8F3) 70%, white);
 }
 
 .setup-q-hours-actions {
@@ -7213,15 +7406,34 @@ button.login-text-action:disabled {
   margin-top: 0.2rem;
 }
 
-.setup-questionnaire-panel,
-.setup-q-review-section,
-.setup-q-faq-card {
+.setup-q-review-section {
   box-shadow: none;
 }
 
-.setup-questionnaire-panel {
-  border-top: 1px solid var(--line);
-  padding-top: 1rem;
+.setup-q-field input:not([type="checkbox"]):not([type="radio"]),
+.setup-q-field textarea,
+.setup-q-hours-list input[type="time"] {
+  background: white;
+  border-color: color-mix(in srgb, var(--field-border) 70%, var(--line));
+}
+
+.setup-q-field input:not([type="checkbox"]):not([type="radio"]):focus,
+.setup-q-field textarea:focus,
+.setup-q-hours-list input[type="time"]:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, white);
+  outline-offset: 1px;
+  border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+}
+
+@media (max-width: 959px) {
+  /* Side rail would stack over the flow; use in-document mobile help instead. */
+  .setup-q-help-rail {
+    display: none;
+  }
+
+  .setup-q-help-inline {
+    display: none;
+  }
 }
 
 @media (max-width: 767px) {
@@ -7235,10 +7447,6 @@ button.login-text-action:disabled {
 
   .setup-q-hours-closed-label {
     grid-column: auto;
-  }
-
-  .setup-q-help-rail {
-    order: 0;
   }
 }
 
@@ -7254,8 +7462,17 @@ button.login-text-action:disabled {
   }
 
   .setup-q-help-rail {
+    display: grid;
     position: sticky;
     top: 5.5rem;
+  }
+
+  .setup-q-mobile-help {
+    display: none;
+  }
+
+  .setup-q-help-inline {
+    display: inline-flex;
   }
 
   .setup-q-option-cards--voice,

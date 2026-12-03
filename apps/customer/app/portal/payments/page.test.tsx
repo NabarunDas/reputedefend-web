@@ -17,10 +17,10 @@ vi.mock("@/lib/portal/payments/queries", () => ({
   loadFreshCheckoutOrderRefs: vi.fn(async () => []),
 }))
 vi.mock("@/lib/portal/onboarding/payment-notice", () => ({
-  loadCommercialPaymentNotices: (...args: unknown[]) => commercialNotices(...args),
+  loadCommercialPaymentNotices: () => commercialNotices(),
 }))
 vi.mock("@/lib/portal/payments/commercial-confirmation", () => ({
-  loadCommercialReceiptSummaries: (...args: unknown[]) => commercialReceipts(...args),
+  loadCommercialReceiptSummaries: () => commercialReceipts(),
 }))
 
 const ready = {

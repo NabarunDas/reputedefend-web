@@ -306,6 +306,92 @@ $$;
 REVOKE ALL ON FUNCTION admin_private.commercial_setup_assistance_days_ok_v1(text[])
   FROM PUBLIC, anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION admin_private.commercial_setup_admin_context_v1(
+  p_subscription uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  sub public.commercial_subscriptions;
+  membership text;
+  handover jsonb;
+  request public.onboarding_requests;
+BEGIN
+  IF p_subscription IS NULL THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'subscription');
+  END IF;
+
+  SELECT * INTO sub
+  FROM public.commercial_subscriptions
+  WHERE id = p_subscription;
+  IF sub.id IS NULL OR sub.grant_kind IS DISTINCT FROM 'BILLABLE' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'subscription');
+  END IF;
+  IF sub.state IN ('CANCELED', 'ENDED') OR sub.canceled_at IS NOT NULL THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'inactive');
+  END IF;
+  IF sub.state IS DISTINCT FROM 'ACTIVE' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'inactive');
+  END IF;
+  IF sub.current_period_end IS NULL OR sub.current_period_end <= pg_catalog.now() THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'expired');
+  END IF;
+
+  SELECT membership.status INTO membership
+  FROM public.business_memberships membership
+  WHERE membership.customer_id = sub.customer_id
+    AND membership.business_id = sub.business_id;
+  IF membership IS DISTINCT FROM 'verified' THEN
+    RETURN jsonb_build_object(
+      'status', 'denied',
+      'reason', CASE WHEN membership = 'revoked' THEN 'revoked' ELSE 'membership' END
+    );
+  END IF;
+
+  handover := admin_private.commercial_setup_handover_v1(sub.id);
+  IF handover IS NULL THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'handover');
+  END IF;
+  IF handover ->> 'financialStatus' IS DISTINCT FROM 'verified' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'payment');
+  END IF;
+  IF handover ->> 'operationalStatus' IS NOT DISTINCT FROM 'active' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'active');
+  END IF;
+
+  SELECT * INTO request
+  FROM public.onboarding_requests
+  WHERE commercial_subscription_id = sub.id
+    AND state NOT IN ('CLOSED', 'DECLINED')
+  ORDER BY created_at DESC
+  LIMIT 1;
+  IF request.id IS NULL THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'onboarding');
+  END IF;
+
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'subscriptionId', sub.id,
+    'customerId', sub.customer_id,
+    'businessId', sub.business_id,
+    'onboardingRequestId', request.id,
+    'reference', sub.public_ref,
+    'subscriptionVersion', sub.record_version,
+    'onboardingVersion', request.record_version,
+    'financialStatus', handover ->> 'financialStatus',
+    'operationalStatus', handover ->> 'operationalStatus'
+  );
+END;
+$$;
+
+COMMENT ON FUNCTION admin_private.commercial_setup_admin_context_v1(uuid) IS
+  'Eligibility context for Admin commercial setup questionnaire, assistance, and consultation reads and mutations. Does not require begin_setup. Does not confirm preferences, dispatch mail, call Retell, or activate a service.';
+
+REVOKE ALL ON FUNCTION admin_private.commercial_setup_admin_context_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION admin_private.commercial_setup_consultation_ensure_v1(
   p_subscription uuid,
   p_customer uuid,
@@ -363,16 +449,19 @@ BEGIN
   THEN
     before_status := row.status;
     next_version := row.record_version + 1;
-    UPDATE admin_private.commercial_setup_consultations
+    UPDATE admin_private.commercial_setup_consultations AS consultation_row
     SET status = 'requested',
         record_version = next_version,
         updated_at = now_ts,
         arranged_at = NULL,
         arranged_timezone = NULL,
-        contact_method = CASE WHEN row.status = 'reschedule_required' THEN row.contact_method ELSE NULL END,
+        contact_method = CASE
+          WHEN consultation_row.status = 'reschedule_required' THEN consultation_row.contact_method
+          ELSE NULL
+        END,
         cancelled_at = NULL,
         cancel_reason = NULL
-    WHERE subscription_id = p_subscription
+    WHERE consultation_row.subscription_id = p_subscription
     RETURNING * INTO row;
 
     INSERT INTO admin_private.commercial_setup_consultation_events (
@@ -422,6 +511,7 @@ SET search_path = ''
 AS $$
   SELECT CASE WHEN p_row.subscription_id IS NULL THEN NULL ELSE jsonb_build_object(
     'status', p_row.status,
+    'recordVersion', p_row.record_version,
     'arrangedAt', p_row.arranged_at,
     'arrangedTimezone', p_row.arranged_timezone,
     'contactMethod', p_row.contact_method,
@@ -521,6 +611,7 @@ BEGIN
   IF consultation_projection IS NULL AND draft.status = 'submitted' THEN
     consultation_projection := jsonb_build_object(
       'status', 'to_arrange',
+      'recordVersion', NULL,
       'arrangedAt', NULL,
       'arrangedTimezone', NULL,
       'contactMethod', NULL,
@@ -637,15 +728,15 @@ DECLARE
   next_version integer;
   now_ts timestamptz := pg_catalog.now();
   before_status text;
-  contact_method text;
-  preferred_days text[];
-  preferred_time_window text;
-  timezone_value text;
-  notes_value text;
-  questionnaire_step text;
-  contact_name text;
-  contact_email text;
-  contact_phone text;
+  v_contact_method text;
+  v_preferred_days text[];
+  v_preferred_time_window text;
+  v_timezone text;
+  v_notes text;
+  v_questionnaire_step text;
+  v_contact_name text;
+  v_contact_email text;
+  v_contact_phone text;
   already_open boolean := false;
 BEGIN
   sess := admin_private.customer_portal_session_v1(p_token_hash);
@@ -697,11 +788,11 @@ BEGIN
     );
   END IF;
 
-  contact_method := nullif(btrim(p_payload ->> 'contactMethod'), '');
-  preferred_time_window := nullif(btrim(p_payload ->> 'preferredTimeWindow'), '');
-  timezone_value := nullif(btrim(p_payload ->> 'timezone'), '');
-  notes_value := nullif(p_payload ->> 'notes', '');
-  questionnaire_step := nullif(btrim(p_payload ->> 'questionnaireStep'), '');
+  v_contact_method := nullif(btrim(p_payload ->> 'contactMethod'), '');
+  v_preferred_time_window := nullif(btrim(p_payload ->> 'preferredTimeWindow'), '');
+  v_timezone := nullif(btrim(p_payload ->> 'timezone'), '');
+  v_notes := nullif(p_payload ->> 'notes', '');
+  v_questionnaire_step := nullif(btrim(p_payload ->> 'questionnaireStep'), '');
 
   IF p_payload ? 'preferredDays' THEN
     IF jsonb_typeof(p_payload -> 'preferredDays') IS DISTINCT FROM 'array' THEN
@@ -711,21 +802,22 @@ BEGIN
       );
     END IF;
     SELECT coalesce(array_agg(btrim(value #>> '{}') ORDER BY ordinality), '{}'::text[])
-    INTO preferred_days
+    INTO v_preferred_days
     FROM jsonb_array_elements(p_payload -> 'preferredDays') WITH ORDINALITY AS item(value, ordinality);
   ELSE
-    preferred_days := '{}'::text[];
+    v_preferred_days := '{}'::text[];
   END IF;
 
-  IF contact_method IS NULL OR contact_method NOT IN ('telephone', 'video', 'either')
-    OR timezone_value IS NULL
-    OR char_length(timezone_value) > 64
-    OR NOT admin_private.commercial_setup_assistance_days_ok_v1(preferred_days)
-    OR (preferred_time_window IS NOT NULL AND char_length(preferred_time_window) > 200)
-    OR (notes_value IS NOT NULL AND char_length(notes_value) > 2000)
+  IF v_contact_method IS NULL OR v_contact_method NOT IN ('telephone', 'video', 'either')
+    OR v_timezone IS NULL
+    OR char_length(v_timezone) > 64
+    OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names z WHERE z.name = v_timezone)
+    OR NOT admin_private.commercial_setup_assistance_days_ok_v1(v_preferred_days)
+    OR (v_preferred_time_window IS NOT NULL AND char_length(v_preferred_time_window) > 200)
+    OR (v_notes IS NOT NULL AND char_length(v_notes) > 2000)
     OR (
-      questionnaire_step IS NOT NULL
-      AND questionnaire_step NOT IN ('business', 'hours', 'receptionist', 'calls', 'notifications', 'review')
+      v_questionnaire_step IS NOT NULL
+      AND v_questionnaire_step NOT IN ('business', 'hours', 'receptionist', 'calls', 'notifications', 'review')
     )
   THEN
     response := jsonb_build_object('status', 'invalid');
@@ -735,17 +827,17 @@ BEGIN
   END IF;
 
   SELECT * INTO customer_row FROM public.customers WHERE id = customer;
-  contact_name := nullif(btrim(coalesce(p_payload ->> 'contactName', customer_row.full_name)), '');
-  contact_email := nullif(btrim(coalesce(p_payload ->> 'contactEmail', customer_row.email)), '');
-  contact_phone := nullif(btrim(coalesce(p_payload ->> 'contactPhone', customer_row.phone)), '');
+  v_contact_name := nullif(btrim(coalesce(p_payload ->> 'contactName', customer_row.full_name)), '');
+  v_contact_email := nullif(btrim(coalesce(p_payload ->> 'contactEmail', customer_row.email)), '');
+  v_contact_phone := nullif(btrim(coalesce(p_payload ->> 'contactPhone', customer_row.phone)), '');
 
-  IF (p_payload ? 'contactName' AND (contact_name IS NULL OR char_length(contact_name) > 120))
+  IF (p_payload ? 'contactName' AND (v_contact_name IS NULL OR char_length(v_contact_name) > 120))
     OR (p_payload ? 'contactEmail' AND (
-      contact_email IS NULL
-      OR char_length(contact_email) > 254
-      OR contact_email !~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
+      v_contact_email IS NULL
+      OR char_length(v_contact_email) > 254
+      OR v_contact_email !~* '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
     ))
-    OR (p_payload ? 'contactPhone' AND (contact_phone IS NULL OR char_length(contact_phone) > 40))
+    OR (p_payload ? 'contactPhone' AND (v_contact_phone IS NULL OR char_length(v_contact_phone) > 40))
   THEN
     response := jsonb_build_object('status', 'invalid');
     RETURN admin_private.commercial_setup_assistance_store_receipt_v1(
@@ -798,15 +890,15 @@ BEGIN
         (context ->> 'onboardingRequestId')::uuid,
         next_version,
         'open',
-        contact_method,
-        preferred_days,
-        preferred_time_window,
-        timezone_value,
-        notes_value,
-        contact_name,
-        contact_email,
-        contact_phone,
-        questionnaire_step,
+        v_contact_method,
+        v_preferred_days,
+        v_preferred_time_window,
+        v_timezone,
+        v_notes,
+        v_contact_name,
+        v_contact_email,
+        v_contact_phone,
+        v_questionnaire_step,
         now_ts,
         now_ts
       )
@@ -820,20 +912,20 @@ BEGIN
       END IF;
       before_status := assistance.status;
       next_version := assistance.record_version + 1;
-      UPDATE admin_private.commercial_setup_assistance_requests
+      UPDATE admin_private.commercial_setup_assistance_requests AS assistance_row
       SET record_version = next_version,
           status = 'open',
-          contact_method = contact_method,
-          preferred_days = preferred_days,
-          preferred_time_window = preferred_time_window,
-          timezone = timezone_value,
-          notes = notes_value,
-          contact_name = contact_name,
-          contact_email = contact_email,
-          contact_phone = contact_phone,
-          questionnaire_step = questionnaire_step,
+          contact_method = v_contact_method,
+          preferred_days = v_preferred_days,
+          preferred_time_window = v_preferred_time_window,
+          timezone = v_timezone,
+          notes = v_notes,
+          contact_name = v_contact_name,
+          contact_email = v_contact_email,
+          contact_phone = v_contact_phone,
+          questionnaire_step = v_questionnaire_step,
           updated_at = now_ts
-      WHERE subscription_id = assistance.subscription_id
+      WHERE assistance_row.subscription_id = assistance.subscription_id
       RETURNING * INTO assistance;
     END IF;
   ELSE
@@ -858,19 +950,19 @@ BEGIN
     END IF;
     before_status := assistance.status;
     next_version := assistance.record_version + 1;
-    UPDATE admin_private.commercial_setup_assistance_requests
+    UPDATE admin_private.commercial_setup_assistance_requests AS assistance_row
     SET record_version = next_version,
-        contact_method = contact_method,
-        preferred_days = preferred_days,
-        preferred_time_window = preferred_time_window,
-        timezone = timezone_value,
-        notes = notes_value,
-        contact_name = coalesce(contact_name, assistance.contact_name),
-        contact_email = coalesce(contact_email, assistance.contact_email),
-        contact_phone = coalesce(contact_phone, assistance.contact_phone),
-        questionnaire_step = questionnaire_step,
+        contact_method = v_contact_method,
+        preferred_days = v_preferred_days,
+        preferred_time_window = v_preferred_time_window,
+        timezone = v_timezone,
+        notes = v_notes,
+        contact_name = coalesce(v_contact_name, assistance.contact_name),
+        contact_email = coalesce(v_contact_email, assistance.contact_email),
+        contact_phone = coalesce(v_contact_phone, assistance.contact_phone),
+        questionnaire_step = v_questionnaire_step,
         updated_at = now_ts
-    WHERE subscription_id = assistance.subscription_id
+    WHERE assistance_row.subscription_id = assistance.subscription_id
     RETURNING * INTO assistance;
   END IF;
 
@@ -1081,7 +1173,7 @@ BEGIN
     overrides := draft.location_overrides;
     before_status := draft.status;
     next_version := draft.record_version + 1;
-    UPDATE admin_private.commercial_setup_questionnaire_drafts
+    UPDATE admin_private.commercial_setup_questionnaire_drafts AS draft_row
     SET record_version = next_version,
         status = CASE
           WHEN p_operation = 'submit' THEN 'submitted'
@@ -1109,7 +1201,7 @@ BEGIN
         actor_customer_id = customer,
         actor_staff_id = NULL,
         updated_at = now_ts
-    WHERE subscription_id = draft.subscription_id
+    WHERE draft_row.subscription_id = draft.subscription_id
     RETURNING * INTO draft;
   END IF;
 
@@ -1182,33 +1274,23 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
+  context jsonb;
   draft admin_private.commercial_setup_questionnaire_drafts;
   locations jsonb;
   events jsonb;
-  sub public.commercial_subscriptions;
-  request public.onboarding_requests;
 BEGIN
   IF public.admin_session_v1(p_token) IS NULL THEN
     RETURN NULL;
   END IF;
-  IF p_subscription IS NULL THEN
-    RETURN NULL;
-  END IF;
 
-  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
-  IF sub.id IS NULL OR sub.grant_kind IS DISTINCT FROM 'BILLABLE' THEN
-    RETURN NULL;
+  context := admin_private.commercial_setup_admin_context_v1(p_subscription);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
+    RETURN context;
   END IF;
-
-  SELECT * INTO request
-  FROM public.onboarding_requests
-  WHERE commercial_subscription_id = sub.id
-  ORDER BY created_at DESC
-  LIMIT 1;
 
   SELECT * INTO draft
   FROM admin_private.commercial_setup_questionnaire_drafts
-  WHERE subscription_id = p_subscription;
+  WHERE subscription_id = (context ->> 'subscriptionId')::uuid;
 
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'locationId', location.id,
@@ -1217,9 +1299,8 @@ BEGIN
   INTO locations
   FROM admin_private.onboarding_request_locations selected
   JOIN public.locations location ON location.id = selected.location_id
-  WHERE request.id IS NOT NULL
-    AND selected.onboarding_request_id = request.id
-    AND location.business_id = sub.business_id;
+  WHERE selected.onboarding_request_id = (context ->> 'onboardingRequestId')::uuid
+    AND location.business_id = (context ->> 'businessId')::uuid;
 
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'operation', event.operation,
@@ -1235,17 +1316,17 @@ BEGIN
   FROM (
     SELECT *
     FROM admin_private.commercial_setup_questionnaire_events event
-    WHERE event.subscription_id = p_subscription
+    WHERE event.subscription_id = (context ->> 'subscriptionId')::uuid
     ORDER BY event.id DESC
     LIMIT 20
   ) event;
 
   RETURN jsonb_build_object(
-    'subscriptionId', sub.id,
-    'reference', sub.public_ref,
-    'customerId', sub.customer_id,
-    'businessId', sub.business_id,
-    'onboardingRequestId', request.id,
+    'subscriptionId', (context ->> 'subscriptionId')::uuid,
+    'reference', context ->> 'reference',
+    'customerId', (context ->> 'customerId')::uuid,
+    'businessId', (context ->> 'businessId')::uuid,
+    'onboardingRequestId', (context ->> 'onboardingRequestId')::uuid,
     'selectedLocations', locations,
     'draft', CASE WHEN draft.subscription_id IS NULL THEN NULL ELSE jsonb_build_object(
       'status', draft.status,
@@ -1290,10 +1371,9 @@ DECLARE
   actor uuid;
   fingerprint text;
   receipt admin_private.commercial_command_receipts;
-  sub public.commercial_subscriptions;
-  request public.onboarding_requests;
+  context jsonb;
   draft admin_private.commercial_setup_questionnaire_drafts;
-  overrides jsonb;
+  v_overrides jsonb;
   next_version integer;
   before_status text;
   now_ts timestamptz := pg_catalog.now();
@@ -1328,35 +1408,26 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
   IF receipt.request_id IS NOT NULL THEN
-    IF receipt.fingerprint = fingerprint THEN
-      RETURN receipt.response;
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    RETURN jsonb_build_object('status', 'conflict');
+    RETURN receipt.response;
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    RETURN jsonb_build_object('status', 'reauth_required');
   END IF;
 
-  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
-  IF sub.id IS NULL OR sub.grant_kind IS DISTINCT FROM 'BILLABLE' THEN
-    outcome := jsonb_build_object('status', 'denied', 'reason', 'subscription');
+  PERFORM 1 FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
+  context := admin_private.commercial_setup_admin_context_v1(p_subscription);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
     INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
-    VALUES (p_request, actor, fingerprint, outcome);
-    RETURN outcome;
+    VALUES (p_request, actor, fingerprint, context);
+    RETURN context;
   END IF;
 
-  SELECT * INTO request
-  FROM public.onboarding_requests
-  WHERE commercial_subscription_id = sub.id
-  ORDER BY created_at DESC
-  LIMIT 1;
-  IF request.id IS NULL THEN
-    outcome := jsonb_build_object('status', 'denied', 'reason', 'onboarding');
-    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
-    VALUES (p_request, actor, fingerprint, outcome);
-    RETURN outcome;
-  END IF;
-
-  overrides := coalesce(p_location_overrides, '[]'::jsonb);
+  v_overrides := coalesce(p_location_overrides, '[]'::jsonb);
   IF NOT admin_private.commercial_setup_questionnaire_payload_ok_v1(
-    p_answers, coalesce(p_uncertainty, '{}'::jsonb), overrides, p_current_step
+    p_answers, coalesce(p_uncertainty, '{}'::jsonb), v_overrides, p_current_step
   ) THEN
     outcome := jsonb_build_object('status', 'invalid');
     INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
@@ -1364,16 +1435,16 @@ BEGIN
     RETURN outcome;
   END IF;
 
-  override_count := jsonb_array_length(overrides);
+  override_count := jsonb_array_length(v_overrides);
   IF override_count > 0 THEN
     SELECT count(*)::integer INTO owned_override_count
-    FROM jsonb_array_elements(overrides) AS item(value)
+    FROM jsonb_array_elements(v_overrides) AS item(value)
     JOIN admin_private.onboarding_request_locations selected
       ON selected.location_id = (item.value ->> 'locationId')::uuid
-     AND selected.onboarding_request_id = request.id
+     AND selected.onboarding_request_id = (context ->> 'onboardingRequestId')::uuid
     JOIN public.locations location
       ON location.id = selected.location_id
-     AND location.business_id = sub.business_id;
+     AND location.business_id = (context ->> 'businessId')::uuid;
     IF owned_override_count IS DISTINCT FROM override_count THEN
       outcome := jsonb_build_object('status', 'invalid', 'reason', 'location');
       INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
@@ -1402,9 +1473,12 @@ BEGIN
       location_overrides, submitted_at, actor_kind, actor_customer_id, actor_staff_id,
       created_at, updated_at
     ) VALUES (
-      sub.id, sub.customer_id, sub.business_id, request.id,
+      (context ->> 'subscriptionId')::uuid,
+      (context ->> 'customerId')::uuid,
+      (context ->> 'businessId')::uuid,
+      (context ->> 'onboardingRequestId')::uuid,
       1, next_version, 'draft', p_current_step, p_answers, coalesce(p_uncertainty, '{}'::jsonb),
-      overrides, NULL, 'staff', NULL, actor, now_ts, now_ts
+      v_overrides, NULL, 'staff', NULL, actor, now_ts, now_ts
     )
     RETURNING * INTO draft;
   ELSE
@@ -1415,22 +1489,22 @@ BEGIN
       RETURN outcome;
     END IF;
     IF override_count = 0 THEN
-      overrides := draft.location_overrides;
+      v_overrides := draft.location_overrides;
     END IF;
     before_status := draft.status;
     next_version := draft.record_version + 1;
-    UPDATE admin_private.commercial_setup_questionnaire_drafts
+    UPDATE admin_private.commercial_setup_questionnaire_drafts AS draft_row
     SET record_version = next_version,
         status = CASE WHEN draft.status = 'submitted' THEN 'submitted' ELSE 'draft' END,
         current_step = p_current_step,
         answers = p_answers,
         uncertainty = coalesce(p_uncertainty, '{}'::jsonb),
-        location_overrides = overrides,
+        location_overrides = v_overrides,
         actor_kind = 'staff',
         actor_customer_id = NULL,
         actor_staff_id = actor,
         updated_at = now_ts
-    WHERE subscription_id = draft.subscription_id
+    WHERE draft_row.subscription_id = draft.subscription_id
     RETURNING * INTO draft;
   END IF;
 
@@ -1482,23 +1556,23 @@ DECLARE
   actor uuid;
   fingerprint text;
   receipt admin_private.commercial_command_receipts;
-  sub public.commercial_subscriptions;
-  request public.onboarding_requests;
+  context jsonb;
   consultation admin_private.commercial_setup_consultations;
+  draft admin_private.commercial_setup_questionnaire_drafts;
   before_status text;
   next_version integer;
   now_ts timestamptz := pg_catalog.now();
   outcome jsonb;
-  arranged_at timestamptz;
-  arranged_timezone text;
-  contact_method text;
-  meeting_details text;
-  customer_notes text;
-  internal_notes text;
-  outstanding_information text;
-  agreed_next_actions text;
-  reviewed_version integer;
-  cancel_reason text;
+  v_arranged_at timestamptz;
+  v_arranged_timezone text;
+  v_contact_method text;
+  v_meeting_details text;
+  v_customer_notes text;
+  v_internal_notes text;
+  v_outstanding_information text;
+  v_agreed_next_actions text;
+  v_reviewed_version integer;
+  v_cancel_reason text;
 BEGIN
   s := public.admin_session_v1(p_token);
   IF s IS NULL THEN
@@ -1529,30 +1603,21 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
   IF receipt.request_id IS NOT NULL THEN
-    IF receipt.fingerprint = fingerprint THEN
-      RETURN receipt.response;
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    RETURN jsonb_build_object('status', 'conflict');
+    RETURN receipt.response;
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    RETURN jsonb_build_object('status', 'reauth_required');
   END IF;
 
-  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
-  IF sub.id IS NULL OR sub.grant_kind IS DISTINCT FROM 'BILLABLE' THEN
-    outcome := jsonb_build_object('status', 'denied', 'reason', 'subscription');
+  PERFORM 1 FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
+  context := admin_private.commercial_setup_admin_context_v1(p_subscription);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
     INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
-    VALUES (p_request, actor, fingerprint, outcome);
-    RETURN outcome;
-  END IF;
-
-  SELECT * INTO request
-  FROM public.onboarding_requests
-  WHERE commercial_subscription_id = sub.id
-  ORDER BY created_at DESC
-  LIMIT 1;
-  IF request.id IS NULL THEN
-    outcome := jsonb_build_object('status', 'denied', 'reason', 'onboarding');
-    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
-    VALUES (p_request, actor, fingerprint, outcome);
-    RETURN outcome;
+    VALUES (p_request, actor, fingerprint, context);
+    RETURN context;
   END IF;
 
   SELECT * INTO consultation
@@ -1582,23 +1647,24 @@ BEGIN
 
   IF p_operation IN ('arrange', 'reschedule') THEN
     BEGIN
-      arranged_at := (p_payload ->> 'arrangedAt')::timestamptz;
+      v_arranged_at := (p_payload ->> 'arrangedAt')::timestamptz;
     EXCEPTION WHEN others THEN
-      arranged_at := NULL;
+      v_arranged_at := NULL;
     END;
-    arranged_timezone := nullif(btrim(p_payload ->> 'arrangedTimezone'), '');
-    contact_method := nullif(btrim(p_payload ->> 'contactMethod'), '');
-    meeting_details := nullif(p_payload ->> 'meetingDetails', '');
-    customer_notes := nullif(p_payload ->> 'customerNotes', '');
-    IF arranged_at IS NULL
-      OR arranged_timezone IS NULL OR char_length(arranged_timezone) > 64
-      OR contact_method IS NULL OR contact_method NOT IN ('telephone', 'video', 'either')
-      OR (meeting_details IS NOT NULL AND char_length(meeting_details) > 2000)
-      OR (customer_notes IS NOT NULL AND char_length(customer_notes) > 2000)
+    v_arranged_timezone := nullif(btrim(p_payload ->> 'arrangedTimezone'), '');
+    v_contact_method := nullif(btrim(p_payload ->> 'contactMethod'), '');
+    v_meeting_details := nullif(p_payload ->> 'meetingDetails', '');
+    v_customer_notes := nullif(p_payload ->> 'customerNotes', '');
+    IF v_arranged_at IS NULL
+      OR v_arranged_timezone IS NULL OR char_length(v_arranged_timezone) > 64
+      OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names z WHERE z.name = v_arranged_timezone)
+      OR v_contact_method IS NULL OR v_contact_method NOT IN ('telephone', 'video', 'either')
+      OR (v_meeting_details IS NOT NULL AND char_length(v_meeting_details) > 2000)
+      OR (v_customer_notes IS NOT NULL AND char_length(v_customer_notes) > 2000)
       OR (
         p_operation = 'arrange'
         AND consultation.subscription_id IS NOT NULL
-        AND consultation.status NOT IN ('to_arrange', 'requested', 'reschedule_required')
+        AND consultation.status NOT IN ('to_arrange', 'requested', 'reschedule_required', 'cancelled')
       )
       OR (
         p_operation = 'reschedule'
@@ -1619,64 +1685,89 @@ BEGIN
         record_version, status, arranged_at, arranged_timezone, contact_method,
         meeting_details, customer_notes, arranged_by_staff_id, created_at, updated_at
       ) VALUES (
-        sub.id, sub.customer_id, sub.business_id, request.id,
-        next_version, 'arranged', arranged_at, arranged_timezone, contact_method,
-        meeting_details, customer_notes, actor, now_ts, now_ts
+        (context ->> 'subscriptionId')::uuid,
+        (context ->> 'customerId')::uuid,
+        (context ->> 'businessId')::uuid,
+        (context ->> 'onboardingRequestId')::uuid,
+        next_version, 'arranged', v_arranged_at, v_arranged_timezone, v_contact_method,
+        v_meeting_details, v_customer_notes, actor, now_ts, now_ts
       )
       RETURNING * INTO consultation;
     ELSE
-      UPDATE admin_private.commercial_setup_consultations
+      UPDATE admin_private.commercial_setup_consultations AS consultation_row
       SET record_version = next_version,
           status = 'arranged',
-          arranged_at = arranged_at,
-          arranged_timezone = arranged_timezone,
-          contact_method = contact_method,
-          meeting_details = meeting_details,
-          customer_notes = customer_notes,
+          arranged_at = v_arranged_at,
+          arranged_timezone = v_arranged_timezone,
+          contact_method = v_contact_method,
+          meeting_details = v_meeting_details,
+          customer_notes = v_customer_notes,
           arranged_by_staff_id = actor,
           cancelled_at = NULL,
           cancel_reason = NULL,
           completed_at = NULL,
           completed_by_staff_id = NULL,
           updated_at = now_ts
-      WHERE subscription_id = consultation.subscription_id
+      WHERE consultation_row.subscription_id = consultation.subscription_id
       RETURNING * INTO consultation;
     END IF;
 
   ELSIF p_operation = 'complete' THEN
-    reviewed_version := NULLIF(p_payload ->> 'reviewedQuestionnaireVersion', '')::integer;
-    outstanding_information := nullif(p_payload ->> 'outstandingInformation', '');
-    agreed_next_actions := nullif(p_payload ->> 'agreedNextActions', '');
-    internal_notes := nullif(p_payload ->> 'internalNotes', '');
+    BEGIN
+      v_reviewed_version := NULLIF(p_payload ->> 'reviewedQuestionnaireVersion', '')::integer;
+    EXCEPTION WHEN others THEN
+      v_reviewed_version := NULL;
+    END;
+    v_outstanding_information := nullif(p_payload ->> 'outstandingInformation', '');
+    v_agreed_next_actions := nullif(p_payload ->> 'agreedNextActions', '');
+    v_internal_notes := nullif(p_payload ->> 'internalNotes', '');
     IF consultation.subscription_id IS NULL
       OR consultation.status IS DISTINCT FROM 'arranged'
-      OR reviewed_version IS NULL OR reviewed_version < 1
-      OR (outstanding_information IS NOT NULL AND char_length(outstanding_information) > 4000)
-      OR (agreed_next_actions IS NOT NULL AND char_length(agreed_next_actions) > 4000)
-      OR (internal_notes IS NOT NULL AND char_length(internal_notes) > 4000)
+      OR v_reviewed_version IS NULL OR v_reviewed_version < 1
+      OR (v_outstanding_information IS NOT NULL AND char_length(v_outstanding_information) > 4000)
+      OR (v_agreed_next_actions IS NOT NULL AND char_length(v_agreed_next_actions) > 4000)
+      OR (v_internal_notes IS NOT NULL AND char_length(v_internal_notes) > 4000)
     THEN
       outcome := jsonb_build_object('status', 'invalid');
       INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
       VALUES (p_request, actor, fingerprint, outcome);
       RETURN outcome;
     END IF;
-    UPDATE admin_private.commercial_setup_consultations
+
+    SELECT * INTO draft
+    FROM admin_private.commercial_setup_questionnaire_drafts
+    WHERE subscription_id = consultation.subscription_id
+    FOR SHARE;
+    IF draft.subscription_id IS NULL THEN
+      outcome := jsonb_build_object('status', 'invalid');
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    IF draft.record_version IS DISTINCT FROM v_reviewed_version THEN
+      outcome := jsonb_build_object('status', 'invalid', 'reason', 'questionnaire_version');
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+
+    UPDATE admin_private.commercial_setup_consultations AS consultation_row
     SET record_version = next_version,
         status = 'completed',
-        reviewed_questionnaire_version = reviewed_version,
-        outstanding_information = outstanding_information,
-        agreed_next_actions = agreed_next_actions,
-        internal_notes = internal_notes,
+        reviewed_questionnaire_version = v_reviewed_version,
+        outstanding_information = v_outstanding_information,
+        agreed_next_actions = v_agreed_next_actions,
+        internal_notes = v_internal_notes,
         completed_at = now_ts,
         completed_by_staff_id = actor,
         updated_at = now_ts
-    WHERE subscription_id = consultation.subscription_id
+    WHERE consultation_row.subscription_id = consultation.subscription_id
     RETURNING * INTO consultation;
 
   ELSIF p_operation = 'cancel' THEN
-    cancel_reason := nullif(btrim(p_payload ->> 'cancelReason'), '');
+    v_cancel_reason := nullif(btrim(p_payload ->> 'cancelReason'), '');
     IF consultation.subscription_id IS NULL
-      OR cancel_reason IS NULL OR char_length(cancel_reason) > 1000
+      OR v_cancel_reason IS NULL OR char_length(v_cancel_reason) > 1000
       OR consultation.status IN ('completed', 'cancelled')
     THEN
       outcome := jsonb_build_object('status', 'invalid');
@@ -1684,15 +1775,15 @@ BEGIN
       VALUES (p_request, actor, fingerprint, outcome);
       RETURN outcome;
     END IF;
-    UPDATE admin_private.commercial_setup_consultations
+    UPDATE admin_private.commercial_setup_consultations AS consultation_row
     SET record_version = next_version,
         status = 'cancelled',
         cancelled_at = now_ts,
-        cancel_reason = cancel_reason,
+        cancel_reason = v_cancel_reason,
         completed_at = NULL,
         completed_by_staff_id = NULL,
         updated_at = now_ts
-    WHERE subscription_id = consultation.subscription_id
+    WHERE consultation_row.subscription_id = consultation.subscription_id
     RETURNING * INTO consultation;
 
   ELSE
@@ -1705,11 +1796,11 @@ BEGIN
       VALUES (p_request, actor, fingerprint, outcome);
       RETURN outcome;
     END IF;
-    UPDATE admin_private.commercial_setup_consultations
+    UPDATE admin_private.commercial_setup_consultations AS consultation_row
     SET record_version = next_version,
         status = 'reschedule_required',
         updated_at = now_ts
-    WHERE subscription_id = consultation.subscription_id
+    WHERE consultation_row.subscription_id = consultation.subscription_id
     RETURNING * INTO consultation;
   END IF;
 
@@ -1763,6 +1854,7 @@ DECLARE
   fingerprint text;
   receipt admin_private.commercial_command_receipts;
   assistance admin_private.commercial_setup_assistance_requests;
+  context jsonb;
   before_status text;
   next_version integer;
   now_ts timestamptz := pg_catalog.now();
@@ -1796,10 +1888,13 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
   IF receipt.request_id IS NOT NULL THEN
-    IF receipt.fingerprint = fingerprint THEN
-      RETURN receipt.response;
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    RETURN jsonb_build_object('status', 'conflict');
+    RETURN receipt.response;
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    RETURN jsonb_build_object('status', 'reauth_required');
   END IF;
 
   SELECT * INTO assistance
@@ -1813,6 +1908,15 @@ BEGIN
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
   END IF;
+
+  PERFORM 1 FROM public.commercial_subscriptions WHERE id = assistance.subscription_id FOR UPDATE;
+  context := admin_private.commercial_setup_admin_context_v1(assistance.subscription_id);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, context);
+    RETURN context;
+  END IF;
+
   IF assistance.record_version IS DISTINCT FROM p_expected_version THEN
     outcome := jsonb_build_object('status', 'stale', 'recordVersion', assistance.record_version);
     INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
@@ -1822,11 +1926,11 @@ BEGIN
 
   before_status := assistance.status;
   next_version := assistance.record_version + 1;
-  UPDATE admin_private.commercial_setup_assistance_requests
+  UPDATE admin_private.commercial_setup_assistance_requests AS assistance_row
   SET record_version = next_version,
       status = CASE WHEN p_operation = 'resolve' THEN 'resolved' ELSE 'cancelled' END,
       updated_at = now_ts
-  WHERE subscription_id = assistance.subscription_id
+  WHERE assistance_row.subscription_id = assistance.subscription_id
   RETURNING * INTO assistance;
 
   INSERT INTO admin_private.commercial_setup_assistance_events (
@@ -1858,6 +1962,137 @@ REVOKE ALL ON FUNCTION public.admin_commercial_setup_assistance_command_v1(text,
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_assistance_command_v1(text, uuid, uuid, text, integer, jsonb)
   TO service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_setup_assistance_v1(
+  p_token text,
+  p_subscription uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  context jsonb;
+  assistance admin_private.commercial_setup_assistance_requests;
+BEGIN
+  IF public.admin_session_v1(p_token) IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  context := admin_private.commercial_setup_admin_context_v1(p_subscription);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
+    RETURN context;
+  END IF;
+
+  SELECT * INTO assistance
+  FROM admin_private.commercial_setup_assistance_requests
+  WHERE subscription_id = (context ->> 'subscriptionId')::uuid;
+
+  RETURN jsonb_build_object(
+    'subscriptionId', (context ->> 'subscriptionId')::uuid,
+    'customerId', (context ->> 'customerId')::uuid,
+    'businessId', (context ->> 'businessId')::uuid,
+    'onboardingRequestId', (context ->> 'onboardingRequestId')::uuid,
+    'status', assistance.status,
+    'recordVersion', assistance.record_version,
+    'contactMethod', assistance.contact_method,
+    'preferredDays', to_jsonb(assistance.preferred_days),
+    'preferredTimeWindow', assistance.preferred_time_window,
+    'timezone', assistance.timezone,
+    'notes', assistance.notes,
+    'contactName', assistance.contact_name,
+    'contactEmail', assistance.contact_email,
+    'contactPhone', assistance.contact_phone,
+    'questionnaireStep', assistance.questionnaire_step,
+    'createdAt', assistance.created_at,
+    'updatedAt', assistance.updated_at
+  );
+END;
+$$;
+
+COMMENT ON FUNCTION public.admin_commercial_setup_assistance_v1(text, uuid) IS
+  'Read-only Admin view of one subscription setup assistance request. Does not confirm preferences, activate a service, dispatch mail, or call Retell.';
+
+REVOKE ALL ON FUNCTION public.admin_commercial_setup_assistance_v1(text, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_assistance_v1(text, uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_setup_consultation_v1(
+  p_token text,
+  p_subscription uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  context jsonb;
+  consultation admin_private.commercial_setup_consultations;
+  events jsonb;
+BEGIN
+  IF public.admin_session_v1(p_token) IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  context := admin_private.commercial_setup_admin_context_v1(p_subscription);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
+    RETURN context;
+  END IF;
+
+  SELECT * INTO consultation
+  FROM admin_private.commercial_setup_consultations
+  WHERE subscription_id = (context ->> 'subscriptionId')::uuid;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'operation', event.operation,
+    'fromVersion', event.from_version,
+    'toVersion', event.to_version,
+    'beforeStatus', event.before_status,
+    'afterStatus', event.after_status,
+    'createdAt', event.created_at
+  ) ORDER BY event.id DESC), '[]'::jsonb)
+  INTO events
+  FROM (
+    SELECT *
+    FROM admin_private.commercial_setup_consultation_events event
+    WHERE event.subscription_id = (context ->> 'subscriptionId')::uuid
+    ORDER BY event.id DESC
+    LIMIT 20
+  ) event;
+
+  RETURN jsonb_build_object(
+    'subscriptionId', (context ->> 'subscriptionId')::uuid,
+    'customerId', (context ->> 'customerId')::uuid,
+    'businessId', (context ->> 'businessId')::uuid,
+    'onboardingRequestId', (context ->> 'onboardingRequestId')::uuid,
+    'status', consultation.status,
+    'recordVersion', consultation.record_version,
+    'arrangedAt', consultation.arranged_at,
+    'arrangedTimezone', consultation.arranged_timezone,
+    'contactMethod', consultation.contact_method,
+    'meetingDetails', consultation.meeting_details,
+    'customerNotes', consultation.customer_notes,
+    'internalNotes', consultation.internal_notes,
+    'outstandingInformation', consultation.outstanding_information,
+    'agreedNextActions', consultation.agreed_next_actions,
+    'reviewedQuestionnaireVersion', consultation.reviewed_questionnaire_version,
+    'completedAt', consultation.completed_at,
+    'cancelledAt', consultation.cancelled_at,
+    'cancelReason', consultation.cancel_reason,
+    'updatedAt', consultation.updated_at,
+    'events', events
+  );
+END;
+$$;
+
+COMMENT ON FUNCTION public.admin_commercial_setup_consultation_v1(text, uuid) IS
+  'Read-only Admin view of one subscription setup consultation, including internal notes and a recent events summary. Does not confirm preferences, activate a service, dispatch mail, or call Retell.';
+
+REVOKE ALL ON FUNCTION public.admin_commercial_setup_consultation_v1(text, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_consultation_v1(text, uuid) TO service_role;
 
 
 -- ---------------------------------------------------------------------------
@@ -1891,8 +2126,10 @@ BEGIN
       'questionnaireRecordVersion', built.questionnaire_record_version,
       'assistanceStatus', built.assistance_status,
       'assistanceUpdatedAt', built.assistance_updated_at,
+      'assistanceRecordVersion', built.assistance_record_version,
       'consultationStatus', built.consultation_status,
       'consultationArrangedAt', built.consultation_arranged_at,
+      'consultationRecordVersion', built.consultation_record_version,
       'setupFilter', built.setup_filter,
       'nextAction', built.next_action
     )
@@ -1928,11 +2165,13 @@ BEGIN
         ELSE assistance.status
       END AS assistance_status,
       assistance.updated_at AS assistance_updated_at,
+      assistance.record_version AS assistance_record_version,
       CASE
         WHEN consultation.subscription_id IS NULL THEN 'none'
         ELSE consultation.status
       END AS consultation_status,
       consultation.arranged_at AS consultation_arranged_at,
+      consultation.record_version AS consultation_record_version,
       CASE
         WHEN consultation.status = 'completed' THEN 'consultation_completed'
         WHEN consultation.status = 'arranged' THEN 'consultation_arranged'

@@ -7,6 +7,7 @@ import type { AgentTestLocationProgress, AllocationLocationProgress, Configurati
 import {
   SETUP_QUEUE_FILTERS,
   filterSetupQueueItems,
+  preferenceReviewStatusLabel,
   setupFilterLabel,
   type SetupQueueFilter,
 } from "@/lib/commercial/setup-queue-shared"
@@ -15,6 +16,7 @@ import { Badge, EmptyState, Notice } from "../../ui"
 import {
   SetupAssistancePanel,
   SetupConsultationPanel,
+  SetupPreferenceReviewPanel,
   SetupEnrichmentSummary,
   SetupQuestionnairePanel,
 } from "./setup-enrichment-panels"
@@ -1939,9 +1941,11 @@ export function SetupQueueView({ items, beginSetupEnabled = false, confirmPrefer
                     <td>
                       {operationalLabel(item.operationalStatus)}<br />
                       {item.customerDisplay}<br />
+                      <span className="muted">{preferenceReviewStatusLabel(item.preferenceReviewStatus)}</span><br />
                       <span className="muted">Next action: {item.nextAction}</span>
                       {item.setupStartedAt ? <><br /><span className="muted">Started {ukDate(item.setupStartedAt)} UK</span></> : null}
                       <SetupQuestionnairePanel item={item} />
+                      <SetupPreferenceReviewPanel item={item} />
                       {beginSetupEnabled ? <BeginSetup item={item} /> : null}
                       {confirmPreferencesEnabled ? <ConfirmPreferences item={item} /> : null}
                       {confirmAiConfigurationEnabled ? <ConfirmAiConfiguration item={item} providerLane={providerLane} /> : null}

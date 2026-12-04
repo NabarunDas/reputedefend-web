@@ -2193,23 +2193,45 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only: commercial setup assistance + consultation (TELLOYA-SETUP-03).
-    // Repository file: 87792 characters / 87794 bytes. MD5
-    // 2f47cf14485a58fd095f6ec963f9d391. SHA-256
-    // 335e76a26b0cf3836584deb1a35b354b3778bc53a29413ddc4d5b6688f5b36ad.
-    // Schema and functions only. containsDataChange false. appliedToDev false
-    // until independently verified. Do not apply from Cursor. Do not edit
-    // applied migrations. Do not apply to Production.
+    // Applied once to DEV (TELLOYA-SETUP-03). Repository file: 87792
+    // characters / 87794 bytes. MD5 2f47cf14485a58fd095f6ec963f9d391.
+    // SHA-256 335e76a26b0cf3836584deb1a35b354b3778bc53a29413ddc4d5b6688f5b36ad.
+    // Schema and functions only. containsDataChange false. Independently
+    // verified as applied exactly once. Do not replay. Do not apply to
+    // Production.
     version: "20261203200000",
     filename: "20261203200000_commercial_setup_assistance_consultation_v1.sql",
     step: "Commercial setup assistance and consultation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Commercial setup assistance consultation",
       probe: "public.customer_portal_setup_assistance_v1",
+    },
+  },
+  {
+    // Source-only: commercial setup preference review (TELLOYA-SETUP-04).
+    // Repository file: 70319 characters / 70349 bytes. MD5
+    // 2c22570397e13de62fb4abae42607646. SHA-256
+    // 9e24175fb6e217fb0388f224eac90042ba52ebfcbf497e6526de0cd34cbd3a31.
+    // containsDataChange true because the file inserts six DRAFT communication
+    // template catalogue rows outside a function body. Those rows are not
+    // customer, payment, subscription, invitation, communication or session
+    // records. Templates stay DRAFT. Do not approve, seed hosted catalogues
+    // beyond this source file, dispatch mail, or apply from Cursor. Do not
+    // apply to Production.
+    version: "20261204200000",
+    filename: "20261204200000_commercial_setup_preference_review_v1.sql",
+    step: "Commercial setup preference review",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: true,
+    safeToReplay: false,
+    verification: {
+      category: "Commercial setup preference review",
+      probe: "public.customer_portal_setup_preference_review_v1",
     },
   },
 ]
@@ -2223,8 +2245,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261203180000` (entry 139). Repository migration head is `20261203200000`
- * (source-only, pending — commercial setup assistance + consultation).
+ * `20261203200000` (entry 140). Repository migration head is `20261204200000`
+ * (source-only, pending — commercial setup preference review).
  * The previous live DEV ledger contained 138 entries and ended at
  * `20261203120000`. The previous ledger contained 137 entries and ended at
  * `20261203010000`. The previous ledger contained 136 entries and ended at
@@ -2383,15 +2405,16 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261203180000` (139 ledger entries). Repository
- * migration head is `20261203200000`. `pendingMigrations()` contains only
- * `20261203200000_commercial_setup_assistance_consultation_v1.sql`.
+ * Applied DEV head is `20261203200000` (140 ledger entries). Repository
+ * migration head is `20261204200000`. `pendingMigrations()` contains only
+ * `20261204200000_commercial_setup_preference_review_v1.sql`.
+ * `20261203200000_commercial_setup_assistance_consultation_v1.sql`,
  * `20261203180000_customer_portal_commercial_receipt_document_v1.sql`,
  * `20261203120000_customer_portal_setup_handover_plan_v1.sql`,
  * `20261202180000_telloya_offer_commercial_eligibility_v1.sql` and
  * `20261202200000_telloya_commercial_payment_confirmation_v1.sql` are
  * applied on hosted DEV and must not be replayed. Do not apply them to
- * Production. Verified DEV ledger contains 139 entries. Draft TELLOYA_OFFER V2 catalogue row exists; delivered V1 snapshots
+ * Production. Verified DEV ledger contains 140 entries. Draft TELLOYA_OFFER V2 catalogue row exists; delivered V1 snapshots
  * remain sendable. Do not approve the draft, enable mail, or resend historical
  * offers from this record alone.
  * `20261130140000` telloya_r9_15_offer_after_demo_v1 was applied once to DEV

@@ -29,7 +29,7 @@ const commercial = (operation: string, payload: object, version: number, key = r
   rpc<Record<string, unknown>>("admin_commercial_command_v1", [token, key, operation, payload, version])
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261203200000_commercial_setup_assistance_consultation_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261204200000_commercial_setup_preference_review_v1.sql"])
   expect(findMigration("20261112210000_telloya_offer_draft_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: false,

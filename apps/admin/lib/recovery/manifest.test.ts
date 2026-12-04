@@ -19,15 +19,15 @@ describe("the migration chain manifest", () => {
   })
 
   it("records the observed DEV ledger head, with Production/AWS still at SEC-08", () => {
-    expect(appliedMigrationHead.filename).toBe("20261203180000_customer_portal_commercial_receipt_document_v1.sql")
-    expect(appliedMigrationHead.version).toBe("20261203180000")
+    expect(appliedMigrationHead.filename).toBe("20261203200000_commercial_setup_assistance_consultation_v1.sql")
+    expect(appliedMigrationHead.version).toBe("20261203200000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261203200000_commercial_setup_assistance_consultation_v1.sql")
-    expect(migrationHead.version).toBe("20261203200000")
+    expect(migrationHead.filename).toBe("20261204200000_commercial_setup_preference_review_v1.sql")
+    expect(migrationHead.version).toBe("20261204200000")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261015230000_dev_stripe_one_shot_v1.sql")?.appliedToDev).toBe(true)
@@ -41,7 +41,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261203200000_commercial_setup_assistance_consultation_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261204200000_commercial_setup_preference_review_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -113,7 +113,7 @@ describe("the migration chain manifest", () => {
       "20260916000000_relaunch_guard_data_foundation_v1.sql",
     ]
     expect(ledgerGap.every(filename => findMigration(filename)?.appliedToDev === true)).toBe(true)
-    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(136)
+    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(137)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration("20261028120000_guided_postpayment_handover_v1.sql")?.appliedToDev).toBe(true)
@@ -185,15 +185,15 @@ describe("the migration chain manifest", () => {
     // Do not replay 20261107120000. Do not apply 20261107120000 to Production.
     // Do not replay 20261106200000. Do not apply 20261106200000 to Production.
     expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
-      category: "Customer commercial receipt document",
-      probe: "public.customer_portal_commercial_receipt_v1",
-    })
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
-    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
-    expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
       category: "Commercial setup assistance consultation",
       probe: "public.customer_portal_setup_assistance_v1",
+    })
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
+    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(true)
+    expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Commercial setup preference review",
+      probe: "public.customer_portal_setup_preference_review_v1",
     })
     expect(findMigration("20261203010000_customer_setup_questionnaire_v1.sql")).toMatchObject({
       version: "20261203010000",
@@ -258,8 +258,29 @@ describe("the migration chain manifest", () => {
     expect(assistanceConsultationSql).not.toMatch(/arranged_at = arranged_at/)
     expect(findMigration("20261203200000_commercial_setup_assistance_consultation_v1.sql")).toMatchObject({
       version: "20261203200000",
-      appliedToDev: false,
+      appliedToDev: true,
       containsDataChange: false,
+      safeToReplay: false,
+    })
+    const preferenceReviewSql = readFileSync(
+      new URL("20261204200000_commercial_setup_preference_review_v1.sql", directory),
+      "utf8",
+    )
+    expect(Buffer.byteLength(preferenceReviewSql)).toBe(70349)
+    expect(createHash("md5").update(preferenceReviewSql).digest("hex")).toBe("2c22570397e13de62fb4abae42607646")
+    expect(createHash("sha256").update(preferenceReviewSql).digest("hex")).toBe(
+      "9e24175fb6e217fb0388f224eac90042ba52ebfcbf497e6526de0cd34cbd3a31",
+    )
+    expect(preferenceReviewSql).toContain("customer_portal_setup_preference_review_command_v1")
+    expect(preferenceReviewSql).toContain("admin_commercial_setup_preference_review_command_v1")
+    expect(preferenceReviewSql).toContain("commercial_setup_configuration_readiness")
+    expect(preferenceReviewSql).toContain("SETUP_PREFERENCES_READY")
+    expect(preferenceReviewSql).toContain("'DRAFT'")
+    expect(preferenceReviewSql).toContain("does not call Retell")
+    expect(findMigration("20261204200000_commercial_setup_preference_review_v1.sql")).toMatchObject({
+      version: "20261204200000",
+      appliedToDev: false,
+      containsDataChange: true,
       safeToReplay: false,
     })
     expect(findMigration("20261201220000_customer_portal_telloya_workspace_reads_v1.sql")).toMatchObject({
@@ -601,6 +622,7 @@ describe("the migration chain manifest", () => {
       "20261112120000",
       "20261112223000",
       "20261201120000",
+      "20261204200000",
     ])
   })
 

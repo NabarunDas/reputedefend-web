@@ -67,6 +67,8 @@ Derived from authoritative evidence where possible:
 - `consultation_arranged`
 - `consultation_completed`
 
+SETUP-04 extends this list with preference-review filters. See `TELLOYA-SETUP-04-state-model.md`.
+
 ## What SETUP-03 must not do
 
 - Confirm final commercial preferences

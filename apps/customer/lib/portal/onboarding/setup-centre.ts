@@ -6,6 +6,10 @@ import {
   type SetupAssistanceView,
   type SetupConsultationView,
 } from "./setup-assistance-model"
+import {
+  preferenceReviewHref,
+  type SetupPreferenceReviewInput,
+} from "./preference-review-types"
 
 export type SetupMilestoneState =
   | "complete"
@@ -61,6 +65,8 @@ export type SetupAssistanceInput = {
   assistance: SetupAssistanceView | null
   consultation: SetupConsultationView | null
 }
+
+export type { SetupPreferenceReviewInput }
 
 export type SetupCentreModel = {
   product: "Telloya" | "Complete"
@@ -281,9 +287,15 @@ function nextActionLabelFor(
   questionnaireSubmitted: boolean,
   questionnaireDraft: boolean,
   consultation: SetupConsultationView | null,
+  preference: SetupPreferenceReviewInput | null,
   next: SetupMilestone | null,
 ): string {
   if (activationComplete) return "Service active"
+  if (preference?.customerState === "preparing_receptionist") return "Preparing your receptionist"
+  if (preference?.customerState === "confirmed") return "Preferences confirmed"
+  if (preference?.customerState === "change_requested") return "Changes requested"
+  if (preference?.customerState === "ready_for_review") return "Ready for your review"
+  if (preference?.customerState === "preparing") return "Preferences being prepared"
   if (consultation?.status === "completed") return "Consultation complete"
   if (consultation?.status === "arranged") return "Consultation scheduled"
   if (consultation?.status === "requested" || consultation?.status === "reschedule_required") {
@@ -304,12 +316,15 @@ export function questionnaireHref(reference: string): string {
   return `/portal/onboarding/setup/${encodeURIComponent(reference)}/questionnaire`
 }
 
+export { preferenceReviewHref }
+
 export function presentSetupCentre(
   subscription: HandoverSubscription,
   confirmation: CommercialPaymentConfirmation | null,
   plan: SetupCentrePlanInput | null = null,
   questionnaire: SetupQuestionnaireInput | null = null,
   evidence: SetupAssistanceInput | null = null,
+  preferenceReview: SetupPreferenceReviewInput | null = null,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
@@ -382,23 +397,41 @@ export function presentSetupCentre(
       label: "Preferences confirmed",
       state: activationComplete
         ? "complete"
-        : prefsComplete
+        : preferenceReview?.customerState === "preparing_receptionist"
+          || preferenceReview?.customerState === "confirmed"
+          || prefsComplete
           ? "complete"
-          : prefsPartial
+          : preferenceReview?.customerState === "ready_for_review"
             ? "waiting_customer"
-            : "upcoming",
-      detail: prefsComplete
-        ? "Final preferences are recorded for every selected location."
-        : activationComplete
-          ? "Preferences were confirmed during setup. Detailed location history is shown when available."
-          : "Final confirmation happens after your setup consultation.",
+            : preferenceReview?.customerState === "change_requested"
+              || preferenceReview?.customerState === "preparing"
+              || consultation?.status === "completed"
+              ? "waiting_telloya"
+              : prefsPartial
+                ? "waiting_customer"
+                : "upcoming",
+      detail: preferenceReview?.customerState === "preparing_receptionist"
+        ? "Your preferences are confirmed. Technical setup comes next — your receptionist is not operational yet."
+        : preferenceReview?.customerState === "confirmed"
+          ? "Your receptionist preferences are confirmed."
+          : preferenceReview?.customerState === "change_requested"
+            ? "You asked for adjustments. The current review is preserved until a revised version is ready."
+            : preferenceReview?.customerState === "ready_for_review"
+              ? "Ready for your review. Confirming does not turn the receptionist on."
+              : preferenceReview?.customerState === "preparing" || consultation?.status === "completed"
+                ? "Preferences being prepared from your answers and consultation."
+                : prefsComplete
+                  ? "Final preferences are recorded for every selected location."
+                  : activationComplete
+                    ? "Preferences were confirmed during setup. Detailed location history is shown when available."
+                    : "Final confirmation happens after your setup consultation.",
     },
     {
       key: "personalise",
       label: "Personalise your receptionist",
       state: activationComplete
         ? "complete"
-        : prefsComplete
+        : prefsComplete || preferenceReview?.customerState === "preparing_receptionist"
           ? (configRecorded ? "complete" : "waiting_telloya")
           : "upcoming",
       detail: activationComplete
@@ -407,9 +440,11 @@ export function presentSetupCentre(
           : "Your receptionist is personalised for the active service. Configuration detail is shown when available.")
         : configRecorded
           ? "Your AI receptionist configuration has been recorded. This is not yet a customer preview or approval."
-          : prefsComplete
-            ? "Your Telloya team prepares the receptionist from your confirmed preferences."
-            : "Starts after preferences are confirmed.",
+          : preferenceReview?.customerState === "preparing_receptionist"
+            ? "Preparing your receptionist from confirmed preferences. This is not live yet."
+            : prefsComplete
+              ? "Your Telloya team prepares the receptionist from your confirmed preferences."
+              : "Starts after preferences are confirmed.",
     },
     {
       key: "preview",
@@ -491,7 +526,30 @@ export function presentSetupCentre(
         href: "/portal/telloya",
         note: "Your service is active. Setup history stays available here for reference.",
       }
-    : showQuestionnaireIntro
+    : preferenceReview?.customerState === "ready_for_review"
+      ? {
+          label: "Review your receptionist preferences",
+          kind: "questionnaire",
+          href: preferenceReviewHref(subscription.reference),
+          note: "Confirming these preferences does not turn the receptionist on or take a further payment.",
+        }
+      : preferenceReview?.customerState === "preparing_receptionist" || preferenceReview?.customerState === "confirmed"
+        ? {
+            label: "View confirmed preferences",
+            kind: "questionnaire",
+            href: preferenceReviewHref(subscription.reference),
+            note: "Technical setup comes next. Your receptionist is not operational yet.",
+          }
+      : preferenceReview?.customerState === "change_requested" || preferenceReview?.customerState === "preparing"
+        ? {
+            label: "View preference review",
+            kind: "questionnaire",
+            href: preferenceReviewHref(subscription.reference),
+            note: preferenceReview.customerState === "change_requested"
+              ? "Your change request is with the setup team. The current review is preserved."
+              : "Your setup team is preparing the proposed preferences.",
+          }
+      : showQuestionnaireIntro
       ? {
           label: questionnaireSubmitted
             ? "Review your answers"
@@ -583,6 +641,7 @@ export function presentSetupCentre(
       questionnaireSubmitted,
       questionnaireDraft,
       consultation,
+      preferenceReview,
       next,
     ),
     payment: {

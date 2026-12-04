@@ -14,6 +14,10 @@ import {
 } from "@/lib/commercial/setup-assistance-parsers"
 import type { AdminSetupConsultationView, ConsultationOperation } from "@/lib/commercial/setup-consultation-parsers"
 import type { AdminSetupQuestionnaireView } from "@/lib/commercial/setup-questionnaire-parsers"
+import type { AdminPreferenceReviewView } from "@/lib/commercial/setup-preference-review-parsers"
+import { callHandlingLabel, isCallHandlingPreference } from "@/lib/commercial/questionnaire/call-options"
+import { DAY_LABELS, OUT_OF_HOURS_OPTIONS, PERSONALITY_OPTIONS, VOICE_OPTIONS } from "@/lib/commercial/questionnaire-ux"
+import { buildQuestionnaireReview, emptyQuestionnaireAnswers } from "@/lib/commercial/setup-questionnaire-types"
 import {
   ADMIN_CONSULTATION_TIMEZONES,
   isIanaTimeZone,
@@ -22,6 +26,14 @@ import {
 } from "@/lib/commercial/setup-timezone"
 import { Notice } from "../../ui"
 import { SetupQuestionnaireForm } from "./setup-questionnaire-form"
+
+function labelledPreference(value: string) {
+  if (isCallHandlingPreference(value)) return callHandlingLabel(value) ?? value
+  return VOICE_OPTIONS.find(option => option.value === value)?.label
+    ?? PERSONALITY_OPTIONS.find(option => option.value === value)?.label
+    ?? OUT_OF_HOURS_OPTIONS.find(option => option.value === value)?.label
+    ?? value.replace(/\b(mon|tue|wed|thu|fri|sat|sun)\b/g, day => DAY_LABELS[day as keyof typeof DAY_LABELS] ?? day)
+}
 
 export function SetupEnrichmentSummary({ item }: { item: SetupQueueItem }) {
   return (
@@ -598,6 +610,182 @@ export function SetupAssistancePanel({
           ) : (
             <p className="muted">No open assistance action is available.</p>
           )}
+        </section>
+      ) : null}
+      {message ? <Notice tone={tone} live="status">{message}</Notice> : null}
+    </div>
+  )
+}
+
+export function SetupPreferenceReviewPanel({
+  item,
+  persistMode = "remote",
+  fixture,
+}: {
+  item: SetupQueueItem
+  persistMode?: "remote" | "local"
+  fixture?: AdminPreferenceReviewView
+}) {
+  const router = useRouter()
+  const [open, setOpen] = useState(Boolean(fixture))
+  const [loading, setLoading] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  const [view, setView] = useState<AdminPreferenceReviewView | null>(fixture ?? null)
+  const [outstanding, setOutstanding] = useState(fixture?.review?.outstandingInformation ?? "")
+  const [nextActions, setNextActions] = useState(fixture?.review?.agreedNextActions ?? "")
+
+  async function load() {
+    if (!item.subscriptionId) return
+    if (persistMode === "local") {
+      if (fixture) {
+        setView(fixture)
+        setOutstanding(fixture.review?.outstandingInformation ?? "")
+        setNextActions(fixture.review?.agreedNextActions ?? "")
+      }
+      setOpen(true)
+      return
+    }
+    setLoading(true)
+    setMessage(null)
+    try {
+      const response = await fetch(`/api/commercial/setup-preference-review?subscriptionId=${encodeURIComponent(item.subscriptionId)}`)
+      const body = await response.json().catch(() => null) as AdminPreferenceReviewView & { message?: string } | null
+      if (!response.ok || !body || body.status !== "ready") {
+        setMessage(body && "message" in body && body.message ? body.message : "The preference review could not be read.")
+        setTone("warning")
+        return
+      }
+      setView(body)
+      setOutstanding(body.review?.outstandingInformation ?? body.outstandingInformation ?? "")
+      setNextActions(body.review?.agreedNextActions ?? body.agreedNextActions ?? "")
+      setOpen(true)
+    } catch {
+      setMessage("The preference review could not be read.")
+      setTone("danger")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function send(operation: "prepare" | "save_draft" | "publish" | "revise") {
+    if (!item.subscriptionId || !view) return
+    setPending(true)
+    setMessage(null)
+    if (persistMode === "local") {
+      setPending(false)
+      setTone("success")
+      setMessage("Preference review updated in this visual fixture only. No customer snapshot was published.")
+      return
+    }
+    try {
+      const response = await fetch("/api/commercial/setup-preference-review", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          operation,
+          expectedVersion: view.review?.recordVersion ?? 0,
+          answers: view.review?.answers,
+          uncertainty: view.review?.uncertainty ?? {},
+          locationOverrides: view.review?.locationOverrides ?? [],
+          outstandingInformation: outstanding,
+          agreedNextActions: nextActions,
+        }),
+      })
+      const body = await response.json().catch(() => null) as { message?: string } | null
+      if (!response.ok) {
+        setMessage(body?.message ?? "The preference review could not be saved.")
+        setTone("warning")
+        return
+      }
+      setMessage(body?.message ?? "Saved.")
+      setTone("success")
+      if (persistMode === "remote") router.refresh()
+      await load()
+    } catch {
+      setMessage("The preference review could not be saved.")
+      setTone("danger")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (!item.subscriptionId) return null
+  const review = view?.review
+  const sections = review?.answers
+    ? buildQuestionnaireReview(review.answers, review.uncertainty, emptyQuestionnaireAnswers())
+    : []
+  return (
+    <div>
+      <p>
+        <button type="button" onClick={() => { if (open) setOpen(false); else void load() }} disabled={loading}>
+          {open ? "Hide final preferences" : "Final preferences"}
+        </button>
+      </p>
+      {open && view ? (
+        <section className="stack">
+          <h3>Final preference review</h3>
+          <p className="muted">
+            Status: {review?.status ?? "none"}. Consultation: {view.consultationStatus}.
+            {review ? ` Review v${review.reviewVersion} / record ${review.recordVersion}.` : " Prepare a snapshot after consultation completion."}
+          </p>
+          {review?.completeness ? (
+            <>
+              {review.completeness.blocking.length > 0 ? (
+                <Notice tone="danger">
+                  Blocking: {review.completeness.blocking.map(entry => entry.label).join(", ")}. Do not invent missing facts.
+                </Notice>
+              ) : null}
+              {review.completeness.incomplete.length > 0 ? (
+                <Notice tone="warning">
+                  Incomplete or uncertain: {review.completeness.incomplete.map(entry => entry.label).join(", ")}.
+                </Notice>
+              ) : null}
+              {review.completeness.optional.length > 0 ? (
+                <p className="muted">Optional empty: {review.completeness.optional.map(entry => entry.label).join(", ")}.</p>
+              ) : null}
+            </>
+          ) : null}
+          {sections.map(section => (
+            <fieldset key={section.step}>
+              <legend>{section.label}</legend>
+              {section.fields.filter(field => field.value).map(field => (
+                <p key={field.key}><strong>{field.label}:</strong> {labelledPreference(field.value ?? "")}</p>
+              ))}
+            </fieldset>
+          ))}
+          {view.changeRequests.filter(entry => entry.status === "open").map(entry => (
+            <Notice key={entry.id} tone="warning">Customer change request: {entry.notes}</Notice>
+          ))}
+          <label htmlFor="setup-pref-outstanding">
+            Outstanding information
+            <textarea id="setup-pref-outstanding" value={outstanding} onChange={event => setOutstanding(event.target.value)} rows={3} />
+          </label>
+          <label htmlFor="setup-pref-next-actions">
+            Agreed next actions
+            <textarea id="setup-pref-next-actions" value={nextActions} onChange={event => setNextActions(event.target.value)} rows={3} />
+          </label>
+          {view.configurationReadiness ? (
+            <Notice tone="warning">
+              Configuration input {view.configurationReadiness.status} for review v{view.configurationReadiness.reviewVersion}.
+              Missing technical prerequisites: {view.configurationReadiness.missingTechnicalPrerequisites.join(", ")}.
+              This is not a live provider configuration.
+            </Notice>
+          ) : null}
+          <p>
+            <button type="button" disabled={pending} onClick={() => void send("prepare")}>Prepare from questionnaire</button>
+            {" "}
+            <button type="button" disabled={pending || review?.status !== "draft"} onClick={() => void send("save_draft")}>Save draft</button>
+            {" "}
+            <button type="button" disabled={pending || review?.status !== "draft"} onClick={() => void send("publish")}>Make available for customer review</button>
+            {" "}
+            <button type="button" disabled={pending || (review?.status !== "change_requested" && persistMode !== "local")} onClick={() => void send("revise")}>Revise after change request</button>
+          </p>
         </section>
       ) : null}
       {message ? <Notice tone={tone} live="status">{message}</Notice> : null}

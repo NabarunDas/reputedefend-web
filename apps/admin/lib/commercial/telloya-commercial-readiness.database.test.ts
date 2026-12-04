@@ -29,7 +29,7 @@ const commercialTail = [
 
 describe("Telloya commercial migration chain", () => {
   it("records the commercial tail as applied through payment confirmation", () => {
-    expect(appliedMigrationHead.filename).toBe("20261203180000_customer_portal_commercial_receipt_document_v1.sql")
+    expect(appliedMigrationHead.filename).toBe("20261203200000_commercial_setup_assistance_consultation_v1.sql")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
@@ -37,7 +37,7 @@ describe("Telloya commercial migration chain", () => {
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
     expect(pending.map(entry => entry.filename)).toEqual([
-      "20261203200000_commercial_setup_assistance_consultation_v1.sql",
+      "20261204200000_commercial_setup_preference_review_v1.sql",
     ])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({

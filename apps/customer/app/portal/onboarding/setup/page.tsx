@@ -4,6 +4,7 @@ import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "
 import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
 import { loadQuestionnaireSummaries } from "@/lib/portal/onboarding/questionnaire-load"
+import { loadPreferenceReviewSummaries } from "@/lib/portal/onboarding/preference-review-load"
 import type { SetupCentrePlanInput, SetupQuestionnaireInput } from "@/lib/portal/onboarding/setup-centre"
 import {
   loadCommercialPaymentConfirmation,
@@ -55,6 +56,11 @@ export default async function SetupHandoverPage() {
       .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
       .map(subscription => subscription.reference),
   )
+  const preferenceReviews = await loadPreferenceReviewSummaries(
+    loaded.subscriptions
+      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
+      .map(subscription => subscription.reference),
+  )
   const questionnaires: Record<string, SetupQuestionnaireInput | null> = {}
   const assistanceEvidence: Record<string, {
     assistance: NonNullable<(typeof summaries)[string]>["assistance"]
@@ -96,6 +102,7 @@ export default async function SetupHandoverPage() {
       plans={plans}
       questionnaires={questionnaires}
       assistanceEvidence={assistanceEvidence}
+      preferenceReviews={preferenceReviews}
       contacts={contacts}
     />
   )

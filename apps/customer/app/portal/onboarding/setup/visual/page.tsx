@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
+import type { SetupAssistanceView, SetupConsultationView } from "@/lib/portal/onboarding/setup-assistance-model"
+import type { SetupQuestionnaireInput } from "@/lib/portal/onboarding/setup-centre"
 import type { CommercialPaymentConfirmation } from "@/lib/portal/payments/commercial-confirmation"
 import { HandoverView } from "../handover-view"
 
@@ -9,7 +11,17 @@ import { HandoverView } from "../handover-view"
  */
 export const metadata = { title: "Setup Centre visual" }
 
-type State = "paid" | "single" | "empty" | "progress" | "pending" | "active"
+type State =
+  | "paid"
+  | "single"
+  | "empty"
+  | "progress"
+  | "pending"
+  | "active"
+  | "assistance"
+  | "submitted"
+  | "arranged"
+  | "consulted"
 
 function fixture(state: State): readonly HandoverSubscription[] {
   if (state === "empty") return []
@@ -137,6 +149,96 @@ function confirmationFor(state: State): Readonly<Record<string, CommercialPaymen
   }
 }
 
+function questionnaireFor(state: State): Readonly<Record<string, SetupQuestionnaireInput | null>> {
+  if (state === "empty" || state === "pending" || state === "active" || state === "paid" || state === "single") {
+    return state === "empty" ? {} : { "VC-26-W6WUPJ": { state: "none" } }
+  }
+  if (state === "assistance" || state === "progress") {
+    return { "VC-26-W6WUPJ": { state: "draft", currentStep: "hours" } }
+  }
+  return { "VC-26-W6WUPJ": { state: "submitted", currentStep: "review" } }
+}
+
+function assistanceEvidenceFor(state: State): Readonly<Record<string, {
+  assistance: SetupAssistanceView | null
+  consultation: SetupConsultationView | null
+} | null>> {
+  if (state === "assistance") {
+    return {
+      "VC-26-W6WUPJ": {
+        assistance: {
+          status: "open",
+          recordVersion: 1,
+          contactMethod: "telephone",
+          preferredDays: ["mon", "tue", "wed"],
+          preferredTimeWindow: "Morning",
+          timezone: "Europe/London",
+          notes: "Prefer a callback before 11:00.",
+          updatedAt: "2026-12-03T10:00:00.000Z",
+        },
+        consultation: {
+          status: "requested",
+          arrangedAt: null,
+          arrangedTimezone: null,
+          contactMethod: null,
+          meetingDetails: null,
+          customerNotes: null,
+          completedAt: null,
+        },
+      },
+    }
+  }
+  if (state === "submitted") {
+    return {
+      "VC-26-W6WUPJ": {
+        assistance: null,
+        consultation: {
+          status: "to_arrange",
+          arrangedAt: null,
+          arrangedTimezone: null,
+          contactMethod: null,
+          meetingDetails: null,
+          customerNotes: null,
+          completedAt: null,
+        },
+      },
+    }
+  }
+  if (state === "arranged") {
+    return {
+      "VC-26-W6WUPJ": {
+        assistance: null,
+        consultation: {
+          status: "arranged",
+          arrangedAt: "2026-12-05T10:30:00.000Z",
+          arrangedTimezone: "Europe/London",
+          contactMethod: "video",
+          meetingDetails: "We will send a video link by email beforehand.",
+          customerNotes: "Please have your opening hours to hand.",
+          completedAt: null,
+        },
+      },
+    }
+  }
+  if (state === "consulted") {
+    return {
+      "VC-26-W6WUPJ": {
+        assistance: null,
+        consultation: {
+          status: "completed",
+          arrangedAt: "2026-12-05T10:30:00.000Z",
+          arrangedTimezone: "Europe/London",
+          contactMethod: "video",
+          meetingDetails: null,
+          customerNotes: null,
+          completedAt: "2026-12-05T11:15:00.000Z",
+        },
+      },
+    }
+  }
+  return {}
+}
+
 export default async function SetupVisualPage({
   searchParams,
 }: {
@@ -145,16 +247,37 @@ export default async function SetupVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const raw = params.state
-  const state: State = raw === "empty" || raw === "progress" || raw === "pending" || raw === "active" || raw === "single" ? raw : "paid"
-  const subscriptions = fixture(state)
+  const state: State =
+    raw === "empty"
+    || raw === "progress"
+    || raw === "pending"
+    || raw === "active"
+    || raw === "single"
+    || raw === "assistance"
+    || raw === "submitted"
+    || raw === "arranged"
+    || raw === "consulted"
+      ? raw
+      : "paid"
+  const subscriptions = fixture(state === "assistance" || state === "submitted" || state === "arranged" || state === "consulted" ? "paid" : state)
   const plans: Readonly<Record<string, { tier: "Basic" } | null>> = state === "empty"
     ? {}
     : { "VC-26-W6WUPJ": { tier: "Basic" } }
   return (
     <HandoverView
       subscriptions={subscriptions}
-      confirmations={confirmationFor(state)}
+      confirmations={confirmationFor(state === "assistance" || state === "submitted" || state === "arranged" || state === "consulted" ? "paid" : state)}
       plans={plans}
+      questionnaires={questionnaireFor(state)}
+      assistanceEvidence={assistanceEvidenceFor(state)}
+      contacts={{
+        "VC-26-W6WUPJ": {
+          contactName: "Alex Customer",
+          contactEmail: "alex@example.com",
+          contactPhone: "+447700900123",
+          timezoneHint: "Europe/London",
+        },
+      }}
     />
   )
 }

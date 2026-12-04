@@ -9,13 +9,12 @@ Functional customer questionnaire for post-payment Telloya / Complete setup.
 - Route `/portal/onboarding/setup/[reference]/questionnaire` with six guided sections
 - Server-side draft persistence (`save` / `submit`) with optimistic concurrency and idempotent requests
 - Setup Centre Start / Continue / Review CTAs driven by real draft evidence
-- Persistent Help me set up → save, then ProfileRelaunch contact page (SETUP-03 assistance deferred)
-- Shared typed questionnaire contract for future Admin-assisted editing
-- Migration `20261203010000_customer_setup_questionnaire_v1.sql` (applied on hosted DEV as ledger entry 137; do not replay)
+- Persistent Help me set up → save (SETUP-03 replaces contact-only navigation with structured assistance)
+- Shared typed questionnaire contract for Admin-assisted editing (SETUP-03)
+- Migration `20261203010000_customer_setup_questionnaire_v1.sql` (applied on hosted DEV; do not replay)
 
 **Not delivered (deferred)**
 
-- SETUP-03 structured assistance / consultation scheduling / Admin tasking
 - SETUP-04 final preference confirmation and configuration conversion
 - Provider / Retell / telephone / payment / Production / hosted apply
 
@@ -68,11 +67,9 @@ Questionnaire submission marks business progress and sets consultation to waitin
 
 ## Known limitations
 
-- Help me set up does not create an Admin assistance request (SETUP-03)
-- Location-specific editing is deferred; customer non-empty override payloads are rejected and existing authorised overrides are preserved
+- Customer location-specific editing remains deferred; customer non-empty override payloads are rejected and existing authorised overrides are preserved (Admin overrides land in SETUP-03)
 - Additional notification recipients are stored but not verified for delivery in this phase
 - No live voice preview
-- Hosted DEV has not applied `20261203010000`
 
 ## Final integration safeguards
 
@@ -85,9 +82,6 @@ Questionnaire submission marks business progress and sets consultation to waitin
 - Custom enquiry questions share the existing 8-item preference limits with explicit validation
 - Call-handling preference codes and nested location-override fields are strictly validated
 
-## Recommended SETUP-03
+## SETUP-03
 
-1. Structured assistance request after successful save
-2. Idempotent Admin work items without duplicates
-3. Consultation scheduling evidence projected into Setup Centre
-4. Admin-assisted editing of the same draft contract
+Delivered in `TELLOYA-SETUP-03.md` (assistance, consultation evidence, Admin-assisted draft editing, queue enrichment).

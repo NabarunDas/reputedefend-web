@@ -1,6 +1,11 @@
 import type { CommercialPaymentConfirmation } from "../payments/commercial-confirmation"
 import type { HandoverSubscription } from "./handover"
 import type { OfferTier } from "./offer-types"
+import {
+  assistanceOpen,
+  type SetupAssistanceView,
+  type SetupConsultationView,
+} from "./setup-assistance-model"
 
 export type SetupMilestoneState =
   | "complete"
@@ -52,6 +57,11 @@ export type SetupQuestionnaireInput = {
   currentStep?: string | null
 }
 
+export type SetupAssistanceInput = {
+  assistance: SetupAssistanceView | null
+  consultation: SetupConsultationView | null
+}
+
 export type SetupCentreModel = {
   product: "Telloya" | "Complete"
   reference: string
@@ -66,7 +76,20 @@ export type SetupCentreModel = {
   payment: SetupPaymentSummary
   milestones: SetupMilestone[]
   primaryAction: SetupPrimaryAction | null
-  helpAction: { label: string; href: string; note: string } | null
+  helpAction: {
+    label: string
+    /** In-portal panel target. External contact is secondary fallback only. */
+    href: string
+    note: string
+    contactFallbackHref: string
+  } | null
+  consultationAppointment: {
+    arrangedAtLabel: string
+    timezone: string | null
+    contactMethod: string | null
+    meetingDetails: string | null
+  } | null
+  assistanceOpen: boolean
   workspaceHref: string | null
   showGuard: boolean
   guardNote: string | null
@@ -90,8 +113,12 @@ export type SetupCentreModel = {
   message: string | null
 }
 
-/** Existing functional ProfileRelaunch contact page — not a structured assistance request. */
+/** Existing functional ProfileRelaunch contact page — secondary fallback only. */
 export const SETUP_CONTACT_SUPPORT_HREF = "https://profilerelaunch.com/contact"
+
+export function setupAssistancePanelHref(reference: string): string {
+  return `#setup-assistance-${encodeURIComponent(reference)}`
+}
 
 const PLAN_TIERS = new Set<string>(["Basic", "Growth", "Pro", "Custom"])
 
@@ -131,6 +158,13 @@ function cadenceLabel(cadence: CommercialPaymentConfirmation["cadence"] | null |
   return null
 }
 
+function contactMethodLabel(method: string | null | undefined): string | null {
+  if (method === "telephone") return "Telephone"
+  if (method === "video") return "Video call"
+  if (method === "either") return "Telephone or video"
+  return null
+}
+
 /**
  * Plan label from authoritative commercial tier evidence only.
  * Never infer Basic/Growth/Pro/Custom from payment amount.
@@ -166,6 +200,101 @@ function guardNote(subscription: HandoverSubscription): string | null {
   return "Relaunch Guard is included. Monitoring has not started."
 }
 
+function consultationMilestone(
+  consultation: SetupConsultationView | null,
+  questionnaireSubmitted: boolean,
+  activationComplete: boolean,
+): SetupMilestone {
+  if (activationComplete && consultation?.status !== "completed" && consultation?.status !== "arranged") {
+    return {
+      key: "consultation",
+      label: "Setup consultation",
+      state: "upcoming",
+      detail: "Consultation history will appear here when that record is available.",
+    }
+  }
+
+  const status = consultation?.status ?? null
+  if (status === "completed") {
+    return {
+      key: "consultation",
+      label: "Setup consultation",
+      state: "complete",
+      detail: consultation?.completedAt
+        ? `Consultation completed ${whenUk(consultation.completedAt) ?? "with your setup team"}.`
+        : "Your setup consultation is complete.",
+    }
+  }
+  if (status === "arranged") {
+    const when = whenUk(consultation?.arrangedAt)
+    const method = contactMethodLabel(consultation?.contactMethod)
+    const parts = [
+      when ? `Scheduled for ${when}` : "Your consultation is scheduled",
+      consultation?.arrangedTimezone ? `(${consultation.arrangedTimezone})` : null,
+      method ? `via ${method.toLowerCase()}` : null,
+    ].filter(Boolean)
+    return {
+      key: "consultation",
+      label: "Setup consultation",
+      // Arranged evidence is confirmed — show as current until completion, not a vague wait.
+      state: "current",
+      detail: `${parts.join(" ")}. Full appointment details are shown below.`,
+    }
+  }
+  if (status === "requested" || status === "reschedule_required") {
+    return {
+      key: "consultation",
+      label: "Setup consultation",
+      state: "waiting_telloya",
+      detail: status === "reschedule_required"
+        ? "Your consultation needs to be rescheduled. Your setup team will contact you — this page does not invent available times."
+        : "Your consultation is being arranged. Your setup team will contact you to confirm a suitable time — this page does not book an appointment.",
+    }
+  }
+  if (status === "to_arrange" || questionnaireSubmitted) {
+    return {
+      key: "consultation",
+      label: "Setup consultation",
+      state: "waiting_telloya",
+      detail: "Your answers are ready for review. Awaiting your setup consultation — this page does not book an appointment.",
+    }
+  }
+  if (status === "cancelled") {
+    return {
+      key: "consultation",
+      label: "Setup consultation",
+      state: "upcoming",
+      detail: "A previous consultation was cancelled. Contact the setup team when you are ready to arrange another conversation.",
+    }
+  }
+  return {
+    key: "consultation",
+    label: "Setup consultation",
+    state: "upcoming",
+    detail: "We'll review your preferences together before your receptionist goes live. You can request setup help from this page — it does not book an appointment.",
+  }
+}
+
+function nextActionLabelFor(
+  activationComplete: boolean,
+  helpRequested: boolean,
+  questionnaireSubmitted: boolean,
+  questionnaireDraft: boolean,
+  consultation: SetupConsultationView | null,
+  next: SetupMilestone | null,
+): string {
+  if (activationComplete) return "Service active"
+  if (consultation?.status === "completed") return "Consultation complete"
+  if (consultation?.status === "arranged") return "Consultation scheduled"
+  if (consultation?.status === "requested" || consultation?.status === "reschedule_required") {
+    return "Consultation being arranged"
+  }
+  if (questionnaireSubmitted) return "Review submitted"
+  if (helpRequested) return "Help requested"
+  if (questionnaireDraft) return "Continue setup"
+  return next?.label ?? "Setup progress"
+}
+
 /**
  * Customer-facing Setup Centre model. Milestone completion uses only existing
  * handover and confirmation evidence. Deferred questionnaire steps stay current
@@ -180,6 +309,7 @@ export function presentSetupCentre(
   confirmation: CommercialPaymentConfirmation | null,
   plan: SetupCentrePlanInput | null = null,
   questionnaire: SetupQuestionnaireInput | null = null,
+  evidence: SetupAssistanceInput | null = null,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
@@ -188,6 +318,9 @@ export function presentSetupCentre(
   const questionnaireState = questionnaire?.state ?? "none"
   const questionnaireSubmitted = questionnaireState === "submitted"
   const questionnaireDraft = questionnaireState === "draft"
+  const assistance = evidence?.assistance ?? null
+  const consultation = evidence?.consultation ?? null
+  const helpRequested = assistanceOpen(assistance)
   const config = subscription.serviceConfiguration
   const configRecorded = config?.state === "recorded"
   const allocation = subscription.serviceAllocation
@@ -235,23 +368,15 @@ export function presentSetupCentre(
             ? "Business preferences are recorded for your selected locations."
             : questionnaireSubmitted
               ? "Your answers are submitted for review. Final preferences are confirmed during your setup consultation."
-              : questionnaireDraft
-                ? "Your questionnaire draft is saved. Continue when you are ready — incomplete answers are fine."
-                : prefsPartial
-                  ? "Some locations still need preferences. Your setup team can help finish these."
-                  : "We'll ask a few simple questions about your business. You can contact the setup team for help at any time.",
+              : helpRequested
+                ? "Help requested. Your questionnaire draft stays saved — continue whenever you like, or wait for the setup team."
+                : questionnaireDraft
+                  ? "Your questionnaire draft is saved. Continue when you are ready — incomplete answers are fine."
+                  : prefsPartial
+                    ? "Some locations still need preferences. Your setup team can help finish these."
+                    : "We'll ask a few simple questions about your business. You can request setup help at any time.",
     },
-    {
-      key: "consultation",
-      label: "Setup consultation",
-      // Consultation completion needs its own evidence — never invent it for active customers.
-      state: questionnaireSubmitted && !activationComplete ? "waiting_telloya" : "upcoming",
-      detail: activationComplete
-        ? "Consultation history will appear here when that record is available."
-        : questionnaireSubmitted
-          ? "Your answers are ready for review. Awaiting your setup consultation — this page does not book an appointment."
-          : "We'll review your preferences together before your receptionist goes live. Contact the setup team to arrange a conversation — this page does not book an appointment.",
-    },
+    consultationMilestone(consultation, questionnaireSubmitted, activationComplete),
     {
       key: "preferences",
       label: "Preferences confirmed",
@@ -370,22 +495,36 @@ export function presentSetupCentre(
       ? {
           label: questionnaireSubmitted
             ? "Review your answers"
-            : questionnaireDraft || prefsPartial
+            : questionnaireDraft || prefsPartial || helpRequested
               ? "Continue your setup"
               : "Start personalising",
           kind: "questionnaire",
           href,
           note: questionnaireSubmitted
             ? "Submission is for your setup consultation. It does not finalise configuration or turn the receptionist on."
-            : "You can save as you go and come back later.",
+            : helpRequested
+              ? "Your help request is open. You can keep answering setup questions whenever you like."
+              : "You can save as you go and come back later.",
         }
       : null
 
   const helpAction = showQuestionnaireIntro
     ? {
-        label: "Help me set up",
-        href: SETUP_CONTACT_SUPPORT_HREF,
-        note: "Opens our contact page after you choose it. It does not record an assistance request or book an appointment.",
+        label: helpRequested ? "Update help request" : "Help me set up",
+        href: setupAssistancePanelHref(subscription.reference),
+        note: helpRequested
+          ? "Your help request is already open. You can update preferred times here. This does not book an appointment."
+          : "Request setup help without leaving this page. Your answers are saved first. This does not book an appointment.",
+        contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
+      }
+    : null
+
+  const consultationAppointment = consultation?.status === "arranged"
+    ? {
+        arrangedAtLabel: whenUk(consultation.arrangedAt) ?? "Time confirmed by your setup team",
+        timezone: consultation.arrangedTimezone,
+        contactMethod: contactMethodLabel(consultation.contactMethod),
+        meetingDetails: consultation.meetingDetails,
       }
     : null
 
@@ -438,7 +577,14 @@ export function presentSetupCentre(
     operationalStatus: subscription.operationalStatus,
     heroMode,
     showQuestionnaireIntro,
-    nextActionLabel: activationComplete ? "Service active" : (next?.label ?? "Setup progress"),
+    nextActionLabel: nextActionLabelFor(
+      activationComplete,
+      helpRequested,
+      questionnaireSubmitted,
+      questionnaireDraft,
+      consultation,
+      next,
+    ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,
       businessName: confirmation?.businessName || subscription.businessName,
@@ -466,6 +612,8 @@ export function presentSetupCentre(
     milestones: finalMilestones,
     primaryAction,
     helpAction,
+    consultationAppointment,
+    assistanceOpen: helpRequested,
     workspaceHref,
     showGuard: subscription.guard.included,
     guardNote: guardNote(subscription),

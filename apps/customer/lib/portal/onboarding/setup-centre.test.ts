@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { HandoverSubscription } from "./handover"
-import { planLabel, presentSetupCentre, SETUP_CONTACT_SUPPORT_HREF } from "./setup-centre"
+import {
+  planLabel,
+  presentSetupCentre,
+  SETUP_CONTACT_SUPPORT_HREF,
+  setupAssistancePanelHref,
+} from "./setup-centre"
 
 const base: HandoverSubscription = {
   reference: "VC-26-W6WUPJ",
@@ -83,11 +88,14 @@ describe("presentSetupCentre", () => {
     expect(model.milestones.filter(step => step.state === "current")).toHaveLength(1)
     expect(model.primaryAction?.kind).toBe("questionnaire")
     expect(model.primaryAction?.href).toBe("/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire")
-    expect(model.helpAction?.href).toBe(SETUP_CONTACT_SUPPORT_HREF)
+    expect(model.helpAction?.href).toBe(setupAssistancePanelHref(base.reference))
     expect(model.helpAction?.label).toBe("Help me set up")
+    expect(model.helpAction?.contactFallbackHref).toBe(SETUP_CONTACT_SUPPORT_HREF)
+    expect(model.helpAction?.note).toMatch(/does not book an appointment/i)
     expect(model.primaryAction?.label).toBe("Start personalising")
     expect(model.payment.locationLabel).toBe("Main depot")
     expect(model.showGuard).toBe(false)
+    expect(model.consultationAppointment).toBeNull()
   })
 
   it("omits a single-location label that only duplicates the business name", () => {
@@ -103,16 +111,81 @@ describe("presentSetupCentre", () => {
     const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "draft", currentStep: "hours" })
     expect(model.primaryAction?.label).toBe("Continue your setup")
     expect(model.primaryAction?.kind).toBe("questionnaire")
+    expect(model.nextActionLabel).toBe("Continue setup")
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("waiting_customer")
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
+  })
+
+  it("surfaces open assistance without inventing a booked consultation", () => {
+    const model = presentSetupCentre(
+      base,
+      confirmation,
+      { tier: "Basic" },
+      { state: "draft", currentStep: "hours" },
+      {
+        assistance: {
+          status: "open",
+          contactMethod: "telephone",
+          preferredDays: ["mon"],
+          preferredTimeWindow: "mornings",
+          timezone: "Europe/London",
+          notes: null,
+          updatedAt: "2026-12-03T12:00:00.000Z",
+          recordVersion: 1,
+        },
+        consultation: {
+          status: "requested",
+          arrangedAt: null,
+          arrangedTimezone: null,
+          contactMethod: null,
+          meetingDetails: null,
+          customerNotes: null,
+          completedAt: null,
+        },
+      },
+    )
+    expect(model.assistanceOpen).toBe(true)
+    expect(model.nextActionLabel).toBe("Consultation being arranged")
+    expect(model.helpAction?.label).toBe("Update help request")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("waiting_telloya")
+    expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/being arranged/i)
+    expect(model.consultationAppointment).toBeNull()
+  })
+
+  it("shows arranged consultation details only when arranged evidence exists", () => {
+    const model = presentSetupCentre(
+      base,
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+      {
+        assistance: null,
+        consultation: {
+          status: "arranged",
+          arrangedAt: "2026-12-10T10:00:00.000Z",
+          arrangedTimezone: "Europe/London",
+          contactMethod: "video",
+          meetingDetails: "Join with the link your setup team sends",
+          customerNotes: null,
+          completedAt: null,
+        },
+      },
+    )
+    expect(model.nextActionLabel).toBe("Consultation scheduled")
+    expect(model.consultationAppointment?.meetingDetails).toMatch(/Join with the link/i)
+    expect(model.consultationAppointment?.contactMethod).toBe("Video call")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("current")
+    expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/Scheduled for/i)
   })
 
   it("shows review CTA after questionnaire submission without inventing consultation completion", () => {
     const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "submitted" })
     expect(model.primaryAction?.label).toBe("Review your answers")
+    expect(model.nextActionLabel).toBe("Review submitted")
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("complete")
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("waiting_telloya")
     expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/Awaiting your setup consultation/i)
+    expect(model.consultationAppointment).toBeNull()
   })
 
   it("does not infer Basic from a £49 confirmation when plan evidence is missing", () => {

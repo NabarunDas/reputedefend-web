@@ -47,6 +47,17 @@ const item: SetupQueueItem = {
   configurationProgress: null,
   allocationProgress: null,
   forwardingProgress: null,
+  questionnaireStatus: null,
+  questionnaireUpdatedAt: null,
+  questionnaireStep: null,
+  questionnaireRecordVersion: null,
+  assistanceStatus: null,
+  assistanceUpdatedAt: null,
+  assistanceRecordVersion: null,
+  consultationStatus: null,
+  consultationArrangedAt: null,
+  consultationRecordVersion: null,
+  setupFilter: null,
   checklist: [
     { key: "payment", label: "Payment confirmed", state: "complete" },
     { key: "preferences", label: "Business and service preferences", state: "planned" },
@@ -69,12 +80,52 @@ describe("paid setup queue", () => {
     expect(screen.getAllByText("Next action: Begin setup").length).toBeGreaterThan(0)
     expect(screen.getByText("Verify AI receptionist test call")).toBeTruthy()
     expect(screen.getByText("Approve activation")).toBeTruthy()
-    expect(document.body.innerHTML).not.toMatch(/<button|Mark active|Provision now|cus_|evt_/)
+    expect(document.body.innerHTML).not.toMatch(/Mark active|Provision now|cus_|evt_/)
+    expect(screen.queryByRole("button", { name: "Begin setup" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Approve activation" })).toBeNull()
   })
 
   it("says when nothing is waiting", () => {
     render(<SetupQueueView items={[]} />)
     expect(screen.getByText("No paid Telloya or Complete subscription is waiting for setup.")).toBeTruthy()
+  })
+
+  it("filters the queue by setupFilter and shows enrichment status", () => {
+    render(<SetupQueueView items={[
+      {
+        ...item,
+        questionnaireStatus: "draft",
+        questionnaireStep: "hours",
+        questionnaireRecordVersion: 1,
+        assistanceStatus: "none",
+        consultationStatus: "none",
+        setupFilter: "questionnaire_in_progress",
+        nextAction: "Review questionnaire progress",
+      },
+      {
+        ...item,
+        reference: "VC-26-HND2AC",
+        businessId: "a033a000-0000-4000-8000-000000000015",
+        businessName: "Dockside Cafe",
+        questionnaireStatus: "submitted",
+        assistanceStatus: "none",
+        consultationStatus: "arranged",
+        consultationArrangedAt: "2026-12-10T15:00:00.000Z",
+        setupFilter: "consultation_arranged",
+        nextAction: "Complete setup consultation",
+      },
+    ]} />)
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByText("Harbour Bakery")).toBeTruthy()
+    expect(screen.getByText("Dockside Cafe")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Consultation arranged" }))
+    expect(screen.queryByText("Harbour Bakery")).toBeNull()
+    expect(screen.getByText("Dockside Cafe")).toBeTruthy()
+    expect(screen.getByText("Next action: Complete setup consultation")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Questionnaire in progress" }))
+    expect(screen.getByText("Harbour Bakery")).toBeTruthy()
+    expect(screen.queryByText("Dockside Cafe")).toBeNull()
+    expect(screen.getByText("Draft in progress")).toBeTruthy()
   })
 
   it("asks for confirmation before beginning setup and then shows the recorded start", () => {

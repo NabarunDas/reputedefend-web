@@ -4,6 +4,7 @@
  */
 
 import { isCallHandlingPreference } from "./questionnaire-call-options"
+import type { SetupAssistanceView, SetupConsultationView } from "./setup-assistance-model"
 
 export const QUESTIONNAIRE_SCHEMA_VERSION = 1
 
@@ -171,6 +172,8 @@ export type QuestionnaireRead =
       financialVerified: boolean
       draft: QuestionnaireDraftView | null
       prepopulate: QuestionnairePrepopulate
+      assistance: SetupAssistanceView | null
+      consultation: SetupConsultationView | null
     }
 
 const DAYS = new Set(["mon", "tue", "wed", "thu", "fri", "sat", "sun"])

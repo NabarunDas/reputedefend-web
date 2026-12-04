@@ -1,0 +1,606 @@
+"use client"
+
+import { useEffect, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
+import { ukDate } from "@/lib/admin/activity"
+import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import {
+  consultationStatusLabel,
+  questionnaireStatusLabel,
+} from "@/lib/commercial/setup-queue-shared"
+import {
+  ASSISTANCE_DAY_LABELS,
+  type AdminSetupAssistanceView,
+} from "@/lib/commercial/setup-assistance-parsers"
+import type { AdminSetupConsultationView, ConsultationOperation } from "@/lib/commercial/setup-consultation-parsers"
+import type { AdminSetupQuestionnaireView } from "@/lib/commercial/setup-questionnaire-parsers"
+import {
+  ADMIN_CONSULTATION_TIMEZONES,
+  isIanaTimeZone,
+  utcIsoToZonedLocal,
+  zonedLocalToUtcIso,
+} from "@/lib/commercial/setup-timezone"
+import { Notice } from "../../ui"
+import { SetupQuestionnaireForm } from "./setup-questionnaire-form"
+
+export function SetupEnrichmentSummary({ item }: { item: SetupQueueItem }) {
+  return (
+    <div className="muted">
+      <div>{questionnaireStatusLabel(item.questionnaireStatus)}</div>
+      {item.questionnaireStep ? <div>Step: {item.questionnaireStep}</div> : null}
+      {item.questionnaireRecordVersion != null ? <div>Version {item.questionnaireRecordVersion}</div> : null}
+      {item.questionnaireUpdatedAt ? <div>Updated {ukDate(item.questionnaireUpdatedAt)}</div> : null}
+    </div>
+  )
+}
+
+export function SetupQuestionnairePanel({
+  item,
+  persistMode = "remote",
+  fixture,
+}: {
+  item: SetupQueueItem
+  persistMode?: "remote" | "local"
+  fixture?: AdminSetupQuestionnaireView
+}) {
+  const router = useRouter()
+  const [open, setOpen] = useState(Boolean(fixture))
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  const [view, setView] = useState<AdminSetupQuestionnaireView | null>(fixture ?? null)
+
+  async function load() {
+    if (!item.subscriptionId) return
+    if (persistMode === "local") {
+      if (fixture) setView(fixture)
+      setOpen(true)
+      return
+    }
+    setLoading(true)
+    setMessage(null)
+    try {
+      const response = await fetch(`/api/commercial/setup-questionnaire?subscriptionId=${encodeURIComponent(item.subscriptionId)}`)
+      const body = await response.json().catch(() => null) as AdminSetupQuestionnaireView & { message?: string } | null
+      if (!response.ok || !body || !("draft" in body)) {
+        setMessage(body && "message" in body && body.message ? body.message : "The questionnaire could not be read.")
+        setTone("warning")
+        return
+      }
+      setView(body)
+      setOpen(true)
+    } catch {
+      setMessage("The questionnaire could not be read.")
+      setTone("danger")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (!item.subscriptionId) return null
+
+  return (
+    <div>
+      <button type="button" disabled={loading} onClick={() => void load()}>
+        {loading ? "Opening questionnaire…" : "Review questionnaire"}
+      </button>
+      {open && view ? (
+        <SetupQuestionnaireForm
+          subscriptionId={item.subscriptionId}
+          reference={item.reference}
+          selectedLocations={view.selectedLocations}
+          draft={view.draft}
+          events={view.events}
+          persistMode={persistMode}
+          onClose={() => setOpen(false)}
+          onSaved={() => router.refresh()}
+        />
+      ) : null}
+      {message ? <Notice tone={tone} live="status">{message}</Notice> : null}
+    </div>
+  )
+}
+
+function defaultConsultationMode(
+  status: AdminSetupConsultationView["status"] | SetupQueueItem["consultationStatus"],
+): ConsultationOperation {
+  if (status === "arranged") return "complete"
+  if (status === "reschedule_required") return "reschedule"
+  return "arrange"
+}
+
+export function SetupConsultationPanel({
+  item,
+  persistMode = "remote",
+  fixture,
+}: {
+  item: SetupQueueItem
+  persistMode?: "remote" | "local"
+  fixture?: AdminSetupConsultationView
+}) {
+  const router = useRouter()
+  const key = useRef("")
+  const [open, setOpen] = useState(Boolean(fixture))
+  const [loading, setLoading] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [conflict, setConflict] = useState(false)
+  const [remoteVersion, setRemoteVersion] = useState<number | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  const [view, setView] = useState<AdminSetupConsultationView | null>(fixture ?? null)
+  const [expectedVersion, setExpectedVersion] = useState(fixture?.recordVersion ?? 0)
+  const [arrangedTimezone, setArrangedTimezone] = useState(fixture?.arrangedTimezone ?? "Europe/London")
+  const [arrangedAt, setArrangedAt] = useState(
+    fixture?.arrangedAt && fixture.arrangedTimezone
+      ? utcIsoToZonedLocal(fixture.arrangedAt, fixture.arrangedTimezone) ?? ""
+      : "",
+  )
+  const [contactMethod, setContactMethod] = useState<"telephone" | "video" | "either">(fixture?.contactMethod ?? "telephone")
+  const [meetingDetails, setMeetingDetails] = useState(fixture?.meetingDetails ?? "")
+  const [customerNotes, setCustomerNotes] = useState(fixture?.customerNotes ?? "")
+  const currentQuestionnaireVersion =
+    item.questionnaireRecordVersion && item.questionnaireRecordVersion > 0
+      ? item.questionnaireRecordVersion
+      : null
+  const [outstandingInformation, setOutstandingInformation] = useState(fixture?.outstandingInformation ?? "")
+  const [agreedNextActions, setAgreedNextActions] = useState(fixture?.agreedNextActions ?? "")
+  const [internalNotes, setInternalNotes] = useState(fixture?.internalNotes ?? "")
+  const [cancelReason, setCancelReason] = useState(fixture?.cancelReason ?? "")
+  const [mode, setMode] = useState<ConsultationOperation>(() => defaultConsultationMode(fixture?.status ?? item.consultationStatus))
+
+  useEffect(() => {
+    function warn(event: BeforeUnloadEvent) {
+      if (!dirty && !pending) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [dirty, pending])
+
+  function applyView(loaded: AdminSetupConsultationView) {
+    setView(loaded)
+    setExpectedVersion(loaded.recordVersion)
+    setArrangedTimezone(loaded.arrangedTimezone ?? "Europe/London")
+    setArrangedAt(
+      loaded.arrangedAt && loaded.arrangedTimezone
+        ? utcIsoToZonedLocal(loaded.arrangedAt, loaded.arrangedTimezone) ?? ""
+        : "",
+    )
+    setContactMethod(loaded.contactMethod ?? "telephone")
+    setMeetingDetails(loaded.meetingDetails ?? "")
+    setCustomerNotes(loaded.customerNotes ?? "")
+    setInternalNotes(loaded.internalNotes ?? "")
+    setOutstandingInformation(loaded.outstandingInformation ?? "")
+    setAgreedNextActions(loaded.agreedNextActions ?? "")
+    setCancelReason(loaded.cancelReason ?? "")
+    setMode(defaultConsultationMode(loaded.status))
+    setDirty(false)
+    setConflict(false)
+    setRemoteVersion(null)
+    key.current = crypto.randomUUID()
+  }
+
+  async function load() {
+    if (!item.subscriptionId) return
+    if (persistMode === "local") {
+      if (fixture) applyView(fixture)
+      setOpen(true)
+      return
+    }
+    setLoading(true)
+    setMessage(null)
+    try {
+      const response = await fetch(`/api/commercial/setup-consultation?subscriptionId=${encodeURIComponent(item.subscriptionId)}`)
+      const body = await response.json().catch(() => null) as AdminSetupConsultationView & { message?: string } | null
+      if (!response.ok || !body || !("recordVersion" in body)) {
+        setMessage(body && "message" in body && body.message ? body.message : "The consultation could not be read.")
+        setTone("warning")
+        return
+      }
+      applyView(body)
+      setOpen(true)
+    } catch {
+      setMessage("The consultation could not be read.")
+      setTone("danger")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function send(options?: { expectedVersionOverride?: number; ignoreConflict?: boolean }) {
+    if (!item.subscriptionId || pending) return
+    if (conflict && !options?.ignoreConflict) return
+    const version = options?.expectedVersionOverride ?? expectedVersion
+    let payload: Record<string, unknown> = {}
+    if (mode === "arrange" || mode === "reschedule") {
+      if (!isIanaTimeZone(arrangedTimezone)) {
+        setMessage("Choose a valid timezone. The appointment is stored in that zone, not the browser zone.")
+        setTone("warning")
+        return
+      }
+      const arrangedIso = zonedLocalToUtcIso(arrangedAt, arrangedTimezone)
+      if (!arrangedIso) {
+        setMessage("Enter a valid appointment date and time for the selected timezone.")
+        setTone("warning")
+        return
+      }
+      payload = {
+        arrangedAt: arrangedIso,
+        arrangedTimezone,
+        contactMethod,
+        meetingDetails: meetingDetails.trim() || null,
+        customerNotes: customerNotes.trim() || null,
+      }
+    } else if (mode === "complete") {
+      if (currentQuestionnaireVersion == null) {
+        setMessage("Save or reload the questionnaire before completing the consultation.")
+        setTone("warning")
+        return
+      }
+      payload = {
+        reviewedQuestionnaireVersion: currentQuestionnaireVersion,
+        outstandingInformation: outstandingInformation.trim() || null,
+        agreedNextActions: agreedNextActions.trim() || null,
+        internalNotes: internalNotes.trim() || null,
+      }
+    } else if (mode === "cancel") {
+      payload = { cancelReason: cancelReason.trim() }
+    }
+    if (!key.current) key.current = crypto.randomUUID()
+    setPending(true)
+    setMessage(null)
+    if (persistMode === "local") {
+      setExpectedVersion(expectedVersion + 1)
+      key.current = crypto.randomUUID()
+      setDirty(false)
+      setPending(false)
+      setTone("success")
+      setMessage("Consultation updated in this visual fixture only.")
+      return
+    }
+    try {
+      const response = await fetch("/api/commercial/setup-consultation", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key.current },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          expectedVersion: version,
+          operation: mode,
+          payload,
+        }),
+      })
+      const body = await response.json().catch(() => null) as {
+        message?: string
+        recordVersion?: number
+      } | null
+      if (response.ok && typeof body?.recordVersion === "number") {
+        setExpectedVersion(body.recordVersion)
+        key.current = crypto.randomUUID()
+        setDirty(false)
+        setTone("success")
+        setMessage(body.message ?? "Consultation updated.")
+        router.refresh()
+      } else if (response.status === 409) {
+        setConflict(true)
+        setRemoteVersion(typeof body?.recordVersion === "number" ? body.recordVersion : null)
+        setTone("warning")
+        setMessage(body?.message ?? "This consultation has changed. Your unsaved details are kept.")
+      } else if (response.status === 401 || (response.status === 403 && body?.message?.includes("sign in"))) {
+        setTone("warning")
+        setMessage(body?.message ?? "Please sign in again. The same request will be retried.")
+      } else {
+        if (response.status !== 400 && response.status < 500) key.current = crypto.randomUUID()
+        setTone("warning")
+        setMessage(body?.message ?? "We couldn’t update the consultation.")
+      }
+    } catch {
+      setMessage("We couldn’t update the consultation. The same request will be retried.")
+      setTone("danger")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (!item.subscriptionId) return null
+
+  return (
+    <div>
+      <button type="button" disabled={loading} onClick={() => void load()}>
+        {loading ? "Opening consultation…" : "Manage consultation"}
+      </button>
+      {open ? (
+        <section className="record-form setup-assist" aria-label={`Consultation for ${item.reference}`}>
+          <h3>Setup consultation</h3>
+          <p>
+            Arrange or complete the setup consultation from the loaded record. Appointment times use the
+            selected timezone. Internal notes are never shown to the customer. This does not confirm
+            preferences or activate the service. Requested assistance is not a confirmed appointment.
+          </p>
+          <dl>
+            <dt>Status</dt><dd>{consultationStatusLabel(view?.status === "none" ? null : view?.status ?? item.consultationStatus)}</dd>
+            <dt>Record version</dt><dd>{expectedVersion}</dd>
+            <dt>Arranged</dt>
+            <dd>
+              {view?.arrangedAt && view.arrangedTimezone
+                ? `${utcIsoToZonedLocal(view.arrangedAt, view.arrangedTimezone) ?? view.arrangedAt} ${view.arrangedTimezone}`
+                : "—"}
+            </dd>
+            <dt>Customer notes</dt><dd>{view?.customerNotes || "—"}</dd>
+            <dt>Internal notes</dt><dd>{view?.internalNotes || "—"}</dd>
+            <dt>Reviewed questionnaire version</dt><dd>{view?.reviewedQuestionnaireVersion ?? "—"}</dd>
+          </dl>
+          {conflict ? (
+            <Notice tone="warning">
+              A newer consultation record exists. Your unsaved details are kept. Reload the latest record or
+              explicitly save yours over version {remoteVersion ?? "unknown"}.
+            </Notice>
+          ) : null}
+          <label>
+            Action
+            <select value={mode} onChange={event => { setMode(event.target.value as ConsultationOperation); setDirty(true) }}>
+              <option value="arrange">Arrange{view?.status === "cancelled" ? " (including after cancellation)" : ""}</option>
+              <option value="reschedule">Reschedule</option>
+              <option value="complete">Complete</option>
+              <option value="cancel">Cancel</option>
+              <option value="mark_reschedule_required">Mark reschedule required</option>
+            </select>
+          </label>
+          {mode === "arrange" || mode === "reschedule" ? (
+            <>
+              <label>
+                Date and time
+                <input type="datetime-local" value={arrangedAt} onChange={event => { setArrangedAt(event.target.value); setDirty(true) }} />
+              </label>
+              <label>
+                Timezone
+                <select value={arrangedTimezone} onChange={event => { setArrangedTimezone(event.target.value); setDirty(true) }}>
+                  {ADMIN_CONSULTATION_TIMEZONES.map(zone => (
+                    <option key={zone} value={zone}>{zone}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Method
+                <select value={contactMethod} onChange={event => { setContactMethod(event.target.value as typeof contactMethod); setDirty(true) }}>
+                  <option value="telephone">Telephone</option>
+                  <option value="video">Video</option>
+                  <option value="either">Either</option>
+                </select>
+              </label>
+              <label>Meeting details<textarea rows={3} value={meetingDetails} onChange={event => { setMeetingDetails(event.target.value); setDirty(true) }} /></label>
+              <label>Customer-facing notes<textarea rows={3} value={customerNotes} onChange={event => { setCustomerNotes(event.target.value); setDirty(true) }} /></label>
+            </>
+          ) : null}
+          {mode === "complete" ? (
+            <>
+              <p className="muted">
+                Completion records the current saved questionnaire version {currentQuestionnaireVersion ?? "—"}.
+                An arbitrary version is not accepted, and later questionnaire edits do not change the reviewed version.
+              </p>
+              <dl>
+                <dt>Reviewed questionnaire version</dt>
+                <dd>{currentQuestionnaireVersion ?? "Save the questionnaire first"}</dd>
+              </dl>
+              <label>Outstanding information<textarea rows={3} value={outstandingInformation} onChange={event => { setOutstandingInformation(event.target.value); setDirty(true) }} /></label>
+              <label>Agreed next actions<textarea rows={3} value={agreedNextActions} onChange={event => { setAgreedNextActions(event.target.value); setDirty(true) }} /></label>
+              <label>
+                Internal notes (never customer-facing)
+                <textarea rows={3} value={internalNotes} onChange={event => { setInternalNotes(event.target.value); setDirty(true) }} />
+              </label>
+            </>
+          ) : null}
+          {mode === "cancel" ? (
+            <label>Cancel reason<input value={cancelReason} onChange={event => { setCancelReason(event.target.value); setDirty(true) }} /></label>
+          ) : null}
+          <p>
+            <button type="button" disabled={pending || conflict} onClick={() => void send()}>Save consultation action</button>
+            {" "}
+            {conflict ? (
+              <>
+                <button type="button" disabled={pending} onClick={() => void load()}>Reload latest consultation</button>
+                {" "}
+                <button
+                  type="button"
+                  disabled={pending || remoteVersion == null}
+                  onClick={() => {
+                    if (remoteVersion == null) return
+                    setConflict(false)
+                    key.current = crypto.randomUUID()
+                    void send({ expectedVersionOverride: remoteVersion, ignoreConflict: true })
+                  }}
+                >
+                  Save my details over the latest version
+                </button>
+              </>
+            ) : null}
+            {" "}
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (dirty && typeof window !== "undefined" && !window.confirm("Discard unsaved consultation changes?")) return
+                setOpen(false)
+              }}
+            >
+              Close
+            </button>
+          </p>
+          {view && view.events.length > 0 ? (
+            <details>
+              <summary>Appointment history</summary>
+              <ul>
+                {view.events.map((event, index) => (
+                  <li key={`${event.createdAt}-${index}`}>
+                    {event.operation} · {event.beforeStatus ?? "none"} → {event.afterStatus ?? "none"} · v{event.fromVersion ?? 0} to v{event.toVersion ?? 0} · {ukDate(event.createdAt)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
+      {message ? <Notice tone={tone} live="status">{message}</Notice> : null}
+    </div>
+  )
+}
+
+export function SetupAssistancePanel({
+  item,
+  persistMode = "remote",
+  fixture,
+}: {
+  item: SetupQueueItem
+  persistMode?: "remote" | "local"
+  fixture?: AdminSetupAssistanceView
+}) {
+  const router = useRouter()
+  const key = useRef("")
+  const [open, setOpen] = useState(Boolean(fixture))
+  const [loading, setLoading] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [conflict, setConflict] = useState(false)
+  const [remoteVersion, setRemoteVersion] = useState<number | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  const [view, setView] = useState<AdminSetupAssistanceView | null>(fixture ?? null)
+  const [expectedVersion, setExpectedVersion] = useState(
+    fixture?.recordVersion ?? item.assistanceRecordVersion ?? 0,
+  )
+
+  async function load() {
+    if (!item.subscriptionId) return
+    if (persistMode === "local") {
+      if (fixture) setView(fixture)
+      setOpen(true)
+      return
+    }
+    setLoading(true)
+    setMessage(null)
+    try {
+      const response = await fetch(`/api/commercial/setup-assistance?subscriptionId=${encodeURIComponent(item.subscriptionId)}`)
+      const body = await response.json().catch(() => null) as AdminSetupAssistanceView & { message?: string } | null
+      if (!response.ok || !body || !("recordVersion" in body)) {
+        setMessage(body && "message" in body && body.message ? body.message : "The assistance request could not be read.")
+        setTone("warning")
+        return
+      }
+      setView(body)
+      setExpectedVersion(body.recordVersion)
+      setConflict(false)
+      setRemoteVersion(null)
+      key.current = crypto.randomUUID()
+      setOpen(true)
+    } catch {
+      setMessage("The assistance request could not be read.")
+      setTone("danger")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function send(operation: "resolve" | "cancel") {
+    if (!item.subscriptionId || pending || conflict) return
+    if (!key.current) key.current = crypto.randomUUID()
+    setPending(true)
+    setMessage(null)
+    if (persistMode === "local") {
+      setPending(false)
+      setTone("success")
+      setMessage("Assistance updated in this visual fixture only.")
+      return
+    }
+    try {
+      const response = await fetch("/api/commercial/setup-assistance", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key.current },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          expectedVersion,
+          operation,
+          payload: {},
+        }),
+      })
+      const body = await response.json().catch(() => null) as {
+        message?: string
+        recordVersion?: number
+      } | null
+      if (response.ok) {
+        key.current = crypto.randomUUID()
+        setTone("success")
+        setMessage(body?.message ?? "Assistance request updated.")
+        router.refresh()
+      } else if (response.status === 409) {
+        setConflict(true)
+        setRemoteVersion(typeof body?.recordVersion === "number" ? body.recordVersion : null)
+        setTone("warning")
+        setMessage(body?.message ?? "This assistance request has changed. Reload before continuing.")
+      } else if (response.status === 401 || (response.status === 403 && body?.message?.includes("sign in"))) {
+        setTone("warning")
+        setMessage(body?.message ?? "Please sign in again. The same request will be retried.")
+      } else {
+        if (response.status !== 400 && response.status < 500) key.current = crypto.randomUUID()
+        setTone("warning")
+        setMessage(body?.message ?? "We couldn’t update the assistance request.")
+      }
+    } catch {
+      setMessage("We couldn’t update the assistance request. The same request will be retried.")
+      setTone("danger")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (!item.subscriptionId) return null
+
+  return (
+    <div>
+      <button type="button" disabled={loading} onClick={() => void load()}>
+        {loading ? "Opening assistance…" : "View assistance details"}
+      </button>
+      {open && view ? (
+        <section className="record-form setup-assist" aria-label={`Assistance for ${item.reference}`}>
+          <h3>Setup assistance request</h3>
+          <p>Resolving or cancelling does not confirm preferences or activate the service.</p>
+          <dl>
+            <dt>Status</dt><dd>{view.status}</dd>
+            <dt>Record version</dt><dd>{view.recordVersion}</dd>
+            <dt>Preferred contact method</dt><dd>{view.contactMethod ?? "—"}</dd>
+            <dt>Preferred days</dt>
+            <dd>{view.preferredDays.map(day => ASSISTANCE_DAY_LABELS[day]).join(", ") || "—"}</dd>
+            <dt>Preferred time window</dt><dd>{view.preferredTimeWindow ?? "—"}</dd>
+            <dt>Timezone</dt><dd>{view.timezone ?? "—"}</dd>
+            <dt>Verified contact name</dt><dd>{view.contactName ?? "—"}</dd>
+            <dt>Verified contact email</dt><dd>{view.contactEmail ?? "—"}</dd>
+            <dt>Verified contact phone</dt><dd>{view.contactPhone ?? "—"}</dd>
+            <dt>Notes</dt><dd>{view.notes ?? "—"}</dd>
+            <dt>Questionnaire step</dt><dd>{view.questionnaireStep ?? "—"}</dd>
+            <dt>Requested</dt><dd>{view.createdAt ? ukDate(view.createdAt) : "—"}</dd>
+            <dt>Updated</dt><dd>{view.updatedAt ? ukDate(view.updatedAt) : "—"}</dd>
+          </dl>
+          {conflict ? (
+            <Notice tone="warning">
+              A newer assistance record exists. Reload the latest details before resolving or cancelling.
+              Remote version: {remoteVersion ?? "unknown"}.
+            </Notice>
+          ) : null}
+          {view.status === "open" ? (
+            <p>
+              <button type="button" disabled={pending || conflict} onClick={() => void send("resolve")}>Resolve assistance</button>
+              {" "}
+              <button type="button" disabled={pending || conflict} onClick={() => void send("cancel")}>Cancel assistance</button>
+              {" "}
+              {conflict ? (
+                <button type="button" disabled={pending} onClick={() => void load()}>Reload latest assistance</button>
+              ) : null}
+            </p>
+          ) : (
+            <p className="muted">No open assistance action is available.</p>
+          )}
+        </section>
+      ) : null}
+      {message ? <Notice tone={tone} live="status">{message}</Notice> : null}
+    </div>
+  )
+}

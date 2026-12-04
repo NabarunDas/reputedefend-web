@@ -1,16 +1,25 @@
+"use client"
+
 import type { SetupPrimaryAction } from "@/lib/portal/onboarding/setup-centre"
+import type { SetupAssistanceContact, SetupAssistanceView } from "@/lib/portal/onboarding/setup-assistance-model"
+import { SetupAssistancePanel } from "./setup-assistance-panel"
 
 /**
  * Shared questionnaire introduction for the Setup Centre.
- * SETUP-02 wires a functional questionnaire route through primary.href.
- * Assistance remains the existing contact route until SETUP-03.
+ * Help opens the in-portal assistance panel (SETUP-03).
  */
 export function QuestionnaireIntro({
   primary,
   help,
+  reference,
+  contact,
+  assistance,
 }: {
   primary: SetupPrimaryAction
-  help: { label: string; href: string; note: string }
+  help: { label: string; href: string; note: string; contactFallbackHref?: string }
+  reference: string
+  contact: SetupAssistanceContact
+  assistance: SetupAssistanceView | null
 }) {
   return (
     <section className="setup-centre-questionnaire" aria-labelledby="setup-questionnaire-heading">
@@ -40,14 +49,13 @@ export function QuestionnaireIntro({
           <a className="portal-button" href={primary.href}>{primary.label}</a>
         ) : null}
       </div>
-      <div className="setup-centre-questionnaire-help">
-        <p className="setup-centre-questionnaire-help-title">Prefer a helping hand?</p>
-        <p className="muted">Our team can guide you through the questions.</p>
-        <a className="portal-button secondary" href={help.href}>
-          {help.label}
-        </a>
-        <p className="setup-centre-actions-note muted">{help.note}</p>
-      </div>
+      <p className="setup-centre-actions-note muted">{primary.note}</p>
+      <SetupAssistancePanel
+        reference={reference}
+        contact={contact}
+        initialAssistance={assistance}
+        openLabel={help.label}
+      />
     </section>
   )
 }

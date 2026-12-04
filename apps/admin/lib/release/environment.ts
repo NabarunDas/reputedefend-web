@@ -571,7 +571,9 @@ export const environmentContract: readonly EnvVariable[] = [
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: false,
     readBy: [
+      "apps/admin/app/commercial/setup/visual/page.tsx",
       "apps/admin/lib/auth/config.ts",
+      "apps/admin/proxy.ts",
       "apps/customer/app/login/visual/page.tsx",
       "apps/customer/app/portal/onboarding/offer/visual/page.tsx",
       "apps/customer/app/portal/onboarding/setup/visual/page.tsx",

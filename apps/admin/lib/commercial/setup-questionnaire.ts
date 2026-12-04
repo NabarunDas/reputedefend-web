@@ -7,6 +7,7 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 import {
   parseAdminSetupQuestionnaire,
   parseAdminSetupQuestionnaireSavePayload,
@@ -58,6 +59,8 @@ export async function loadAdminSetupQuestionnaire(request: NextRequest) {
       p_subscription: subscriptionId,
     })
     if (result === null) return reply("Your session has ended. Please sign in again.", 401)
+    const denied = parseDeniedStatus(result)
+    if (denied) return reply(setupAdminDeniedMessage(denied.reason), 403)
     const parsed = parseAdminSetupQuestionnaire(result)
     if (!parsed) return reply("The questionnaire could not be read. Reload the queue before trying again.", 503)
     return NextResponse.json(parsed, { headers: privateResponseHeaders })
@@ -129,9 +132,7 @@ export async function adminSetupQuestionnaireCommand(request: NextRequest) {
       case "conflict":
         return reply("This request was already used with different details. Reload and try again.", 409)
       case "denied":
-        if (result.reason === "subscription") return reply("This subscription is not available for questionnaire edits.", 403)
-        if (result.reason === "onboarding") return reply("Setup onboarding is not available for this subscription.", 403)
-        return reply("The questionnaire cannot be saved for this subscription.", 403)
+        return reply(setupAdminDeniedMessage(result.reason), 403)
       case "invalid":
         if (result.reason === "location") return reply("Location overrides must use authorised selected locations only.", 400)
         return reply("Check the questionnaire before saving.", 400)

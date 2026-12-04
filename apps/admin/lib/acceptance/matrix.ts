@@ -332,7 +332,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Paid commercial setup",
-    routes: ["/commercial/setup"],
+    routes: ["/commercial/setup", "/commercial/setup/visual"],
     surfaces: [],
     action: "See which paid Telloya and Complete subscriptions are waiting for service setup, and begin setup only after confirmation.",
     expected: "The queue shows the customer, business, reference, plan, price, locations, verified payment time, operational status and the next action. Begin setup appears only when both setup flags are on, and only after the Admin confirms. A successful command shows setup in progress and the next step, confirm business preferences.",
@@ -341,6 +341,9 @@ export const acceptanceMatrix: AcceptanceRow[] = [
     negative: "A payment-pending, canceled, or inconsistent subscription cannot start setup. The action is hidden while either flag is off. There is no control that marks a service active or provisions a provider.",
     evidence: [
       "app/commercial/setup/setup-queue-view.test.tsx",
+      "app/commercial/setup/setup-questionnaire-form.test.tsx",
+      "lib/commercial/setup-assistance-consultation.database.test.ts",
+      "lib/commercial/questionnaire-contract-parity.test.ts",
       "lib/commercial/begin-setup-command.test.ts",
       "lib/commercial/begin-setup.database.test.ts",
       "lib/commercial/begin-setup.concurrency.database.test.ts",

@@ -59,7 +59,10 @@ export async function proxy(request: NextRequest) {
     && pathname === "/api/internal/mail/dispatch"
     && developPreviewCron
   const providerWebhook = request.method === "POST" && (pathname === "/api/webhooks/resend" || pathname === "/api/webhooks/resend/inbound" || pathname === "/api/webhooks/stripe")
-  if (isPublicRead(pathname, request.method) || authPost || cronRead || devPaymentCronRead || devMailCronRead || devMailEventPost || providerWebhook || await sessionFromToken(request.cookies.get(sessionCookie)?.value)) {
+  const visualFixtureRead = process.env.NODE_ENV !== "production"
+    && (request.method === "GET" || request.method === "HEAD")
+    && pathname === "/commercial/setup/visual"
+  if (isPublicRead(pathname, request.method) || authPost || cronRead || devPaymentCronRead || devMailCronRead || devMailEventPost || providerWebhook || visualFixtureRead || await sessionFromToken(request.cookies.get(sessionCookie)?.value)) {
     response = NextResponse.next()
   } else if (pathname === "/api" || pathname.startsWith("/api/") || !["GET", "HEAD"].includes(request.method)) {
     response = NextResponse.json({ error: "Staff sign-in is required." }, { status: 401 })

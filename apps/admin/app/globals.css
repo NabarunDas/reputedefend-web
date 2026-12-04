@@ -1185,6 +1185,39 @@ summary { cursor: pointer; }
   .evidence-pipeline li { grid-template-columns: minmax(0, 1fr); }
 }
 
+.setup-assist {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+}
+.setup-assist fieldset {
+  margin: 1.25rem 0;
+  padding: 0 0 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.setup-assist legend {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: .5rem;
+}
+.setup-assist-field { margin: .85rem 0; }
+.setup-assist-unsure {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-weight: 500;
+  margin-top: .35rem;
+}
+.setup-assist-unsure input { width: auto; max-width: none; display: inline-block; }
+.setup-assist table { width: 100%; border-collapse: collapse; margin: .75rem 0; }
+.setup-assist th, .setup-assist td { text-align: left; padding: .35rem .4rem; vertical-align: middle; }
+.setup-assist input[type="checkbox"],
+.setup-assist input[type="time"] { width: auto; max-width: none; display: inline-block; }
+.setup-assist-review-strip { margin: .75rem 0; }
+
 @media (max-width: 480px) {
   .login-main { padding: 1.5rem .75rem; }
   .login-panel, .panel { padding: 1.15rem; }

@@ -1,0 +1,207 @@
+import { notFound } from "next/navigation"
+import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import {
+  defaultWeeklyHours,
+  suggestedQuestionnaireAnswers,
+} from "@/lib/commercial/setup-questionnaire-types"
+import {
+  SetupAssistancePanel,
+  SetupConsultationPanel,
+  SetupQuestionnairePanel,
+} from "../setup-enrichment-panels"
+
+export const metadata = { title: "Setup assistance visual" }
+
+const item: SetupQueueItem = {
+  reference: "VC-26-HND2AB",
+  customerName: "Alex Baker",
+  businessId: "a033a000-0000-4000-8000-000000000011",
+  businessName: "Harbour Bakery",
+  product: "Telloya",
+  plan: "Growth",
+  monthlyPriceMinor: 7900,
+  currency: "GBP",
+  locations: [
+    { locationId: "a033a000-0000-4000-8000-000000000021", locationName: "High Street" },
+    { locationId: "a033a000-0000-4000-8000-000000000022", locationName: "Dock" },
+  ],
+  guardLocationCount: 0,
+  guard: { included: false, status: "not_subscribed", quantity: 0, monitoringActive: false, assignment: "not_applicable", locations: [] },
+  financialStatus: "verified",
+  paymentScope: "initial_settlement",
+  periodStart: "2026-11-01T00:00:00.000Z",
+  periodEnd: "2027-01-01T00:00:00.000Z",
+  operationalStatus: "setup_started",
+  customerDisplay: "Setup in progress",
+  message: null,
+  paymentConfirmedAt: "2026-11-04T12:00:00.000Z",
+  nextAction: "Arrange setup consultation",
+  subscriptionId: "a033a000-0000-4000-8000-000000000031",
+  subscriptionVersion: 4,
+  customerId: "a033a000-0000-4000-8000-0000000000a1",
+  onboardingRequestId: "a033a000-0000-4000-8000-000000000041",
+  onboardingVersion: 2,
+  setupStartedAt: "2026-11-05T09:15:00.000Z",
+  preferenceProgress: null,
+  configurationProgress: null,
+  allocationProgress: null,
+  forwardingProgress: null,
+  questionnaireStatus: "draft",
+  questionnaireUpdatedAt: "2026-12-01T10:00:00.000Z",
+  questionnaireStep: "hours",
+  questionnaireRecordVersion: 3,
+  assistanceStatus: "open",
+  assistanceUpdatedAt: "2026-12-01T11:00:00.000Z",
+  assistanceRecordVersion: 1,
+  consultationStatus: "arranged",
+  consultationArrangedAt: "2026-12-10T15:00:00.000Z",
+  consultationRecordVersion: 2,
+  setupFilter: "consultation_arranged",
+  checklist: [
+    { key: "payment", label: "Payment confirmed", state: "complete" },
+    { key: "preferences", label: "Business and service preferences", state: "planned" },
+    { key: "agent", label: "AI receptionist configuration", state: "planned" },
+    { key: "number", label: "Telephone number and forwarding", state: "planned" },
+    { key: "test", label: "Test call and verification", state: "planned" },
+    { key: "activation", label: "Service activation", state: "planned" },
+  ],
+}
+
+export default function SetupAssistanceVisualPage() {
+  if (process.env.NODE_ENV === "production") notFound()
+  const prepopulate = {
+    tradingName: "Harbour Bakery",
+    contactName: "Alex Baker",
+    contactEmail: "alex@example.com",
+    contactPhone: "020 7946 0958",
+    locations: item.locations,
+    timezoneHint: "Europe/London",
+  }
+  const baseline = suggestedQuestionnaireAnswers(prepopulate)
+  const answers = {
+    ...baseline,
+    business: {
+      ...baseline.business,
+      description: "Neighbourhood bakery for bread, cakes, and coffee.",
+      servicesProvided: "Fresh bread, celebration cakes, and coffee.",
+      areasCovered: "Harbour and the surrounding streets.",
+      faqs: [{ question: "Do you take cake orders?", answer: "Yes — we take celebration cake orders with two days’ notice." }],
+    },
+    hours: {
+      ...baseline.hours,
+      openingHours: defaultWeeklyHours(),
+      timezone: "Europe/London",
+    },
+    receptionist: {
+      ...baseline.receptionist,
+      personality: "friendly" as const,
+      accent: null,
+    },
+    calls: {
+      ...baseline.calls,
+      newEnquiries: "capture_details_and_message",
+      specialInstructions: "Note any allergen requirements.",
+    },
+  }
+
+  return (
+    <main className="record-form">
+      <h1>Admin setup assistance visual</h1>
+      <p>Operational Admin questionnaire, assistance details, and consultation controls. Not customer-facing.</p>
+      <SetupAssistancePanel
+        item={item}
+        persistMode="local"
+        fixture={{
+          subscriptionId: item.subscriptionId!,
+          customerId: item.customerId!,
+          businessId: item.businessId,
+          onboardingRequestId: item.onboardingRequestId!,
+          status: "open",
+          recordVersion: 1,
+          contactMethod: "telephone",
+          preferredDays: ["tue", "wed", "thu"],
+          preferredTimeWindow: "09:00-12:00",
+          timezone: "Europe/London",
+          notes: "Please call after the morning bake.",
+          contactName: "Alex Baker",
+          contactEmail: "alex@example.com",
+          contactPhone: "020 7946 0958",
+          questionnaireStep: "hours",
+          createdAt: "2026-12-01T11:00:00.000Z",
+          updatedAt: "2026-12-01T11:00:00.000Z",
+        }}
+      />
+      <SetupConsultationPanel
+        item={item}
+        persistMode="local"
+        fixture={{
+          subscriptionId: item.subscriptionId!,
+          customerId: item.customerId!,
+          businessId: item.businessId,
+          onboardingRequestId: item.onboardingRequestId!,
+          status: "arranged",
+          recordVersion: 2,
+          arrangedAt: "2026-12-10T15:00:00.000Z",
+          arrangedTimezone: "Europe/London",
+          contactMethod: "telephone",
+          meetingDetails: "Call the bakery landline.",
+          customerNotes: "Prefer after 3pm.",
+          internalNotes: "Customer wants to finish hours on the call.",
+          outstandingInformation: null,
+          agreedNextActions: null,
+          reviewedQuestionnaireVersion: null,
+          completedAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+          updatedAt: "2026-12-02T09:00:00.000Z",
+          events: [
+            {
+              operation: "arrange",
+              fromVersion: 1,
+              toVersion: 2,
+              beforeStatus: "to_arrange",
+              afterStatus: "arranged",
+              createdAt: "2026-12-02T09:00:00.000Z",
+            },
+          ],
+        }}
+      />
+      <SetupQuestionnairePanel
+        item={item}
+        persistMode="local"
+        fixture={{
+          subscriptionId: item.subscriptionId!,
+          reference: item.reference,
+          customerId: item.customerId!,
+          businessId: item.businessId,
+          onboardingRequestId: item.onboardingRequestId,
+          selectedLocations: item.locations,
+          draft: {
+            status: "draft",
+            schemaVersion: 1,
+            recordVersion: 3,
+            currentStep: "hours",
+            answers,
+            uncertainty: { "receptionist.accent": true },
+            locationOverrides: [],
+            submittedAt: null,
+            updatedAt: "2026-12-01T10:00:00.000Z",
+            actorKind: "customer",
+          },
+          events: [
+            {
+              operation: "save",
+              fromVersion: 2,
+              toVersion: 3,
+              beforeStatus: "draft",
+              afterStatus: "draft",
+              currentStep: "hours",
+              createdAt: "2026-12-01T10:00:00.000Z",
+              actorKind: "customer",
+            },
+          ],
+        }}
+      />
+    </main>
+  )
+}

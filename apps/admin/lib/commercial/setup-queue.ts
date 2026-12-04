@@ -216,8 +216,10 @@ export type SetupQueueItem = {
   questionnaireRecordVersion: number | null
   assistanceStatus: AssistanceQueueStatus | null
   assistanceUpdatedAt: string | null
+  assistanceRecordVersion: number | null
   consultationStatus: ConsultationQueueStatus | null
   consultationArrangedAt: string | null
+  consultationRecordVersion: number | null
   setupFilter: SetupQueueFilter | null
 }
 
@@ -717,10 +719,14 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
     if (assistanceStatus === undefined) return null
     const assistanceUpdatedAt = optionalIso(row.assistanceUpdatedAt)
     if (assistanceUpdatedAt === undefined) return null
+    const assistanceRecordVersion = optionalNonNegativeInt(row.assistanceRecordVersion)
+    if (assistanceRecordVersion === undefined) return null
     const consultationStatus = optionalConsultationStatus(row.consultationStatus)
     if (consultationStatus === undefined) return null
     const consultationArrangedAt = optionalIso(row.consultationArrangedAt)
     if (consultationArrangedAt === undefined) return null
+    const consultationRecordVersion = optionalNonNegativeInt(row.consultationRecordVersion)
+    if (consultationRecordVersion === undefined) return null
     const setupFilter = optionalSetupFilter(row.setupFilter)
     if (setupFilter === undefined) return null
     if (JSON.stringify(row).includes("cus_") || JSON.stringify(row).includes("evt_")) return null
@@ -770,8 +776,10 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       questionnaireRecordVersion,
       assistanceStatus,
       assistanceUpdatedAt,
+      assistanceRecordVersion,
       consultationStatus,
       consultationArrangedAt,
+      consultationRecordVersion,
       setupFilter,
     })
   }

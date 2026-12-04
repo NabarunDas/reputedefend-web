@@ -7,12 +7,16 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
-import { parseAdminSetupAssistanceCommand } from "./setup-assistance-parsers"
+import { parseAdminSetupAssistanceCommand, parseAdminSetupAssistanceView } from "./setup-assistance-parsers"
+import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 
 export {
+  ASSISTANCE_DAY_LABELS,
   ASSISTANCE_OPERATIONS,
   parseAdminSetupAssistanceCommand,
+  parseAdminSetupAssistanceView,
   type AdminSetupAssistanceCommand,
+  type AdminSetupAssistanceView,
   type AssistanceOperation,
 } from "./setup-assistance-parsers"
 
@@ -42,6 +46,28 @@ async function readJson(request: NextRequest, limit: number) {
   }
 }
 
+export async function loadAdminSetupAssistance(request: NextRequest) {
+  if (!commercialSetupQueueEnabled()) return reply("Setup assistance is not switched on.", 403)
+  const token = request.cookies.get(sessionCookie)?.value
+  if (!validToken(token)) return reply("Please sign in again.", 401)
+  const subscriptionId = request.nextUrl.searchParams.get("subscriptionId")
+  if (!subscriptionId || !isUuid(subscriptionId)) return reply("Check the subscription before opening the assistance request.", 400)
+  try {
+    const result = await backend().rpc<unknown>("admin_commercial_setup_assistance_v1", {
+      p_token: tokenHash(token),
+      p_subscription: subscriptionId,
+    })
+    if (result === null) return reply("Your session has ended. Please sign in again.", 401)
+    const denied = parseDeniedStatus(result)
+    if (denied) return reply(setupAdminDeniedMessage(denied.reason), 403)
+    const parsed = parseAdminSetupAssistanceView(result)
+    if (!parsed) return reply("The assistance request could not be read. Reload the queue before trying again.", 503)
+    return NextResponse.json(parsed, { headers: privateResponseHeaders })
+  } catch {
+    return reply("The assistance request could not be read. Reload the queue before trying again.", 503)
+  }
+}
+
 export async function adminSetupAssistanceCommand(request: NextRequest) {
   if (!commercialSetupQueueEnabled()) return reply("Setup assistance is not switched on.", 403)
   const config = authConfig()
@@ -68,6 +94,7 @@ export async function adminSetupAssistanceCommand(request: NextRequest) {
     if (!command) return reply("Check the assistance request before continuing.", 400)
     const result = await backend().rpc<{
       status: string
+      reason?: string
       recordVersion?: number
       assistanceStatus?: string
       updatedAt?: string
@@ -101,6 +128,8 @@ export async function adminSetupAssistanceCommand(request: NextRequest) {
         })
       case "conflict":
         return reply("This request was already used with different details. Reload and try again.", 409)
+      case "denied":
+        return reply(setupAdminDeniedMessage(result.reason), 403)
       case "invalid":
         return reply("Check the assistance request before continuing.", 400)
       default:

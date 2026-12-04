@@ -244,14 +244,18 @@ describe("the migration chain manifest", () => {
       new URL("20261203200000_commercial_setup_assistance_consultation_v1.sql", directory),
       "utf8",
     )
-    expect(Buffer.byteLength(assistanceConsultationSql)).toBe(77537)
-    expect(createHash("md5").update(assistanceConsultationSql).digest("hex")).toBe("1e92997a33bcf9c5e77e39b4a20bee57")
+    expect(Buffer.byteLength(assistanceConsultationSql)).toBe(87794)
+    expect(createHash("md5").update(assistanceConsultationSql).digest("hex")).toBe("2f47cf14485a58fd095f6ec963f9d391")
     expect(createHash("sha256").update(assistanceConsultationSql).digest("hex")).toBe(
-      "1192b150358ffa386bccba60e675a1f639b47a477df06d3698e47955c613e2b0",
+      "335e76a26b0cf3836584deb1a35b354b3778bc53a29413ddc4d5b6688f5b36ad",
     )
     expect(assistanceConsultationSql).toContain("customer_portal_setup_assistance_command_v1")
     expect(assistanceConsultationSql).toContain("admin_commercial_setup_consultation_command_v1")
+    expect(assistanceConsultationSql).toContain("admin_private.commercial_setup_admin_context_v1")
+    expect(assistanceConsultationSql).toContain("admin_commercial_setup_assistance_v1")
+    expect(assistanceConsultationSql).toContain("admin_commercial_setup_consultation_v1")
     expect(assistanceConsultationSql).toContain("Never returns internal_notes")
+    expect(assistanceConsultationSql).not.toMatch(/arranged_at = arranged_at/)
     expect(findMigration("20261203200000_commercial_setup_assistance_consultation_v1.sql")).toMatchObject({
       version: "20261203200000",
       appliedToDev: false,

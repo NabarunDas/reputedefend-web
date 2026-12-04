@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import { proxy } from "./proxy"
 import { GET, POST } from "./app/api/[[...path]]/route"
@@ -352,5 +352,15 @@ describe("admin access boundary", () => {
       expect(result.status).toBe(401)
       expect(result.headers.get("cache-control")).toContain("no-store")
     }
+  })
+  it("allows the setup visual fixture only outside production", async () => {
+    vi.stubEnv("NODE_ENV", "development")
+    const allowed = await proxy(new NextRequest("https://admin.profilerelaunch.com/commercial/setup/visual"))
+    expect(allowed.headers.get("x-middleware-next")).toBe("1")
+    vi.stubEnv("NODE_ENV", "production")
+    const blocked = await proxy(new NextRequest("https://admin.profilerelaunch.com/commercial/setup/visual"))
+    expect(blocked.status).toBe(303)
+    expect(blocked.headers.get("location")).toBe("https://admin.profilerelaunch.com/login")
+    vi.unstubAllEnvs()
   })
 })

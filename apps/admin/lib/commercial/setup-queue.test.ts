@@ -61,8 +61,10 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
       questionnaireRecordVersion: null,
       assistanceStatus: null,
       assistanceUpdatedAt: null,
+      assistanceRecordVersion: null,
       consultationStatus: null,
       consultationArrangedAt: null,
+      consultationRecordVersion: null,
       setupFilter: null,
     })
   })
@@ -77,8 +79,10 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
         questionnaireRecordVersion: 3,
         assistanceStatus: "open",
         assistanceUpdatedAt: "2026-12-01T11:00:00.000Z",
+        assistanceRecordVersion: 2,
         consultationStatus: "to_arrange",
         consultationArrangedAt: null,
+        consultationRecordVersion: 0,
         setupFilter: "assistance_requested",
         nextAction: "Review assistance request",
       }],
@@ -88,7 +92,9 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
       questionnaireStep: "review",
       questionnaireRecordVersion: 3,
       assistanceStatus: "open",
+      assistanceRecordVersion: 2,
       consultationStatus: "to_arrange",
+      consultationRecordVersion: 0,
       setupFilter: "assistance_requested",
       nextAction: "Review assistance request",
     })

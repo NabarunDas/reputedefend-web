@@ -9,13 +9,17 @@ import { isUuid } from "../records/model"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import {
   parseAdminSetupConsultationCommand,
+  parseAdminSetupConsultationView,
   type ConsultationOperation,
 } from "./setup-consultation-parsers"
+import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 
 export {
   CONSULTATION_OPERATIONS,
   parseAdminSetupConsultationCommand,
+  parseAdminSetupConsultationView,
   type AdminSetupConsultationCommand,
+  type AdminSetupConsultationView,
   type ConsultationArrangePayload,
   type ConsultationCancelPayload,
   type ConsultationCompletePayload,
@@ -55,6 +59,28 @@ function consultationSuccessMessage(operation: ConsultationOperation): string {
   if (operation === "complete") return "Consultation completed. Internal notes stay internal."
   if (operation === "cancel") return "Consultation cancelled."
   return "Consultation marked as needing reschedule."
+}
+
+export async function loadAdminSetupConsultation(request: NextRequest) {
+  if (!commercialSetupQueueEnabled()) return reply("Setup consultation is not switched on.", 403)
+  const token = request.cookies.get(sessionCookie)?.value
+  if (!validToken(token)) return reply("Please sign in again.", 401)
+  const subscriptionId = request.nextUrl.searchParams.get("subscriptionId")
+  if (!subscriptionId || !isUuid(subscriptionId)) return reply("Check the subscription before opening the consultation.", 400)
+  try {
+    const result = await backend().rpc<unknown>("admin_commercial_setup_consultation_v1", {
+      p_token: tokenHash(token),
+      p_subscription: subscriptionId,
+    })
+    if (result === null) return reply("Your session has ended. Please sign in again.", 401)
+    const denied = parseDeniedStatus(result)
+    if (denied) return reply(setupAdminDeniedMessage(denied.reason), 403)
+    const parsed = parseAdminSetupConsultationView(result)
+    if (!parsed) return reply("The consultation could not be read. Reload the queue before trying again.", 503)
+    return NextResponse.json(parsed, { headers: privateResponseHeaders })
+  } catch {
+    return reply("The consultation could not be read. Reload the queue before trying again.", 503)
+  }
 }
 
 export async function adminSetupConsultationCommand(request: NextRequest) {
@@ -120,10 +146,11 @@ export async function adminSetupConsultationCommand(request: NextRequest) {
       case "conflict":
         return reply("This request was already used with different details. Reload and try again.", 409)
       case "denied":
-        if (result.reason === "subscription") return reply("This subscription is not available for consultation updates.", 403)
-        if (result.reason === "onboarding") return reply("Setup onboarding is not available for this subscription.", 403)
-        return reply("The consultation cannot be updated for this subscription.", 403)
+        return reply(setupAdminDeniedMessage(result.reason), 403)
       case "invalid":
+        if (result.reason === "questionnaire_version") {
+          return reply("The reviewed questionnaire version must match the current saved questionnaire for this subscription.", 400)
+        }
         return reply("Check the consultation details before continuing.", 400)
       default:
         return reply("We couldn’t update the consultation. Reload before trying again.", 503)

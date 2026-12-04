@@ -53,8 +53,10 @@ const item: SetupQueueItem = {
   questionnaireRecordVersion: null,
   assistanceStatus: null,
   assistanceUpdatedAt: null,
+  assistanceRecordVersion: null,
   consultationStatus: null,
   consultationArrangedAt: null,
+  consultationRecordVersion: null,
   setupFilter: null,
   checklist: [
     { key: "payment", label: "Payment confirmed", state: "complete" },

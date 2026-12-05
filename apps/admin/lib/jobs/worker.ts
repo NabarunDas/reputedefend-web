@@ -1,3 +1,5 @@
+import { recoverPendingEnquiryMail } from "../commercial/telloya-enquiry-notification"
+import { devCustomerPortalOrigin } from "../communications/dev-lane"
 import { guardAlertsEnabled, guardChecksEnabled } from "../guard/gate"
 import { handlerFor, registeredJobHandlers } from "./adapters"
 import { jobWorkerConfig, type EnvMap } from "./config"
@@ -40,6 +42,13 @@ export async function runJobWorker(options: WorkerRunOptions): Promise<{ status:
       await options.rpc.rpc("telloya_operational_reconcile_missing_analysis_v1", {})
     } catch {
       // Missing-analysis reconciliation is optional until TELLOYA-SETUP-05 is applied.
+    }
+    try {
+      const env = options.env
+      await recoverPendingEnquiryMail(options.rpc, devCustomerPortalOrigin(env))
+    } catch {
+      // Pending enquiry-mail recovery is optional until TELLOYA-SETUP-05 is applied.
+      // Production is not given a customer origin in this phase, so those rows stay pending.
     }
     if (guardChecksEnabled(options.env)) {
       try {

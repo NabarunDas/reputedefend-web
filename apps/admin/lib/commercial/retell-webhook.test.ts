@@ -171,6 +171,24 @@ describe("Retell operational webhook", () => {
     )).status).toBe(204)
     expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
     expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("telloya_enquiry_queue_mail_v1")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("telloya_enquiry_list_pending_mail_v1")
+  })
+
+  it("does not queue enquiry mail without a develop customer origin", async () => {
+    const leadId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+    mocks.rpc.mockResolvedValue({
+      outcome: "accepted",
+      notificationStatus: "pending",
+      leadId,
+    })
+    const body = raw("call_analyzed")
+    expect((await handleRetellWebhook(
+      req(body, signRetellSignature(body, KEY, String(NOW_MS))),
+      enabledEnv,
+    )).status).toBe(204)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("telloya_enquiry_list_pending_mail_v1")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("telloya_enquiry_queue_mail_v1")
+    expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 
   it("treats duplicate and unknown-binding outcomes as durable 204", async () => {

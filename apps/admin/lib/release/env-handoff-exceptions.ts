@@ -469,9 +469,12 @@ export const envHandoffExceptions: readonly EnvHandoffException[] = [
   },
   {
     helper: "devCustomerPortalOrigin",
-    files: ["apps/admin/lib/commercial/retell-webhook.ts"],
+    files: [
+      "apps/admin/lib/commercial/retell-webhook.ts",
+      "apps/admin/lib/jobs/worker.ts",
+    ],
     reason:
-      "Enquiry mail links must use the same-team develop Customer origin the existing mail lane already derives. The webhook injects env so tests can drive that derivation without reading CUSTOMER_ORIGIN here.",
+      "Enquiry mail links must use the same-team develop Customer origin the existing mail lane already derives. The webhook injects env so tests can drive that derivation without reading CUSTOMER_ORIGIN here. The job worker start reuses the same origin when recovering pending enquiry mail that never received a duplicate webhook. Production injects env without a develop branch URL and does not queue.",
   },
 ]
 

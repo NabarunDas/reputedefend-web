@@ -9,118 +9,33 @@ import { privateResponseHeaders } from "../access"
 import { backend } from "../auth/backend"
 import { dispatchQueuedTelloyaEnquiryMail } from "../communications/central-dispatch"
 import { devCustomerPortalOrigin } from "../communications/dev-lane"
-import { isUuid } from "../records/model"
-import { composeTelloyaEnquiryEmail } from "../../../../lib/email/telloya-enquiry"
 import { classifyEnquiry, composeSummary, leadIsIncomplete, statusForAnalysis } from "../../../telloya/lib/voice/lead"
 import { RETELL_SIGNATURE_HEADER, type ProjectedCall } from "../../../telloya/lib/voice/types"
 import { projectRetellEvent } from "../../../telloya/lib/voice/validate"
 import { verifyRetellSignature } from "../../../telloya/lib/voice/signature"
+import {
+  queueEnquiryNotification,
+  type OperationalIngestResult,
+} from "./telloya-enquiry-notification"
+
+export type { OperationalIngestResult }
 
 const MAX_BODY = 65536
 const FALLBACK = "No caller details were collected."
-
-export type OperationalIngestResult = {
-  outcome?: string
-  leadId?: string | null
-  communicationId?: string | null
-  notificationStatus?: string | null
-  usageStatus?: string | null
-  callScope?: string | null
-}
-
-type EnquiryMailContext = {
-  status?: string
-  businessName?: string
-  locationName?: string | null
-  callTimeLabel?: string
-  callerName?: string | null
-  callbackNumber?: string | null
-  serviceRequested?: string | null
-  jobLocation?: string | null
-  callbackWindow?: string | null
-  summary?: string
-  followUpRequested?: boolean | null
-  incomplete?: boolean
-  enquirySelector?: string
-  additionalAnswers?: Array<{ label?: string; value?: string }>
-  communicationId?: string | null
-}
-
-type EnquiryQueueResult = {
-  status?: string
-  communicationId?: string
-  deliveryStatus?: string | null
-}
-
-function additionalAnswerRows(value: EnquiryMailContext["additionalAnswers"]): { label: string; value: string }[] {
-  if (!Array.isArray(value)) return []
-  const rows: { label: string; value: string }[] = []
-  for (const item of value) {
-    if (!item || typeof item.label !== "string" || typeof item.value !== "string") continue
-    const label = item.label.trim()
-    const answer = item.value.trim()
-    if (!label || !answer) continue
-    rows.push({ label, value: answer })
-  }
-  return rows
-}
 
 async function queueAndDispatchEnquiryNotification(
   result: OperationalIngestResult | null | undefined,
   origin: string | null,
 ): Promise<void> {
-  if (!result || (result.outcome !== "accepted" && result.outcome !== "duplicate")) return
-  if (!origin) return
-  let communicationId = typeof result.communicationId === "string" && isUuid(result.communicationId)
-    ? result.communicationId
-    : null
-  const status = result.notificationStatus ?? ""
   try {
-    if (status === "pending" && typeof result.leadId === "string" && isUuid(result.leadId)) {
-      const context = await backend().rpc<EnquiryMailContext>("telloya_enquiry_mail_context_v1", {
-        p_lead: result.leadId,
-      })
-      if (context?.status === "ready" && typeof context.enquirySelector === "string") {
-        const composed = composeTelloyaEnquiryEmail({
-          businessName: context.businessName ?? "",
-          locationName: context.locationName ?? null,
-          callTimeLabel: context.callTimeLabel ?? "",
-          callerName: context.callerName ?? null,
-          callbackNumber: context.callbackNumber ?? null,
-          serviceRequested: context.serviceRequested ?? null,
-          jobLocation: context.jobLocation ?? null,
-          callbackWindow: context.callbackWindow ?? null,
-          summary: context.summary ?? "No caller details were collected.",
-          followUpRequested: context.followUpRequested ?? null,
-          incomplete: context.incomplete === true,
-          enquiryHref: `${origin}/portal/telloya/enquiries/${context.enquirySelector}`,
-          additionalAnswers: additionalAnswerRows(context.additionalAnswers),
-        })
-        if (composed) {
-          const queued = await backend().rpc<EnquiryQueueResult>("telloya_enquiry_queue_mail_v1", {
-            p_lead: result.leadId,
-            p_origin: origin,
-            p_subject: composed.subject,
-            p_text: composed.text,
-            p_html: composed.html,
-          })
-          if (
-            (queued?.status === "queued" || queued?.status === "replay")
-            && typeof queued.communicationId === "string"
-            && isUuid(queued.communicationId)
-          ) {
-            communicationId = queued.communicationId
-          }
-        }
-      } else if (typeof context?.communicationId === "string" && isUuid(context.communicationId)) {
-        communicationId = context.communicationId
-      }
-    }
+    const communicationId = await queueEnquiryNotification(backend(), result, origin)
+    const status = result?.notificationStatus ?? ""
     if (communicationId && (status === "pending" || status === "queued")) {
       await dispatchQueuedTelloyaEnquiryMail(communicationId)
     }
   } catch {
-    // Enquiry rows stay. Mail retry uses the existing outbox, worker, or a later duplicate webhook.
+    // Enquiry rows stay. Mail retry uses the existing outbox, job worker start,
+    // or a later webhook. Do not require a duplicate of the same call.
   }
 }
 

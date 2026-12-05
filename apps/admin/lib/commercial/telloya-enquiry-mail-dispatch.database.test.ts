@@ -451,6 +451,50 @@ describe("Telloya enquiry approved-template dispatch", () => {
     ))[0].status).toBe("accepted")
   })
 
+  it("recovers a pending enquiry communication from the worker start list without a duplicate webhook", async () => {
+    await approveEnquiryTemplate()
+    await provisionOfferAllowlist(EMAIL, CUSTOMER)
+    const analysed = await ingest(event({
+      callId: "call_ops_mail_recover",
+      bodySha256: digest("call_ops_mail_recover-analyzed"),
+    }))
+    expect(analysed).toMatchObject({
+      outcome: "accepted",
+      notificationStatus: "pending",
+    })
+    expect(analysed.communicationId ?? null).toBeNull()
+    const listed = await rpc<Json>("telloya_enquiry_list_pending_mail_v1", [])
+    expect(listed.status).toBe("ready")
+    const pendingLeads = listed.leads as Array<{ leadId?: string; environment?: string }>
+    expect(pendingLeads.some(entry => entry.leadId === analysed.leadId && entry.environment === "dev")).toBe(true)
+    const context = await rpc<Json>("telloya_enquiry_mail_context_v1", [analysed.leadId])
+    expect(context.status).toBe("ready")
+    const composed = composeTelloyaEnquiryEmail({
+      businessName: String(context.businessName),
+      locationName: typeof context.locationName === "string" ? context.locationName : null,
+      callTimeLabel: String(context.callTimeLabel),
+      callerName: typeof context.callerName === "string" ? context.callerName : null,
+      callbackNumber: typeof context.callbackNumber === "string" ? context.callbackNumber : null,
+      serviceRequested: typeof context.serviceRequested === "string" ? context.serviceRequested : null,
+      jobLocation: typeof context.jobLocation === "string" ? context.jobLocation : null,
+      callbackWindow: typeof context.callbackWindow === "string" ? context.callbackWindow : null,
+      summary: String(context.summary),
+      followUpRequested: context.followUpRequested === true,
+      incomplete: context.incomplete === true,
+      enquiryHref: `${developOrigin}/portal/telloya/enquiries/${String(context.enquirySelector)}`,
+      additionalAnswers: [{ label: "Dietary requirement", value: "Nut allergy" }],
+    })
+    expect(composed).not.toBeNull()
+    const queued = await rpc<Json>("telloya_enquiry_queue_mail_v1", [
+      analysed.leadId, developOrigin, composed!.subject, composed!.text, composed!.html,
+    ])
+    expect(queued).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
+    expect(typeof queued.communicationId).toBe("string")
+    const listedAfter = await rpc<Json>("telloya_enquiry_list_pending_mail_v1", [])
+    const remaining = listedAfter.leads as Array<{ leadId?: string }>
+    expect(remaining.some(entry => entry.leadId === analysed.leadId)).toBe(false)
+  })
+
   it("skips an unverified recipient without inserting a communication", async () => {
     await approveEnquiryTemplate()
     await db.query("delete from public.customer_contact_verifications where customer_id = $1", [CUSTOMER])

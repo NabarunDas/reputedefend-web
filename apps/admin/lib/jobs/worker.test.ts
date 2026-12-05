@@ -49,6 +49,9 @@ describe("job worker handlers", () => {
     const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
     await runJobWorker({ rpc, env })
     expect(calls).toContain("telloya_operational_reconcile_missing_analysis_v1")
+    expect(calls).toContain("telloya_enquiry_list_pending_mail_v1")
+    expect(calls).not.toContain("telloya_enquiry_mail_context_v1")
+    expect(calls).not.toContain("telloya_enquiry_queue_mail_v1")
     expect(calls).not.toContain("guard_enqueue_daily_checks_v1")
     calls.length = 0
     await runJobWorker({ rpc, env: { ...env, GUARD_CHECKS_ENABLED: "false" } })
@@ -74,6 +77,30 @@ describe("job worker handlers", () => {
     expect(preview.MAINTAIN_GUARD_ALERTS).toEqual(expect.objectContaining({ jobType: "MAINTAIN_GUARD_ALERTS" }))
     expect(registeredJobHandlers({ VERCEL_ENV: "production" }).SYSTEM_HEALTH_PROBE).toBeTruthy()
     expect(JSON.stringify(Object.keys(preview))).not.toMatch(/SEND_GUARD|GOOGLE/)
+  })
+
+  it("lists pending enquiry mail on start and does not queue it without a develop origin", async () => {
+    const calls: string[] = []
+    const rpc = {
+      async rpc<T>(name: string): Promise<T> {
+        calls.push(name)
+        if (name === "job_heartbeat_v1") return { status: "success" } as T
+        if (name === "job_promote_outbox_v1") return { status: "success", promoted: 0 } as T
+        if (name === "job_claim_batch_v1") return { status: "success", jobs: [], deadLettered: 0 } as T
+        if (name === "telloya_enquiry_list_pending_mail_v1") {
+          return {
+            status: "ready",
+            leads: [{ leadId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1", environment: "dev" }],
+          } as T
+        }
+        return {} as T
+      },
+    }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+    await runJobWorker({ rpc, env })
+    expect(calls).toContain("telloya_enquiry_list_pending_mail_v1")
+    expect(calls).not.toContain("telloya_enquiry_mail_context_v1")
+    expect(calls).not.toContain("telloya_enquiry_queue_mail_v1")
   })
 
   it("does not enqueue Guard alerts when GUARD_ALERTS_ENABLED is unset, false, or malformed", async () => {

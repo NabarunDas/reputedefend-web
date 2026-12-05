@@ -5,6 +5,8 @@ const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url))
 
 const config = {
   poweredByHeader: false,
+  // next dev blocks hydration from 127.0.0.1 unless the host is named here.
+  allowedDevOrigins: ["127.0.0.1"],
   outputFileTracingRoot: repositoryRoot,
   turbopack: { root: repositoryRoot },
   async headers() {

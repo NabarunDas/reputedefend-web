@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AdminNav } from "./admin-nav"
+import { breadcrumbsFor, workspaceForPath, workspaceHomes, type WorkspaceId } from "./admin-nav-model"
 import { SignOut } from "./sign-out"
 
 const logo = {
@@ -27,7 +28,14 @@ function useNarrowDrawer() {
   return narrow
 }
 
-export function AdminShell({ children }: { children: ReactNode }) {
+const workspaceChoices: Array<{ id: Exclude<WorkspaceId, "shared">; label: string }> = [
+  { id: "overview", label: "Business overview" },
+  { id: "recovery", label: "ProfileRelaunch" },
+  { id: "guard", label: "Relaunch Guard" },
+  { id: "telloya", label: "Telloya" },
+]
+
+export function AdminShell({ children, environment = null }: { children: ReactNode; environment?: "DEV" | null }) {
   const pathname = usePathname()
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const open = menuPath === pathname
@@ -102,7 +110,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }
 
   const backgroundInert = narrow && open ? true : undefined
-  return <div className={open ? "admin-shell is-nav-open" : "admin-shell"}>
+  const workspace = workspaceForPath(pathname)
+  const crumbs = breadcrumbsFor(pathname)
+  return <div className={open ? "admin-shell is-nav-open" : "admin-shell"} data-workspace={workspace}>
     <header className="admin-header">
       <button
         ref={toggleRef}
@@ -114,19 +124,24 @@ export function AdminShell({ children }: { children: ReactNode }) {
       >
         {open ? "Close menu" : "Open menu"}
       </button>
-      <Link className="header-brand" href="/" inert={backgroundInert}>
-        {/* Static public files: login and the proxy cannot use /_next/image. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo.src} alt={logo.alt} width={logo.width} height={logo.height} />
-        <span>Admin Portal</span>
-      </Link>
+      <nav className="header-crumbs" aria-label="Breadcrumb" inert={backgroundInert}>
+        <ol>
+          {crumbs.map((crumb, index) => <li key={`${crumb.href}-${crumb.label}`}>
+            {index === crumbs.length - 1 ? <span>{crumb.label}</span> : <Link href={crumb.href}>{crumb.label}</Link>}
+          </li>)}
+        </ol>
+      </nav>
       <div className="header-actions" inert={backgroundInert}>
         <form action="/search" method="get" role="search" className="header-search">
           <label className="sr-only" htmlFor="global-search">Search records</label>
-          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Search cases, clients, businesses…" autoComplete="off" />
+          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Search customers, cases, enquiries…" autoComplete="off" />
           <button>Search</button>
         </form>
-        <SignOut variant="header" />
+        {environment === "DEV" ? <p className="env-badge"><span className="sr-only">Environment </span>DEV</p> : null}
+        <div className="account-chip">
+          <span className="account-mark" aria-hidden="true">AD</span>
+          <SignOut variant="header" />
+        </div>
       </div>
     </header>
     {open && <button type="button" className="nav-backdrop" aria-label="Dismiss navigation" onClick={() => closeMenu(true)} />}
@@ -138,12 +153,27 @@ export function AdminShell({ children }: { children: ReactNode }) {
       aria-hidden={narrow && !open ? true : undefined}
     >
       <div className="sidebar-brand">
+        {/* Static public files: the proxy cannot use /_next/image. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logo.lightSrc} alt="" width={logo.width} height={logo.height} />
-        <p>Admin Portal</p>
+        <p>ProfileRelaunch HQ</p>
+        <p className="sidebar-product">Admin</p>
       </div>
+      <nav className="workspace-switch" aria-label="Workspace">
+        <ul>
+          {workspaceChoices.map(choice => <li key={choice.id}>
+            <Link href={workspaceHomes[choice.id]} className={workspace === choice.id ? "is-selected" : undefined} onClick={() => closeMenu(false)}>
+              {workspace === choice.id ? <span className="sr-only">Current workspace: {choice.label}</span> : null}
+              <span aria-hidden={workspace === choice.id ? true : undefined}>{choice.label}</span>
+            </Link>
+          </li>)}
+        </ul>
+      </nav>
       <AdminNav pathname={pathname} onNavigate={() => closeMenu(false)} />
-      <p className="sidebar-identity">ProfileRelaunch Administrator</p>
+      <Link className="sidebar-help" href="/administration" onClick={() => closeMenu(false)}>
+        <strong>Need help?</strong>
+        <span>Admin support and resources</span>
+      </Link>
     </aside>
     <main id="main-content" className="admin-main" inert={backgroundInert}>{children}</main>
   </div>

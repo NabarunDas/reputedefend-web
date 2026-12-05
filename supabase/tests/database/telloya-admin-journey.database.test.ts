@@ -68,7 +68,7 @@ describe("Telloya admin journey migration", () => {
       containsDataChange: true,
       safeToReplay: false,
     })
-    expect(migrationHead.filename).toBe("20261204200000_commercial_setup_preference_review_v1.sql")
+    expect(migrationHead.filename).toBe("20261205010000_telloya_operational_call_integration_v1.sql")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)

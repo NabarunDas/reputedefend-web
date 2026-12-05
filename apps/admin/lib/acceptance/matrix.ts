@@ -60,7 +60,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Today dashboard",
-    routes: ["/"],
+    routes: ["/", "/workspace/preview"],
     surfaces: [],
     action: "Open the day and see what needs attention.",
     expected:
@@ -100,7 +100,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Tasks",
-    routes: ["/tasks"],
+    routes: ["/tasks", "/work"],
     surfaces: [],
     action: "See open and overdue case work across all cases.",
     expected: "Open tasks list by due date with the case reference and owner.",
@@ -140,7 +140,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Cases list",
-    routes: ["/cases"],
+    routes: ["/cases", "/recovery", "/recovery/completed", "/workspace/preview/recovery"],
     surfaces: [],
     action: "Find and filter active cases.",
     expected: "Cases list with reference, stage, status and the next action date.",
@@ -260,7 +260,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Client, business and location records",
-    routes: ["/records/[entity]", "/records/[entity]/[id]"],
+    routes: ["/records/[entity]", "/records/[entity]/[id]", "/workspace/preview/customers"],
     surfaces: ["/api/records/save", "/api/records/membership", "/api/records/verify"],
     action: "Create and correct the records a case hangs off, and verify the relationships between them.",
     expected:
@@ -310,7 +310,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Commercial catalogue, quotes and orders",
-    routes: ["/commercial", "/cases/[id]/commercial"],
+    routes: ["/commercial", "/cases/[id]/commercial", "/telloya/pipeline"],
     surfaces: ["/api/operations/catalogue", "/api/operations/quotes"],
     action: "Price a service, offer a quote and follow it to an order.",
     expected:
@@ -332,7 +332,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Paid commercial setup",
-    routes: ["/commercial/setup", "/commercial/setup/visual"],
+    routes: ["/commercial/setup", "/commercial/setup/visual", "/telloya/setup", "/telloya/setup/[reference]", "/workspace/preview/telloya"],
     surfaces: [],
     action: "See which paid Telloya and Complete subscriptions are waiting for service setup, and begin setup only after confirmation.",
     expected: "The queue shows the customer, business, reference, plan, price, locations, verified payment time, operational status and the next action. Begin setup appears only when both setup flags are on, and only after the Admin confirms. A successful command shows setup in progress and the next step, confirm business preferences.",
@@ -356,12 +356,13 @@ export const acceptanceMatrix: AcceptanceRow[] = [
       "lib/commercial/confirm-ai-configuration.database.test.ts",
       "lib/commercial/confirm-ai-configuration.concurrency.database.test.ts",
       "lib/customer-portal/setup-handover.database.test.ts",
+      "lib/commercial/setup-journey.test.ts",
     ],
     status: "PASS",
   },
   {
     area: "Money, payments and invoices",
-    routes: ["/money"],
+    routes: ["/money", "/finance", "/workspace/preview/finance"],
     surfaces: ["/api/operations/payments", "/api/webhooks/stripe"],
     action: "See what is owed and what has been collected, and record provider outcomes.",
     expected:
@@ -413,7 +414,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Inbound mail and conversations",
-    routes: ["/conversations"],
+    routes: ["/conversations", "/inbox", "/workspace/preview/inbox"],
     surfaces: ["/api/operations/conversations", "/api/webhooks/resend/inbound"],
     action: "Match an inbound message to a case and work the thread.",
     expected: "An imported message lands as a conversation that can be linked, assigned, closed and reopened.",
@@ -434,7 +435,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Guard subscriptions and billing",
-    routes: ["/guard"],
+    routes: ["/guard", "/workspace/preview/guard"],
     surfaces: ["/api/operations/guard"],
     action: "Follow monitoring coverage, consent and billing state.",
     expected: "Coverage, consent and billing read from recorded events rather than from a provider call.",
@@ -526,7 +527,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Telloya operations",
-    routes: ["/operations/telloya", "/operations/telloya/visual"],
+    routes: ["/operations/telloya", "/operations/telloya/visual", "/telloya", "/telloya/services", "/telloya/calls"],
     surfaces: ["/api/webhooks/retell"],
     action: "See allocated Telloya numbers, call and enquiry counts, missing analysis, binding errors, webhook failures, usage issues and notification queued/accepted/delivered/failed/skipped status.",
     expected:
@@ -569,7 +570,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Settings and operational policy",
-    routes: ["/settings"],
+    routes: ["/settings", "/administration", "/workspace/preview/administration"],
     surfaces: ["/api/operations/settings"],
     action: "Draft and approve service hours, response targets and retention policy.",
     expected:
@@ -578,7 +579,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
     persistence: "Setting versions are immutable once approved; admin_audit_events records each change.",
     negative:
       "A response target cannot be approved without approved service hours, an approved version cannot be edited, and approval outside the fresh-auth window returns reauth_required.",
-    evidence: ["lib/settings/database.test.ts", "lib/settings/command.test.ts", "lib/settings/model.test.ts", "app/settings/page.test.tsx"],
+    evidence: ["lib/settings/database.test.ts", "lib/settings/command.test.ts", "lib/settings/model.test.ts", "app/settings/page.test.tsx", "lib/workspace/readiness.test.ts"],
     status: "PASS",
   },
   {

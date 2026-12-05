@@ -70,7 +70,7 @@ export async function proxy(request: NextRequest) {
   const providerWebhook = request.method === "POST" && (pathname === "/api/webhooks/resend" || pathname === "/api/webhooks/resend/inbound" || pathname === "/api/webhooks/stripe" || pathname === "/api/webhooks/retell")
   const visualFixtureRead = process.env.NODE_ENV !== "production"
     && (request.method === "GET" || request.method === "HEAD")
-    && (pathname === "/commercial/setup/visual" || pathname === "/operations/telloya/visual")
+    && (pathname === "/commercial/setup/visual" || pathname === "/operations/telloya/visual" || pathname === "/workspace/preview" || pathname.startsWith("/workspace/preview/"))
   if (isPublicRead(pathname, request.method) || authPost || cronRead || devPaymentCronRead || devMailCronRead || devMailEventPost || providerWebhook || visualFixtureRead || await sessionFromToken(request.cookies.get(sessionCookie)?.value)) {
     response = NextResponse.next()
   } else if (pathname === "/api" || pathname.startsWith("/api/") || !["GET", "HEAD"].includes(request.method)) {

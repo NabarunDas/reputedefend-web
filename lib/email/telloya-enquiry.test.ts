@@ -32,6 +32,27 @@ describe("Telloya enquiry captured email", () => {
     expect(rendered?.html).not.toMatch(/<script|javascript:/i)
   })
 
+  it("includes approved additional answers with human-readable labels", () => {
+    const rendered = composeTelloyaEnquiryEmail({
+      businessName: "Harbour Bakery",
+      locationName: "High Street",
+      callTimeLabel: "5 December 2026, 12:04",
+      callerName: "Ada Baker",
+      callbackNumber: "+447700900123",
+      serviceRequested: "Birthday cake enquiry",
+      jobLocation: "SW1A 1AA",
+      callbackWindow: "Tomorrow morning",
+      summary: "Caller asked about a birthday cake.",
+      followUpRequested: true,
+      incomplete: false,
+      enquiryHref,
+      additionalAnswers: [{ label: "Dietary requirement", value: "Nut allergy" }],
+    })
+    expect(rendered?.html).toContain("Dietary requirement")
+    expect(rendered?.html).toContain("Nut allergy")
+    expect(rendered?.text).toContain("Dietary requirement")
+  })
+
   it("refuses an untrusted enquiry address", () => {
     expect(composeTelloyaEnquiryEmail({
       businessName: "Harbour Bakery",

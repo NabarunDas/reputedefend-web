@@ -207,7 +207,8 @@ function parseCapturedAnswers(value: unknown): TelloyaCapturedAnswer[] | null {
     const key = optionalText(row.key, 48)
     const answer = optionalText(row.value, 280)
     if (!key || !ANSWER_KEY.test(key) || !answer) return null
-    answers.push({ key, value: answer })
+    const label = optionalText(row.label, 80) ?? key.replaceAll("_", " ")
+    answers.push({ key, label, value: answer })
   }
   return answers
 }

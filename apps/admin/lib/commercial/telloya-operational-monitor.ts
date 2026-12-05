@@ -14,12 +14,18 @@ export type TelloyaOperationRow = {
   callsReceived: number
   enquiriesCaptured: number
   lastProcessedAt: string | null
+  activeCalls: number
+  awaitingAnalysis: number
   missingAnalysis: number
+  providerFailures: number
+  callsFinalised: number
   bindingErrors: number
   webhookFailures: number
   notificationsQueued: number
   notificationsAccepted: number
+  notificationsDelivered: number
   notificationsFailed: number
+  notificationsSkipped: number
   usageIssues: number
   attention: boolean
 }
@@ -48,17 +54,26 @@ function parseRow(value: unknown): TelloyaOperationRow | null {
   if (typeof value.agentBound !== "boolean" || typeof value.attention !== "boolean") return null
   const callsReceived = int(value.callsReceived)
   const enquiriesCaptured = int(value.enquiriesCaptured)
+  const activeCalls = int(value.activeCalls)
+  const awaitingAnalysis = int(value.awaitingAnalysis)
   const missingAnalysis = int(value.missingAnalysis)
+  const providerFailures = int(value.providerFailures)
+  const callsFinalised = int(value.callsFinalised)
   const bindingErrors = int(value.bindingErrors)
   const webhookFailures = int(value.webhookFailures)
   const notificationsQueued = int(value.notificationsQueued)
   const notificationsAccepted = int(value.notificationsAccepted)
+  const notificationsDelivered = int(value.notificationsDelivered)
   const notificationsFailed = int(value.notificationsFailed)
+  const notificationsSkipped = int(value.notificationsSkipped)
   const usageIssues = int(value.usageIssues)
   if (
-    callsReceived == null || enquiriesCaptured == null || missingAnalysis == null
-    || bindingErrors == null || webhookFailures == null || notificationsQueued == null
-    || notificationsAccepted == null || notificationsFailed == null || usageIssues == null
+    callsReceived == null || enquiriesCaptured == null || activeCalls == null
+    || awaitingAnalysis == null || missingAnalysis == null || providerFailures == null
+    || callsFinalised == null || bindingErrors == null || webhookFailures == null
+    || notificationsQueued == null || notificationsAccepted == null
+    || notificationsDelivered == null || notificationsFailed == null
+    || notificationsSkipped == null || usageIssues == null
   ) return null
   return {
     subscriptionId,
@@ -70,12 +85,18 @@ function parseRow(value: unknown): TelloyaOperationRow | null {
     callsReceived,
     enquiriesCaptured,
     lastProcessedAt,
+    activeCalls,
+    awaitingAnalysis,
     missingAnalysis,
+    providerFailures,
+    callsFinalised,
     bindingErrors,
     webhookFailures,
     notificationsQueued,
     notificationsAccepted,
+    notificationsDelivered,
     notificationsFailed,
+    notificationsSkipped,
     usageIssues,
     attention: value.attention,
   }

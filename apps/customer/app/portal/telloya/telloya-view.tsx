@@ -618,7 +618,7 @@ export function TelloyaEnquiryDetailView({
           <h2 id="telloya-answers-heading">Additional captured answers</h2>
           <dl className="telloya-facts">
             {enquiry.capturedAnswers.map(answer => (
-              <div key={answer.key}><dt>{answer.key.replaceAll("_", " ")}</dt><dd>{answer.value}</dd></div>
+              <div key={answer.key}><dt>{answer.label}</dt><dd>{answer.value}</dd></div>
             ))}
           </dl>
         </section>

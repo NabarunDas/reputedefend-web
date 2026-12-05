@@ -32,6 +32,7 @@ export type TelloyaEnquiryEmailInput = {
   followUpRequested: boolean | null
   incomplete: boolean
   enquiryHref: string
+  additionalAnswers?: { label: string; value: string }[]
 }
 
 export type TelloyaEnquiryEmail = {
@@ -99,6 +100,10 @@ export function composeTelloyaEnquiryEmail(input: TelloyaEnquiryEmailInput): Tel
           { label: "Summary", value: input.summary },
           { label: "Follow-up", value: follow },
           { label: "Capture", value: completeness },
+          ...(input.additionalAnswers ?? []).map(answer => ({
+            label: answer.label,
+            value: answer.value,
+          })),
         ],
       },
       {

@@ -38,20 +38,20 @@ Authoritative workflow after this package:
 2. SETUP-04 confirmed preferences are adopted into `commercial_location_preferences` with `confirmation_source='setup_preference_review'` so the allocation prerequisites exist without a second customer confirmation.
 3. Admin `POST /api/webhooks/retell` verifies `x-retell-signature` against the original raw body, projects a bounded payload, and calls `public.telloya_operational_ingest_event_v1`.
 4. Ingest resolves tenant identity only from `commercial_provider_number_owners` (E.164 + agent for phone calls; unique agent for `web_call`). Caller-supplied tenant ids are ignored.
-5. The same transaction writes existing `telloya_voice_event_receipts` / `telloya_voice_leads`, calls `commercial_usage_apply_event_v1`, and records one `telloya_enquiry_notification_intents` row per lead.
-6. Customer workspace RPCs already require a matching `commercial_usage_events` customer-phone row (or a bound admission). Test/web calls use `call_scope='admin_web_qa'`, are excluded from customer billing, and do not appear in customer enquiry lists.
+5. The same transaction writes existing `telloya_voice_event_receipts` / `telloya_voice_leads`, calls `commercial_usage_apply_event_v1`, and records one `telloya_enquiry_notification_intents` row per lead. Intent status stays `pending` or `skipped_*` until a real `communications` row exists. `queued` is not recorded without that row.
+6. Customer workspace RPCs already require a matching `commercial_usage_events` customer-phone row (or a bound admission). Web QA uses `call_scope='admin_web_qa'`. Controlled telephone tests are classified server-side from `commercial_agent_test_bindings` / open `commercial_agent_test_intents` (caller-supplied `callScope` is ignored), stored as `controlled_telephone_test`, billed through the existing `admin_web_qa` usage path, and excluded from customer enquiry lists. Production telephone tests do not notify the customer. DEV operators may use designated test recipients only.
 
 Do not use `telloya_voice_number_bindings` with `active=true` for commercially owned numbers. Commercial guard already rejects that combination. The operational webhook does not activate those bindings.
 
 ## Source-only migration
 
 - File: `supabase/migrations/20261205010000_telloya_operational_call_integration_v1.sql`
-- 47755 characters / 47759 bytes
-- MD5 `0e4225d271bb7526cb31fefd287fabdf`
-- SHA-256 `a3c324271ce98bfb9f3ce06e3dac633b9c7dfb1e4dc8ff29e9e9ee0806b338c2`
+- 115194 characters / 115198 bytes
+- MD5 `e2cf803fd5cb1853925835b55504a8b4`
+- SHA-256 `27bbe02c63a7f04c64797b790e9f5a2480190955d4c1b22759b580e28f12fa76`
 - `appliedToDev: false`, `containsDataChange: true` (one DRAFT `TELLOYA_ENQUIRY_CAPTURED` catalogue row), `safeToReplay: false`
 
-The file extends `telloya_voice_leads`; it does not create a second call table, lead table, usage ledger, notification worker, or customer dashboard.
+The file extends `telloya_voice_leads`; it does not create a second call table, lead table, usage ledger, polling notification worker, or customer dashboard. Missing analysis is reconciled through `telloya_operational_reconcile_missing_analysis_v1` (called from ingest, including duplicates, and from the existing job worker start). Approved-template mail uses `telloya_enquiry_queue_mail_v1` plus the existing dispatcher.
 
 ## Webhook contract
 
@@ -114,17 +114,25 @@ Configure Retell post-call analysis `custom_analysis_data` with this allowlist. 
 | `enquiry_classification` | `actionable_enquiry` \| `information` \| `incomplete` \| `failed` \| `unknown` \| null | Do not mark every call as an enquiry. |
 | `follow_up_requested` | boolean or null | |
 | `information_capture_complete` | boolean or null | |
-| Additional keys | string values only | `^[a-z][a-z0-9_]{0,47}$`, max 8 keys, max 280 chars each, from agreed customer configuration. |
+| Additional keys | string values only | Persist only keys listed in `telloya_approved_extraction_fields` for that location and subscription. Labels come from that table. Unknown, unapproved and unnecessary sensitive keys are discarded. If no additional fields are configured, persist none. Syntax still `^[a-z][a-z0-9_]{0,47}$`, max 8 keys, max 280 chars each. |
 
 Privacy: Retell Basic Attributes Only, subject to owner verification. Do not enable transcript or recording storage in this application. Existing 90-day lead redaction remains. Owner still needs to confirm long-term retention.
 
 ## Notifications
 
-Template key `TELLOYA_ENQUIRY_CAPTURED` v1 stays **DRAFT**. The composer is `lib/email/telloya-enquiry.ts`. Subject: `New Telloya enquiry — [Business name]`.
+Template key `TELLOYA_ENQUIRY_CAPTURED` v1 stays **DRAFT** in this migration. The composer is `lib/email/telloya-enquiry.ts`. Subject: `New Telloya enquiry — [Business name]`.
 
-Flow: call persisted → one intent per lead → while DRAFT, status `skipped_draft_template` (no `communications` insert, no Resend). Recipient is the verified questionnaire notification address, never caller input. The enquiry is retained if mail later fails. There is no five-minute poller.
+Required flow after an actionable enquiry is identified:
 
-Do not approve the template, dispatch hosted email, or treat a queued intent as a send.
+1. Resolve an approved template and a verified, location-configured recipient (DEV customer mail also requires the existing offer-mail allowlist; controlled telephone tests use designated test recipients only).
+2. Insert a `communications` row (`QUEUED`, `content_locked`) and enqueue `SEND_EMAIL` through the existing outbox.
+3. Record the real `communication_id` on `telloya_enquiry_notification_intents`.
+4. On the Admin develop lane, claim immediately through `dev_mail_dispatch_claim_telloya_enquiry_v1` and the shared Resend handler. Production uses the existing job worker. There is no extra polling worker.
+5. Provider acceptance and delivery update the communication and the intent. Admin operations distinguish queued, accepted, delivered, failed and skipped from those rows.
+
+`queued`, `accepted` and `delivered` are not reported without a matching communication. Information-only calls are not notified merely because a callback number exists. Duplicate webhooks re-dispatch a previously queued but undispatched communication. Enquiry rows remain if dispatch fails.
+
+Do not approve the template or dispatch hosted email from this package.
 
 ## Usage and spending — launch blocker
 
@@ -136,11 +144,13 @@ Retell fail-opens onto a default inbound agent if the inbound webhook is unavail
 
 Do not implement Stripe charges from the webhook.
 
-Post-call ingest still writes usage events from stored commercial terms when a DEV/Production number owner and an offer acceptance exist. `admin_web_qa` calls are excluded from customer seconds.
+Post-call ingest still writes usage events from stored commercial terms when a DEV/Production number owner and an offer acceptance exist. Live `customer_phone` calls consume the subscription allowance. `admin_web_qa` and server-classified `controlled_telephone_test` calls are applied as `admin_web_qa` and do not consume live minutes or create billable overage.
 
 ## Privacy
 
 Do not store or log: raw webhook bodies, full transcripts, recordings or recording URLs, provider credentials, arbitrary analysis objects, or unnecessary caller information. Diagnostics store environment, event type, call ref, body SHA-256 and a reason code only.
+
+`telloya_voice_redact_expired_leads_v1` still uses the existing 90-day window and legal-hold skip. It now also clears `captured_answers`. Late webhook events cannot restore already-redacted personal information (`telloya_lead_pii_locked_v1`). Do not change the production retention period without owner approval.
 
 No unsupported AI-training or retention assurances.
 
@@ -154,7 +164,7 @@ No unsupported AI-training or retention assurances.
 6. In Retell, subscribe **account** webhook events `call_started`, `call_ended`, `call_analyzed` to `https://dev-hooks.profilerelaunch.com/api/webhooks/retell`. Do not register the inbound-call webhook until admission is verified. Leave default inbound agent unset.
 7. Paste the post-call analysis fields above. Enable Basic Attributes Only.
 8. Set `TELLOYA_VOICE_WEBHOOK_ENABLED=true` on Admin Preview only.
-9. Place one controlled DEV test call (or a controlled Admin web call). Confirm: signature 204, lead row, usage event for phone calls only, customer workspace enquiry after `call_ended` usage, Admin operations row, notification intent `skipped_draft_template`.
+9. Place one controlled DEV test call (or a controlled Admin web call). Confirm: signature 204, lead row, usage event for live customer-phone calls only, customer workspace enquiry after `call_ended` usage, Admin operations row. While the template is DRAFT the intent is `skipped_draft_template`. Controlled telephone tests must not consume live allowance or notify the customer recipient.
 10. To disable: set `TELLOYA_VOICE_WEBHOOK_ENABLED` to anything except `true`, or remove the Retell webhook subscription. Existing leads remain. Do not replay migrations.
 
 ## Launch blockers (owner decisions)
@@ -168,4 +178,4 @@ No unsupported AI-training or retention assurances.
 
 ## Local testing
 
-Signed fixture → Admin webhook handler → ingest RPC → lead + usage + draft-template skip. Invalid signatures, disabled flag, unknown bindings, DEV/Production separation, incomplete/failed/information calls, UK numbers, and web-call isolation are covered in automated tests. No live provider or financial side effects.
+Signed fixture → Admin webhook handler → ingest RPC → lead + usage. Draft-template skip remains the hosted path. Local tests cover approved-template communication creation, mocked-provider dispatch, communication-id association, provider acceptance, failed dispatch retry, duplicate webhook recovery, verified and unverified recipients, information-only calls, unapproved extraction fields, controlled telephone-test isolation, missing analysis without a subsequent call, delayed analysis, redaction of additional answers, and refusal to restore redacted personal information. No live provider or financial side effects.

@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), dispatch: vi.fn() }))
 vi.mock("@/lib/auth/backend", () => ({ backend: () => mocks }))
+vi.mock("../communications/central-dispatch", () => ({
+  dispatchQueuedTelloyaEnquiryMail: (...args: unknown[]) => mocks.dispatch(...args),
+}))
 
 import { signRetellSignature } from "../../../telloya/lib/voice/signature"
 import { handleRetellWebhook } from "./retell-webhook"
@@ -49,6 +52,8 @@ const enabledEnv = {
 
 beforeEach(() => {
   mocks.rpc.mockReset()
+  mocks.dispatch.mockReset()
+  mocks.dispatch.mockResolvedValue("accepted")
   vi.spyOn(Date, "now").mockReturnValue(NOW_MS)
   vi.stubEnv("VERCEL_ENV", "preview")
 })
@@ -109,6 +114,63 @@ describe("Retell operational webhook", () => {
     }))
     const sent = JSON.stringify(mocks.rpc.mock.calls)
     expect(sent).not.toMatch(/transcript|recording|do not store/i)
+  })
+
+  it("queues and dispatches an approved-template enquiry after ingest, and recovers a duplicate", async () => {
+    const origin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
+    const communicationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+    const leadId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+    mocks.rpc
+      .mockResolvedValueOnce({
+        outcome: "accepted",
+        notificationStatus: "pending",
+        leadId,
+      })
+      .mockResolvedValueOnce({
+        status: "ready",
+        businessName: "Harbour Bakery",
+        locationName: "High Street",
+        callTimeLabel: "5 December 2026, 12:04",
+        callerName: "Ada Baker",
+        callbackNumber: "+447700900123",
+        serviceRequested: "Birthday cake",
+        jobLocation: "SW1A 1AA",
+        callbackWindow: "Tomorrow morning",
+        summary: "Caller asked about a birthday cake.",
+        followUpRequested: true,
+        incomplete: false,
+        enquirySelector: `te-${"ab".repeat(32)}`,
+        additionalAnswers: [{ label: "Dietary requirement", value: "Nut allergy" }],
+      })
+      .mockResolvedValueOnce({ status: "queued", communicationId, deliveryStatus: "NONE" })
+    const body = raw("call_analyzed")
+    const response = await handleRetellWebhook(
+      req(body, signRetellSignature(body, KEY, String(NOW_MS))),
+      { ...enabledEnv, CUSTOMER_ORIGIN: origin },
+    )
+    expect(response.status).toBe(204)
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_enquiry_mail_context_v1", { p_lead: leadId })
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_enquiry_queue_mail_v1", expect.objectContaining({
+      p_lead: leadId,
+      p_origin: origin,
+    }))
+    expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
+
+    mocks.rpc.mockReset()
+    mocks.dispatch.mockReset()
+    mocks.dispatch.mockResolvedValue("accepted")
+    mocks.rpc.mockResolvedValueOnce({
+      outcome: "duplicate",
+      notificationStatus: "queued",
+      leadId,
+      communicationId,
+    })
+    expect((await handleRetellWebhook(
+      req(body, signRetellSignature(body, KEY, String(NOW_MS))),
+      { ...enabledEnv, CUSTOMER_ORIGIN: origin },
+    )).status).toBe(204)
+    expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("telloya_enquiry_queue_mail_v1")
   })
 
   it("treats duplicate and unknown-binding outcomes as durable 204", async () => {

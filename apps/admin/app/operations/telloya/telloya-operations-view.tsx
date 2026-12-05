@@ -14,11 +14,16 @@ function processedAt(value: string | null): string {
 
 function attentionItems(item: TelloyaOperationRow): string[] {
   const items: string[] = []
+  if (item.activeCalls > 0) items.push(`Active calls: ${item.activeCalls}`)
+  if (item.awaitingAnalysis > 0) items.push(`Awaiting analysis: ${item.awaitingAnalysis}`)
   if (item.missingAnalysis > 0) items.push(`Missing analysis: ${item.missingAnalysis}`)
+  if (item.providerFailures > 0) items.push(`Provider failures: ${item.providerFailures}`)
   if (item.bindingErrors > 0) items.push(`Binding errors: ${item.bindingErrors}`)
   if (item.webhookFailures > 0) items.push(`Webhook failures: ${item.webhookFailures}`)
   if (item.usageIssues > 0) items.push(`Usage issues: ${item.usageIssues}`)
-  items.push(`Notifications queued ${item.notificationsQueued}, accepted ${item.notificationsAccepted}, failed ${item.notificationsFailed}`)
+  items.push(
+    `Notifications queued ${item.notificationsQueued}, accepted ${item.notificationsAccepted}, delivered ${item.notificationsDelivered}, failed ${item.notificationsFailed}, skipped ${item.notificationsSkipped}`,
+  )
   return items
 }
 

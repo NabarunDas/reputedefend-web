@@ -30,7 +30,7 @@ const enquiries: TelloyaEnquiryDetail[] = [
     followUpRequested: true,
     captureComplete: true,
     analysisPending: false,
-    capturedAnswers: [{ key: "preferred_time", value: "Tomorrow morning" }],
+    capturedAnswers: [{ key: "preferred_time", label: "Preferred time", value: "Tomorrow morning" }],
   },
   {
     selector: "enq-1002",

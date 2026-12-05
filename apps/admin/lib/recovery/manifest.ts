@@ -2235,9 +2235,9 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Source-only: operational call integration (TELLOYA-SETUP-05).
-    // Repository file: 47755 characters / 47759 bytes. MD5
-    // 0e4225d271bb7526cb31fefd287fabdf. SHA-256
-    // a3c324271ce98bfb9f3ce06e3dac633b9c7dfb1e4dc8ff29e9e9ee0806b338c2.
+    // Repository file: 115194 characters / 115198 bytes. MD5
+    // e2cf803fd5cb1853925835b55504a8b4. SHA-256
+    // 27bbe02c63a7f04c64797b790e9f5a2480190955d4c1b22759b580e28f12fa76.
     // containsDataChange true because the file inserts one DRAFT
     // TELLOYA_ENQUIRY_CAPTURED catalogue row outside a function body. That row
     // is not a customer, payment, subscription, invitation, communication or

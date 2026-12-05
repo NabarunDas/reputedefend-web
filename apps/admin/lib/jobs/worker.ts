@@ -36,6 +36,11 @@ export async function runJobWorker(options: WorkerRunOptions): Promise<{ status:
     } catch {
       // Daily Guard reconciliation is optional until the Step 16 migration is applied.
     }
+    try {
+      await options.rpc.rpc("telloya_operational_reconcile_missing_analysis_v1", {})
+    } catch {
+      // Missing-analysis reconciliation is optional until TELLOYA-SETUP-05 is applied.
+    }
     if (guardChecksEnabled(options.env)) {
       try {
         await options.rpc.rpc("guard_enqueue_daily_checks_v1", {})

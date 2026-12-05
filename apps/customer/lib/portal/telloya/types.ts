@@ -60,6 +60,7 @@ export type TelloyaEnquiryKind =
 
 export type TelloyaCapturedAnswer = {
   key: string
+  label: string
   value: string
 }
 

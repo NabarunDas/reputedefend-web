@@ -3,8 +3,9 @@ BEGIN;
 -- configuration. Source-only. Do not apply this file to hosted DEV or
 -- Production without independent owner verification. Do not edit or replay
 -- applied migrations. This file does not create Retell agents, purchase
--- Twilio numbers, enable forwarding, dispatch mail, create Stripe charges,
--- or open admission or activation gates.
+-- Twilio numbers, enable forwarding, open admission, or create Stripe charges.
+-- Local tests may queue and mock-dispatch TELLOYA_ENQUIRY_CAPTURED. The
+-- catalogue row stays DRAFT. Hosted dispatch stays closed until separate approval.
 
 -- ---------------------------------------------------------------------------
 -- 1. Lead projection extras (reuse telloya_voice_leads)
@@ -20,7 +21,7 @@ ALTER TABLE public.telloya_voice_leads
   ADD COLUMN captured_answers jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN analysis_pending boolean NOT NULL DEFAULT false,
   ADD COLUMN call_scope text NOT NULL DEFAULT 'customer_phone'
-    CHECK (call_scope IN ('customer_phone', 'admin_web_qa'));
+    CHECK (call_scope IN ('customer_phone', 'admin_web_qa', 'controlled_telephone_test'));
 
 -- captured_answers CHECK is added after the validator function exists.
 
@@ -59,7 +60,7 @@ CREATE TABLE admin_private.telloya_enquiry_notification_intents (
   communication_id uuid REFERENCES public.communications (id) ON DELETE RESTRICT,
   status text NOT NULL CHECK (status IN (
     'pending', 'queued', 'skipped_unverified', 'skipped_draft_template',
-    'skipped_not_actionable', 'accepted', 'failed'
+    'skipped_not_actionable', 'skipped_test', 'accepted', 'delivered', 'failed'
   )),
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   updated_at timestamptz NOT NULL DEFAULT pg_catalog.now()
@@ -187,6 +188,267 @@ $fn$;
 REVOKE ALL ON FUNCTION admin_private.telloya_operational_captured_answers_ok_v1(jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
+CREATE TABLE admin_private.telloya_approved_extraction_fields (
+  location_id uuid NOT NULL REFERENCES public.locations (id) ON DELETE CASCADE,
+  subscription_id uuid NOT NULL REFERENCES public.commercial_subscriptions (id) ON DELETE CASCADE,
+  field_key text NOT NULL CHECK (field_key ~ '^[a-z][a-z0-9_]{0,47}$'),
+  field_label text NOT NULL CHECK (char_length(field_label) BETWEEN 3 AND 80),
+  PRIMARY KEY (location_id, field_key)
+);
+
+ALTER TABLE admin_private.telloya_approved_extraction_fields ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_private.telloya_approved_extraction_fields FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE admin_private.telloya_approved_extraction_fields
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TABLE admin_private.telloya_enquiry_notification_test_recipients (
+  id uuid PRIMARY KEY DEFAULT extensions.gen_random_uuid(),
+  environment text NOT NULL CHECK (environment = 'dev'),
+  email_normalized text NOT NULL CHECK (email_normalized ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'),
+  enabled boolean NOT NULL DEFAULT false,
+  note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  CONSTRAINT telloya_enquiry_notification_test_recipients_email_unique UNIQUE (email_normalized)
+);
+
+ALTER TABLE admin_private.telloya_enquiry_notification_test_recipients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_private.telloya_enquiry_notification_test_recipients FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE admin_private.telloya_enquiry_notification_test_recipients
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_enquiry_detail_slug_v1(p_label text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_slug text;
+BEGIN
+  IF p_label IS NULL THEN
+    RETURN NULL;
+  END IF;
+  v_slug := lower(btrim(p_label));
+  v_slug := regexp_replace(v_slug, '[^a-z0-9]+', '_', 'g');
+  v_slug := regexp_replace(v_slug, '^_+|_+$', '', 'g');
+  v_slug := left(v_slug, 48);
+  IF v_slug !~ '^[a-z][a-z0-9_]{0,47}$' THEN
+    RETURN NULL;
+  END IF;
+  RETURN v_slug;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_enquiry_detail_slug_v1(text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_extraction_label_is_standard_v1(p_label text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $fn$
+  SELECT lower(btrim(p_label)) IN (
+    'caller name',
+    'telephone number',
+    'callback number',
+    'reason for calling',
+    'preferred callback time',
+    'job location',
+    'summary'
+  );
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_extraction_label_is_standard_v1(text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_sync_extraction_fields_v1(
+  p_location uuid,
+  p_subscription uuid,
+  p_labels jsonb
+)
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_label text;
+  v_key text;
+BEGIN
+  DELETE FROM admin_private.telloya_approved_extraction_fields
+  WHERE location_id = p_location AND subscription_id = p_subscription;
+  IF p_labels IS NULL OR jsonb_typeof(p_labels) IS DISTINCT FROM 'array' THEN
+    RETURN;
+  END IF;
+  FOR v_label IN SELECT jsonb_array_elements_text(p_labels)
+  LOOP
+    IF admin_private.telloya_extraction_label_is_standard_v1(v_label) THEN
+      CONTINUE;
+    END IF;
+    v_key := admin_private.telloya_enquiry_detail_slug_v1(v_label);
+    IF v_key IS NULL THEN
+      CONTINUE;
+    END IF;
+    INSERT INTO admin_private.telloya_approved_extraction_fields (
+      location_id, subscription_id, field_key, field_label
+    ) VALUES (
+      p_location, p_subscription, v_key, v_label
+    )
+    ON CONFLICT (location_id, field_key) DO UPDATE
+      SET field_label = EXCLUDED.field_label, subscription_id = EXCLUDED.subscription_id;
+  END LOOP;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_sync_extraction_fields_v1(uuid, uuid, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_filter_captured_answers_v1(
+  p_location uuid,
+  p_subscription uuid,
+  p_answers jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_key text;
+  v_out jsonb := '{}'::jsonb;
+  v_count integer := 0;
+BEGIN
+  IF p_answers IS NULL OR jsonb_typeof(p_answers) IS DISTINCT FROM 'object' THEN
+    RETURN '{}'::jsonb;
+  END IF;
+  FOR v_key IN SELECT jsonb_object_keys(p_answers)
+  LOOP
+    IF EXISTS (
+      SELECT 1
+      FROM admin_private.telloya_approved_extraction_fields field
+      WHERE field.location_id = p_location
+        AND field.subscription_id = p_subscription
+        AND field.field_key = v_key
+    ) AND jsonb_typeof(p_answers -> v_key) = 'string'
+      AND char_length(p_answers ->> v_key) BETWEEN 1 AND 280
+    THEN
+      v_out := v_out || jsonb_build_object(v_key, p_answers ->> v_key);
+      v_count := v_count + 1;
+      IF v_count >= 8 THEN
+        EXIT;
+      END IF;
+    END IF;
+  END LOOP;
+  RETURN v_out;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_filter_captured_answers_v1(uuid, uuid, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_operational_resolved_scope_v1(
+  p_environment text,
+  p_call_ref text,
+  p_to_number text,
+  p_agent_id text,
+  p_location_id uuid
+)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+BEGIN
+  IF p_to_number IS NULL OR btrim(p_to_number) = '' THEN
+    RETURN 'admin_web_qa';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_agent_test_bindings binding
+    WHERE binding.provider_call_id = p_call_ref
+  ) THEN
+    RETURN 'controlled_telephone_test';
+  END IF;
+  IF p_location_id IS NOT NULL AND EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_agent_test_intents intent
+    WHERE intent.environment = p_environment
+      AND intent.agent_ref = p_agent_id
+      AND intent.location_id = p_location_id
+      AND pg_catalog.now() >= intent.window_starts_at
+      AND pg_catalog.now() <= intent.window_ends_at
+  ) THEN
+    RETURN 'controlled_telephone_test';
+  END IF;
+  RETURN 'customer_phone';
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_operational_resolved_scope_v1(text, text, text, text, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_lead_pii_locked_v1(p_lead public.telloya_voice_leads)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $fn$
+  SELECT p_lead.summary IS NOT DISTINCT FROM 'redacted'
+    OR p_lead.created_at < pg_catalog.now() - interval '90 days';
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_lead_pii_locked_v1(public.telloya_voice_leads)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_operational_reconcile_missing_analysis_v1()
+RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_marked integer := 0;
+BEGIN
+  INSERT INTO admin_private.telloya_operational_event_diagnostics (
+    environment, event_type, provider_call_ref, body_sha256, reason
+  )
+  SELECT pending.environment, pending.event_type, pending.provider_call_ref, pending.body_sha256, pending.reason
+  FROM (
+    SELECT
+      lead.environment,
+      'call_analyzed'::text AS event_type,
+      lead.provider_call_ref,
+      repeat('0', 64) AS body_sha256,
+      'missing_analysis'::text AS reason
+    FROM public.telloya_voice_leads lead
+    WHERE lead.analysis_pending
+      AND lead.finalised = false
+      AND lead.summary = 'Awaiting analysis.'
+      AND lead.updated_at < pg_catalog.now() - interval '15 minutes'
+      AND lead.call_scope = 'customer_phone'
+    ORDER BY lead.updated_at
+    LIMIT 50
+  ) AS pending
+  ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS v_marked = ROW_COUNT;
+  IF v_marked = 0 THEN
+    SELECT count(*)::integer INTO v_marked
+    FROM admin_private.telloya_operational_event_diagnostics d
+    JOIN public.telloya_voice_leads lead
+      ON lead.environment = d.environment
+     AND lead.provider_call_ref = d.provider_call_ref
+    WHERE d.reason = 'missing_analysis'
+      AND lead.analysis_pending
+      AND lead.finalised = false
+      AND lead.summary = 'Awaiting analysis.'
+      AND lead.call_scope = 'customer_phone';
+  END IF;
+  RETURN jsonb_build_object('status', 'ready', 'marked', v_marked);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_operational_reconcile_missing_analysis_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
+
 ALTER TABLE public.telloya_voice_leads
   DROP CONSTRAINT IF EXISTS telloya_voice_leads_captured_answers_object;
 ALTER TABLE public.telloya_voice_leads
@@ -251,7 +513,6 @@ BEGIN
   v_hash := p_event ->> 'bodySha256';
   v_to_number := NULLIF(p_event ->> 'toNumber', '');
   v_agent_id := p_event ->> 'agentId';
-  v_scope := COALESCE(NULLIF(p_event ->> 'callScope', ''), 'customer_phone');
   IF v_environment NOT IN ('dev', 'production')
     OR v_event NOT IN ('call_started', 'call_ended', 'call_analyzed')
     OR v_call_id IS NULL
@@ -260,8 +521,7 @@ BEGIN
     OR v_hash !~ '^[0-9a-f]{64}$'
     OR v_agent_id IS NULL
     OR v_agent_id !~ '^[A-Za-z0-9_-]{8,128}$'
-    OR v_scope NOT IN ('customer_phone', 'admin_web_qa')
-    OR (v_scope = 'customer_phone' AND (v_to_number IS NULL OR v_to_number !~ '^\+[1-9][0-9]{7,14}$'))
+    OR (v_to_number IS NOT NULL AND v_to_number !~ '^\+[1-9][0-9]{7,14}$')
   THEN
     RETURN jsonb_build_object('outcome', 'rejected');
   END IF;
@@ -279,11 +539,13 @@ BEGIN
     SELECT * INTO v_intent
     FROM admin_private.telloya_enquiry_notification_intents
     WHERE lead_id = v_lead.id;
+    PERFORM admin_private.telloya_operational_reconcile_missing_analysis_v1();
     RETURN jsonb_build_object(
       'outcome', 'duplicate',
       'leadId', v_lead.id,
       'communicationId', v_intent.communication_id,
-      'notificationStatus', v_intent.status
+      'notificationStatus', v_intent.status,
+      'callScope', v_lead.call_scope
     );
   END IF;
   IF v_receipt.id IS NOT NULL THEN
@@ -299,7 +561,7 @@ BEGIN
     RETURN jsonb_build_object('outcome', 'conflict');
   END IF;
 
-  IF v_scope = 'admin_web_qa' THEN
+  IF v_to_number IS NULL THEN
     SELECT count(*)::integer INTO v_owner_count
     FROM admin_private.commercial_provider_number_owners
     WHERE environment = v_environment AND agent_ref = v_agent_id;
@@ -334,6 +596,10 @@ BEGIN
     );
     RETURN jsonb_build_object('outcome', 'unknown_binding');
   END IF;
+
+  v_scope := admin_private.telloya_operational_resolved_scope_v1(
+    v_environment, v_call_id, v_to_number, v_agent_id, v_owner.location_id
+  );
 
   SELECT * INTO v_lead
   FROM public.telloya_voice_leads
@@ -406,9 +672,34 @@ BEGIN
     IF p_event ? 'captureComplete' AND jsonb_typeof(p_event -> 'captureComplete') IS DISTINCT FROM 'null' THEN
       v_complete := (p_event ->> 'captureComplete')::boolean;
     END IF;
-    v_answers := COALESCE(p_event -> 'capturedAnswers', '{}'::jsonb);
+    v_answers := admin_private.telloya_filter_captured_answers_v1(
+      v_owner.location_id,
+      v_owner.subscription_id,
+      COALESCE(p_event -> 'capturedAnswers', '{}'::jsonb)
+    );
     IF v_callback IS NOT NULL AND v_callback !~ '^\+[1-9][0-9]{7,14}$' THEN
       v_callback := NULL;
+    END IF;
+    IF v_lead.id IS NOT NULL AND admin_private.telloya_lead_pii_locked_v1(v_lead) THEN
+      v_caller_name := NULL;
+      v_callback := NULL;
+      v_service := NULL;
+      v_place := NULL;
+      v_window := NULL;
+      v_answers := '{}'::jsonb;
+      v_kind := NULL;
+      v_follow := NULL;
+      v_complete := NULL;
+      v_summary := v_lead.summary;
+    END IF;
+    IF v_lead.id IS NULL AND v_created < pg_catalog.now() - interval '90 days' THEN
+      v_caller_name := NULL;
+      v_callback := NULL;
+      v_service := NULL;
+      v_place := NULL;
+      v_window := NULL;
+      v_answers := '{}'::jsonb;
+      v_summary := 'redacted';
     END IF;
     IF v_status NOT IN ('completed', 'incomplete', 'failed', 'rejected')
       OR (v_kind IS NOT NULL AND v_kind NOT IN (
@@ -442,6 +733,17 @@ BEGIN
         SET duration_seconds = COALESCE(duration_seconds, v_duration),
             disconnection_reason = COALESCE(disconnection_reason, v_reason),
             provider_error = provider_error OR v_provider_error,
+            updated_at = now()
+        WHERE id = v_lead.id
+        RETURNING * INTO v_lead;
+    ELSIF admin_private.telloya_lead_pii_locked_v1(v_lead) THEN
+      UPDATE public.telloya_voice_leads
+        SET duration_seconds = COALESCE(duration_seconds, v_duration),
+            disconnection_reason = COALESCE(disconnection_reason, v_reason),
+            provider_error = provider_error OR v_provider_error,
+            analysis_pending = CASE WHEN v_event = 'call_analyzed' THEN false ELSE analysis_pending END,
+            finalised = CASE WHEN v_event = 'call_analyzed' THEN true ELSE finalised END,
+            finalised_by = CASE WHEN v_event = 'call_analyzed' THEN 'analysis' ELSE finalised_by END,
             updated_at = now()
         WHERE id = v_lead.id
         RETURNING * INTO v_lead;
@@ -487,7 +789,7 @@ BEGIN
     'environment', v_environment,
     'eventType', v_event,
     'providerCallRef', v_call_id,
-    'callScope', v_scope,
+    'callScope', CASE WHEN v_scope = 'customer_phone' THEN 'customer_phone' ELSE 'admin_web_qa' END,
     'subscriptionId', CASE WHEN v_scope = 'customer_phone' THEN v_owner.subscription_id END,
     'businessId', CASE WHEN v_scope = 'customer_phone' THEN v_owner.business_id END,
     'locationId', CASE WHEN v_scope = 'customer_phone' THEN v_owner.location_id END,
@@ -502,16 +804,24 @@ BEGIN
     );
   END IF;
 
-  IF v_event = 'call_analyzed' AND v_scope = 'customer_phone' THEN
-    v_notify := CASE
-      WHEN v_lead.enquiry_kind IN ('information', 'failed', 'unknown')
-        AND v_lead.callback_number IS NULL THEN 'skipped_not_actionable'
-      ELSE 'pending'
-    END;
+  IF v_event = 'call_analyzed' THEN
+    IF v_scope = 'admin_web_qa' THEN
+      v_notify := 'skipped_test';
+    ELSIF v_scope = 'controlled_telephone_test' THEN
+      v_notify := CASE WHEN v_environment = 'dev' THEN 'pending' ELSE 'skipped_test' END;
+    ELSIF v_scope = 'customer_phone' THEN
+      v_notify := CASE
+        WHEN v_lead.enquiry_kind IS DISTINCT FROM 'actionable_enquiry' THEN 'skipped_not_actionable'
+        ELSE 'pending'
+      END;
+    ELSE
+      v_notify := 'skipped_not_actionable';
+    END IF;
+
     INSERT INTO admin_private.telloya_enquiry_notification_intents (
       lead_id, subscription_id, environment, status
     ) VALUES (
-      v_lead.id, v_owner.subscription_id, v_environment, v_notify
+      v_lead.id, v_owner.subscription_id, v_environment, COALESCE(v_notify, 'skipped_not_actionable')
     )
     ON CONFLICT (lead_id) DO NOTHING;
     SELECT * INTO v_intent
@@ -523,7 +833,7 @@ BEGIN
     VALUES (
       v_lead.id,
       v_key,
-      CASE WHEN v_notify = 'skipped_not_actionable' THEN 'skipped' ELSE 'pending' END
+      CASE WHEN v_notify LIKE 'skipped_%' THEN 'skipped' ELSE 'pending' END
     )
     ON CONFLICT (lead_id) DO NOTHING;
 
@@ -531,62 +841,92 @@ BEGIN
       SELECT status INTO v_template_status
       FROM admin_private.communication_templates
       WHERE template_key = 'TELLOYA_ENQUIRY_CAPTURED' AND version = 1;
-      SELECT answers #>> '{notifications,primaryRecipientEmail}' INTO v_email
-      FROM admin_private.commercial_setup_preference_reviews
-      WHERE subscription_id = v_owner.subscription_id AND status = 'confirmed';
-      IF v_email IS NOT NULL THEN
-        v_email_hash := encode(extensions.digest(convert_to(lower(v_email), 'UTF8'), 'sha256'), 'hex');
+      IF v_scope = 'controlled_telephone_test' THEN
+        SELECT email_normalized INTO v_email
+        FROM admin_private.telloya_enquiry_notification_test_recipients
+        WHERE environment = 'dev' AND enabled IS TRUE
+        ORDER BY email_normalized
+        LIMIT 1;
+      ELSE
+        SELECT answers #>> '{notifications,primaryRecipientEmail}' INTO v_email
+        FROM admin_private.commercial_setup_preference_reviews
+        WHERE subscription_id = v_owner.subscription_id AND status = 'confirmed';
+        IF v_email IS NOT NULL AND EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_setup_preference_reviews review
+          WHERE review.subscription_id = v_owner.subscription_id
+            AND review.status = 'confirmed'
+            AND jsonb_typeof(review.answers #> '{notifications,deliveryMethods}') = 'array'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(review.answers #> '{notifications,deliveryMethods}') method
+              WHERE method = 'email'
+            )
+        ) THEN
+          v_email := NULL;
+          UPDATE admin_private.telloya_enquiry_notification_intents
+            SET status = 'skipped_not_actionable',
+                updated_at = pg_catalog.now()
+            WHERE id = v_intent.id
+            RETURNING * INTO v_intent;
+        END IF;
       END IF;
-      IF v_template_status IS DISTINCT FROM 'APPROVED' THEN
+      IF v_email IS NOT NULL THEN
+        v_email := admin_private.normalize_email_v1(v_email);
+        v_email_hash := encode(extensions.digest(convert_to(v_email, 'UTF8'), 'sha256'), 'hex');
+      END IF;
+      IF v_intent.status = 'pending' AND v_template_status IS DISTINCT FROM 'APPROVED' THEN
         UPDATE admin_private.telloya_enquiry_notification_intents
           SET status = 'skipped_draft_template',
               recipient_email_hash = v_email_hash,
-              updated_at = now()
+              updated_at = pg_catalog.now()
           WHERE id = v_intent.id
           RETURNING * INTO v_intent;
-      ELSIF v_email IS NULL OR NOT EXISTS (
-        SELECT 1 FROM public.customer_contact_verifications ver
-        WHERE ver.customer_id = v_owner.customer_id
-          AND ver.channel = 'email'
-          AND admin_private.normalize_email_v1(ver.verified_value) = admin_private.normalize_email_v1(v_email)
-      ) THEN
-        UPDATE admin_private.telloya_enquiry_notification_intents
-          SET status = 'skipped_unverified',
-              recipient_email_hash = v_email_hash,
-              updated_at = now()
-          WHERE id = v_intent.id
-          RETURNING * INTO v_intent;
-      ELSE
-        UPDATE admin_private.telloya_enquiry_notification_intents
-          SET status = 'queued',
-              recipient_email_hash = v_email_hash,
-              updated_at = now()
-          WHERE id = v_intent.id
-          RETURNING * INTO v_intent;
+      ELSIF v_intent.status = 'pending' AND v_scope = 'controlled_telephone_test' THEN
+        IF v_email IS NULL THEN
+          UPDATE admin_private.telloya_enquiry_notification_intents
+            SET status = 'skipped_unverified',
+                updated_at = pg_catalog.now()
+            WHERE id = v_intent.id
+            RETURNING * INTO v_intent;
+        ELSE
+          UPDATE admin_private.telloya_enquiry_notification_intents
+            SET recipient_email_hash = v_email_hash,
+                updated_at = pg_catalog.now()
+            WHERE id = v_intent.id
+            RETURNING * INTO v_intent;
+        END IF;
+      ELSIF v_intent.status = 'pending' THEN
+        IF v_email IS NULL OR NOT EXISTS (
+          SELECT 1 FROM public.customer_contact_verifications ver
+          WHERE ver.customer_id = v_owner.customer_id
+            AND ver.channel = 'email'
+            AND admin_private.normalize_email_v1(ver.verified_value) = v_email
+        ) OR (
+          v_environment = 'dev'
+          AND admin_private.telloya_offer_mail_test_recipient_permitted_v1(v_owner.customer_id, v_email)
+            IS DISTINCT FROM true
+        ) THEN
+          UPDATE admin_private.telloya_enquiry_notification_intents
+            SET status = 'skipped_unverified',
+                recipient_email_hash = v_email_hash,
+                updated_at = pg_catalog.now()
+            WHERE id = v_intent.id
+            RETURNING * INTO v_intent;
+        ELSE
+          UPDATE admin_private.telloya_enquiry_notification_intents
+            SET recipient_email_hash = v_email_hash,
+                updated_at = pg_catalog.now()
+            WHERE id = v_intent.id
+            RETURNING * INTO v_intent;
+        END IF;
       END IF;
     END IF;
   END IF;
 
-  -- Bounded delayed-analysis mark: ended calls still pending after 15 minutes.
-  INSERT INTO admin_private.telloya_operational_event_diagnostics (
-    environment, event_type, provider_call_ref, body_sha256, reason
-  )
-  SELECT
-    lead.environment,
-    'call_analyzed',
-    lead.provider_call_ref,
-    repeat('0', 64),
-    'missing_analysis'
-  FROM public.telloya_voice_leads lead
-  WHERE lead.environment = v_environment
-    AND lead.analysis_pending
-    AND lead.finalised = false
-    AND lead.updated_at < now() - interval '15 minutes'
-    AND lead.call_scope = 'customer_phone'
-  ORDER BY lead.updated_at
-  LIMIT 20
-  ON CONFLICT DO NOTHING;
+  PERFORM admin_private.telloya_operational_reconcile_missing_analysis_v1();
 
+  -- Bounded delayed-analysis mark: ended calls still pending after 15 minutes.
   INSERT INTO public.telloya_voice_event_receipts (
     environment, provider_call_ref, event_type, body_sha256, processing_status
   ) VALUES (
@@ -604,7 +944,20 @@ BEGIN
   );
 EXCEPTION
   WHEN unique_violation THEN
-    RETURN jsonb_build_object('outcome', 'duplicate');
+    PERFORM admin_private.telloya_operational_reconcile_missing_analysis_v1();
+    SELECT * INTO v_lead
+    FROM public.telloya_voice_leads
+    WHERE environment = v_environment AND provider_call_ref = v_call_id;
+    SELECT * INTO v_intent
+    FROM admin_private.telloya_enquiry_notification_intents
+    WHERE lead_id = v_lead.id;
+    RETURN jsonb_build_object(
+      'outcome', 'duplicate',
+      'leadId', v_lead.id,
+      'communicationId', v_intent.communication_id,
+      'notificationStatus', v_intent.status,
+      'callScope', v_lead.call_scope
+    );
   WHEN invalid_datetime_format OR invalid_text_representation OR numeric_value_out_of_range THEN
     RETURN jsonb_build_object('outcome', 'rejected');
 END;
@@ -636,6 +989,1183 @@ $fn$;
 REVOKE ALL ON FUNCTION public.telloya_operational_diagnostic_v1(text, text, text, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.telloya_operational_diagnostic_v1(text, text, text, text, text)
+  TO service_role;
+
+
+CREATE UNIQUE INDEX telloya_enquiry_notification_intents_communication_uidx
+  ON admin_private.telloya_enquiry_notification_intents (communication_id)
+  WHERE communication_id IS NOT NULL;
+
+CREATE FUNCTION public.telloya_operational_reconcile_missing_analysis_v1()
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+  SELECT admin_private.telloya_operational_reconcile_missing_analysis_v1();
+$fn$;
+REVOKE ALL ON FUNCTION public.telloya_operational_reconcile_missing_analysis_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.telloya_operational_reconcile_missing_analysis_v1()
+  TO service_role;
+
+CREATE FUNCTION admin_private.telloya_enquiry_mail_provider_ready_v1(p_communication uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_comm public.communications;
+  v_intent admin_private.telloya_enquiry_notification_intents%ROWTYPE;
+  v_lead public.telloya_voice_leads;
+  v_owner admin_private.commercial_provider_number_owners%ROWTYPE;
+  v_email text;
+  v_template_status text;
+BEGIN
+  IF p_communication IS NULL THEN
+    RETURN 'invalid';
+  END IF;
+  SELECT * INTO v_comm FROM public.communications WHERE id = p_communication;
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+  IF v_comm.template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED' THEN
+    RETURN 'not_send_email';
+  END IF;
+  IF v_comm.case_id IS NOT NULL OR v_comm.commercial_subscription_id IS NULL THEN
+    RETURN 'structure';
+  END IF;
+  SELECT * INTO v_intent
+  FROM admin_private.telloya_enquiry_notification_intents
+  WHERE communication_id = v_comm.id;
+  IF NOT FOUND OR v_intent.subscription_id IS DISTINCT FROM v_comm.commercial_subscription_id THEN
+    RETURN 'recipient_mismatch';
+  END IF;
+  SELECT * INTO v_lead FROM public.telloya_voice_leads WHERE id = v_intent.lead_id;
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+  SELECT * INTO v_owner
+  FROM admin_private.commercial_provider_number_owners
+  WHERE subscription_id = v_intent.subscription_id
+    AND location_id = v_lead.location_id
+    AND environment = v_lead.environment
+  LIMIT 1;
+  IF NOT FOUND
+     OR v_owner.customer_id IS DISTINCT FROM v_comm.customer_id
+     OR v_owner.business_id IS DISTINCT FROM v_comm.business_id
+  THEN
+    RETURN 'recipient_mismatch';
+  END IF;
+  SELECT status INTO v_template_status
+  FROM admin_private.communication_templates
+  WHERE template_key = 'TELLOYA_ENQUIRY_CAPTURED'
+    AND version = v_comm.template_version;
+  IF v_template_status IS DISTINCT FROM 'APPROVED' THEN
+    RETURN 'template';
+  END IF;
+  v_email := admin_private.normalize_email_v1(v_comm.recipient);
+  IF v_lead.call_scope = 'controlled_telephone_test' THEN
+    IF v_lead.environment IS DISTINCT FROM 'dev'
+      OR NOT EXISTS (
+        SELECT 1
+        FROM admin_private.telloya_enquiry_notification_test_recipients allowed
+        WHERE allowed.enabled IS TRUE
+          AND allowed.email_normalized = v_email
+      )
+    THEN
+      RETURN 'test_recipient_not_allowed';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF v_lead.call_scope IS DISTINCT FROM 'customer_phone' THEN
+    RETURN 'skipped_test';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.customer_contact_verifications ver
+    WHERE ver.customer_id = v_owner.customer_id
+      AND ver.channel = 'email'
+      AND admin_private.normalize_email_v1(ver.verified_value) = v_email
+  ) THEN
+    RETURN 'recipient_unverified';
+  END IF;
+  IF v_lead.environment = 'dev'
+    AND admin_private.telloya_offer_mail_test_recipient_permitted_v1(v_owner.customer_id, v_email)
+      IS DISTINCT FROM true
+  THEN
+    RETURN 'test_recipient_not_allowed';
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION admin_private.telloya_enquiry_mail_provider_ready_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.telloya_enquiry_mail_context_v1(p_lead uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_lead public.telloya_voice_leads;
+  v_intent admin_private.telloya_enquiry_notification_intents%ROWTYPE;
+  v_business text;
+  v_location text;
+  v_selector text;
+  v_answers jsonb;
+BEGIN
+  IF p_lead IS NULL THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  SELECT * INTO v_lead FROM public.telloya_voice_leads WHERE id = p_lead;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'missing');
+  END IF;
+  SELECT * INTO v_intent
+  FROM admin_private.telloya_enquiry_notification_intents
+  WHERE lead_id = v_lead.id;
+  IF NOT FOUND OR v_intent.status IS DISTINCT FROM 'pending' THEN
+    RETURN jsonb_build_object(
+      'status', COALESCE(v_intent.status, 'missing'),
+      'communicationId', v_intent.communication_id
+    );
+  END IF;
+  SELECT bus.display_name, COALESCE(NULLIF(loc.location_name, ''), 'Location')
+    INTO v_business, v_location
+  FROM public.businesses bus
+  JOIN public.locations loc ON loc.business_id = bus.id
+  WHERE loc.id = v_lead.location_id AND bus.id = v_lead.business_id;
+  v_selector := admin_private.customer_portal_telloya_enquiry_selector_v1(v_lead.id);
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'key', ans.key,
+    'label', COALESCE(field.field_label, ans.key),
+    'value', ans.value
+  ) ORDER BY ans.key), '[]'::jsonb)
+    INTO v_answers
+  FROM jsonb_each_text(COALESCE(v_lead.captured_answers, '{}'::jsonb)) AS ans(key, value)
+  LEFT JOIN admin_private.telloya_approved_extraction_fields field
+    ON field.location_id = v_lead.location_id
+   AND field.field_key = ans.key;
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'leadId', v_lead.id,
+    'businessName', v_business,
+    'locationName', v_location,
+    'callTimeLabel', to_char(timezone('Europe/London', v_lead.created_at), 'FMDay FMDD FMMonth YYYY, HH24:MI'),
+    'callerName', v_lead.caller_name,
+    'callbackNumber', v_lead.callback_number,
+    'serviceRequested', v_lead.service_requested,
+    'jobLocation', v_lead.job_location,
+    'callbackWindow', v_lead.callback_window,
+    'summary', v_lead.summary,
+    'followUpRequested', v_lead.follow_up_requested,
+    'incomplete', v_lead.incomplete,
+    'enquirySelector', v_selector,
+    'additionalAnswers', v_answers
+  );
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.telloya_enquiry_mail_context_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.telloya_enquiry_mail_context_v1(uuid) TO service_role;
+
+CREATE FUNCTION public.telloya_enquiry_queue_mail_v1(
+  p_lead uuid,
+  p_origin text,
+  p_subject text,
+  p_text text,
+  p_html text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_lead public.telloya_voice_leads;
+  v_intent admin_private.telloya_enquiry_notification_intents%ROWTYPE;
+  v_owner admin_private.commercial_provider_number_owners%ROWTYPE;
+  v_email text;
+  v_selector text;
+  v_href text;
+  v_template_version integer;
+  v_comm public.communications;
+  v_reason text;
+BEGIN
+  IF p_lead IS NULL
+    OR p_origin IS NULL
+    OR p_origin !~ '^https://[a-z0-9.-]+$'
+    OR (
+      p_origin !~ '^https://([a-z0-9-]+\.)*(profilerelaunch\.com|telloya\.com)$'
+      AND p_origin <> 'https://localhost'
+      AND p_origin !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app$'
+    )
+    OR p_subject IS NULL OR char_length(p_subject) NOT BETWEEN 8 AND 180
+    OR p_text IS NULL OR char_length(p_text) NOT BETWEEN 40 AND 20000
+    OR p_html IS NULL OR char_length(p_html) NOT BETWEEN 40 AND 80000
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  SELECT * INTO v_lead FROM public.telloya_voice_leads WHERE id = p_lead FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'missing');
+  END IF;
+  SELECT * INTO v_intent
+  FROM admin_private.telloya_enquiry_notification_intents
+  WHERE lead_id = v_lead.id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'missing');
+  END IF;
+  IF v_intent.communication_id IS NOT NULL THEN
+    SELECT * INTO v_comm FROM public.communications WHERE id = v_intent.communication_id;
+    RETURN jsonb_build_object(
+      'status', 'replay',
+      'communicationId', v_intent.communication_id,
+      'deliveryStatus', v_comm.delivery_status,
+      'notificationStatus', v_intent.status
+    );
+  END IF;
+  IF v_intent.status IS DISTINCT FROM 'pending' THEN
+    RETURN jsonb_build_object('status', v_intent.status);
+  END IF;
+  SELECT * INTO v_owner
+  FROM admin_private.commercial_provider_number_owners
+  WHERE subscription_id = v_intent.subscription_id
+    AND location_id = v_lead.location_id
+    AND environment = v_lead.environment
+  LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'unknown_binding');
+  END IF;
+  SELECT version INTO v_template_version
+  FROM admin_private.communication_templates
+  WHERE template_key = 'TELLOYA_ENQUIRY_CAPTURED' AND status = 'APPROVED'
+  ORDER BY version DESC
+  LIMIT 1;
+  IF v_template_version IS NULL THEN
+    UPDATE admin_private.telloya_enquiry_notification_intents
+      SET status = 'skipped_draft_template', updated_at = pg_catalog.now()
+      WHERE id = v_intent.id;
+    RETURN jsonb_build_object('status', 'skipped_draft_template');
+  END IF;
+  IF v_lead.call_scope = 'controlled_telephone_test' THEN
+    SELECT email_normalized INTO v_email
+    FROM admin_private.telloya_enquiry_notification_test_recipients
+    WHERE environment = 'dev' AND enabled IS TRUE
+    ORDER BY email_normalized
+    LIMIT 1;
+  ELSE
+    SELECT admin_private.normalize_email_v1(answers #>> '{notifications,primaryRecipientEmail}')
+      INTO v_email
+    FROM admin_private.commercial_setup_preference_reviews
+    WHERE subscription_id = v_owner.subscription_id AND status = 'confirmed';
+  END IF;
+  IF v_email IS NULL THEN
+    UPDATE admin_private.telloya_enquiry_notification_intents
+      SET status = 'skipped_unverified', updated_at = pg_catalog.now()
+      WHERE id = v_intent.id;
+    RETURN jsonb_build_object('status', 'skipped_unverified');
+  END IF;
+  v_selector := admin_private.customer_portal_telloya_enquiry_selector_v1(v_lead.id);
+  v_href := p_origin || '/portal/telloya/enquiries/' || v_selector;
+  IF position(v_href IN p_text) = 0 OR position(v_href IN p_html) = 0 THEN
+    RETURN jsonb_build_object('status', 'invalid', 'reason', 'href');
+  END IF;
+  v_reason := admin_private.dev_mail_link_reason_v1(
+    'TELLOYA_ENQUIRY_CAPTURED', p_text, p_html, p_origin, v_selector
+  );
+  IF v_reason IS NOT NULL THEN
+    RETURN jsonb_build_object('status', 'invalid', 'reason', v_reason);
+  END IF;
+  BEGIN
+    INSERT INTO public.communications(
+      case_id, customer_id, business_id, commercial_subscription_id,
+      channel, communication_type, direction, recipient, subject, body_text, body_html,
+      status, lifecycle, delivery_status, template_key, template_version,
+      author_id, queued_at, sender_address, reply_to_address,
+      content_version, record_version, content_locked, link_key_version
+    ) VALUES (
+      NULL, v_owner.customer_id, v_owner.business_id, v_owner.subscription_id,
+      'EMAIL', 'TELLOYA_ENQUIRY_CAPTURED', 'OUTBOUND', v_email,
+      p_subject, p_text, p_html,
+      'PENDING', 'QUEUED', 'NONE', 'TELLOYA_ENQUIRY_CAPTURED', v_template_version,
+      NULL, pg_catalog.now(), 'support@profilerelaunch.com', 'support@profilerelaunch.com',
+      1, 1, true, 1
+    ) RETURNING * INTO v_comm;
+    PERFORM admin_private.enqueue_outbox_v1(
+      'send-email:' || v_comm.id::text || ':v' || v_comm.content_version::text,
+      'SEND_EMAIL', 'communication', v_comm.id,
+      jsonb_build_object('communicationId', v_comm.id, 'contentVersion', v_comm.content_version)
+    );
+    PERFORM admin_private.append_delivery_event_v1(
+      v_comm.id, 'QUEUED', 'Telloya enquiry email queued for the provider. Queued is not delivered.'
+    );
+    UPDATE admin_private.telloya_enquiry_notification_intents
+      SET status = 'queued',
+          communication_id = v_comm.id,
+          recipient_email_hash = encode(extensions.digest(convert_to(v_email, 'UTF8'), 'sha256'), 'hex'),
+          updated_at = pg_catalog.now()
+      WHERE id = v_intent.id;
+    RETURN jsonb_build_object(
+      'status', 'queued',
+      'communicationId', v_comm.id,
+      'deliveryStatus', v_comm.delivery_status
+    );
+  EXCEPTION WHEN unique_violation THEN
+    SELECT * INTO v_intent
+    FROM admin_private.telloya_enquiry_notification_intents
+    WHERE lead_id = v_lead.id;
+    RETURN jsonb_build_object(
+      'status', 'replay',
+      'communicationId', v_intent.communication_id,
+      'notificationStatus', v_intent.status
+    );
+  END;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION public.telloya_enquiry_queue_mail_v1(uuid, text, text, text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.telloya_enquiry_queue_mail_v1(uuid, text, text, text, text)
+  TO service_role;
+
+CREATE FUNCTION admin_private.telloya_enquiry_sync_intent_delivery_v1()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $fn$
+BEGIN
+  IF NEW.template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED' THEN
+    RETURN NEW;
+  END IF;
+  UPDATE admin_private.telloya_enquiry_notification_intents
+    SET status = CASE
+      WHEN NEW.delivery_status = 'DELIVERED' THEN 'delivered'
+      WHEN NEW.delivery_status = 'PROVIDER_ACCEPTED' THEN 'accepted'
+      WHEN NEW.delivery_status IN ('FAILED', 'BOUNCED', 'COMPLAINED', 'SUPPRESSED') THEN 'failed'
+      ELSE status
+    END,
+    updated_at = pg_catalog.now()
+  WHERE communication_id = NEW.id
+    AND status IN ('queued', 'accepted', 'failed');
+  RETURN NEW;
+END;
+$fn$;
+
+CREATE TRIGGER telloya_enquiry_sync_intent_delivery
+  AFTER UPDATE OF delivery_status ON public.communications
+  FOR EACH ROW
+  EXECUTE FUNCTION admin_private.telloya_enquiry_sync_intent_delivery_v1();
+
+CREATE OR REPLACE FUNCTION admin_private.dev_mail_lease_queued_send_v1(
+  p_communication uuid,
+  p_customer_origin text,
+  p_recent boolean
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  comm public.communications;
+  expected text;
+  text_upload text;
+  html_upload text;
+  text_urls integer;
+  html_urls integer;
+  outbox admin_private.job_outbox;
+  row admin_private.jobs;
+  token uuid;
+  attempt_no integer;
+  v_key text;
+  v_link text;
+  v_case_ref text;
+  v_ready text;
+BEGIN
+  IF p_communication IS NULL
+    OR p_customer_origin IS NULL
+    OR p_customer_origin !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app$'
+  THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'origin');
+  END IF;
+  SELECT * INTO comm
+  FROM public.communications
+  WHERE id = p_communication
+  FOR UPDATE SKIP LOCKED;
+  IF NOT FOUND THEN
+    IF EXISTS (SELECT 1 FROM public.communications WHERE id = p_communication) THEN
+      RETURN jsonb_build_object('status', 'conflict', 'reason', 'locked');
+    END IF;
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_queued');
+  END IF;
+  IF comm.lifecycle IS DISTINCT FROM 'QUEUED' OR comm.content_locked IS NOT TRUE THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_queued');
+  END IF;
+  IF comm.template_key = 'PAYMENT_CONFIRMATION' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'payment_worker_owned');
+  END IF;
+  IF comm.template_key = 'TELLOYA_OFFER' THEN
+    IF comm.case_id IS NOT NULL
+      OR comm.commercial_subscription_id IS NULL
+      OR NOT EXISTS (
+        SELECT 1
+        FROM public.commercial_subscriptions sub
+        JOIN public.customers cu ON cu.id = sub.customer_id
+        WHERE sub.id = comm.commercial_subscription_id
+          AND sub.customer_id = comm.customer_id
+          AND sub.business_id = comm.business_id
+          AND admin_private.normalize_email_v1(comm.recipient) = admin_private.normalize_email_v1(cu.email)
+      )
+    THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'recipient_mismatch');
+    END IF;
+    v_ready := admin_private.telloya_offer_mail_provider_ready_v1(comm.id);
+    IF v_ready IS NOT NULL THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', v_ready);
+    END IF;
+  ELSIF comm.template_key = 'TELLOYA_ENQUIRY_CAPTURED' THEN
+    v_ready := admin_private.telloya_enquiry_mail_provider_ready_v1(comm.id);
+    IF v_ready IS NOT NULL THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', v_ready);
+    END IF;
+  ELSIF NOT EXISTS (
+    SELECT 1
+    FROM public.cases cs
+    JOIN public.customers cu ON cu.id = cs.customer_id
+    WHERE cs.id = comm.case_id
+      AND comm.customer_id = cs.customer_id
+      AND admin_private.normalize_email_v1(comm.recipient) = admin_private.normalize_email_v1(cu.email)
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'recipient_mismatch');
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM admin_private.email_suppressions s
+    WHERE s.address_normalized = admin_private.normalize_email_v1(comm.recipient)
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'suppressed');
+  END IF;
+  IF comm.delivery_status IN (
+    'PROVIDER_ACCEPTED', 'DELIVERED', 'TRANSIENT_BOUNCE', 'UNDETERMINED_BOUNCE',
+    'BOUNCED', 'COMPLAINED', 'SUPPRESSED', 'FAILED'
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'already_processed');
+  END IF;
+  v_key := 'send-email:' || comm.id::text || ':v' || comm.content_version::text;
+  IF comm.delivery_status = 'ACCEPTANCE_UNKNOWN' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'acceptance_unknown');
+  END IF;
+  IF length(v_key) > 200 THEN RETURN jsonb_build_object('status', 'invalid'); END IF;
+  IF comm.template_key = 'TELLOYA_OFFER' THEN
+    SELECT sub.public_ref INTO v_case_ref
+    FROM public.commercial_subscriptions sub
+    WHERE sub.id = comm.commercial_subscription_id;
+  ELSIF comm.template_key = 'TELLOYA_ENQUIRY_CAPTURED' THEN
+    SELECT admin_private.customer_portal_telloya_enquiry_selector_v1(lead.id)
+      INTO v_case_ref
+    FROM admin_private.telloya_enquiry_notification_intents intent
+    JOIN public.telloya_voice_leads lead ON lead.id = intent.lead_id
+    WHERE intent.communication_id = comm.id;
+  ELSE
+    SELECT cs.public_ref INTO v_case_ref FROM public.cases cs WHERE cs.id = comm.case_id;
+  END IF;
+  v_link := admin_private.dev_mail_link_reason_v1(comm.template_key, comm.body_text, comm.body_html, p_customer_origin, v_case_ref);
+  IF v_link IS NOT NULL THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', v_link);
+  END IF;
+  IF comm.template_key = 'GUIDED_PACK_READY' THEN
+    expected := 'documents';
+    text_upload := substring(comm.body_text from 'https://[A-Za-z0-9.-]+/portal/cases/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}/(?:payments|documents)');
+    html_upload := substring(coalesce(comm.body_html, '') from 'https://[A-Za-z0-9.-]+/portal/cases/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}/(?:payments|documents)');
+    text_urls := admin_private.fulfilment_page_count_v1(comm.body_text, expected);
+    html_urls := admin_private.fulfilment_page_count_v1(comm.body_html, expected);
+    IF comm.body_html IS NULL
+      OR text_urls IS DISTINCT FROM 1
+      OR html_urls IS DISTINCT FROM 1
+      OR text_upload IS DISTINCT FROM html_upload
+      OR text_upload IS NULL
+      OR position(p_customer_origin || '/portal/cases/' IN text_upload) IS DISTINCT FROM 1
+      OR right(text_upload, length(expected)) IS DISTINCT FROM expected
+      OR position('/action/' in comm.body_text) > 0
+      OR position('/action/' in comm.body_html) > 0
+    THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'origin');
+    END IF;
+  END IF;
+  SELECT * INTO outbox FROM admin_private.job_outbox WHERE event_key = v_key FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_queued');
+  END IF;
+  IF outbox.topic IS DISTINCT FROM 'SEND_EMAIL'
+    OR outbox.aggregate_id IS DISTINCT FROM comm.id
+    OR outbox.payload->>'communicationId' IS DISTINCT FROM comm.id::text
+    OR outbox.payload->>'contentVersion' IS DISTINCT FROM comm.content_version::text
+  THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_send_email');
+  END IF;
+  IF p_recent
+    AND comm.first_provider_attempt_at IS NULL
+    AND coalesce(comm.queued_at, comm.created_at) < now() - interval '2 hours'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM admin_private.jobs j
+      WHERE j.outbox_id = outbox.id
+        AND j.job_type = 'SEND_EMAIL'
+        AND j.status = 'RETRY'
+        AND j.scheduled_at <= now()
+    )
+  THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_ready');
+  END IF;
+  IF outbox.promoted_at IS NULL AND outbox.available_at > now() THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_ready');
+  END IF;
+  IF comm.first_provider_attempt_at IS NOT NULL AND EXISTS (
+    SELECT 1
+    FROM admin_private.jobs j
+    WHERE j.outbox_id = outbox.id
+      AND j.job_type = 'SEND_EMAIL'
+      AND j.status = 'RUNNING'
+      AND j.lease_expires_at IS NOT NULL
+      AND j.lease_expires_at >= now()
+  ) THEN
+    RETURN jsonb_build_object('status', 'conflict', 'reason', 'leased');
+  END IF;
+  IF comm.first_provider_attempt_at IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM admin_private.jobs j
+    WHERE j.outbox_id = outbox.id
+      AND j.job_type = 'SEND_EMAIL'
+      AND j.status = 'RETRY'
+      AND j.scheduled_at <= now()
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'acceptance_unknown');
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.jobs j
+    WHERE j.outbox_id = outbox.id
+      AND j.job_type = 'SEND_EMAIL'
+      AND j.status = 'RUNNING'
+      AND j.lease_expires_at IS NOT NULL
+      AND j.lease_expires_at >= now()
+  ) THEN
+    RETURN jsonb_build_object('status', 'conflict', 'reason', 'leased');
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.jobs j
+    WHERE j.outbox_id = outbox.id
+      AND j.job_type = 'SEND_EMAIL'
+      AND j.status = 'DEAD_LETTER'
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'dead_letter');
+  END IF;
+  IF outbox.promoted_at IS NULL THEN
+    INSERT INTO admin_private.jobs(outbox_id, job_type, idempotency_key, payload, status, scheduled_at)
+    VALUES (outbox.id, 'SEND_EMAIL', outbox.event_key, outbox.payload, 'PENDING', outbox.available_at)
+    ON CONFLICT (outbox_id) DO NOTHING;
+    UPDATE admin_private.job_outbox
+      SET promoted_at = now(), last_error = NULL
+      WHERE id = outbox.id AND promoted_at IS NULL;
+  END IF;
+  SELECT * INTO row FROM admin_private.jobs WHERE outbox_id = outbox.id FOR UPDATE;
+  IF row.id IS NULL OR row.job_type IS DISTINCT FROM 'SEND_EMAIL' OR row.idempotency_key IS DISTINCT FROM v_key THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_send_email');
+  END IF;
+  IF row.status = 'SUCCEEDED' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'already_processed', 'jobId', row.id, 'jobStatus', row.status);
+  END IF;
+  IF row.status = 'DEAD_LETTER' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'dead_letter', 'jobId', row.id, 'jobStatus', row.status);
+  END IF;
+  IF row.status = 'RUNNING' AND row.lease_expires_at IS NOT NULL AND row.lease_expires_at >= now() THEN
+    RETURN jsonb_build_object('status', 'conflict', 'reason', 'leased', 'jobId', row.id);
+  END IF;
+  IF row.status IN ('PENDING', 'RETRY') AND row.scheduled_at > now() THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_ready', 'jobId', row.id);
+  END IF;
+  IF row.status = 'RUNNING' THEN
+    IF row.attempts >= row.max_attempts THEN
+      PERFORM admin_private.finish_job_attempt_v1(row.id, row.lease_token, 'DEAD_LETTER', 'Maximum attempts exhausted after worker lease expiry');
+      UPDATE admin_private.jobs
+        SET status = 'DEAD_LETTER', dead_lettered_at = now(), lease_expires_at = NULL,
+            lease_owner = NULL, lease_token = NULL,
+            last_error = 'Maximum attempts exhausted after worker lease expiry',
+            updated_at = now(), record_version = row.record_version + 1
+        WHERE id = row.id AND status = 'RUNNING';
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'dead_letter', 'jobId', row.id, 'jobStatus', 'DEAD_LETTER');
+    END IF;
+    PERFORM admin_private.finish_job_attempt_v1(row.id, row.lease_token, 'LEASE_EXPIRED', 'Lease expired before completion');
+  ELSIF row.attempts >= row.max_attempts THEN
+    UPDATE admin_private.jobs
+      SET status = 'DEAD_LETTER', dead_lettered_at = now(), lease_expires_at = NULL,
+          lease_owner = NULL, lease_token = NULL,
+          last_error = 'Maximum attempts exhausted after worker lease expiry',
+          updated_at = now(), record_version = row.record_version + 1
+      WHERE id = row.id AND status IN ('PENDING', 'RETRY');
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'dead_letter', 'jobId', row.id, 'jobStatus', 'DEAD_LETTER');
+  END IF;
+  token := extensions.gen_random_uuid();
+  SELECT coalesce(max(a.attempt_number), 0) + 1 INTO attempt_no
+  FROM admin_private.job_attempts a WHERE a.job_id = row.id;
+  UPDATE admin_private.jobs
+    SET status = 'RUNNING', claimed_at = now(),
+        lease_expires_at = now() + make_interval(secs => 120),
+        lease_owner = 'dev-mail-dispatch', lease_token = token,
+        attempts = row.attempts + 1, updated_at = now(),
+        record_version = row.record_version + 1
+    WHERE id = row.id AND attempts < max_attempts
+    RETURNING * INTO row;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'conflict', 'reason', 'leased');
+  END IF;
+  INSERT INTO admin_private.job_attempts(job_id, attempt_number, lease_owner, lease_token, deployment_id)
+  VALUES (row.id, attempt_no, 'dev-mail-dispatch', token, NULL);
+  RETURN jsonb_build_object(
+    'status', 'success',
+    'replay', false,
+    'jobId', row.id,
+    'jobType', row.job_type,
+    'idempotencyKey', row.idempotency_key,
+    'payload', row.payload,
+    'leaseToken', token
+  );
+END;
+$$;
+
+-- Invite-path TELLOYA_OFFER bodies use /login/invite/ready without embedding VC- public_ref.
+-- Keep subscription public_ref validation for the offer-URL branch only.
+CREATE OR REPLACE FUNCTION admin_private.dev_mail_link_reason_v1(
+  p_template text, p_text text, p_html text, p_origin text, p_case_ref text
+) RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  body text := coalesce(p_text, '') || ' ' || coalesce(p_html, '');
+  url text;
+  action_id text;
+  text_action text;
+  html_action text;
+  text_actions integer;
+  html_actions integer;
+  ref text;
+  needs_portal boolean;
+  offer_text text;
+  offer_html text;
+  offer_count_text integer;
+  offer_count_html integer;
+  invite_count_text integer;
+  invite_count_html integer;
+  invite_text text;
+  invite_html text;
+BEGIN
+  IF position('#t=' in coalesce(p_text, '')) > 0 OR position('#t=' in coalesce(p_html, '')) > 0 THEN
+    RETURN 'origin';
+  END IF;
+  FOR url IN
+    SELECT m[1] FROM regexp_matches(body, 'https?://[^[:space:]<>"]+', 'g') AS m
+  LOOP
+    IF position('?' in url) > 0 OR position('#' in url) > 0 OR left(url, 8) IS DISTINCT FROM 'https://' THEN
+      RETURN 'origin';
+    END IF;
+    -- Exact branding only. Not a path, subdomain, token, or action link.
+    IF url IN (
+      'https://profilerelaunch.com',
+      'https://profilerelaunch.com/',
+      'https://www.profilerelaunch.com',
+      'https://www.profilerelaunch.com/',
+      'https://profilerelaunch.com/brand/profile-relaunch-logo.png'
+    ) THEN
+      CONTINUE;
+    END IF;
+    IF p_origin IS NULL THEN
+      IF url !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app(/|$)' THEN
+        RETURN 'foreign_link';
+      END IF;
+    ELSIF NOT (url = p_origin OR left(url, length(p_origin) + 1) = p_origin || '/') THEN
+      RETURN 'foreign_link';
+    END IF;
+    IF position('/portal/cases/' IN url) > 0 THEN
+      IF p_case_ref IS NULL
+        OR (
+          position('/portal/cases/' || p_case_ref || '/' IN url) = 0
+          AND right(url, length('/portal/cases/' || p_case_ref)) IS DISTINCT FROM '/portal/cases/' || p_case_ref
+        )
+      THEN
+        RETURN 'origin';
+      END IF;
+    END IF;
+    IF position('/action/' IN url) > 0 THEN
+      IF p_template IN (
+        'CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT',
+        'GUIDED_PAYMENT_REQUEST', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION'
+      ) THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NULL THEN
+        IF url !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+          RETURN 'origin';
+        END IF;
+      ELSE
+        IF left(url, length(p_origin) + 8) IS DISTINCT FROM p_origin || '/action/' THEN
+          RETURN 'origin';
+        END IF;
+        action_id := substring(url FROM length(p_origin) + 9);
+        IF action_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+          RETURN 'origin';
+        END IF;
+      END IF;
+    END IF;
+  END LOOP;
+  IF p_template IN ('CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT') THEN
+    IF position('/action/' in body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF p_template = 'TELLOYA_OFFER' THEN
+    IF p_case_ref IS NULL OR p_case_ref !~ '^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+      RETURN 'origin';
+    END IF;
+    IF position('/action/' IN body) > 0 OR position('/portal/cases/' IN body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    -- Invite-placeholder TELLOYA_OFFER bodies do not embed the VC- public_ref; the offer-URL
+    -- branch still requires the href to end with p_case_ref. Do not require VC- in invite bodies.
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    SELECT count(*) INTO offer_count_text
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
+    SELECT count(*) INTO offer_count_html
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
+    invite_count_text := (length(coalesce(p_text, '')) - length(replace(coalesce(p_text, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
+    invite_count_html := (length(coalesce(p_html, '')) - length(replace(coalesce(p_html, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
+    offer_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
+    offer_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
+    invite_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    invite_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    IF invite_count_text = 1 AND invite_count_html = 1 AND offer_count_text = 0 AND offer_count_html = 0 THEN
+      IF invite_text IS DISTINCT FROM invite_html OR invite_text IS NULL THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NOT NULL AND left(invite_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NULL AND invite_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/login/invite/ready$' THEN
+        RETURN 'origin';
+      END IF;
+      RETURN NULL;
+    END IF;
+    IF offer_count_text IS DISTINCT FROM 1
+      OR offer_count_html IS DISTINCT FROM 1
+      OR offer_text IS DISTINCT FROM offer_html
+      OR offer_text IS NULL
+      OR right(offer_text, length(p_case_ref)) IS DISTINCT FROM p_case_ref
+      OR invite_count_text IS DISTINCT FROM 0
+      OR invite_count_html IS DISTINCT FROM 0
+    THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND left(offer_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND offer_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+  needs_portal := p_template IN (
+    'EVIDENCE_REQUEST', 'QUOTE_OFFER', 'GUIDED_PAYMENT_REQUEST', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION'
+  );
+  IF NOT needs_portal THEN
+    RETURN 'origin';
+  END IF;
+  IF p_case_ref IS NOT NULL THEN
+    IF position(p_case_ref IN coalesce(p_text, '')) = 0 OR position(p_case_ref IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    FOR ref IN
+      SELECT m[1] FROM regexp_matches(body, '((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})', 'g') AS m
+    LOOP
+      IF ref IS DISTINCT FROM p_case_ref THEN
+        RETURN 'origin';
+      END IF;
+    END LOOP;
+  END IF;
+  IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template IN ('EVIDENCE_REQUEST', 'QUOTE_OFFER') THEN
+    SELECT count(*) INTO text_actions
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g');
+    SELECT count(*) INTO html_actions
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g');
+    text_action := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    html_action := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    IF text_actions IS DISTINCT FROM 1 OR html_actions IS DISTINCT FROM 1 OR text_action IS DISTINCT FROM html_action THEN
+      RETURN 'origin';
+    END IF;
+  END IF;
+  IF p_template = 'GUIDED_PACK_READY'
+    AND (
+      admin_private.fulfilment_page_count_v1(p_text, 'documents') IS DISTINCT FROM 1
+      OR admin_private.fulfilment_page_count_v1(p_html, 'documents') IS DISTINCT FROM 1
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template = 'GUIDED_COMPLETION'
+    AND (
+      position('/portal/cases/' IN coalesce(p_text, '')) = 0
+      OR position('/documents' IN coalesce(p_text, '')) = 0
+      OR position('/portal/cases/' IN coalesce(p_html, '')) = 0
+      OR position('/documents' IN coalesce(p_html, '')) = 0
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template = 'GUIDED_PAYMENT_REQUEST'
+    AND (
+      position('/portal/cases/' IN coalesce(p_text, '')) = 0
+      OR position('/payments' IN coalesce(p_text, '')) = 0
+      OR position('/portal/cases/' IN coalesce(p_html, '')) = 0
+      OR position('/payments' IN coalesce(p_html, '')) = 0
+      OR position('/action/' IN body) > 0
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION admin_private.dev_mail_link_reason_v1(text, text, text, text, text)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.dev_mail_link_reason_v1(
+  p_template text, p_text text, p_html text, p_origin text, p_case_ref text
+) RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  body text := coalesce(p_text, '') || ' ' || coalesce(p_html, '');
+  url text;
+  action_id text;
+  text_action text;
+  html_action text;
+  text_actions integer;
+  html_actions integer;
+  ref text;
+  needs_portal boolean;
+  offer_text text;
+  offer_html text;
+  offer_count_text integer;
+  offer_count_html integer;
+  invite_count_text integer;
+  invite_count_html integer;
+  invite_text text;
+  invite_html text;
+BEGIN
+  IF position('#t=' in coalesce(p_text, '')) > 0 OR position('#t=' in coalesce(p_html, '')) > 0 THEN
+    RETURN 'origin';
+  END IF;
+  FOR url IN
+    SELECT m[1] FROM regexp_matches(body, 'https?://[^[:space:]<>"]+', 'g') AS m
+  LOOP
+    IF position('?' in url) > 0 OR position('#' in url) > 0 OR left(url, 8) IS DISTINCT FROM 'https://' THEN
+      RETURN 'origin';
+    END IF;
+    -- Exact branding only. Not a path, subdomain, token, or action link.
+    IF url IN (
+      'https://profilerelaunch.com',
+      'https://profilerelaunch.com/',
+      'https://www.profilerelaunch.com',
+      'https://www.profilerelaunch.com/',
+      'https://profilerelaunch.com/brand/profile-relaunch-logo.png',
+      'https://telloya.com',
+      'https://telloya.com/',
+      'https://www.telloya.com',
+      'https://www.telloya.com/',
+      'https://telloya.com/brand/telloya-connected-t-lockup-email.png'
+    ) THEN
+      CONTINUE;
+    END IF;
+    IF p_origin IS NULL THEN
+      IF url !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app(/|$)' THEN
+        RETURN 'foreign_link';
+      END IF;
+    ELSIF NOT (url = p_origin OR left(url, length(p_origin) + 1) = p_origin || '/') THEN
+      RETURN 'foreign_link';
+    END IF;
+    IF position('/portal/cases/' IN url) > 0 THEN
+      IF p_case_ref IS NULL
+        OR (
+          position('/portal/cases/' || p_case_ref || '/' IN url) = 0
+          AND right(url, length('/portal/cases/' || p_case_ref)) IS DISTINCT FROM '/portal/cases/' || p_case_ref
+        )
+      THEN
+        RETURN 'origin';
+      END IF;
+    END IF;
+    IF position('/action/' IN url) > 0 THEN
+      IF p_template IN (
+        'CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT',
+        'GUIDED_PAYMENT_REQUEST', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION'
+      ) THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NULL THEN
+        IF url !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+          RETURN 'origin';
+        END IF;
+      ELSE
+        IF left(url, length(p_origin) + 8) IS DISTINCT FROM p_origin || '/action/' THEN
+          RETURN 'origin';
+        END IF;
+        action_id := substring(url FROM length(p_origin) + 9);
+        IF action_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+          RETURN 'origin';
+        END IF;
+      END IF;
+    END IF;
+  END LOOP;
+  IF p_template IN ('CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT') THEN
+    IF position('/action/' in body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF p_template = 'TELLOYA_OFFER' THEN
+    IF p_case_ref IS NULL OR p_case_ref !~ '^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+      RETURN 'origin';
+    END IF;
+    IF position('/action/' IN body) > 0 OR position('/portal/cases/' IN body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    -- Invite-placeholder TELLOYA_OFFER bodies do not embed the VC- public_ref; the offer-URL
+    -- branch still requires the href to end with p_case_ref. Do not require VC- in invite bodies.
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    SELECT count(*) INTO offer_count_text
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
+    SELECT count(*) INTO offer_count_html
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
+    invite_count_text := (length(coalesce(p_text, '')) - length(replace(coalesce(p_text, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
+    invite_count_html := (length(coalesce(p_html, '')) - length(replace(coalesce(p_html, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
+    offer_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
+    offer_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
+    invite_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    invite_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    IF invite_count_text = 1 AND invite_count_html = 1 AND offer_count_text = 0 AND offer_count_html = 0 THEN
+      IF invite_text IS DISTINCT FROM invite_html OR invite_text IS NULL THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NOT NULL AND left(invite_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NULL AND invite_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/login/invite/ready$' THEN
+        RETURN 'origin';
+      END IF;
+      RETURN NULL;
+    END IF;
+    IF offer_count_text IS DISTINCT FROM 1
+      OR offer_count_html IS DISTINCT FROM 1
+      OR offer_text IS DISTINCT FROM offer_html
+      OR offer_text IS NULL
+      OR right(offer_text, length(p_case_ref)) IS DISTINCT FROM p_case_ref
+      OR invite_count_text IS DISTINCT FROM 0
+      OR invite_count_html IS DISTINCT FROM 0
+    THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND left(offer_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND offer_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+
+  IF p_template = 'TELLOYA_ENQUIRY_CAPTURED' THEN
+    IF p_case_ref IS NULL OR p_case_ref !~ '^te-[0-9a-f]{64}$' THEN
+      RETURN 'origin';
+    END IF;
+    IF position('/action/' IN body) > 0 OR position('/portal/cases/' IN body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    SELECT count(*) INTO offer_count_text
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}', 'g');
+    SELECT count(*) INTO offer_count_html
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}', 'g');
+    offer_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}');
+    offer_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}');
+    IF offer_count_text IS DISTINCT FROM 1
+      OR offer_count_html IS DISTINCT FROM 1
+      OR offer_text IS DISTINCT FROM offer_html
+      OR offer_text IS NULL
+      OR right(offer_text, length(p_case_ref)) IS DISTINCT FROM p_case_ref
+    THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND left(offer_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND offer_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/portal/telloya/enquiries/te-[0-9a-f]{64}$' THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+  needs_portal := p_template IN (
+    'EVIDENCE_REQUEST', 'QUOTE_OFFER', 'GUIDED_PAYMENT_REQUEST', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION'
+  );
+  IF NOT needs_portal THEN
+    RETURN 'origin';
+  END IF;
+  IF p_case_ref IS NOT NULL THEN
+    IF position(p_case_ref IN coalesce(p_text, '')) = 0 OR position(p_case_ref IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    FOR ref IN
+      SELECT m[1] FROM regexp_matches(body, '((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})', 'g') AS m
+    LOOP
+      IF ref IS DISTINCT FROM p_case_ref THEN
+        RETURN 'origin';
+      END IF;
+    END LOOP;
+  END IF;
+  IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template IN ('EVIDENCE_REQUEST', 'QUOTE_OFFER') THEN
+    SELECT count(*) INTO text_actions
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g');
+    SELECT count(*) INTO html_actions
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'g');
+    text_action := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    html_action := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/action/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    IF text_actions IS DISTINCT FROM 1 OR html_actions IS DISTINCT FROM 1 OR text_action IS DISTINCT FROM html_action THEN
+      RETURN 'origin';
+    END IF;
+  END IF;
+  IF p_template = 'GUIDED_PACK_READY'
+    AND (
+      admin_private.fulfilment_page_count_v1(p_text, 'documents') IS DISTINCT FROM 1
+      OR admin_private.fulfilment_page_count_v1(p_html, 'documents') IS DISTINCT FROM 1
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template = 'GUIDED_COMPLETION'
+    AND (
+      position('/portal/cases/' IN coalesce(p_text, '')) = 0
+      OR position('/documents' IN coalesce(p_text, '')) = 0
+      OR position('/portal/cases/' IN coalesce(p_html, '')) = 0
+      OR position('/documents' IN coalesce(p_html, '')) = 0
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  IF p_template = 'GUIDED_PAYMENT_REQUEST'
+    AND (
+      position('/portal/cases/' IN coalesce(p_text, '')) = 0
+      OR position('/payments' IN coalesce(p_text, '')) = 0
+      OR position('/portal/cases/' IN coalesce(p_html, '')) = 0
+      OR position('/payments' IN coalesce(p_html, '')) = 0
+      OR position('/action/' IN body) > 0
+    )
+  THEN
+    RETURN 'origin';
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+
+
+CREATE FUNCTION public.dev_mail_dispatch_claim_telloya_enquiry_v1(
+  p_communication uuid,
+  p_customer_origin text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  comm public.communications;
+BEGIN
+  IF p_communication IS NULL
+    OR p_customer_origin IS NULL
+    OR p_customer_origin !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app$'
+  THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'origin');
+  END IF;
+  SELECT * INTO comm
+  FROM public.communications
+  WHERE id = p_communication;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_queued');
+  END IF;
+  IF comm.template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED' THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_send_email');
+  END IF;
+  RETURN admin_private.dev_mail_lease_queued_send_v1(comm.id, p_customer_origin, false);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.dev_mail_dispatch_claim_telloya_enquiry_v1(uuid, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.dev_mail_dispatch_claim_telloya_enquiry_v1(uuid, text)
   TO service_role;
 
 -- ---------------------------------------------------------------------------
@@ -800,6 +2330,9 @@ BEGIN
     ) VALUES (
       preference_id, p_subscription, loc, actor, p_request, 'confirm_preferences', new_version
     );
+    PERFORM admin_private.telloya_sync_extraction_fields_v1(
+      loc, p_subscription, p_payload #> '{preferences,enquiryDetails}'
+    );
     outcome := jsonb_build_object('status', 'success', 'preferenceVersion', new_version);
   END IF;
   INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
@@ -869,13 +2402,54 @@ BEGIN
             AND lead.location_id = owner.location_id
             AND receipt.processing_status = 'accepted'
         ),
+        'activeCalls', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.summary = 'Call in progress.'
+            AND lead.analysis_pending
+        ),
+        'awaitingAnalysis', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.summary = 'Awaiting analysis.'
+            AND lead.analysis_pending
+            AND lead.updated_at >= pg_catalog.now() - interval '15 minutes'
+        ),
         'missingAnalysis', (
           SELECT count(*)::integer
           FROM public.telloya_voice_leads lead
           WHERE lead.business_id = owner.business_id
             AND lead.location_id = owner.location_id
             AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.summary = 'Awaiting analysis.'
             AND lead.analysis_pending
+            AND lead.updated_at < pg_catalog.now() - interval '15 minutes'
+        ),
+        'providerFailures', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.provider_error
+        ),
+        'callsFinalised', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.finalised
         ),
         'bindingErrors', (
           SELECT count(*)::integer
@@ -894,21 +2468,40 @@ BEGIN
         'notificationsQueued', (
           SELECT count(*)::integer
           FROM admin_private.telloya_enquiry_notification_intents intent
+          JOIN public.communications comm ON comm.id = intent.communication_id
           WHERE intent.subscription_id = owner.subscription_id
             AND intent.status = 'queued'
+            AND comm.delivery_status = 'NONE'
         ),
         'notificationsAccepted', (
           SELECT count(*)::integer
           FROM admin_private.telloya_enquiry_notification_intents intent
           JOIN public.communications comm ON comm.id = intent.communication_id
           WHERE intent.subscription_id = owner.subscription_id
-            AND comm.delivery_status IN ('PROVIDER_ACCEPTED', 'DELIVERED')
+            AND comm.delivery_status = 'PROVIDER_ACCEPTED'
+        ),
+        'notificationsDelivered', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_enquiry_notification_intents intent
+          JOIN public.communications comm ON comm.id = intent.communication_id
+          WHERE intent.subscription_id = owner.subscription_id
+            AND comm.delivery_status = 'DELIVERED'
         ),
         'notificationsFailed', (
           SELECT count(*)::integer
           FROM admin_private.telloya_enquiry_notification_intents intent
+          LEFT JOIN public.communications comm ON comm.id = intent.communication_id
           WHERE intent.subscription_id = owner.subscription_id
-            AND intent.status IN ('failed', 'skipped_unverified')
+            AND (
+              intent.status = 'failed'
+              OR comm.delivery_status IN ('FAILED', 'BOUNCED', 'COMPLAINED', 'SUPPRESSED')
+            )
+        ),
+        'notificationsSkipped', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_enquiry_notification_intents intent
+          WHERE intent.subscription_id = owner.subscription_id
+            AND intent.status LIKE 'skipped_%'
         ),
         'usageIssues', (
           SELECT count(*)::integer
@@ -921,7 +2514,10 @@ BEGIN
             SELECT 1 FROM public.telloya_voice_leads lead
             WHERE lead.business_id = owner.business_id
               AND lead.location_id = owner.location_id
+              AND lead.call_scope = 'customer_phone'
+              AND lead.summary = 'Awaiting analysis.'
               AND lead.analysis_pending
+              AND lead.updated_at < pg_catalog.now() - interval '15 minutes'
           )
           OR EXISTS (
             SELECT 1 FROM admin_private.telloya_operational_event_diagnostics d
@@ -1081,8 +2677,17 @@ BEGIN
       'captureComplete', lead_complete,
       'analysisPending', lead_pending,
       'capturedAnswers', COALESCE((
-        SELECT jsonb_agg(jsonb_build_object('key', key, 'value', value) ORDER BY key)
-        FROM jsonb_each_text(COALESCE(lead_answers, '{}'::jsonb))
+        SELECT jsonb_agg(jsonb_build_object(
+          'key', ans.key,
+          'label', COALESCE(field.field_label, ans.key),
+          'value', ans.value
+        ) ORDER BY ans.key)
+        FROM jsonb_each_text(COALESCE(lead_answers, '{}'::jsonb)) AS ans(key, value)
+        LEFT JOIN admin_private.telloya_approved_extraction_fields field
+          ON field.location_id = (
+            SELECT lead.location_id FROM public.telloya_voice_leads lead WHERE lead.id = lead_id
+          )
+         AND field.field_key = ans.key
       ), '[]'::jsonb)
     )
   );
@@ -1094,6 +2699,58 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 8. Draft enquiry template
 -- ---------------------------------------------------------------------------
+
+ALTER TABLE public.communications DROP CONSTRAINT communications_invitation_case_check;
+ALTER TABLE public.communications ADD CONSTRAINT communications_invitation_case_check CHECK (
+  (
+    template_key IS DISTINCT FROM 'CUSTOMER_PORTAL_INVITATION'
+    AND template_key IS DISTINCT FROM 'TELLOYA_OFFER'
+    AND template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED'
+    AND case_id IS NOT NULL
+    AND invitation_request_id IS NULL
+    AND invitation_generation IS NULL
+    AND commercial_subscription_id IS NULL
+  )
+  OR (
+    template_key = 'CUSTOMER_PORTAL_INVITATION'
+    AND case_id IS NULL
+    AND customer_id IS NOT NULL
+    AND invitation_request_id IS NOT NULL
+    AND invitation_generation BETWEEN 1 AND 3
+    AND link_key_version >= 1
+    AND commercial_subscription_id IS NULL
+  )
+  OR (
+    template_key IN ('TELLOYA_OFFER', 'TELLOYA_ENQUIRY_CAPTURED')
+    AND case_id IS NULL
+    AND customer_id IS NOT NULL
+    AND business_id IS NOT NULL
+    AND commercial_subscription_id IS NOT NULL
+    AND invitation_request_id IS NULL
+    AND invitation_generation IS NULL
+    AND link_key_version >= 1
+  )
+);
+
+ALTER TABLE public.communications DROP CONSTRAINT communications_exactly_one_parent;
+ALTER TABLE public.communications ADD CONSTRAINT communications_exactly_one_parent CHECK (
+  (
+    template_key IS DISTINCT FROM 'CUSTOMER_PORTAL_INVITATION'
+    AND template_key IS DISTINCT FROM 'TELLOYA_OFFER'
+    AND template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED'
+    AND num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 1
+  )
+  OR (
+    template_key = 'CUSTOMER_PORTAL_INVITATION'
+    AND num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 0
+    AND invitation_request_id IS NOT NULL
+  )
+  OR (
+    template_key IN ('TELLOYA_OFFER', 'TELLOYA_ENQUIRY_CAPTURED')
+    AND num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 0
+    AND commercial_subscription_id IS NOT NULL
+  )
+);
 
 ALTER TABLE public.communications DROP CONSTRAINT communications_template_check;
 ALTER TABLE public.communications ADD CONSTRAINT communications_template_check CHECK (
@@ -1133,6 +2790,37 @@ INSERT INTO admin_private.communication_templates (
   'Catalogue row for captured-enquiry notice. Approval uses the settings command. Do not dispatch from this migration.'
 );
 
+
+
+CREATE OR REPLACE FUNCTION admin_private.telloya_voice_redact_expired_leads_v1(p_now timestamptz)
+RETURNS integer
+LANGUAGE plpgsql
+SET search_path = ''
+AS $fn$
+DECLARE
+  redacted integer;
+BEGIN
+  UPDATE public.telloya_voice_leads AS lead
+  SET caller_name = NULL,
+      callback_number = NULL,
+      service_requested = NULL,
+      job_location = NULL,
+      callback_window = NULL,
+      captured_answers = '{}'::jsonb,
+      summary = 'redacted',
+      updated_at = p_now
+  WHERE lead.created_at < p_now - interval '90 days'
+    AND lead.summary IS DISTINCT FROM 'redacted'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM admin_private.telloya_lead_legal_holds AS hold
+      WHERE hold.lead_id = lead.id
+        AND hold.released_at IS NULL
+    );
+  GET DIAGNOSTICS redacted = ROW_COUNT;
+  RETURN redacted;
+END;
+$fn$;
 
 NOTIFY pgrst, 'reload schema';
 

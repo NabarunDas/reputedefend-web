@@ -31,6 +31,7 @@ type Ingest = {
   usageStatus?: string | null
   leadId?: string
   callScope?: string
+  communicationId?: string | null
 }
 
 async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
@@ -336,5 +337,273 @@ describe("Telloya operational ingest", () => {
     }))
     expect(result.outcome).toBe("accepted")
     expect(result.notificationStatus).toBe("skipped_not_actionable")
+  })
+
+  it("does not notify an information-only call merely because a callback number exists", async () => {
+    const result = await ingest(event({
+      callId: "call_ops_info_callback",
+      bodySha256: digest("call_ops_info_callback-analyzed"),
+      enquiryKind: "information",
+      callbackNumber: "+447700900999",
+      serviceRequested: null,
+      followUpRequested: false,
+      capturedAnswers: {},
+    }))
+    expect(result.outcome).toBe("accepted")
+    expect(result.notificationStatus).toBe("skipped_not_actionable")
+    expect(result.communicationId ?? null).toBeNull()
+  })
+
+  it("discards unapproved extra extraction fields and persists none when none are configured", async () => {
+    const result = await ingest(event({
+      callId: "call_ops_unapproved_fields",
+      bodySha256: digest("call_ops_unapproved_fields-analyzed"),
+      capturedAnswers: {
+        national_insurance: "QQ123456C",
+        preferred_time: "Tomorrow morning",
+        credit_card: "4111111111111111",
+      },
+    }))
+    expect(result.outcome).toBe("accepted")
+    const stored = (await rows<{ captured_answers: Record<string, string> }>(
+      "select captured_answers from public.telloya_voice_leads where provider_call_ref = 'call_ops_unapproved_fields'",
+    ))[0]
+    expect(stored.captured_answers).toEqual({})
+  })
+
+  it("persists only approved additional extraction fields with the configured labels", async () => {
+    await db.query(
+      `insert into admin_private.telloya_approved_extraction_fields(
+        location_id, subscription_id, field_key, field_label
+      ) values ($1, $2, 'dietary_requirement', 'Dietary requirement')`,
+      [LOCATION, SUB_A],
+    )
+    const result = await ingest(event({
+      callId: "call_ops_approved_fields",
+      bodySha256: digest("call_ops_approved_fields-analyzed"),
+      capturedAnswers: {
+        dietary_requirement: "Nut allergy",
+        national_insurance: "QQ123456C",
+      },
+    }))
+    expect(result.outcome).toBe("accepted")
+    const stored = (await rows<{ captured_answers: Record<string, string> }>(
+      "select captured_answers from public.telloya_voice_leads where provider_call_ref = 'call_ops_approved_fields'",
+    ))[0]
+    expect(stored.captured_answers).toEqual({ dietary_requirement: "Nut allergy" })
+  })
+
+  it("ignores caller-supplied callScope on a telephone call", async () => {
+    const result = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_scope_spoof",
+      bodySha256: digest("call_ops_scope_spoof-ended"),
+      callScope: "admin_web_qa",
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(result).toMatchObject({ outcome: "accepted", callScope: "customer_phone" })
+    const billed = await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_scope_spoof' and call_scope = 'customer_phone'",
+    )
+    expect(billed).toEqual([{ n: 1 }])
+  })
+
+  it("classifies a controlled telephone test from server-side intent, not payload metadata", async () => {
+    const intent = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_agent_test_intents(
+        subscription_id, customer_id, business_id, entitlement_id, location_id, actor_id,
+        configuration_id, configuration_version, agent_ref, provider_revision, environment,
+        window_starts_at, window_ends_at, test_session_ref, created_at
+      ) values (
+        $1, $2, $3, gen_random_uuid(), $4, $2, gen_random_uuid(), 1, $5, 'rev-ops',
+        'dev', now() - interval '2 hours', now() - interval '1 hour',
+        'TS-26-0A1B2C3D', now() - interval '90 minutes'
+      ) returning id`,
+      [SUB_A, CUSTOMER, BUSINESS, LOCATION, AGENT],
+    ))[0]
+    await db.query(
+      `insert into admin_private.commercial_agent_test_bindings(intent_id, provider_call_id, bound_at)
+       values ($1, 'call_ops_phone_test', now() - interval '90 minutes')`,
+      [intent.id],
+    )
+    const ended = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_phone_test",
+      bodySha256: digest("call_ops_phone_test-ended"),
+      callScope: "customer_phone",
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(ended).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    const billed = await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_phone_test' and call_scope = 'customer_phone'",
+    )
+    expect(billed).toEqual([{ n: 0 }])
+    const analysed = await ingest(event({
+      callId: "call_ops_phone_test",
+      bodySha256: digest("call_ops_phone_test-analyzed"),
+      callScope: "customer_phone",
+    }))
+    expect(analysed).toMatchObject({
+      outcome: "accepted",
+      callScope: "controlled_telephone_test",
+      notificationStatus: "skipped_draft_template",
+    })
+    expect(analysed.communicationId ?? null).toBeNull()
+  })
+
+  it("marks missing analysis without requiring a subsequent call", async () => {
+    const ended = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_last_of_day",
+      bodySha256: digest("call_ops_last_of_day-ended"),
+      finalised: false,
+      finalisedBy: null,
+      enquiryKind: null,
+      analysisPending: true,
+      incomplete: true,
+      callStatus: "incomplete",
+      summary: "Awaiting analysis.",
+      capturedAnswers: {},
+      callerName: null,
+      callbackNumber: null,
+      serviceRequested: null,
+    }))
+    expect(ended.outcome).toBe("accepted")
+    const aged = await db.query(
+      "update public.telloya_voice_leads set updated_at = pg_catalog.now() - interval '20 minutes' where provider_call_ref = 'call_ops_last_of_day' returning analysis_pending, finalised, summary, call_scope, updated_at < pg_catalog.now() - interval '15 minutes' as stale",
+    )
+    expect(aged.rows[0]).toMatchObject({
+      analysis_pending: true,
+      finalised: false,
+      summary: "Awaiting analysis.",
+      call_scope: "customer_phone",
+      stale: true,
+    })
+    const marked = (await rows<{ result: { status: string; marked: number } }>(
+      "select public.telloya_operational_reconcile_missing_analysis_v1() as result",
+    ))[0]?.result
+    expect(marked?.status).toBe("ready")
+    expect(Number(marked?.marked)).toBeGreaterThanOrEqual(1)
+    const diagnostic = await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.telloya_operational_event_diagnostics
+       where provider_call_ref = 'call_ops_last_of_day' and reason = 'missing_analysis'`,
+    )
+    expect(diagnostic).toEqual([{ n: 1 }])
+    const lead = (await rows<{ enquiry_kind: string | null; caller_name: string | null; analysis_pending: boolean }>(
+      "select enquiry_kind, caller_name, analysis_pending from public.telloya_voice_leads where provider_call_ref = 'call_ops_last_of_day'",
+    ))[0]
+    expect(lead.enquiry_kind).toBeNull()
+    expect(lead.caller_name).toBeNull()
+    expect(lead.analysis_pending).toBe(true)
+  })
+
+  it("reconciles a late analysis without duplicate usage or a second notification intent", async () => {
+    await db.query(
+      "update public.telloya_voice_leads set updated_at = now() - interval '20 minutes' where provider_call_ref = 'call_ops_last_of_day'",
+    )
+    const late = await ingest(event({
+      callId: "call_ops_last_of_day",
+      bodySha256: digest("call_ops_last_of_day-analyzed"),
+      summary: "Caller asked about a birthday cake.",
+    }))
+    expect(late).toMatchObject({
+      outcome: "accepted",
+      notificationStatus: "skipped_draft_template",
+    })
+    const usage = await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_last_of_day'",
+    )
+    expect(usage).toEqual([{ n: 1 }])
+    const intents = await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.telloya_enquiry_notification_intents intent
+       join public.telloya_voice_leads lead on lead.id = intent.lead_id
+       where lead.provider_call_ref = 'call_ops_last_of_day'`,
+    )
+    expect(intents).toEqual([{ n: 1 }])
+    expect(late.communicationId ?? null).toBeNull()
+  })
+
+  it("redacts additional answers and refuses late webhook resurrection", async () => {
+    await db.query(
+      `insert into admin_private.telloya_approved_extraction_fields(
+        location_id, subscription_id, field_key, field_label
+      ) values ($1, $2, 'preferred_time', 'Preferred time')
+      on conflict (location_id, field_key) do nothing`,
+      [LOCATION, SUB_A],
+    )
+    const ended = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_redact",
+      bodySha256: digest("call_ops_redact-ended"),
+      finalised: false,
+      finalisedBy: null,
+      enquiryKind: null,
+      analysisPending: true,
+      incomplete: true,
+      callStatus: "incomplete",
+      summary: "Awaiting analysis.",
+      capturedAnswers: { preferred_time: "Tomorrow morning" },
+    }))
+    expect(ended.outcome).toBe("accepted")
+    await db.query(
+      `update public.telloya_voice_leads
+         set created_at = now() - interval '91 days',
+             captured_answers = '{"preferred_time":"Tomorrow morning"}'::jsonb
+       where provider_call_ref = 'call_ops_redact'`,
+    )
+    await db.exec("SET ROLE service_role")
+    try {
+      const redacted = (await rows<{ n: number }>(
+        "select public.telloya_voice_redact_expired_leads_v1(now()) as n",
+      ))[0]?.n
+      expect(Number(redacted)).toBeGreaterThanOrEqual(1)
+    } finally {
+      await db.exec("RESET ROLE")
+    }
+    const after = (await rows<{
+      caller_name: string | null
+      callback_number: string | null
+      captured_answers: Record<string, string>
+      summary: string
+    }>(
+      "select caller_name, callback_number, captured_answers, summary from public.telloya_voice_leads where provider_call_ref = 'call_ops_redact'",
+    ))[0]
+    expect(after).toMatchObject({
+      caller_name: null,
+      callback_number: null,
+      captured_answers: {},
+      summary: "redacted",
+    })
+    const resurrect = await ingest(event({
+      callId: "call_ops_redact",
+      bodySha256: digest("call_ops_redact-analyzed"),
+      callerName: "Resurrected Name",
+      callbackNumber: "+447700900777",
+      capturedAnswers: { preferred_time: "Tonight", national_insurance: "QQ123456C" },
+      summary: "Should not restore personal information.",
+    }))
+    expect(resurrect.outcome).toBe("accepted")
+    const locked = (await rows<{
+      caller_name: string | null
+      callback_number: string | null
+      captured_answers: Record<string, string>
+      summary: string
+    }>(
+      "select caller_name, callback_number, captured_answers, summary from public.telloya_voice_leads where provider_call_ref = 'call_ops_redact'",
+    ))[0]
+    expect(locked).toMatchObject({
+      caller_name: null,
+      callback_number: null,
+      captured_answers: {},
+      summary: "redacted",
+    })
   })
 })

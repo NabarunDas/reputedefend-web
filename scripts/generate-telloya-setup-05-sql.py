@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Generate TELLOYA-SETUP-05 source-only migration. Not a hosted apply."""
+"""STALE generator. Do not run.
+
+The canonical SETUP-05 migration is
+supabase/migrations/20261205010000_telloya_operational_call_integration_v1.sql.
+Independent-review corrections live only in that file. Regenerating from this
+script would overwrite them.
+"""
+raise SystemExit(
+    "Do not regenerate SETUP-05 SQL from this script. Edit the migration file."
+)
 from pathlib import Path
 
 header = r'''BEGIN;

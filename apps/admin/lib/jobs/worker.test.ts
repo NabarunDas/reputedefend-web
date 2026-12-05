@@ -48,6 +48,7 @@ describe("job worker handlers", () => {
     }
     const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
     await runJobWorker({ rpc, env })
+    expect(calls).toContain("telloya_operational_reconcile_missing_analysis_v1")
     expect(calls).not.toContain("guard_enqueue_daily_checks_v1")
     calls.length = 0
     await runJobWorker({ rpc, env: { ...env, GUARD_CHECKS_ENABLED: "false" } })

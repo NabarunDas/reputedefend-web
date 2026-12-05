@@ -146,7 +146,7 @@ describe("Retell operational webhook", () => {
     const body = raw("call_analyzed")
     const response = await handleRetellWebhook(
       req(body, signRetellSignature(body, KEY, String(NOW_MS))),
-      { ...enabledEnv, CUSTOMER_ORIGIN: origin },
+      { ...enabledEnv, VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app" },
     )
     expect(response.status).toBe(204)
     expect(mocks.rpc).toHaveBeenCalledWith("telloya_enquiry_mail_context_v1", { p_lead: leadId })
@@ -167,7 +167,7 @@ describe("Retell operational webhook", () => {
     })
     expect((await handleRetellWebhook(
       req(body, signRetellSignature(body, KEY, String(NOW_MS))),
-      { ...enabledEnv, CUSTOMER_ORIGIN: origin },
+      { ...enabledEnv, VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app" },
     )).status).toBe(204)
     expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
     expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("telloya_enquiry_queue_mail_v1")

@@ -52,12 +52,6 @@ type EnquiryQueueResult = {
   deliveryStatus?: string | null
 }
 
-function enquiryMailOrigin(env: Record<string, string | undefined>): string | null {
-  const configured = env.CUSTOMER_ORIGIN?.trim() ?? ""
-  if (/^https:\/\/[A-Za-z0-9.-]+$/.test(configured)) return configured
-  return devCustomerPortalOrigin(env)
-}
-
 function additionalAnswerRows(value: EnquiryMailContext["additionalAnswers"]): { label: string; value: string }[] {
   if (!Array.isArray(value)) return []
   const rows: { label: string; value: string }[] = []
@@ -73,10 +67,9 @@ function additionalAnswerRows(value: EnquiryMailContext["additionalAnswers"]): {
 
 async function queueAndDispatchEnquiryNotification(
   result: OperationalIngestResult | null | undefined,
-  env: Record<string, string | undefined>,
+  origin: string | null,
 ): Promise<void> {
   if (!result || (result.outcome !== "accepted" && result.outcome !== "duplicate")) return
-  const origin = enquiryMailOrigin(env)
   if (!origin) return
   let communicationId = typeof result.communicationId === "string" && isUuid(result.communicationId)
     ? result.communicationId
@@ -311,7 +304,7 @@ export async function handleRetellWebhook(
   const outcome = result?.outcome
   if (outcome === "rejected") return empty(204)
   if (outcome === "unknown_binding" || outcome === "conflict" || outcome === "duplicate" || outcome === "accepted") {
-    await queueAndDispatchEnquiryNotification(result, env)
+    await queueAndDispatchEnquiryNotification(result, devCustomerPortalOrigin(env))
     return empty(204)
   }
   return json({ status: "unavailable" }, 503)

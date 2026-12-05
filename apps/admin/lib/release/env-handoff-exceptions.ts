@@ -467,6 +467,12 @@ export const envHandoffExceptions: readonly EnvHandoffException[] = [
     files: ["lib/cases/email-confirmation.ts"],
     reason: "Assembles the challenge id, HMAC and delivery URL from the lane, secret and origin already in hand.",
   },
+  {
+    helper: "devCustomerPortalOrigin",
+    files: ["apps/admin/lib/commercial/retell-webhook.ts"],
+    reason:
+      "Enquiry mail links must use the same-team develop Customer origin the existing mail lane already derives. The webhook injects env so tests can drive that derivation without reading CUSTOMER_ORIGIN here.",
+  },
 ]
 
 /** Whether this exact callee, in this exact file, is a reviewed exception. */

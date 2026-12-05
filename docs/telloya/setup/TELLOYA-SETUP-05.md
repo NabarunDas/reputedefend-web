@@ -39,19 +39,19 @@ Authoritative workflow after this package:
 3. Admin `POST /api/webhooks/retell` verifies `x-retell-signature` against the original raw body, projects a bounded payload, and calls `public.telloya_operational_ingest_event_v1`.
 4. Ingest resolves tenant identity only from `commercial_provider_number_owners` (E.164 + agent for phone calls; unique agent for `web_call`). Caller-supplied tenant ids are ignored.
 5. The same transaction writes existing `telloya_voice_event_receipts` / `telloya_voice_leads`, calls `commercial_usage_apply_event_v1`, and records one `telloya_enquiry_notification_intents` row per lead. Intent status stays `pending` or `skipped_*` until a real `communications` row exists. `queued` is not recorded without that row.
-6. Customer workspace RPCs already require a matching `commercial_usage_events` customer-phone row (or a bound admission). Web QA uses `call_scope='admin_web_qa'`. Controlled telephone tests are classified server-side from `commercial_agent_test_bindings` / open `commercial_agent_test_intents` (caller-supplied `callScope` is ignored), stored as `controlled_telephone_test`, billed through the existing `admin_web_qa` usage path, and excluded from customer enquiry lists. Production telephone tests do not notify the customer. DEV operators may use designated test recipients only.
+6. Customer workspace RPCs already require a matching `commercial_usage_events` customer-phone row (or a bound admission). Web QA uses `call_scope='admin_web_qa'`. Controlled telephone tests are classified only from a `commercial_agent_test_bindings` row whose intent matches the number owner's environment, customer, subscription, location and agent. That classification is persisted on the lead for the provider call id and reused for started, ended, analysed and delayed events. An open test window does not classify an unbound call. Caller-supplied `callScope` is ignored. Tests are billed through the existing `admin_web_qa` usage path and excluded from customer enquiry lists. Production telephone tests do not notify the customer. DEV operators may use designated test recipients only.
 
 Do not use `telloya_voice_number_bindings` with `active=true` for commercially owned numbers. Commercial guard already rejects that combination. The operational webhook does not activate those bindings.
 
 ## Source-only migration
 
 - File: `supabase/migrations/20261205010000_telloya_operational_call_integration_v1.sql`
-- 115194 characters / 115198 bytes
-- MD5 `e2cf803fd5cb1853925835b55504a8b4`
-- SHA-256 `27bbe02c63a7f04c64797b790e9f5a2480190955d4c1b22759b580e28f12fa76`
+- 118324 characters / 118328 bytes
+- MD5 `09c745ef871abf2f0c03ed31cbfd2cf8`
+- SHA-256 `fb92ef19f1137f2d8688697504c0f047be6369e77a2b7924998463368b487d93`
 - `appliedToDev: false`, `containsDataChange: true` (one DRAFT `TELLOYA_ENQUIRY_CAPTURED` catalogue row), `safeToReplay: false`
 
-The file extends `telloya_voice_leads`; it does not create a second call table, lead table, usage ledger, polling notification worker, or customer dashboard. Missing analysis is reconciled through `telloya_operational_reconcile_missing_analysis_v1` (called from ingest, including duplicates, and from the existing job worker start). Approved-template mail uses `telloya_enquiry_queue_mail_v1` plus the existing dispatcher.
+The file extends `telloya_voice_leads`; it does not create a second call table, lead table, usage ledger, polling notification worker, or customer dashboard. Missing analysis is reconciled through `telloya_operational_reconcile_missing_analysis_v1` (called from ingest, including duplicates, and from the existing job worker start). Pending enquiry mail without a communication is listed by `telloya_enquiry_list_pending_mail_v1` from the same job worker start and composed through the existing queue RPC. Approved-template mail uses `telloya_enquiry_queue_mail_v1` plus the existing dispatcher. Production is not given a customer origin in this phase.
 
 ## Webhook contract
 
@@ -127,8 +127,9 @@ Required flow after an actionable enquiry is identified:
 1. Resolve an approved template and a verified, location-configured recipient (DEV customer mail also requires the existing offer-mail allowlist; controlled telephone tests use designated test recipients only).
 2. Insert a `communications` row (`QUEUED`, `content_locked`) and enqueue `SEND_EMAIL` through the existing outbox.
 3. Record the real `communication_id` on `telloya_enquiry_notification_intents`.
-4. On the Admin develop lane, claim immediately through `dev_mail_dispatch_claim_telloya_enquiry_v1` and the shared Resend handler. Production uses the existing job worker. There is no extra polling worker.
-5. Provider acceptance and delivery update the communication and the intent. Admin operations distinguish queued, accepted, delivered, failed and skipped from those rows.
+4. On the Admin develop lane, claim immediately through `dev_mail_dispatch_claim_telloya_enquiry_v1` and the shared Resend handler. The develop customer origin is `devCustomerPortalOrigin` (same-team develop Customer Preview). Production uses the existing job worker for already-queued `SEND_EMAIL` jobs and is not given a customer origin or `COMMUNICATIONS_SEND_ENABLED` in this phase. There is no extra polling worker.
+5. If compose or queue fails after ingest leaves `pending`, the existing job worker start lists those leads through `telloya_enquiry_list_pending_mail_v1` and retries compose/queue. A later webhook can recover other pending leads too. A duplicate of the same call is not required.
+6. Provider acceptance and delivery update the communication and the intent. Admin operations distinguish queued, accepted, delivered, failed and skipped from those rows.
 
 `queued`, `accepted` and `delivered` are not reported without a matching communication. Information-only calls are not notified merely because a callback number exists. Duplicate webhooks re-dispatch a previously queued but undispatched communication. Enquiry rows remain if dispatch fails.
 
@@ -164,8 +165,22 @@ No unsupported AI-training or retention assurances.
 6. In Retell, subscribe **account** webhook events `call_started`, `call_ended`, `call_analyzed` to `https://dev-hooks.profilerelaunch.com/api/webhooks/retell`. Do not register the inbound-call webhook until admission is verified. Leave default inbound agent unset.
 7. Paste the post-call analysis fields above. Enable Basic Attributes Only.
 8. Set `TELLOYA_VOICE_WEBHOOK_ENABLED=true` on Admin Preview only.
-9. Place one controlled DEV test call (or a controlled Admin web call). Confirm: signature 204, lead row, usage event for live customer-phone calls only, customer workspace enquiry after `call_ended` usage, Admin operations row. While the template is DRAFT the intent is `skipped_draft_template`. Controlled telephone tests must not consume live allowance or notify the customer recipient.
+9. Place one controlled DEV test call (or a controlled Admin web call). Confirm: signature 204, lead row, usage event for live customer-phone calls only, customer workspace enquiry after `call_ended` usage, Admin operations row. While the template is DRAFT the intent is `skipped_draft_template`. Controlled telephone tests must not consume live allowance or notify the customer recipient. Follow the controlled DEV telephone-test inspection steps below.
 10. To disable: set `TELLOYA_VOICE_WEBHOOK_ENABLED` to anything except `true`, or remove the Retell webhook subscription. Existing leads remain. Do not replay migrations.
+
+## Controlled DEV telephone-test inspection
+
+Authorised operators inspect a bound telephone test without consuming live allowance or mailing a real customer.
+
+1. Record the customer, location, agent and number on Paid setup as usual. Do not enable admission or forwarding.
+2. Create the server-side test intent for that environment, customer, subscription, location and agent, then bind the provider call id from the provider response (`commercial_agent_test_bindings`). Do not type a call id into an ingest payload. An open window without that binding must not classify a later inbound as a test.
+3. Place the controlled DEV telephone test against the bound call id. Ingest classifies `controlled_telephone_test` from the binding, persists that on the lead, and keeps it for started, ended, analysed and delayed events even after the intent window expires.
+4. Confirm Admin operations shows the test lead. Confirm `commercial_usage_events` for that provider call id is `admin_web_qa` (or absent as customer_phone). Remaining included minutes on the customer subscription must not change.
+5. Confirm the customer dashboard enquiry list and enquiry detail for that location do not include the test lead (`call_scope` is not `customer_phone`).
+6. Notification: Production tests stay `skipped_test`. DEV tests may notify only `telloya_enquiry_notification_test_recipients` after the template is separately approved. While `TELLOYA_ENQUIRY_CAPTURED` is DRAFT the intent is `skipped_draft_template`. Do not add a real customer mailbox to the test-recipient list.
+7. Unrelated genuine calls to the same number during the window remain `customer_phone` unless they have their own matching binding.
+
+Do not dispatch hosted email, place live customer calls, or open admission from this inspection.
 
 ## Launch blockers (owner decisions)
 
@@ -178,4 +193,4 @@ No unsupported AI-training or retention assurances.
 
 ## Local testing
 
-Signed fixture → Admin webhook handler → ingest RPC → lead + usage. Draft-template skip remains the hosted path. Local tests cover approved-template communication creation, mocked-provider dispatch, communication-id association, provider acceptance, failed dispatch retry, duplicate webhook recovery, verified and unverified recipients, information-only calls, unapproved extraction fields, controlled telephone-test isolation, missing analysis without a subsequent call, delayed analysis, redaction of additional answers, and refusal to restore redacted personal information. No live provider or financial side effects.
+Signed fixture → Admin webhook handler → ingest RPC → lead + usage. Draft-template skip remains the hosted path. Local tests cover approved-template communication creation, mocked-provider dispatch, communication-id association, provider acceptance, failed dispatch retry, duplicate webhook recovery, pending-mail recovery without a duplicate webhook, verified and unverified recipients, information-only calls, unapproved extraction fields, controlled telephone-test isolation, test-window expiry between events, concurrent test and genuine calls, delayed test analysis, Customer A/B ownership isolation, mixed agent/number rejection, missing analysis without a subsequent call, delayed analysis, redaction of additional answers, and refusal to restore redacted personal information. No live provider or financial side effects.

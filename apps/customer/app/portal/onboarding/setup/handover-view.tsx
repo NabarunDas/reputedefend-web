@@ -9,6 +9,7 @@ import {
   type SetupCentrePlanInput,
   type SetupMilestoneState,
   type SetupQuestionnaireInput,
+  type SetupPreferenceReviewInput,
 } from "@/lib/portal/onboarding/setup-centre"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
 import { CopyForwardingNumber } from "./copy-number"
@@ -279,6 +280,7 @@ function SubscriptionSetup({
   plan,
   questionnaire,
   evidence,
+  preferenceReview,
   contact,
 }: {
   subscription: HandoverSubscription
@@ -286,6 +288,7 @@ function SubscriptionSetup({
   plan: SetupCentrePlanInput | null
   questionnaire: SetupQuestionnaireInput | null
   evidence: SetupAssistanceInput | null
+  preferenceReview: SetupPreferenceReviewInput | null
   contact: {
     contactName: string | null
     contactEmail: string | null
@@ -293,7 +296,7 @@ function SubscriptionSetup({
     timezoneHint: string | null
   }
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview)
   return (
     <article className="setup-centre-subscription">
       <SetupHero model={model} />
@@ -333,6 +336,7 @@ export function HandoverView({
   plans = {},
   questionnaires = {},
   assistanceEvidence = {},
+  preferenceReviews = {},
   contacts = {},
 }: {
   subscriptions: readonly HandoverSubscription[]
@@ -343,6 +347,7 @@ export function HandoverView({
     assistance: SetupAssistanceView | null
     consultation: SetupConsultationView | null
   } | null>>
+  preferenceReviews?: Readonly<Record<string, SetupPreferenceReviewInput | null>>
   contacts?: Readonly<Record<string, {
     contactName: string | null
     contactEmail: string | null
@@ -372,6 +377,7 @@ export function HandoverView({
             plan={plans[subscription.reference] ?? (subscription.plan ? { tier: subscription.plan } : null)}
             questionnaire={questionnaires[subscription.reference] ?? null}
             evidence={assistanceEvidence[subscription.reference] ?? null}
+            preferenceReview={preferenceReviews[subscription.reference] ?? null}
             contact={contacts[subscription.reference] ?? {
               contactName: null,
               contactEmail: null,

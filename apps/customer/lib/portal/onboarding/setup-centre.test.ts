@@ -178,6 +178,56 @@ describe("presentSetupCentre", () => {
     expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/Scheduled for/i)
   })
 
+  it("surfaces preference review states from authoritative evidence only", () => {
+    const ready = presentSetupCentre(
+      base,
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+      {
+        assistance: null,
+        consultation: {
+          status: "completed",
+          arrangedAt: "2026-12-10T10:00:00.000Z",
+          arrangedTimezone: "Europe/London",
+          contactMethod: "telephone",
+          meetingDetails: null,
+          customerNotes: null,
+          completedAt: "2026-12-10T11:00:00.000Z",
+        },
+      },
+      { customerState: "ready_for_review", reviewVersion: 1 },
+    )
+    expect(ready.primaryAction?.label).toBe("Review your receptionist preferences")
+    expect(ready.primaryAction?.href).toBe("/portal/onboarding/setup/VC-26-W6WUPJ/preferences")
+    expect(ready.nextActionLabel).toBe("Ready for your review")
+    expect(ready.milestones.find(step => step.key === "preferences")?.state).toBe("waiting_customer")
+    expect(ready.primaryAction?.note).toMatch(/does not turn the receptionist on/i)
+
+    const requested = presentSetupCentre(
+      base,
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+      null,
+      { customerState: "change_requested", reviewVersion: 1 },
+    )
+    expect(requested.nextActionLabel).toBe("Changes requested")
+    expect(requested.milestones.find(step => step.key === "preferences")?.state).toBe("waiting_telloya")
+
+    const confirmed = presentSetupCentre(
+      base,
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+      null,
+      { customerState: "preparing_receptionist", reviewVersion: 2 },
+    )
+    expect(confirmed.nextActionLabel).toBe("Preparing your receptionist")
+    expect(confirmed.primaryAction?.note).toMatch(/not operational yet/i)
+    expect(confirmed.milestones.find(step => step.key === "personalise")?.detail).toMatch(/not live yet/i)
+  })
+
   it("shows review CTA after questionnaire submission without inventing consultation completion", () => {
     const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "submitted" })
     expect(model.primaryAction?.label).toBe("Review your answers")

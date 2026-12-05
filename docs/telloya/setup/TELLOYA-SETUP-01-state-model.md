@@ -34,8 +34,8 @@ SETUP-01 never marks a step complete without backend evidence matching that step
 | Consultation requested | Customer / Admin | Request ≠ confirmed booking |
 | Consultation arranged | Admin | Explicit schedule evidence required before promising times |
 | Consultation completed | Admin | Required before marking consultation complete in UI |
-| Final preferences awaiting customer confirmation | Shared | Material Admin edits visible to customer |
-| Final preferences confirmed | Customer attestation via controlled source | Feeds configuration |
+| Final preferences awaiting customer confirmation | Shared | SETUP-04 published snapshot; customer topic review |
+| Final preferences confirmed | Customer attestation of a named review version | SETUP-04 confirmed snapshot; configuration input only |
 
 ## Admin journey (existing + target)
 

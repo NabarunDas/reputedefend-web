@@ -65,6 +65,10 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
       consultationStatus: null,
       consultationArrangedAt: null,
       consultationRecordVersion: null,
+      preferenceReviewStatus: null,
+      preferenceReviewVersion: null,
+      preferenceReviewRecordVersion: null,
+      configurationReadinessStatus: null,
       setupFilter: null,
     })
   })
@@ -83,8 +87,12 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
         consultationStatus: "to_arrange",
         consultationArrangedAt: null,
         consultationRecordVersion: 0,
-        setupFilter: "assistance_requested",
-        nextAction: "Review assistance request",
+        preferenceReviewStatus: "change_requested",
+        preferenceReviewVersion: 1,
+        preferenceReviewRecordVersion: 2,
+        configurationReadinessStatus: null,
+        setupFilter: "preferences_change_requested",
+        nextAction: "Review requested preference changes",
       }],
     })
     expect(items?.[0]).toMatchObject({
@@ -95,8 +103,10 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
       assistanceRecordVersion: 2,
       consultationStatus: "to_arrange",
       consultationRecordVersion: 0,
-      setupFilter: "assistance_requested",
-      nextAction: "Review assistance request",
+      preferenceReviewStatus: "change_requested",
+      preferenceReviewVersion: 1,
+      setupFilter: "preferences_change_requested",
+      nextAction: "Review requested preference changes",
     })
   })
 
@@ -126,5 +136,7 @@ describe("filterSetupQueueItems", () => {
     expect(filterSetupQueueItems(items, "awaiting_questionnaire")).toHaveLength(1)
     expect(setupFilterLabel("all")).toBe("All")
     expect(setupFilterLabel("submitted_for_review")).toBe("Submitted for review")
+    expect(setupFilterLabel("preferences_ready_for_review")).toBe("Ready for customer review")
+    expect(setupFilterLabel("preparing_receptionist")).toBe("Preparing receptionist")
   })
 })

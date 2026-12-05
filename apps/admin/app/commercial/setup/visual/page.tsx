@@ -7,6 +7,7 @@ import {
 import {
   SetupAssistancePanel,
   SetupConsultationPanel,
+  SetupPreferenceReviewPanel,
   SetupQuestionnairePanel,
 } from "../setup-enrichment-panels"
 
@@ -56,7 +57,11 @@ const item: SetupQueueItem = {
   consultationStatus: "arranged",
   consultationArrangedAt: "2026-12-10T15:00:00.000Z",
   consultationRecordVersion: 2,
-  setupFilter: "consultation_arranged",
+  preferenceReviewStatus: "draft",
+  preferenceReviewVersion: 1,
+  preferenceReviewRecordVersion: 2,
+  configurationReadinessStatus: null,
+  setupFilter: "preferences_preparing",
   checklist: [
     { key: "payment", label: "Payment confirmed", state: "complete" },
     { key: "preferences", label: "Business and service preferences", state: "planned" },
@@ -164,6 +169,66 @@ export default function SetupAssistanceVisualPage() {
               createdAt: "2026-12-02T09:00:00.000Z",
             },
           ],
+        }}
+      />
+      <SetupPreferenceReviewPanel
+        item={{ ...item, consultationStatus: "completed" }}
+        persistMode="local"
+        fixture={{
+          status: "ready",
+          subscriptionId: item.subscriptionId!,
+          reference: item.reference,
+          consultationStatus: "completed",
+          consultationRecordVersion: 2,
+          reviewedQuestionnaireVersion: 3,
+          outstandingInformation: "Confirm bank-holiday cover for the dock.",
+          agreedNextActions: "Publish for customer review after hours are confirmed.",
+          questionnaireRecordVersion: 3,
+          questionnaireStatus: "submitted",
+          currentQuestionnaireAnswers: answers,
+          currentQuestionnaireUncertainty: { "receptionist.accent": true },
+          currentLocationOverrides: [],
+          review: {
+            id: "a033a000-0000-4000-8000-000000000099",
+            reviewVersion: 1,
+            recordVersion: 2,
+            status: "draft",
+            questionnaireRecordVersion: 3,
+            consultationRecordVersion: 2,
+            reviewedQuestionnaireVersion: 3,
+            answers,
+            uncertainty: { "receptionist.accent": true },
+            locationOverrides: [],
+            completeness: {
+              blocking: [],
+              incomplete: [{ path: "receptionist.accent", label: "Preferred accent", reason: "uncertain" }],
+              optional: [{ path: "business.website", label: "Website", reason: "optional_empty" }],
+              publishable: true,
+            },
+            outstandingInformation: "Confirm bank-holiday cover for the dock.",
+            agreedNextActions: "Publish for customer review after hours are confirmed.",
+            publishedAt: null,
+            confirmedAt: null,
+            updatedAt: "2026-12-04T10:00:00.000Z",
+          },
+          versions: [{
+            reviewVersion: 1,
+            recordVersion: 2,
+            status: "draft",
+            publishedAt: null,
+            confirmedAt: null,
+            supersededByReviewVersion: null,
+          }],
+          changeRequests: [{
+            id: "a033a000-0000-4000-8000-00000000009a",
+            reviewVersion: 1,
+            notes: "Please use a calmer greeting on the dock line.",
+            status: "open",
+            createdAt: "2026-12-04T11:00:00.000Z",
+            addressedAt: null,
+            addressedByReviewVersion: null,
+          }],
+          configurationReadiness: null,
         }}
       />
       <SetupQuestionnairePanel

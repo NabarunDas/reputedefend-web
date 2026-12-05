@@ -12,13 +12,13 @@ Structured customer assistance requests, Admin-assisted questionnaire editing, c
 - Admin read/edit of the same questionnaire draft contract (`admin_save`) with optimistic concurrency
 - Consultation arrange / reschedule / cancel / complete with explicit recorded evidence
 - Customer milestone updates from real assistance and consultation status
-- Source-only migration `20261203200000_commercial_setup_assistance_consultation_v1.sql`
+- Source-only migration `20261203200000_commercial_setup_assistance_consultation_v1.sql` — **applied to DEV once** (verified head `20261203200000`, 140 ledger entries)
 
 **Not delivered (deferred to SETUP-04+)**
 
 - Final customer preference confirmation
 - Provider / Retell configuration, telephone allocation, activation
-- Hosted apply of `20261203200000`, Production changes, payments, unsolicited mail dispatch
+- Production changes, payments, unsolicited mail dispatch
 
 ## Shared questionnaire reuse
 
@@ -42,9 +42,9 @@ See `TELLOYA-SETUP-03-state-model.md`.
 - Bytes: 87794
 - MD5: `2f47cf14485a58fd095f6ec963f9d391`
 - SHA-256: `335e76a26b0cf3836584deb1a35b354b3778bc53a29413ddc4d5b6688f5b36ad`
-- Manifest: `appliedToDev: false` (source-only pending)
-- Verified DEV ledger reconciled to **139** applied / head `20261203180000`
-- Do not apply from Cursor. Do not edit applied migrations. Do not apply to Production from this workstream.
+- Manifest: `appliedToDev: true` (independently verified as applied exactly once)
+- Verified DEV ledger reconciled to **140** applied / head `20261203200000`
+- Do not replay. Do not edit applied migrations. Do not apply to Production from this workstream.
 
 ### Objects
 
@@ -84,7 +84,7 @@ No catalogue DRAFT insert was required to ship the workflow. No hosted test comm
 
 ## Known limitations
 
-- Migration `20261203200000` remains unapplied until independent DEV verification
+- Migration `20261203200000` is applied on DEV exactly once and must not be replayed
 - Admin assisted UI uses structured JSON editors for answers/overrides (operational, not a full visual twin of the customer form)
 - No external calendar integration
 - Communication events are designed but not queued or sent

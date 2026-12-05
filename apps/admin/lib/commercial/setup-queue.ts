@@ -220,6 +220,10 @@ export type SetupQueueItem = {
   consultationStatus: ConsultationQueueStatus | null
   consultationArrangedAt: string | null
   consultationRecordVersion: number | null
+  preferenceReviewStatus: string | null
+  preferenceReviewVersion: number | null
+  preferenceReviewRecordVersion: number | null
+  configurationReadinessStatus: string | null
   setupFilter: SetupQueueFilter | null
 }
 
@@ -727,6 +731,14 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
     if (consultationArrangedAt === undefined) return null
     const consultationRecordVersion = optionalNonNegativeInt(row.consultationRecordVersion)
     if (consultationRecordVersion === undefined) return null
+    const preferenceReviewStatus = optionalStepText(row.preferenceReviewStatus)
+    if (preferenceReviewStatus === undefined) return null
+    const preferenceReviewVersion = optionalNonNegativeInt(row.preferenceReviewVersion)
+    if (preferenceReviewVersion === undefined) return null
+    const preferenceReviewRecordVersion = optionalNonNegativeInt(row.preferenceReviewRecordVersion)
+    if (preferenceReviewRecordVersion === undefined) return null
+    const configurationReadinessStatus = optionalStepText(row.configurationReadinessStatus)
+    if (configurationReadinessStatus === undefined) return null
     const setupFilter = optionalSetupFilter(row.setupFilter)
     if (setupFilter === undefined) return null
     if (JSON.stringify(row).includes("cus_") || JSON.stringify(row).includes("evt_")) return null
@@ -780,6 +792,10 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       consultationStatus,
       consultationArrangedAt,
       consultationRecordVersion,
+      preferenceReviewStatus,
+      preferenceReviewVersion,
+      preferenceReviewRecordVersion,
+      configurationReadinessStatus,
       setupFilter,
     })
   }

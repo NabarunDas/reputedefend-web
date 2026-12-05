@@ -343,6 +343,8 @@ export const acceptanceMatrix: AcceptanceRow[] = [
       "app/commercial/setup/setup-queue-view.test.tsx",
       "app/commercial/setup/setup-questionnaire-form.test.tsx",
       "lib/commercial/setup-assistance-consultation.database.test.ts",
+      "lib/commercial/setup-preference-review.database.test.ts",
+      "lib/commercial/setup-preference-review-parsers.test.ts",
       "lib/commercial/questionnaire-contract-parity.test.ts",
       "lib/commercial/begin-setup-command.test.ts",
       "lib/commercial/begin-setup.database.test.ts",

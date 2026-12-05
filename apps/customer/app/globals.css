@@ -7615,3 +7615,151 @@ button.login-text-action:disabled {
 .setup-centre-consultation h2 {
   margin: 0;
 }
+
+.setup-pref {
+  --ink: #10261F;
+  --muted: #5D6D66;
+  --line: color-mix(in srgb, #0b3d34 14%, #F7F8F3);
+  --surface: #FFFFFF;
+  --ivory: #F7F8F3;
+  --emerald: #0b3d34;
+  --emerald-deep: #001A15;
+  --lime: #C5E8B4;
+  --lime-bright: #c6f26d;
+  color: var(--ink);
+  display: grid;
+  gap: 1.1rem;
+  max-width: 52rem;
+  overflow-wrap: anywhere;
+}
+
+.setup-pref-hero-glow {
+  position: absolute;
+  inset: auto -18% -46% auto;
+  width: 58%;
+  height: 72%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--lime) 28%, transparent), transparent 72%);
+  pointer-events: none;
+}
+
+.setup-pref-hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 0.65rem;
+  padding: 1.4rem 1.35rem 1.5rem;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--lime, #C5E8B4) 22%, transparent), transparent 55%),
+    linear-gradient(165deg, color-mix(in srgb, var(--ink) 88%, var(--green)) 0%, var(--ink) 58%, var(--emerald-deep, #001A15) 100%);
+  color: #fffdf6;
+  box-shadow: var(--shadow-soft);
+}
+
+.setup-pref-lockup {
+  width: min(192px, 70vw);
+  height: auto;
+}
+
+.setup-pref-kicker {
+  margin: 0;
+  color: color-mix(in srgb, var(--lime) 78%, white);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.setup-pref-hero h1,
+.setup-pref-confirm h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.55rem, 3.4vw, 2.15rem);
+  line-height: 1.12;
+  color: #fffdf6;
+}
+
+.setup-pref-hero .lead,
+.setup-pref-confirm p {
+  margin: 0;
+  max-width: 52ch;
+  color: color-mix(in srgb, #D7E5DB 88%, white);
+  line-height: 1.5;
+}
+
+.setup-pref-card,
+.setup-pref-actions,
+.setup-pref-confirm {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--ivory, #fffdf6) 88%, white);
+}
+
+.setup-pref-confirm {
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--green) 28%, #0f3d2e) 0%, var(--ink) 100%);
+  color: #fffdf6;
+}
+
+.setup-pref-card h2,
+.setup-pref-card h3 {
+  margin: 0;
+}
+
+.setup-pref-facts {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+}
+
+.setup-pref-facts div {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.setup-pref-facts dt {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 65%, gray);
+}
+
+.setup-pref-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.setup-pref-faqs {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.setup-pref-buttons,
+.setup-pref-change {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.setup-pref-change textarea,
+.setup-pref-actions textarea {
+  width: 100%;
+  min-height: 7rem;
+}
+
+@media (min-width: 720px) {
+  .setup-pref-buttons {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 390px) {
+  .setup-pref-hero,
+  .setup-pref-card,
+  .setup-pref-actions {
+    padding: 0.9rem;
+  }
+}

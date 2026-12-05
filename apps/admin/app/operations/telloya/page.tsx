@@ -1,8 +1,17 @@
+import Link from "next/link"
 import { loadTelloyaOperations } from "@/lib/commercial/telloya-operational-monitor"
+import { PageHeader } from "../../ui"
 import { TelloyaOperationsView } from "./telloya-operations-view"
 
 export const metadata = { title: "Telloya operations" }
 
 export default async function TelloyaOperationsPage() {
-  return <TelloyaOperationsView items={await loadTelloyaOperations()} />
+  return <section className="page">
+    <Link className="back-link" href="/commercial/setup">Back to paid setup</Link>
+    <PageHeader
+      title="Telloya operations"
+      description="Service status for allocated Telloya numbers. Caller names, transcripts and recordings are not shown. Live admission and activation stay closed."
+    />
+    <TelloyaOperationsView items={await loadTelloyaOperations()} />
+  </section>
 }

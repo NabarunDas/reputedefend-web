@@ -55,7 +55,7 @@ export default async function MoneyPage() {
   return <section className="page">
     <PageHeader title="Money" description="Payment obligations, success-fee invoices and Guard subscriptions. A Managed success fee is not collected in advance and a saved card is not required. This page cannot mark a payment paid, mark a refund, force a success, change an amount, or override paid-through." />
     <section className="panel">
-      <h2>Service orders</h2>
+      <h2 id="service-orders">Service orders</h2>
       {!money.orders.length ? <EmptyState>No accepted service orders.</EmptyState> : <div className="table-scroll" role="region" aria-label="Money" tabIndex={0}>
         <table>
           <thead><tr><th>Order</th><th>Amount</th><th>Model</th><th>Obligation</th><th>Setup</th><th>Next action</th></tr></thead>
@@ -75,7 +75,7 @@ export default async function MoneyPage() {
       </div>}
     </section>
     <section className="panel">
-      <h2>Guard subscriptions</h2>
+      <h2 id="guard-subscriptions">Guard subscriptions</h2>
       <p>One Stripe subscription per location. Subscription active is not entitlement. Confirmed invoice payment sets paid-through.</p>
       {!(guard.subscriptions || []).length ? <EmptyState>No Guard subscriptions.</EmptyState> : <div className="table-scroll" role="region" aria-label="Guard subscriptions" tabIndex={0}>
         <table>

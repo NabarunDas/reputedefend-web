@@ -345,7 +345,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "The paid setup page stays closed and does not query the queue. No setup command is offered.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/commercial/setup-queue-flag.ts"],
+    readBy: ["apps/admin/lib/commercial/setup-queue-flag.ts", "apps/admin/lib/workspace/readiness.ts"],
   },
   {
     name: "ADMIN_COMMERCIAL_BEGIN_SETUP_ENABLED",
@@ -449,7 +449,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Customer call-usage events are closed. The controlled Admin web-call path is unchanged.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/commercial/usage-events-flag.ts"],
+    readBy: ["apps/admin/lib/commercial/usage-events-flag.ts", "apps/admin/lib/workspace/readiness.ts"],
   },
   {
     name: "TELLOYA_INBOUND_ADMISSION_ENABLED",
@@ -465,6 +465,7 @@ export const environmentContract: readonly EnvVariable[] = [
     readBy: [
       "apps/admin/lib/commercial/inbound-admission-flag.ts",
       "apps/admin/lib/commercial/retell-webhook.ts",
+      "apps/admin/lib/workspace/readiness.ts",
     ],
   },
   {
@@ -481,6 +482,7 @@ export const environmentContract: readonly EnvVariable[] = [
     readBy: [
       "apps/admin/lib/commercial/retell-webhook-flag.ts",
       "apps/admin/lib/commercial/retell-webhook.ts",
+      "apps/admin/lib/workspace/readiness.ts",
     ],
   },
   {
@@ -598,6 +600,7 @@ export const environmentContract: readonly EnvVariable[] = [
     readBy: [
       "apps/admin/app/commercial/setup/visual/page.tsx",
       "apps/admin/app/operations/telloya/visual/page.tsx",
+      "apps/admin/app/workspace/preview/layout.tsx",
       "apps/admin/lib/auth/config.ts",
       "apps/admin/proxy.ts",
       "apps/customer/app/login/visual/page.tsx",
@@ -946,7 +949,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "communicationsSendEnabled() is false, the Admin queue command refuses and neither the scheduled worker nor the develop DEV runner sends. A customer acceptance can still queue a payment email from the stored quotation.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/communications/gate.ts"],
+    readBy: ["apps/admin/lib/communications/gate.ts", "apps/admin/lib/workspace/readiness.ts"],
   },
   {
     name: "COMMUNICATIONS_INBOUND_ENABLED",
@@ -959,7 +962,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "communicationsInboundEnabled() is false and the inbound webhook answers 503.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/conversations/gate.ts"],
+    readBy: ["apps/admin/lib/conversations/gate.ts", "apps/admin/lib/workspace/readiness.ts"],
   },
   {
     name: "COMMUNICATIONS_FROM_EMAIL",

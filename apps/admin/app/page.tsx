@@ -33,14 +33,27 @@ import {
   TodaySummary,
   TodayUpcoming,
 } from "./today/panels"
+import { BusinessOverview } from "./workspace/business-overview"
 import { PageHeader } from "./ui"
 
-export const metadata = { title: "Today" }
+export const metadata = { title: "Business overview" }
+
+function greeting(now: Date): string {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/London" }).format(now))
+  if (hour < 12) return "Good morning"
+  if (hour < 17) return "Good afternoon"
+  return "Good evening"
+}
 
 /** The workbench itself, given a model. The loader stays in the page. */
 export function TodayPage({ model, now }: { model: TodayWorkModel; now: Date }) {
   return <section className="page today-page">
-    <PageHeader title="Today" description={ukDay(now)} />
+    <PageHeader
+      title="Business overview"
+      description={<>{greeting(now)}. {ukDay(now)}. What needs attention across ProfileRelaunch, Relaunch Guard and Telloya.</>}
+      actions={<Link className="button-link" href="/enquiries/new">New enquiry</Link>}
+    />
+    <BusinessOverview model={model} />
     <TodaySummary summary={model.summary} complete={model.caseWork.complete} />
     <TodayHealthStrip health={model.health} />
 

@@ -23,6 +23,17 @@ export default async function RecordPage({ params, searchParams }: { params: Pro
   return <section className="page">
     <Link className="back-link" href={`/records/${entity}`}>Back to {entities[entity].toLowerCase()}</Link>
     <PageHeader title={r.name || "Unnamed location"} description={`Record ID: ${r.id} · Version ${r.version}`} />
+    {entity === "client" && <nav className="section-nav" aria-label="Customer">
+      <ul>
+        <li><Link href={`/records/client/${r.id}`} aria-current="page">Identity</Link></li>
+        <li><Link href={`/records/business`}>Businesses</Link></li>
+        <li><Link href="/cases">Cases</Link></li>
+        <li><Link href="/telloya/setup">Telloya setup</Link></li>
+        <li><Link href="/guard">Guard</Link></li>
+        <li><Link href="/money">Finance</Link></li>
+        <li><Link href="/records/duplicates">Duplicate review</Link></li>
+      </ul>
+    </nav>}
     <section className="panel">
       {entity === "client" && <p>Email: {r.email} — {r.emailVerified ? "verified" : "not verified"}<br />Phone: {r.phone || "Not recorded"} — {r.phoneVerified ? "verified" : "not verified"}</p>}
       {entity === "location" && <p>Business: <Link href={recordPath("business", r.businessId!)}>{r.businessName}</Link><br />Country: {r.country}</p>}

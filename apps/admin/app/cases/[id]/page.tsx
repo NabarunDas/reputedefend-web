@@ -22,6 +22,7 @@ import { isIntakeMailPublicRef } from "@/lib/case-intake-mail/offer"
 import { loadIntakeMailRetryOffer } from "@/lib/case-intake-mail/load"
 import { IntakeMailRetryPanel } from "./communications/intake-mail-retry"
 import { requireStaff } from "@/lib/require-staff"
+import { CaseSectionNav } from "../../workspace/case-nav"
 
 const GUIDED_REPORT_TITLES = new Set([
   "Review a correction to the Guided pack",
@@ -102,6 +103,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
 
   return <section className="page">
     <Link className="back-link" href="/cases">Back to cases</Link>
+    <CaseSectionNav caseId={c.id} current="overview" />
     {devWorkflow && <p><Link href={caseWorkflowHref(c.id)}>Case workflow</Link></p>}
     <CaseHeader c={c} flow={flow} />
     {flow.reopened && <p className="notice">This case was previously closed and has been reopened for further work.</p>}
@@ -248,7 +250,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
       </details>
     </section>
 
-    <section className="cockpit-group" aria-labelledby="case-history-heading">
+    <section className="cockpit-group" id="history" aria-labelledby="case-history-heading">
       <h2 className="cockpit-group-heading" id="case-history-heading">History</h2>
       <section className="panel">
         <h3>Case history</h3>

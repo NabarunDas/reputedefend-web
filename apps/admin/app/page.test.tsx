@@ -107,14 +107,15 @@ describe("the first thing on the page", () => {
   it("is the day, under one heading", async () => {
     await show()
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: "Business overview" })).toBeInTheDocument()
   })
 
   it("is not a wall of metric cards", async () => {
     serve([todayScenarios.adminApprovePack])
     await show()
     const headings = screen.getAllByRole("heading", { level: 2 }).map(node => node.textContent)
-    expect(headings[0]).toBe("Do next")
+    expect(headings[0]).toBe("Across the business")
+    expect(headings).toContain("Do next")
     // Management figures are present, but behind a disclosure and last.
     expect(headings.at(-1)).toBe("Management snapshot")
   })
@@ -373,7 +374,7 @@ describe("a quiet day", () => {
     await show()
     expect(screen.getByRole("heading", { level: 2, name: "No case, queue or Guard work needs attention" })).toBeInTheDocument()
     const headings = screen.getAllByRole("heading", { level: 2 }).map(node => node.textContent)
-    expect(headings).toEqual(["No case, queue or Guard work needs attention", "Coming up", "Management snapshot"])
+    expect(headings).toEqual(["Across the business", "No case, queue or Guard work needs attention", "Coming up", "Management snapshot"])
   })
 
   it("still names the missing monitoring schedule, which is not the same as no checks", async () => {

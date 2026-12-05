@@ -15,7 +15,15 @@ export default async function GuardPage() {
   const guard = await loadGuard()
   return <section className="page">
     <PageHeader title="Guard" description="Per-location onboarding, permission, baseline, rota, activation and subscription billing. A monitoring request is intake history only. Live monitoring, Stripe, refunds, twice-daily checks and alerts remain disabled. There is no Mark paid, Mark refunded, or override paid-through control." actions={<><a href="/guard/checks">Open Guard checks</a> <a href="/guard/alerts">Open Guard alerts</a></>} />
-    <section className="panel">
+    <nav className="section-nav" aria-label="Guard sections">
+      <ul>
+        <li><a href="#guard-enquiries">Enquiries</a></li>
+        <li><a href="#guard-onboarding">Onboarding</a></li>
+        <li><a href="#guard-businesses">Protected businesses</a></li>
+        <li><a href="/guard/checks">Checks and alerts</a></li>
+      </ul>
+    </nav>
+    <section className="panel" id="guard-enquiries">
       <h2>Monitoring requests</h2>
       {!guard.requests.length ? <EmptyState>No monitoring requests.</EmptyState> : guard.requests.map(request => <article key={request.id} className="stack">
         <h3>{request.businessName} · {request.locationName}</h3>
@@ -37,12 +45,12 @@ export default async function GuardPage() {
         />
       </article>)}
     </section>
-    <section className="panel">
+    <section className="panel" id="guard-onboarding">
       <h2>Included 30-day offer</h2>
       <p>Eligibility requires a restored Managed Relaunch on the same location, an accepted Managed order, and approved success evidence. The customer must choose it.</p>
       <CreateIncludedOfferForm />
     </section>
-    <section className="panel">
+    <section className="panel" id="guard-businesses">
       <h2>Coverages</h2>
       {!guard.coverages.length ? <EmptyState>No Guard coverages.</EmptyState> : <div className="table-scroll" role="region" aria-label="Guard coverages" tabIndex={0}>
         <table>

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { CaseSectionNav } from "../../../workspace/case-nav"
 import { getCase } from "@/lib/cases/queries"
 import { attachSubmissionSources } from "@/lib/case-flow/evidence"
 import { loadCaseFlowFacts } from "@/lib/case-flow/load"
@@ -201,7 +202,9 @@ export default async function CaseJourneyPage({
       precedingComplete: journey.steps.filter(step => step.id !== "CLOSURE").every(step => step.state === "COMPLETED" || step.state === "NOT_APPLICABLE"),
     })
     : null
-  return <CaseJourneyView
+  return <section className="page">
+    <CaseSectionNav caseId={detail.id} current="journey" />
+    <CaseJourneyView
     reference={detail.reference}
     customer={detail.client}
     business={detail.business}
@@ -229,7 +232,8 @@ export default async function CaseJourneyPage({
     locationId={detail.locationId}
     membership={membership}
     emailRecovery={quoteEmailRecovery}
-  />
+    />
+  </section>
 }
 
 /**

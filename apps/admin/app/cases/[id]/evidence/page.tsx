@@ -8,6 +8,7 @@ import { buildEvidenceWorkspaceModel } from "@/lib/evidence/workspace"
 import { getPreparedPackCase } from "@/lib/packs/queries"
 import { PageHeader } from "../../../ui"
 import { EvidenceWorkspace } from "./workspace-view"
+import { CaseSectionNav } from "../../../workspace/case-nav"
 
 export const metadata = { title: "Evidence" }
 
@@ -32,6 +33,7 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
   })
   return <section className="page case-workspace evidence-workspace">
     <Link className="back-link" href={`/cases/${caseDetail.id}`}>Back to case {caseDetail.reference}</Link>
+    <CaseSectionNav caseId={caseDetail.id} current="evidence" />
     <PageHeader
       title="Evidence"
       description={<>{caseDetail.reference} · {caseDetail.client} — {caseDetail.business}. Files are stored privately. A clean scan is required before view, download or review.</>}

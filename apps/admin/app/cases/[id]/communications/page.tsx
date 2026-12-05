@@ -14,6 +14,7 @@ import { loadIntakeMailRetryOffer } from "@/lib/case-intake-mail/load"
 import { PageHeader } from "../../../ui"
 import { CommunicationsWorkspace } from "./workspace-view"
 import { IntakeMailRetryPanel } from "./intake-mail-retry"
+import { CaseSectionNav } from "../../../workspace/case-nav"
 
 export const metadata = { title: "Communications" }
 
@@ -61,6 +62,7 @@ export default async function CaseCommunicationsPage({
   })
   return <section className="page case-workspace">
     <Link className="back-link" href={`/cases/${caseDetail.id}`}>Back to case {caseDetail.reference}</Link>
+    <CaseSectionNav caseId={caseDetail.id} current="messages" />
     <PageHeader
       title="Communications"
       description={<>{caseDetail.reference} · {caseDetail.client} — {caseDetail.business}. Outbound messages, delivery and conversations for this case.</>}

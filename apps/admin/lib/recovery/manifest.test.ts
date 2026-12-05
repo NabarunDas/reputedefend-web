@@ -287,10 +287,10 @@ describe("the migration chain manifest", () => {
       new URL("20261205010000_telloya_operational_call_integration_v1.sql", directory),
       "utf8",
     )
-    expect(Buffer.byteLength(operationalSql)).toBe(115198)
-    expect(createHash("md5").update(operationalSql).digest("hex")).toBe("e2cf803fd5cb1853925835b55504a8b4")
+    expect(Buffer.byteLength(operationalSql)).toBe(118328)
+    expect(createHash("md5").update(operationalSql).digest("hex")).toBe("09c745ef871abf2f0c03ed31cbfd2cf8")
     expect(createHash("sha256").update(operationalSql).digest("hex")).toBe(
-      "27bbe02c63a7f04c64797b790e9f5a2480190955d4c1b22759b580e28f12fa76",
+      "fb92ef19f1137f2d8688697504c0f047be6369e77a2b7924998463368b487d93",
     )
     expect(operationalSql).toContain("telloya_operational_ingest_event_v1")
     expect(operationalSql).toContain("admin_telloya_operations_v1")
@@ -300,8 +300,10 @@ describe("the migration chain manifest", () => {
     expect(operationalSql).toContain("telloya_filter_captured_answers_v1")
     expect(operationalSql).toContain("telloya_operational_resolved_scope_v1")
     expect(operationalSql).toContain("telloya_operational_reconcile_missing_analysis_v1")
+    expect(operationalSql).toContain("telloya_enquiry_list_pending_mail_v1")
     expect(operationalSql).toContain("telloya_lead_pii_locked_v1")
     expect(operationalSql).toContain("controlled_telephone_test")
+    expect(operationalSql).not.toContain("pg_catalog.now() <= intent.window_ends_at")
     expect(operationalSql).not.toContain("sk_live")
     expect(findMigration("20261205010000_telloya_operational_call_integration_v1.sql")).toMatchObject({
       version: "20261205010000",

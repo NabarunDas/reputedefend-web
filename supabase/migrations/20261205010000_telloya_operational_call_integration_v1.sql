@@ -351,7 +351,10 @@ CREATE FUNCTION admin_private.telloya_operational_resolved_scope_v1(
   p_call_ref text,
   p_to_number text,
   p_agent_id text,
-  p_location_id uuid
+  p_location_id uuid,
+  p_subscription_id uuid,
+  p_customer_id uuid,
+  p_existing_scope text
 )
 RETURNS text
 LANGUAGE plpgsql
@@ -359,32 +362,48 @@ STABLE
 SET search_path = ''
 AS $fn$
 BEGIN
+  -- Web QA has no destination number. Caller-supplied callScope is ignored.
   IF p_to_number IS NULL OR btrim(p_to_number) = '' THEN
     RETURN 'admin_web_qa';
   END IF;
+  -- Authoritative telephone-test identity is the append-only binding for this
+  -- provider call id. The intent must match the number owner's environment,
+  -- customer, subscription, location and agent. An open test window alone
+  -- does not classify an unbound call.
   IF EXISTS (
     SELECT 1
     FROM admin_private.commercial_agent_test_bindings binding
     WHERE binding.provider_call_id = p_call_ref
   ) THEN
-    RETURN 'controlled_telephone_test';
+    IF EXISTS (
+      SELECT 1
+      FROM admin_private.commercial_agent_test_bindings binding
+      JOIN admin_private.commercial_agent_test_intents intent
+        ON intent.id = binding.intent_id
+      WHERE binding.provider_call_id = p_call_ref
+        AND intent.environment = p_environment
+        AND intent.agent_ref = p_agent_id
+        AND intent.location_id = p_location_id
+        AND intent.subscription_id = p_subscription_id
+        AND intent.customer_id = p_customer_id
+    ) THEN
+      RETURN 'controlled_telephone_test';
+    END IF;
+    RETURN 'mismatch';
   END IF;
-  IF p_location_id IS NOT NULL AND EXISTS (
-    SELECT 1
-    FROM admin_private.commercial_agent_test_intents intent
-    WHERE intent.environment = p_environment
-      AND intent.agent_ref = p_agent_id
-      AND intent.location_id = p_location_id
-      AND pg_catalog.now() >= intent.window_starts_at
-      AND pg_catalog.now() <= intent.window_ends_at
-  ) THEN
-    RETURN 'controlled_telephone_test';
+  -- Persist the first durable classification for this provider call id.
+  -- Later events, including after the test window expires, keep it.
+  IF p_existing_scope IN ('controlled_telephone_test', 'admin_web_qa', 'customer_phone') THEN
+    RETURN p_existing_scope;
   END IF;
   RETURN 'customer_phone';
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION admin_private.telloya_operational_resolved_scope_v1(text, text, text, text, uuid)
+COMMENT ON FUNCTION admin_private.telloya_operational_resolved_scope_v1(text, text, text, text, uuid, uuid, uuid, text) IS
+  'Resolves call_scope from the destination number, a matching commercial_agent_test_bindings row, or the already-persisted lead classification. Open test windows do not classify unbound calls.';
+
+REVOKE ALL ON FUNCTION admin_private.telloya_operational_resolved_scope_v1(text, text, text, text, uuid, uuid, uuid, text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION admin_private.telloya_lead_pii_locked_v1(p_lead public.telloya_voice_leads)
@@ -597,10 +616,6 @@ BEGIN
     RETURN jsonb_build_object('outcome', 'unknown_binding');
   END IF;
 
-  v_scope := admin_private.telloya_operational_resolved_scope_v1(
-    v_environment, v_call_id, v_to_number, v_agent_id, v_owner.location_id
-  );
-
   SELECT * INTO v_lead
   FROM public.telloya_voice_leads
   WHERE environment = v_environment AND provider_call_ref = v_call_id
@@ -609,6 +624,31 @@ BEGIN
     v_lead.business_id IS DISTINCT FROM v_owner.business_id
     OR v_lead.location_id IS DISTINCT FROM v_owner.location_id
   ) THEN
+    INSERT INTO public.telloya_voice_event_receipts (
+      environment, provider_call_ref, event_type, body_sha256, processing_status
+    ) VALUES (
+      v_environment, v_call_id, v_event, v_hash, 'ignored_tenant'
+    );
+    PERFORM admin_private.telloya_operational_diagnostic_v1(
+      v_environment, v_event, v_call_id, v_hash, 'binding_mismatch'
+    );
+    RETURN jsonb_build_object('outcome', 'unknown_binding');
+  END IF;
+
+  v_scope := admin_private.telloya_operational_resolved_scope_v1(
+    v_environment,
+    v_call_id,
+    v_to_number,
+    v_agent_id,
+    v_owner.location_id,
+    v_owner.subscription_id,
+    v_owner.customer_id,
+    v_lead.call_scope
+  );
+  IF v_scope IS DISTINCT FROM 'admin_web_qa'
+     AND v_scope IS DISTINCT FROM 'controlled_telephone_test'
+     AND v_scope IS DISTINCT FROM 'customer_phone'
+  THEN
     INSERT INTO public.telloya_voice_event_receipts (
       environment, provider_call_ref, event_type, body_sha256, processing_status
     ) VALUES (
@@ -1007,6 +1047,48 @@ $fn$;
 REVOKE ALL ON FUNCTION public.telloya_operational_reconcile_missing_analysis_v1()
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.telloya_operational_reconcile_missing_analysis_v1()
+  TO service_role;
+
+CREATE FUNCTION admin_private.telloya_enquiry_list_pending_mail_v1()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_leads jsonb;
+BEGIN
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'leadId', pending.lead_id,
+    'environment', pending.environment
+  ) ORDER BY pending.updated_at, pending.lead_id), '[]'::jsonb)
+    INTO v_leads
+  FROM (
+    SELECT intent.lead_id, intent.environment, intent.updated_at
+    FROM admin_private.telloya_enquiry_notification_intents intent
+    WHERE intent.status = 'pending'
+      AND intent.communication_id IS NULL
+    ORDER BY intent.updated_at ASC, intent.lead_id ASC
+    LIMIT 20
+  ) pending;
+  RETURN jsonb_build_object('status', 'ready', 'leads', v_leads);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_enquiry_list_pending_mail_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.telloya_enquiry_list_pending_mail_v1()
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+  SELECT admin_private.telloya_enquiry_list_pending_mail_v1();
+$fn$;
+REVOKE ALL ON FUNCTION public.telloya_enquiry_list_pending_mail_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.telloya_enquiry_list_pending_mail_v1()
   TO service_role;
 
 CREATE FUNCTION admin_private.telloya_enquiry_mail_provider_ready_v1(p_communication uuid)

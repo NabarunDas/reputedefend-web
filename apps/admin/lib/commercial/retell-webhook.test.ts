@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { NextRequest } from "next/server"
+
+const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock("@/lib/auth/backend", () => ({ backend: () => mocks }))
+
+import { signRetellSignature } from "../../../telloya/lib/voice/signature"
+import { handleRetellWebhook } from "./retell-webhook"
+
+const origin = "https://admin.profilerelaunch.com"
+const NOW_MS = Date.parse("2026-12-05T12:00:00.000Z")
+const KEY = "synthetic_retell_dev_key_lane"
+
+function raw(event: string, call: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    event,
+    call: {
+      call_id: "call_ops_001",
+      agent_id: "agent_ops_a",
+      call_type: "phone_call",
+      direction: "inbound",
+      to_number: "+441632960010",
+      call_status: "ended",
+      start_timestamp: NOW_MS,
+      end_timestamp: NOW_MS + 90_000,
+      disconnection_reason: "user_hangup",
+      transcript: "do not store",
+      recording_url: "https://recordings.example.invalid/call",
+      ...call,
+    },
+  })
+}
+
+function req(body: string, signature: string | null) {
+  const headers: Record<string, string> = {}
+  if (signature) headers["x-retell-signature"] = signature
+  return new NextRequest(`${origin}/api/webhooks/retell`, {
+    method: "POST",
+    headers,
+    body,
+  })
+}
+
+const enabledEnv = {
+  TELLOYA_VOICE_WEBHOOK_ENABLED: "true",
+  TELLOYA_RETELL_DEV_API_KEY: KEY,
+  TELLOYA_INBOUND_ADMISSION_ENABLED: undefined,
+}
+
+beforeEach(() => {
+  mocks.rpc.mockReset()
+  vi.spyOn(Date, "now").mockReturnValue(NOW_MS)
+  vi.stubEnv("VERCEL_ENV", "preview")
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
+
+describe("Retell operational webhook", () => {
+  it("stays closed unless the flag, lane and key are present", async () => {
+    const body = raw("call_ended")
+    const signature = signRetellSignature(body, KEY, String(NOW_MS))
+    expect((await handleRetellWebhook(req(body, signature), {})).status).toBe(404)
+    expect((await handleRetellWebhook(req(body, signature), {
+      TELLOYA_VOICE_WEBHOOK_ENABLED: "TRUE",
+      TELLOYA_RETELL_DEV_API_KEY: KEY,
+    })).status).toBe(404)
+    vi.stubEnv("VERCEL_ENV", "")
+    expect((await handleRetellWebhook(req(body, signature), enabledEnv)).status).toBe(404)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("rejects an invalid signature before any database write", async () => {
+    const body = raw("call_ended")
+    const response = await handleRetellWebhook(req(body, "v=1,d=deadbeef"), enabledEnv)
+    expect(response.status).toBe(401)
+    await expect(response.json()).resolves.toMatchObject({ status: "unauthorized" })
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("rejects a reconstructed body that does not match the signed raw bytes", async () => {
+    const spaced = '{ "event": "call_ended", "call": { "call_id": "call_ops_001" } }'
+    const signature = signRetellSignature(spaced, KEY, String(NOW_MS))
+    const compacted = JSON.stringify(JSON.parse(spaced))
+    const response = await handleRetellWebhook(req(compacted, signature), enabledEnv)
+    expect(response.status).toBe(401)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("acknowledges a signed call_ended without returning caller content", async () => {
+    mocks.rpc.mockResolvedValue({ outcome: "accepted", notificationStatus: "skipped_draft_template" })
+    const body = raw("call_ended")
+    const response = await handleRetellWebhook(
+      req(body, signRetellSignature(body, KEY, String(NOW_MS))),
+      enabledEnv,
+    )
+    expect(response.status).toBe(204)
+    expect(await response.text()).toBe("")
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_operational_ingest_event_v1", expect.objectContaining({
+      p_event: expect.objectContaining({
+        environment: "dev",
+        event: "call_ended",
+        callId: "call_ops_001",
+        toNumber: "+441632960010",
+        agentId: "agent_ops_a",
+        callScope: "customer_phone",
+      }),
+    }))
+    const sent = JSON.stringify(mocks.rpc.mock.calls)
+    expect(sent).not.toMatch(/transcript|recording|do not store/i)
+  })
+
+  it("treats duplicate and unknown-binding outcomes as durable 204", async () => {
+    const body = raw("call_analyzed")
+    mocks.rpc.mockResolvedValueOnce({ outcome: "duplicate" })
+    expect((await handleRetellWebhook(
+      req(body, signRetellSignature(body, KEY, String(NOW_MS))),
+      enabledEnv,
+    )).status).toBe(204)
+    mocks.rpc.mockResolvedValueOnce({ outcome: "unknown_binding" })
+    expect((await handleRetellWebhook(
+      req(body, signRetellSignature(body, KEY, String(NOW_MS))),
+      enabledEnv,
+    )).status).toBe(204)
+  })
+
+  it("returns 503 when ingest persistence is unavailable", async () => {
+    mocks.rpc.mockRejectedValue(new Error("storage"))
+    const body = raw("call_started")
+    const response = await handleRetellWebhook(
+      req(body, signRetellSignature(body, KEY, String(NOW_MS))),
+      enabledEnv,
+    )
+    expect(response.status).toBe(503)
+  })
+
+  it("rejects inbound admission while unverified and still returns HTTP 200", async () => {
+    const inbound = JSON.stringify({
+      event: "call_inbound",
+      call_inbound: { from_number: "+447700900123", to_number: "+441632960010" },
+    })
+    const response = await handleRetellWebhook(
+      req(inbound, signRetellSignature(inbound, KEY, String(NOW_MS))),
+      enabledEnv,
+    )
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ call_inbound: { reject: true } })
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_operational_diagnostic_v1", expect.objectContaining({
+      p_event_type: "call_inbound",
+      p_reason: expect.stringMatching(/^[a-z0-9_]+$/),
+    }))
+    expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("+447700900123")
+  })
+
+  it("returns 413 for an oversized body without verifying a signature", async () => {
+    const huge = "x".repeat(70_000)
+    const response = await handleRetellWebhook(req(huge, "v=1,d=ab"), enabledEnv)
+    expect(response.status).toBe(413)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+})

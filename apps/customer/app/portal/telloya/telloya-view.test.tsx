@@ -88,6 +88,9 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("heading", { name: "Service request" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Summary" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Call back" })).toHaveAttribute("href", "tel:+447700900123")
+    expect(screen.getByText("Requested")).toBeTruthy()
+    expect(screen.getAllByText("Tomorrow morning").length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "Additional captured answers" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "All enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
 
     rerender(<TelloyaUsageViewPanel data={telloyaUsageFixture("active")} />)

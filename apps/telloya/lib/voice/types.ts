@@ -51,22 +51,46 @@ export type NotificationIntent = {
   status: NotificationStatus
 }
 
+export const ENQUIRY_KINDS = [
+  "actionable_enquiry",
+  "information",
+  "incomplete",
+  "failed",
+  "unknown",
+] as const
+
+export type EnquiryKind = (typeof ENQUIRY_KINDS)[number]
+
+export type CapturedAnswer = {
+  key: string
+  value: string
+}
+
 export type ProjectedAnalysis = {
   callerName: string | null
   callbackNumber: string | null
   serviceRequested: string | null
   jobLocation: string | null
   callbackWindow: string | null
+  summary: string | null
+  enquiryKind: EnquiryKind | null
+  followUpRequested: boolean | null
+  captureComplete: boolean | null
+  capturedAnswers: CapturedAnswer[]
 }
+
+export type ProjectedCallType = "phone_call" | "web_call"
 
 /** Fields copied out of a verified Retell body. Transcripts and recording URLs are not here. */
 export type ProjectedCall = {
   event: RetellEventName
   callId: string
   agentId: string
-  toNumber: string
+  toNumber: string | null
+  callType: ProjectedCallType
   disconnectionReason: string | null
   durationSeconds: number | null
+  endedAtMs: number | null
   providerError: boolean
   analysis: ProjectedAnalysis | null
 }

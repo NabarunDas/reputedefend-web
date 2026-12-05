@@ -51,6 +51,8 @@ describe("inbound usage ingest", () => {
     expect(inboundLaunchBlockers()).toContain("admission_usage_ingest_not_applied")
     expect(inboundLaunchBlockers()).toContain("usage_events_flag_off")
     expect(inboundLaunchBlockers()).toContain("inbound_admission_flag_off")
+    expect(inboundLaunchBlockers()).toContain("completed_call_webhook_cannot_enforce_precall_spend")
+    expect(inboundLaunchBlockers()).toContain("voice_webhook_flag_off")
   })
 
   it("keeps provider content out of the database payload and does not treat metadata as identity", () => {

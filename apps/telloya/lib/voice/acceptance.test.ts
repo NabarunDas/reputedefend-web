@@ -207,6 +207,11 @@ describe("acceptance scenarios", () => {
     assertNoSensitive(result.state)
   })
 
+  it("normalises a UK national mobile callback number to E.164", () => {
+    const result = deliver(analyzedBody("call_test_uk07", { callback_number: "07700 900123" }))
+    expect(onlyLead(result.state).lead.callbackNumber).toBe("+447700900123")
+  })
+
   it("scenario 4 records a preference without promising the time", () => {
     const result = deliver(analyzedBody("call_test_004", { callback_window: "Sunday 7pm" }, { opening_hours: "Monday to Friday" }))
     const summary = onlyLead(result.state).lead.summary

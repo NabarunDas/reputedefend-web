@@ -136,7 +136,7 @@ describe("the navigation model", () => {
     const operations = group("operations").children as NavSubgroup[]
     expect(operations.map(subgroup => [subgroup.label, subgroup.children.map(item => item.label)])).toEqual([
       ["Records & support", ["Clients & businesses", "Documents", "Tasks", "Communications", "Conversations"]],
-      ["Oversight", ["Complaints", "Incidents", "Activity", "Jobs"]],
+      ["Oversight", ["Complaints", "Incidents", "Activity", "Jobs", "Telloya operations"]],
       ["Governance", ["Privacy", "Security"]],
     ])
   })

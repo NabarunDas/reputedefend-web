@@ -39,6 +39,9 @@ export function inboundLaunchBlockers(): readonly string[] {
     "inbound_admission_flag_off",
     "usage_events_flag_off",
     "live_provision_still_closed",
+    "completed_call_webhook_cannot_enforce_precall_spend",
+    "retell_inbound_fail_open_if_webhook_unavailable",
+    "voice_webhook_flag_off",
   ]
 }
 

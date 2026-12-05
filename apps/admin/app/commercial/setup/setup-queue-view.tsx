@@ -155,6 +155,83 @@ function confirmationTimeError(value: string): string | null {
   return null
 }
 
+function AdoptSetupPreferences({ item }: { item: SetupQueueItem }) {
+  const router = useRouter()
+  const key = useRef("")
+  const progress = item.preferenceProgress
+  const ready = item.operationalStatus === "setup_started"
+    && item.preferenceReviewStatus === "confirmed"
+    && item.subscriptionId !== null
+    && progress !== null
+    && progress.locations.some(location => !location.confirmed)
+  const remaining = progress?.locations.filter(location => !location.confirmed) ?? []
+  const [locationId, setLocationId] = useState(remaining[0]?.locationId ?? "")
+  const [attestation, setAttestation] = useState("")
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  if (!ready || !progress || remaining.length === 0) return null
+  const chosen = progress.locations.find(location => location.locationId === locationId) ?? remaining[0]
+
+  async function submit() {
+    if (pending || !item.subscriptionId || !chosen || !isUuidKey(key.current)) return
+    const trimmed = attestation.trim()
+    if (trimmed.length < 20 || trimmed.length > 500) {
+      setMessage("Write a staff attestation of 20 to 500 characters. Do not invent greeting or hours copy.")
+      setTone("warning")
+      return
+    }
+    setPending(true)
+    setMessage(null)
+    try {
+      const response = await fetch("/api/commercial/adopt-setup-preferences", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key.current },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          locationId: chosen.locationId,
+          preferenceVersion: chosen.version,
+          attestation: trimmed,
+        }),
+      })
+      const body = await response.json().catch(() => null) as { message?: string } | null
+      setMessage(body?.message ?? "We couldn’t adopt the confirmed preferences. Reload the queue before trying again.")
+      setTone(response.ok ? "success" : "warning")
+      if (response.ok) {
+        setOpen(false)
+        key.current = ""
+        router.refresh()
+      }
+    } catch {
+      setMessage("We couldn’t adopt the confirmed preferences. Reload the queue before trying again.")
+      setTone("danger")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return <div>
+    <p>SETUP-04 confirmed. Adopt those preferences into commercial configuration without a second customer confirmation.</p>
+    <button type="button" onClick={() => { key.current = crypto.randomUUID(); setOpen(true) }}>Adopt confirmed SETUP-04 preferences</button>
+    {open ? <section aria-label={`Adopt confirmed SETUP-04 preferences for ${item.reference}`}>
+      <h3>Adopt confirmed SETUP-04 preferences</h3>
+      <p>This records the already-confirmed customer snapshot as commercial location preferences. It does not provision a Retell agent, allocate a number, or make the service live.</p>
+      <label>Location
+        <select value={chosen.locationId} onChange={event => setLocationId(event.target.value)}>
+          {remaining.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
+        </select>
+      </label>
+      <label>Staff attestation
+        <textarea value={attestation} onChange={event => setAttestation(event.target.value)} maxLength={500} />
+      </label>
+      {message ? <Notice tone={tone}>{message}</Notice> : null}
+      <button type="button" disabled={pending} onClick={submit}>Record adopted preferences</button>
+      <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+    </section> : null}
+  </div>
+}
+
 function ConfirmPreferences({ item }: { item: SetupQueueItem }) {
   const router = useRouter()
   const key = useRef("")
@@ -1947,6 +2024,7 @@ export function SetupQueueView({ items, beginSetupEnabled = false, confirmPrefer
                       <SetupQuestionnairePanel item={item} />
                       <SetupPreferenceReviewPanel item={item} />
                       {beginSetupEnabled ? <BeginSetup item={item} /> : null}
+                      {confirmPreferencesEnabled ? <AdoptSetupPreferences item={item} /> : null}
                       {confirmPreferencesEnabled ? <ConfirmPreferences item={item} /> : null}
                       {confirmAiConfigurationEnabled ? <ConfirmAiConfiguration item={item} providerLane={providerLane} /> : null}
                       {recordNumberAllocationEnabled ? <RecordNumberAllocation item={item} providerLane={providerLane} /> : null}

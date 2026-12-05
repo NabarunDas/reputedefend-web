@@ -525,6 +525,27 @@ export const acceptanceMatrix: AcceptanceRow[] = [
     status: "PASS",
   },
   {
+    area: "Telloya operations",
+    routes: ["/operations/telloya", "/operations/telloya/visual"],
+    surfaces: ["/api/webhooks/retell"],
+    action: "See allocated Telloya numbers, call and enquiry counts, missing analysis, binding errors, webhook failures, usage issues and notification intent status.",
+    expected:
+      "The page reads admin_telloya_operations_v1 for authorised staff. Caller names, transcripts and recordings are not shown. Launch blockers remain listed. The Retell webhook verifies x-retell-signature against the original raw body and stays closed unless TELLOYA_VOICE_WEBHOOK_ENABLED is exactly true.",
+    authorization: staffAndSession + " The Retell webhook authenticates by provider signature instead, with no session at all.",
+    persistence: "The operations page is read-only. Signed webhook events persist through existing voice receipts, leads and usage apply. Notification intents stay skipped while TELLOYA_ENQUIRY_CAPTURED is DRAFT.",
+    negative:
+      "An unsigned, reconstructed, oversized or disabled request does not persist a call. Unknown provider bindings return a durable 204 without trusting caller-supplied tenant ids. call_inbound stays fail-closed UNVERIFIED. A completed-call webhook cannot enforce a pre-call spending cap.",
+    evidence: [
+      "lib/commercial/retell-webhook.test.ts",
+      "lib/commercial/inbound-admission.test.ts",
+      "lib/commercial/inbound-usage-ingest.test.ts",
+      "lib/mutation-boundary.test.ts",
+      "proxy.test.ts",
+      "app/admin-nav.test.tsx",
+    ],
+    status: "PASS",
+  },
+  {
     area: "Reports",
     routes: ["/reports", "/reports/[key]"],
     surfaces: ["/api/operations/reports/export", "/api/operations/reports/filters"],

@@ -60,7 +60,7 @@ describe("DEV public webhook-only hostname", () => {
   it.each([
     ["GET", "/"], ["GET", "/login"], ["POST", "/auth/send"],
     ["GET", "/api/webhooks/stripe"], ["HEAD", "/api/webhooks/stripe"],
-    ["OPTIONS", "/api/webhooks/stripe"], ["POST", "/api/webhooks/resend"],
+    ["OPTIONS", "/api/webhooks/stripe"], ["POST", "/api/webhooks/resend"], ["POST", "/api/webhooks/retell"],
     ["POST", "/api/internal/jobs/run"], ["GET", "/api/internal/jobs/dev-payment-events"], ["GET", "/api/internal/jobs/dev-mail-dispatch"], ["POST", "/api/operations/dev-stripe-reconcile"], ["GET", "/_next/static/chunks/app.js"],
     ["GET", "/robots.txt"], ["POST", "/api/webhooks/stripe/"],
   ])("rejects %s %s without reaching other DEV routes", (method, route) => withPreview(async () => {
@@ -85,6 +85,9 @@ describe("DEV public webhook-only hostname", () => {
     try {
       const accepted = await proxy(new NextRequest(`${host}/api/webhooks/resend`, { method: "POST" }))
       expect(accepted.headers.get("x-middleware-next")).toBe("1")
+      const retell = await proxy(new NextRequest(`${host}/api/webhooks/retell`, { method: "POST" }))
+      expect(retell.headers.get("x-middleware-next")).toBe("1")
+      expect(retell.headers.get("cache-control")).toContain("no-store")
       expect(accepted.headers.get("cache-control")).toContain("no-store")
       const queried = await proxy(new NextRequest(`${host}/api/webhooks/resend?x-vercel-protection-bypass=present`, { method: "POST" }))
       expect(queried.headers.get("x-middleware-next")).toBe("1")
@@ -123,6 +126,8 @@ describe("DEV public webhook-only hostname", () => {
     ["OPTIONS", "/api/webhooks/resend"],
     ["POST", "/api/webhooks/resend/"],
     ["POST", "/api/webhooks/resend/inbound"],
+    ["GET", "/api/webhooks/retell"],
+    ["POST", "/api/webhooks/retell/"],
     ["POST", "/api/webhooks/stripe/extra"],
     ["GET", "/"],
     ["POST", "/auth/send"],
@@ -357,6 +362,8 @@ describe("admin access boundary", () => {
     vi.stubEnv("NODE_ENV", "development")
     const allowed = await proxy(new NextRequest("https://admin.profilerelaunch.com/commercial/setup/visual"))
     expect(allowed.headers.get("x-middleware-next")).toBe("1")
+    const operations = await proxy(new NextRequest("https://admin.profilerelaunch.com/operations/telloya/visual"))
+    expect(operations.headers.get("x-middleware-next")).toBe("1")
     vi.stubEnv("NODE_ENV", "production")
     const blocked = await proxy(new NextRequest("https://admin.profilerelaunch.com/commercial/setup/visual"))
     expect(blocked.status).toBe(303)

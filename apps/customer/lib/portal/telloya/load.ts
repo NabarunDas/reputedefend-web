@@ -10,7 +10,9 @@ export { telloyaCallbackHref }
 import type {
   TelloyaCallStatus,
   TelloyaCallSummary,
+  TelloyaCapturedAnswer,
   TelloyaEnquiryDetail,
+  TelloyaEnquiryKind,
   TelloyaEnquirySummary,
   TelloyaListPage,
   TelloyaLocationOption,
@@ -27,6 +29,10 @@ const SERVICE_STATUSES = new Set<TelloyaServiceStatus>([
 ])
 const METRIC_STATES = new Set<TelloyaMetricState>(["ready", "zero", "unavailable", "pending"])
 const CALL_STATUSES = new Set<TelloyaCallStatus>(["completed", "incomplete", "failed", "unavailable"])
+const ENQUIRY_KINDS = new Set<TelloyaEnquiryKind>([
+  "actionable_enquiry", "information", "incomplete", "failed", "unknown",
+])
+const ANSWER_KEY = /^[a-z][a-z0-9_]{0,47}$/
 const LOCATION_SELECTOR = /^tl-[0-9a-f]{64}$/
 const ENQUIRY_SELECTOR = /^te-[0-9a-f]{64}$/
 const CALL_SELECTOR = /^tc-[0-9a-f]{64}$/
@@ -191,6 +197,27 @@ function parseOverview(value: unknown): TelloyaOverview | null {
   }
 }
 
+function parseCapturedAnswers(value: unknown): TelloyaCapturedAnswer[] | null {
+  if (value == null) return []
+  if (!Array.isArray(value) || value.length > 8) return null
+  const answers: TelloyaCapturedAnswer[] = []
+  for (const item of value) {
+    const row = asRecord(item)
+    if (!row) return null
+    const key = optionalText(row.key, 48)
+    const answer = optionalText(row.value, 280)
+    if (!key || !ANSWER_KEY.test(key) || !answer) return null
+    answers.push({ key, value: answer })
+  }
+  return answers
+}
+
+function parseEnquiryKind(value: unknown): TelloyaEnquiryKind | null {
+  return typeof value === "string" && ENQUIRY_KINDS.has(value as TelloyaEnquiryKind)
+    ? value as TelloyaEnquiryKind
+    : null
+}
+
 function parseEnquiryDetail(value: unknown): TelloyaEnquiryDetail | null {
   const summary = parseEnquirySummary(value)
   if (!summary) return null
@@ -198,12 +225,27 @@ function parseEnquiryDetail(value: unknown): TelloyaEnquiryDetail | null {
   if (!row) return null
   const callbackNumber = optionalText(row.callbackNumber, 40)
   if (callbackNumber != null && !CALLBACK_DIGITS.test(callbackNumber.replace(/[\s()-]/g, ""))) return null
+  const capturedAnswers = parseCapturedAnswers(row.capturedAnswers)
+  if (!capturedAnswers) return null
+  const enquiryKind = row.enquiryKind == null ? null : parseEnquiryKind(row.enquiryKind)
+  if (row.enquiryKind != null && enquiryKind == null) return null
+  const followUpRequested = row.followUpRequested == null ? null : bool(row.followUpRequested)
+  if (row.followUpRequested != null && followUpRequested == null) return null
+  const captureComplete = row.captureComplete == null ? null : bool(row.captureComplete)
+  if (row.captureComplete != null && captureComplete == null) return null
+  const analysisPending = row.analysisPending == null ? null : bool(row.analysisPending)
+  if (row.analysisPending != null && analysisPending == null) return null
   return {
     ...summary,
     callbackNumber,
     jobLocation: optionalText(row.jobLocation, 200),
     callbackWindow: optionalText(row.callbackWindow, 120),
     summary: optionalText(row.summary, 4000),
+    enquiryKind,
+    followUpRequested,
+    captureComplete,
+    analysisPending,
+    capturedAnswers,
   }
 }
 

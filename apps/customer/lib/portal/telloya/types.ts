@@ -51,6 +51,18 @@ export type TelloyaCallSummary = {
   statusLabel: string
 }
 
+export type TelloyaEnquiryKind =
+  | "actionable_enquiry"
+  | "information"
+  | "incomplete"
+  | "failed"
+  | "unknown"
+
+export type TelloyaCapturedAnswer = {
+  key: string
+  value: string
+}
+
 export type TelloyaEnquirySummary = {
   selector: string
   createdAt: string
@@ -66,6 +78,11 @@ export type TelloyaEnquiryDetail = TelloyaEnquirySummary & {
   jobLocation: string | null
   callbackWindow: string | null
   summary: string | null
+  enquiryKind: TelloyaEnquiryKind | null
+  followUpRequested: boolean | null
+  captureComplete: boolean | null
+  analysisPending: boolean | null
+  capturedAnswers: TelloyaCapturedAnswer[]
 }
 
 export type TelloyaListPage<T> = {

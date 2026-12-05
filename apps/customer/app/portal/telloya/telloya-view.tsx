@@ -581,6 +581,30 @@ export function TelloyaEnquiryDetailView({
           <dl className="telloya-facts">
             <div><dt>Service requested</dt><dd>{enquiry.serviceRequested ?? "Not captured"}</dd></div>
             <div><dt>Job location</dt><dd>{enquiry.jobLocation ?? "Not captured"}</dd></div>
+            <div>
+              <dt>Follow-up</dt>
+              <dd>
+                {enquiry.followUpRequested === true
+                  ? "Requested"
+                  : enquiry.followUpRequested === false
+                    ? "Not requested"
+                    : "Not stated"}
+              </dd>
+            </div>
+            <div>
+              <dt>Capture</dt>
+              <dd>
+                {enquiry.analysisPending
+                  ? "Awaiting analysis"
+                  : enquiry.captureComplete === false || enquiry.incomplete
+                    ? "Incomplete"
+                    : enquiry.enquiryKind === "information"
+                      ? "Information call"
+                      : enquiry.enquiryKind === "failed"
+                        ? "Failed call"
+                        : "Captured"}
+              </dd>
+            </div>
           </dl>
         </section>
       </div>
@@ -589,6 +613,16 @@ export function TelloyaEnquiryDetailView({
         <h2 id="telloya-summary-heading">Summary</h2>
         <p>{enquiry.summary ?? enquiry.summaryPreview ?? "No summary available."}</p>
       </section>
+      {enquiry.capturedAnswers.length > 0 ? (
+        <section className="telloya-panel-card" aria-labelledby="telloya-answers-heading">
+          <h2 id="telloya-answers-heading">Additional captured answers</h2>
+          <dl className="telloya-facts">
+            {enquiry.capturedAnswers.map(answer => (
+              <div key={answer.key}><dt>{answer.key.replaceAll("_", " ")}</dt><dd>{answer.value}</dd></div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
     </div>
   )
 }

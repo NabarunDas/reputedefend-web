@@ -111,6 +111,7 @@ export const adminNavigation: readonly NavEntry[] = [
           link("/incidents", "Incidents", "utility"),
           link("/activity", "Activity", "utility"),
           link("/operations/jobs", "Jobs", "utility"),
+          link("/operations/telloya", "Telloya operations", "utility"),
         ],
       },
       {

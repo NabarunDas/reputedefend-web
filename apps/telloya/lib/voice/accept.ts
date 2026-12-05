@@ -133,7 +133,7 @@ export function acceptVoiceWebhook(input: AcceptInput): AcceptResult {
   const tenant = resolve({
     maps: input.maps,
     environment: input.environment,
-    toNumber: projected.projected.toNumber,
+    toNumber: projected.projected.toNumber ?? "",
     agentId: projected.projected.agentId,
   })
   const receipt: EventReceipt = {

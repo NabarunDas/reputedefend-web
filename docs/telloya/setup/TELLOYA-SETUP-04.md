@@ -127,6 +127,10 @@ Privacy wording is the established questionnaire notice: answers are used to per
 - Internal notes never appear in customer projections
 - Unauthorised customers receive `unavailable` / `forbidden`; unpaid subscriptions remain denied
 
+## Tests
+
+Customer-portal PGlite suites that pin the pending-upgrade filename chain after a checkpoint (`quotes-agreements`, `documents-evidence`, `dashboard-cases`, `case-workspace`) include `20261203200000_commercial_setup_assistance_consultation_v1.sql` before the repository head `20261204200000`. SETUP-03 stays in the applied DEV ledger and is not replayed.
+
 ## Known limitations
 
 - Migration `20261204200000` remains unapplied until independent ChatGPT review and DEV approval

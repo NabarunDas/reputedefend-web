@@ -116,6 +116,7 @@ const upgradedFiles = [
   "20261203010000_customer_setup_questionnaire_v1.sql",
   "20261203120000_customer_portal_setup_handover_plan_v1.sql",
   "20261203180000_customer_portal_commercial_receipt_document_v1.sql",
+  "20261203200000_commercial_setup_assistance_consultation_v1.sql",
   migrationHead.filename,
 ].join(",")
 const db = new PGlite()

@@ -1,0 +1,110 @@
+import "server-only"
+import { NextRequest, NextResponse } from "next/server"
+import { privateResponseHeaders } from "../access"
+import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
+import { backend, tokenHash, validToken } from "../auth/backend"
+import { adminCommandOriginError } from "../auth/command-origin"
+import { authConfig, sessionCookie } from "../auth/config"
+import { isUuid } from "../records/model"
+import { mapSetupPreferenceToCommercial } from "./adopt-setup-preferences-map"
+import { commercialConfirmPreferencesEnabled } from "./confirm-preferences-flag"
+import { parseAdminPreferenceReview } from "./setup-preference-review-parsers"
+import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+
+const reply = (message: string, status: number) => NextResponse.json({ message }, { status, headers: privateResponseHeaders })
+
+function text(value: unknown, minimum: number, maximum: number): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (trimmed !== value || trimmed.length < minimum || trimmed.length > maximum) return null
+  return trimmed
+}
+
+export async function adoptSetupPreferencesCommand(request: NextRequest) {
+  if (!commercialSetupQueueEnabled() || !commercialConfirmPreferencesEnabled()) {
+    return reply("Adopt confirmed preferences is not switched on.", 403)
+  }
+  const config = authConfig()
+  if (!config) return reply("The workspace is unavailable. Please try again shortly.", 503)
+  const originMessage = adminCommandOriginError(request.headers.get("origin"), request.nextUrl.origin, config, "Reload this page and try again.")
+  if (originMessage) return reply(originMessage, 403)
+  if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return reply("Reload this page and try again.", 415)
+  const token = request.cookies.get(sessionCookie)?.value
+  const key = request.headers.get("idempotency-key")
+  if (!validToken(token)) return reply("Please sign in again.", 401)
+  if (!isUuid(key)) return reply("Reload the form and try again.", 400)
+  try {
+    const reader = request.body?.getReader()
+    const decoder = new TextDecoder()
+    let raw = ""
+    let size = 0
+    if (reader) for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > 8192) { await reader.cancel(); return reply("That request is too large.", 413) }
+      raw += decoder.decode(value, { stream: true })
+    }
+    raw += decoder.decode()
+    let body: unknown
+    try { body = JSON.parse(raw) } catch { return reply("Check the location before adopting the confirmed preferences.", 400) }
+    if (!body || typeof body !== "object") return reply("Check the location before adopting the confirmed preferences.", 400)
+    const input = body as Record<string, unknown>
+    if (typeof input.subscriptionId !== "string" || !isUuid(input.subscriptionId)) {
+      return reply("Check the location before adopting the confirmed preferences.", 400)
+    }
+    if (typeof input.locationId !== "string" || !isUuid(input.locationId)) {
+      return reply("Check the location before adopting the confirmed preferences.", 400)
+    }
+    if (typeof input.preferenceVersion !== "number" || !Number.isInteger(input.preferenceVersion) || input.preferenceVersion < 0) {
+      return reply("Check the location before adopting the confirmed preferences.", 400)
+    }
+    const attestation = text(input.attestation, 20, 500)
+    if (!attestation) return reply("Write a staff attestation of 20 to 500 characters describing that these SETUP-04 preferences are adopted without a second customer confirmation.", 400)
+
+    const reviewResult = await backend().rpc<unknown>("admin_commercial_setup_preference_review_v1", {
+      p_token: tokenHash(token),
+      p_subscription: input.subscriptionId,
+    })
+    const review = parseAdminPreferenceReview(reviewResult)
+    if (!review?.review || review.review.status !== "confirmed") {
+      return reply("Confirm the SETUP-04 preference review before adopting it into commercial configuration.", 403)
+    }
+    const mapped = mapSetupPreferenceToCommercial(
+      review.review.answers,
+      input.locationId,
+      review.review.locationOverrides,
+    )
+    if (!mapped.ok) {
+      return reply("The confirmed SETUP-04 snapshot is missing required commercial preference fields. Do not invent greeting, hours, or callback copy.", 403)
+    }
+
+    const result = await backend().rpc<{ status: string; reason?: string }>("admin_commercial_adopt_setup_preferences_v1", {
+      p_token: tokenHash(token),
+      p_request: key,
+      p_subscription: input.subscriptionId,
+      p_expected_version: input.preferenceVersion,
+      p_payload: {
+        locationId: input.locationId,
+        attestation,
+        preferences: mapped.preferences,
+      },
+    })
+    switch (result.status) {
+      case "success": return reply("The confirmed SETUP-04 preferences are recorded for this location. The receptionist is not live.", 200)
+      case "unauthorized": return reply("Your session has ended. Please sign in again.", 401)
+      case "reauth_required": return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+      case "conflict":
+        if (result.reason === "version") return reply("This configuration has changed. Reload the queue before trying again.", 409)
+        return reply("This request was already used with different details. Reload the queue and start again.", 409)
+      case "denied":
+        if (result.reason === "unconfirmed") return reply("Confirm the SETUP-04 preference review before adopting it into commercial configuration.", 403)
+        if (result.reason === "incomplete_preferences") return reply("The confirmed SETUP-04 snapshot is missing required commercial preference fields. Do not invent greeting, hours, or callback copy.", 403)
+        return reply("The confirmed preferences cannot be adopted for this subscription.", 403)
+      case "invalid": return reply("Check the location before adopting the confirmed preferences.", 400)
+      default: return reply("We couldn’t adopt the confirmed preferences. Reload the queue before trying again.", 503)
+    }
+  } catch {
+    return reply("We couldn’t adopt the confirmed preferences. Reload the queue before trying again.", 503)
+  }
+}

@@ -736,11 +736,11 @@ describe("subscription usage ledger", () => {
     await db.query(
       `insert into public.telloya_voice_leads(
         environment, business_id, location_id, provider_call_ref, caller_name, callback_number,
-        summary, incomplete, call_status, finalised, finalised_by, created_at
+        summary, incomplete, call_status, finalised, finalised_by, created_at, captured_answers
       ) values
-        ('dev', $1, $2, 'lead_old', 'Ada', '+447700900111', 'Old summary', false, 'completed', true, 'analysis', now() - interval '91 days'),
-        ('dev', $1, $2, 'lead_new', 'Bea', '+447700900222', 'New summary', false, 'completed', true, 'analysis', now() - interval '10 days'),
-        ('dev', $1, $2, 'lead_held', 'Cara', '+447700900333', 'Held summary', false, 'completed', true, 'analysis', now() - interval '91 days')`,
+        ('dev', $1, $2, 'lead_old', 'Ada', '+447700900111', 'Old summary', false, 'completed', true, 'analysis', now() - interval '91 days', '{"preferred_time":"Tomorrow"}'::jsonb),
+        ('dev', $1, $2, 'lead_new', 'Bea', '+447700900222', 'New summary', false, 'completed', true, 'analysis', now() - interval '10 days', '{"preferred_time":"Today"}'::jsonb),
+        ('dev', $1, $2, 'lead_held', 'Cara', '+447700900333', 'Held summary', false, 'completed', true, 'analysis', now() - interval '91 days', '{"preferred_time":"Held"}'::jsonb)`,
       [BUSINESS, LOCATION],
     )
     const held = (await rows<{ id: string }>("select id::text from public.telloya_voice_leads where provider_call_ref = 'lead_held'"))[0]
@@ -758,13 +758,18 @@ describe("subscription usage ledger", () => {
     } finally {
       await db.exec("RESET ROLE")
     }
-    const leads = await rows<{ provider_call_ref: string; caller_name: string | null; summary: string }>(
-      "select provider_call_ref, caller_name, summary from public.telloya_voice_leads order by provider_call_ref",
+    const leads = await rows<{
+      provider_call_ref: string
+      caller_name: string | null
+      summary: string
+      captured_answers: Record<string, string>
+    }>(
+      "select provider_call_ref, caller_name, summary, captured_answers from public.telloya_voice_leads order by provider_call_ref",
     )
     expect(leads).toEqual([
-      { provider_call_ref: "lead_held", caller_name: "Cara", summary: "Held summary" },
-      { provider_call_ref: "lead_new", caller_name: "Bea", summary: "New summary" },
-      { provider_call_ref: "lead_old", caller_name: null, summary: "redacted" },
+      { provider_call_ref: "lead_held", caller_name: "Cara", summary: "Held summary", captured_answers: { preferred_time: "Held" } },
+      { provider_call_ref: "lead_new", caller_name: "Bea", summary: "New summary", captured_answers: { preferred_time: "Today" } },
+      { provider_call_ref: "lead_old", caller_name: null, summary: "redacted", captured_answers: {} },
     ])
     const usageCount = Number((await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_events"))[0]?.n)
     expect(usageCount).toBeGreaterThan(0)

@@ -24,9 +24,18 @@ function devHooksResendPost(request: NextRequest): boolean {
     && request.nextUrl.pathname === "/api/webhooks/resend"
 }
 
+/** Signed Retell operational events. Same develop/DEV lane as Resend. */
+function devHooksRetellPost(request: NextRequest): boolean {
+  return process.env.VERCEL_ENV === "preview"
+    && process.env.VERCEL_GIT_COMMIT_REF === "develop"
+    && isDevSupabaseUrl(process.env.SUPABASE_URL)
+    && request.method === "POST"
+    && request.nextUrl.pathname === "/api/webhooks/retell"
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
-  if (request.nextUrl.hostname === DEV_WEBHOOK_HOST && !devHooksStripePost(request) && !devHooksResendPost(request)) {
+  if (request.nextUrl.hostname === DEV_WEBHOOK_HOST && !devHooksStripePost(request) && !devHooksResendPost(request) && !devHooksRetellPost(request)) {
     const denied = NextResponse.json({ error: "Not found." }, { status: 404 })
     for (const [key, value] of Object.entries(privateResponseHeaders)) denied.headers.set(key, value)
     return denied
@@ -58,10 +67,10 @@ export async function proxy(request: NextRequest) {
   const devMailEventPost = request.method === "POST"
     && pathname === "/api/internal/mail/dispatch"
     && developPreviewCron
-  const providerWebhook = request.method === "POST" && (pathname === "/api/webhooks/resend" || pathname === "/api/webhooks/resend/inbound" || pathname === "/api/webhooks/stripe")
+  const providerWebhook = request.method === "POST" && (pathname === "/api/webhooks/resend" || pathname === "/api/webhooks/resend/inbound" || pathname === "/api/webhooks/stripe" || pathname === "/api/webhooks/retell")
   const visualFixtureRead = process.env.NODE_ENV !== "production"
     && (request.method === "GET" || request.method === "HEAD")
-    && pathname === "/commercial/setup/visual"
+    && (pathname === "/commercial/setup/visual" || pathname === "/operations/telloya/visual")
   if (isPublicRead(pathname, request.method) || authPost || cronRead || devPaymentCronRead || devMailCronRead || devMailEventPost || providerWebhook || visualFixtureRead || await sessionFromToken(request.cookies.get(sessionCookie)?.value)) {
     response = NextResponse.next()
   } else if (pathname === "/api" || pathname.startsWith("/api/") || !["GET", "HEAD"].includes(request.method)) {

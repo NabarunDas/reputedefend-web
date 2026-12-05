@@ -133,6 +133,21 @@ export function dispatchQueuedTelloyaOfferMail(
   )
 }
 
+/**
+ * Exact queued TELLOYA_ENQUIRY_CAPTURED communication after operational ingest.
+ * Uses the shared lease + SEND_EMAIL handler. Activation and the sweep worker stay closed.
+ */
+export function dispatchQueuedTelloyaEnquiryMail(
+  communicationId: string,
+  provider?: OutgoingMailProvider,
+): Promise<CentralDispatchStatus> {
+  return dispatchCentralClaim(
+    "dev_mail_dispatch_claim_telloya_enquiry_v1",
+    { p_communication: communicationId },
+    provider,
+  )
+}
+
 function requestIdFrom(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null
   const record = body as Record<string, unknown>

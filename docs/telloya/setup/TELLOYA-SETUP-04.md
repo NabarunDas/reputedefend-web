@@ -17,23 +17,23 @@ Controlled transition from a completed setup consultation to customer-confirmed 
 
 **Not delivered (deferred to SETUP-05+ / owner apply)**
 
-- Hosted apply of `20261204200000`
 - Template approval, catalogue seeding beyond this source file, or mail dispatch
 - Retell / AI agent creation, telephone allocation, live voice, Stripe, or ACTIVE service marking
-- Writing `commercial_location_preferences` or `commercial_location_configurations`
+- Writing `commercial_location_preferences` or `commercial_location_configurations` from SETUP-04 itself (SETUP-05 adds an Admin adopt command that writes preferences from the confirmed snapshot without a second customer confirmation)
 
 ## Baseline reconciliation
 
 | Item | Value |
 | --- | --- |
 | Starting commit | `44b54b206db896b462ffba9d783d3922c4ce2a26` (PR #558 / TELLOYA-SETUP-03) |
-| Verified DEV applied count | **140** |
-| Verified DEV applied head | `20261203200000` commercial setup assistance and consultation |
+| Verified DEV applied count | **141** |
+| Verified DEV applied head | `20261204200000` commercial setup preference review |
 | SETUP-03 appliedToDev | `true` (independently verified as applied exactly once; do not replay) |
-| Repository migration head | `20261204200000` (source-only pending) |
+| SETUP-04 appliedToDev | `true` (independently verified as applied exactly once; PR #559 merge `9c329af0`; do not replay) |
+| Repository migration head after SETUP-05 | `20261205010000` (source-only pending operational call integration) |
 | Production | Unchanged historical head `20261014170000` |
 
-Do not replay or edit applied migrations. Do not apply SETUP-04 from Cursor.
+Do not replay or edit applied migrations. SETUP-04 is already on DEV. Do not apply SETUP-04 from Cursor.
 
 ## Shared architecture reuse
 
@@ -50,7 +50,7 @@ Do not replay or edit applied migrations. Do not apply SETUP-04 from Cursor.
 ## Database migration
 
 - File: `supabase/migrations/20261204200000_commercial_setup_preference_review_v1.sql`
-- Manifest: `appliedToDev: false`, `containsDataChange: true` (six DRAFT template inserts outside a function body)
+- Manifest: `appliedToDev: true`, `containsDataChange: true` (six DRAFT template inserts outside a function body). Applied exactly once to DEV. Do not replay.
 - `safeToReplay: false`
 - Do not apply from Cursor. Do not apply to Production from this workstream.
 
@@ -129,11 +129,11 @@ Privacy wording is the established questionnaire notice: answers are used to per
 
 ## Tests
 
-Customer-portal PGlite suites that pin the pending-upgrade filename chain after a checkpoint (`quotes-agreements`, `documents-evidence`, `dashboard-cases`, `case-workspace`) include `20261203200000_commercial_setup_assistance_consultation_v1.sql` before the repository head `20261204200000`. SETUP-03 stays in the applied DEV ledger and is not replayed.
+Customer-portal PGlite suites that pin the pending-upgrade filename chain after a checkpoint (`quotes-agreements`, `documents-evidence`, `dashboard-cases`, `case-workspace`) include `20261203200000` and `20261204200000` before the repository head `20261205010000`. SETUP-03 and SETUP-04 stay in the applied DEV ledger and are not replayed.
 
 ## Known limitations
 
-- Migration `20261204200000` remains unapplied until independent ChatGPT review and DEV approval
+- Migration `20261204200000` is applied on DEV (141 / PR #559). Do not replay it. SETUP-05 (`20261205010000`) remains source-only until independent ChatGPT review and DEV approval
 - Admin snapshot editing reuses labelled summaries plus outstanding/next-action fields; answer edits go through the existing questionnaire then `prepare`
 - Configuration readiness is input only — SETUP-05 must not treat it as a live agent
 - Communication templates are DRAFT definitions only

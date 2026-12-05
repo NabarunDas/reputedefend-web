@@ -26,6 +26,11 @@ const enquiries: TelloyaEnquiryDetail[] = [
     locationName: "Workshop",
     summaryPreview: "Caller asked for a boiler service and left a morning callback window.",
     summary: "Caller asked for a boiler service and left a morning callback window.",
+    enquiryKind: "actionable_enquiry",
+    followUpRequested: true,
+    captureComplete: true,
+    analysisPending: false,
+    capturedAnswers: [{ key: "preferred_time", label: "Preferred time", value: "Tomorrow morning" }],
   },
   {
     selector: "enq-1002",
@@ -39,6 +44,11 @@ const enquiries: TelloyaEnquiryDetail[] = [
     locationName: "Depot",
     summaryPreview: "Callback number captured. Name and job details were incomplete.",
     summary: "Callback number captured. Name and job details were incomplete.",
+    enquiryKind: "incomplete",
+    followUpRequested: null,
+    captureComplete: false,
+    analysisPending: false,
+    capturedAnswers: [],
   },
 ]
 

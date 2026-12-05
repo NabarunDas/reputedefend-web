@@ -2212,26 +2212,47 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only: commercial setup preference review (TELLOYA-SETUP-04).
-    // Repository file: 70319 characters / 70349 bytes. MD5
-    // 2c22570397e13de62fb4abae42607646. SHA-256
+    // Applied once to DEV (TELLOYA-SETUP-04). Independently verified as
+    // applied exactly once. Repository file: 70319 characters / 70349 bytes.
+    // MD5 2c22570397e13de62fb4abae42607646. SHA-256
     // 9e24175fb6e217fb0388f224eac90042ba52ebfcbf497e6526de0cd34cbd3a31.
     // containsDataChange true because the file inserts six DRAFT communication
     // template catalogue rows outside a function body. Those rows are not
     // customer, payment, subscription, invitation, communication or session
-    // records. Templates stay DRAFT. Do not approve, seed hosted catalogues
-    // beyond this source file, dispatch mail, or apply from Cursor. Do not
+    // records. Templates stay DRAFT. Do not approve, dispatch mail, replay, or
     // apply to Production.
     version: "20261204200000",
     filename: "20261204200000_commercial_setup_preference_review_v1.sql",
     step: "Commercial setup preference review",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
       category: "Commercial setup preference review",
       probe: "public.customer_portal_setup_preference_review_v1",
+    },
+  },
+  {
+    // Source-only: operational call integration (TELLOYA-SETUP-05).
+    // Repository file: 118324 characters / 118328 bytes. MD5
+    // 09c745ef871abf2f0c03ed31cbfd2cf8. SHA-256
+    // fb92ef19f1137f2d8688697504c0f047be6369e77a2b7924998463368b487d93.
+    // containsDataChange true because the file inserts one DRAFT
+    // TELLOYA_ENQUIRY_CAPTURED catalogue row outside a function body. That row
+    // is not a customer, payment, subscription, invitation, communication or
+    // session record. The template stays DRAFT. Do not approve, dispatch mail,
+    // open admission, apply from Cursor, or apply to Production.
+    version: "20261205010000",
+    filename: "20261205010000_telloya_operational_call_integration_v1.sql",
+    step: "Telloya operational call integration",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: true,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya operational call integration",
+      probe: "public.telloya_operational_ingest_event_v1",
     },
   },
 ]
@@ -2245,8 +2266,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261203200000` (entry 140). Repository migration head is `20261204200000`
- * (source-only, pending — commercial setup preference review).
+ * `20261204200000` (entry 141). Repository migration head is `20261205010000`
+ * (source-only, pending — Telloya operational call integration).
  * The previous live DEV ledger contained 138 entries and ended at
  * `20261203120000`. The previous ledger contained 137 entries and ended at
  * `20261203010000`. The previous ledger contained 136 entries and ended at
@@ -2405,9 +2426,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261203200000` (140 ledger entries). Repository
- * migration head is `20261204200000`. `pendingMigrations()` contains only
- * `20261204200000_commercial_setup_preference_review_v1.sql`.
+ * Applied DEV head is `20261204200000` (141 ledger entries). Repository
+ * migration head is `20261205010000`. `pendingMigrations()` contains only
+ * `20261205010000_telloya_operational_call_integration_v1.sql`.
+ * `20261204200000_commercial_setup_preference_review_v1.sql` was applied once
+ * to DEV and must not be replayed. Do not apply it to Production.
  * `20261203200000_commercial_setup_assistance_consultation_v1.sql`,
  * `20261203180000_customer_portal_commercial_receipt_document_v1.sql`,
  * `20261203120000_customer_portal_setup_handover_plan_v1.sql`,

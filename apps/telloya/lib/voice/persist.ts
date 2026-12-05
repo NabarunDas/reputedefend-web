@@ -103,7 +103,7 @@ function snapshotState(snapshot: Record<string, unknown>): { maps: NumberMapRow[
   return { maps, state: { receipts: storedReceipts, calls } }
 }
 
-function commitPayload(input: PersistInput, hash: string, projected: { event: string; callId: string; toNumber: string; agentId: string }, record: CallRecord | undefined) {
+function commitPayload(input: PersistInput, hash: string, projected: { event: string; callId: string; toNumber: string | null; agentId: string }, record: CallRecord | undefined) {
   const payload: Record<string, unknown> = {
     environment: input.environment,
     event: projected.event,

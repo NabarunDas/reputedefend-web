@@ -1,5 +1,5 @@
-import type { ProjectedAnalysis, ProjectedCall, RetellEventName, ValidationIssue } from "./types"
-import { RETELL_EVENTS } from "./types"
+import type { CapturedAnswer, EnquiryKind, ProjectedAnalysis, ProjectedCall, RetellEventName, ValidationIssue } from "./types"
+import { ENQUIRY_KINDS, RETELL_EVENTS } from "./types"
 
 export type ProjectResult =
   | { ok: true; projected: ProjectedCall; callId: string }
@@ -18,7 +18,9 @@ export function normaliseTelephone(value: unknown): string | null {
   if (trimmed.length === 0 || trimmed.length > 40) return null
   let compact = trimmed.replace(/[\s()-]/g, "")
   if (compact.startsWith("00")) compact = `+${compact.slice(2)}`
-  if (!/^\+\d{8,15}$/.test(compact) || compact.length > 32) return null
+  if (/^07\d{9}$/.test(compact)) compact = `+44${compact.slice(1)}`
+  else if (/^44\d{9,13}$/.test(compact)) compact = `+${compact}`
+  if (!/^\+[1-9]\d{7,14}$/.test(compact) || compact.length > 16) return null
   return compact
 }
 
@@ -38,13 +40,14 @@ function readCallId(call: unknown): string | null {
   return call.call_id
 }
 
-function durationFrom(call: Record<string, unknown>): number | null {
+function durationFrom(call: Record<string, unknown>): { seconds: number | null; endedAtMs: number | null } {
   const start = call.start_timestamp
   const end = call.end_timestamp
-  if (typeof start !== "number" || typeof end !== "number") return null
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return null
-  if (end < start) return null
-  return Math.floor((end - start) / 1000)
+  if (typeof start !== "number" || typeof end !== "number") return { seconds: null, endedAtMs: null }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start) {
+    return { seconds: null, endedAtMs: null }
+  }
+  return { seconds: Math.floor((end - start) / 1000), endedAtMs: end }
 }
 
 function disconnectionFrom(call: Record<string, unknown>): string | null {
@@ -52,16 +55,61 @@ function disconnectionFrom(call: Record<string, unknown>): string | null {
   return REASON_PATTERN.test(call.disconnection_reason) ? call.disconnection_reason : null
 }
 
+const STANDARD_ANALYSIS_KEYS = new Set([
+  "caller_name",
+  "callback_number",
+  "service_requested",
+  "job_location",
+  "callback_window",
+  "summary",
+  "enquiry_classification",
+  "follow_up_requested",
+  "information_capture_complete",
+])
+
+const CUSTOM_KEY = /^[a-z][a-z0-9_]{0,47}$/
+
+function booleanFrom(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value
+  if (value === "true" || value === "yes") return true
+  if (value === "false" || value === "no") return false
+  return null
+}
+
+function enquiryKindFrom(value: unknown): EnquiryKind | null {
+  if (typeof value !== "string") return null
+  return ENQUIRY_KINDS.includes(value as EnquiryKind) ? value as EnquiryKind : null
+}
+
+function capturedAnswersFrom(custom: Record<string, unknown>): CapturedAnswer[] {
+  const answers: CapturedAnswer[] = []
+  for (const [key, raw] of Object.entries(custom)) {
+    if (STANDARD_ANALYSIS_KEYS.has(key)) continue
+    if (!CUSTOM_KEY.test(key)) continue
+    const bounded = boundedText(raw, 280)
+    if (!bounded.value) continue
+    answers.push({ key, value: bounded.value })
+    if (answers.length >= 8) break
+  }
+  return answers
+}
+
 function analysisFrom(call: Record<string, unknown>, event: RetellEventName): ProjectedAnalysis | null {
   if (event !== "call_analyzed") return null
   const raw = call.call_analysis
   const custom = isRecord(raw) && isRecord(raw.custom_analysis_data) ? raw.custom_analysis_data : {}
+  const providerSummary = isRecord(raw) ? boundedText(raw.call_summary, 600).value : null
   return {
     callerName: boundedText(custom.caller_name, 120).value,
     callbackNumber: normaliseTelephone(custom.callback_number),
     serviceRequested: boundedText(custom.service_requested, 280).value,
     jobLocation: boundedText(custom.job_location, 280).value,
     callbackWindow: boundedText(custom.callback_window, 120).value,
+    summary: boundedText(custom.summary, 600).value ?? providerSummary,
+    enquiryKind: enquiryKindFrom(custom.enquiry_classification),
+    followUpRequested: booleanFrom(custom.follow_up_requested),
+    captureComplete: booleanFrom(custom.information_capture_complete),
+    capturedAnswers: capturedAnswersFrom(custom),
   }
 }
 
@@ -85,13 +133,15 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
   }
   if (call.call_id.length > 128) return { ok: false, issues: [{ code: "call_id_too_long" }], callId: null }
   if (!callId) return { ok: false, issues: [{ code: "invalid_call_id" }], callId: null }
-  if (call.direction !== "inbound") return { ok: false, issues: [{ code: "not_inbound" }], callId }
+  const isWeb = call.call_type === "web_call"
+  if (!isWeb && call.direction !== "inbound") return { ok: false, issues: [{ code: "not_inbound" }], callId }
   const toNumber = normaliseTelephone(call.to_number)
-  if (!toNumber) return { ok: false, issues: [{ code: "missing_number" }], callId }
+  if (!isWeb && !toNumber) return { ok: false, issues: [{ code: "missing_number" }], callId }
   if (typeof call.agent_id !== "string" || !CALL_ID_PATTERN.test(call.agent_id)) {
     return { ok: false, issues: [{ code: "missing_agent" }], callId }
   }
   const namedEvent = event as RetellEventName
+  const duration = durationFrom(call)
   return {
     ok: true,
     callId,
@@ -100,8 +150,10 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       callId,
       agentId: call.agent_id,
       toNumber,
+      callType: isWeb ? "web_call" : "phone_call",
       disconnectionReason: disconnectionFrom(call),
-      durationSeconds: durationFrom(call),
+      durationSeconds: duration.seconds,
+      endedAtMs: duration.endedAtMs,
       providerError: call.call_status === "error",
       analysis: analysisFrom(call, namedEvent),
     },

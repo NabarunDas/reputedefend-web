@@ -372,6 +372,8 @@ async function seedActiveLocation(options?: {
   business?: string
   location?: string
   ref?: string
+  binding?: string
+  testCall?: string
 }) {
   const subscriptionId = options?.subscriptionId ?? randomUUID()
   const entitlementId = options?.entitlementId ?? randomUUID()
@@ -385,7 +387,10 @@ async function seedActiveLocation(options?: {
     business,
   })
   await entitlement(entitlementId, business, location, subscriptionId)
-  await liveProvision(entitlementId, business, location)
+  await liveProvision(entitlementId, business, location, {
+    binding: options?.binding,
+    testCall: options?.testCall,
+  })
   await acceptance(subscriptionId, customer, business)
   return { subscriptionId, entitlementId, locationSelector: await locationSelector(location) }
 }
@@ -898,5 +903,64 @@ describe("customer_portal_telloya workspace reads", () => {
     expect((dockEnquiries.enquiries as Json[])[0].callerName).toBe("Dock Caller")
     assertNoSecrets(highOverview)
     assertNoSecrets(dockCalls)
+  })
+
+  it("does not let one paying customer read another customer's enquiry", async () => {
+    const alexSeed = await seedActiveLocation()
+    await db.exec(
+      `insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
+       values ('${sam}', '${yard}', 'verified', now(), '${actor}', 'Mailbox already proved for Yard owner')`,
+    )
+    const samSeed = await seedActiveLocation({
+      customer: sam,
+      business: yard,
+      location: yardLoc,
+      binding: "bindPortalOtherCustomer545",
+      testCall: "callPortalOtherCustomer545",
+    })
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_alex_owned_enquiry",
+      subscriptionId: alexSeed.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 90,
+    })
+    const alexLead = await lead({
+      environment: ENV,
+      businessId: bakery,
+      locationId: high,
+      providerCallRef: "call_alex_owned_enquiry",
+      callerName: "Alex Caller",
+    })
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_sam_owned_enquiry",
+      subscriptionId: samSeed.subscriptionId,
+      businessId: yard,
+      locationId: yardLoc,
+      durationSeconds: 60,
+    })
+    const samLead = await lead({
+      environment: ENV,
+      businessId: yard,
+      locationId: yardLoc,
+      providerCallRef: "call_sam_owned_enquiry",
+      callerName: "Sam Caller",
+    })
+    const alexSelector = await enquirySelector(alexLead)
+    const samSelector = await enquirySelector(samLead)
+    expect(await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, samSelector, ENV]))
+      .toEqual({ status: "unauthorized" })
+    expect(await rpc<Json>("customer_portal_telloya_enquiry_v1", [samSession, alexSelector, ENV]))
+      .toEqual({ status: "unauthorized" })
+    expect((await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, alexSelector, ENV])).status).toBe("ready")
+    expect((await rpc<Json>("customer_portal_telloya_enquiry_v1", [samSession, samSelector, ENV])).status).toBe("ready")
+    const alexList = await rpc<Json>("customer_portal_telloya_enquiries_v1", [alexSession, alexSeed.locationSelector, ENV, 25, 0])
+    expect(alexList.status).toBe("ready")
+    expect((alexList.enquiries as Json[]).map(row => row.callerName)).toEqual(["Alex Caller"])
+    const samList = await rpc<Json>("customer_portal_telloya_enquiries_v1", [samSession, samSeed.locationSelector, ENV, 25, 0])
+    expect(samList.status).toBe("ready")
+    expect((samList.enquiries as Json[]).map(row => row.callerName)).toEqual(["Sam Caller"])
   })
 })

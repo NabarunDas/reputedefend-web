@@ -33,6 +33,7 @@ const unauthenticatedPosts: Record<string, string> = {
   "/api/webhooks/stripe": "Stripe signature",
   "/api/webhooks/resend": "Resend signature",
   "/api/webhooks/resend/inbound": "Resend signature",
+  "/api/webhooks/retell": "Retell signature",
   "/api/[[...path]]": "catch-all that only refuses",
 }
 
@@ -68,12 +69,13 @@ describe("mutation entry points", () => {
       "/api/[[...path]]",
       "/api/webhooks/resend",
       "/api/webhooks/resend/inbound",
+      "/api/webhooks/retell",
       "/api/webhooks/stripe",
     ])
   })
 
   it("verifies a signature on every webhook rather than trusting the path", () => {
-    for (const route of ["/api/webhooks/stripe", "/api/webhooks/resend", "/api/webhooks/resend/inbound"]) {
+    for (const route of ["/api/webhooks/stripe", "/api/webhooks/resend", "/api/webhooks/resend/inbound", "/api/webhooks/retell"]) {
       const entry = routeFiles().find(candidate => candidate.route === route)!
       const sources = delegateSources(entry.file).join("\n")
       expect(sources).toMatch(/signature|timingSafeEqual|svix|verify/i)

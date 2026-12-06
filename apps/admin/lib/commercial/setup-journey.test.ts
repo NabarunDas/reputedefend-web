@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { currentSetupStage, primarySetupCommand, resolveSetupAction, setupJourney } from "./setup-journey"
-import type { SetupQueueItem } from "./setup-queue"
+import type { AllocationProgress, ForwardingProgress, SetupQueueItem } from "./setup-queue"
 
 function item(overrides: Partial<SetupQueueItem> = {}): SetupQueueItem {
   return {
@@ -61,6 +61,31 @@ function item(overrides: Partial<SetupQueueItem> = {}): SetupQueueItem {
   }
 }
 
+function laterChecklist(number: "complete" | "planned", test: "complete" | "planned" = "planned"): SetupQueueItem["checklist"] {
+  return [
+    { key: "payment", label: "Payment", state: "complete" },
+    { key: "preferences", label: "Preferences", state: "complete" },
+    { key: "agent", label: "Agent", state: "complete" },
+    { key: "number", label: "Telephone number and forwarding", state: number },
+    { key: "test", label: "Test", state: test },
+    { key: "activation", label: "Activation", state: "planned" },
+  ]
+}
+
+function allocation(recorded: number, locations: number): AllocationProgress {
+  return { recordedCount: recorded, reviewCount: 0, locationCount: locations, locations: [] }
+}
+
+function forwarding(shared: number, locations: number): ForwardingProgress {
+  return {
+    sharedCount: shared,
+    reviewCount: 0,
+    draftCount: locations - shared,
+    locationCount: locations,
+    locations: [],
+  }
+}
+
 describe("Telloya setup journey", () => {
   it("keeps payment current while begin setup is the recorded action", () => {
     const journey = setupJourney(item({ nextAction: "Begin setup", operationalStatus: "not_started" }))
@@ -102,14 +127,9 @@ describe("Telloya setup journey", () => {
   it("does not treat a verified test as activation", () => {
     const journey = setupJourney(item({
       nextAction: "Verify AI receptionist test call",
-      checklist: [
-        { key: "payment", label: "Payment", state: "complete" },
-        { key: "preferences", label: "Preferences", state: "complete" },
-        { key: "agent", label: "Agent", state: "complete" },
-        { key: "number", label: "Number", state: "complete" },
-        { key: "test", label: "Test", state: "planned" },
-        { key: "activation", label: "Activation", state: "planned" },
-      ],
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
       testProgress: {
         passedCount: 0,
         reviewCount: 0,
@@ -122,14 +142,9 @@ describe("Telloya setup journey", () => {
     expect(journey.current).toBe("testing")
     expect(resolveSetupAction(item({
       nextAction: "A reworded verification step",
-      checklist: [
-        { key: "payment", label: "Payment", state: "complete" },
-        { key: "preferences", label: "Preferences", state: "complete" },
-        { key: "agent", label: "Agent", state: "complete" },
-        { key: "number", label: "Number", state: "complete" },
-        { key: "test", label: "Test", state: "planned" },
-        { key: "activation", label: "Activation", state: "planned" },
-      ],
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
       testProgress: {
         passedCount: 0,
         reviewCount: 0,
@@ -159,17 +174,46 @@ describe("Telloya setup journey", () => {
   it("leaves activation as an explanation once the recorded steps are complete", () => {
     const action = resolveSetupAction(item({
       nextAction: "Approve activation",
-      checklist: [
-        { key: "payment", label: "Payment", state: "complete" },
-        { key: "preferences", label: "Preferences", state: "complete" },
-        { key: "agent", label: "Agent", state: "complete" },
-        { key: "number", label: "Number", state: "complete" },
-        { key: "test", label: "Test", state: "complete" },
-        { key: "activation", label: "Activation", state: "planned" },
-      ],
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
     }))
     expect(action.id).toBe("activation_readiness")
     expect(action.command).toBeNull()
+  })
+
+  it("keeps forwarding outstanding when a number is allocated and forwarding progress is missing", () => {
+    const action = resolveSetupAction(item({
+      nextAction: "Verify AI receptionist test call",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: null,
+    }))
+    expect(action.id).toBe("record_forwarding")
+    expect(action.command).toBe("forwarding")
+    expect(action.stage).toBe("forwarding")
+  })
+
+  it("keeps forwarding outstanding until every location has shared instructions", () => {
+    const action = resolveSetupAction(item({
+      nextAction: "Record forwarding instructions",
+      checklist: laterChecklist("planned"),
+      allocationProgress: allocation(2, 2),
+      forwardingProgress: forwarding(1, 2),
+    }))
+    expect(action.id).toBe("record_forwarding")
+    expect(action.explanation).toMatch(/1 of 2/)
+  })
+
+  it("moves on once forwarding is shared for every location", () => {
+    const action = resolveSetupAction(item({
+      nextAction: "Record forwarding instructions",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(2, 2),
+      forwardingProgress: forwarding(2, 2),
+    }))
+    expect(action.id).toBe("start_controlled_test")
+    expect(action.command).toBe("test")
   })
 
   it("uses the checklist when the next-action phrase is not a known command", () => {

@@ -186,8 +186,8 @@ function allocationRecorded(item: SetupActionInput): boolean {
 
 function forwardingRecorded(item: SetupActionInput): boolean {
   const progress = item.forwardingProgress
-  if (progress) return progress.locationCount > 0 && progress.sharedCount === progress.locationCount
-  return checklistComplete(item, "number")
+  if (!progress || progress.locationCount <= 0) return false
+  return progress.sharedCount === progress.locationCount
 }
 
 function preferenceAction(item: SetupActionInput): SetupAction | null {
@@ -248,7 +248,11 @@ function laterAction(item: SetupActionInput): SetupAction {
     return described("register_number", "number", "number", "Register the telephone number", "Register the number that already exists. Allocation is not proof of a live service.")
   }
   if (!forwardingRecorded(item)) {
-    return described("record_forwarding", "forwarding", "forwarding", "Record forwarding instructions", "Record the instructions. Sharing them does not turn forwarding on.")
+    const progress = item.forwardingProgress
+    const explanation = progress
+      ? `${progress.sharedCount} of ${progress.locationCount} locations have shared forwarding instructions. The rest stay outstanding. Sharing them does not turn forwarding on.`
+      : "Forwarding progress is missing, so this step stays outstanding. A completed number allocation is not forwarding instructions."
+    return described("record_forwarding", "forwarding", "forwarding", "Record forwarding instructions", explanation)
   }
   if (!checklistComplete(item, "test")) {
     const progress = item.testProgress

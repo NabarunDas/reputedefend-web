@@ -364,6 +364,8 @@ describe("admin access boundary", () => {
     expect(allowed.headers.get("x-middleware-next")).toBe("1")
     const operations = await proxy(new NextRequest("https://admin.profilerelaunch.com/operations/telloya/visual"))
     expect(operations.headers.get("x-middleware-next")).toBe("1")
+    const preview = await proxy(new NextRequest("https://admin.profilerelaunch.com/workspace/preview/telloya"))
+    expect(preview.headers.get("x-middleware-next")).toBe("1")
     vi.stubEnv("NODE_ENV", "production")
     const blocked = await proxy(new NextRequest("https://admin.profilerelaunch.com/commercial/setup/visual"))
     expect(blocked.status).toBe(303)

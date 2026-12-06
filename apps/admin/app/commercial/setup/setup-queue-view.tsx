@@ -45,7 +45,7 @@ function operationalLabel(status: SetupQueueItem["operationalStatus"]): string {
   return "Awaiting final verification"
 }
 
-function BeginSetup({ item }: { item: SetupQueueItem }) {
+export function BeginSetup({ item }: { item: SetupQueueItem }) {
   const router = useRouter()
   const key = useRef("")
   const [open, setOpen] = useState(false)
@@ -155,7 +155,7 @@ function confirmationTimeError(value: string): string | null {
   return null
 }
 
-function AdoptSetupPreferences({ item }: { item: SetupQueueItem }) {
+export function AdoptSetupPreferences({ item }: { item: SetupQueueItem }) {
   const router = useRouter()
   const key = useRef("")
   const progress = item.preferenceProgress
@@ -232,7 +232,7 @@ function AdoptSetupPreferences({ item }: { item: SetupQueueItem }) {
   </div>
 }
 
-function ConfirmPreferences({ item }: { item: SetupQueueItem }) {
+export function ConfirmPreferences({ item }: { item: SetupQueueItem }) {
   const router = useRouter()
   const key = useRef("")
   const progress = item.preferenceProgress
@@ -518,7 +518,7 @@ function configurationStatus(status: ConfigurationLocationProgress["status"]) {
   return "Configuration not yet recorded"
 }
 
-function ConfirmAiConfiguration({ item, providerLane }: { item: SetupQueueItem; providerLane: "dev" | "production" | null }) {
+export function ConfirmAiConfiguration({ item, providerLane }: { item: SetupQueueItem; providerLane: "dev" | "production" | null }) {
   const router = useRouter()
   const key = useRef("")
   const preferences = item.preferenceProgress
@@ -732,7 +732,7 @@ function allocationStatus(status: AllocationLocationProgress["status"]) {
   return "Number not recorded"
 }
 
-function RecordNumberAllocation({ item, providerLane }: { item: SetupQueueItem; providerLane: "dev" | "production" | null }) {
+export function RecordNumberAllocation({ item, providerLane }: { item: SetupQueueItem; providerLane: "dev" | "production" | null }) {
   const router = useRouter()
   const key = useRef("")
   const configuration = item.configurationProgress
@@ -992,7 +992,7 @@ type ForwardingRequest = {
   }
 }
 
-function RecordForwardingInstructions({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
+export function RecordForwardingInstructions({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
   const router = useRouter()
   const draftKey = useRef("")
   const draftFingerprint = useRef("")
@@ -1368,7 +1368,7 @@ function savedAttempt(value: unknown): SavedAttempt | null {
   }
 }
 
-function InitiateAgentTestCall({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
+export function InitiateAgentTestCall({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
   const router = useRouter()
   const keyRef = useRef("")
   const fingerRef = useRef("")
@@ -1678,7 +1678,7 @@ function uncertainTestStatus(status: number) {
   return status === 408 || status === 429 || status >= 500
 }
 
-function VerifyAgentTestCall({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
+export function VerifyAgentTestCall({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
   const router = useRouter()
   const keyRef = useRef("")
   const fingerRef = useRef("")

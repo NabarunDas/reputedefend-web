@@ -8,6 +8,7 @@ import { loadMoney } from "@/lib/payments/queries"
 import { loadSuccessVerification } from "@/lib/payments/success-fee-cases"
 import { PageHeader } from "../../../ui"
 import { CommercialWorkspace } from "./workspace-view"
+import { CaseSectionNav } from "../../../workspace/case-nav"
 
 export const metadata = { title: "Commercial and money" }
 
@@ -50,6 +51,7 @@ export default async function CaseCommercialPage({ params }: { params: Promise<{
   })
   return <section className="page case-workspace commercial-workspace">
     <Link className="back-link" href={`/cases/${caseDetail.id}`}>Back to case {caseDetail.reference}</Link>
+    <CaseSectionNav caseId={caseDetail.id} current="payments" />
     <PageHeader
       title="Commercial and money"
       description={<>{caseDetail.reference} · {caseDetail.client} — {caseDetail.business}. Quote, acceptance, service order and payment or setup for this case.</>}

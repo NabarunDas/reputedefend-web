@@ -1,0 +1,273 @@
+"use client"
+
+import Link from "next/link"
+import { ukDate } from "@/lib/admin/activity"
+import type { SetupCommandFlags } from "@/lib/commercial/setup-command-flags"
+import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import {
+  currentSetupStage,
+  isSetupStage,
+  primarySetupCommand,
+  setupJourney,
+  type SetupStageId,
+} from "@/lib/commercial/setup-journey"
+import { preferenceReviewStatusLabel } from "@/lib/commercial/setup-queue-shared"
+import { Badge, Notice } from "../../ui"
+import {
+  SetupAssistancePanel,
+  SetupConsultationPanel,
+  SetupPreferenceReviewPanel,
+  SetupQuestionnairePanel,
+} from "./setup-enrichment-panels"
+import {
+  AdoptSetupPreferences,
+  BeginSetup,
+  ConfirmAiConfiguration,
+  ConfirmPreferences,
+  InitiateAgentTestCall,
+  RecordForwardingInstructions,
+  RecordNumberAllocation,
+  VerifyAgentTestCall,
+} from "./setup-queue-view"
+
+function money(minor: number): string {
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
+}
+
+export function SetupJourneyView({
+  item,
+  requestedStage,
+  flags,
+}: {
+  item: SetupQueueItem
+  requestedStage: string | null
+  flags: SetupCommandFlags
+}) {
+  const journey = setupJourney(item)
+  const selected = isSetupStage(requestedStage) ? requestedStage : journey.current
+  const stage = journey.stages.find(entry => entry.id === selected) ?? journey.stages.find(entry => entry.state === "current") ?? journey.stages[0]
+  const showingCurrent = stage?.id === journey.current
+  const command = primarySetupCommand(item.nextAction)
+  const locationNames = item.locations.map(location => location.locationName).filter(Boolean)
+  const complete = journey.stages.filter(entry => entry.state === "complete").length
+  const outstandingLocations = item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
+  const currentIndex = Math.max(0, journey.stages.findIndex(entry => entry.id === journey.current))
+
+  return <div className="entity-workspace">
+    <header className="entity-header">
+      <div>
+        <h1>{item.businessName}</h1>
+        <p>{item.customerName} · {item.reference} · {item.product}</p>
+      </div>
+      <Badge tone={item.operationalStatus === "not_started" ? "warning" : "info"}>
+        {item.operationalStatus === "not_started" || item.operationalStatus === "setup_started" ? "In setup" : "Awaiting verification"}
+      </Badge>
+    </header>
+    <p className="setup-progress" aria-label={`Setup progress, ${complete} of ${journey.stages.length} complete`}>
+      <span>Step {currentIndex + 1} of {journey.stages.length}</span>
+      <span className="setup-progress-track" aria-hidden="true">
+        {journey.stages.map(entry => <span key={entry.id} className={`setup-progress-mark is-${entry.state}${entry.id === stage?.id ? " is-selected" : ""}`} />)}
+      </span>
+      <span>{stage?.label}</span>
+    </p>
+    {outstandingLocations.length > 0 ? <p className="setup-outstanding">
+      Customer review is separate from location adoption. Still to record: {outstandingLocations.map(location => location.locationName).join(", ")}.
+    </p> : null}
+    <div className="setup-journey">
+      <section className="setup-current" aria-labelledby="setup-current-title">
+        <p className="eyebrow">{showingCurrent ? "Current step" : "Earlier step"}</p>
+        <h2 id="setup-current-title">{stage?.label}</h2>
+        <p>{stage?.note}</p>
+        {journey.current && !showingCurrent ? <p className="muted">The current action remains {item.nextAction}. This view does not repeat the other forms.</p> : null}
+        {journey.current === null ? <Notice tone="warning">The recorded next action is “{item.nextAction}”. It is not one of the seven setup stages, so no command is opened automatically.</Notice> : null}
+        {journey.current && currentSetupStage(item.nextAction) === null ? <Notice tone="warning">The recorded next action is not a known command. This step is the first incomplete checklist item, and no form is opened from that phrase.</Notice> : null}
+        <LocationProgress item={item} stage={stage?.id ?? "payment"} />
+        {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
+      </section>
+      <details className="setup-stages-panel">
+        <summary>Full setup journey, {complete} of {journey.stages.length} complete</summary>
+        <ol className="setup-stages" aria-label={`Setup journey, ${complete} of ${journey.stages.length} complete`}>
+          {journey.stages.map((entry, index) => <li key={entry.id} className={`setup-stage is-${entry.state}${entry.id === stage?.id ? " is-selected" : ""}`}>
+            <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}?stage=${entry.id}`} aria-current={entry.id === stage?.id ? "page" : undefined}>
+              <span className="setup-stage-index">{index + 1}</span>
+              <span>
+                <strong>{entry.label}</strong>
+                <span className="setup-stage-state">{stateLabel(entry.state)}</span>
+              </span>
+            </Link>
+          </li>)}
+        </ol>
+      </details>
+    </div>
+    <details className="setup-record">
+      <summary>Subscription and recorded progress</summary>
+      <dl className="entity-meta">
+        <div><dt>Subscription</dt><dd>{money(item.monthlyPriceMinor)} a month</dd></div>
+        <div><dt>Locations</dt><dd>{locationNames.length ? locationNames.join(", ") : "No location on this subscription"}</dd></div>
+        <div><dt>Payment</dt><dd>Verified · {ukDate(item.paymentConfirmedAt)}</dd></div>
+        <div><dt>Customer review</dt><dd>{preferenceSummary(item)}</dd></div>
+      </dl>
+    </details>
+  </div>
+}
+
+function preferenceSummary(item: SetupQueueItem): string {
+  const review = item.preferenceReviewStatus === "confirmed"
+    ? "Customer confirmed"
+    : preferenceReviewStatusLabel(item.preferenceReviewStatus)
+  const progress = item.preferenceProgress
+  if (!progress) return review
+  const outstanding = progress.locations.filter(location => !location.confirmed).map(location => location.locationName)
+  if (outstanding.length) return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded. Outstanding: ${outstanding.join(", ")}`
+  return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded`
+}
+
+function stateLabel(state: string): string {
+  if (state === "complete") return "Complete"
+  if (state === "current") return "Current"
+  if (state === "pending") return "Not started"
+  if (state === "unavailable") return "Not recorded"
+  return "Unknown"
+}
+
+function LocationProgress({ item, stage }: { item: SetupQueueItem; stage: SetupStageId }) {
+  const rows = locationRows(item, stage)
+  if (!rows.length) return <p className="muted">No per-location record is available for this step. The subscription location list is not treated as one location’s progress.</p>
+  return <div className="table-scroll" role="region" aria-label="Location progress" tabIndex={0}>
+    <table>
+      <caption>Each location on this subscription. One location does not stand for the others.</caption>
+      <thead><tr><th scope="col">Location</th><th scope="col">This step</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id} className={row.detail === "Not confirmed" ? "is-outstanding" : undefined}><td>{row.name}</td><td>{row.detail}</td></tr>)}</tbody>
+    </table>
+  </div>
+}
+
+function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: string; name: string; detail: string }> {
+  if (stage === "preferences" && item.preferenceProgress?.locations.length) {
+    return item.preferenceProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.confirmed ? "Preferences confirmed" : "Not confirmed",
+    }))
+  }
+  if (stage === "configuration" && item.configurationProgress?.locations.length) {
+    return item.configurationProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.status,
+    }))
+  }
+  if (stage === "number" && item.allocationProgress?.locations.length) {
+    return item.allocationProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.e164 ? `${location.status} · ${location.e164}` : location.status,
+    }))
+  }
+  if (stage === "forwarding" && item.forwardingProgress?.locations.length) {
+    return item.forwardingProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.status,
+    }))
+  }
+  if (stage === "testing" && item.testProgress?.locations.length) {
+    return item.testProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.latestOutcome ?? location.status,
+    }))
+  }
+  return item.locations.map(location => ({
+    id: location.locationId,
+    name: location.locationName,
+    detail: "No step detail recorded for this location",
+  }))
+}
+
+function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStageId }) {
+  if (stage === "preferences") {
+    return <dl className="evidence-dl">
+      <div><dt>Questionnaire</dt><dd>{item.questionnaireStatus ?? "Not recorded"}</dd></div>
+      <div><dt>Consultation</dt><dd>{item.consultationStatus ?? "Not recorded"}</dd></div>
+      <div><dt>Assistance</dt><dd>{item.assistanceStatus ?? "Not recorded"}</dd></div>
+      <div><dt>Confirmed locations</dt><dd>{item.preferenceProgress ? `${item.preferenceProgress.confirmedCount} of ${item.preferenceProgress.locationCount}` : "Not recorded"}</dd></div>
+    </dl>
+  }
+  if (stage === "configuration") {
+    const progress = item.configurationProgress
+    return <p>{progress ? `${progress.recordedCount} recorded, ${progress.reviewCount} in review, of ${progress.locationCount} locations.` : "No receptionist configuration is recorded."}</p>
+  }
+  if (stage === "number") {
+    const progress = item.allocationProgress
+    return <p>{progress ? `${progress.recordedCount} numbers recorded of ${progress.locationCount} locations.` : "No telephone number is recorded."}</p>
+  }
+  if (stage === "forwarding") {
+    const progress = item.forwardingProgress
+    return <p>{progress ? `${progress.sharedCount} shared, ${progress.reviewCount} in review, ${progress.draftCount} draft, of ${progress.locationCount} locations.` : "No forwarding instructions are recorded."}</p>
+  }
+  if (stage === "testing") {
+    const progress = item.testProgress
+    return <p>{progress ? `${progress.passedCount} passed, ${progress.failedCount} failed, ${progress.pendingCount} pending, of ${progress.locationCount} locations.` : "No controlled test is recorded."}</p>
+  }
+  if (stage === "payment") return <p>Verified initial settlement on {ukDate(item.paymentConfirmedAt)}. A later period is not shown as paid.</p>
+  return <p>Activation stays closed on this page. It does not run because an earlier stage was recorded.</p>
+}
+
+function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; command: ReturnType<typeof primarySetupCommand>; flags: SetupCommandFlags }) {
+  const lane = flags.providerLane
+  if (command === "begin") {
+    return flags.beginSetupEnabled
+      ? <BeginSetup item={item} />
+      : <Notice tone="blocked">Begin setup is not enabled. The payment record stays as it is.</Notice>
+  }
+  if (command === "questionnaire") return <SetupQuestionnairePanel item={item} />
+  if (command === "consultation") return <SetupConsultationPanel item={item} />
+  if (command === "review") return <SetupPreferenceReviewPanel item={item} />
+  if (command === "preferences") {
+    const adopted = item.preferenceReviewStatus === "confirmed"
+    return <>
+      {adopted && flags.confirmPreferencesEnabled
+        ? <AdoptSetupPreferences item={item} />
+        : flags.confirmPreferencesEnabled
+          ? <ConfirmPreferences item={item} />
+          : <Notice tone="blocked">Confirming business preferences is not enabled.</Notice>}
+      {adopted ? <p className="muted">The customer’s confirmed preferences are already saved. Adoption records them for the selected location. It does not ask the customer to submit them again.</p> : null}
+      <p className="muted">The setup consultation is after payment. It is separate from the pre-sale demonstration and from a later customer demonstration.</p>
+      <details>
+        <summary>Review questionnaire, consultation and submitted answers</summary>
+        <SetupQuestionnairePanel item={item} />
+        <SetupAssistancePanel item={item} />
+        <SetupConsultationPanel item={item} />
+        <SetupPreferenceReviewPanel item={item} />
+        {!adopted && flags.confirmPreferencesEnabled ? <AdoptSetupPreferences item={item} /> : null}
+      </details>
+    </>
+  }
+  if (command === "configuration") {
+    return flags.confirmAiConfigurationEnabled
+      ? <ConfirmAiConfiguration item={item} providerLane={lane} />
+      : <Notice tone="blocked">Recording receptionist configuration is not enabled.</Notice>
+  }
+  if (command === "number") {
+    return flags.recordNumberAllocationEnabled
+      ? <RecordNumberAllocation item={item} providerLane={lane} />
+      : <Notice tone="blocked">Recording a telephone number is not enabled.</Notice>
+  }
+  if (command === "forwarding") {
+    return flags.recordForwardingInstructionsEnabled && lane
+      ? <RecordForwardingInstructions item={item} lane={lane} />
+      : <Notice tone="blocked">Recording forwarding instructions is not enabled. Sharing notes would not turn forwarding on.</Notice>
+  }
+  if (command === "test") {
+    return flags.initiateAgentTestCallEnabled && lane
+      ? <InitiateAgentTestCall item={item} lane={lane} />
+      : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>
+  }
+  if (command === "verify") {
+    return flags.verifyAgentTestCallEnabled && lane
+      ? <VerifyAgentTestCall item={item} lane={lane} />
+      : <Notice tone="blocked">Verifying the controlled test is not enabled.</Notice>
+  }
+  return <Notice tone="info">There is no command for this action on the setup workspace. {item.nextAction}</Notice>
+}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { isProductionAdminEnvironment } from "@/lib/auth/config"
 import { AdminShell } from "./admin-shell"
 import "./globals.css"
 
@@ -11,6 +12,6 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en-GB"><body>
     <a className="skip-link" href="#main-content">Skip to content</a>
-    <AdminShell>{children}</AdminShell>
+    <AdminShell environment={isProductionAdminEnvironment() ? null : "DEV"}>{children}</AdminShell>
   </body></html>
 }

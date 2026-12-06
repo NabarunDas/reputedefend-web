@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }))
 vi.mock("@/lib/guard/queries", () => ({
   loadGuard: async () => ({
     requests: [{
@@ -64,6 +65,8 @@ vi.mock("@/lib/guard/queries", () => ({
 }))
 
 import GuardPage from "./page"
+import GuardEnquiriesPage from "./enquiries/page"
+import GuardBusinessesPage from "./businesses/page"
 
 describe("guard workspace", () => {
   beforeEach(() => {
@@ -73,10 +76,15 @@ describe("guard workspace", () => {
     cleanup()
   })
 
-  it("shows requested versus identified counts and no mark-paid control", async () => {
+  it("keeps intake on the enquiries page and activation on the business page", async () => {
     render(await GuardPage())
     expect(screen.getByRole("heading", { name: "Guard" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Activate Guard" })).not.toBeInTheDocument()
+    cleanup()
+    render(await GuardEnquiriesPage())
     expect(screen.getByText("10 requested / 1 identified / 9 still required")).toBeInTheDocument()
+    cleanup()
+    render(await GuardBusinessesPage())
     expect(screen.getByText("Awaiting payment")).toBeInTheDocument()
     expect(screen.getByText("Pending")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Activate Guard" })).toBeInTheDocument()

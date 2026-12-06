@@ -3,7 +3,16 @@ import React from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { AdminNav } from "./admin-nav"
-import { activeNavGroup, adminNavigation, allNavLinks, linksIn, matchingNavLinks, type NavGroup, type NavSubgroup } from "./admin-nav-model"
+import {
+  activeNavGroup,
+  adminNavigation,
+  allNavLinks,
+  breadcrumbsFor,
+  linksIn,
+  matchingNavLinks,
+  workspaceForPath,
+  type NavGroup,
+} from "./admin-nav-model"
 import "@testing-library/jest-dom/vitest"
 
 vi.mock("next/link", () => ({
@@ -14,66 +23,58 @@ vi.mock("next/link", () => ({
 
 afterEach(() => cleanup())
 
-const previousDestinations: Array<[string, string | null]> = [
-  ["/", "Today"],
-  ["/search", null],
-  ["/enquiries", "Intake"],
-  ["/records/client", "Clients & businesses"],
-  ["/cases", "Cases"],
-  ["/documents", "Documents"],
-  ["/tasks", "Tasks"],
-  ["/activity", "Activity"],
-  ["/reports", "Reports"],
-  ["/communications", "Communications"],
-  ["/conversations", "Conversations"],
-  ["/commercial", "Commercial"],
-  ["/money", "Money"],
-  ["/guard", "Overview"],
-  ["/guard/checks", "Checks"],
-  ["/guard/alerts", "Alerts"],
-  ["/operations/jobs", "Jobs"],
-  ["/settings", "Settings"],
-  ["/privacy", "Privacy"],
-  ["/complaints", "Complaints"],
-  ["/incidents", "Incidents"],
-  ["/security", "Security"],
-]
-
-/** path, the one current link, and the group that should open, if any. */
-const coverage: Array<[string, string, string | null]> = [
-  ["/", "Today", null],
-  ["/enquiries", "Intake", null],
-  ["/enquiries/new", "Intake", null],
-  ["/cases", "Cases", null],
-  ["/cases/case-1", "Cases", null],
-  ["/cases/case-1/evidence", "Cases", null],
-  ["/guard", "Overview", "Guard"],
-  ["/guard/locations", "Overview", "Guard"],
-  ["/guard/checks", "Checks", "Guard"],
-  ["/guard/checks/obligation-1", "Checks", "Guard"],
-  ["/guard/alerts", "Alerts", "Guard"],
-  ["/guard/alerts/alert-1", "Alerts", "Guard"],
-  ["/commercial", "Commercial", "Finance"],
-  ["/commercial/quotes", "Commercial", "Finance"],
-  ["/commercial/setup", "Paid setup", "Finance"],
-  ["/money", "Money", "Finance"],
+const legacy: Array<[string, string | null, string | null]> = [
+  ["/", "Business overview", null],
+  ["/search", null, null],
+  ["/enquiries", "ProfileRelaunch enquiries", "ProfileRelaunch"],
+  ["/enquiries/new", "ProfileRelaunch enquiries", "ProfileRelaunch"],
+  ["/cases", "Active cases", "ProfileRelaunch"],
+  ["/cases/case-1", "Active cases", "ProfileRelaunch"],
+  ["/cases/case-1/evidence", "Active cases", "ProfileRelaunch"],
+  ["/recovery", "ProfileRelaunch overview", "ProfileRelaunch"],
+  ["/recovery/completed", "Completed cases", "ProfileRelaunch"],
+  ["/guard", "Relaunch Guard overview", "Relaunch Guard"],
+  ["/guard/enquiries", "Guard enquiries", "Relaunch Guard"],
+  ["/guard/onboarding", "Guard onboarding", "Relaunch Guard"],
+  ["/guard/businesses", "Protected businesses", "Relaunch Guard"],
+  ["/guard/checks", "Checks and alerts", "Relaunch Guard"],
+  ["/guard/checks/obligation-1", "Checks and alerts", "Relaunch Guard"],
+  ["/guard/alerts", "Checks and alerts", "Relaunch Guard"],
+  ["/guard/alerts/alert-1", "Checks and alerts", "Relaunch Guard"],
+  ["/telloya", "Telloya overview", "Telloya"],
+  ["/telloya/pipeline", "Sales pipeline", "Telloya"],
+  ["/telloya/setup", "Customer setup", "Telloya"],
+  ["/telloya/setup/VC-26-W6WUPJ", "Customer setup", "Telloya"],
+  ["/commercial/setup", "Customer setup", "Telloya"],
+  ["/telloya/services", "Services", "Telloya"],
+  ["/telloya/calls", "Call operations", "Telloya"],
+  ["/operations/telloya", "Call operations", "Telloya"],
+  ["/records/client", "Customer records", "Customers"],
+  ["/records/business/new", "Customer records", "Customers"],
+  ["/records/duplicates", "Duplicate review", "Customers"],
+  ["/documents", "Documents", "Customers"],
+  ["/inbox", "Inbox", null],
+  ["/communications", "Inbox", null],
+  ["/conversations", "Inbox", null],
+  ["/work", "Work queue", null],
+  ["/tasks", "Work queue", null],
+  ["/finance", "Finance overview", "Finance"],
+  ["/money", "Finance overview", "Finance"],
+  ["/commercial", "Quotes and orders", "Finance"],
+  ["/commercial/solicitor-approval", "Quotes and orders", "Finance"],
   ["/reports", "Reports", null],
   ["/reports/open_cases", "Reports", null],
-  ["/records/client", "Clients & businesses", "Operations"],
-  ["/records/business/new", "Clients & businesses", "Operations"],
-  ["/documents", "Documents", "Operations"],
-  ["/tasks", "Tasks", "Operations"],
-  ["/communications", "Communications", "Operations"],
-  ["/conversations", "Conversations", "Operations"],
-  ["/complaints", "Complaints", "Operations"],
-  ["/complaints/complaint-1", "Complaints", "Operations"],
-  ["/incidents", "Incidents", "Operations"],
-  ["/activity", "Activity", "Operations"],
-  ["/operations/jobs", "Jobs", "Operations"],
-  ["/privacy", "Privacy", "Operations"],
-  ["/security", "Security", "Operations"],
-  ["/settings", "Settings", null],
-  ["/settings/section", "Settings", null],
+  ["/administration", "Administration overview", "Administration"],
+  ["/administration/catalogue", "Business configuration", "Administration"],
+  ["/settings", "Business settings", "Administration"],
+  ["/settings/templates", "Communication templates", "Administration"],
+  ["/privacy", "Privacy and retention", "Administration"],
+  ["/security", "Security and audit", "Administration"],
+  ["/operations/jobs", "System health and jobs", "Administration"],
+  ["/complaints", "Complaints", "Administration"],
+  ["/complaints/complaint-1", "Complaints", "Administration"],
+  ["/incidents", "Incidents", "Administration"],
+  ["/activity", "Activity", "Administration"],
 ]
 
 function currentLinks() {
@@ -90,189 +91,142 @@ function disclosure(name: string) {
 }
 
 describe("the navigation model", () => {
-  it("leads with the work, then the service areas, then support", () => {
+  it("leads with the business overview, then the lines of business, then shared services", () => {
     expect(adminNavigation.map(entry => entry.label)).toEqual([
-      "Today",
-      "Intake",
-      "Cases",
-      "Guard",
+      "Business overview",
+      "ProfileRelaunch",
+      "Relaunch Guard",
+      "Telloya",
+      "Customers",
+      "Inbox",
+      "Work queue",
       "Finance",
       "Reports",
-      "Operations",
-      "Settings",
+      "Administration",
     ])
   })
 
-  it("keeps every href and every peer label unique, and every group populated", () => {
-    const hrefs = allNavLinks().map(item => item.href)
-    expect(new Set(hrefs).size).toBe(hrefs.length)
-    expect(new Set(adminNavigation.map(entry => entry.label)).size).toBe(adminNavigation.length)
-    for (const entry of adminNavigation) {
-      if (entry.kind !== "group") continue
-      expect(entry.children.length).toBeGreaterThan(0)
-      const peerLabels = entry.children.map(child => child.label)
-      expect(new Set(peerLabels).size).toBe(peerLabels.length)
-      for (const child of entry.children) {
-        if (child.kind !== "subgroup") continue
-        expect(child.children.length).toBeGreaterThan(0)
-        expect(new Set(child.children.map(item => item.label)).size).toBe(child.children.length)
-        for (const item of child.children) expect(typeof item.match).toBe("function")
-      }
-    }
-  })
-
-  it("gives Guard, Finance and Operations the children agreed for each", () => {
+  it("gives each line of business its own destinations", () => {
     const group = (id: string) => adminNavigation.find(entry => entry.kind === "group" && entry.id === id) as NavGroup
-    expect(linksIn(group("guard")).map(item => [item.label, item.href])).toEqual([
-      ["Overview", "/guard"],
-      ["Checks", "/guard/checks"],
-      ["Alerts", "/guard/alerts"],
-    ])
+    expect(linksIn(group("recovery")).map(item => item.label)).toEqual(["Overview", "Enquiries", "Active cases", "Completed cases"])
+    expect(linksIn(group("guard")).map(item => item.label)).toEqual(["Overview", "Enquiries", "Onboarding", "Protected businesses", "Checks and alerts"])
+    expect(linksIn(group("telloya")).map(item => item.label)).toEqual(["Overview", "Sales pipeline", "Customer setup", "Services", "Call operations"])
     expect(linksIn(group("finance")).map(item => [item.label, item.href])).toEqual([
-      ["Commercial", "/commercial"],
-      ["Paid setup", "/commercial/setup"],
-      ["Money", "/money"],
+      ["Overview", "/finance"],
+      ["Quotes and orders", "/commercial"],
     ])
-    const operations = group("operations").children as NavSubgroup[]
-    expect(operations.map(subgroup => [subgroup.label, subgroup.children.map(item => item.label)])).toEqual([
-      ["Records & support", ["Clients & businesses", "Documents", "Tasks", "Communications", "Conversations"]],
-      ["Oversight", ["Complaints", "Incidents", "Activity", "Jobs", "Telloya operations"]],
-      ["Governance", ["Privacy", "Security"]],
-    ])
+    expect(linksIn(group("administration")).map(item => item.label)).toContain("Communication templates")
+    expect(linksIn(group("administration")).map(item => item.label)).toContain("Privacy and retention")
+    expect(linksIn(group("administration")).map(item => item.label)).toContain("Security and audit")
   })
 
-  it("lets exactly one link own each destination, including a child of that destination", () => {
-    for (const item of allNavLinks()) {
-      expect(matchingNavLinks(item.href).map(match => match.href)).toEqual([item.href])
-      if (item.href === "/") continue
-      expect(matchingNavLinks(`${item.href}/child`).map(match => match.href)).toEqual([item.href])
+  it("lets one destination own each legacy route", () => {
+    for (const [pathname, label] of legacy) {
+      const matches = matchingNavLinks(pathname)
+      if (!label) {
+        expect(matches).toEqual([])
+        continue
+      }
+      expect(matches.map(item => item.accessibleName ?? item.label)).toEqual([label])
     }
-    expect(matchingNavLinks("/search")).toEqual([])
-    expect(matchingNavLinks("/guard/checks").map(match => match.label)).toEqual(["Checks"])
-    expect(matchingNavLinks("/records/business").map(match => match.label)).toEqual(["Clients & businesses"])
+  })
+
+  it("keeps search out of the sidebar and does not invent a second finance or operations home", () => {
+    const hrefs = allNavLinks().map(item => item.href)
+    expect(hrefs).not.toContain("/search")
+    expect(new Set(hrefs).size).toBe(hrefs.length)
   })
 })
 
 describe("what the sidebar renders", () => {
-  it("shows eight top-level entries and no second Search", () => {
-    render(<AdminNav pathname="/" />)
-    const nav = screen.getByRole("navigation", { name: "Admin workspace" })
-    const top = [...nav.querySelectorAll(":scope > .admin-nav-list > li")].map(item =>
-      item.querySelector(":scope > a, :scope > details > summary, :scope > .admin-nav-group > .admin-nav-group-label")?.textContent,
-    )
-    expect(top).toEqual(["Today", "Intake", "Cases", "Guard", "Finance", "Reports", "Operations", "Settings"])
-    expect(nav.querySelector("a[href='/search']")).toBeNull()
-    expect(nav.querySelector("a[href='/finance']")).toBeNull()
-    expect(nav.querySelector("a[href='/operations']")).toBeNull()
-    expect(nav.querySelectorAll("nav")).toHaveLength(0)
-    expect(nav.textContent).not.toContain("admin@profilerelaunch.com")
-  })
-
-  it("still offers every destination the flat sidebar used to offer", () => {
-    render(<AdminNav pathname="/" />)
-    for (const [href, label] of previousDestinations) {
-      if (!label) {
-        expect(screen.queryByRole("link", { name: "Search" })).toBeNull()
-        continue
-      }
-      expect(screen.getByRole("link", { name: label, hidden: true })).toHaveAttribute("href", href)
-    }
-  })
-
-  it.each(coverage)("marks %s as %s and opens %s", (pathname, label, group) => {
-    render(<AdminNav pathname={pathname} />)
-    const current = currentLinks()
-    expect(current).toHaveLength(1)
-    expect(current[0]).toHaveAccessibleName(label)
-    expect(current[0]).toHaveAttribute("aria-current", "page")
-    expect(current[0]).toBeVisible()
-    expect(current[0].closest("details:not([open])")).toBeNull()
-    for (const name of ["Guard", "Finance", "Operations"]) {
-      const summary = screen.queryByText(name, { selector: "summary" })
-      const staticLabel = screen.queryByText(name, { selector: ".admin-nav-group-label" })
-      expect(summary ?? staticLabel).not.toHaveAttribute("aria-current")
-      if (name === group) {
-        expect(summary).toBeNull()
-        expect(staticLabel).toBeVisible()
-        expect(staticLabel?.closest(".admin-nav-group")).toHaveClass("is-active")
-        expect(staticLabel?.closest("details")).toBeNull()
+  it.each(legacy.filter((entry): entry is [string, string, string | null] => entry[1] !== null))(
+    "marks %s as %s",
+    (pathname, label, group) => {
+      render(<AdminNav pathname={pathname} />)
+      const current = currentLinks()
+      expect(current).toHaveLength(1)
+      expect(current[0]).toHaveAccessibleName(label)
+      expect(current[0]).toHaveAttribute("aria-current", "page")
+      expect(current[0]).toBeVisible()
+      if (group) {
+        expect(screen.queryByText(group, { selector: "summary" })).toBeNull()
+        expect(screen.getByText(group, { selector: ".admin-nav-group-label" })).toBeVisible()
         expect(activeNavGroup(pathname)?.label).toBe(group)
-      } else {
-        expect(staticLabel).toBeNull()
-        expect(disclosure(name)).not.toHaveAttribute("open")
       }
-    }
-    if (!group) expect(activeNavGroup(pathname)).toBeUndefined()
-  })
+    },
+  )
 
   it("does not mark a sidebar link current on search", () => {
     render(<AdminNav pathname="/search" />)
-    expect(currentLinks()).toHaveLength(0)
-    expect(screen.getByRole("link", { name: "Today" })).not.toHaveAttribute("aria-current")
+    expect(screen.queryAllByRole("link").some(link => link.getAttribute("aria-current") === "page")).toBe(false)
   })
 
-  it("lets each inactive group be opened and closed", () => {
-    const { rerender } = render(<AdminNav pathname="/" />)
-    for (const name of ["Guard", "Finance", "Operations"]) {
-      const details = disclosure(name)
-      expect(details).not.toHaveAttribute("open")
-      fireEvent.click(screen.getByText(name, { selector: "summary" }))
-      expect(details).toHaveAttribute("open")
-      fireEvent.click(screen.getByText(name, { selector: "summary" }))
-      expect(details).not.toHaveAttribute("open")
-    }
-    fireEvent.click(screen.getByText("Guard", { selector: "summary" }))
-    rerender(<AdminNav pathname="/" />)
-    expect(disclosure("Guard")).toHaveAttribute("open")
-    expect(currentLinks().map(link => link.textContent)).toEqual(["Today"])
+  it("lists every business line and expands only the selected one", () => {
+    render(<AdminNav pathname="/" />)
+    expect(screen.getByRole("link", { name: "ProfileRelaunch" })).toHaveAttribute("href", "/recovery")
+    expect(screen.getByRole("link", { name: "Relaunch Guard" })).toHaveAttribute("href", "/guard")
+    expect(screen.getByRole("link", { name: "Telloya" })).toHaveAttribute("href", "/telloya")
+    expect(screen.queryByRole("link", { name: "Customer setup" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "ProfileRelaunch enquiries" })).toBeNull()
+    const details = disclosure("Customers")
+    expect(details).not.toHaveAttribute("open")
+    fireEvent.click(screen.getByText("Customers", { selector: "summary" }))
+    expect(details).toHaveAttribute("open")
+    expect(screen.getByRole("link", { name: "Customer records" })).toBeVisible()
+    fireEvent.click(screen.getByText("Customers", { selector: "summary" }))
+    expect(details).not.toHaveAttribute("open")
   })
 
-  it("keeps Finance expanded on Money, and does not offer a way to hide it", () => {
-    render(<AdminNav pathname="/money" />)
-    const money = screen.getByRole("link", { name: "Money" })
-    expect(money).toBeVisible()
-    expect(money).toHaveAttribute("aria-current", "page")
+  it("shows Telloya destinations only after that workspace is selected", () => {
+    render(<AdminNav pathname="/telloya" />)
+    expect(screen.getByRole("link", { name: "Customer setup" })).toBeVisible()
+    expect(screen.queryByRole("link", { name: "Active cases" })).toBeNull()
+    expect(screen.queryByText("ProfileRelaunch", { selector: "summary" })).toBeNull()
+  })
+
+  it("keeps the Telloya destinations open on the synthetic preview", () => {
+    render(<AdminNav pathname="/workspace/preview/telloya" />)
+    const setup = screen.getByRole("link", { name: "Customer setup" })
+    expect(setup).toBeVisible()
+    expect(setup).not.toHaveAttribute("aria-current")
+    expect(screen.queryByText("Telloya", { selector: "summary" })).toBeNull()
+  })
+
+  it("keeps Telloya expanded on customer setup, including the legacy paid setup route", () => {
+    render(<AdminNav pathname="/commercial/setup" />)
+    const setup = screen.getByRole("link", { name: "Customer setup" })
+    expect(setup).toHaveAttribute("href", "/telloya/setup")
+    expect(setup).toHaveAttribute("aria-current", "page")
     expect(currentLinks()).toHaveLength(1)
-    const finance = screen.getByText("Finance", { selector: ".admin-nav-group-label" })
-    expect(finance).toBeVisible()
-    expect(finance).not.toHaveAttribute("aria-current")
-    expect(screen.queryByText("Finance", { selector: "summary" })).toBeNull()
-    fireEvent.click(finance)
-    expect(screen.getByRole("link", { name: "Money" })).toBeVisible()
-    expect(screen.getByRole("link", { name: "Commercial" })).toBeVisible()
+    expect(screen.queryByText("Telloya", { selector: "summary" })).toBeNull()
   })
 
-  it("keeps Guard expanded on a check, with Checks as the only current link", () => {
-    render(<AdminNav pathname="/guard/checks/obligation-1" />)
-    const checks = screen.getByRole("link", { name: "Checks" })
-    expect(checks).toBeVisible()
-    expect(checks).toHaveAttribute("aria-current", "page")
-    expect(currentLinks()).toHaveLength(1)
-    expect(screen.queryByText("Guard", { selector: "summary" })).toBeNull()
-    expect(screen.getByText("Guard", { selector: ".admin-nav-group-label" })).not.toHaveAttribute("aria-current")
-    expect(screen.getByRole("link", { name: "Overview" })).toBeVisible()
-    expect(screen.getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current")
-  })
-
-  it("keeps Operations expanded on a complaint, with Complaints as the only current link", () => {
-    render(<AdminNav pathname="/complaints/complaint-1" />)
-    const complaints = screen.getByRole("link", { name: "Complaints" })
-    expect(complaints).toBeVisible()
-    expect(complaints).toHaveAttribute("aria-current", "page")
-    expect(currentLinks()).toHaveLength(1)
-    expect(screen.queryByText("Operations", { selector: "summary" })).toBeNull()
-    expect(screen.getByText("Operations", { selector: ".admin-nav-group-label" })).not.toHaveAttribute("aria-current")
-  })
-
-  it("returns a group to a normal disclosure once the route leaves it", () => {
-    const { rerender } = render(<AdminNav pathname="/money" />)
-    expect(screen.getByRole("link", { name: "Money" })).toHaveAttribute("aria-current", "page")
-    rerender(<AdminNav pathname="/guard/checks/obligation-1" />)
-    expect(screen.getByRole("link", { name: "Checks" })).toBeVisible()
-    expect(screen.getByRole("link", { name: "Checks" })).toHaveAttribute("aria-current", "page")
-    expect(currentLinks()).toHaveLength(1)
-    expect(screen.queryByText("Guard", { selector: "summary" })).toBeNull()
-    expect(disclosure("Finance")).not.toHaveAttribute("open")
-    expect(screen.queryByText("Finance", { selector: ".admin-nav-group-label" })).toBeNull()
+  it("names the workspace in the breadcrumb without a second current page", () => {
+    expect(breadcrumbsFor("/workspace/preview/telloya/setup").map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "Synthetic preview",
+      "Telloya",
+      "Customer setup",
+    ])
+    expect(breadcrumbsFor("/telloya/setup/VC-1").map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "Telloya",
+      "Customer setup",
+      "Customer",
+    ])
+    expect(breadcrumbsFor("/cases/case-1").map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "ProfileRelaunch",
+      "Active cases",
+      "Case",
+    ])
+    expect(workspaceForPath("/commercial/setup")).toBe("telloya")
+    expect(workspaceForPath("/cases/case-1")).toBe("recovery")
+    expect(workspaceForPath("/guard/alerts/alert-1")).toBe("guard")
+    expect(workspaceForPath("/money")).toBe("shared")
+    expect(workspaceForPath("/")).toBe("overview")
+    expect(workspaceForPath("/workspace/preview")).toBe("overview")
+    expect(workspaceForPath("/workspace/preview/telloya")).toBe("telloya")
+    expect(workspaceForPath("/workspace/preview/finance")).toBe("shared")
   })
 })

@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AdminNav } from "./admin-nav"
+import { breadcrumbsFor, workspaceForPath } from "./admin-nav-model"
 import { SignOut } from "./sign-out"
 
 const logo = {
@@ -13,6 +14,22 @@ const logo = {
   width: 1932,
   height: 446,
 } as const
+
+const collapsedListeners = new Set<() => void>()
+
+function collapsedSidebar() {
+  return window.localStorage.getItem("admin-sidebar") === "collapsed"
+}
+
+function subscribeCollapsed(listener: () => void) {
+  collapsedListeners.add(listener)
+  return () => collapsedListeners.delete(listener)
+}
+
+function toggleCollapsedSidebar() {
+  window.localStorage.setItem("admin-sidebar", collapsedSidebar() ? "open" : "collapsed")
+  collapsedListeners.forEach(listener => listener())
+}
 
 function useNarrowDrawer() {
   const [narrow, setNarrow] = useState(false)
@@ -27,9 +44,10 @@ function useNarrowDrawer() {
   return narrow
 }
 
-export function AdminShell({ children }: { children: ReactNode }) {
+export function AdminShell({ children, environment = null }: { children: ReactNode; environment?: "DEV" | null }) {
   const pathname = usePathname()
   const [menuPath, setMenuPath] = useState<string | null>(null)
+  const collapsed = useSyncExternalStore(subscribeCollapsed, collapsedSidebar, () => false)
   const open = menuPath === pathname
   const narrow = useNarrowDrawer()
   const toggleRef = useRef<HTMLButtonElement>(null)
@@ -91,7 +109,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
     returnFocus.current = false
     toggleRef.current?.focus()
   }, [open])
-
   function closeMenu(restoreFocus: boolean) {
     if (restoreFocus) returnFocus.current = true
     setMenuPath(null)
@@ -102,7 +119,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }
 
   const backgroundInert = narrow && open ? true : undefined
-  return <div className={open ? "admin-shell is-nav-open" : "admin-shell"}>
+  const workspace = workspaceForPath(pathname)
+  const crumbs = breadcrumbsFor(pathname)
+  return <div className={`admin-shell${open ? " is-nav-open" : ""}${collapsed ? " is-sidebar-collapsed" : ""}`} data-workspace={workspace}>
     <header className="admin-header">
       <button
         ref={toggleRef}
@@ -110,23 +129,33 @@ export function AdminShell({ children }: { children: ReactNode }) {
         className="nav-toggle"
         aria-expanded={open}
         aria-controls="admin-sidebar"
+        aria-label={open ? "Close menu" : "Open menu"}
         onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}
       >
-        {open ? "Close menu" : "Open menu"}
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          {open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+        </svg>
       </button>
-      <Link className="header-brand" href="/" inert={backgroundInert}>
-        {/* Static public files: login and the proxy cannot use /_next/image. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo.src} alt={logo.alt} width={logo.width} height={logo.height} />
-        <span>Admin Portal</span>
-      </Link>
+      <nav className="header-crumbs" aria-label="Breadcrumb" inert={backgroundInert}>
+        <ol>
+          {crumbs.map((crumb, index) => <li key={`${crumb.href}-${crumb.label}`}>
+            {index === crumbs.length - 1 ? <span>{crumb.label}</span> : <Link href={crumb.href}>{crumb.label}</Link>}
+          </li>)}
+        </ol>
+      </nav>
       <div className="header-actions" inert={backgroundInert}>
         <form action="/search" method="get" role="search" className="header-search">
           <label className="sr-only" htmlFor="global-search">Search records</label>
-          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Search cases, clients, businesses…" autoComplete="off" />
-          <button>Search</button>
+          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Search" autoComplete="off" />
+          <button type="submit" aria-label="Search">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="6" /><path d="M16 16l4 4" /></svg>
+          </button>
         </form>
-        <SignOut variant="header" />
+        {environment === "DEV" ? <p className="env-badge"><span className="sr-only">Environment </span>DEV</p> : null}
+        <div className="account-chip">
+          <span className="account-mark" aria-hidden="true">AD</span>
+          <SignOut variant="header" />
+        </div>
       </div>
     </header>
     {open && <button type="button" className="nav-backdrop" aria-label="Dismiss navigation" onClick={() => closeMenu(true)} />}
@@ -138,13 +167,22 @@ export function AdminShell({ children }: { children: ReactNode }) {
       aria-hidden={narrow && !open ? true : undefined}
     >
       <div className="sidebar-brand">
+        {/* Static public files: the proxy cannot use /_next/image. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logo.lightSrc} alt="" width={logo.width} height={logo.height} />
-        <p>Admin Portal</p>
+        <p>ProfileRelaunch HQ</p>
+        <button type="button" className="drawer-close" onClick={() => closeMenu(true)}>Close navigation</button>
+        <button type="button" className="sidebar-collapse" aria-pressed={collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleCollapsedSidebar}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            {collapsed
+              ? <path d="M14 6l6 6-6 6M4 12h16" />
+              : <path d="M10 6 4 12l6 6M20 12H4" />}
+          </svg>
+        </button>
       </div>
       <AdminNav pathname={pathname} onNavigate={() => closeMenu(false)} />
-      <p className="sidebar-identity">ProfileRelaunch Administrator</p>
+      <Link className="sidebar-help" href="/administration" onClick={() => closeMenu(false)}>Help</Link>
     </aside>
-    <main id="main-content" className="admin-main" inert={backgroundInert}>{children}</main>
+    <main id="main-content" className="admin-main" tabIndex={-1} inert={backgroundInert}>{children}</main>
   </div>
 }

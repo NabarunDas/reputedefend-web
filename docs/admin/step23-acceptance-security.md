@@ -44,35 +44,35 @@ exercised. Rendering a component is not acceptance and was not accepted as such.
 | Area | Routes | Status |
 | --- | --- | --- |
 | Authentication and session | `/login` | PASS |
-| Today dashboard | `/` | PASS |
+| Today dashboard | `/`, `/workspace/preview` | PASS |
 | Global search | `/search` | PASS |
 | Activity log | `/activity` | PASS |
-| Tasks | `/tasks` | PASS |
+| Tasks | `/tasks`, `/work` | PASS |
 | Enquiries queue | `/enquiries` | PASS |
 | Enquiry triage and conversion | `/enquiries/[id]`, `/enquiries/new` | PASS |
-| Cases list | `/cases` | PASS |
+| Cases list | `/cases`, `/recovery`, `/recovery/completed`, `/workspace/preview/recovery`, `/workspace/preview/recovery/case` | PASS |
 | Case workflow | `/cases/[id]` | PASS |
 | Guided case workflow | `/cases/[id]/journey` | PASS |
 | Case authorization and manager access | `/records/client/[id]/link` | PASS |
 | Case evidence | `/cases/[id]/evidence` | PASS |
 | Prepared packs | — | PASS |
 | Evidence queue | `/documents` | PASS |
-| Client, business and location records | `/records/[entity]`, `/records/[entity]/[id]` | PASS |
+| Client, business and location records | `/records/[entity]`, `/records/[entity]/[id]`, `/workspace/preview/customers` | PASS |
 | Duplicate review | `/records/duplicates` | PASS |
 | Customer preview | `/records/client/[id]/preview` | PASS |
 | Solicitor agreement confirmation | `/commercial/solicitor-approval` | PASS |
 | Commercial catalogue, quotes and orders | `/commercial`, `/cases/[id]/commercial` | PASS |
-| Paid commercial setup | `/commercial/setup`, `/commercial/setup/visual` | PASS |
-| Money, payments and invoices | `/money` | DEFERRED_EXTERNAL |
+| Paid commercial setup | `/commercial/setup`, `/commercial/setup/visual`, `/telloya/setup`, `/telloya/setup/[reference]`, `/workspace/preview/telloya`, `/workspace/preview/telloya/setup` | PASS |
+| Money, payments and invoices | `/money`, `/finance`, `/workspace/preview/finance` | DEFERRED_EXTERNAL |
 | Outgoing communications | `/communications`, `/cases/[id]/communications` | DEFERRED_EXTERNAL |
-| Inbound mail and conversations | `/conversations` | PASS |
-| Guard subscriptions and billing | `/guard` | DEFERRED_EXTERNAL |
+| Inbound mail and conversations | `/conversations`, `/inbox`, `/workspace/preview/inbox` | PASS |
+| Guard subscriptions and billing | `/guard`, `/guard/enquiries`, `/guard/onboarding`, `/guard/businesses`, `/workspace/preview/guard` | DEFERRED_EXTERNAL |
 | Guard manual checks | `/guard/checks`, `/guard/checks/[obligationId]` | PASS |
 | Guard alerts | `/guard/alerts`, `/guard/alerts/[alertId]` | PASS |
 | Jobs and outbox | `/operations/jobs` | PASS |
-| Telloya operations | `/operations/telloya`, `/operations/telloya/visual` | PASS |
+| Telloya operations | `/operations/telloya`, `/operations/telloya/visual`, `/telloya`, `/telloya/pipeline`, `/telloya/services`, `/telloya/calls`, `/workspace/preview/telloya/pipeline` | PASS |
 | Reports | `/reports`, `/reports/[key]` | PASS |
-| Settings and operational policy | `/settings` | PASS |
+| Settings and operational policy | `/settings`, `/administration`, `/administration/catalogue`, `/workspace/preview/administration` | PASS |
 | Message templates | `/settings/templates` | PASS |
 | Privacy requests | `/privacy` | PASS |
 | Incidents | `/incidents` | PASS |

@@ -38,6 +38,10 @@ export function productionProviderAllowed(env: EnvMap = process.env): boolean {
   return env.VERCEL_ENV === "production"
 }
 
+export function viewingEnvironment(env: EnvMap = process.env): string {
+  return env.VERCEL_ENV || "local"
+}
+
 export function resolveProviderMode(env: EnvMap = process.env): ProviderMode {
   const requested = env.JOB_PROVIDER_MODE
   if (requested === "production") {

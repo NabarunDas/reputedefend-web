@@ -24,6 +24,7 @@ export type WorkerHeartbeatRow = {
   environment: string
   status: "HEALTHY" | "LATE" | "NEVER_RUN"
   lastSuccessAt: string | null
+  lastError: string | null
   expectedIntervalSeconds: number
 }
 
@@ -40,6 +41,7 @@ export async function loadWorkerHeartbeats(): Promise<WorkerHeartbeatRow[] | nul
         environment?: string
         status?: string
         lastSuccessAt?: string | null
+        lastError?: string | null
         expectedIntervalSeconds?: number
       }>
     } | null>("admin_worker_heartbeats_v1", { p_token: tokenHash(token) })
@@ -49,11 +51,13 @@ export async function loadWorkerHeartbeats(): Promise<WorkerHeartbeatRow[] | nul
       if (!worker.workerName || !worker.environment) return null
       if (worker.status !== "HEALTHY" && worker.status !== "LATE" && worker.status !== "NEVER_RUN") return null
       if (typeof worker.expectedIntervalSeconds !== "number") return null
+      if (worker.lastError != null && typeof worker.lastError !== "string") return null
       rows.push({
         workerName: worker.workerName,
         environment: worker.environment,
         status: worker.status,
         lastSuccessAt: worker.lastSuccessAt ?? null,
+        lastError: worker.lastError ?? null,
         expectedIntervalSeconds: worker.expectedIntervalSeconds,
       })
     }

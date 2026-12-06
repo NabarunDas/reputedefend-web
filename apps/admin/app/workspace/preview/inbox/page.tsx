@@ -15,6 +15,11 @@ export default function SyntheticInbox() {
       </div>
       <div className="inbox-board" id="conversations">
         <ul className="inbox-list">
+          <li>
+            <p>owner@harbour.example</p>
+            <strong>Invoice question</strong>
+            <span>OPEN · not the selected thread</span>
+          </li>
           <li className="is-selected">
             <p>owner@citydental.example</p>
             <strong>Evidence received</strong>
@@ -25,7 +30,7 @@ export default function SyntheticInbox() {
           <p className="eyebrow">Selected conversation</p>
           <h2>Evidence received</h2>
           <p>owner@citydental.example · OPEN · case PR-2044</p>
-          <p>This fixture does not include a message body. The live inbox opens the existing conversation page.</p>
+          <p>The detail pane follows the selected conversation. The first row is not opened automatically.</p>
         </article>
       </div>
       <section className="panel" id="unmatched">

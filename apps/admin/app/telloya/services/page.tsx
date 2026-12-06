@@ -18,16 +18,17 @@ export default async function TelloyaServicesPage() {
   const subscriptions = (queue ?? []).filter(item => item.product === "Telloya")
   return <section className="page">
     <Link className="back-link" href="/telloya">Back to Telloya</Link>
-    <PageHeader title="Services" description="Subscriptions still in setup, and allocated numbers." />
+    <PageHeader title="Services" description="Subscriptions still in setup, and allocated numbers. Live, Suspended, Ended and customer acceptance are not on these reads, so they are not shown as states." />
     <section className="panel">
       <h2>Subscriptions in setup</h2>
       {queue === undefined ? <p>The setup queue is not enabled.</p> : queue === null ? <Notice tone="warning">The setup queue could not be read.</Notice> : subscriptions.length === 0 ? <EmptyState>No paid Telloya subscription is waiting for setup.</EmptyState> : (
         <div className="table-scroll" role="region" aria-label="Telloya subscriptions in setup" tabIndex={0}>
           <table>
             <caption>Subscriptions still on the paid setup queue.</caption>
-            <thead><tr><th scope="col">Business</th><th scope="col">Locations</th><th scope="col">Reference</th><th scope="col">State this record supports</th></tr></thead>
+            <thead><tr><th scope="col">Business</th><th scope="col">Customer</th><th scope="col">Locations</th><th scope="col">Reference</th><th scope="col">State this record supports</th></tr></thead>
             <tbody>{subscriptions.map(item => <tr key={item.subscriptionId ?? item.reference}>
               <td>{item.businessName}</td>
+              <td>{item.customerName || "Customer not recorded"}</td>
               <td>{item.locations.length ? item.locations.map(location => location.locationName).join(", ") : "No location recorded"}</td>
               <td><Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.reference}</Link></td>
               <td><Badge>{setupServiceLabel(item)}</Badge></td>
@@ -58,7 +59,7 @@ export default async function TelloyaServicesPage() {
               {numbers.map(item => <tr key={`${item.subscriptionId}:${item.environment}:${item.e164}`}>
                 <td>{item.businessName}</td>
                 <td>{item.locationName}</td>
-                <td>{item.e164}<br /><span className="muted">{item.environment}</span></td>
+                <td><Link href="/telloya/calls">{item.e164}</Link><br /><span className="muted">{item.environment}</span></td>
                 <td>{allocatedNumberLabel(item.agentBound)}</td>
                 <td>{item.callsReceived}</td>
                 <td>{item.notificationsFailed}</td>

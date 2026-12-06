@@ -24,6 +24,7 @@ const loadCaseFlows = vi.fn()
 const loadDashboard = vi.fn()
 
 vi.mock("@/lib/require-staff", () => ({ requireStaff: vi.fn() }))
+vi.mock("@/lib/jobs/queries", () => ({ loadWorkerHeartbeats: vi.fn(async () => null) }))
 vi.mock("@/lib/cases/queries", () => ({ listCases: (...args: unknown[]) => listCases(...args) }))
 vi.mock("@/lib/reports/queries", () => ({ loadDashboard: (...args: unknown[]) => loadDashboard(...args) }))
 vi.mock("@/lib/case-flow/load", async () => ({
@@ -114,7 +115,7 @@ describe("the first thing on the page", () => {
     serve([todayScenarios.adminApprovePack])
     await show()
     const headings = screen.getAllByRole("heading", { level: 2 }).map(node => node.textContent)
-    expect(headings[0]).toBe("Across the business")
+    expect(headings[0]).toBe("Do next")
     expect(headings).toContain("Do next")
     // Management figures are present, but behind a disclosure and last.
     expect(headings.at(-1)).toBe("Management snapshot")
@@ -194,7 +195,9 @@ describe("a busy working day", () => {
     expect(within(blocked).getByText("PR-2016")).toBeInTheDocument()
     expect(within(panel("Do next")).queryByText("PR-2016")).not.toBeInTheDocument()
     // Only the case link; the blocked action is not offered as a button.
-    expect(within(blocked).getAllByRole("link")).toHaveLength(2)
+    const blockedLink = within(within(blocked).getByRole("heading", { level: 3 })).getByRole("link")
+    expect(blockedLink).toHaveAttribute("href", `/cases/${todayScenarios.blockedCommercialUnknown.row.id}`)
+    expect(within(blocked).getAllByRole("link")).toHaveLength(3)
   })
 
   it("shows the first ten pieces of work and says how many were left off", async () => {
@@ -374,7 +377,7 @@ describe("a quiet day", () => {
     await show()
     expect(screen.getByRole("heading", { level: 2, name: "No case, queue or Guard work needs attention" })).toBeInTheDocument()
     const headings = screen.getAllByRole("heading", { level: 2 }).map(node => node.textContent)
-    expect(headings).toEqual(["Across the business", "No case, queue or Guard work needs attention", "Coming up", "Management snapshot"])
+    expect(headings).toEqual(["No case, queue or Guard work needs attention", "Across the business", "Coming up", "Management snapshot"])
   })
 
   it("still names the missing monitoring schedule, which is not the same as no checks", async () => {

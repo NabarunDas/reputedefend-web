@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { currentSetupStage, primarySetupCommand, setupJourney } from "./setup-journey"
+import { currentSetupStage, primarySetupCommand, resolveSetupAction, setupJourney } from "./setup-journey"
 import type { SetupQueueItem } from "./setup-queue"
 
 function item(overrides: Partial<SetupQueueItem> = {}): SetupQueueItem {
@@ -72,17 +72,104 @@ describe("Telloya setup journey", () => {
   it("puts consultation with preferences, ahead of receptionist configuration", () => {
     expect(currentSetupStage("Arrange setup consultation")).toBe("preferences")
     expect(primarySetupCommand("Arrange setup consultation")).toBe("consultation")
-    const journey = setupJourney(item({ nextAction: "Confirm AI configuration" }))
-    expect(journey.stages.find(stage => stage.id === "preferences")?.state).toBe("pending")
+    const journey = setupJourney(item({
+      nextAction: "Preferences confirmed — prepare receptionist input",
+      checklist: [
+        { key: "payment", label: "Payment", state: "complete" },
+        { key: "preferences", label: "Preferences", state: "complete" },
+        { key: "agent", label: "Agent", state: "planned" },
+        { key: "number", label: "Number", state: "planned" },
+        { key: "test", label: "Test", state: "planned" },
+        { key: "activation", label: "Activation", state: "planned" },
+      ],
+    }))
+    expect(journey.stages.find(stage => stage.id === "preferences")?.state).toBe("complete")
     expect(journey.stages.find(stage => stage.id === "configuration")?.state).toBe("current")
+    expect(resolveSetupAction(item({
+      nextAction: "Preferences confirmed — prepare receptionist input",
+      checklist: [
+        { key: "payment", label: "Payment", state: "complete" },
+        { key: "preferences", label: "Preferences", state: "complete" },
+        { key: "agent", label: "Agent", state: "planned" },
+        { key: "number", label: "Number", state: "planned" },
+        { key: "test", label: "Test", state: "planned" },
+        { key: "activation", label: "Activation", state: "planned" },
+      ],
+    })).command).toBe("configuration")
     expect(journey.stages.find(stage => stage.id === "payment")?.state).toBe("complete")
   })
 
   it("does not treat a verified test as activation", () => {
-    const journey = setupJourney(item({ nextAction: "Verify AI receptionist test call" }))
+    const journey = setupJourney(item({
+      nextAction: "Verify AI receptionist test call",
+      checklist: [
+        { key: "payment", label: "Payment", state: "complete" },
+        { key: "preferences", label: "Preferences", state: "complete" },
+        { key: "agent", label: "Agent", state: "complete" },
+        { key: "number", label: "Number", state: "complete" },
+        { key: "test", label: "Test", state: "planned" },
+        { key: "activation", label: "Activation", state: "planned" },
+      ],
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 1,
+        locationCount: 1,
+        locations: [],
+      },
+    }))
     expect(journey.current).toBe("testing")
+    expect(resolveSetupAction(item({
+      nextAction: "A reworded verification step",
+      checklist: [
+        { key: "payment", label: "Payment", state: "complete" },
+        { key: "preferences", label: "Preferences", state: "complete" },
+        { key: "agent", label: "Agent", state: "complete" },
+        { key: "number", label: "Number", state: "complete" },
+        { key: "test", label: "Test", state: "planned" },
+        { key: "activation", label: "Activation", state: "planned" },
+      ],
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 1,
+        locationCount: 1,
+        locations: [],
+      },
+    })).id).toBe("verify_controlled_test")
     expect(primarySetupCommand("Verify AI receptionist test call")).toBe("verify")
     expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/does not activate/i)
+  })
+
+  it("does not open a later command while location preferences are still open", () => {
+    const action = resolveSetupAction(item({ nextAction: "Confirm AI configuration" }))
+    expect(action.id).toBe("unsupported")
+    expect(action.command).toBeNull()
+    expect(action.recoveryHref).toBe("/telloya/setup")
+  })
+
+  it("opens the assistance review from the recorded setup step", () => {
+    const action = resolveSetupAction(item({ nextAction: "A reworded assistance step", setupFilter: "assistance_requested" }))
+    expect(action.id).toBe("review_assistance")
+    expect(action.command).toBe("assistance")
+  })
+
+  it("leaves activation as an explanation once the recorded steps are complete", () => {
+    const action = resolveSetupAction(item({
+      nextAction: "Approve activation",
+      checklist: [
+        { key: "payment", label: "Payment", state: "complete" },
+        { key: "preferences", label: "Preferences", state: "complete" },
+        { key: "agent", label: "Agent", state: "complete" },
+        { key: "number", label: "Number", state: "complete" },
+        { key: "test", label: "Test", state: "complete" },
+        { key: "activation", label: "Activation", state: "planned" },
+      ],
+    }))
+    expect(action.id).toBe("activation_readiness")
+    expect(action.command).toBeNull()
   })
 
   it("uses the checklist when the next-action phrase is not a known command", () => {

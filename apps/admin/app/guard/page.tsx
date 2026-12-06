@@ -15,10 +15,10 @@ export default async function GuardPage() {
     <GuardHashRedirect />
     <PageHeader title="Guard" description="Monitoring at a glance." actions={<Link className="button-link" href="/guard/enquiries">Review requests</Link>} />
     <div className="kpi-grid dashboard-kpis">
-      <Link className="kpi-card" href="/guard/enquiries"><span className="kpi-label">Monitoring requests</span><strong className="kpi-value">{guard.requests.length}</strong><span className="kpi-hint">On this Guard read</span></Link>
-      <Link className="kpi-card" href="/guard/businesses"><span className="kpi-label">Coverages</span><strong className="kpi-value">{guard.coverages.length}</strong><span className="kpi-hint">Locations on this read</span></Link>
-      <Link className="kpi-card" href="/guard/businesses"><span className="kpi-label">Subscriptions</span><strong className="kpi-value">{subscriptions.length}</strong><span className="kpi-hint">Active is not the same as paid</span></Link>
-      <Link className="kpi-card" href="/guard/alerts"><span className="kpi-label">Checks and alerts</span><strong className="kpi-value">Open</strong><span className="kpi-hint">Counts stay on the checks and alerts pages</span></Link>
+      <Link className="kpi-card" href="/guard/checks"><span className="kpi-label">Monitoring checks due</span><strong className="kpi-value">Open</strong><span className="kpi-hint">Opens the checks queue. The count stays on that page.</span></Link>
+      <Link className="kpi-card" href="/guard/alerts"><span className="kpi-label">Open alerts</span><strong className="kpi-value">Open</strong><span className="kpi-hint">Opens the alert queue. The count stays on that page.</span></Link>
+      <Link className="kpi-card" href="/guard/enquiries"><span className="kpi-label">Onboarding requiring attention</span><strong className="kpi-value">{guard.requests.length}</strong><span className="kpi-hint">Opens the monitoring requests</span></Link>
+      <Link className="kpi-card" href="/guard/businesses"><span className="kpi-label">Coverage exceptions</span><strong className="kpi-value">{guard.coverages.length}</strong><span className="kpi-hint">{subscriptions.length} subscription{subscriptions.length === 1 ? "" : "s"} · pending billing is not active protection</span></Link>
     </div>
     <section className="panel">
       <h2>Recent requests</h2>

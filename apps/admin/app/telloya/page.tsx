@@ -22,7 +22,7 @@ export default async function TelloyaOverviewPage() {
     <div className="lob-grid">
       <article className="lob-card">
         <h2>Sales pipeline</h2>
-        <p>Enquiry, quote, acceptance, agreement and payment use the commercial records that already exist.</p>
+        <p>Telloya-channel enquiries only. The pre-sale demonstration is not the setup consultation.</p>
         <Link href="/telloya/pipeline">Open the pipeline</Link>
       </article>
       <article className="lob-card">
@@ -31,9 +31,9 @@ export default async function TelloyaOverviewPage() {
         <Link href="/telloya/setup">Open customer setup</Link>
       </article>
       <article className="lob-card">
-        <h2>Active services</h2>
-        <p>{operations === null ? "Call operations could not be read." : operations.length === 0 ? "No allocated Telloya number is on record." : `${operations.length} allocated number${operations.length === 1 ? "" : "s"}.`}</p>
-        <Link href="/telloya/services">Open active services</Link>
+        <h2>Services</h2>
+        <p>{operations === null ? "Allocated numbers could not be read." : operations.length === 0 ? "No allocated Telloya number is on record. An empty list is not a count of live receptionists." : `${operations.length} allocated number${operations.length === 1 ? "" : "s"}. A recorded number is not a live receptionist.`}</p>
+        <Link href="/telloya/services">Open services</Link>
       </article>
       <article className="lob-card">
         <h2>Call operations</h2>

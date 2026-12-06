@@ -7,9 +7,12 @@
  * receptionist configuration, number registration, forwarding instructions,
  * controlled test, then activation readiness.
  *
- * Customer demonstration is the setup consultation, which the queue records
- * during preferences, not as a later stage. Approve activation is not an
- * enabled command on this workspace.
+ * The pre-sale demonstration is not this journey. It is recorded on the
+ * enquiry. The setup consultation is a post-payment preference step.
+ * Approve activation is not an enabled command on this workspace.
+ *
+ * A known next-action phrase selects the stage. Anything else falls back to
+ * the first incomplete checklist step, and does not open a command.
  */
 
 import type { SetupQueueItem } from "./setup-queue"
@@ -66,35 +69,56 @@ export type SetupCommandId =
   | "test"
   | "verify"
 
+const stageByPhrase: Record<string, SetupStageId> = {
+  "begin setup": "payment",
+  "confirm business preferences": "preferences",
+  "review requested preference changes": "preferences",
+  "review questionnaire progress": "preferences",
+  "arrange setup consultation": "preferences",
+  "complete setup consultation": "preferences",
+  "confirm ai configuration": "configuration",
+  "record provider and number allocation": "number",
+  "record forwarding instructions": "forwarding",
+  "start controlled receptionist test": "testing",
+  "verify ai receptionist test call": "testing",
+}
+
+const commandByPhrase: Record<string, SetupCommandId> = {
+  "begin setup": "begin",
+  "confirm business preferences": "preferences",
+  "review requested preference changes": "review",
+  "review questionnaire progress": "questionnaire",
+  "arrange setup consultation": "consultation",
+  "complete setup consultation": "consultation",
+  "confirm ai configuration": "configuration",
+  "record provider and number allocation": "number",
+  "record forwarding instructions": "forwarding",
+  "start controlled receptionist test": "test",
+  "verify ai receptionist test call": "verify",
+}
+
+function phrase(nextAction: string): string {
+  return nextAction.trim().toLowerCase()
+}
+
 export function currentSetupStage(nextAction: string): SetupStageId | null {
-  const action = nextAction.toLowerCase()
-  if (action.includes("begin setup")) return "payment"
-  if (action.includes("activation")) return "activation"
-  if (action.includes("test")) return "testing"
-  if (action.includes("forwarding")) return "forwarding"
-  if (action.includes("number") || action.includes("allocation")) return "number"
-  if (action.includes("configuration")) return "configuration"
-  if (
-    action.includes("preference")
-    || action.includes("questionnaire")
-    || action.includes("consultation")
-  ) return "preferences"
-  return null
+  return stageByPhrase[phrase(nextAction)] ?? null
 }
 
 export function primarySetupCommand(nextAction: string): SetupCommandId | null {
-  const action = nextAction.toLowerCase()
-  if (action.includes("begin setup")) return "begin"
-  if (action.includes("questionnaire")) return "questionnaire"
-  if (action.includes("consultation")) return "consultation"
-  if (action.includes("review requested preference") || action.includes("preference change")) return "review"
-  if (action.includes("preference")) return "preferences"
-  if (action.includes("configuration")) return "configuration"
-  if (action.includes("number") || action.includes("allocation")) return "number"
-  if (action.includes("forwarding")) return "forwarding"
-  if (action.includes("verify") && action.includes("test")) return "verify"
-  if (action.includes("test")) return "test"
-  if (action.includes("activation")) return null
+  return commandByPhrase[phrase(nextAction)] ?? null
+}
+
+/** First incomplete checklist step. Used only when the next-action phrase is not a known command. */
+export function stageFromChecklist(item: Pick<SetupQueueItem, "checklist" | "forwardingProgress">): SetupStageId | null {
+  for (const id of setupStageOrder) {
+    if (id === "forwarding") {
+      if (checklistState(item, "number") !== "complete") continue
+      if (forwardingState(item) === "complete") continue
+      return "forwarding"
+    }
+    if (checklistState(item, id) === "planned") return id
+  }
   return null
 }
 
@@ -106,7 +130,8 @@ export function setupJourney(item: Pick<SetupQueueItem, "nextAction" | "checklis
   current: SetupStageId | null
   stages: SetupStageView[]
 } {
-  const current = currentSetupStage(item.nextAction)
+  const fromPhrase = currentSetupStage(item.nextAction)
+  const current = fromPhrase ?? stageFromChecklist(item)
   const currentIndex = current ? setupStageOrder.indexOf(current) : -1
   const stages = setupStageOrder.map((id, index): SetupStageView => {
     const checklist = checklistState(item, id)
@@ -127,7 +152,9 @@ export function setupJourney(item: Pick<SetupQueueItem, "nextAction" | "checklis
 
     if (id === current) {
       state = "current"
-      note = item.nextAction
+      note = fromPhrase
+        ? item.nextAction
+        : "First incomplete checklist step. The recorded next action is not a known command, so no form is opened from it."
     } else if (index < currentIndex) {
       if (checklist === "complete" || forwarding === "complete") {
         state = "complete"
@@ -192,7 +219,7 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
     if (!item.forwardingProgress) return "Forwarding has not been recorded."
     return `${item.forwardingProgress.sharedCount} of ${item.forwardingProgress.locationCount} locations have shared instructions.`
   }
-  if (id === "testing" && state === "complete") return "The controlled receptionist test is recorded."
+  if (id === "testing" && state === "complete") return "The controlled internal test is recorded. That is not the customer’s demonstration or acceptance of the configured service."
   if (id === "activation") return "Approve activation is not offered here."
   if (state === "pending") return "Not started."
   return "Recorded on the setup queue."

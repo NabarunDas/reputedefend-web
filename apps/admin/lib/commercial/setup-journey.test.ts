@@ -85,10 +85,11 @@ describe("Telloya setup journey", () => {
     expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/does not activate/i)
   })
 
-  it("leaves an unknown next action unplaced", () => {
+  it("uses the checklist when the next-action phrase is not a known command", () => {
     const journey = setupJourney(item({ nextAction: "Wait for the customer to post a letter" }))
-    expect(journey.current).toBeNull()
-    expect(journey.stages.find(stage => stage.id === "configuration")?.state).toBe("unknown")
+    expect(journey.current).toBe("preferences")
+    expect(primarySetupCommand("Wait for the customer to post a letter")).toBeNull()
     expect(journey.stages.find(stage => stage.id === "payment")?.state).toBe("complete")
+    expect(currentSetupStage("Record a number of follow-ups")).toBeNull()
   })
 })

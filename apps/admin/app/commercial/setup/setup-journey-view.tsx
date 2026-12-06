@@ -5,6 +5,7 @@ import { ukDate } from "@/lib/admin/activity"
 import type { SetupCommandFlags } from "@/lib/commercial/setup-command-flags"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import {
+  currentSetupStage,
   isSetupStage,
   primarySetupCommand,
   setupJourney,
@@ -47,7 +48,7 @@ export function SetupJourneyView({
   const stage = journey.stages.find(entry => entry.id === selected) ?? journey.stages.find(entry => entry.state === "current") ?? journey.stages[0]
   const showingCurrent = stage?.id === journey.current
   const command = primarySetupCommand(item.nextAction)
-  const location = item.locations[0]?.locationName ?? "No location selected"
+  const locationNames = item.locations.map(location => location.locationName).filter(Boolean)
   const complete = journey.stages.filter(entry => entry.state === "complete").length
 
   return <div className="entity-workspace">
@@ -62,9 +63,9 @@ export function SetupJourneyView({
     </header>
     <dl className="entity-meta">
       <div><dt>Subscription</dt><dd>{money(item.monthlyPriceMinor)} a month</dd></div>
-      <div><dt>Location</dt><dd>{location}</dd></div>
+      <div><dt>Locations</dt><dd>{locationNames.length ? locationNames.join(", ") : "No location on this subscription"}</dd></div>
       <div><dt>Payment</dt><dd>Verified · {ukDate(item.paymentConfirmedAt)}</dd></div>
-      <div><dt>Preferences</dt><dd>{preferenceReviewStatusLabel(item.preferenceReviewStatus)}</dd></div>
+      <div><dt>Preference review</dt><dd>{preferenceReviewStatusLabel(item.preferenceReviewStatus)}{item.preferenceProgress ? `. ${item.preferenceProgress.confirmedCount} of ${item.preferenceProgress.locationCount} locations confirmed` : ""}</dd></div>
     </dl>
     <div className="setup-journey">
       <ol className="setup-stages" aria-label={`Setup journey, ${complete} of ${journey.stages.length} complete`}>
@@ -84,6 +85,8 @@ export function SetupJourneyView({
         <p>{stage?.note}</p>
         {journey.current && !showingCurrent ? <p className="muted">The current action remains {item.nextAction}. This view does not repeat the other forms.</p> : null}
         {journey.current === null ? <Notice tone="warning">The recorded next action is “{item.nextAction}”. It is not one of the seven setup stages, so no command is opened automatically.</Notice> : null}
+        {journey.current && currentSetupStage(item.nextAction) === null ? <Notice tone="warning">The recorded next action is not a known command. This step is the first incomplete checklist item, and no form is opened from that phrase.</Notice> : null}
+        <LocationProgress item={item} stage={stage?.id ?? "payment"} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
       </section>
     </div>
@@ -96,6 +99,61 @@ function stateLabel(state: string): string {
   if (state === "pending") return "Not started"
   if (state === "unavailable") return "Not recorded"
   return "Unknown"
+}
+
+function LocationProgress({ item, stage }: { item: SetupQueueItem; stage: SetupStageId }) {
+  const rows = locationRows(item, stage)
+  if (!rows.length) return <p className="muted">No per-location record is available for this step. The subscription location list is not treated as one location’s progress.</p>
+  return <div className="table-scroll" role="region" aria-label="Location progress" tabIndex={0}>
+    <table>
+      <caption>Each location on this subscription. One location does not stand for the others.</caption>
+      <thead><tr><th scope="col">Location</th><th scope="col">This step</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.detail}</td></tr>)}</tbody>
+    </table>
+  </div>
+}
+
+function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: string; name: string; detail: string }> {
+  if (stage === "preferences" && item.preferenceProgress?.locations.length) {
+    return item.preferenceProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.confirmed ? "Preferences confirmed" : "Not confirmed",
+    }))
+  }
+  if (stage === "configuration" && item.configurationProgress?.locations.length) {
+    return item.configurationProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.status,
+    }))
+  }
+  if (stage === "number" && item.allocationProgress?.locations.length) {
+    return item.allocationProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.e164 ? `${location.status} · ${location.e164}` : location.status,
+    }))
+  }
+  if (stage === "forwarding" && item.forwardingProgress?.locations.length) {
+    return item.forwardingProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.status,
+    }))
+  }
+  if (stage === "testing" && item.testProgress?.locations.length) {
+    return item.testProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: location.latestOutcome ?? location.status,
+    }))
+  }
+  return item.locations.map(location => ({
+    id: location.locationId,
+    name: location.locationName,
+    detail: "No step detail recorded for this location",
+  }))
 }
 
 function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStageId }) {
@@ -138,15 +196,22 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   if (command === "consultation") return <SetupConsultationPanel item={item} />
   if (command === "review") return <SetupPreferenceReviewPanel item={item} />
   if (command === "preferences") {
+    const adopted = item.preferenceReviewStatus === "confirmed"
     return <>
-      {flags.confirmPreferencesEnabled ? <ConfirmPreferences item={item} /> : <Notice tone="blocked">Confirming business preferences is not enabled.</Notice>}
+      {adopted && flags.confirmPreferencesEnabled
+        ? <AdoptSetupPreferences item={item} />
+        : flags.confirmPreferencesEnabled
+          ? <ConfirmPreferences item={item} />
+          : <Notice tone="blocked">Confirming business preferences is not enabled.</Notice>}
+      {adopted ? <p className="muted">The customer’s confirmed preferences are already saved. Adoption records them for the selected location. It does not ask the customer to submit them again.</p> : null}
+      <p className="muted">The setup consultation happens after payment, while preferences are being confirmed. It is separate from the pre-sale demonstration on the enquiry, and from a later customer demonstration of the configured receptionist.</p>
       <details>
         <summary>Review questionnaire, consultation and submitted answers</summary>
         <SetupQuestionnairePanel item={item} />
         <SetupAssistancePanel item={item} />
         <SetupConsultationPanel item={item} />
         <SetupPreferenceReviewPanel item={item} />
-        {flags.confirmPreferencesEnabled ? <AdoptSetupPreferences item={item} /> : null}
+        {!adopted && flags.confirmPreferencesEnabled ? <AdoptSetupPreferences item={item} /> : null}
       </details>
     </>
   }

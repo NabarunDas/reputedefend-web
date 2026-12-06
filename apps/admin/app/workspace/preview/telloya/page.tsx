@@ -1,56 +1,129 @@
 import Link from "next/link"
-
-const stages = [
-  ["Payment verification", "Complete"],
-  ["Customer business preferences", "Current"],
-  ["Manual receptionist configuration", "Not started"],
-  ["Telephone number registration", "Not started"],
-  ["Forwarding instructions", "Not recorded"],
-  ["Controlled internal testing", "Not started"],
-  ["Activation readiness", "Not started"],
-]
+import { SetupJourneyView } from "../../../commercial/setup/setup-journey-view"
+import { allocatedNumberLabel, setupServiceLabel } from "@/lib/commercial/telloya-service-status"
+import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import { Badge, EmptyState, Notice } from "../../../ui"
 
 export const metadata = { title: "Synthetic Telloya setup" }
+
+const flags = {
+  beginSetupEnabled: false,
+  confirmPreferencesEnabled: false,
+  confirmAiConfigurationEnabled: false,
+  recordNumberAllocationEnabled: false,
+  recordForwardingInstructionsEnabled: false,
+  initiateAgentTestCallEnabled: false,
+  verifyAgentTestCallEnabled: false,
+  providerLane: null,
+}
+
+const item: SetupQueueItem = {
+  reference: "VC-26-W6WUPJ",
+  customerName: "James Carter",
+  businessId: "a033a000-0000-4000-8000-000000000011",
+  businessName: "ABC Plumbing",
+  product: "Telloya",
+  plan: "Growth",
+  monthlyPriceMinor: 7900,
+  currency: "GBP",
+  locations: [
+    { locationId: "a033a000-0000-4000-8000-000000000021", locationName: "Gloucester" },
+    { locationId: "a033a000-0000-4000-8000-000000000022", locationName: "Cheltenham" },
+  ],
+  guardLocationCount: 0,
+  guard: { included: false, status: "not_subscribed", quantity: 0, monitoringActive: false, assignment: "not_applicable", locations: [] },
+  financialStatus: "verified",
+  paymentScope: "initial_settlement",
+  periodStart: "2026-11-01T00:00:00.000Z",
+  periodEnd: "2026-12-01T00:00:00.000Z",
+  operationalStatus: "setup_started",
+  customerDisplay: "Setup in progress",
+  message: null,
+  paymentConfirmedAt: "2026-11-04T12:00:00.000Z",
+  nextAction: "Confirm business preferences",
+  checklist: [
+    { key: "payment", label: "Payment", state: "complete" },
+    { key: "preferences", label: "Preferences", state: "planned" },
+    { key: "agent", label: "Agent", state: "planned" },
+    { key: "number", label: "Number", state: "planned" },
+    { key: "test", label: "Test", state: "planned" },
+    { key: "activation", label: "Activation", state: "planned" },
+  ],
+  subscriptionId: "a033a000-0000-4000-8000-000000000031",
+  subscriptionVersion: 1,
+  customerId: "a033a000-0000-4000-8000-000000000041",
+  onboardingRequestId: null,
+  onboardingVersion: null,
+  setupStartedAt: "2026-11-04T12:10:00.000Z",
+  preferenceProgress: {
+    confirmedCount: 1,
+    locationCount: 2,
+    locations: [
+      { locationId: "a033a000-0000-4000-8000-000000000021", locationName: "Gloucester", confirmed: true, version: 1 },
+      { locationId: "a033a000-0000-4000-8000-000000000022", locationName: "Cheltenham", confirmed: false, version: 1 },
+    ],
+  },
+  configurationProgress: null,
+  allocationProgress: null,
+  forwardingProgress: null,
+  questionnaireStatus: "submitted",
+  questionnaireUpdatedAt: "2026-11-05T09:00:00.000Z",
+  questionnaireStep: "complete",
+  questionnaireRecordVersion: 1,
+  assistanceStatus: null,
+  assistanceUpdatedAt: null,
+  assistanceRecordVersion: null,
+  consultationStatus: "arranged",
+  consultationArrangedAt: "2026-11-06T10:00:00.000Z",
+  consultationRecordVersion: 1,
+  preferenceReviewStatus: "confirmed",
+  preferenceReviewVersion: 2,
+  preferenceReviewRecordVersion: 2,
+  configurationReadinessStatus: null,
+  setupFilter: null,
+}
+
+const awaiting = setupServiceLabel({ operationalStatus: "not_started", checklist: item.checklist })
+const configured = setupServiceLabel({
+  operationalStatus: "setup_started",
+  checklist: [
+    { key: "agent", state: "complete" },
+    { key: "test", state: "complete" },
+  ],
+})
 
 export default function SyntheticTelloya() {
   return <section className="page">
     <Link className="back-link" href="/workspace/preview">Back to the synthetic overview</Link>
-    <div className="entity-workspace">
-      <header className="entity-header">
-        <div>
-          <h1>ABC Plumbing</h1>
-          <p>VC-26-W6WUPJ · AI Receptionist · Telloya</p>
-        </div>
-        <span className="badge badge-info">In setup</span>
-      </header>
-      <dl className="entity-meta">
-        <div><dt>Subscription</dt><dd>£79 a month</dd></div>
-        <div><dt>Location</dt><dd>Gloucester</dd></div>
-        <div><dt>Telephone</dt><dd>Not registered</dd></div>
-        <div><dt>Agent</dt><dd>Not recorded</dd></div>
-      </dl>
-      <div className="setup-journey">
-        <ol className="setup-stages" aria-label="Synthetic setup journey, 1 of 7 complete">
-          {stages.map(([label, state], index) => <li key={label} className={`setup-stage${index === 1 ? " is-selected is-current" : ""}${index === 0 ? " is-complete" : ""}`}>
-            <a href="#current" aria-current={index === 1 ? "page" : undefined}>
-              <span className="setup-stage-index">{index + 1}</span>
-              <span><strong>{label}</strong><span className="setup-stage-state">{state}</span></span>
-            </a>
-          </li>)}
-        </ol>
-        <section id="current" className="setup-current" aria-labelledby="setup-current-title">
-          <p className="eyebrow">Current step</p>
-          <h2 id="setup-current-title">Confirm business preferences</h2>
-          <p>Review the customer’s submitted business information. This fixture does not submit a command.</p>
-          <dl className="evidence-dl">
-            <div><dt>Business name</dt><dd>ABC Plumbing</dd></div>
-            <div><dt>Business type</dt><dd>Plumbing and heating</dd></div>
-            <div><dt>Primary location</dt><dd>Gloucester, GL1 2AB</dd></div>
-            <div><dt>Contact</dt><dd>James Carter</dd></div>
-          </dl>
-          <p><Link className="button-link" href="/workspace/preview/telloya">Review and confirm preferences</Link></p>
-        </section>
+    <p>The setup screen used after payment. Gloucester is confirmed and Cheltenham is not. This fixture does not submit a command, place a call, or activate a receptionist.</p>
+    <Notice tone="blocked">Confirming preferences is not enabled in this preview. The current step is still the recorded command, Confirm business preferences.</Notice>
+    <SetupJourneyView item={item} requestedStage={null} flags={flags} />
+    <section className="panel">
+      <h2>Sales pipeline</h2>
+      <p className="muted">Synthetic Telloya-channel rows. These are not a sales total, and the business name is not what makes them Telloya.</p>
+      <div className="table-scroll" role="region" aria-label="Synthetic opportunities" tabIndex={0}>
+        <table>
+          <thead><tr><th scope="col">Business</th><th scope="col">Reference</th><th scope="col">Commercial stage</th><th scope="col">Next action</th><th scope="col">Outstanding</th></tr></thead>
+          <tbody>
+            <tr><td>ABC Plumbing</td><td>TY-1042</td><td>Demo</td><td>Mark the demonstration completed only after it has actually finished.</td><td>Pre-sale demonstration</td></tr>
+            <tr><td>Unnamed enquiry</td><td>TY-1048</td><td><Badge tone="warning">Product not recorded</Badge></td><td>No explicit product was stored.</td><td>Product field</td></tr>
+          </tbody>
+        </table>
       </div>
-    </div>
+      <EmptyState>No Complete enquiry is in this fixture.</EmptyState>
+    </section>
+    <section className="panel">
+      <h2>Services</h2>
+      <div className="table-scroll" role="region" aria-label="Synthetic service states" tabIndex={0}>
+        <table>
+          <thead><tr><th scope="col">Business</th><th scope="col">State this record supports</th><th scope="col">Number</th></tr></thead>
+          <tbody>
+            <tr><td>ABC Plumbing</td><td><Badge>{awaiting}</Badge></td><td>No number recorded</td></tr>
+            <tr><td>Harbour Bakery</td><td><Badge>{configured}</Badge></td><td>{allocatedNumberLabel(true)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">Live, suspended and ended are not on this fixture. A recorded number is not a live receptionist.</p>
+    </section>
   </section>
 }

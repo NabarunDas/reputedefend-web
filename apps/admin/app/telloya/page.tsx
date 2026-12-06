@@ -3,6 +3,7 @@ import { telloyaAttentionFigure, telloyaLiveFigure, telloyaSalesFigure, telloyaS
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
 import { loadSetupQueue } from "@/lib/commercial/setup-queue"
 import { allocatedNumberLabel, setupServiceLabel } from "@/lib/commercial/telloya-service-status"
+import { setupActionLabel } from "@/lib/commercial/setup-journey"
 import { loadTelloyaOperations } from "@/lib/commercial/telloya-operational-monitor"
 import { listEnquiries } from "@/lib/enquiries/queries"
 import { requireStaff } from "@/lib/require-staff"
@@ -68,7 +69,7 @@ export default async function TelloyaOverviewPage() {
         {setupItems.slice(0, 6).map(item => <li key={item.subscriptionId ?? item.reference}>
           <div>
             <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.businessName}</Link>
-            <p>{item.nextAction}</p>
+            <p>{setupActionLabel(item)}</p>
           </div>
           <span className="muted">{item.locations.map(location => location.locationName).filter(Boolean).join(", ") || "Location not recorded"}</span>
         </li>)}

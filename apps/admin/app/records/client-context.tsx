@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
+import { setupActionLabel } from "@/lib/commercial/setup-journey"
 import { loadSetupQueue } from "@/lib/commercial/setup-queue"
 import { loadQuotes } from "@/lib/commerce/queries"
 import { quoteStatusLabel } from "@/lib/commerce/model"
@@ -66,7 +67,7 @@ export async function ClientContext({ customerId, businessIds }: { customerId: s
     <section className="panel">
       <h2>Telloya</h2>
       {telloya === "disabled" ? <p>The setup queue is not enabled, so this customer’s Telloya subscriptions were not read. That is disabled, not zero.</p> : telloya === "unavailable" || telloya === null ? <Notice tone="warning">The setup queue could not be read.</Notice> : telloya.length === 0 ? <EmptyState>No paid subscription on the setup queue has this customer id. A subscription with no customer id is not matched by name.</EmptyState> : (
-        <ul>{telloya.map(item => <li key={item.subscriptionId ?? item.reference}>{item.product} · {item.businessName} · {item.locations.map(location => location.locationName).join(", ") || "No location"} · <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.reference}</Link> · {item.nextAction}</li>)}</ul>
+        <ul>{telloya.map(item => <li key={item.subscriptionId ?? item.reference}>{item.product} · {item.businessName} · {item.locations.map(location => location.locationName).join(", ") || "No location"} · <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.reference}</Link> · {setupActionLabel(item)}</li>)}</ul>
       )}
     </section>
     <section className="panel">

@@ -298,6 +298,11 @@ export function resolveSetupAction(item: SetupActionInput): SetupAction {
   return laterAction(item)
 }
 
+/** The same label the customer detail page uses for the current command. */
+export function setupActionLabel(item: SetupActionInput): string {
+  return resolveSetupAction(item).title
+}
+
 /** First incomplete checklist step. Used only when the next-action phrase is not a known command. */
 export function stageFromChecklist(item: Pick<SetupQueueItem, "checklist" | "forwardingProgress">): SetupStageId | null {
   for (const id of setupStageOrder) {

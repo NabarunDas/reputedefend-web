@@ -20,6 +20,7 @@
 
 import Link from "next/link"
 import { ukDay } from "@/lib/admin/activity"
+import { setupActionLabel } from "@/lib/commercial/setup-journey"
 import { requireStaff } from "@/lib/require-staff"
 import { loadTodayWork } from "@/lib/today/load"
 import type { TodayWorkModel } from "@/lib/today/model"
@@ -69,7 +70,7 @@ export function TodayPage({ model, now, setup, workers }: { model: TodayWorkMode
         {telloya.slice(0, 6).map(item => <li key={item.subscriptionId ?? item.reference}>
           <div>
             <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.businessName}</Link>
-            <p>{item.customerName} · {item.nextAction}</p>
+            <p>{item.customerName} · {setupActionLabel(item)}</p>
           </div>
           <span className="muted">{item.locations.map(location => location.locationName).filter(Boolean).join(", ") || "Location not recorded"}</span>
         </li>)}

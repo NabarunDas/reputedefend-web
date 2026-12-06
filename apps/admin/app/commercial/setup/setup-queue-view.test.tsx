@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import { SetupCustomerList } from "./setup-customer-list"
 import { SetupQueueView } from "./setup-queue-view"
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }))
@@ -125,7 +126,7 @@ describe("paid setup queue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Consultation arranged" }))
     expect(screen.queryByText("Harbour Bakery")).toBeNull()
     expect(screen.getByText("Dockside Cafe")).toBeTruthy()
-    expect(screen.getByText("Next action: Complete setup consultation")).toBeTruthy()
+    expect(screen.getByText("Next action: Begin setup")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Questionnaire in progress" }))
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.queryByText("Dockside Cafe")).toBeNull()
@@ -159,6 +160,45 @@ describe("paid setup queue", () => {
     expect(document.body).toHaveTextContent("Setup in progress")
     expect(document.body).toHaveTextContent("Next action: Confirm business preferences")
     expect(document.body).toHaveTextContent(/Started /)
+  })
+
+  it("offers begin setup for ABC Plumbing when the queue phrase is questionnaire progress", () => {
+    const plumbing: SetupQueueItem = {
+      ...item,
+      reference: "VC-26-W6WUPJ",
+      customerName: "ABC Plumbing",
+      businessName: "ABC Plumbing",
+      operationalStatus: "not_started",
+      financialStatus: "verified",
+      paymentScope: "initial_settlement",
+      questionnaireStatus: "draft",
+      questionnaireStep: "business",
+      questionnaireRecordVersion: 1,
+      setupFilter: "questionnaire_in_progress",
+      nextAction: "Review questionnaire progress",
+    }
+    const list = render(<SetupCustomerList items={[plumbing]} />)
+    expect(screen.getByRole("link", { name: "Begin setup" })).toHaveAttribute("href", "/telloya/setup/VC-26-W6WUPJ")
+    list.unmount()
+    render(<SetupQueueView beginSetupEnabled items={[plumbing]} />)
+    expect(screen.getByRole("button", { name: "Begin setup" })).toBeTruthy()
+    expect(screen.getByText("Next action: Begin setup")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Begin setup" }))
+    expect(screen.getByRole("region", { name: "Confirm setup for VC-26-W6WUPJ" })).toHaveTextContent("ABC Plumbing")
+  })
+
+  it("explains when begin setup is selected but the subscription version is missing", () => {
+    render(<SetupQueueView beginSetupEnabled items={[{
+      ...item,
+      reference: "VC-26-W6WUPJ",
+      businessName: "ABC Plumbing",
+      operationalStatus: "not_started",
+      questionnaireStatus: "draft",
+      nextAction: "Review questionnaire progress",
+      subscriptionVersion: null,
+    }]} />)
+    expect(screen.queryByRole("button", { name: "Begin setup" })).toBeNull()
+    expect(screen.getByText(/Missing: subscription version/)).toBeTruthy()
   })
 
   it("reviews every material preference and drops a stale confirmation", async () => {

@@ -50,10 +50,12 @@ export function SetupQuestionnairePanel({
   item,
   persistMode = "remote",
   fixture,
+  explainUnavailable = false,
 }: {
   item: SetupQueueItem
   persistMode?: "remote" | "local"
   fixture?: AdminSetupQuestionnaireView
+  explainUnavailable?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(Boolean(fixture))
@@ -89,7 +91,10 @@ export function SetupQuestionnairePanel({
     }
   }
 
-  if (!item.subscriptionId) return null
+  if (!item.subscriptionId) {
+    if (!explainUnavailable) return null
+    return <Notice tone="warning">The questionnaire stays closed because the subscription record is missing. Reload the customer before trying again.</Notice>
+  }
 
   return (
     <div>
@@ -125,10 +130,12 @@ export function SetupConsultationPanel({
   item,
   persistMode = "remote",
   fixture,
+  explainUnavailable = false,
 }: {
   item: SetupQueueItem
   persistMode?: "remote" | "local"
   fixture?: AdminSetupConsultationView
+  explainUnavailable?: boolean
 }) {
   const router = useRouter()
   const key = useRef("")
@@ -315,7 +322,10 @@ export function SetupConsultationPanel({
     }
   }
 
-  if (!item.subscriptionId) return null
+  if (!item.subscriptionId) {
+    if (!explainUnavailable) return null
+    return <Notice tone="warning">The consultation stays closed because the subscription record is missing. Reload the customer before trying again.</Notice>
+  }
 
   return (
     <div>
@@ -462,10 +472,12 @@ export function SetupAssistancePanel({
   item,
   persistMode = "remote",
   fixture,
+  explainUnavailable = false,
 }: {
   item: SetupQueueItem
   persistMode?: "remote" | "local"
   fixture?: AdminSetupAssistanceView
+  explainUnavailable?: boolean
 }) {
   const router = useRouter()
   const key = useRef("")
@@ -564,7 +576,10 @@ export function SetupAssistancePanel({
     }
   }
 
-  if (!item.subscriptionId) return null
+  if (!item.subscriptionId) {
+    if (!explainUnavailable) return null
+    return <Notice tone="warning">The assistance request stays closed because the subscription record is missing. Reload the customer before trying again.</Notice>
+  }
 
   return (
     <div>
@@ -621,10 +636,12 @@ export function SetupPreferenceReviewPanel({
   item,
   persistMode = "remote",
   fixture,
+  explainUnavailable = false,
 }: {
   item: SetupQueueItem
   persistMode?: "remote" | "local"
   fixture?: AdminPreferenceReviewView
+  explainUnavailable?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(Boolean(fixture))
@@ -715,7 +732,10 @@ export function SetupPreferenceReviewPanel({
     }
   }
 
-  if (!item.subscriptionId) return null
+  if (!item.subscriptionId) {
+    if (!explainUnavailable) return null
+    return <Notice tone="warning">The preference review stays closed because the subscription record is missing. Reload the customer before trying again.</Notice>
+  }
   const review = view?.review
   const sections = review?.answers
     ? buildQuestionnaireReview(review.answers, review.uncertainty, emptyQuestionnaireAnswers())

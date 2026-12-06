@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { ukDate } from "@/lib/admin/activity"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import { setupActionLabel } from "@/lib/commercial/setup-journey"
 import {
   SETUP_QUEUE_FILTERS,
   filterSetupQueueItems,
@@ -68,7 +69,7 @@ export function SetupCustomerList({ items }: { items: readonly SetupQueueItem[] 
               </td>
               <td>{preferenceReviewStatusLabel(item.preferenceReviewStatus)}</td>
               <td>
-                <Link className="button-link" href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.nextAction}</Link>
+                <Link className="button-link" href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{setupActionLabel(item)}</Link>
               </td>
             </tr>)}
           </tbody>

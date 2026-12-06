@@ -54,7 +54,12 @@ function section(pathname: string, root: string): boolean {
  * on their own, more specific, roots.
  */
 function guardOverview(pathname: string): boolean {
-  return section(pathname, "/guard") && !section(pathname, "/guard/checks") && !section(pathname, "/guard/alerts")
+  return section(pathname, "/guard")
+    && !section(pathname, "/guard/checks")
+    && !section(pathname, "/guard/alerts")
+    && !section(pathname, "/guard/enquiries")
+    && !section(pathname, "/guard/onboarding")
+    && !section(pathname, "/guard/businesses")
 }
 
 /** Commercial quotes and orders stay together. Paid setup belongs to Telloya. */
@@ -102,9 +107,9 @@ export const adminNavigation: readonly NavEntry[] = [
     weight: "area",
     children: [
       link("/guard", "Overview", "utility", guardOverview, "Relaunch Guard overview"),
-      link("/guard#guard-enquiries", "Enquiries", "utility", shortcut, "Guard enquiries"),
-      link("/guard#guard-onboarding", "Onboarding", "utility", shortcut, "Guard onboarding"),
-      link("/guard#guard-businesses", "Protected businesses", "utility", shortcut, "Protected businesses"),
+      link("/guard/enquiries", "Enquiries", "utility", pathname => section(pathname, "/guard/enquiries"), "Guard enquiries"),
+      link("/guard/onboarding", "Onboarding", "utility", pathname => section(pathname, "/guard/onboarding"), "Guard onboarding"),
+      link("/guard/businesses", "Protected businesses", "utility", pathname => section(pathname, "/guard/businesses"), "Protected businesses"),
       link("/guard/checks", "Checks and alerts", "utility", pathname => section(pathname, "/guard/checks") || section(pathname, "/guard/alerts")),
     ],
   },
@@ -122,7 +127,7 @@ export const adminNavigation: readonly NavEntry[] = [
         "utility",
         pathname => section(pathname, "/telloya/setup") || section(pathname, "/commercial/setup"),
       ),
-      link("/telloya/services", "Active services", "utility"),
+      link("/telloya/services", "Services", "utility"),
       link(
         "/telloya/calls",
         "Call operations",
@@ -162,7 +167,7 @@ export const adminNavigation: readonly NavEntry[] = [
     weight: "utility",
     children: [
       link("/administration", "Overview", "utility", pathname => pathname === "/administration", "Administration overview"),
-      link("/commercial?tab=catalogue", "Business configuration", "utility", shortcut),
+      link("/administration/catalogue", "Business configuration", "utility", pathname => pathname === "/administration/catalogue"),
       link("/settings/templates", "Communication templates", "utility"),
       link("/settings", "Business settings", "utility", businessSettings),
       link("/settings#guard", "Guard settings", "utility", shortcut),

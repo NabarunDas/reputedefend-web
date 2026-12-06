@@ -13,7 +13,7 @@ import {
 
 export const metadata = { title: "Commercial" }
 
-export default async function CommercialPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; status?: string | string[]; q?: string | string[] }> }) {
+export default async function CommercialPage({ searchParams, heading = true }: { searchParams: Promise<{ tab?: string | string[]; status?: string | string[]; q?: string | string[] }>; heading?: boolean }) {
   const params = await searchParams
   const tab = typeof params.tab === "string" ? params.tab : "catalogue"
   const status = typeof params.status === "string" ? params.status : null
@@ -22,7 +22,7 @@ export default async function CommercialPage({ searchParams }: { searchParams: P
   const quotes = tab === "quotes" || tab === "catalogue" ? await loadQuotes(status, q) : { quotes: [] }
   const orders = tab === "orders" ? await loadOrders() : { orders: [] }
   return <section className="page">
-    <PageHeader title="Commercial" description="Catalogue and price administration, plus the quote and order queues. Open a case's Commercial and money workspace for the quote, acceptance, order and payment journey. This workspace does not take payment, create Stripe objects, or activate monitoring." />
+    {heading ? <PageHeader title="Commercial" description="Catalogue and price administration, plus the quote and order queues. Open a case's Commercial and money workspace for the quote, acceptance, order and payment journey. This workspace does not take payment, create Stripe objects, or activate monitoring." /> : null}
     <p>
       <Link href="/commercial?tab=catalogue" aria-current={tab === "catalogue" ? "page" : undefined}>Catalogue</Link>
       {" · "}

@@ -310,7 +310,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Commercial catalogue, quotes and orders",
-    routes: ["/commercial", "/cases/[id]/commercial", "/telloya/pipeline"],
+    routes: ["/commercial", "/cases/[id]/commercial"],
     surfaces: ["/api/operations/catalogue", "/api/operations/quotes"],
     action: "Price a service, offer a quote and follow it to an order.",
     expected:
@@ -435,7 +435,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Guard subscriptions and billing",
-    routes: ["/guard", "/workspace/preview/guard"],
+    routes: ["/guard", "/guard/enquiries", "/guard/onboarding", "/guard/businesses", "/workspace/preview/guard"],
     surfaces: ["/api/operations/guard"],
     action: "Follow monitoring coverage, consent and billing state.",
     expected: "Coverage, consent and billing read from recorded events rather than from a provider call.",
@@ -527,7 +527,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Telloya operations",
-    routes: ["/operations/telloya", "/operations/telloya/visual", "/telloya", "/telloya/services", "/telloya/calls"],
+    routes: ["/operations/telloya", "/operations/telloya/visual", "/telloya", "/telloya/pipeline", "/telloya/services", "/telloya/calls"],
     surfaces: ["/api/webhooks/retell"],
     action: "See allocated Telloya numbers, call and enquiry counts, missing analysis, binding errors, webhook failures, usage issues and notification queued/accepted/delivered/failed/skipped status.",
     expected:
@@ -544,6 +544,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
       "lib/mutation-boundary.test.ts",
       "proxy.test.ts",
       "app/admin-nav.test.tsx",
+      "lib/commercial/telloya-opportunities.test.ts",
     ],
     status: "PASS",
   },
@@ -570,7 +571,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Settings and operational policy",
-    routes: ["/settings", "/administration", "/workspace/preview/administration"],
+    routes: ["/settings", "/administration", "/administration/catalogue", "/workspace/preview/administration"],
     surfaces: ["/api/operations/settings"],
     action: "Draft and approve service hours, response targets and retention policy.",
     expected:

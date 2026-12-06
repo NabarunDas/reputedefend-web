@@ -34,6 +34,9 @@ const legacy: Array<[string, string | null, string | null]> = [
   ["/recovery", "ProfileRelaunch overview", "ProfileRelaunch"],
   ["/recovery/completed", "Completed cases", "ProfileRelaunch"],
   ["/guard", "Relaunch Guard overview", "Relaunch Guard"],
+  ["/guard/enquiries", "Guard enquiries", "Relaunch Guard"],
+  ["/guard/onboarding", "Guard onboarding", "Relaunch Guard"],
+  ["/guard/businesses", "Protected businesses", "Relaunch Guard"],
   ["/guard/checks", "Checks and alerts", "Relaunch Guard"],
   ["/guard/checks/obligation-1", "Checks and alerts", "Relaunch Guard"],
   ["/guard/alerts", "Checks and alerts", "Relaunch Guard"],
@@ -43,7 +46,7 @@ const legacy: Array<[string, string | null, string | null]> = [
   ["/telloya/setup", "Customer setup", "Telloya"],
   ["/telloya/setup/VC-26-W6WUPJ", "Customer setup", "Telloya"],
   ["/commercial/setup", "Customer setup", "Telloya"],
-  ["/telloya/services", "Active services", "Telloya"],
+  ["/telloya/services", "Services", "Telloya"],
   ["/telloya/calls", "Call operations", "Telloya"],
   ["/operations/telloya", "Call operations", "Telloya"],
   ["/records/client", "Customer records", "Customers"],
@@ -62,6 +65,7 @@ const legacy: Array<[string, string | null, string | null]> = [
   ["/reports", "Reports", null],
   ["/reports/open_cases", "Reports", null],
   ["/administration", "Administration overview", "Administration"],
+  ["/administration/catalogue", "Business configuration", "Administration"],
   ["/settings", "Business settings", "Administration"],
   ["/settings/templates", "Communication templates", "Administration"],
   ["/privacy", "Privacy and retention", "Administration"],
@@ -106,7 +110,7 @@ describe("the navigation model", () => {
     const group = (id: string) => adminNavigation.find(entry => entry.kind === "group" && entry.id === id) as NavGroup
     expect(linksIn(group("recovery")).map(item => item.label)).toEqual(["Overview", "Enquiries", "Active cases", "Completed cases"])
     expect(linksIn(group("guard")).map(item => item.label)).toEqual(["Overview", "Enquiries", "Onboarding", "Protected businesses", "Checks and alerts"])
-    expect(linksIn(group("telloya")).map(item => item.label)).toEqual(["Overview", "Sales pipeline", "Customer setup", "Active services", "Call operations"])
+    expect(linksIn(group("telloya")).map(item => item.label)).toEqual(["Overview", "Sales pipeline", "Customer setup", "Services", "Call operations"])
     expect(linksIn(group("finance")).map(item => [item.label, item.href])).toEqual([
       ["Overview", "/finance"],
       ["Quotes and orders", "/commercial"],

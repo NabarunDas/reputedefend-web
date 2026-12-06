@@ -6,7 +6,7 @@ import { PageHeader } from "../ui"
 export const metadata = { title: "Administration" }
 
 const sections = [
-  ["Business configuration and catalogue", "Future prices and the service catalogue. Quotes a customer can accept stay in Finance.", "/commercial?tab=catalogue"],
+  ["Business configuration and catalogue", "Future prices and the service catalogue. Quotes a customer can accept stay in Finance.", "/administration/catalogue"],
   ["Pricing and service terms", "Approving a future price version does not rewrite a quote already sent.", "/commercial?tab=catalogue"],
   ["Communication templates", "Template approval before a message can be queued.", "/settings/templates"],
   ["Guard settings", "Monitoring hours, rota pattern and escalation. Coverage commands stay on the Guard record.", "/settings#guard"],

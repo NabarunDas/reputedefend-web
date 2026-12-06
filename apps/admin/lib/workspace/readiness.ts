@@ -55,13 +55,13 @@ export async function loadIntegrationReadiness(): Promise<ReadinessRow[]> {
       label: "Telloya evidence lane",
       state: lane ? "enabled" : "missing_configuration",
       detail: lane
-        ? `Operator-attested evidence uses the ${lane} lane. This does not connect Retell or Twilio, and it does not buy a number.`
+        ? `Operator-attested evidence uses the ${lane} lane. A configured lane is not a connected provider, and it does not buy a number or make a receptionist live.`
         : "No evidence lane is configured. Recording a receptionist, number, forwarding note or controlled test stays closed.",
     },
     row("setup-queue", "Paid setup queue", process.env.ADMIN_COMMERCIAL_SETUP_QUEUE_ENABLED, commercialSetupQueueEnabled(), "The queue reads paid subscriptions that are not yet active."),
     row("usage", "Call usage events", process.env.TELLOYA_USAGE_EVENTS_ENABLED, usageEventsEnabled(), "Usage events stay closed unless the switch is exactly on."),
-    row("webhook", "Retell call webhook", process.env.TELLOYA_VOICE_WEBHOOK_ENABLED, retellVoiceWebhookEnabled(), "The operational webhook stays closed unless the switch is exactly on."),
-    row("admission", "Inbound call admission", process.env.TELLOYA_INBOUND_ADMISSION_ENABLED, inboundAdmissionEnabled(), "Inbound admission stays closed unless the switch is exactly on. Do not register a provider webhook while it is closed."),
+    row("webhook", "Retell call webhook", process.env.TELLOYA_VOICE_WEBHOOK_ENABLED, retellVoiceWebhookEnabled(), "The switch being on is not proof that calls are processed. The webhook stays closed unless it is exactly on."),
+    row("admission", "Inbound call admission", process.env.TELLOYA_INBOUND_ADMISSION_ENABLED, inboundAdmissionEnabled(), "An enabled switch is not provider connectivity. Inbound admission stays closed unless the switch is exactly on."),
     {
       id: "outbound-mail",
       label: "Outgoing customer email",

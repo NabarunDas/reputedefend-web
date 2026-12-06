@@ -61,18 +61,18 @@ exercised. Rendering a component is not acceptance and was not accepted as such.
 | Duplicate review | `/records/duplicates` | PASS |
 | Customer preview | `/records/client/[id]/preview` | PASS |
 | Solicitor agreement confirmation | `/commercial/solicitor-approval` | PASS |
-| Commercial catalogue, quotes and orders | `/commercial`, `/cases/[id]/commercial`, `/telloya/pipeline` | PASS |
+| Commercial catalogue, quotes and orders | `/commercial`, `/cases/[id]/commercial` | PASS |
 | Paid commercial setup | `/commercial/setup`, `/commercial/setup/visual`, `/telloya/setup`, `/telloya/setup/[reference]`, `/workspace/preview/telloya` | PASS |
 | Money, payments and invoices | `/money`, `/finance`, `/workspace/preview/finance` | DEFERRED_EXTERNAL |
 | Outgoing communications | `/communications`, `/cases/[id]/communications` | DEFERRED_EXTERNAL |
 | Inbound mail and conversations | `/conversations`, `/inbox`, `/workspace/preview/inbox` | PASS |
-| Guard subscriptions and billing | `/guard`, `/workspace/preview/guard` | DEFERRED_EXTERNAL |
+| Guard subscriptions and billing | `/guard`, `/guard/enquiries`, `/guard/onboarding`, `/guard/businesses`, `/workspace/preview/guard` | DEFERRED_EXTERNAL |
 | Guard manual checks | `/guard/checks`, `/guard/checks/[obligationId]` | PASS |
 | Guard alerts | `/guard/alerts`, `/guard/alerts/[alertId]` | PASS |
 | Jobs and outbox | `/operations/jobs` | PASS |
-| Telloya operations | `/operations/telloya`, `/operations/telloya/visual`, `/telloya`, `/telloya/services`, `/telloya/calls` | PASS |
+| Telloya operations | `/operations/telloya`, `/operations/telloya/visual`, `/telloya`, `/telloya/pipeline`, `/telloya/services`, `/telloya/calls` | PASS |
 | Reports | `/reports`, `/reports/[key]` | PASS |
-| Settings and operational policy | `/settings`, `/administration`, `/workspace/preview/administration` | PASS |
+| Settings and operational policy | `/settings`, `/administration`, `/administration/catalogue`, `/workspace/preview/administration` | PASS |
 | Message templates | `/settings/templates` | PASS |
 | Privacy requests | `/privacy` | PASS |
 | Incidents | `/incidents` | PASS |

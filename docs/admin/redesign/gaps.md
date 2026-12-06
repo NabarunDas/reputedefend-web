@@ -6,7 +6,7 @@
 - Approve activation is not on the Telloya journey. The queue does not offer it.
 - Retell agents and Twilio numbers are still recorded by an operator. Nothing in this phase creates an agent or buys a number.
 - The enquiry queue is still one queue. ProfileRelaunch highlights it. Telloya and Guard do not have a separate enquiry store.
-- Catalogue and quotes share `/commercial`. The sidebar can highlight only one of them. Quotes and orders win. Administration links to `?tab=catalogue`.
+- Catalogue administration now has `/administration/catalogue`, so Administration can be the current section. `/commercial?tab=catalogue` remains the legacy catalogue URL and still highlights Finance, because that page also holds quotes and orders.
 - Live shell badges for inbox and work-queue counts are not shown. A badge without a read would be an invented number. The work queue reads the existing dashboard when the page is opened.
 
 ## Security and infrastructure
@@ -20,15 +20,27 @@ The synthetic preview is refused in production by the page and is absent from th
 ## Owner decisions
 
 1. Whether Guard enquiries should remain the monitoring-request list, or whether a future enquiry should be tagged to a line of business in the existing enquiry record.
-2. Whether catalogue administration should have its own route, so Finance and Administration can each be current.
+2. Catalogue administration has `/administration/catalogue`. The legacy `/commercial?tab=catalogue` URL remains and still highlights Finance.
 3. Whether the dashboard snapshot should distinguish a missing metric from a genuine zero. This phase does not change that SQL.
 4. Whether Approve activation, live forwarding and inbound admission should ever be offered from customer setup. They stay closed here.
+
+## Remaining limitations
+
+- The Telloya pipeline reads the current enquiry page (51 rows) and opens at most 12 Telloya-channel enquiries. It is not a complete sales total. Product is `source = telloya` plus `payload.product`. Missing product stays on Unclassified. A business name is never used.
+- A demonstration or offer read that is closed or unavailable is not defaulted to “not booked” or “no quote”.
+- The setup queue’s next action is still an English phrase. Known phrases select the command. Any other phrase follows the first incomplete checklist step and opens no form. No new action identifier was added.
+- Forwarding stays before the controlled test, which is the existing backend order. Approve activation is still not offered. Nothing here places a call, provisions an agent, or turns forwarding on.
+- Live, Suspended and Ended are provision states. The setup queue drops an active subscription, and the operations read has no provision state, so those three labels are not shown. An allocated number is not described as a live receptionist.
+- Search still has no enquiry or Telloya-subscription category. Those records are opened from the pipeline and the setup queue.
+- The communications list stops at 50 rows. Inbox views filter that list; they do not send mail.
+- Customer 360 uses customer id on Guard, payments, quotes and the setup queue, and verified business relationships for locations. It has no customer-scoped message or document read. Submitted business names are not treated as ownership.
+- The business overview still uses the existing priority panels for Do next, blocked work, waiting work, operational exceptions, Guard checks, coming up and the management snapshot. Those panels are the priority resolver. The setup queue is read only when its flag is on.
 
 ## Phase 2
 
 1. Teach the dashboard snapshot to mark an unreported metric, then show that state on the overview.
-2. Split catalogue administration onto its own route without a second price record.
+2. Add a stable setup-action identifier if the queue phrase list stops being enough. Do not add one only to rename the current phrases.
 3. Add a line-of-business tag to enquiries only if the enquiry model gains one. Do not filter by guessing.
 4. Show inbox and work-queue counts in the sidebar from the existing dashboard read, once that read is shared with the shell without a second scan per navigation.
 5. Fold the remaining case-planning disclosures into the section that the next action already points at, still using the same commands.
-6. Give Guard onboarding and protected businesses their own reads of the same `loadGuard` payload if the Guard page is still too long in operation.
+6. Add a customer-scoped document and correspondence read if one is authorised. Do not match those records by name.

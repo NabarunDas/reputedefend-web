@@ -1,4 +1,5 @@
 import Link from "next/link"
+import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import type { TodayWorkModel } from "@/lib/today/model"
 
 /**
@@ -8,7 +9,7 @@ import type { TodayWorkModel } from "@/lib/today/model"
  * whether a metric was absent, so this view does not relabel zero as
  * "unknown" and does not invent a comparison with last month.
  */
-export function BusinessOverview({ model }: { model: TodayWorkModel }) {
+export function BusinessOverview({ model, setup }: { model: TodayWorkModel; setup?: SetupQueueItem[] | null }) {
   const openCases = figure(model, "open_cases")
   const enquiries = figure(model, "open_enquiries")
   const collected = figure(model, "collected_net")
@@ -16,6 +17,8 @@ export function BusinessOverview({ model }: { model: TodayWorkModel }) {
   const guardPaid = figure(model, "guard_locations_paid_active")
   const guardIncluded = figure(model, "guard_locations_included_active")
   const attention = model.caseWork.doNext.slice(0, 4)
+  const telloyaWaiting = (setup ?? []).filter(item => item.product === "Telloya")
+  const telloyaSetup = telloyaWaiting.slice(0, 4)
 
   return <section className="workspace-overview" aria-labelledby="across-business">
     <h2 id="across-business">Across the business</h2>
@@ -41,10 +44,36 @@ export function BusinessOverview({ model }: { model: TodayWorkModel }) {
       </article>
       <article className="lob-card">
         <h3>Telloya</h3>
-        <p>AI receptionist service. Setup and call operations stay in that workspace. This overview does not invent a Telloya revenue figure.</p>
-        <p className="lob-stat">Open the Telloya workspace for the sales pipeline, customer setup and call operations.</p>
+        <p>AI receptionist service. This overview does not invent a Telloya revenue figure.</p>
+        <p className="lob-stat">{setup === undefined ? "Setup queue disabled, so no subscription was read." : setup === null ? "Setup queue unavailable. That is not zero." : telloyaWaiting.length === 0 ? "No paid Telloya subscription is waiting for setup." : `${telloyaWaiting.length} paid Telloya subscription${telloyaWaiting.length === 1 ? "" : "s"} waiting for setup.`}</p>
         <Link href="/telloya">Open Telloya</Link>
       </article>
+    </div>
+    {telloyaSetup.length > 0 && <div className="overview-attention">
+      <h3>Telloya setup</h3>
+      <ul className="attention-list">
+        {telloyaSetup.map(item => <li key={item.subscriptionId ?? item.reference}>
+          <div>
+            <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.businessName}</Link>
+            <p>{item.nextAction}</p>
+          </div>
+          <span className="muted">Telloya</span>
+        </li>)}
+      </ul>
+    </div>}
+    <div className="overview-attention">
+      <h3>Quick actions</h3>
+      <p>
+        <Link href="/telloya/pipeline">Telloya pipeline</Link>
+        {" · "}
+        <Link href="/telloya/setup">Customer setup</Link>
+        {" · "}
+        <Link href="/guard/checks">Guard checks</Link>
+        {" · "}
+        <Link href="/inbox?view=unmatched">Unmatched inbox</Link>
+        {" · "}
+        <Link href="/finance?view=exceptions">Payment exceptions</Link>
+      </p>
     </div>
     {attention.length > 0 && <div className="overview-attention">
       <h3>Needs your attention</h3>

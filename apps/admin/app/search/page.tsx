@@ -10,6 +10,7 @@ function workspaceHint(href: string): string {
   if (href.startsWith("/guard")) return "Opens in Relaunch Guard"
   if (href.startsWith("/telloya") || href.startsWith("/commercial/setup") || href.startsWith("/operations/telloya")) return "Opens in Telloya"
   if (href.startsWith("/records")) return "Opens in Customers"
+  if (href.startsWith("/administration") || href.includes("tab=catalogue")) return "Opens in Administration"
   if (href.startsWith("/money") || href.startsWith("/commercial")) return "Opens in Finance"
   return "Opens in Admin"
 }
@@ -23,7 +24,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     status?: string; reason?: string; results?: Array<{ id: string; label: string; category: string; href: string }>; hasMore?: boolean; nextCursor?: string
   } : null
   return <section className="page">
-    <PageHeader title="Search" description="Customers, businesses, locations, cases, verified email and invoice references. Results open the workspace that already owns the record." />
+    <PageHeader title="Search" description="Customers, businesses, locations, cases, verified email and invoice references. Results open the workspace that already owns the record. Enquiry and Telloya subscription search is not in this index." />
     <form method="get" className="filters" role="search">
       <label>Query<input name="q" minLength={2} maxLength={100} defaultValue={q} autoComplete="off" /></label>
       <button>Search</button>

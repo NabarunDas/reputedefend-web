@@ -9,7 +9,7 @@ One signed-in Admin application. The workspace selector and the sidebar describe
 | Business overview | `/` | Dashboard figures, the three lines of business, and the existing workbench |
 | ProfileRelaunch | `/recovery` | Enquiries, active cases, completed cases, the case cockpit |
 | Relaunch Guard | `/guard` | Enquiries, onboarding, protected businesses, checks and alerts |
-| Telloya | `/telloya` | Sales pipeline, customer setup, active services, call operations |
+| Telloya | `/telloya` | Sales pipeline, customer setup, services, call operations |
 
 The sidebar shows the selected line of business and keeps shared services on every workspace. The other lines of business are reached from the workspace selector, so the menu does not nest all three businesses at once.
 
@@ -57,7 +57,7 @@ Guided and Managed stay on the case. The queue filters `GUIDED` and `MANAGED` ar
 
 Finance is quotes, orders, obligations, subscriptions, receipts, failed payments, success fees, refund review and reconciliation.
 
-Catalogue editing, future price versions and service-term approval stay on `/commercial?tab=catalogue`, linked from Administration. The commercial route is still one page, so opening the catalogue highlights Quotes and orders. That is recorded in [gaps](./gaps.md).
+Catalogue editing, future price versions and service-term approval are on `/administration/catalogue`. `/commercial?tab=catalogue` remains and still highlights Finance. That limitation is recorded in [gaps](./gaps.md).
 
 ## Search
 

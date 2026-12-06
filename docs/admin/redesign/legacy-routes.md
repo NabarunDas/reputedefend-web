@@ -10,13 +10,15 @@ No route was removed. The sidebar highlights the new destination that owns the p
 | `/cases/[id]/evidence`, `/commercial`, `/communications`, `/journey` | Active cases, with the case section nav |
 | `/recovery`, `/recovery/completed` | ProfileRelaunch overview and completed cases |
 | `/guard` | Relaunch Guard → Overview |
-| `/guard#guard-enquiries`, `#guard-onboarding`, `#guard-businesses` | Sections of the Guard overview |
+| `/guard/enquiries`, `/guard/onboarding`, `/guard/businesses` | Relaunch Guard enquiries, onboarding and protected businesses |
+| `/guard#guard-enquiries`, `#guard-onboarding`, `#guard-businesses` | The same pages. `/guard` forwards the old hash |
 | `/guard/checks`, `/guard/alerts` | Checks and alerts |
 | `/telloya`, `/telloya/pipeline`, `/telloya/setup`, `/telloya/services`, `/telloya/calls` | Telloya |
 | `/commercial/setup` | Telloya → Customer setup |
 | `/commercial/setup?view=queue` | The previous command table |
 | `/operations/telloya` | Telloya → Call operations |
 | `/commercial`, `/commercial/solicitor-approval` | Finance → Quotes and orders |
+| `/commercial?tab=catalogue` | Legacy catalogue URL. Administration → Business configuration is `/administration/catalogue` |
 | `/money` | Finance → Overview |
 | `/records/client` and other record types | Customers → Customer records |
 | `/records/duplicates` | Duplicate review |

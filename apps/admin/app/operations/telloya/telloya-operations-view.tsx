@@ -37,31 +37,40 @@ export function TelloyaOperationsView({ items }: { items: TelloyaOperationRow[] 
     ) : items.length === 0 ? (
       <EmptyState>No allocated Telloya numbers. Record a provider binding on Paid setup after the owner configures Retell and Twilio manually.</EmptyState>
     ) : (
-      <ul className="case-queue">
-        {items.map(item => {
-          const notes = attentionItems(item)
-          return (
-            <li key={`${item.subscriptionId}-${item.e164}-${item.environment}`} className="queue-case">
-              <div>
-                <p className="queue-case-reference">{item.businessName}</p>
-                <p className="queue-case-parties">{item.locationName}</p>
-                <p className="muted">{item.environment} · {item.e164}{item.agentBound ? "" : " (agent unbound)"}</p>
-              </div>
-              <div>
-                <p>Calls received: {item.callsReceived}</p>
-                <p>Enquiries captured: {item.enquiriesCaptured}</p>
-                <p>Last processed: {processedAt(item.lastProcessedAt)}</p>
-              </div>
-              <div className={item.attention ? "queue-case-action queue-case-action-action-required" : "queue-case-action queue-case-action-ready"}>
-                <p className="queue-action-label">{item.attention ? "Needs attention" : "Clear"}</p>
-                <ul className="muted">
-                  {notes.map(note => <li key={note}>{note}</li>)}
-                </ul>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      <>
+        <div className="kpi-grid">
+          <div className="kpi-card"><span className="kpi-label">Calls received</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.callsReceived, 0)}</strong><span className="kpi-hint">Recorded on these allocated numbers</span></div>
+          <div className="kpi-card"><span className="kpi-label">Enquiries captured</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.enquiriesCaptured, 0)}</strong><span className="kpi-hint">Recorded on these allocated numbers</span></div>
+          <div className="kpi-card"><span className="kpi-label">Missing analysis</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.missingAnalysis, 0)}</strong><span className="kpi-hint">Not a live-service count</span></div>
+          <div className="kpi-card"><span className="kpi-label">Needs attention</span><strong className="kpi-value">{items.filter(item => item.attention).length}</strong><span className="kpi-hint">Rows with an operational flag</span></div>
+        </div>
+        <div className="table-scroll" role="region" aria-label="Telloya operations" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Business</th>
+                <th scope="col">Location</th>
+                <th scope="col" className="num">Calls received</th>
+                <th scope="col" className="num">Enquiries captured</th>
+                <th scope="col" className="num">Missing analysis</th>
+                <th scope="col">Notifications</th>
+                <th scope="col">Exception</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map(item => <tr key={`${item.subscriptionId}-${item.e164}-${item.environment}`}>
+                <td>{item.businessName}<br /><span className="muted">{item.environment} · <span className="token">{item.e164}</span>{item.agentBound ? "" : " · agent unbound"}</span></td>
+                <td>{item.locationName}<br /><span className="muted">Last processed {processedAt(item.lastProcessedAt)}</span></td>
+                <td className="num">{item.callsReceived}</td>
+                <td className="num">{item.enquiriesCaptured}</td>
+                <td className="num">{item.missingAnalysis}</td>
+                <td>Queued {item.notificationsQueued}, accepted {item.notificationsAccepted}, delivered {item.notificationsDelivered}, failed {item.notificationsFailed}, skipped {item.notificationsSkipped}</td>
+                <td>{item.attention ? attentionItems(item).filter(note => !note.startsWith("Notifications")).join("; ") || "Needs attention" : "None on this row"}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+      </>
     )}
   </section>
 }

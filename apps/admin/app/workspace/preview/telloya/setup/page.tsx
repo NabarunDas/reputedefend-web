@@ -1,7 +1,6 @@
 import Link from "next/link"
 import { SetupJourneyView } from "../../../../commercial/setup/setup-journey-view"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
-import { Notice } from "../../../../ui"
 
 export const metadata = { title: "Synthetic Telloya setup" }
 
@@ -85,8 +84,6 @@ const item: SetupQueueItem = {
 export default function SyntheticTelloyaSetup() {
   return <section className="page">
     <Link className="back-link" href="/workspace/preview/telloya">Back to Telloya overview</Link>
-    <p>Gloucester is confirmed and Cheltenham is not. This fixture does not submit a command.</p>
-    <Notice tone="blocked">Confirming preferences is not enabled in this preview. The current step remains Confirm business preferences.</Notice>
     <SetupJourneyView item={item} requestedStage={null} flags={flags} />
   </section>
 }

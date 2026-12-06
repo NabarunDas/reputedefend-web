@@ -129,9 +129,12 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
         className="nav-toggle"
         aria-expanded={open}
         aria-controls="admin-sidebar"
+        aria-label={open ? "Close menu" : "Open menu"}
         onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}
       >
-        {open ? "Close menu" : "Open menu"}
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          {open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+        </svg>
       </button>
       <nav className="header-crumbs" aria-label="Breadcrumb" inert={backgroundInert}>
         <ol>
@@ -168,8 +171,13 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logo.lightSrc} alt="" width={logo.width} height={logo.height} />
         <p>ProfileRelaunch HQ</p>
-        <button type="button" className="sidebar-collapse" aria-pressed={collapsed} onClick={toggleCollapsedSidebar}>
-          {collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        <button type="button" className="drawer-close" onClick={() => closeMenu(true)}>Close navigation</button>
+        <button type="button" className="sidebar-collapse" aria-pressed={collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleCollapsedSidebar}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            {collapsed
+              ? <path d="M14 6l6 6-6 6M4 12h16" />
+              : <path d="M10 6 4 12l6 6M20 12H4" />}
+          </svg>
         </button>
       </div>
       <AdminNav pathname={pathname} onNavigate={() => closeMenu(false)} />

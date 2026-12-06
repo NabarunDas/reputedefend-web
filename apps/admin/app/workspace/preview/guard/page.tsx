@@ -9,7 +9,7 @@ export default function SyntheticGuard() {
     <div className="kpi-grid dashboard-kpis">
       <div className="kpi-card"><span className="kpi-label">Monitoring requests</span><strong className="kpi-value">1</strong><span className="kpi-hint">Synthetic fixture</span></div>
       <div className="kpi-card"><span className="kpi-label">Coverages</span><strong className="kpi-value">1</strong><span className="kpi-hint">Synthetic fixture</span></div>
-      <div className="kpi-card"><span className="kpi-label">Subscriptions</span><strong className="kpi-value">1</strong><span className="kpi-hint">Pending is not paid</span></div>
+      <div className="kpi-card"><span className="kpi-label">Subscriptions</span><strong className="kpi-value">1</strong><span className="kpi-hint">Pending is not active protection</span></div>
       <div className="kpi-card"><span className="kpi-label">Checks and alerts</span><strong className="kpi-value">Open</strong><span className="kpi-hint">Counts stay on the live pages</span></div>
     </div>
     <section className="panel">
@@ -33,8 +33,8 @@ export default function SyntheticGuard() {
             <tr>
               <td>Westside Dental</td>
               <td>High Street</td>
-              <td><Badge>Awaiting payment</Badge></td>
-              <td><Badge tone="warning">Pending</Badge></td>
+              <td><Badge tone="warning">Awaiting payment</Badge></td>
+              <td><Badge tone="warning">Pending, not active</Badge></td>
             </tr>
           </tbody>
         </table>

@@ -159,7 +159,7 @@ const iconPaths: Record<string, string> = {
 
 function NavIcon({ id }: { id: string }) {
   const d = iconPaths[id] ?? "M5 12h14"
-  return <svg className="nav-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+  return <svg className="nav-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d={d} />
   </svg>
 }

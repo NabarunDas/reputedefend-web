@@ -50,35 +50,30 @@ export function SetupJourneyView({
   const command = primarySetupCommand(item.nextAction)
   const locationNames = item.locations.map(location => location.locationName).filter(Boolean)
   const complete = journey.stages.filter(entry => entry.state === "complete").length
+  const outstandingLocations = item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
+  const currentIndex = Math.max(0, journey.stages.findIndex(entry => entry.id === journey.current))
 
   return <div className="entity-workspace">
     <header className="entity-header">
       <div>
         <h1>{item.businessName}</h1>
-        <p>{item.reference} · {item.product} · {item.customerName}</p>
+        <p>{item.customerName} · {item.reference} · {item.product}</p>
       </div>
       <Badge tone={item.operationalStatus === "not_started" ? "warning" : "info"}>
-        {item.operationalStatus === "not_started" ? "In setup" : item.operationalStatus === "setup_started" ? "In setup" : "Awaiting verification"}
+        {item.operationalStatus === "not_started" || item.operationalStatus === "setup_started" ? "In setup" : "Awaiting verification"}
       </Badge>
     </header>
-    <dl className="entity-meta">
-      <div><dt>Subscription</dt><dd>{money(item.monthlyPriceMinor)} a month</dd></div>
-      <div><dt>Locations</dt><dd>{locationNames.length ? locationNames.join(", ") : "No location on this subscription"}</dd></div>
-      <div><dt>Payment</dt><dd>Verified · {ukDate(item.paymentConfirmedAt)}</dd></div>
-      <div><dt>Preference review</dt><dd>{preferenceReviewStatusLabel(item.preferenceReviewStatus)}{item.preferenceProgress ? `. ${item.preferenceProgress.confirmedCount} of ${item.preferenceProgress.locationCount} locations confirmed` : ""}</dd></div>
-    </dl>
+    <p className="setup-progress" aria-label={`Setup progress, ${complete} of ${journey.stages.length} complete`}>
+      <span>Step {currentIndex + 1} of {journey.stages.length}</span>
+      <span className="setup-progress-track" aria-hidden="true">
+        {journey.stages.map(entry => <span key={entry.id} className={`setup-progress-mark is-${entry.state}${entry.id === stage?.id ? " is-selected" : ""}`} />)}
+      </span>
+      <span>{stage?.label}</span>
+    </p>
+    {outstandingLocations.length > 0 ? <p className="setup-outstanding">
+      Customer review is separate from location adoption. Still to record: {outstandingLocations.map(location => location.locationName).join(", ")}.
+    </p> : null}
     <div className="setup-journey">
-      <ol className="setup-stages" aria-label={`Setup journey, ${complete} of ${journey.stages.length} complete`}>
-        {journey.stages.map((entry, index) => <li key={entry.id} className={`setup-stage is-${entry.state}${entry.id === stage?.id ? " is-selected" : ""}`}>
-          <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}?stage=${entry.id}`} aria-current={entry.id === stage?.id ? "page" : undefined}>
-            <span className="setup-stage-index">{index + 1}</span>
-            <span>
-              <strong>{entry.label}</strong>
-              <span className="setup-stage-state">{stateLabel(entry.state)}</span>
-            </span>
-          </Link>
-        </li>)}
-      </ol>
       <section className="setup-current" aria-labelledby="setup-current-title">
         <p className="eyebrow">{showingCurrent ? "Current step" : "Earlier step"}</p>
         <h2 id="setup-current-title">{stage?.label}</h2>
@@ -89,8 +84,42 @@ export function SetupJourneyView({
         <LocationProgress item={item} stage={stage?.id ?? "payment"} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
       </section>
+      <details className="setup-stages-panel">
+        <summary>Full setup journey, {complete} of {journey.stages.length} complete</summary>
+        <ol className="setup-stages" aria-label={`Setup journey, ${complete} of ${journey.stages.length} complete`}>
+          {journey.stages.map((entry, index) => <li key={entry.id} className={`setup-stage is-${entry.state}${entry.id === stage?.id ? " is-selected" : ""}`}>
+            <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}?stage=${entry.id}`} aria-current={entry.id === stage?.id ? "page" : undefined}>
+              <span className="setup-stage-index">{index + 1}</span>
+              <span>
+                <strong>{entry.label}</strong>
+                <span className="setup-stage-state">{stateLabel(entry.state)}</span>
+              </span>
+            </Link>
+          </li>)}
+        </ol>
+      </details>
     </div>
+    <details className="setup-record">
+      <summary>Subscription and recorded progress</summary>
+      <dl className="entity-meta">
+        <div><dt>Subscription</dt><dd>{money(item.monthlyPriceMinor)} a month</dd></div>
+        <div><dt>Locations</dt><dd>{locationNames.length ? locationNames.join(", ") : "No location on this subscription"}</dd></div>
+        <div><dt>Payment</dt><dd>Verified · {ukDate(item.paymentConfirmedAt)}</dd></div>
+        <div><dt>Customer review</dt><dd>{preferenceSummary(item)}</dd></div>
+      </dl>
+    </details>
   </div>
+}
+
+function preferenceSummary(item: SetupQueueItem): string {
+  const review = item.preferenceReviewStatus === "confirmed"
+    ? "Customer confirmed"
+    : preferenceReviewStatusLabel(item.preferenceReviewStatus)
+  const progress = item.preferenceProgress
+  if (!progress) return review
+  const outstanding = progress.locations.filter(location => !location.confirmed).map(location => location.locationName)
+  if (outstanding.length) return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded. Outstanding: ${outstanding.join(", ")}`
+  return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded`
 }
 
 function stateLabel(state: string): string {
@@ -108,7 +137,7 @@ function LocationProgress({ item, stage }: { item: SetupQueueItem; stage: SetupS
     <table>
       <caption>Each location on this subscription. One location does not stand for the others.</caption>
       <thead><tr><th scope="col">Location</th><th scope="col">This step</th></tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.detail}</td></tr>)}</tbody>
+      <tbody>{rows.map(row => <tr key={row.id} className={row.detail === "Not confirmed" ? "is-outstanding" : undefined}><td>{row.name}</td><td>{row.detail}</td></tr>)}</tbody>
     </table>
   </div>
 }

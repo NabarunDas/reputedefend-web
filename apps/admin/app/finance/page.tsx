@@ -55,11 +55,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {money.orders.length === 0 ? <EmptyState>No payment obligations were returned.</EmptyState> : (
         <div className="table-scroll" role="region" aria-label="Payment obligations" tabIndex={0}>
           <table>
-            <thead><tr><th scope="col">Order</th><th scope="col">Service</th><th scope="col">Amount</th><th scope="col">Obligation</th><th scope="col">Customer</th></tr></thead>
+            <thead><tr><th scope="col">Order</th><th scope="col">Service</th><th scope="col" className="num">Amount</th><th scope="col">Obligation</th><th scope="col">Customer</th></tr></thead>
             <tbody>{money.orders.map(order => <tr key={order.orderId}>
               <td><Link href="/money#service-orders">{order.orderRef}</Link></td>
               <td>{serviceLabel(order.serviceCode)}</td>
-              <td>{formatGbp(order.amountMinor)} {order.currency}</td>
+              <td className="num">{formatGbp(order.amountMinor)} {order.currency}</td>
               <td>{obligationLabel(order.obligationState)}</td>
               <td><Link href={`/records/client/${order.customerId}`}>Customer record</Link></td>
             </tr>)}</tbody>

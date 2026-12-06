@@ -53,6 +53,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     {conversations && <>
       <Notice tone="info">{view === "unmatched" ? "Unmatched inbound only. A conversation already linked to a case is not in this list." : "All conversations the inbox read returned, including unmatched and linked threads."}</Notice>
       {conversations.conversations.length === 0 ? <EmptyState>{view === "unmatched" ? "No unmatched inbound message was returned." : "No conversation was returned."}</EmptyState> : (
+        <div className="inbox-board">
         <div className="table-scroll" role="region" aria-label={labels[view]} tabIndex={0}>
           <table>
             <thead><tr><th scope="col">From</th><th scope="col">Subject</th><th scope="col">State</th><th scope="col">Case</th><th scope="col">Received</th></tr></thead>
@@ -64,6 +65,14 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               <td>{ukDate(row.receivedAt)}</td>
             </tr>)}</tbody>
           </table>
+        </div>
+        <article className="inbox-detail">
+          <p className="eyebrow">Open on the conversation page</p>
+          <h2>{conversations.conversations[0]?.subject || "No subject"}</h2>
+          <p>{conversations.conversations[0]?.sender || "Sender not recorded"}</p>
+          <p><Link href={`/conversations?conversation=${conversations.conversations[0]?.id ?? ""}`}>Open this conversation</Link></p>
+          <p className="muted">The message body stays on that page. This pane does not load another customer’s mail.</p>
+        </article>
         </div>
       )}
     </>}

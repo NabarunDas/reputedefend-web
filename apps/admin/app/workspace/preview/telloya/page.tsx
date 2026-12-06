@@ -32,6 +32,7 @@ export default function SyntheticTelloyaOverview() {
       <Link className="kpi-card" href="/telloya/services"><span className="kpi-label">Live services</span><strong className="kpi-value">Unavailable</strong><span className="kpi-hint">This fixture has no activation record</span></Link>
       <Link className="kpi-card" href="/workspace/preview/telloya/setup"><span className="kpi-label">Needs attention</span><strong className="kpi-value">1</strong><span className="kpi-hint">Synthetic setup action</span></Link>
     </div>
+    <div className="dashboard-split">
     <section className="panel">
       <h2>Needs your attention</h2>
       <ul className="attention-list">
@@ -45,7 +46,7 @@ export default function SyntheticTelloyaOverview() {
         <li>
           <div>
             <Link href="/workspace/preview/telloya/pipeline">Oakwood Electrical</Link>
-            <p>Arrange demonstration</p>
+            <p>Mark the demonstration completed only after it has actually finished.</p>
           </div>
           <span className="muted">Pre-sale</span>
         </li>
@@ -76,5 +77,6 @@ export default function SyntheticTelloyaOverview() {
         </table>
       </div>
     </section>
+    </div>
   </section>
 }

@@ -4,30 +4,47 @@ export const metadata = { title: "Synthetic inbox" }
 
 export default function SyntheticInbox() {
   return <section className="page">
-    <PageHeader title="Inbox" description="Synthetic conversations and correspondence. No message is sent. Each heading is a different filter." />
-    <section className="panel">
-      <h2>Conversations</h2>
-      <div className="table-scroll" role="region" aria-label="Synthetic conversations" tabIndex={0}>
-        <table>
-          <thead><tr><th scope="col">From</th><th scope="col">Subject</th><th scope="col">State</th><th scope="col">Case</th></tr></thead>
-          <tbody>
-            <tr><td>owner@citydental.example</td><td>Evidence received</td><td>OPEN</td><td>PR-2044</td></tr>
-            <tr><td>unknown@example.com</td><td>Please call me</td><td><Badge tone="warning">Unmatched</Badge></td><td>Not linked</td></tr>
-          </tbody>
-        </table>
+    <PageHeader title="Inbox" description="Synthetic conversations and correspondence. No message is sent." />
+    <div className="record-tabs">
+      <div className="section-nav" role="tablist" aria-label="Inbox views">
+        <label><input type="radio" name="inbox-view" value="conversations" defaultChecked />Conversations</label>
+        <label><input type="radio" name="inbox-view" value="unmatched" />Unmatched</label>
+        <label><input type="radio" name="inbox-view" value="outgoing" />Outgoing</label>
+        <label><input type="radio" name="inbox-view" value="drafts" />Drafts</label>
+        <label><input type="radio" name="inbox-view" value="failed" />Failed</label>
       </div>
-    </section>
-    <section className="panel">
-      <h2>Unmatched inbound</h2>
-      <p>unknown@example.com · Please call me · not linked to a case.</p>
-    </section>
-    <section className="panel">
-      <h2>Drafts awaiting approval</h2>
-      <EmptyState>No draft is waiting in this fixture.</EmptyState>
-    </section>
-    <section className="panel">
-      <h2>Failed deliveries</h2>
-      <Notice tone="warning">One reviewed email bounced. It is not listed again under outgoing correspondence.</Notice>
-    </section>
+      <div className="inbox-board" id="conversations">
+        <ul className="inbox-list">
+          <li className="is-selected">
+            <p>owner@citydental.example</p>
+            <strong>Evidence received</strong>
+            <span>OPEN · PR-2044</span>
+          </li>
+        </ul>
+        <article className="inbox-detail">
+          <p className="eyebrow">Selected conversation</p>
+          <h2>Evidence received</h2>
+          <p>owner@citydental.example · OPEN · case PR-2044</p>
+          <p>This fixture does not include a message body. The live inbox opens the existing conversation page.</p>
+        </article>
+      </div>
+      <section className="panel" id="unmatched">
+        <h2>Unmatched inbound</h2>
+        <p>unknown@example.com · Please call me · not linked to a case.</p>
+        <Badge tone="warning">Unmatched</Badge>
+      </section>
+      <section className="panel" id="outgoing">
+        <h2>Outgoing correspondence</h2>
+        <EmptyState>No outgoing message is in this fixture. The live inbox uses the existing reviewed and queued correspondence list.</EmptyState>
+      </section>
+      <section className="panel" id="drafts">
+        <h2>Drafts awaiting approval</h2>
+        <EmptyState>No draft is waiting in this fixture.</EmptyState>
+      </section>
+      <section className="panel" id="failed">
+        <h2>Failed deliveries</h2>
+        <Notice tone="warning">One reviewed email bounced. It is not listed again under outgoing correspondence.</Notice>
+      </section>
+    </div>
   </section>
 }

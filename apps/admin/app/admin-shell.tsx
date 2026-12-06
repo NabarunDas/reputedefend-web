@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AdminNav } from "./admin-nav"
@@ -14,6 +14,22 @@ const logo = {
   width: 1932,
   height: 446,
 } as const
+
+const collapsedListeners = new Set<() => void>()
+
+function collapsedSidebar() {
+  return window.localStorage.getItem("admin-sidebar") === "collapsed"
+}
+
+function subscribeCollapsed(listener: () => void) {
+  collapsedListeners.add(listener)
+  return () => collapsedListeners.delete(listener)
+}
+
+function toggleCollapsedSidebar() {
+  window.localStorage.setItem("admin-sidebar", collapsedSidebar() ? "open" : "collapsed")
+  collapsedListeners.forEach(listener => listener())
+}
 
 function useNarrowDrawer() {
   const [narrow, setNarrow] = useState(false)
@@ -31,7 +47,7 @@ function useNarrowDrawer() {
 export function AdminShell({ children, environment = null }: { children: ReactNode; environment?: "DEV" | null }) {
   const pathname = usePathname()
   const [menuPath, setMenuPath] = useState<string | null>(null)
-  const [collapsed, setCollapsed] = useState(false)
+  const collapsed = useSyncExternalStore(subscribeCollapsed, collapsedSidebar, () => false)
   const open = menuPath === pathname
   const narrow = useNarrowDrawer()
   const toggleRef = useRef<HTMLButtonElement>(null)
@@ -93,18 +109,6 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
     returnFocus.current = false
     toggleRef.current?.focus()
   }, [open])
-  useEffect(() => {
-    setCollapsed(window.localStorage.getItem("admin-sidebar") === "collapsed")
-  }, [])
-
-  function toggleCollapsed() {
-    setCollapsed(current => {
-      const next = !current
-      window.localStorage.setItem("admin-sidebar", next ? "collapsed" : "open")
-      return next
-    })
-  }
-
   function closeMenu(restoreFocus: boolean) {
     if (restoreFocus) returnFocus.current = true
     setMenuPath(null)
@@ -164,7 +168,7 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logo.lightSrc} alt="" width={logo.width} height={logo.height} />
         <p>ProfileRelaunch HQ</p>
-        <button type="button" className="sidebar-collapse" aria-pressed={collapsed} onClick={toggleCollapsed}>
+        <button type="button" className="sidebar-collapse" aria-pressed={collapsed} onClick={toggleCollapsedSidebar}>
           {collapsed ? "Expand sidebar" : "Collapse sidebar"}
         </button>
       </div>

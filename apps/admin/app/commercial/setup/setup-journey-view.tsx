@@ -221,17 +221,17 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       ? <BeginSetup item={item} />
       : <Notice tone="blocked">Begin setup is not enabled. The payment record stays as it is.</Notice>
   }
-  if (command === "assistance") return <SetupAssistancePanel item={item} />
-  if (command === "questionnaire") return <SetupQuestionnairePanel item={item} />
-  if (command === "consultation") return <SetupConsultationPanel item={item} />
-  if (command === "review") return <SetupPreferenceReviewPanel item={item} />
+  if (command === "assistance") return <SetupAssistancePanel item={item} explainUnavailable />
+  if (command === "questionnaire") return <SetupQuestionnairePanel item={item} explainUnavailable />
+  if (command === "consultation") return <SetupConsultationPanel item={item} explainUnavailable />
+  if (command === "review") return <SetupPreferenceReviewPanel item={item} explainUnavailable />
   if (command === "preferences") {
     const adopted = item.preferenceReviewStatus === "confirmed"
     return <>
       {adopted && flags.confirmPreferencesEnabled
-        ? <AdoptSetupPreferences item={item} />
+        ? <AdoptSetupPreferences item={item} explainUnavailable />
         : flags.confirmPreferencesEnabled
-          ? <ConfirmPreferences item={item} />
+          ? <ConfirmPreferences item={item} explainUnavailable />
           : <Notice tone="blocked">Confirming business preferences is not enabled.</Notice>}
       {adopted ? <p className="muted">The customer’s confirmed preferences are already saved. Adoption records them for the selected location. It does not ask the customer to submit them again.</p> : null}
       <p className="muted">The setup consultation is after payment. It is separate from the pre-sale demonstration and from a later customer demonstration.</p>
@@ -247,28 +247,29 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   }
   if (command === "configuration") {
     return flags.confirmAiConfigurationEnabled
-      ? <ConfirmAiConfiguration item={item} providerLane={lane} />
+      ? <ConfirmAiConfiguration item={item} providerLane={lane} explainUnavailable />
       : <Notice tone="blocked">Recording receptionist configuration is not enabled.</Notice>
   }
   if (command === "number") {
     return flags.recordNumberAllocationEnabled
-      ? <RecordNumberAllocation item={item} providerLane={lane} />
+      ? <RecordNumberAllocation item={item} providerLane={lane} explainUnavailable />
       : <Notice tone="blocked">Recording a telephone number is not enabled.</Notice>
   }
   if (command === "forwarding") {
     return flags.recordForwardingInstructionsEnabled && lane
-      ? <RecordForwardingInstructions item={item} lane={lane} />
+      ? <RecordForwardingInstructions item={item} lane={lane} explainUnavailable />
       : <Notice tone="blocked">Recording forwarding instructions is not enabled. Sharing notes would not turn forwarding on.</Notice>
   }
   if (command === "test") {
     return flags.initiateAgentTestCallEnabled && lane
-      ? <InitiateAgentTestCall item={item} lane={lane} />
+      ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />
       : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>
   }
   if (command === "verify") {
     return flags.verifyAgentTestCallEnabled && lane
-      ? <VerifyAgentTestCall item={item} lane={lane} />
+      ? <VerifyAgentTestCall item={item} lane={lane} explainUnavailable />
       : <Notice tone="blocked">Verifying the controlled test is not enabled.</Notice>
   }
-  return null
+  if (command === null) return null
+  return <Notice tone="warning">This step has no form on this page. Reload the customer. Nothing was recorded.</Notice>
 }

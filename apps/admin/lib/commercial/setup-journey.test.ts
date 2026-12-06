@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { currentSetupStage, primarySetupCommand, resolveSetupAction, setupJourney } from "./setup-journey"
+import { currentSetupStage, primarySetupCommand, resolveSetupAction, setupActionLabel, setupJourney } from "./setup-journey"
 import type { AllocationProgress, ForwardingProgress, SetupQueueItem } from "./setup-queue"
 
 function item(overrides: Partial<SetupQueueItem> = {}): SetupQueueItem {
@@ -87,6 +87,27 @@ function forwarding(shared: number, locations: number): ForwardingProgress {
 }
 
 describe("Telloya setup journey", () => {
+  it("keeps begin setup for ABC Plumbing when the enriched phrase is questionnaire progress", () => {
+    const customer = item({
+      reference: "VC-26-W6WUPJ",
+      customerName: "ABC Plumbing",
+      businessName: "ABC Plumbing",
+      operationalStatus: "not_started",
+      financialStatus: "verified",
+      paymentScope: "initial_settlement",
+      questionnaireStatus: "draft",
+      setupFilter: "questionnaire_in_progress",
+      nextAction: "Review questionnaire progress",
+    })
+    expect(resolveSetupAction(customer)).toMatchObject({
+      id: "begin_setup",
+      command: "begin",
+      stage: "payment",
+      title: "Begin setup",
+    })
+    expect(setupActionLabel(customer)).toBe("Begin setup")
+  })
+
   it("keeps payment current while begin setup is the recorded action", () => {
     const journey = setupJourney(item({ nextAction: "Begin setup", operationalStatus: "not_started" }))
     expect(journey.current).toBe("payment")

@@ -12,6 +12,7 @@ import {
   type SetupQueueFilter,
 } from "@/lib/commercial/setup-queue-shared"
 import { startControlledReceptionistCall } from "@/lib/commercial/controlled-web-call"
+import { resolveSetupAction, setupActionLabel } from "@/lib/commercial/setup-journey"
 import { Badge, EmptyState, Notice } from "../../ui"
 import {
   SetupAssistancePanel,
@@ -45,6 +46,22 @@ function operationalLabel(status: SetupQueueItem["operationalStatus"]): string {
   return "Awaiting final verification"
 }
 
+function heldBack(explain: boolean, reason: string) {
+  if (!explain) return null
+  return <Notice tone="warning">{reason}</Notice>
+}
+
+function beginSetupMissing(item: SetupQueueItem): string | null {
+  const missing: string[] = []
+  if (item.subscriptionId === null) missing.push("subscription")
+  if (item.subscriptionVersion === null) missing.push("subscription version")
+  if (item.customerId === null) missing.push("customer")
+  if (item.onboardingRequestId === null) missing.push("onboarding request")
+  if (item.onboardingVersion === null) missing.push("onboarding version")
+  if (missing.length === 0) return null
+  return `Begin setup stays closed. Reload the customer before trying again. Missing: ${missing.join(", ")}. The payment record is unchanged.`
+}
+
 export function BeginSetup({ item }: { item: SetupQueueItem }) {
   const router = useRouter()
   const key = useRef("")
@@ -53,15 +70,11 @@ export function BeginSetup({ item }: { item: SetupQueueItem }) {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
-  const ready = item.operationalStatus === "not_started"
-    && item.nextAction === "Begin setup"
-    && item.subscriptionId !== null
-    && item.subscriptionVersion !== null
-    && item.customerId !== null
-    && item.onboardingRequestId !== null
-    && item.onboardingVersion !== null
+  const selected = resolveSetupAction(item).command === "begin"
+  const missing = beginSetupMissing(item)
 
-  if (!ready) return null
+  if (!selected) return null
+  if (missing) return <Notice tone="warning">{missing}</Notice>
 
   async function start() {
     if (!confirmed || pending || item.subscriptionId === null || item.subscriptionVersion === null || item.customerId === null || item.onboardingRequestId === null || item.onboardingVersion === null) return
@@ -155,7 +168,7 @@ function confirmationTimeError(value: string): string | null {
   return null
 }
 
-export function AdoptSetupPreferences({ item }: { item: SetupQueueItem }) {
+export function AdoptSetupPreferences({ item, explainUnavailable = false }: { item: SetupQueueItem; explainUnavailable?: boolean }) {
   const router = useRouter()
   const key = useRef("")
   const progress = item.preferenceProgress
@@ -171,7 +184,7 @@ export function AdoptSetupPreferences({ item }: { item: SetupQueueItem }) {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
-  if (!ready || !progress || remaining.length === 0) return null
+  if (!ready || !progress || remaining.length === 0) return heldBack(explainUnavailable, "Confirmed preferences cannot be adopted yet. This needs a subscription in progress, a confirmed customer review, and a location that is not yet recorded.")
   const chosen = progress.locations.find(location => location.locationId === locationId) ?? remaining[0]
 
   async function submit() {
@@ -232,7 +245,7 @@ export function AdoptSetupPreferences({ item }: { item: SetupQueueItem }) {
   </div>
 }
 
-export function ConfirmPreferences({ item }: { item: SetupQueueItem }) {
+export function ConfirmPreferences({ item, explainUnavailable = false }: { item: SetupQueueItem; explainUnavailable?: boolean }) {
   const router = useRouter()
   const key = useRef("")
   const progress = item.preferenceProgress
@@ -278,7 +291,7 @@ export function ConfirmPreferences({ item }: { item: SetupQueueItem }) {
   const selected = progress?.locations.find(location => location.locationId === locationId) ?? progress?.locations[0]
   const payloadText = selected ? JSON.stringify(preferencePayload(selected.locationId, selected.version)) : ""
   const reviewFresh = review && reviewed !== null && reviewed === payloadText
-  if (!ready || !progress || !selected) return null
+  if (!ready || !progress || !selected) return heldBack(explainUnavailable, "Business preferences cannot be confirmed yet. This needs setup in progress, the subscription, customer and onboarding versions, and at least one location.")
   const chosen = selected
   const remaining = progress.locations.filter(location => !location.confirmed).map(location => location.locationName)
 
@@ -518,7 +531,7 @@ function configurationStatus(status: ConfigurationLocationProgress["status"]) {
   return "Configuration not yet recorded"
 }
 
-export function ConfirmAiConfiguration({ item, providerLane }: { item: SetupQueueItem; providerLane: "dev" | "production" | null }) {
+export function ConfirmAiConfiguration({ item, providerLane, explainUnavailable = false }: { item: SetupQueueItem; providerLane: "dev" | "production" | null; explainUnavailable?: boolean }) {
   const router = useRouter()
   const key = useRef("")
   const preferences = item.preferenceProgress
@@ -548,7 +561,7 @@ export function ConfirmAiConfiguration({ item, providerLane }: { item: SetupQueu
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
   const [formError, setFormError] = useState<string | null>(null)
   const selected = progress?.locations.find(location => location.locationId === locationId) ?? progress?.locations[0]
-  if (!ready || !progress || !selected) return null
+  if (!ready || !progress || !selected) return heldBack(explainUnavailable, "The receptionist configuration cannot be recorded yet. This needs setup in progress, confirmed preferences for every location, configuration progress, and the subscription versions.")
   if (!providerLane) {
     return <p>The provider lane is not configured for this deployment, so an AI configuration cannot be recorded.</p>
   }
@@ -732,7 +745,7 @@ function allocationStatus(status: AllocationLocationProgress["status"]) {
   return "Number not recorded"
 }
 
-export function RecordNumberAllocation({ item, providerLane }: { item: SetupQueueItem; providerLane: "dev" | "production" | null }) {
+export function RecordNumberAllocation({ item, providerLane, explainUnavailable = false }: { item: SetupQueueItem; providerLane: "dev" | "production" | null; explainUnavailable?: boolean }) {
   const router = useRouter()
   const key = useRef("")
   const configuration = item.configurationProgress
@@ -763,13 +776,13 @@ export function RecordNumberAllocation({ item, providerLane }: { item: SetupQueu
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
   const [formError, setFormError] = useState<string | null>(null)
-  if (!ready || !configuration || !allocation) return null
+  if (!ready || !configuration || !allocation) return heldBack(explainUnavailable, "A telephone number cannot be recorded yet. This needs a recorded receptionist configuration, allocation progress, and the subscription versions.")
   if (!providerLane) {
     return <p>The provider lane is not configured for this deployment, so a telephone number cannot be recorded.</p>
   }
   const chosenConfiguration = configurable.find(location => location.locationId === locationId) ?? configurable[0]
   const chosenAllocation = allocation.locations.find(location => location.locationId === chosenConfiguration.locationId)
-  if (!chosenConfiguration || !chosenAllocation) return null
+  if (!chosenConfiguration || !chosenAllocation) return heldBack(explainUnavailable, "A telephone number cannot be recorded for the selected location. Reload the customer and check that the location still has a recorded configuration.")
   const selectedAllocation = chosenAllocation
   const lane = providerLane
   const laneMatches = chosenConfiguration.environment === lane
@@ -992,7 +1005,7 @@ type ForwardingRequest = {
   }
 }
 
-export function RecordForwardingInstructions({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
+export function RecordForwardingInstructions({ item, lane, explainUnavailable = false }: { item: SetupQueueItem; lane: "dev" | "production"; explainUnavailable?: boolean }) {
   const router = useRouter()
   const draftKey = useRef("")
   const draftFingerprint = useRef("")
@@ -1236,7 +1249,7 @@ export function RecordForwardingInstructions({ item, lane }: { item: SetupQueueI
     }
   }
 
-  if (!item.forwardingProgress || item.forwardingProgress.locations.length === 0 || !place) return null
+  if (!item.forwardingProgress || item.forwardingProgress.locations.length === 0 || !place) return heldBack(explainUnavailable, "Forwarding instructions cannot be recorded yet. This needs allocation progress for a location. A completed number checklist is not forwarding instructions.")
   const reviewedPayload: ForwardingRequest | null = reviewFresh && reviewed ? JSON.parse(reviewed) as ForwardingRequest : null
   return (
     <form className="commercial-command" onSubmit={event => event.preventDefault()}>
@@ -1368,7 +1381,7 @@ function savedAttempt(value: unknown): SavedAttempt | null {
   }
 }
 
-export function InitiateAgentTestCall({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
+export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }: { item: SetupQueueItem; lane: "dev" | "production"; explainUnavailable?: boolean }) {
   const router = useRouter()
   const keyRef = useRef("")
   const fingerRef = useRef("")
@@ -1634,7 +1647,7 @@ export function InitiateAgentTestCall({ item, lane }: { item: SetupQueueItem; la
     }
   }
 
-  if (!item.testProgress || item.testProgress.locations.length === 0 || !place) return null
+  if (!item.testProgress || item.testProgress.locations.length === 0 || !place) return heldBack(explainUnavailable, "The controlled test cannot start yet. This needs test progress for a location, including the allocation and shared forwarding record.")
   const ready = Boolean(requestBody())
   const liveCall = phase === "connecting" || phase === "connected"
   const attemptOpen = saved !== null && activeAttemptStates.has(saved.attemptState)
@@ -1678,7 +1691,7 @@ function uncertainTestStatus(status: number) {
   return status === 408 || status === 429 || status >= 500
 }
 
-export function VerifyAgentTestCall({ item, lane }: { item: SetupQueueItem; lane: "dev" | "production" }) {
+export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: { item: SetupQueueItem; lane: "dev" | "production"; explainUnavailable?: boolean }) {
   const router = useRouter()
   const keyRef = useRef("")
   const fingerRef = useRef("")
@@ -1871,7 +1884,7 @@ export function VerifyAgentTestCall({ item, lane }: { item: SetupQueueItem; lane
     }
   }
 
-  if (!item.testProgress || item.testProgress.locations.length === 0 || !place) return null
+  if (!item.testProgress || item.testProgress.locations.length === 0 || !place) return heldBack(explainUnavailable, "The controlled test cannot be verified yet. This needs test progress for a location.")
   const reviewedPayload = reviewFresh && reviewed ? JSON.parse(reviewed) as NonNullable<ReturnType<typeof requestBody>> : null
   return (
     <form className="commercial-command" onSubmit={event => event.preventDefault()}>
@@ -2019,7 +2032,7 @@ export function SetupQueueView({ items, beginSetupEnabled = false, confirmPrefer
                       {operationalLabel(item.operationalStatus)}<br />
                       {item.customerDisplay}<br />
                       <span className="muted">{preferenceReviewStatusLabel(item.preferenceReviewStatus)}</span><br />
-                      <span className="muted">Next action: {item.nextAction}</span>
+                      <span className="muted">Next action: {setupActionLabel(item)}</span>
                       {item.setupStartedAt ? <><br /><span className="muted">Started {ukDate(item.setupStartedAt)} UK</span></> : null}
                       <SetupQuestionnairePanel item={item} />
                       <SetupPreferenceReviewPanel item={item} />

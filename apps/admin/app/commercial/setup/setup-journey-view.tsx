@@ -5,9 +5,8 @@ import { ukDate } from "@/lib/admin/activity"
 import type { SetupCommandFlags } from "@/lib/commercial/setup-command-flags"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import {
-  currentSetupStage,
   isSetupStage,
-  primarySetupCommand,
+  resolveSetupAction,
   setupJourney,
   type SetupStageId,
 } from "@/lib/commercial/setup-journey"
@@ -47,7 +46,8 @@ export function SetupJourneyView({
   const selected = isSetupStage(requestedStage) ? requestedStage : journey.current
   const stage = journey.stages.find(entry => entry.id === selected) ?? journey.stages.find(entry => entry.state === "current") ?? journey.stages[0]
   const showingCurrent = stage?.id === journey.current
-  const command = primarySetupCommand(item.nextAction)
+  const action = resolveSetupAction(item)
+  const command = action.command
   const locationNames = item.locations.map(location => location.locationName).filter(Boolean)
   const complete = journey.stages.filter(entry => entry.state === "complete").length
   const outstandingLocations = item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
@@ -78,9 +78,9 @@ export function SetupJourneyView({
         <p className="eyebrow">{showingCurrent ? "Current step" : "Earlier step"}</p>
         <h2 id="setup-current-title">{stage?.label}</h2>
         <p>{stage?.note}</p>
-        {journey.current && !showingCurrent ? <p className="muted">The current action remains {item.nextAction}. This view does not repeat the other forms.</p> : null}
-        {journey.current === null ? <Notice tone="warning">The recorded next action is “{item.nextAction}”. It is not one of the seven setup stages, so no command is opened automatically.</Notice> : null}
-        {journey.current && currentSetupStage(item.nextAction) === null ? <Notice tone="warning">The recorded next action is not a known command. This step is the first incomplete checklist item, and no form is opened from that phrase.</Notice> : null}
+        {journey.current && !showingCurrent ? <p className="muted">The current action remains {action.title}. This view does not repeat the other forms.</p> : null}
+        {action.id === "unsupported" ? <Notice tone="warning">{action.explanation} <Link href={action.recoveryHref}>Return to customer setup</Link></Notice> : null}
+        {action.command === null && action.id !== "unsupported" ? <Notice tone="info">{action.explanation}</Notice> : null}
         <LocationProgress item={item} stage={stage?.id ?? "payment"} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
       </section>
@@ -214,13 +214,14 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   return <p>Activation stays closed on this page. It does not run because an earlier stage was recorded.</p>
 }
 
-function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; command: ReturnType<typeof primarySetupCommand>; flags: SetupCommandFlags }) {
+function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; command: ReturnType<typeof resolveSetupAction>["command"]; flags: SetupCommandFlags }) {
   const lane = flags.providerLane
   if (command === "begin") {
     return flags.beginSetupEnabled
       ? <BeginSetup item={item} />
       : <Notice tone="blocked">Begin setup is not enabled. The payment record stays as it is.</Notice>
   }
+  if (command === "assistance") return <SetupAssistancePanel item={item} />
   if (command === "questionnaire") return <SetupQuestionnairePanel item={item} />
   if (command === "consultation") return <SetupConsultationPanel item={item} />
   if (command === "review") return <SetupPreferenceReviewPanel item={item} />
@@ -269,5 +270,5 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       ? <VerifyAgentTestCall item={item} lane={lane} />
       : <Notice tone="blocked">Verifying the controlled test is not enabled.</Notice>
   }
-  return <Notice tone="info">There is no command for this action on the setup workspace. {item.nextAction}</Notice>
+  return null
 }

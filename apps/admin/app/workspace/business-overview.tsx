@@ -16,9 +16,7 @@ export function BusinessOverview({ model, setup }: { model: TodayWorkModel; setu
   const outstanding = figure(model, "outstanding_money")
   const guardPaid = figure(model, "guard_locations_paid_active")
   const guardIncluded = figure(model, "guard_locations_included_active")
-  const attention = model.caseWork.doNext.slice(0, 4)
   const telloyaWaiting = (setup ?? []).filter(item => item.product === "Telloya")
-  const telloyaSetup = telloyaWaiting.slice(0, 4)
 
   return <section className="workspace-overview" aria-labelledby="across-business">
     <h2 id="across-business">Across the business</h2>
@@ -49,18 +47,6 @@ export function BusinessOverview({ model, setup }: { model: TodayWorkModel; setu
         <Link href="/telloya">Open Telloya</Link>
       </article>
     </div>
-    {telloyaSetup.length > 0 && <div className="overview-attention">
-      <h3>Telloya setup</h3>
-      <ul className="attention-list">
-        {telloyaSetup.map(item => <li key={item.subscriptionId ?? item.reference}>
-          <div>
-            <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.businessName}</Link>
-            <p>{item.nextAction}</p>
-          </div>
-          <span className="muted">Telloya</span>
-        </li>)}
-      </ul>
-    </div>}
     <div className="overview-attention">
       <h3>Quick actions</h3>
       <p>
@@ -75,20 +61,7 @@ export function BusinessOverview({ model, setup }: { model: TodayWorkModel; setu
         <Link href="/finance?view=exceptions">Payment exceptions</Link>
       </p>
     </div>
-    {attention.length > 0 && <div className="overview-attention">
-      <h3>Needs your attention</h3>
-      <ul className="attention-list">
-        {attention.map(item => <li key={item.row.id}>
-          <div>
-            <Link href={`/cases/${item.row.id}`}>{item.row.business}</Link>
-            <p>{item.action.label}</p>
-          </div>
-          <span className="muted">ProfileRelaunch</span>
-        </li>)}
-      </ul>
-      <p><Link href="/work">Open the work queue</Link></p>
-    </div>}
-    <p className="muted workspace-note">Unavailable means the dashboard did not report that figure.</p>
+    <p className="muted workspace-note">Unavailable means the dashboard did not report that figure. Case work is listed above these figures.</p>
   </section>
 }
 

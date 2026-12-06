@@ -101,6 +101,30 @@ export function workerDisplayName(workerName: string | null | undefined): string
   return workerName && workerName.trim() ? workerName : "Worker"
 }
 
+export type ReportedWorkerHealth = "Healthy" | "Late" | "Failed" | "Intentionally disabled" | "Not configured" | "Unknown"
+
+/**
+ * A production-only worker is not a failed DEV worker.
+ * The general admin-jobs worker is enabled only in production.
+ */
+export function reportedWorkerHealth(input: {
+  workerName: string
+  environment: string
+  status: HeartbeatStatus | null
+  lastError?: string | null
+  viewingEnvironment: string
+}): ReportedWorkerHealth {
+  const productionOnly = input.workerName === "admin-jobs"
+  const viewingProduction = input.viewingEnvironment === "production"
+  if (productionOnly && !viewingProduction) return "Intentionally disabled"
+  if (!input.status) return productionOnly ? "Not configured" : "Unknown"
+  if (input.status !== "HEALTHY" && input.lastError) return "Failed"
+  if (input.status === "HEALTHY") return "Healthy"
+  if (input.status === "LATE") return "Late"
+  if (input.status === "NEVER_RUN") return "Not configured"
+  return "Unknown"
+}
+
 export function heartbeatLabel(status: HeartbeatStatus): string {
   if (status === "HEALTHY") return "Healthy"
   if (status === "LATE") return "Late"

@@ -35,6 +35,7 @@ import {
 } from "./today/panels"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
 import { loadSetupQueue, type SetupQueueItem } from "@/lib/commercial/setup-queue"
+import { loadWorkerHeartbeats, type WorkerHeartbeatRow } from "@/lib/jobs/queries"
 import { BusinessOverview } from "./workspace/business-overview"
 import { PageHeader } from "./ui"
 
@@ -48,32 +49,45 @@ function greeting(now: Date): string {
 }
 
 /** The workbench itself, given a model. The loader stays in the page. */
-export function TodayPage({ model, now, setup }: { model: TodayWorkModel; now: Date; setup?: SetupQueueItem[] | null }) {
+export function TodayPage({ model, now, setup, workers }: { model: TodayWorkModel; now: Date; setup?: SetupQueueItem[] | null; workers?: WorkerHeartbeatRow[] | null }) {
+  const telloya = (setup ?? []).filter(item => item.product === "Telloya")
   return <section className="page today-page">
     <PageHeader
       title="Business overview"
-      description={<>{greeting(now)}. {ukDay(now)}. What needs attention across ProfileRelaunch, Relaunch Guard and Telloya.</>}
+      description={<>{greeting(now)}. {ukDay(now)}. What needs attention, what to do next, what is blocked, and what is waiting.</>}
       actions={<Link className="button-link" href="/enquiries/new">New enquiry</Link>}
     />
+    <TodayScanNotice caseWork={model.caseWork} />
+    {model.caseWork.complete && !model.summary.clear && <>
+      <TodayDoNext caseWork={model.caseWork} />
+      <TodayBlocked caseWork={model.caseWork} />
+      <TodayWaiting caseWork={model.caseWork} />
+    </>}
+    {telloya.length > 0 && <section className="panel" aria-labelledby="telloya-setup-now">
+      <h2 id="telloya-setup-now">Telloya setup</h2>
+      <ul className="attention-list">
+        {telloya.slice(0, 6).map(item => <li key={item.subscriptionId ?? item.reference}>
+          <div>
+            <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.businessName}</Link>
+            <p>{item.customerName} · {item.nextAction}</p>
+          </div>
+          <span className="muted">{item.locations.map(location => location.locationName).filter(Boolean).join(", ") || "Location not recorded"}</span>
+        </li>)}
+      </ul>
+      <p><Link href="/telloya/setup">Open customer setup</Link></p>
+    </section>}
+    {model.summary.clear && model.caseWork.complete ? <TodayClear guard={model.guard} /> : null}
     <BusinessOverview model={model} setup={setup} />
     <TodaySummary summary={model.summary} complete={model.caseWork.complete} />
-    <TodayHealthStrip health={model.health} />
-
-    {model.summary.clear ? <TodayClear guard={model.guard} /> : <>
-      <TodayScanNotice caseWork={model.caseWork} />
-      {model.caseWork.complete && <>
-        <TodayDoNext caseWork={model.caseWork} />
-        <TodayBlocked caseWork={model.caseWork} />
-        <TodayWaiting caseWork={model.caseWork} />
-      </>}
+    <TodayHealthStrip health={model.health} workers={workers} />
+    {!model.summary.clear && <>
       <TodayOperationalQueues groups={model.operational} />
       <TodayGuardWork guard={model.guard} />
     </>}
-
     <TodayUpcoming upcoming={model.upcoming} />
     <TodayManagementSnapshot management={model.management} />
     <p className="today-footer muted">
-      <Link href="/cases">Open the full Cases queue</Link> · <Link href="/reports">Open reports</Link>
+      <Link href="/cases">Open the full Cases queue</Link> · <Link href="/work">Open the work queue</Link> · <Link href="/reports">Open reports</Link>
     </p>
   </section>
 }
@@ -81,9 +95,10 @@ export function TodayPage({ model, now, setup }: { model: TodayWorkModel; now: D
 export default async function AdminHome() {
   await requireStaff()
   const now = new Date()
-  const [model, setup] = await Promise.all([
+  const [model, setup, workers] = await Promise.all([
     loadTodayWork(now),
     commercialSetupQueueEnabled() ? loadSetupQueue() : Promise.resolve(undefined),
+    loadWorkerHeartbeats(),
   ])
-  return <TodayPage model={model} now={now} setup={setup} />
+  return <TodayPage model={model} now={now} setup={setup} workers={workers} />
 }

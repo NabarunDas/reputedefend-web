@@ -15,6 +15,9 @@
 
 import Link from "next/link"
 import { ukDate } from "@/lib/admin/activity"
+import { viewingEnvironment } from "@/lib/jobs/config"
+import { reportedWorkerHealth, workerDisplayName, type ReportedWorkerHealth } from "@/lib/jobs/model"
+import type { WorkerHeartbeatRow } from "@/lib/jobs/queries"
 import type {
   TodayGuard,
   TodayHealth,
@@ -65,21 +68,59 @@ function plural(count: number, noun: string): string {
  * status the dashboard could not report is said to be unknown rather than
  * assumed to be fine.
  */
-export function TodayHealthStrip({ health }: { health: TodayHealth }) {
-  if (health.status === "HEALTHY") {
-    return <p className="today-health muted">
-      Background processing healthy{health.lastStartedAt ? ` · last run ${ukDate(health.lastStartedAt)}` : ""}.
-    </p>
+export function TodayHealthStrip({ health, workers }: { health: TodayHealth; workers?: WorkerHeartbeatRow[] | null }) {
+  const named = workers && workers.length > 0
+    ? <ul>
+      {workers.map(worker => {
+        const status = reportedWorkerHealth({
+          workerName: worker.workerName,
+          environment: worker.environment,
+          status: worker.status,
+          lastError: worker.lastError,
+          viewingEnvironment: viewingEnvironment(),
+        })
+        return <li key={`${worker.workerName}:${worker.environment}`}>
+          {workerDisplayName(worker.workerName)} · {worker.environment} · {status}
+          {worker.lastSuccessAt ? ` · last success ${ukDate(worker.lastSuccessAt)}` : ""}
+        </li>
+      })}
+    </ul>
+    : null
+  if (health.status === "HEALTHY" && !hasProblem(workers)) {
+    return <div className="today-health muted">
+      <p>Background processing healthy{health.lastStartedAt ? ` · last run ${ukDate(health.lastStartedAt)}` : ""}.</p>
+      {named}
+    </div>
   }
   const message = health.status === "LATE"
     ? "Background processing is late: the existing Step 10 late threshold has been exceeded. Counts on this page may be behind."
     : health.status === "NEVER_RUN"
       ? "Background processing has never run. Counts on this page may be incomplete."
-      : "Background processing status is unknown. Counts on this page cannot be confirmed current."
-  return <p className="notice-danger today-health-warning" role="status">
-    {message} {health.lastStartedAt && <>Last run {ukDate(health.lastStartedAt)}. </>}
-    <Link href="/operations/jobs">Open operations</Link>
-  </p>
+      : health.status === "HEALTHY"
+        ? "One named worker needs attention. The latest heartbeat on its own does not describe every worker."
+        : "Background processing status is unknown. Counts on this page cannot be confirmed current."
+  return <div role="status">
+    <p className="notice-danger today-health-warning">
+      {message} {health.lastStartedAt && <>Last run {ukDate(health.lastStartedAt)}. </>}
+      <Link href="/operations/jobs">Open operations</Link>
+    </p>
+    {named}
+  </div>
+}
+
+function hasProblem(workers: WorkerHeartbeatRow[] | null | undefined): boolean {
+  if (!workers) return false
+  const viewing = viewingEnvironment()
+  return workers.some(worker => {
+    const status: ReportedWorkerHealth = reportedWorkerHealth({
+      workerName: worker.workerName,
+      environment: worker.environment,
+      status: worker.status,
+      lastError: worker.lastError,
+      viewingEnvironment: viewing,
+    })
+    return status === "Late" || status === "Failed" || status === "Unknown"
+  })
 }
 
 /**

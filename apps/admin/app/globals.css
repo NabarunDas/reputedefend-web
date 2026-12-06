@@ -1478,6 +1478,7 @@ tr.is-outstanding td { background: #fff8e8; }
 .inbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
 .inbox-list li, .inbox-detail { background: white; border: 1px solid var(--line); border-radius: .9rem; padding: .85rem 1rem; }
 .inbox-list li.is-selected { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+tr.is-selected { background: #f3f7f4; }
 .inbox-list strong, .inbox-detail h2 { display: block; margin: .15rem 0; }
 .inbox-list span, .inbox-list p { margin: 0; color: var(--muted); }
 .record-tabs { display: grid; }
@@ -1533,6 +1534,8 @@ tr.is-outstanding td { background: #fff8e8; }
   .admin-shell.is-nav-open .drawer-close { display: inline-flex; }
 }
 @media (max-width: 800px) {
+  .inbox-board.is-reading .inbox-list-pane { display: none; }
+  .inbox-board:not(.is-reading):has(.inbox-list-pane) .inbox-detail { display: none; }
   .setup-progress { display: flex; align-items: center; gap: .6rem; margin: 0 0 .8rem; color: var(--muted); font-size: .85rem; font-weight: 700; }
   .setup-progress-track { display: flex; gap: .25rem; }
   .setup-progress-mark { width: .55rem; height: .55rem; border-radius: 999px; background: #d5e0d8; }

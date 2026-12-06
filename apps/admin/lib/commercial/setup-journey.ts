@@ -11,8 +11,9 @@
  * enquiry. The setup consultation is a post-payment preference step.
  * Approve activation is not an enabled command on this workspace.
  *
- * A known next-action phrase selects the stage. Anything else falls back to
- * the first incomplete checklist step, and does not open a command.
+ * The opened command comes from the recorded setup step. A next-action
+ * phrase is only a fallback while preferences are still open, and it cannot
+ * skip those preferences. An unknown action opens no command.
  */
 
 import type { SetupQueueItem } from "./setup-queue"
@@ -109,6 +110,194 @@ export function primarySetupCommand(nextAction: string): SetupCommandId | null {
   return commandByPhrase[phrase(nextAction)] ?? null
 }
 
+/**
+ * Stable operator actions. The English next-action phrase is display text.
+ * The command comes from the queue's operational status, setup filter,
+ * checklist and location progress.
+ */
+export const setupActionIds = [
+  "begin_setup",
+  "review_questionnaire",
+  "review_assistance",
+  "arrange_consultation",
+  "complete_consultation",
+  "prepare_preferences",
+  "await_customer_confirmation",
+  "review_preference_changes",
+  "confirm_location_preferences",
+  "record_receptionist",
+  "register_number",
+  "record_forwarding",
+  "start_controlled_test",
+  "verify_controlled_test",
+  "activation_readiness",
+  "unsupported",
+] as const
+
+export type SetupActionId = (typeof setupActionIds)[number]
+
+export type SetupAction = {
+  id: SetupActionId
+  stage: SetupStageId | null
+  command: SetupCommandId | "assistance" | null
+  title: string
+  explanation: string
+  recoveryHref: string
+}
+
+type SetupActionInput = Pick<SetupQueueItem,
+  | "operationalStatus"
+  | "nextAction"
+  | "checklist"
+  | "setupFilter"
+  | "questionnaireStatus"
+  | "assistanceStatus"
+  | "consultationStatus"
+  | "preferenceReviewStatus"
+  | "preferenceProgress"
+  | "configurationProgress"
+  | "allocationProgress"
+  | "forwardingProgress"
+  | "testProgress"
+>
+
+const recoveryHref = "/telloya/setup"
+
+function described(id: SetupActionId, stage: SetupStageId | null, command: SetupAction["command"], title: string, explanation: string): SetupAction {
+  return { id, stage, command, title, explanation, recoveryHref }
+}
+
+function preferencesRecorded(item: SetupActionInput): boolean {
+  const step = item.checklist.find(entry => entry.key === "preferences")
+  if (step?.state === "complete") return true
+  const progress = item.preferenceProgress
+  return !!progress && progress.locationCount > 0 && progress.confirmedCount === progress.locationCount
+}
+
+function checklistComplete(item: SetupActionInput, key: SetupQueueItem["checklist"][number]["key"]): boolean {
+  return item.checklist.find(entry => entry.key === key)?.state === "complete"
+}
+
+function allocationRecorded(item: SetupActionInput): boolean {
+  const progress = item.allocationProgress
+  if (progress) return progress.locationCount > 0 && progress.recordedCount === progress.locationCount
+  return checklistComplete(item, "number")
+}
+
+function forwardingRecorded(item: SetupActionInput): boolean {
+  const progress = item.forwardingProgress
+  if (!progress || progress.locationCount <= 0) return false
+  return progress.sharedCount === progress.locationCount
+}
+
+function preferenceAction(item: SetupActionInput): SetupAction | null {
+  const filter = item.setupFilter
+  if (filter === "awaiting_questionnaire" || filter === "questionnaire_in_progress") {
+    return described("review_questionnaire", "preferences", "questionnaire", "Review questionnaire", "The questionnaire is the current preference step.")
+  }
+  if (filter === "assistance_requested") {
+    return described("review_assistance", "preferences", "assistance", "Review assistance request", "An assistance request is open. It does not confirm preferences.")
+  }
+  if (filter === "submitted_for_review" || filter === "consultation_to_arrange") {
+    return described("arrange_consultation", "preferences", "consultation", "Arrange setup consultation", "The setup consultation is arranged offline. This records that arrangement.")
+  }
+  if (filter === "consultation_arranged") {
+    return described("complete_consultation", "preferences", "consultation", "Complete setup consultation", "The consultation was arranged. Completing it does not confirm location preferences.")
+  }
+  if (filter === "preferences_preparing" || filter === "consultation_completed") {
+    return described("prepare_preferences", "preferences", "review", "Prepare customer preferences", "Prepare the preference review. The customer has not confirmed it.")
+  }
+  if (filter === "preferences_ready_for_review") {
+    return described("await_customer_confirmation", "preferences", null, "Waiting for the customer", "The preference review is with the customer. No confirmation command is opened while they still have it.")
+  }
+  if (filter === "preferences_change_requested") {
+    return described("review_preference_changes", "preferences", "review", "Review requested preference changes", "The customer asked for changes. Confirming locations stays closed until the review is updated.")
+  }
+  if (filter === "preferences_confirmed" || filter === "preparing_receptionist") {
+    return described("confirm_location_preferences", "preferences", "preferences", "Confirm location preferences", "Customer review is recorded. Each location still needs its own preference record before receptionist configuration opens.")
+  }
+  if (item.preferenceReviewStatus === "change_requested") {
+    return described("review_preference_changes", "preferences", "review", "Review requested preference changes", "The customer asked for changes.")
+  }
+  if (item.preferenceReviewStatus === "ready_for_review") {
+    return described("await_customer_confirmation", "preferences", null, "Waiting for the customer", "The preference review is with the customer.")
+  }
+  if (item.preferenceReviewStatus === "draft" || item.consultationStatus === "completed") {
+    return described("prepare_preferences", "preferences", "review", "Prepare customer preferences", "The consultation is recorded. The preference review is the next command.")
+  }
+  if (item.consultationStatus === "arranged") {
+    return described("complete_consultation", "preferences", "consultation", "Complete setup consultation", "The consultation was arranged.")
+  }
+  if (item.consultationStatus === "to_arrange" || item.consultationStatus === "requested" || item.consultationStatus === "reschedule_required") {
+    return described("arrange_consultation", "preferences", "consultation", "Arrange setup consultation", "The setup consultation still needs to be arranged.")
+  }
+  if (item.assistanceStatus === "open") {
+    return described("review_assistance", "preferences", "assistance", "Review assistance request", "An assistance request is open.")
+  }
+  if (item.questionnaireStatus === "draft" || item.questionnaireStatus === "submitted") {
+    return described("review_questionnaire", "preferences", "questionnaire", "Review questionnaire", "Questionnaire progress is recorded. It is not a confirmed preference.")
+  }
+  return null
+}
+
+function laterAction(item: SetupActionInput): SetupAction {
+  if (!checklistComplete(item, "agent")) {
+    return described("record_receptionist", "configuration", "configuration", "Record the receptionist configuration", "Record the manually configured Retell agent. Recording it does not provision or activate the service.")
+  }
+  if (!allocationRecorded(item)) {
+    return described("register_number", "number", "number", "Register the telephone number", "Register the number that already exists. Allocation is not proof of a live service.")
+  }
+  if (!forwardingRecorded(item)) {
+    const progress = item.forwardingProgress
+    const explanation = progress
+      ? `${progress.sharedCount} of ${progress.locationCount} locations have shared forwarding instructions. The rest stay outstanding. Sharing them does not turn forwarding on.`
+      : "Forwarding progress is missing, so this step stays outstanding. A completed number allocation is not forwarding instructions."
+    return described("record_forwarding", "forwarding", "forwarding", "Record forwarding instructions", explanation)
+  }
+  if (!checklistComplete(item, "test")) {
+    const progress = item.testProgress
+    const verify = !!progress && (progress.pendingCount > 0 || progress.reviewCount > 0 || progress.failedCount > 0)
+    return verify
+      ? described("verify_controlled_test", "testing", "verify", "Verify the controlled test", "A controlled test is waiting for verification. A passed test is not customer acceptance or activation.")
+      : described("start_controlled_test", "testing", "test", "Start the controlled test", "Start the controlled internal test. It is not the customer's demonstration.")
+  }
+  return described("activation_readiness", "activation", null, "Activation readiness", "The recorded setup steps are complete. Approve activation is not an enabled command, and this page does not activate the receptionist.")
+}
+
+function unsupported(item: SetupActionInput, explanation: string): SetupAction {
+  return described("unsupported", null, null, "No command opened", `${explanation} The recorded next action is “${item.nextAction}”.`)
+}
+
+export function resolveSetupAction(item: SetupActionInput): SetupAction {
+  if (item.operationalStatus === "not_started") {
+    return described("begin_setup", "payment", "begin", "Begin setup", "Payment is verified and setup has not started.")
+  }
+  if (!preferencesRecorded(item)) {
+    return preferenceAction(item)
+      ?? ((() => {
+        const command = primarySetupCommand(item.nextAction)
+        const stage = currentSetupStage(item.nextAction)
+        if (command && stage === "preferences") {
+          return described(
+            command === "questionnaire" ? "review_questionnaire"
+              : command === "consultation" ? "arrange_consultation"
+                : command === "review" ? "review_preference_changes"
+                  : "confirm_location_preferences",
+            "preferences",
+            command,
+            item.nextAction,
+            "The recorded preference step is still open, so a later setup command stays closed.",
+          )
+        }
+        if (command && stage && stage !== "preferences") {
+          return unsupported(item, "Location preferences are not complete, so that later command is not opened.")
+        }
+        return unsupported(item, "This next action is not one of the recorded setup commands.")
+      })())
+  }
+  return laterAction(item)
+}
+
 /** First incomplete checklist step. Used only when the next-action phrase is not a known command. */
 export function stageFromChecklist(item: Pick<SetupQueueItem, "checklist" | "forwardingProgress">): SetupStageId | null {
   for (const id of setupStageOrder) {
@@ -126,11 +315,12 @@ export function isSetupStage(value: string | null | undefined): value is SetupSt
   return !!value && (setupStageOrder as readonly string[]).includes(value)
 }
 
-export function setupJourney(item: Pick<SetupQueueItem, "nextAction" | "checklist" | "forwardingProgress" | "financialStatus">): {
+export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "financialStatus">): {
   current: SetupStageId | null
   stages: SetupStageView[]
 } {
-  const fromPhrase = currentSetupStage(item.nextAction)
+  const action = resolveSetupAction(item)
+  const fromPhrase = action.id === "unsupported" ? null : action.stage
   const current = fromPhrase ?? stageFromChecklist(item)
   const currentIndex = current ? setupStageOrder.indexOf(current) : -1
   const stages = setupStageOrder.map((id, index): SetupStageView => {
@@ -152,9 +342,9 @@ export function setupJourney(item: Pick<SetupQueueItem, "nextAction" | "checklis
 
     if (id === current) {
       state = "current"
-      note = fromPhrase
-        ? item.nextAction
-        : "First incomplete checklist step. The recorded next action is not a known command, so no form is opened from it."
+      note = action.id === "unsupported"
+        ? "First incomplete checklist step. The recorded next action is not a known command, so no form is opened from it."
+        : action.explanation
     } else if (index < currentIndex) {
       if (checklist === "complete" || forwarding === "complete") {
         state = "complete"

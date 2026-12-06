@@ -39,7 +39,7 @@ export function TodayCaseItemRow({ item, mode, level = 3 }: { item: TodayCaseIte
   const { row, flow, action } = item
   const heading = `today-case-${row.id}`
   const reference = `today-case-ref-${row.id}`
-  const target = mode === "ACTIONABLE" ? actionTarget(action, `/cases/${row.id}`) : null
+  const target = mode === "ACTIONABLE" ? actionTarget(action, `/cases/${row.id}`) : { href: `/cases/${row.id}`, label: "Open the case" }
   const notices = caseAttentionNotices(flow)
   const state = actionStatePresentation[action.state]
   const Headline = level === 3 ? "h3" : "h4"
@@ -132,8 +132,8 @@ export function TodayDoNext({ caseWork }: { caseWork: TodayCaseWork }) {
         <TodayShowing
           shown={Math.min(caseWork.counts.doNext, todayDisplayLimits.doNext)}
           total={caseWork.counts.doNext}
-          href="/cases"
-          label="View all cases"
+          href="/work?view=action"
+          label="Open cases requiring Admin action"
         />
       </>}
   </section>
@@ -155,8 +155,8 @@ export function TodayBlocked({ caseWork }: { caseWork: TodayCaseWork }) {
     <TodayShowing
       shown={Math.min(caseWork.counts.blocked, todayDisplayLimits.blocked)}
       total={caseWork.counts.blocked}
-      href="/cases"
-      label="View all cases"
+      href="/work?view=blocked"
+      label="Open blocked cases"
     />
   </section>
 }
@@ -184,8 +184,8 @@ export function TodayWaiting({ caseWork }: { caseWork: TodayCaseWork }) {
             <TodayCaseItemRow key={item.row.id} item={item} mode="WAITING" level={4} />
           ))}
         </ul>
-        {items.length > todayDisplayLimits.waiting && <p className="today-showing muted">
-          {todayDisplayLimits.waiting} of {items.length} shown. <Link href="/cases">View all cases</Link>
+          {items.length > todayDisplayLimits.waiting && <p className="today-showing muted">
+          {todayDisplayLimits.waiting} of {items.length} shown. <Link href="/work?view=waiting">Open cases waiting on someone else</Link>
         </p>}
       </div>
     })}

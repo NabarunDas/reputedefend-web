@@ -12,10 +12,10 @@ export default async function RecoveryOverviewPage() {
   return <section className="page">
     <PageHeader title="ProfileRelaunch" description="Guided and Managed recovery." actions={<Link className="button-link" href="/enquiries/new">New enquiry</Link>} />
     <div className="kpi-grid dashboard-kpis">
-      <Kpi label="Need ProfileRelaunch" value={ranking ? String(model.summary.needYou) : "Unavailable"} hint={ranking ? "Open cases whose next action is ours" : "The open-case scan did not finish"} href="/work" />
-      <Kpi label="Blocked" value={ranking ? String(model.summary.blocked) : "Unavailable"} hint="From the same case ranking" href="/work" />
-      <Kpi label="Waiting" value={ranking ? String(model.summary.waiting) : "Unavailable"} hint="Customer, Google, payment provider or another system" href="/work" />
-      <Kpi label="Coming up" value={String(model.upcoming.length)} hint="Dated follow-ups already on the work list" href="/work" />
+      <Kpi label="Need ProfileRelaunch" value={ranking ? String(model.summary.needYou) : "Unavailable"} hint={ranking ? "Open cases whose next action is ours" : "The open-case scan did not finish"} href="/work?view=action" />
+      <Kpi label="Blocked" value={ranking ? String(model.summary.blocked) : "Unavailable"} hint="From the same case ranking" href="/work?view=blocked" />
+      <Kpi label="Waiting" value={ranking ? String(model.summary.waiting) : "Unavailable"} hint="Customer, Google, payment provider or another system" href="/work?view=waiting" />
+      <Kpi label="Coming up" value={String(model.upcoming.length)} hint="Dated follow-ups already on the work list" href="/work?view=action" />
     </div>
     {!ranking ? <p className="notice">Case work cannot be prioritised from this scan. The full queue is still available.</p> : null}
     <section className="panel">

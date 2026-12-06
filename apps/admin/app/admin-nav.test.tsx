@@ -161,8 +161,11 @@ describe("what the sidebar renders", () => {
     expect(screen.queryAllByRole("link").some(link => link.getAttribute("aria-current") === "page")).toBe(false)
   })
 
-  it("shows only the selected line of business, and still opens a shared disclosure", () => {
+  it("lists every business line and expands only the selected one", () => {
     render(<AdminNav pathname="/" />)
+    expect(screen.getByRole("link", { name: "ProfileRelaunch" })).toHaveAttribute("href", "/recovery")
+    expect(screen.getByRole("link", { name: "Relaunch Guard" })).toHaveAttribute("href", "/guard")
+    expect(screen.getByRole("link", { name: "Telloya" })).toHaveAttribute("href", "/telloya")
     expect(screen.queryByRole("link", { name: "Customer setup" })).toBeNull()
     expect(screen.queryByRole("link", { name: "ProfileRelaunch enquiries" })).toBeNull()
     const details = disclosure("Customers")
@@ -199,6 +202,12 @@ describe("what the sidebar renders", () => {
   })
 
   it("names the workspace in the breadcrumb without a second current page", () => {
+    expect(breadcrumbsFor("/workspace/preview/telloya/setup").map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "Synthetic preview",
+      "Telloya",
+      "Customer setup",
+    ])
     expect(breadcrumbsFor("/telloya/setup/VC-1").map(crumb => crumb.label)).toEqual([
       "Business overview",
       "Telloya",

@@ -33,7 +33,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const exceptions = money.orders.filter(order => exceptionStates.has(order.obligationState ?? ""))
   const subscriptions = guard.subscriptions || []
   return <section className="page">
-    <PageHeader title="Finance" description="Payment obligations, Guard subscriptions, quotes and service orders already on record. Catalogue administration is in Administration. These lists are the rows each read returned, not a complete ledger." />
+    <PageHeader title="Finance" description="Payment obligations, Guard subscriptions, quotes and service orders." />
     <nav className="section-nav" aria-label="Finance records">
       <ul>
         {views.map(item => <li key={item}>
@@ -43,7 +43,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </li>)}
       </ul>
     </nav>
-    <Notice tone="info">Quotes are capped at 100 returned rows. A count on this page is the size of the returned list.</Notice>
+    <Notice tone="info">Quotes stop at 100 returned rows. Counts on this page are the size of each returned list.</Notice>
     {view === "summary" && <div className="kpi-grid">
       <Link className="kpi-card" href="/finance?view=obligations"><span className="kpi-label">Obligations returned</span><strong className="kpi-value">{money.orders.length}</strong><span className="kpi-hint">Payment list</span></Link>
       <Link className="kpi-card" href="/finance?view=exceptions"><span className="kpi-label">Failed or authentication required</span><strong className="kpi-value">{exceptions.length}</strong><span className="kpi-hint">On the payment list, not the period report</span></Link>
@@ -70,7 +70,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     </section>}
     {(view === "summary" || view === "exceptions") && <section className="panel">
       <h2>Payment exceptions</h2>
-      <p className="muted">Failed and authentication-required obligations on the payment list. The period report remains the exception record. This page does not mark anything paid.</p>
+      <p className="muted">Failed and authentication-required obligations on the payment list. Marking paid stays on the existing money commands.</p>
       {exceptions.length === 0 ? <EmptyState>No failed or authentication-required obligation was on the payment list.</EmptyState> : (
         <ul>{exceptions.map(order => <li key={order.orderId}>{order.orderRef} · {obligationLabel(order.obligationState)} · <Link href={`/records/client/${order.customerId}`}>Customer</Link></li>)}</ul>
       )}

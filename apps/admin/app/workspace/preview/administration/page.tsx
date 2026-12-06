@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { PageHeader } from "../../../ui"
 
 export const metadata = { title: "Synthetic administration" }
@@ -12,7 +13,17 @@ const rows = [
 
 export default function SyntheticAdministration() {
   return <section className="page">
-    <PageHeader title="Administration" description="Synthetic integration readiness. No secret is shown and no provider is enabled." />
+    <PageHeader title="Administration" description="Configuration and integration readiness. No secret is shown and no provider is enabled." />
+    <div className="table-scroll" role="region" aria-label="Administration destinations" tabIndex={0}>
+      <table>
+        <thead><tr><th scope="col">Destination</th><th scope="col">What it covers</th></tr></thead>
+        <tbody>
+          <tr><td><Link href="/administration/catalogue">Business configuration and catalogue</Link></td><td>Future prices and the service catalogue</td></tr>
+          <tr><td><Link href="/settings/templates">Communication templates</Link></td><td>Template approval before a message can be queued</td></tr>
+          <tr><td><Link href="/security">Security and audit</Link></td><td>Sessions, access and the audit trail</td></tr>
+        </tbody>
+      </table>
+    </div>
     <div className="table-scroll" role="region" aria-label="Synthetic integration readiness" tabIndex={0}>
       <table>
         <caption>Synthetic readiness</caption>

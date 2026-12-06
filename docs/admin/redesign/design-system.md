@@ -14,7 +14,7 @@ The Admin shell keeps the ProfileRelaunch palette already in `apps/admin/app/glo
 
 - Forest sidebar, light workspace.
 - Workspace selector: Business overview, ProfileRelaunch, Relaunch Guard, Telloya.
-- The sidebar shows the selected line of business, then shared services. Other lines stay on the workspace selector. Groups that contain the current page stay open. Other shared groups are disclosures.
+- The sidebar lists every business line. The selected line stays expanded. Shared groups that contain the current page stay open. Other shared groups are disclosures. The desktop sidebar can collapse to an icon rail.
 - Breadcrumb, search, DEV badge outside production, account sign-out.
 - One skip link to `#main-content`.
 - Below 900px the sidebar is a drawer. Escape and Tab stay inside it while it is open.

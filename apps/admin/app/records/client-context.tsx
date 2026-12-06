@@ -80,7 +80,7 @@ export async function ClientContext({ customerId, businessIds }: { customerId: s
     </section>
     <section className="panel">
       <h2>Communications and documents</h2>
-      <p>Case correspondence is opened from the case. This customer read has no message list of its own, so nothing here is guessed from a name or an email address.</p>
+      <p>Case correspondence is opened from the case. This customer read has no message or document list of its own.</p>
       <p>Documents stay on the document register. There is no customer-scoped document projection on this page.</p>
       <p><Link href="/documents">Open the document register</Link></p>
     </section>

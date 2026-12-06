@@ -42,7 +42,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   })
 
   return <section className="page">
-    <PageHeader title="Inbox" description="Conversations and reviewed correspondence. Each view is a different filter. Case correspondence, approval and delivery tracking stay on the existing records. This page does not send mail." />
+    <PageHeader title="Inbox" description="Conversations and reviewed correspondence." />
     <nav className="section-nav" aria-label="Inbox views">
       <ul>
         {views.map(item => <li key={item}>
@@ -68,7 +68,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       )}
     </>}
     {communications && <>
-      <Notice tone="info">The communications read returns at most 50 rows. A short list is not proof that older mail does not exist. Failed deliveries are not repeated in Outgoing.</Notice>
+      <Notice tone="info">This list stops at 50 rows. Failed deliveries are kept out of Outgoing.</Notice>
       {rows.length === 0 ? <EmptyState>No {labels[view].toLowerCase()} were in the returned communications.</EmptyState> : (
         <div className="table-scroll" role="region" aria-label={labels[view]} tabIndex={0}>
           <table>

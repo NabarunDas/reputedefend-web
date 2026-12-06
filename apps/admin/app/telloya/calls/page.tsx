@@ -11,7 +11,7 @@ export default async function TelloyaCallsPage() {
   const items = await loadTelloyaOperations()
   return <section className="page">
     <Link className="back-link" href="/telloya">Back to Telloya</Link>
-    <PageHeader title="Call operations" description="Ingestion, enquiry capture, notification delivery and operational diagnostics for allocated numbers. A configured number is not an active receptionist, and an enabled webhook is not proof that calls are being processed. Live admission and activation stay closed. Caller names, transcripts and recordings are not shown." />
+    <PageHeader title="Call operations" description="Diagnostics for allocated numbers. Caller names, transcripts and recordings are not shown." />
     <TelloyaOperationsView items={items} />
   </section>
 }

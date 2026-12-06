@@ -236,6 +236,18 @@ export function breadcrumbsFor(pathname: string): Array<{ href: string; label: s
   }
   if (section(pathname, "/workspace/preview")) {
     crumbs.push({ href: "/workspace/preview", label: "Synthetic preview" })
+    if (section(pathname, "/workspace/preview/telloya/setup")) {
+      crumbs.push({ href: "/workspace/preview/telloya", label: "Telloya" }, { href: pathname, label: "Customer setup" })
+      return crumbs
+    }
+    if (section(pathname, "/workspace/preview/telloya/pipeline")) {
+      crumbs.push({ href: "/workspace/preview/telloya", label: "Telloya" }, { href: pathname, label: "Sales pipeline" })
+      return crumbs
+    }
+    if (section(pathname, "/workspace/preview/recovery/case")) {
+      crumbs.push({ href: "/workspace/preview/recovery", label: "ProfileRelaunch" }, { href: pathname, label: "Case" })
+      return crumbs
+    }
     const previewLabels: Record<string, string> = {
       "/workspace/preview/telloya": "Telloya",
       "/workspace/preview/recovery": "ProfileRelaunch",

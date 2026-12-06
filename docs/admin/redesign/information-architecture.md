@@ -1,6 +1,6 @@
 # Information architecture
 
-One signed-in Admin application. The workspace selector and the sidebar describe the business. They do not describe the database.
+One signed-in Admin application. The sidebar describes the business. It does not describe the database.
 
 ## Workspaces
 
@@ -11,7 +11,7 @@ One signed-in Admin application. The workspace selector and the sidebar describe
 | Relaunch Guard | `/guard` | Enquiries, onboarding, protected businesses, checks and alerts |
 | Telloya | `/telloya` | Sales pipeline, customer setup, services, call operations |
 
-The sidebar shows the selected line of business and keeps shared services on every workspace. The other lines of business are reached from the workspace selector, so the menu does not nest all three businesses at once.
+The sidebar lists each business line once. The selected line expands its destinations underneath. Shared services stay on every page. Administration stays a separate destination.
 
 Shared services:
 

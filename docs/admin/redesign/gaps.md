@@ -26,12 +26,12 @@ The synthetic preview is refused in production by the page and is absent from th
 
 ## Remaining limitations
 
-- The Telloya pipeline reads the current enquiry page (51 rows) and opens at most 12 Telloya-channel enquiries. It is not a complete sales total. Product is `source = telloya` plus `payload.product`. Missing product stays on Unclassified. A business name is never used.
+- The Telloya pipeline pages through the existing enquiry cursor, 50 rows at a time, and opens at most 12 Telloya-channel enquiries on that page. A page count is not a sales total. Product is `source = telloya` plus `payload.product`. Missing product stays on Unclassified. A business name is never used.
 - A demonstration or offer read that is closed or unavailable is not defaulted to “not booked” or “no quote”.
-- The setup queue’s next action is still an English phrase. Known phrases select the command. Any other phrase follows the first incomplete checklist step and opens no form. No new action identifier was added.
+- The setup queue’s next action is still the exact English phrase the queue already stores. Those phrases are the stable command identifiers. Any other phrase follows the first incomplete checklist step and opens no form. No new action column was added.
 - Forwarding stays before the controlled test, which is the existing backend order. Approve activation is still not offered. Nothing here places a call, provisions an agent, or turns forwarding on.
 - Live, Suspended and Ended are provision states. The setup queue drops an active subscription, and the operations read has no provision state, so those three labels are not shown. An allocated number is not described as a live receptionist.
-- Search still has no enquiry or Telloya-subscription category. Those records are opened from the pipeline and the setup queue.
+- Search uses the existing enquiry list for a query of at least two characters, and matches paid setup-queue rows and Guard subscriptions already loaded. It does not search active Telloya services that have left the setup queue. There is no new search category in the report index.
 - The communications list stops at 50 rows. Inbox views filter that list; they do not send mail.
 - Customer 360 uses customer id on Guard, payments, quotes and the setup queue, and verified business relationships for locations. It has no customer-scoped message or document read. Submitted business names are not treated as ownership.
 - The business overview still uses the existing priority panels for Do next, blocked work, waiting work, operational exceptions, Guard checks, coming up and the management snapshot. Those panels are the priority resolver. The setup queue is read only when its flag is on.

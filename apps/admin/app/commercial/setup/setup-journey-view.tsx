@@ -204,7 +204,7 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
           ? <ConfirmPreferences item={item} />
           : <Notice tone="blocked">Confirming business preferences is not enabled.</Notice>}
       {adopted ? <p className="muted">The customer’s confirmed preferences are already saved. Adoption records them for the selected location. It does not ask the customer to submit them again.</p> : null}
-      <p className="muted">The setup consultation happens after payment, while preferences are being confirmed. It is separate from the pre-sale demonstration on the enquiry, and from a later customer demonstration of the configured receptionist.</p>
+      <p className="muted">The setup consultation is after payment. It is separate from the pre-sale demonstration and from a later customer demonstration.</p>
       <details>
         <summary>Review questionnaire, consultation and submitted answers</summary>
         <SetupQuestionnairePanel item={item} />
@@ -218,12 +218,12 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   if (command === "configuration") {
     return flags.confirmAiConfigurationEnabled
       ? <ConfirmAiConfiguration item={item} providerLane={lane} />
-      : <Notice tone="blocked">Recording receptionist configuration is not enabled. Nothing is sent to Retell from this page.</Notice>
+      : <Notice tone="blocked">Recording receptionist configuration is not enabled.</Notice>
   }
   if (command === "number") {
     return flags.recordNumberAllocationEnabled
       ? <RecordNumberAllocation item={item} providerLane={lane} />
-      : <Notice tone="blocked">Recording a telephone number is not enabled. This page does not buy a number.</Notice>
+      : <Notice tone="blocked">Recording a telephone number is not enabled.</Notice>
   }
   if (command === "forwarding") {
     return flags.recordForwardingInstructionsEnabled && lane
@@ -233,7 +233,7 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   if (command === "test") {
     return flags.initiateAgentTestCallEnabled && lane
       ? <InitiateAgentTestCall item={item} lane={lane} />
-      : <Notice tone="blocked">The controlled receptionist test is not enabled. This page does not place a telephone call.</Notice>
+      : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>
   }
   if (command === "verify") {
     return flags.verifyAgentTestCallEnabled && lane

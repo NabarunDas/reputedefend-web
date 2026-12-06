@@ -11,12 +11,13 @@ This folder is the record of the redesign. The implementation is on the Admin ap
 - [Design system](./design-system.md)
 - [Legacy routes](./legacy-routes.md)
 - [Gaps, blockers and phase 2](./gaps.md)
+- [Clean DEV environment](./dev-environment.md)
 
 ## What an operator can do
 
 - See which workspace they are in from the sidebar and the breadcrumb.
-- Open Telloya customer setup in two steps: choose Telloya in the workspace selector, then Customer setup.
-- Search by name, business, case, verified email or invoice reference and open the workspace that owns the result.
+- Open Telloya from the sidebar, then Customer setup.
+- Search by name, business, case, enquiry, verified email or invoice reference and open the workspace that owns the result. Paid setup subscriptions and Guard subscriptions on the current reads are included.
 - See a customer’s businesses, cases, Telloya setup, Guard and finance from the customer record.
 - Read the next setup action for one customer, and record the existing Retell and telephone commands when those switches are on.
 - Open call-processing and notification failures from Telloya call operations.

@@ -2,6 +2,7 @@ import Link from "next/link"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
 import { loadSetupQueue } from "@/lib/commercial/setup-queue"
 import { classifyTelloyaProduct, opportunityFromReads, type OpportunityProduct } from "@/lib/commercial/telloya-opportunities"
+import { enquiryFilters } from "@/lib/enquiries/model"
 import { getEnquiry, getTelloyaDemo, getTelloyaOffer, listEnquiries } from "@/lib/enquiries/queries"
 import { requireStaff } from "@/lib/require-staff"
 import { Badge, EmptyState, Notice, PageHeader } from "../../ui"
@@ -16,21 +17,31 @@ function selectedProduct(value: string | string[] | undefined): OpportunityProdu
   return raw === "complete" || raw === "unclassified" ? raw : "telloya"
 }
 
-export default async function TelloyaPipelinePage({ searchParams }: { searchParams: Promise<{ product?: string | string[] }> }) {
+export default async function TelloyaPipelinePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireStaff()
-  const product = selectedProduct((await searchParams).product)
+  const raw = await searchParams
+  const product = selectedProduct(raw.product)
+  const page = enquiryFilters({ state: "active", q: "", filter: "all", time: raw.time, before: raw.before })
+  if (!page) {
+    return <section className="page">
+      <PageHeader title="Sales pipeline" description="Telloya-channel enquiries, then paid customer setup." />
+      <Notice tone="warning">That page link is not valid.</Notice>
+      <p><Link href="/telloya/pipeline">Back to the newest enquiries</Link></p>
+    </section>
+  }
   const [listed, setup] = await Promise.all([
-    listEnquiries({ state: "active", q: "", time: null, before: null, filter: "all" }),
+    listEnquiries(page),
     commercialSetupQueueEnabled() ? loadSetupQueue() : Promise.resolve(undefined),
   ])
-  const channel = listed.filter(row => row.source === "telloya")
+  const pageRows = listed.slice(0, 50)
+  const channel = pageRows.filter(row => row.source === "telloya")
   const limited = channel.slice(0, detailCap)
   const opportunities = await Promise.all(limited.map(async row => {
     const detail = await getEnquiry(row.id)
     const owned = classifyTelloyaProduct("telloya", detail.payload.product) ?? "unclassified"
     const [demo, offer] = owned === "unclassified" ? [null, null] : await Promise.all([getTelloyaDemo(row.id), getTelloyaOffer(row.id)])
     const stage = owned === "unclassified" || !demo || !offer
-      ? { stage: "Product not recorded", next: "The enquiry is from the Telloya channel, and no explicit product was stored.", prerequisites: "Record the product on the enquiry. A business name is not a product." }
+      ? { stage: "Product not recorded", next: "No explicit product was stored on this Telloya enquiry.", prerequisites: "Record the product on the enquiry." }
       : opportunityFromReads({
           product: owned,
           snapshot: {
@@ -59,9 +70,18 @@ export default async function TelloyaPipelinePage({ searchParams }: { searchPara
   }))
   const visible = opportunities.filter(row => row.product === product)
   const setupRows = (setup ?? []).filter(item => (product === "telloya" ? item.product === "Telloya" : product === "complete" ? item.product === "Complete" : false))
+  const last = pageRows.at(-1)
+  const next = new URLSearchParams()
+  if (product !== "telloya") next.set("product", product)
+  if (last && listed.length > 50) {
+    next.set("time", last.createdAt)
+    next.set("before", last.id)
+  }
+  const newest = new URLSearchParams()
+  if (product !== "telloya") newest.set("product", product)
 
   return <section className="page">
-    <PageHeader title="Sales pipeline" description="Telloya-channel enquiries, then the paid setup queue. Product comes from the stored product field. A business name is not a product. The pre-sale demonstration is not the setup consultation." />
+    <PageHeader title="Sales pipeline" description="Telloya-channel enquiries, then paid customer setup." actions={<Link className="button-link" href="/enquiries/new">New enquiry</Link>} />
     <nav className="section-nav" aria-label="Product">
       <ul>
         {filters.map(item => <li key={item}>
@@ -72,11 +92,9 @@ export default async function TelloyaPipelinePage({ searchParams }: { searchPara
       </ul>
     </nav>
     <Notice tone="info">
-      {listed.length >= 51
-        ? "The enquiry list returned a full page. Older enquiries are not included, so these rows are not a sales total."
-        : "These rows are the current enquiry page, not a complete sales total."}
-      {channel.length > limited.length ? ` ${channel.length - limited.length} further Telloya-channel enquiries on this page were not opened.` : ""}
-      {setup === undefined ? " The paid setup queue is not enabled." : setup === null ? " The paid setup queue could not be read." : ""}
+      {listed.length > 50 ? "This is one page of active enquiries. Use older enquiries for the next page." : "Showing the active enquiry list."}
+      {channel.length > limited.length ? ` ${channel.length - limited.length} further Telloya enquiries on this page are listed without their demonstration and offer.` : ""}
+      {setup === undefined ? " The setup queue is not enabled." : setup === null ? " The setup queue could not be read." : ""}
     </Notice>
     {visible.length === 0 ? (
       <EmptyState>
@@ -89,7 +107,7 @@ export default async function TelloyaPipelinePage({ searchParams }: { searchPara
     ) : (
       <div className="table-scroll" role="region" aria-label="Telloya opportunities" tabIndex={0}>
         <table>
-          <caption>Opportunities opened from this enquiry page. This caption is not a business total.</caption>
+          <caption>Opportunities opened from this enquiry page.</caption>
           <thead>
             <tr>
               <th scope="col">Business</th>
@@ -113,8 +131,8 @@ export default async function TelloyaPipelinePage({ searchParams }: { searchPara
     )}
     <section className="panel">
       <h2>Customer setup</h2>
-      <p className="muted">Paid subscriptions that are not yet active. This follows verified payment. It is not the pre-sale demonstration, and it is not a revenue total.</p>
-      {setup === undefined ? <p>The setup queue is not enabled, so no subscription was read.</p> : setup === null ? <p>The setup queue could not be read. That is not zero subscriptions.</p> : setupRows.length === 0 ? <EmptyState>No paid {product === "complete" ? "Complete" : "Telloya"} subscription is waiting for setup.</EmptyState> : (
+      <p className="muted">Paid subscriptions that are not yet active. This follows verified payment and is separate from the pre-sale demonstration.</p>
+      {setup === undefined ? <p>The setup queue is not enabled.</p> : setup === null ? <p>The setup queue could not be read.</p> : setupRows.length === 0 ? <EmptyState>No paid {product === "complete" ? "Complete" : "Telloya"} subscription is waiting for setup.</EmptyState> : (
         <div className="table-scroll" role="region" aria-label="Paid setup" tabIndex={0}>
           <table>
             <thead><tr><th scope="col">Business</th><th scope="col">Reference</th><th scope="col">Stage</th><th scope="col">Next action</th></tr></thead>
@@ -128,5 +146,9 @@ export default async function TelloyaPipelinePage({ searchParams }: { searchPara
         </div>
       )}
     </section>
+    <p className="pagination">
+      {page.before ? <Link href={newest.size ? `/telloya/pipeline?${newest}` : "/telloya/pipeline"}>Back to newest</Link> : null}
+      {listed.length > 50 && last ? <Link href={`/telloya/pipeline?${next}`}>Older enquiries</Link> : null}
+    </p>
   </section>
 }

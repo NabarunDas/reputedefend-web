@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AdminNav } from "./admin-nav"
-import { breadcrumbsFor, workspaceForPath, workspaceHomes, type WorkspaceId } from "./admin-nav-model"
+import { breadcrumbsFor, workspaceForPath } from "./admin-nav-model"
 import { SignOut } from "./sign-out"
 
 const logo = {
@@ -28,16 +28,10 @@ function useNarrowDrawer() {
   return narrow
 }
 
-const workspaceChoices: Array<{ id: Exclude<WorkspaceId, "shared">; label: string }> = [
-  { id: "overview", label: "Business overview" },
-  { id: "recovery", label: "ProfileRelaunch" },
-  { id: "guard", label: "Relaunch Guard" },
-  { id: "telloya", label: "Telloya" },
-]
-
 export function AdminShell({ children, environment = null }: { children: ReactNode; environment?: "DEV" | null }) {
   const pathname = usePathname()
   const [menuPath, setMenuPath] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState(false)
   const open = menuPath === pathname
   const narrow = useNarrowDrawer()
   const toggleRef = useRef<HTMLButtonElement>(null)
@@ -99,6 +93,17 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
     returnFocus.current = false
     toggleRef.current?.focus()
   }, [open])
+  useEffect(() => {
+    setCollapsed(window.localStorage.getItem("admin-sidebar") === "collapsed")
+  }, [])
+
+  function toggleCollapsed() {
+    setCollapsed(current => {
+      const next = !current
+      window.localStorage.setItem("admin-sidebar", next ? "collapsed" : "open")
+      return next
+    })
+  }
 
   function closeMenu(restoreFocus: boolean) {
     if (restoreFocus) returnFocus.current = true
@@ -112,7 +117,7 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
   const backgroundInert = narrow && open ? true : undefined
   const workspace = workspaceForPath(pathname)
   const crumbs = breadcrumbsFor(pathname)
-  return <div className={open ? "admin-shell is-nav-open" : "admin-shell"} data-workspace={workspace}>
+  return <div className={`admin-shell${open ? " is-nav-open" : ""}${collapsed ? " is-sidebar-collapsed" : ""}`} data-workspace={workspace}>
     <header className="admin-header">
       <button
         ref={toggleRef}
@@ -134,8 +139,10 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
       <div className="header-actions" inert={backgroundInert}>
         <form action="/search" method="get" role="search" className="header-search">
           <label className="sr-only" htmlFor="global-search">Search records</label>
-          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Search customers, cases, enquiries…" autoComplete="off" />
-          <button>Search</button>
+          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Search" autoComplete="off" />
+          <button type="submit" aria-label="Search">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="6" /><path d="M16 16l4 4" /></svg>
+          </button>
         </form>
         {environment === "DEV" ? <p className="env-badge"><span className="sr-only">Environment </span>DEV</p> : null}
         <div className="account-chip">
@@ -157,24 +164,13 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logo.lightSrc} alt="" width={logo.width} height={logo.height} />
         <p>ProfileRelaunch HQ</p>
-        <p className="sidebar-product">Admin</p>
+        <button type="button" className="sidebar-collapse" aria-pressed={collapsed} onClick={toggleCollapsed}>
+          {collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        </button>
       </div>
-      <nav className="workspace-switch" aria-label="Workspace">
-        <ul>
-          {workspaceChoices.map(choice => <li key={choice.id}>
-            <Link href={workspaceHomes[choice.id]} className={workspace === choice.id ? "is-selected" : undefined} onClick={() => closeMenu(false)}>
-              {workspace === choice.id ? <span className="sr-only">Current workspace: {choice.label}</span> : null}
-              <span aria-hidden={workspace === choice.id ? true : undefined}>{choice.label}</span>
-            </Link>
-          </li>)}
-        </ul>
-      </nav>
       <AdminNav pathname={pathname} onNavigate={() => closeMenu(false)} />
-      <Link className="sidebar-help" href="/administration" onClick={() => closeMenu(false)}>
-        <strong>Need help?</strong>
-        <span>Admin support and resources</span>
-      </Link>
+      <Link className="sidebar-help" href="/administration" onClick={() => closeMenu(false)}>Help</Link>
     </aside>
-    <main id="main-content" className="admin-main" inert={backgroundInert}>{children}</main>
+    <main id="main-content" className="admin-main" tabIndex={-1} inert={backgroundInert}>{children}</main>
   </div>
 }

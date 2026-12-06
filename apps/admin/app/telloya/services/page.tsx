@@ -18,13 +18,13 @@ export default async function TelloyaServicesPage() {
   const subscriptions = (queue ?? []).filter(item => item.product === "Telloya")
   return <section className="page">
     <Link className="back-link" href="/telloya">Back to Telloya</Link>
-    <PageHeader title="Services" description="Telloya subscriptions still in setup, and allocated numbers. An allocated number is not an active receptionist. Live, suspended and ended are not on these reads, so they are not shown." />
+    <PageHeader title="Services" description="Subscriptions still in setup, and allocated numbers." />
     <section className="panel">
       <h2>Subscriptions in setup</h2>
-      {queue === undefined ? <p>The setup queue is not enabled, so no subscription was read. That is disabled, not zero.</p> : queue === null ? <Notice tone="warning">The setup queue could not be read. That is unavailable, not zero.</Notice> : subscriptions.length === 0 ? <EmptyState>No paid Telloya subscription is waiting for setup.</EmptyState> : (
+      {queue === undefined ? <p>The setup queue is not enabled.</p> : queue === null ? <Notice tone="warning">The setup queue could not be read.</Notice> : subscriptions.length === 0 ? <EmptyState>No paid Telloya subscription is waiting for setup.</EmptyState> : (
         <div className="table-scroll" role="region" aria-label="Telloya subscriptions in setup" tabIndex={0}>
           <table>
-            <caption>One row per subscription still on the paid setup queue. Active services leave this queue and are not labelled live here.</caption>
+            <caption>Subscriptions still on the paid setup queue.</caption>
             <thead><tr><th scope="col">Business</th><th scope="col">Locations</th><th scope="col">Reference</th><th scope="col">State this record supports</th></tr></thead>
             <tbody>{subscriptions.map(item => <tr key={item.subscriptionId ?? item.reference}>
               <td>{item.businessName}</td>
@@ -38,7 +38,7 @@ export default async function TelloyaServicesPage() {
     </section>
     <section className="panel">
       <h2>Allocated numbers</h2>
-      <p className="muted">A recorded number and an agent reference are configuration evidence. They are not proof that the receptionist is live, that calls are being answered, or that forwarding is on.</p>
+      <p className="muted">A recorded number is configuration. Activation is recorded separately.</p>
       {numbers === null ? <Notice tone="warning">Allocated numbers could not be read.</Notice> : numbers.length === 0 ? <EmptyState>No allocated Telloya number is on record.</EmptyState> : (
         <div className="table-scroll" role="region" aria-label="Allocated Telloya numbers" tabIndex={0}>
           <table>

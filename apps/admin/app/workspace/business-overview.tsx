@@ -44,8 +44,8 @@ export function BusinessOverview({ model, setup }: { model: TodayWorkModel; setu
       </article>
       <article className="lob-card">
         <h3>Telloya</h3>
-        <p>AI receptionist service. This overview does not invent a Telloya revenue figure.</p>
-        <p className="lob-stat">{setup === undefined ? "Setup queue disabled, so no subscription was read." : setup === null ? "Setup queue unavailable. That is not zero." : telloyaWaiting.length === 0 ? "No paid Telloya subscription is waiting for setup." : `${telloyaWaiting.length} paid Telloya subscription${telloyaWaiting.length === 1 ? "" : "s"} waiting for setup.`}</p>
+        <p>AI receptionist service.</p>
+        <p className="lob-stat">{setup === undefined ? "Setup queue is not enabled." : setup === null ? "Setup queue unavailable." : telloyaWaiting.length === 0 ? "No paid Telloya subscription is waiting for setup." : `${telloyaWaiting.length} paid Telloya subscription${telloyaWaiting.length === 1 ? "" : "s"} waiting for setup.`}</p>
         <Link href="/telloya">Open Telloya</Link>
       </article>
     </div>
@@ -88,7 +88,7 @@ export function BusinessOverview({ model, setup }: { model: TodayWorkModel; setu
       </ul>
       <p><Link href="/work">Open the work queue</Link></p>
     </div>}
-    <p className="muted workspace-note">A zero above is the figure the dashboard reported. It is not labelled as a comparison with last month, and it is not proof that an unreported metric was measured.</p>
+    <p className="muted workspace-note">Unavailable means the dashboard did not report that figure.</p>
   </section>
 }
 

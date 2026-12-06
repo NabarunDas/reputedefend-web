@@ -140,7 +140,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Cases list",
-    routes: ["/cases", "/recovery", "/recovery/completed", "/workspace/preview/recovery"],
+    routes: ["/cases", "/recovery", "/recovery/completed", "/workspace/preview/recovery", "/workspace/preview/recovery/case"],
     surfaces: [],
     action: "Find and filter active cases.",
     expected: "Cases list with reference, stage, status and the next action date.",
@@ -332,7 +332,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Paid commercial setup",
-    routes: ["/commercial/setup", "/commercial/setup/visual", "/telloya/setup", "/telloya/setup/[reference]", "/workspace/preview/telloya"],
+    routes: ["/commercial/setup", "/commercial/setup/visual", "/telloya/setup", "/telloya/setup/[reference]", "/workspace/preview/telloya", "/workspace/preview/telloya/setup"],
     surfaces: [],
     action: "See which paid Telloya and Complete subscriptions are waiting for service setup, and begin setup only after confirmation.",
     expected: "The queue shows the customer, business, reference, plan, price, locations, verified payment time, operational status and the next action. Begin setup appears only when both setup flags are on, and only after the Admin confirms. A successful command shows setup in progress and the next step, confirm business preferences.",
@@ -527,7 +527,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Telloya operations",
-    routes: ["/operations/telloya", "/operations/telloya/visual", "/telloya", "/telloya/pipeline", "/telloya/services", "/telloya/calls"],
+    routes: ["/operations/telloya", "/operations/telloya/visual", "/telloya", "/telloya/pipeline", "/telloya/services", "/telloya/calls", "/workspace/preview/telloya/pipeline"],
     surfaces: ["/api/webhooks/retell"],
     action: "See allocated Telloya numbers, call and enquiry counts, missing analysis, binding errors, webhook failures, usage issues and notification queued/accepted/delivered/failed/skipped status.",
     expected:

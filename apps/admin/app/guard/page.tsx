@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { loadGuard } from "@/lib/guard/queries"
-import { PageHeader } from "../ui"
+import { billingStateLabel } from "@/lib/guard/model"
+import { Badge, EmptyState, PageHeader } from "../ui"
 import { GuardHashRedirect } from "./hash-redirect"
 
 export const metadata = { title: "Guard" }
@@ -8,22 +9,46 @@ export const metadata = { title: "Guard" }
 export default async function GuardPage() {
   const guard = await loadGuard()
   const subscriptions = guard.subscriptions || []
+  const requests = guard.requests.slice(0, 8)
+  const coverages = guard.coverages.slice(0, 8)
   return <section className="page">
     <GuardHashRedirect />
-    <PageHeader title="Guard" description="Monitoring intake, onboarding and protected locations. A monitoring request is intake history only. Live monitoring, Stripe, refunds, twice-daily checks and alerts remain on their existing commands. There is no Mark paid control." />
-    <div className="kpi-grid">
-      <Link className="kpi-card" href="/guard/enquiries"><span className="kpi-label">Monitoring requests</span><strong className="kpi-value">{guard.requests.length}</strong><span className="kpi-hint">Returned on the Guard read</span></Link>
-      <Link className="kpi-card" href="/guard/businesses"><span className="kpi-label">Coverages</span><strong className="kpi-value">{guard.coverages.length}</strong><span className="kpi-hint">Returned on the Guard read</span></Link>
+    <PageHeader title="Guard" description="Monitoring at a glance." actions={<Link className="button-link" href="/guard/enquiries">Review requests</Link>} />
+    <div className="kpi-grid dashboard-kpis">
+      <Link className="kpi-card" href="/guard/enquiries"><span className="kpi-label">Monitoring requests</span><strong className="kpi-value">{guard.requests.length}</strong><span className="kpi-hint">On this Guard read</span></Link>
+      <Link className="kpi-card" href="/guard/businesses"><span className="kpi-label">Coverages</span><strong className="kpi-value">{guard.coverages.length}</strong><span className="kpi-hint">Locations on this read</span></Link>
       <Link className="kpi-card" href="/guard/businesses"><span className="kpi-label">Subscriptions</span><strong className="kpi-value">{subscriptions.length}</strong><span className="kpi-hint">Active is not the same as paid</span></Link>
+      <Link className="kpi-card" href="/guard/alerts"><span className="kpi-label">Checks and alerts</span><strong className="kpi-value">Open</strong><span className="kpi-hint">Counts stay on the checks and alerts pages</span></Link>
     </div>
-    <nav className="section-nav" aria-label="Guard sections">
-      <ul>
-        <li><Link href="/guard/enquiries">Enquiries and onboarding requests</Link></li>
-        <li><Link href="/guard/onboarding">Included onboarding offer</Link></li>
-        <li><Link href="/guard/businesses">Protected businesses</Link></li>
-        <li><Link href="/guard/checks">Checks</Link></li>
-        <li><Link href="/guard/alerts">Alerts</Link></li>
-      </ul>
-    </nav>
+    <section className="panel">
+      <h2>Recent requests</h2>
+      {requests.length === 0 ? <EmptyState>No monitoring request was on this read.</EmptyState> : (
+        <ul className="attention-list">
+          {requests.map(request => <li key={request.id}>
+            <div>
+              <Link href="/guard/enquiries">{request.businessName || "Business not recorded"}</Link>
+              <p>{request.status} · {request.identifiedCount} identified · {request.stillRequired} still required</p>
+            </div>
+            <span className="muted">{request.locationName || "Location not recorded"}</span>
+          </li>)}
+        </ul>
+      )}
+    </section>
+    <section className="panel">
+      <h2>Protected locations</h2>
+      {coverages.length === 0 ? <EmptyState>No coverage was on this read.</EmptyState> : (
+        <div className="table-scroll" role="region" aria-label="Protected locations" tabIndex={0}>
+          <table>
+            <thead><tr><th scope="col">Business</th><th scope="col">Location</th><th scope="col">Coverage</th><th scope="col">Billing</th></tr></thead>
+            <tbody>{coverages.map(coverage => <tr key={coverage.id}>
+              <td><Link href="/guard/businesses">{coverage.businessName || "Business not recorded"}</Link></td>
+              <td>{coverage.locationName || "Location not recorded"}</td>
+              <td><Badge>{coverage.state}</Badge></td>
+              <td>{billingStateLabel(coverage.billingState)}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
   </section>
 }

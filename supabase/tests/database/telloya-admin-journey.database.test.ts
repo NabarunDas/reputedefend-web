@@ -68,9 +68,9 @@ describe("Telloya admin journey migration", () => {
       containsDataChange: true,
       safeToReplay: false,
     })
-    expect(migrationHead.filename).toBe("20261205010000_telloya_operational_call_integration_v1.sql")
+    expect(migrationHead.filename).toBe("20261207010000_commercial_quantity_trigger_definer_v1.sql")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(true)
+    expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     const privileges = await rows<{ role: string; allowed: boolean }>(
       `select role, has_function_privilege(role, '${transitionSignature}', 'EXECUTE') as allowed

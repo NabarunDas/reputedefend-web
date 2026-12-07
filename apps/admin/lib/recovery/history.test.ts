@@ -8,7 +8,7 @@ const appliedChain = migrationChain.filter(entry => entry.appliedToDev)
 // copy of live DEV migration history. Live DEV is still missing the three
 // initial foundation entries tracked in issue #190. The synthetic chain ends
 // at a synthetic DEV ledger head 20261130140000 for this fixture. The verified live ledger
-// now has 141 entries ending at 20261204200000. Repository migration head is 20261205010000 with pending source-only operational call integration. This synthetic chain includes
+// now has 141 entries ending at 20261204200000. Repository migration head is 20261207010000. Pending source-only files are the operational call integration and the quantity trigger correction. This synthetic chain includes
 // the three foundation files, so it is longer than the live ledger. The
 // invitation file is applied and must not be replayed. Do not apply it to
 // Production. The products projection file remains applied and must not be
@@ -36,6 +36,7 @@ describe("the migration history validator", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
     expect(pending.map(entry => entry.filename)).toEqual([
       "20261205010000_telloya_operational_call_integration_v1.sql",
+      "20261207010000_commercial_quantity_trigger_definer_v1.sql",
     ])
     expect(healthyRemote.slice(-32).map(entry => entry.version)).toEqual([
       "20261105144256",

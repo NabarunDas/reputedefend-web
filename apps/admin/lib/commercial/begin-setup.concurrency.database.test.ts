@@ -67,6 +67,22 @@ async function psql(sql: string): Promise<string> {
   return result.stdout.trim()
 }
 
+async function psqlScript(sql: string): Promise<{ code: number; text: string }> {
+  try {
+    const result = await execFile(join(pgBin!, "psql"), [
+      "-h", socketDir, "-p", port, "-U", "postgres", "-d", "commercialbegin",
+      "-v", "ON_ERROR_STOP=1", "-c", sql,
+    ], { env: { ...process.env, PGOPTIONS: "-c statement_timeout=60000" }, maxBuffer: 8 * 1024 * 1024 })
+    return { code: 0, text: `${result.stdout}\n${result.stderr ?? ""}` }
+  } catch (error) {
+    const failed = error as { code?: number; stdout?: string; stderr?: string; message?: string }
+    return {
+      code: typeof failed.code === "number" ? failed.code : 1,
+      text: `${failed.stdout ?? ""}\n${failed.stderr ?? ""}\n${failed.message ?? ""}`,
+    }
+  }
+}
+
 async function call<T>(sql: string): Promise<T> {
   const text = await psql(sql)
   if (!text) throw new Error(`empty result for ${sql.slice(0, 120)}`)
@@ -385,4 +401,171 @@ describe.skipIf(!pgBin)("simultaneous admin begin setup", () => {
     expect(changed).toEqual({ status: "conflict" })
     expect(await psql(`select count(*)::text from public.product_entitlements where commercial_subscription_id = '${single.subscription}'`)).toBe("1")
   })
+
+  it("commits begin setup as service_role and rolls back a lost quantity check", async () => {
+    // Real PostgreSQL. A deferred constraint trigger runs at COMMIT as the
+    // session user. PGlite runs that trigger as its bootstrap user, so the
+    // permission failure is proven here, including COMMIT.
+    const shop = "a033c000-0000-4000-8000-000000000031"
+    const annex = "a033c000-0000-4000-8000-000000000033"
+    const cafe = "a033c000-0000-4000-8000-000000000032"
+    const lane = "a033c000-0000-4000-8000-000000000027"
+    const side = "a033c000-0000-4000-8000-000000000028"
+    const pier = "a033c000-0000-4000-8000-000000000029"
+    const seat = "a033c000-0000-4000-8000-00000000002a"
+    const spare = "a033c000-0000-4000-8000-00000000002b"
+    await psql(`
+      insert into public.businesses(id, display_name) values
+        ('${shop}', 'Lane Bakery'),
+        ('${annex}', 'Annex Bakery'),
+        ('${cafe}', 'Seat Cafe');
+      insert into public.locations(id, business_id, country, location_name) values
+        ('${lane}', '${shop}', 'GB', 'Lane'),
+        ('${side}', '${annex}', 'GB', 'Side'),
+        ('${pier}', '${annex}', 'GB', 'Pier'),
+        ('${seat}', '${cafe}', 'GB', 'Seat'),
+        ('${spare}', '${cafe}', 'GB', 'Spare');
+      insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
+        ('${alex}', '${shop}', 'verified', now(), '${actor}', 'Mailbox already proved for Lane Bakery'),
+        ('${alex}', '${annex}', 'verified', now(), '${actor}', 'Mailbox already proved for Annex Bakery'),
+        ('${alex}', '${cafe}', 'verified', now(), '${actor}', 'Mailbox already proved for Seat Cafe');
+    `)
+    await psql(syntheticPurchasingEstablishmentSql(shop, actor, "GB"))
+    await psql(syntheticPurchasingEstablishmentSql(annex, actor, "GB"))
+    await psql(syntheticPurchasingEstablishmentSql(cafe, actor, "GB"))
+    expect(await psql(`select prosecdef::text from pg_proc where oid = 'admin_private.enforce_purchased_location_quantity_v1()'::regprocedure`)).toBe("true")
+    expect(await psql(`select has_function_privilege('service_role', 'admin_private.enforce_purchased_location_quantity_v1()', 'EXECUTE')::text`)).toBe("false")
+    expect(await psql(`select has_table_privilege('service_role', 'public.commercial_subscriptions', 'SELECT')::text`)).toBe("false")
+    expect(await psql(`select has_table_privilege('anon', 'public.commercial_subscriptions', 'SELECT')::text`)).toBe("false")
+    expect(await psql(`select has_table_privilege('authenticated', 'public.product_entitlements', 'SELECT')::text`)).toBe("false")
+
+    const armed = await offer({ business: shop, locations: [lane], ref: "VC-26-BEGNC2", amount: 4900, version: 43 })
+    const command = await payload(armed)
+    const denied = await psqlScript(`
+      begin;
+      alter function admin_private.enforce_purchased_location_quantity_v1() security invoker;
+      set local role service_role;
+      ${beginSql(armed, randomUUID(), command.version, command.body)};
+      commit;
+    `)
+    expect(denied.code).not.toBe(0)
+    expect(denied.text).toMatch(/permission denied for table commercial_subscriptions/)
+    expect(await psql(`select count(*)::text from admin_private.commercial_setup_events where subscription_id = '${armed.subscription}'`)).toBe("0")
+    expect(await psql(`select count(*)::text from public.product_entitlements where commercial_subscription_id = '${armed.subscription}'`)).toBe("0")
+    expect(await psql(`select prosecdef::text from pg_proc where oid = 'admin_private.enforce_purchased_location_quantity_v1()'::regprocedure`)).toBe("true")
+
+    const started = await psqlScript(`
+      begin;
+      set local role service_role;
+      ${beginSql(armed, randomUUID(), command.version, command.body)};
+      commit;
+    `)
+    expect(started.code, started.text).toBe(0)
+    expect(started.text).toContain("setup_started")
+    expect(await psql(`select count(*)::text from admin_private.commercial_setup_events where subscription_id = '${armed.subscription}'`)).toBe("1")
+    expect(await psql(`select count(*)::text from public.product_entitlements where commercial_subscription_id = '${armed.subscription}' and state = 'PENDING'`)).toBe("1")
+
+    const unauthorised = await psqlScript(`
+      begin;
+      set local role service_role;
+      select public.admin_commercial_begin_setup_v1('${"b".repeat(64)}', '${randomUUID()}', '${armed.subscription}', ${command.version}, $json$${JSON.stringify(command.body)}$json$::jsonb);
+      commit;
+    `)
+    expect(unauthorised.code, unauthorised.text).toBe(0)
+    expect(unauthorised.text).toContain("unauthorized")
+    expect(await psql(`select count(*)::text from admin_private.commercial_setup_events where subscription_id = '${armed.subscription}'`)).toBe("1")
+
+    const anon = await psqlScript(`
+      begin;
+      set local role anon;
+      ${beginSql(armed, randomUUID(), command.version, command.body)};
+      commit;
+    `)
+    expect(anon.code).not.toBe(0)
+    expect(anon.text).toMatch(/permission denied/)
+
+    const over = await offer({ business: annex, locations: [side], ref: "VC-26-BEGND2", amount: 4900, version: 44 })
+    const overCommand = await payload(over)
+    const overCommit = await psqlScript(`
+      begin;
+      insert into public.product_entitlements(
+        business_id, location_id, component_code, source_kind, commercial_subscription_id, state
+      ) values ('${annex}', '${pier}', 'TELLOYA', 'COMMERCIAL_SUBSCRIPTION', '${over.subscription}', 'PENDING');
+      set local role service_role;
+      ${beginSql(over, randomUUID(), overCommand.version, overCommand.body)};
+      commit;
+    `)
+    expect(overCommit.code).not.toBe(0)
+    expect(overCommit.text).toMatch(/open locations exceed the purchased quantity/)
+    expect(overCommit.text).not.toMatch(/permission denied/)
+    expect(await psql(`select count(*)::text from admin_private.commercial_setup_events where subscription_id = '${over.subscription}'`)).toBe("0")
+    expect(await psql(`select count(*)::text from public.product_entitlements where commercial_subscription_id = '${over.subscription}'`)).toBe("0")
+
+    const hidden = await psqlScript(`
+      begin;
+      set local role service_role;
+      select id from public.commercial_subscriptions limit 1;
+      commit;
+    `)
+    expect(hidden.code).not.toBe(0)
+    expect(hidden.text).toMatch(/permission denied for table commercial_subscriptions/)
+
+    const plan = randomUUID()
+    const guardSubscription = randomUUID()
+    await psql(`
+      insert into public.product_catalogue(code, name, kind, status) values ('COMPLETE', 'Complete', 'BUNDLE', 'DRAFT')
+        on conflict (code) do nothing;
+      insert into public.plan_versions(
+        id, product_code, version_number, status, effective_from, billing_cadence, currency,
+        amount_minor, tax_behaviour, terms_ref
+      ) values (
+        '${plan}', 'COMPLETE', 45, 'DRAFT', now() - interval '20 days', 'MONTH', 'GBP', 14900, 'NOT_APPLICABLE', 'COMPLETE-QTY'
+      );
+      insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope) values
+        ('${plan}', 'TELLOYA', 1, 'LOCATION'),
+        ('${plan}', 'GUARD', 1, 'LOCATION');
+      update public.plan_versions set status = 'APPROVED', approved_by = '${actor}', approved_at = now() where id = '${plan}';
+      insert into public.commercial_subscriptions(
+        id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+        amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref
+      ) values (
+        '${guardSubscription}', 'VC-26-BEGNE2', '${alex}', '${cafe}', 'VOICE', '${plan}', 'BILLABLE', 'DRAFT',
+        14900, 'GBP', 'NOT_APPLICABLE', 'MONTH', 'COMPLETE-QTY'
+      );
+      insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
+        values ('${guardSubscription}', 'GUARD', 1, 1);
+      update public.commercial_subscriptions set state = 'OFFERED' where id = '${guardSubscription}';
+      create function public.probe_guard_allocation_v1(p_subscription uuid, p_customer uuid, p_business uuid, p_location uuid)
+      returns void language plpgsql security definer set search_path = '' as $fn$
+      begin
+        insert into public.bundle_guard_allocations(subscription_id, customer_id, business_id, location_id, state)
+        values (p_subscription, p_customer, p_business, p_location, 'RESERVED');
+      end
+      $fn$;
+      revoke all on function public.probe_guard_allocation_v1(uuid, uuid, uuid, uuid) from public, anon, authenticated;
+      grant execute on function public.probe_guard_allocation_v1(uuid, uuid, uuid, uuid) to service_role;
+    `)
+    try {
+      const reserved = await psqlScript(`
+        begin;
+        set local role service_role;
+        select public.probe_guard_allocation_v1('${guardSubscription}', '${alex}', '${cafe}', '${seat}');
+        commit;
+      `)
+      expect(reserved.code, reserved.text).toBe(0)
+      expect(await psql(`select count(*)::text from public.bundle_guard_allocations where subscription_id = '${guardSubscription}'`)).toBe("1")
+      const crowded = await psqlScript(`
+        begin;
+        set local role service_role;
+        select public.probe_guard_allocation_v1('${guardSubscription}', '${alex}', '${cafe}', '${spare}');
+        commit;
+      `)
+      expect(crowded.code).not.toBe(0)
+      expect(crowded.text).toMatch(/open locations exceed the purchased quantity/)
+      expect(crowded.text).not.toMatch(/permission denied/)
+      expect(await psql(`select count(*)::text from public.bundle_guard_allocations where subscription_id = '${guardSubscription}'`)).toBe("1")
+    } finally {
+      await psql(`drop function if exists public.probe_guard_allocation_v1(uuid, uuid, uuid, uuid)`)
+    }
+  }, 120000)
 })

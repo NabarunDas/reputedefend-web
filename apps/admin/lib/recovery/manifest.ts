@@ -2255,6 +2255,21 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.telloya_operational_ingest_event_v1",
     },
   },
+  {
+    // Source-only. Schema and one function attribute. No data change.
+    // Do not apply to DEV or Production from this change.
+    version: "20261207010000",
+    filename: "20261207010000_commercial_quantity_trigger_definer_v1.sql",
+    step: "Commercial quantity trigger definer",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Commercial purchased quantity",
+      probe: "admin_private.enforce_purchased_location_quantity_v1",
+    },
+  },
 ]
 
 /**
@@ -2266,8 +2281,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261204200000` (entry 141). Repository migration head is `20261205010000`
- * (source-only, pending — Telloya operational call integration).
+ * `20261204200000` (entry 141). Repository migration head is `20261207010000`
+ * (source-only, pending — commercial quantity trigger definer).
+ * `20261205010000` remains source-only and pending.
  * The previous live DEV ledger contained 138 entries and ended at
  * `20261203120000`. The previous ledger contained 137 entries and ended at
  * `20261203010000`. The previous ledger contained 136 entries and ended at
@@ -2427,8 +2443,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
  * Applied DEV head is `20261204200000` (141 ledger entries). Repository
- * migration head is `20261205010000`. `pendingMigrations()` contains only
- * `20261205010000_telloya_operational_call_integration_v1.sql`.
+ * migration head is `20261207010000`. `pendingMigrations()` contains
+ * `20261205010000_telloya_operational_call_integration_v1.sql` and
+ * `20261207010000_commercial_quantity_trigger_definer_v1.sql`.
  * `20261204200000_commercial_setup_preference_review_v1.sql` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
  * `20261203200000_commercial_setup_assistance_consultation_v1.sql`,

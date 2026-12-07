@@ -282,6 +282,7 @@ DECLARE
   attestation text;
   special text;
   pronunciation text;
+  current_review admin_private.commercial_setup_preference_reviews;
   recorded jsonb := '[]'::jsonb;
   missing jsonb := '[]'::jsonb;
   outstanding jsonb := '[]'::jsonb;
@@ -304,6 +305,24 @@ BEGIN
   -- Advisory lock, then the subscription row. Callers must use this same order.
   PERFORM pg_advisory_xact_lock(hashtextextended(p_review.subscription_id::text, 0));
   PERFORM 1 FROM public.commercial_subscriptions WHERE id = p_review.subscription_id FOR UPDATE;
+  SELECT * INTO current_review
+  FROM admin_private.commercial_setup_preference_reviews
+  WHERE subscription_id = p_review.subscription_id
+    AND status = 'confirmed'
+  FOR UPDATE;
+  IF current_review.id IS DISTINCT FROM p_review.id
+    OR current_review.status IS DISTINCT FROM 'confirmed'
+    OR current_review.review_version IS DISTINCT FROM p_review.review_version
+    OR current_review.confirmed_at IS DISTINCT FROM p_review.confirmed_at
+    OR current_review.answers IS DISTINCT FROM p_review.answers
+    OR current_review.location_overrides IS DISTINCT FROM p_review.location_overrides
+  THEN
+    RETURN jsonb_build_object(
+      'status', 'denied', 'reason', 'superseded',
+      'recorded', '[]'::jsonb, 'failed', '[]'::jsonb, 'conflicts', '[]'::jsonb,
+      'missing', '[]'::jsonb, 'outstanding', '[]'::jsonb
+    );
+  END IF;
 
   context := admin_private.commercial_setup_admin_context_v1(p_review.subscription_id);
   IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
@@ -600,9 +619,14 @@ BEGIN
   IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
     RETURN jsonb_build_object('status', 'reauth_required');
   END IF;
+  -- Same order as record_confirmed_review_preferences_v1: advisory lock, then the row,
+  -- and only then the current confirmed snapshot.
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_subscription::text, 0));
+  PERFORM 1 FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
   SELECT * INTO review
   FROM admin_private.commercial_setup_preference_reviews
-  WHERE subscription_id = p_subscription AND status = 'confirmed';
+  WHERE subscription_id = p_subscription AND status = 'confirmed'
+  FOR UPDATE;
   IF review.id IS NULL THEN
     outcome := jsonb_build_object('status', 'denied', 'reason', 'unconfirmed');
   ELSE

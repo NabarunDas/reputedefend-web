@@ -40,6 +40,7 @@ const oven = "a033a600-0000-4000-8000-000000000015"
 const kiln = "a033a600-0000-4000-8000-000000000016"
 const loft = "a033a600-0000-4000-8000-000000000017"
 const pier = "a033a600-0000-4000-8000-000000000018"
+const race = "a033a600-0000-4000-8000-000000000019"
 const high = "a033a600-0000-4000-8000-000000000021"
 const dock = "a033a600-0000-4000-8000-000000000022"
 const quay = "a033a600-0000-4000-8000-000000000023"
@@ -50,6 +51,7 @@ const ovenLoc = "a033a600-0000-4000-8000-000000000027"
 const kilnLoc = "a033a600-0000-4000-8000-000000000028"
 const loftLoc = "a033a600-0000-4000-8000-000000000029"
 const pierLoc = "a033a600-0000-4000-8000-00000000002a"
+const raceLoc = "a033a600-0000-4000-8000-00000000002b"
 
 const sites = [
   { business: bakery, name: "Harbour Bakery", locations: [{ id: high, name: "High Street" }, { id: dock, name: "Dock" }] },
@@ -60,6 +62,7 @@ const sites = [
   { business: kiln, name: "Kiln Bakery", locations: [{ id: kilnLoc, name: "Kiln" }] },
   { business: loft, name: "Loft Bakery", locations: [{ id: loftLoc, name: "Loft" }] },
   { business: pier, name: "Pier Bakery", locations: [{ id: pierLoc, name: "Pier" }] },
+  { business: race, name: "Race Bakery", locations: [{ id: raceLoc, name: "Race" }] },
 ]
 
 let root = ""
@@ -631,5 +634,52 @@ describe.skipIf(!pgBin)("confirmed preference recovery on PostgreSQL", () => {
     expect(confirmed).toMatchObject({ status: "ok" })
     expect(confirmed.adoption?.status).toBe("recorded")
     expect(await preferenceCount(armed.subscription)).toBe("1")
+  })
+
+  it("does not record a superseded review when recovery races a newer confirmation", async () => {
+    const firstGreeting = "Thank you for calling the first confirmed review today."
+    const newerGreeting = "Thank you for calling the newer confirmed review today."
+    const armed = await arm(race, [raceLoc])
+    await insertReview(armed, sampleAnswers("Race Bakery", firstGreeting))
+    const newer = sampleAnswers("Race Bakery", newerGreeting)
+    const holder = psql(`
+      BEGIN;
+      SELECT pg_advisory_xact_lock(hashtextextended('${armed.subscription}'::text, 0));
+      SELECT id FROM public.commercial_subscriptions WHERE id = '${armed.subscription}' FOR UPDATE;
+      SELECT pg_sleep(2);
+      UPDATE admin_private.commercial_setup_preference_reviews
+      SET status = 'superseded', superseded_at = now()
+      WHERE subscription_id = '${armed.subscription}' AND review_version = 1;
+      INSERT INTO admin_private.commercial_setup_preference_reviews(
+        subscription_id, customer_id, business_id, onboarding_request_id,
+        review_version, record_version, status,
+        questionnaire_record_version, consultation_record_version, reviewed_questionnaire_version,
+        answers, uncertainty, location_overrides, completeness,
+        confirmed_at, confirmed_by_customer_id
+      ) VALUES (
+        '${armed.subscription}', '${alex}', '${armed.business}', '${armed.request}',
+        2, 1, 'confirmed',
+        1, 1, 1,
+        ${json(newer)}, '{}'::jsonb, '[]'::jsonb, '{}'::jsonb,
+        now(), '${alex}'
+      );
+      COMMIT;
+    `)
+    const started = Date.now()
+    let granted = false
+    while (Date.now() - started < 5000) {
+      const count = await psql(`select count(*)::text from pg_locks where locktype = 'advisory' and granted`)
+      if (count !== "0") {
+        granted = true
+        break
+      }
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    expect(granted).toBe(true)
+    const outcome = await recover(armed)
+    await holder
+    expect(outcome.status).toBe("recorded")
+    expect(await preferenceCount(armed.subscription)).toBe("1")
+    expect(await psql(`select greeting from admin_private.commercial_location_preferences where subscription_id = '${armed.subscription}'`)).toBe(newerGreeting)
   })
 })

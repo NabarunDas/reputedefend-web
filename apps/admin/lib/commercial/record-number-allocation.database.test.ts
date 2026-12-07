@@ -2612,8 +2612,8 @@ describe("a recorded allocation stays complete through later setup stages", () =
     return { handover, allocation, forwarding, configuration, preferences, testing, locks }
   }
 
-  function recorded(picture: Awaited<ReturnType<typeof picture>>, location: string) {
-    return picture.allocation.locations.find(entry => entry.locationId === location)?.status
+  function recorded(view: Awaited<ReturnType<typeof picture>>, location: string) {
+    return view.allocation.locations.find(entry => entry.locationId === location)?.status
   }
 
   it("keeps every earlier stage complete after forwarding, testing, and later states", async () => {

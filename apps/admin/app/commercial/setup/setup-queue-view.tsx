@@ -862,7 +862,7 @@ export function RecordNumberAllocation({ item, providerLane, explainUnavailable 
 
   return <div>
     <p>Telephone numbers: {allocation.recordedCount} of {allocation.locationCount} {allocation.locationCount === 1 ? "location" : "locations"} recorded.</p>
-    <p>{chosenConfiguration.locationName}: {allocationStatus(chosenAllocation.status)}. The number is not active.</p>
+    <p>{chosenConfiguration.locationName}: {allocationStatus(chosenAllocation.status)}.</p>
     <button type="button" onClick={() => { leaveReview(); setOpen(true) }}>{action}</button>
     {open ? <section aria-label={`Record telephone number for ${item.reference}`}>
       <h3>Record provider and number allocation</h3>

@@ -143,6 +143,34 @@ function LocationProgress({ item, stage }: { item: SetupQueueItem; stage: SetupS
   </div>
 }
 
+function configurationDetail(status: "needed" | "review" | "recorded") {
+  if (status === "recorded") return "Configuration recorded"
+  if (status === "review") return "Needs review"
+  return "Not recorded"
+}
+
+function allocationDetail(status: "needed" | "review" | "recorded") {
+  if (status === "recorded") return "Number recorded"
+  if (status === "review") return "Needs review"
+  return "Not recorded"
+}
+
+function forwardingDetail(status: "needed" | "draft" | "review" | "shared") {
+  if (status === "shared") return "Instructions shared"
+  if (status === "draft") return "Draft saved"
+  if (status === "review") return "Needs review"
+  return "Not recorded"
+}
+
+function testDetail(status: string) {
+  if (status === "passed" || status === "VERIFIED_PASSED") return "Passed"
+  if (status === "failed" || status === "VERIFIED_FAILED") return "Did not pass"
+  if (status === "pending" || status === "PENDING_VERIFICATION") return "Waiting for verification"
+  if (status === "review" || status === "REQUIRES_REVIEW") return "Needs review"
+  if (status === "needed") return "Not recorded"
+  return "Not recorded"
+}
+
 function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: string; name: string; detail: string }> {
   if (stage === "preferences" && item.preferenceProgress?.locations.length) {
     return item.preferenceProgress.locations.map(location => ({
@@ -155,28 +183,28 @@ function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: st
     return item.configurationProgress.locations.map(location => ({
       id: location.locationId,
       name: location.locationName,
-      detail: location.status,
+      detail: configurationDetail(location.status),
     }))
   }
   if (stage === "number" && item.allocationProgress?.locations.length) {
     return item.allocationProgress.locations.map(location => ({
       id: location.locationId,
       name: location.locationName,
-      detail: location.e164 ? `${location.status} · ${location.e164}` : location.status,
+      detail: location.e164 ? `${allocationDetail(location.status)} · ${location.e164}` : allocationDetail(location.status),
     }))
   }
   if (stage === "forwarding" && item.forwardingProgress?.locations.length) {
     return item.forwardingProgress.locations.map(location => ({
       id: location.locationId,
       name: location.locationName,
-      detail: location.status,
+      detail: forwardingDetail(location.status),
     }))
   }
   if (stage === "testing" && item.testProgress?.locations.length) {
     return item.testProgress.locations.map(location => ({
       id: location.locationId,
       name: location.locationName,
-      detail: location.latestOutcome ?? location.status,
+      detail: location.latestOutcome ? testDetail(location.latestOutcome) : testDetail(location.status),
     }))
   }
   return item.locations.map(location => ({
@@ -207,7 +235,7 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   }
   if (stage === "configuration") {
     const progress = item.configurationProgress
-    return <p>{progress ? `${progress.recordedCount} recorded, ${progress.reviewCount} in review, of ${progress.locationCount} locations.` : "No receptionist configuration is recorded."}</p>
+    return <p>{progress ? `${progress.recordedCount} recorded, ${progress.reviewCount} needing review, of ${progress.locationCount} locations.` : "No receptionist configuration is recorded."}</p>
   }
   if (stage === "number") {
     const progress = item.allocationProgress
@@ -215,7 +243,7 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   }
   if (stage === "forwarding") {
     const progress = item.forwardingProgress
-    return <p>{progress ? `${progress.sharedCount} shared, ${progress.reviewCount} in review, ${progress.draftCount} draft, of ${progress.locationCount} locations.` : "No forwarding instructions are recorded."}</p>
+    return <p>{progress ? `${progress.sharedCount} shared, ${progress.reviewCount} needing review, ${progress.draftCount} saved as draft, of ${progress.locationCount} locations.` : "No forwarding instructions are recorded."}</p>
   }
   if (stage === "testing") {
     const progress = item.testProgress

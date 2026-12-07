@@ -903,5 +903,388 @@ describe.skipIf(!pgBin)("simultaneous telephone number allocation", () => {
     expect(await psql(`select count(*)::text from public.telloya_voice_number_bindings where inbound_to_number = '${number}'`)).toBe("0")
     expect(await psql(`select count(*)::text from public.service_provisions where location_id = '${gateLoc}' and (state = 'LIVE' or customer_confirmed_at is not null or live_at is not null)`)).toBe("0")
   }, 180000)
+
+  it("keeps a recorded allocation complete through later stages on PostgreSQL", async () => {
+    const west = "a033a600-0000-4000-8000-0000000000c1"
+    const westHigh = "a033a600-0000-4000-8000-0000000000c2"
+    const westDock = "a033a600-0000-4000-8000-0000000000c3"
+    const westYard = "a033a600-0000-4000-8000-0000000000c4"
+    const notice = "Do not enable call forwarding yet. Your receptionist is still being prepared and tested. We will tell you when it is ready for the final connection."
+    await psql(`
+      insert into public.businesses(id, display_name) values ('${west}', 'West Bakery');
+      insert into public.locations(id, business_id, country, location_name) values
+        ('${westHigh}', '${west}', 'GB', 'West High'),
+        ('${westDock}', '${west}', 'GB', 'West Dock'),
+        ('${westYard}', '${west}', 'GB', 'West Yard');
+      insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
+        ('${alex}', '${west}', 'verified', now(), '${actor}', 'Mailbox already proved for West');
+    `)
+    await psql(syntheticPurchasingEstablishmentSql(west, actor, "GB"))
+    const armed = await offer({ business: west, locations: [westHigh, westDock], ref: "VC-26-WEST2A", amount: 7200, version: 90 })
+    const started = await payload(armed)
+    const begun = await call<{ status: string }>(beginSql(armed, randomUUID(), started.version, started.body))
+    expect(begun.status).toBe("success")
+    for (const location of [westHigh, westDock]) {
+      const current = await payload(armed)
+      const confirmed = await call<{ status: string }>(confirmSql(
+        armed, randomUUID(), current.version, preferenceBody(armed, current.body, location, 0, "2026-11-04T16:00:00.000Z"),
+      ))
+      expect(confirmed.status).toBe("success")
+    }
+    for (const [location, agent] of [[westHigh, "agent-west-01"], [westDock, "agent-west-02"]] as const) {
+      const after = await payload(armed)
+      const configuration = configurationBody(armed, after.body, location, agent)
+      configuration.provisionVersion = Number(await psql(`select record_version::text from public.service_provisions where location_id = '${location}'`))
+      const configuredResult = await call<{ status: string; reason?: string }>(
+        `select public.admin_commercial_confirm_ai_configuration_v1('${adminToken}', '${randomUUID()}', '${armed.subscription}', ${after.version}, $json$${JSON.stringify(configuration)}$json$::jsonb)`,
+      )
+      if (configuredResult.status !== "success") throw new Error(`${location} ${JSON.stringify(configuredResult)}`)
+    }
+    const numbers: Record<string, string> = { [westHigh]: "+441632960811", [westDock]: "+441632960812" }
+    for (const [location, agent] of [[westHigh, "agent-west-01"], [westDock, "agent-west-02"]] as const) {
+      const current = await payload(armed)
+      const provision = Number(await psql(`select record_version::text from public.service_provisions where location_id = '${location}'`))
+      const allocated = await call<{ status: string }>(allocateSql(
+        armed, randomUUID(), current.version, allocationBody(armed, current.body, location, agent, numbers[location], "dev", provision),
+      ))
+      expect(allocated.status).toBe("success")
+    }
+
+    async function stage(location: string) {
+      const handover = await call<{
+        nextAction: string
+        preferenceProgress: { confirmedCount: number }
+        configurationProgress: { recordedCount: number }
+        allocationProgress: { recordedCount: number; locations: { locationId: string; status: string }[] }
+        forwardingProgress: { sharedCount: number; locations: { locationId: string; status: string }[] }
+        testProgress: { passedCount: number }
+      }>(`select admin_private.commercial_setup_handover_v1('${armed.subscription}')`)
+      const lock = JSON.parse(await psql(`
+        select json_build_object(
+          'state', provision.state,
+          'authoritative', admin_private.commercial_authoritative_allocation_id_v1(entitlement.id),
+          'persistent', admin_private.commercial_persistent_allocation_id_v1(entitlement.id)
+        )::text
+        from public.service_provisions provision
+        join public.product_entitlements entitlement on entitlement.id = provision.entitlement_id
+        where provision.location_id = '${location}'
+      `)) as { state: string; authoritative: string | null; persistent: string | null }
+      return { handover, lock }
+    }
+
+    let view = await stage(westHigh)
+    expect(view.handover.preferenceProgress.confirmedCount).toBe(2)
+    expect(view.handover.configurationProgress.recordedCount).toBe(2)
+    expect(view.handover.allocationProgress.recordedCount).toBe(2)
+    expect(view.handover.allocationProgress.locations.every(location => location.status === "recorded")).toBe(true)
+    expect(view.lock).toMatchObject({ state: "FORWARDING_REQUIRED" })
+    expect(view.lock.authoritative).toBe(view.lock.persistent)
+    expect(view.lock.persistent).toBeTruthy()
+
+    async function share(location: string, number: string) {
+      const current = await payload(armed)
+      const allocationId = await psql(`select id::text from admin_private.commercial_location_allocations where location_id = '${location}' and version = 1`)
+      const provision = Number(await psql(`select record_version::text from public.service_provisions where location_id = '${location}'`))
+      const instruction = {
+        environment: "dev",
+        forwardingMode: "UNANSWERED_BUSY_UNREACHABLE",
+        carrierKnown: false,
+        carrierName: null,
+        customerTelephone: null,
+        instructionRevision: "guide-0001",
+        instructionText: `1. Keep ${number} for the telephone provider. This is the number calls can be sent to once the receptionist is approved. 2. The exact menu names vary by telephone provider. These notes prepare the later connection and do not change the telephone line. 3. ${notice}`,
+        attestation: "The operator prepared these forwarding notes from the recorded allocation.",
+        staffConfirmed: true,
+        status: "SHARED",
+      }
+      const body = {
+        customerId: armed.customer,
+        businessId: armed.business,
+        onboardingRequestId: current.body.onboardingRequestId,
+        onboardingVersion: current.body.onboardingVersion,
+        locationId: location,
+        preferenceVersion: 1,
+        provisionVersion: provision,
+        configurationVersion: 1,
+        allocationId,
+        allocationVersion: 1,
+        instructionVersion: 0,
+        instruction,
+      }
+      return call<{ status: string; provisionState?: string }>(
+        `select public.admin_commercial_record_forwarding_instructions_v1('${adminToken}', '${randomUUID()}', '${armed.subscription}', ${current.version}, $json$${JSON.stringify(body)}$json$::jsonb)`,
+      )
+    }
+
+    expect(await share(westHigh, numbers[westHigh])).toMatchObject({ status: "success", provisionState: "TEST_REQUIRED" })
+    view = await stage(westHigh)
+    expect(view.handover.allocationProgress.recordedCount).toBe(2)
+    expect(view.handover.allocationProgress.locations.find(location => location.locationId === westHigh)?.status).toBe("recorded")
+    expect(view.handover.forwardingProgress.locations.find(location => location.locationId === westHigh)?.status).toBe("shared")
+    expect(view.lock).toMatchObject({ state: "TEST_REQUIRED", authoritative: null })
+    expect(view.lock.persistent).toBeTruthy()
+    expect(view.handover.nextAction).not.toBe("Record provider and number allocation")
+    expect(await share(westDock, numbers[westDock])).toMatchObject({ status: "success", provisionState: "TEST_REQUIRED" })
+    view = await stage(westDock)
+    expect(view.handover.forwardingProgress.sharedCount).toBe(2)
+    expect(view.handover.allocationProgress.recordedCount).toBe(2)
+    expect(view.handover.nextAction).toBe("Verify AI receptionist test call")
+    expect(view.lock.authoritative).toBeNull()
+    expect(view.lock.persistent).toBeTruthy()
+    const correction = await payload(armed)
+    const correctionProvision = Number(await psql(`select record_version::text from public.service_provisions where location_id = '${westHigh}'`))
+    const correctionBody = allocationBody(armed, correction.body, westHigh, "agent-west-01", "+441632960813", "dev", correctionProvision)
+    correctionBody.allocationVersion = 1
+    expect(await call<{ status: string; reason?: string }>(allocateSql(armed, randomUUID(), correction.version, correctionBody))).toMatchObject({ status: "denied", reason: "setup" })
+
+    async function verifyPassed(location: string, agent: string, callId: string, sessionRef: string) {
+      const current = await payload(armed)
+      const allocationId = await psql(`select id::text from admin_private.commercial_location_allocations where location_id = '${location}' and version = 1`)
+      const instructionId = await psql(`select id::text from admin_private.commercial_forwarding_instructions where location_id = '${location}'`)
+      const provision = Number(await psql(`select record_version::text from public.service_provisions where location_id = '${location}'`))
+      const startedAt = await psql(`select to_json(agent_configured_at + interval '1 second') #>> '{}' from public.service_provisions where location_id = '${location}'`)
+      const endedAt = await psql(`select to_json(agent_configured_at + interval '2 second') #>> '{}' from public.service_provisions where location_id = '${location}'`)
+      const bound = await psql(`
+        WITH cfg AS (
+          SELECT id, subscription_id, customer_id, business_id, entitlement_id, location_id, version, agent_ref, provider_revision, environment
+          FROM admin_private.commercial_location_configurations
+          WHERE subscription_id = '${armed.subscription}' AND location_id = '${location}'
+          ORDER BY version DESC LIMIT 1
+        ),
+        timing AS (
+          SELECT agent_configured_at + interval '1 second' AS started
+          FROM public.service_provisions WHERE location_id = '${location}'
+        ),
+        intent AS (
+          INSERT INTO admin_private.commercial_agent_test_intents(
+            subscription_id, customer_id, business_id, entitlement_id, location_id, actor_id,
+            configuration_id, configuration_version, agent_ref, provider_revision, environment,
+            window_starts_at, window_ends_at, test_session_ref, created_at
+          )
+          SELECT cfg.subscription_id, cfg.customer_id, cfg.business_id, cfg.entitlement_id, cfg.location_id,
+                 '${adminUser}', cfg.id, cfg.version, cfg.agent_ref, cfg.provider_revision, cfg.environment,
+                 timing.started - interval '1 minute', timing.started + interval '30 minutes',
+                 '${sessionRef}', timing.started - interval '30 seconds'
+          FROM cfg CROSS JOIN timing
+          RETURNING id
+        )
+        INSERT INTO admin_private.commercial_agent_test_bindings(intent_id, provider_call_id, bound_at)
+        SELECT intent.id, '${callId}', (SELECT started FROM timing) FROM intent
+        RETURNING id::text
+      `)
+      expect(bound.split("\n")[0]).toMatch(/^[0-9a-f-]{36}$/)
+      const body = {
+        customerId: armed.customer,
+        businessId: armed.business,
+        onboardingRequestId: current.body.onboardingRequestId,
+        onboardingVersion: current.body.onboardingVersion,
+        locationId: location,
+        preferenceVersion: 1,
+        provisionVersion: provision,
+        configurationVersion: 1,
+        allocationId,
+        allocationVersion: 1,
+        instructionId,
+        instructionVersion: 1,
+        evidence: {
+          agentId: agent,
+          agentVersion: 4,
+          agentVersionQuality: "present",
+          availability: "retrieved",
+          callId,
+          callStatus: "ended",
+          callType: "web_call",
+          disconnectionReason: "user_hangup",
+          endedAt,
+          environment: "dev",
+          providerError: false,
+          startedAt,
+          testScope: "AGENT_DIRECT",
+        },
+        qa: {
+          attestation: "I reviewed this controlled agent conversation against the confirmed preferences.",
+          avoidsUnsupportedPromises: true,
+          businessHours: true,
+          callbackWindows: true,
+          callerIdentity: true,
+          conclusion: true,
+          enquiryDetails: true,
+          escalation: true,
+          greeting: true,
+          languageVoice: true,
+          staffConfirmed: true,
+        },
+      }
+      return call<{ status: string; evidenceOutcome?: string; provisionState?: string }>(
+        `select public.admin_commercial_verify_agent_test_call_v1('${adminToken}', '${randomUUID()}', '${armed.subscription}', ${current.version}, $json$${JSON.stringify(body)}$json$::jsonb)`,
+      )
+    }
+
+    expect(await verifyPassed(westHigh, "agent-west-01", "callwest01", "TS-26-A11C0DE2")).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED", provisionState: "AWAITING_CONFIRMATION" })
+    expect(await verifyPassed(westDock, "agent-west-02", "callwest02", "TS-26-A11C0DE3")).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED", provisionState: "AWAITING_CONFIRMATION" })
+    view = await stage(westHigh)
+    expect(view.handover.allocationProgress.recordedCount).toBe(2)
+    expect(view.handover.forwardingProgress.sharedCount).toBe(2)
+    expect(view.handover.testProgress.passedCount).toBe(2)
+    expect(view.handover.preferenceProgress.confirmedCount).toBe(2)
+    expect(view.handover.configurationProgress.recordedCount).toBe(2)
+    expect(view.handover.nextAction).toBe("Confirm readiness for the final telephone connection")
+    expect(view.lock).toMatchObject({ state: "AWAITING_CONFIRMATION", authoritative: null })
+    expect(view.lock.persistent).toBeTruthy()
+
+    await psql(`update public.service_provisions set state = 'READY_FOR_PROVIDER_VERIFICATION' where location_id in ('${westHigh}', '${westDock}')`)
+    view = await stage(westHigh)
+    expect(view.handover.allocationProgress.recordedCount).toBe(2)
+    expect(view.handover.forwardingProgress.sharedCount).toBe(2)
+    expect(view.handover.testProgress.passedCount).toBe(2)
+    expect(view.lock.persistent).toBeTruthy()
+    expect(view.lock.authoritative).toBeNull()
+
+    await psql(`
+      update public.service_provisions
+      set state = 'SUSPENDED', suspended_at = now(), suspension_reason = 'The service is paused without releasing the recorded number.'
+      where location_id in ('${westHigh}', '${westDock}')
+    `)
+    view = await stage(westHigh)
+    expect(view.handover.allocationProgress.recordedCount).toBe(2)
+    expect(view.handover.forwardingProgress.sharedCount).toBe(2)
+    expect(view.handover.testProgress.passedCount).toBe(2)
+    expect(view.lock).toMatchObject({ state: "SUSPENDED", authoritative: null })
+    expect(view.lock.persistent).toBeTruthy()
+
+    await psql(`
+      BEGIN;
+      SAVEPOINT changed_configuration;
+      INSERT INTO admin_private.commercial_location_configurations(
+        subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        preference_id, preference_version, version, business_name, location_name, timezone, opening_hours,
+        exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions, callback_windows,
+        urgent_rules, direct_contact_rules, special_instructions, voice_presentation, accent, spoken_language,
+        additional_languages, pronunciation_notes, provider, environment, agent_ref, provider_revision,
+        configuration_fingerprint, chosen_voice, chosen_language, verification_basis, attestation, recorded_by, request_id
+      )
+      SELECT subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        preference_id, preference_version, version + 1, business_name, location_name, timezone, opening_hours,
+        exceptional_hours, out_of_hours, 'Thank you for calling the changed West Bakery.',
+        enquiry_details, callback_instructions, callback_windows, urgent_rules, direct_contact_rules,
+        special_instructions, voice_presentation, accent, spoken_language, additional_languages, pronunciation_notes,
+        provider, environment, agent_ref, provider_revision, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        chosen_voice, chosen_language, verification_basis, attestation, recorded_by, '${randomUUID()}'
+      FROM admin_private.commercial_location_configurations
+      WHERE subscription_id = '${armed.subscription}' AND location_id = '${westHigh}' AND version = 1;
+      DO $$
+      DECLARE high_status text; dock_status text; recorded integer;
+      BEGIN
+        SELECT loc->>'status' INTO high_status
+        FROM jsonb_array_elements(admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' -> 'locations') loc
+        WHERE loc->>'locationId' = '${westHigh}';
+        SELECT loc->>'status' INTO dock_status
+        FROM jsonb_array_elements(admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' -> 'locations') loc
+        WHERE loc->>'locationId' = '${westDock}';
+        recorded := (admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' ->> 'recordedCount')::integer;
+        IF high_status IS DISTINCT FROM 'review' OR dock_status IS DISTINCT FROM 'recorded' OR recorded IS DISTINCT FROM 1 THEN
+          RAISE EXCEPTION 'configuration change status % / % recorded %', high_status, dock_status, recorded;
+        END IF;
+      END $$;
+      ROLLBACK TO SAVEPOINT changed_configuration;
+
+      SAVEPOINT incorrect_reference;
+      UPDATE public.service_provisions SET provider_binding_ref = 'alloc:${randomUUID()}' WHERE location_id = '${westHigh}';
+      DO $$
+      DECLARE high_status text; persistent uuid;
+      BEGIN
+        SELECT loc->>'status' INTO high_status
+        FROM jsonb_array_elements(admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' -> 'locations') loc
+        WHERE loc->>'locationId' = '${westHigh}';
+        SELECT admin_private.commercial_persistent_allocation_id_v1(entitlement.id) INTO persistent
+        FROM public.product_entitlements entitlement
+        JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
+        WHERE provision.location_id = '${westHigh}';
+        IF high_status IS DISTINCT FROM 'review' OR persistent IS NOT NULL THEN
+          RAISE EXCEPTION 'incorrect reference status % persistent %', high_status, persistent;
+        END IF;
+      END $$;
+      ROLLBACK TO SAVEPOINT incorrect_reference;
+
+      SAVEPOINT location_mismatch;
+      WITH inserted AS (
+        INSERT INTO admin_private.commercial_location_allocations(
+          subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+          configuration_id, configuration_version, preference_version, version, provider, environment,
+          agent_ref, provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+        )
+        SELECT subscription_id, customer_id, business_id, onboarding_request_id, '${westYard}', entitlement_id,
+          configuration_id, configuration_version, preference_version, version, provider, environment,
+          agent_ref, provider_revision, '+441632960818', 'evidence-other-location', verification_basis, attestation,
+          recorded_by, '${randomUUID()}'
+        FROM admin_private.commercial_location_allocations
+        WHERE subscription_id = '${armed.subscription}' AND location_id = '${westHigh}' AND version = 1
+        RETURNING id
+      )
+      UPDATE public.service_provisions
+      SET provider_binding_ref = 'alloc:' || (SELECT id FROM inserted)
+      WHERE location_id = '${westHigh}';
+      DO $$
+      DECLARE high_status text; dock_status text; persistent uuid;
+      BEGIN
+        SELECT loc->>'status' INTO high_status
+        FROM jsonb_array_elements(admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' -> 'locations') loc
+        WHERE loc->>'locationId' = '${westHigh}';
+        SELECT loc->>'status' INTO dock_status
+        FROM jsonb_array_elements(admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' -> 'locations') loc
+        WHERE loc->>'locationId' = '${westDock}';
+        SELECT admin_private.commercial_persistent_allocation_id_v1(entitlement.id) INTO persistent
+        FROM public.product_entitlements entitlement
+        JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
+        WHERE provision.location_id = '${westHigh}';
+        IF high_status IS DISTINCT FROM 'review' OR dock_status IS DISTINCT FROM 'recorded' OR persistent IS NOT NULL THEN
+          RAISE EXCEPTION 'location mismatch status % / % persistent %', high_status, dock_status, persistent;
+        END IF;
+      END $$;
+      ROLLBACK TO SAVEPOINT location_mismatch;
+
+      SAVEPOINT stale_allocation;
+      INSERT INTO admin_private.commercial_location_allocations(
+        subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        configuration_id, configuration_version, preference_version, version, provider, environment,
+        agent_ref, provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+      )
+      SELECT subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        configuration_id, configuration_version, preference_version, version + 1, provider, environment,
+        agent_ref, provider_revision, '+441632960819', 'evidence-stale-02', verification_basis, attestation,
+        recorded_by, '${randomUUID()}'
+      FROM admin_private.commercial_location_allocations
+      WHERE subscription_id = '${armed.subscription}' AND location_id = '${westHigh}' AND version = 1;
+      DO $$
+      DECLARE high_status text; dock_status text; persistent uuid; authoritative uuid;
+      BEGIN
+        SELECT loc->>'status' INTO high_status
+        FROM jsonb_array_elements(admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' -> 'locations') loc
+        WHERE loc->>'locationId' = '${westHigh}';
+        SELECT loc->>'status' INTO dock_status
+        FROM jsonb_array_elements(admin_private.commercial_setup_handover_v1('${armed.subscription}') -> 'allocationProgress' -> 'locations') loc
+        WHERE loc->>'locationId' = '${westDock}';
+        SELECT admin_private.commercial_persistent_allocation_id_v1(entitlement.id),
+               admin_private.commercial_authoritative_allocation_id_v1(entitlement.id)
+          INTO persistent, authoritative
+        FROM public.product_entitlements entitlement
+        JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
+        WHERE provision.location_id = '${westHigh}';
+        IF high_status IS DISTINCT FROM 'review' OR dock_status IS DISTINCT FROM 'recorded' OR persistent IS NOT NULL OR authoritative IS NOT NULL THEN
+          RAISE EXCEPTION 'stale allocation status % / % persistent % authoritative %', high_status, dock_status, persistent, authoritative;
+        END IF;
+      END $$;
+      ROLLBACK TO SAVEPOINT stale_allocation;
+      ROLLBACK;
+    `)
+    view = await stage(westHigh)
+    expect(view.handover.allocationProgress.recordedCount).toBe(2)
+    expect(view.handover.forwardingProgress.sharedCount).toBe(2)
+    expect(view.handover.testProgress.passedCount).toBe(2)
+    expect(view.handover.preferenceProgress.confirmedCount).toBe(2)
+    expect(view.handover.configurationProgress.recordedCount).toBe(2)
+    expect(view.lock.persistent).toBeTruthy()
+    expect(view.lock.authoritative).toBeNull()
+  }, 180000)
 })
 

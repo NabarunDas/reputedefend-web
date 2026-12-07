@@ -14,14 +14,23 @@ import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 const reply = (message: string, status: number, extra?: Record<string, unknown>) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
 
-function missingMessage(missing: { label?: string; path?: string }[]): string {
-  const labels = missing
-    .map(item => item.label || item.path)
-    .filter((label): label is string => Boolean(label))
-  if (labels.length === 0) {
+function gapText(items: { label?: string; path?: string; locationName?: string }[]): string {
+  return items
+    .map(item => {
+      const field = item.label || item.path
+      if (!field) return ""
+      return item.locationName ? `${item.locationName}: ${field}` : field
+    })
+    .filter(Boolean)
+    .join(", ")
+}
+
+function missingMessage(missing: { label?: string; path?: string; locationName?: string }[]): string {
+  const labels = gapText(missing)
+  if (!labels) {
     return "The confirmed preferences are missing a required fact. Do not invent greeting, hours, or contact details."
   }
-  return `These confirmed preferences cannot be recorded yet. Still needed: ${labels.join(", ")}. Do not invent greeting, hours, or contact details.`
+  return `These confirmed preferences cannot be recorded yet. Still needed: ${labels}. Do not invent greeting, hours, or contact details.`
 }
 
 function text(value: unknown, minimum: number, maximum: number): string | null {
@@ -68,27 +77,48 @@ export async function adoptSetupPreferencesCommand(request: NextRequest) {
       const result = await backend().rpc<{
         status: string
         reason?: string
-        missing?: { label?: string; path?: string }[]
-        outstanding?: { label?: string; path?: string }[]
+        recorded?: { locationName?: string; locationId?: string; result?: string }[]
+        missing?: { label?: string; path?: string; locationName?: string }[]
+        outstanding?: { label?: string; path?: string; locationName?: string }[]
+        conflicts?: { locationName?: string; label?: string }[]
       }>("admin_commercial_record_confirmed_preferences_v1", {
         p_token: tokenHash(token),
         p_request: key,
         p_subscription: input.subscriptionId,
       })
       const outstanding = Array.isArray(result.outstanding) ? result.outstanding : []
-      const outstandingNote = outstanding.length > 0
-        ? ` Still to collect: ${outstanding.map(item => item.label || item.path).filter(Boolean).join(", ")}.`
-        : ""
+      const missing = Array.isArray(result.missing) ? result.missing : []
+      const outstandingNote = gapText(outstanding)
+      const recordedNames = (Array.isArray(result.recorded) ? result.recorded : [])
+        .map(item => item.locationName || item.locationId)
+        .filter((name): name is string => Boolean(name))
+      const partial = result.status === "partial" || ((result.status === "recorded" || result.status === "already_recorded") && missing.length > 0)
+      if (partial) {
+        const recordedNote = recordedNames.length > 0
+          ? `Recorded for ${recordedNames.join(", ")}.`
+          : "No authorised location was recorded."
+        const missingNote = gapText(missing) || "a location could not be recorded"
+        return reply(
+          `${recordedNote} Not recorded: ${missingNote}.${outstandingNote ? ` Still to collect: ${outstandingNote}.` : ""} The receptionist is not live.`,
+          409,
+          { missing, outstanding, recorded: result.recorded ?? [] },
+        )
+      }
       switch (result.status) {
         case "recorded":
         case "already_recorded":
-          return reply(`The confirmed customer preferences are recorded for the authorised locations. The receptionist is not live.${outstandingNote}`, 200, { outstanding })
+          return reply(`The confirmed customer preferences are recorded for the authorised locations. The receptionist is not live.${outstandingNote ? ` Still to collect: ${outstandingNote}.` : ""}`, 200, { outstanding })
         case "unauthorized": return reply("Your session has ended. Please sign in again.", 401)
         case "reauth_required": return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
         case "exception":
-          return reply(missingMessage(Array.isArray(result.missing) ? result.missing : []), 409, { missing: result.missing ?? [] })
-        case "conflict":
-          return reply("A recorded preference already differs from this confirmed snapshot. It was left unchanged.", 409)
+          return reply(missingMessage(missing), 409, { missing })
+        case "conflict": {
+          const names = (Array.isArray(result.conflicts) ? result.conflicts : [])
+            .map(item => item.locationName)
+            .filter((name): name is string => Boolean(name))
+          const where = names.length > 0 ? ` for ${names.join(", ")}` : ""
+          return reply(`A recorded preference already differs from this confirmed snapshot${where}. It was left unchanged.`, 409)
+        }
         case "denied":
           return reply("These confirmed preferences cannot be recorded for this subscription.", 403)
         default:

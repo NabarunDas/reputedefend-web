@@ -269,7 +269,9 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
+  context jsonb;
   loc record;
+  gap jsonb;
   mapped jsonb;
   prefs jsonb;
   current_row admin_private.commercial_location_preferences;
@@ -278,44 +280,102 @@ DECLARE
   request_for_location uuid;
   event_request uuid;
   attestation text;
+  special text;
+  pronunciation text;
   recorded jsonb := '[]'::jsonb;
   missing jsonb := '[]'::jsonb;
   outstanding jsonb := '[]'::jsonb;
-  conflicts integer := 0;
+  failed jsonb := '[]'::jsonb;
+  conflicts jsonb := '[]'::jsonb;
+  pending jsonb := '[]'::jsonb;
+  item jsonb;
+  location_missing jsonb;
+  location_outstanding jsonb;
   inserted integer := 0;
+  identical boolean;
 BEGIN
   IF p_review.id IS NULL OR p_review.status IS DISTINCT FROM 'confirmed' OR p_review.confirmed_at IS NULL OR p_actor IS NULL OR p_request IS NULL THEN
-    RETURN jsonb_build_object('status', 'exception', 'reason', 'unconfirmed', 'missing', '[]'::jsonb, 'outstanding', '[]'::jsonb);
+    RETURN jsonb_build_object(
+      'status', 'exception', 'reason', 'unconfirmed',
+      'recorded', '[]'::jsonb, 'failed', '[]'::jsonb, 'conflicts', '[]'::jsonb,
+      'missing', '[]'::jsonb, 'outstanding', '[]'::jsonb
+    );
   END IF;
+  -- Advisory lock, then the subscription row. Callers must use this same order.
   PERFORM pg_advisory_xact_lock(hashtextextended(p_review.subscription_id::text, 0));
   PERFORM 1 FROM public.commercial_subscriptions WHERE id = p_review.subscription_id FOR UPDATE;
+
+  context := admin_private.commercial_setup_admin_context_v1(p_review.subscription_id);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
+    RETURN context || jsonb_build_object(
+      'recorded', '[]'::jsonb, 'failed', '[]'::jsonb, 'conflicts', '[]'::jsonb,
+      'missing', '[]'::jsonb, 'outstanding', '[]'::jsonb
+    );
+  END IF;
+  IF p_review.subscription_id IS DISTINCT FROM (context ->> 'subscriptionId')::uuid
+    OR p_review.customer_id IS DISTINCT FROM (context ->> 'customerId')::uuid
+    OR p_review.business_id IS DISTINCT FROM (context ->> 'businessId')::uuid
+    OR p_review.onboarding_request_id IS DISTINCT FROM (context ->> 'onboardingRequestId')::uuid
+  THEN
+    RETURN jsonb_build_object(
+      'status', 'denied', 'reason', 'ownership',
+      'recorded', '[]'::jsonb, 'failed', '[]'::jsonb, 'conflicts', '[]'::jsonb,
+      'missing', '[]'::jsonb, 'outstanding', '[]'::jsonb
+    );
+  END IF;
+
   attestation := left(
     format(
-      'Adopted from customer-confirmed preference review version %s. No separate staff attestation.',
+      'Adopted from customer-confirmed preference review %s version %s. No separate staff attestation.',
+      p_review.id,
       p_review.review_version
     ),
     500
   );
 
   FOR loc IN
-    SELECT entitlement.id AS entitlement_id, entitlement.location_id, provision.state AS provision_state
-    FROM public.product_entitlements entitlement
-    JOIN public.service_provisions provision
+    SELECT
+      location.id AS location_id,
+      COALESCE(NULLIF(btrim(location.location_name), ''), 'Selected location') AS location_name,
+      entitlement.id AS entitlement_id,
+      provision.state AS provision_state
+    FROM admin_private.onboarding_request_locations selected
+    JOIN public.locations location
+      ON location.id = selected.location_id
+     AND location.business_id = (context ->> 'businessId')::uuid
+    LEFT JOIN public.product_entitlements entitlement
+      ON entitlement.location_id = location.id
+     AND entitlement.business_id = location.business_id
+     AND entitlement.commercial_subscription_id = p_review.subscription_id
+     AND entitlement.component_code = 'TELLOYA'
+     AND entitlement.source_kind = 'COMMERCIAL_SUBSCRIPTION'
+     AND entitlement.state IN ('PENDING', 'ELIGIBLE')
+    LEFT JOIN public.service_provisions provision
       ON provision.entitlement_id = entitlement.id
      AND provision.business_id = entitlement.business_id
      AND provision.location_id = entitlement.location_id
-    WHERE entitlement.commercial_subscription_id = p_review.subscription_id
-      AND entitlement.business_id = p_review.business_id
-      AND entitlement.component_code = 'TELLOYA'
-      AND entitlement.source_kind = 'COMMERCIAL_SUBSCRIPTION'
-      AND entitlement.state IN ('PENDING', 'ELIGIBLE')
-    ORDER BY entitlement.location_id
+    WHERE selected.onboarding_request_id = (context ->> 'onboardingRequestId')::uuid
+    ORDER BY location.id
   LOOP
-    IF loc.provision_state = 'LIVE' OR loc.provision_state IS DISTINCT FROM 'PROFILE_REQUIRED' THEN
-      missing := missing || jsonb_build_array(jsonb_build_object(
+    IF loc.entitlement_id IS NOT NULL THEN
+      PERFORM 1 FROM public.service_provisions WHERE entitlement_id = loc.entitlement_id FOR UPDATE;
+    END IF;
+    location_missing := '[]'::jsonb;
+    location_outstanding := '[]'::jsonb;
+    IF loc.entitlement_id IS NULL OR loc.provision_state = 'LIVE' OR loc.provision_state IS DISTINCT FROM 'PROFILE_REQUIRED' THEN
+      location_missing := jsonb_build_array(jsonb_build_object(
         'path', 'location.' || loc.location_id::text,
         'label', 'Location is not waiting for preferences',
-        'reason', 'missing'
+        'reason', 'missing',
+        'locationId', loc.location_id,
+        'locationName', loc.location_name
+      ));
+      missing := missing || location_missing;
+      failed := failed || jsonb_build_array(jsonb_build_object(
+        'locationId', loc.location_id,
+        'locationName', loc.location_name,
+        'missing', location_missing,
+        'outstanding', '[]'::jsonb
       ));
       CONTINUE;
     END IF;
@@ -323,39 +383,119 @@ BEGIN
       p_review.answers, p_review.location_overrides, loc.location_id
     );
     IF coalesce((mapped ->> 'ok')::boolean, false) IS NOT TRUE THEN
-      missing := missing || coalesce(mapped -> 'missing', '[]'::jsonb);
+      FOR gap IN SELECT value FROM jsonb_array_elements(coalesce(mapped -> 'missing', '[]'::jsonb)) AS element(value)
+      LOOP
+        location_missing := location_missing || jsonb_build_array(
+          gap || jsonb_build_object('locationId', loc.location_id, 'locationName', loc.location_name)
+        );
+      END LOOP;
+      IF jsonb_array_length(location_missing) = 0 THEN
+        location_missing := jsonb_build_array(jsonb_build_object(
+          'path', 'location.' || loc.location_id::text,
+          'label', 'Preference answers',
+          'reason', 'missing',
+          'locationId', loc.location_id,
+          'locationName', loc.location_name
+        ));
+      END IF;
+      missing := missing || location_missing;
+      failed := failed || jsonb_build_array(jsonb_build_object(
+        'locationId', loc.location_id,
+        'locationName', loc.location_name,
+        'missing', location_missing,
+        'outstanding', '[]'::jsonb
+      ));
       CONTINUE;
     END IF;
-    outstanding := outstanding || coalesce(mapped -> 'outstanding', '[]'::jsonb);
+    FOR gap IN SELECT value FROM jsonb_array_elements(coalesce(mapped -> 'outstanding', '[]'::jsonb)) AS element(value)
+    LOOP
+      location_outstanding := location_outstanding || jsonb_build_array(
+        gap || jsonb_build_object('locationId', loc.location_id, 'locationName', loc.location_name)
+      );
+    END LOOP;
     prefs := mapped -> 'preferences';
+    special := NULLIF(prefs ->> 'specialInstructions', '');
+    pronunciation := CASE
+      WHEN prefs -> 'pronunciationNotes' IS NULL OR jsonb_typeof(prefs -> 'pronunciationNotes') = 'null' THEN NULL
+      ELSE prefs ->> 'pronunciationNotes'
+    END;
     SELECT * INTO current_row
     FROM admin_private.commercial_location_preferences pref
     WHERE pref.subscription_id = p_review.subscription_id
       AND pref.location_id = loc.location_id
     ORDER BY pref.version DESC
-    LIMIT 1;
-    IF current_row.id IS NOT NULL
+    LIMIT 1
+    FOR UPDATE;
+    identical := current_row.id IS NOT NULL
       AND current_row.status = 'CONFIRMED'
+      AND current_row.customer_id = p_review.customer_id
+      AND current_row.business_id = p_review.business_id
+      AND current_row.onboarding_request_id = p_review.onboarding_request_id
+      AND current_row.entitlement_id = loc.entitlement_id
+      AND current_row.confirmation_source = 'setup_preference_review'
+      AND current_row.communication_id IS NULL
+      AND current_row.message_id IS NULL
+      AND current_row.customer_confirmed_at = p_review.confirmed_at
+      AND current_row.attestation = attestation
+      AND current_row.timezone = prefs ->> 'timezone'
+      AND current_row.opening_hours = prefs -> 'openingHours'
+      AND current_row.exceptional_hours = prefs ->> 'exceptionalHours'
+      AND current_row.out_of_hours = prefs ->> 'outOfHours'
       AND current_row.greeting = prefs ->> 'greeting'
+      AND current_row.enquiry_details = prefs -> 'enquiryDetails'
       AND current_row.callback_instructions = prefs ->> 'callbackInstructions'
+      AND current_row.callback_windows = prefs -> 'callbackWindows'
       AND current_row.urgent_rules = prefs ->> 'urgentRules'
       AND current_row.direct_contact_rules = prefs ->> 'directContactRules'
+      AND current_row.special_instructions IS NOT DISTINCT FROM special
+      AND current_row.voice_presentation = prefs ->> 'voicePresentation'
       AND current_row.accent = prefs ->> 'accent'
-      AND current_row.opening_hours = prefs -> 'openingHours'
-      AND current_row.customer_confirmed_at = p_review.confirmed_at
-    THEN
+      AND current_row.spoken_language = prefs ->> 'spokenLanguage'
+      AND current_row.additional_languages = coalesce(prefs -> 'additionalLanguages', '[]'::jsonb)
+      AND current_row.pronunciation_notes IS NOT DISTINCT FROM pronunciation;
+    IF identical THEN
+      outstanding := outstanding || location_outstanding;
       recorded := recorded || jsonb_build_array(jsonb_build_object(
-        'locationId', loc.location_id, 'preferenceVersion', current_row.version, 'result', 'already_recorded'
+        'locationId', loc.location_id,
+        'locationName', loc.location_name,
+        'preferenceVersion', current_row.version,
+        'result', 'already_recorded'
       ));
       CONTINUE;
     END IF;
-    IF current_row.id IS NOT NULL AND current_row.customer_confirmed_at = p_review.confirmed_at THEN
-      conflicts := conflicts + 1;
+    IF current_row.id IS NOT NULL AND current_row.status = 'CONFIRMED' THEN
+      conflicts := conflicts || jsonb_build_array(jsonb_build_object(
+        'locationId', loc.location_id,
+        'locationName', loc.location_name,
+        'label', 'Existing preferences differ',
+        'reason', 'changed'
+      ));
       CONTINUE;
     END IF;
-    new_version := coalesce(current_row.version, 0) + 1;
-    request_for_location := admin_private.commercial_request_uuid_v1(p_request, 'pref-' || loc.location_id::text);
-    event_request := admin_private.commercial_request_uuid_v1(p_request, 'evt-' || loc.location_id::text);
+    pending := pending || jsonb_build_array(jsonb_build_object(
+      'locationId', loc.location_id,
+      'locationName', loc.location_name,
+      'entitlementId', loc.entitlement_id,
+      'version', coalesce(current_row.version, 0) + 1,
+      'preferences', prefs,
+      'outstanding', location_outstanding
+    ));
+  END LOOP;
+
+  IF jsonb_array_length(conflicts) > 0 THEN
+    RETURN jsonb_build_object(
+      'status', 'conflict', 'reason', 'changed',
+      'recorded', recorded, 'failed', failed, 'conflicts', conflicts,
+      'missing', missing, 'outstanding', outstanding
+    );
+  END IF;
+
+  FOR item IN SELECT value FROM jsonb_array_elements(pending) AS element(value)
+  LOOP
+    prefs := item -> 'preferences';
+    new_version := (item ->> 'version')::integer;
+    request_for_location := admin_private.commercial_request_uuid_v1(p_request, 'pref-' || (item ->> 'locationId'));
+    event_request := admin_private.commercial_request_uuid_v1(p_request, 'evt-' || (item ->> 'locationId'));
     INSERT INTO admin_private.commercial_location_preferences(
       subscription_id, customer_id, business_id, onboarding_request_id, location_id,
       entitlement_id, version, status, timezone, opening_hours,
@@ -366,7 +506,7 @@ BEGIN
       recorded_by, request_id
     ) VALUES (
       p_review.subscription_id, p_review.customer_id, p_review.business_id, p_review.onboarding_request_id,
-      loc.location_id, loc.entitlement_id, new_version, 'CONFIRMED',
+      (item ->> 'locationId')::uuid, (item ->> 'entitlementId')::uuid, new_version, 'CONFIRMED',
       prefs ->> 'timezone', prefs -> 'openingHours',
       prefs ->> 'exceptionalHours', prefs ->> 'outOfHours', prefs ->> 'greeting',
       prefs -> 'enquiryDetails', prefs ->> 'callbackInstructions',
@@ -374,39 +514,44 @@ BEGIN
       NULLIF(prefs ->> 'specialInstructions', ''),
       prefs ->> 'voicePresentation', prefs ->> 'accent', prefs ->> 'spokenLanguage',
       coalesce(prefs -> 'additionalLanguages', '[]'::jsonb),
-      CASE WHEN jsonb_typeof(prefs -> 'pronunciationNotes') = 'null' THEN NULL ELSE prefs ->> 'pronunciationNotes' END,
+      CASE
+        WHEN prefs -> 'pronunciationNotes' IS NULL OR jsonb_typeof(prefs -> 'pronunciationNotes') = 'null' THEN NULL
+        ELSE prefs ->> 'pronunciationNotes'
+      END,
       'setup_preference_review', NULL, NULL, attestation, p_review.confirmed_at,
       p_actor, request_for_location
     ) RETURNING id INTO preference_id;
     INSERT INTO admin_private.commercial_preference_events(
       preference_id, subscription_id, location_id, actor_id, request_id, operation, version
     ) VALUES (
-      preference_id, p_review.subscription_id, loc.location_id, p_actor, event_request, 'confirm_preferences', new_version
+      preference_id, p_review.subscription_id, (item ->> 'locationId')::uuid, p_actor, event_request, 'confirm_preferences', new_version
     );
     PERFORM admin_private.telloya_sync_extraction_fields_v1(
-      loc.location_id, p_review.subscription_id, prefs -> 'enquiryDetails'
+      (item ->> 'locationId')::uuid, p_review.subscription_id, prefs -> 'enquiryDetails'
     );
+    outstanding := outstanding || coalesce(item -> 'outstanding', '[]'::jsonb);
     recorded := recorded || jsonb_build_array(jsonb_build_object(
-      'locationId', loc.location_id, 'preferenceVersion', new_version, 'result', 'recorded'
+      'locationId', item ->> 'locationId',
+      'locationName', item ->> 'locationName',
+      'preferenceVersion', new_version,
+      'result', 'recorded'
     ));
     inserted := inserted + 1;
   END LOOP;
 
-  IF conflicts > 0 THEN
-    RETURN jsonb_build_object(
-      'status', 'conflict', 'reason', 'changed',
-      'recorded', recorded, 'missing', missing, 'outstanding', outstanding
-    );
-  END IF;
-  IF jsonb_array_length(recorded) = 0 THEN
-    RETURN jsonb_build_object(
-      'status', 'exception', 'reason', 'not_recorded',
-      'recorded', recorded, 'missing', missing, 'outstanding', outstanding
-    );
-  END IF;
   RETURN jsonb_build_object(
-    'status', CASE WHEN inserted = 0 THEN 'already_recorded' ELSE 'recorded' END,
-    'recorded', recorded, 'missing', missing, 'outstanding', outstanding
+    'status', CASE
+      WHEN jsonb_array_length(recorded) = 0 THEN 'exception'
+      WHEN jsonb_array_length(failed) > 0 OR jsonb_array_length(missing) > 0 THEN 'partial'
+      WHEN inserted = 0 THEN 'already_recorded'
+      ELSE 'recorded'
+    END,
+    'reason', CASE WHEN jsonb_array_length(recorded) = 0 THEN 'not_recorded' ELSE NULL END,
+    'recorded', recorded,
+    'failed', failed,
+    'conflicts', conflicts,
+    'missing', missing,
+    'outstanding', outstanding
   );
 END;
 $$;
@@ -475,7 +620,7 @@ GRANT EXECUTE ON FUNCTION public.admin_commercial_record_confirmed_preferences_v
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_commercial_record_confirmed_preferences_v1(text, uuid, uuid) IS
-  'Records an already-confirmed customer preference snapshot for authorised locations. No second staff attestation. Does not provision a provider, buy a number, or activate a service.';
+  'Records an already-confirmed customer preference snapshot for authorised locations after the same subscription, payment, membership, onboarding, and location checks as other setup commands. A conflicting confirmed configuration is left unchanged. No second staff attestation. Does not provision a provider, buy a number, or activate a service.';
 
 CREATE OR REPLACE FUNCTION public.customer_portal_setup_preference_review_command_v1(
   p_token_hash text,
@@ -503,6 +648,7 @@ DECLARE
   v_notes text;
   readiness admin_private.commercial_setup_configuration_readiness;
   adoption jsonb;
+  eligibility jsonb;
 BEGIN
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
@@ -553,6 +699,8 @@ BEGIN
     );
   END IF;
 
+  -- Same order as record_confirmed_review_preferences_v1: advisory lock, then the row.
+  PERFORM pg_advisory_xact_lock(hashtextextended(((context ->> 'subscriptionId')::uuid)::text, 0));
   PERFORM 1 FROM public.commercial_subscriptions
   WHERE id = (context ->> 'subscriptionId')::uuid
   FOR UPDATE;
@@ -583,6 +731,24 @@ BEGIN
   END IF;
   IF review.status IS DISTINCT FROM 'ready_for_review' THEN
     response := jsonb_build_object('status', 'invalid', 'reason', 'not_ready', 'reviewStatus', review.status);
+    RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+      p_request, customer, fingerprint, response
+    );
+  END IF;
+
+  eligibility := admin_private.commercial_setup_admin_context_v1((context ->> 'subscriptionId')::uuid);
+  IF eligibility ->> 'status' IS DISTINCT FROM 'ready' THEN
+    response := eligibility;
+    RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
+      p_request, customer, fingerprint, response
+    );
+  END IF;
+  IF review.customer_id IS DISTINCT FROM (eligibility ->> 'customerId')::uuid
+    OR review.business_id IS DISTINCT FROM (eligibility ->> 'businessId')::uuid
+    OR review.onboarding_request_id IS DISTINCT FROM (eligibility ->> 'onboardingRequestId')::uuid
+    OR review.subscription_id IS DISTINCT FROM (eligibility ->> 'subscriptionId')::uuid
+  THEN
+    response := jsonb_build_object('status', 'denied', 'reason', 'ownership');
     RETURN admin_private.commercial_setup_questionnaire_store_receipt_v1(
       p_request, customer, fingerprint, response
     );

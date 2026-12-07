@@ -2276,8 +2276,8 @@ export const migrationChain: readonly MigrationEntry[] = [
   {
     // Source-only. Records confirmed customer preferences for authorised
     // locations and keeps a paid accepted offer readable. No data change.
-    // Repository file: 73566 bytes. MD5 f29e59e7f4d276bf383844d7260a8796.
-    // SHA-256 b36c0a0d5b9f74e80cff47b455325c0c4a2d7dbaee96a29de34c075a3f5ec072.
+    // Repository file: 81021 bytes. MD5 3fcf05025c5c347f9fa6cf904bee3581.
+    // SHA-256 76ad8777b985fbe6444d2a164c266c04d685783a0f524e1a036304af8bec8a37.
     // Do not apply to hosted DEV or Production from this change.
     version: "20261207120000",
     filename: "20261207120000_telloya_setup_handover_v1.sql",

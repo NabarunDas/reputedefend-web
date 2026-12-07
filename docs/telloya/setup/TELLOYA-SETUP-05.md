@@ -25,7 +25,8 @@ It does **not** create agents, purchase numbers, configure Twilio, enable live f
 | Verified DEV applied count | **141** |
 | Verified DEV applied head | `20261204200000` commercial setup preference review |
 | SETUP-04 appliedToDev | `true` (applied exactly once; do not replay) |
-| Repository migration head | `20261205010000` (source-only pending) |
+| Repository migration head when authored | `20261205010000`, later applied exactly once on clean DEV (142 entries) |
+| Pending repository file | `20261207010000_commercial_quantity_trigger_definer_v1.sql` |
 | Production | Unchanged historical head `20261014170000` |
 
 Do not edit or replay applied migrations. Do not apply SETUP-05 from Cursor.
@@ -43,13 +44,13 @@ Authoritative workflow after this package:
 
 Do not use `telloya_voice_number_bindings` with `active=true` for commercially owned numbers. Commercial guard already rejects that combination. The operational webhook does not activate those bindings.
 
-## Source-only migration
+## Migration
 
 - File: `supabase/migrations/20261205010000_telloya_operational_call_integration_v1.sql`
 - 118324 characters / 118328 bytes
 - MD5 `09c745ef871abf2f0c03ed31cbfd2cf8`
 - SHA-256 `fb92ef19f1137f2d8688697504c0f047be6369e77a2b7924998463368b487d93`
-- `appliedToDev: false`, `containsDataChange: true` (one DRAFT `TELLOYA_ENQUIRY_CAPTURED` catalogue row), `safeToReplay: false`
+- `appliedToDev: true` on clean DEV (142 applied entries, head `20261205010000`, applied exactly once). `containsDataChange: true` (one DRAFT `TELLOYA_ENQUIRY_CAPTURED` catalogue row), `safeToReplay: false`. Do not replay. Do not apply to Production.
 
 The file extends `telloya_voice_leads`; it does not create a second call table, lead table, usage ledger, polling notification worker, or customer dashboard. Missing analysis is reconciled through `telloya_operational_reconcile_missing_analysis_v1` (called from ingest, including duplicates, and from the existing job worker start). Pending enquiry mail without a communication is listed by `telloya_enquiry_list_pending_mail_v1` from the same job worker start and composed through the existing queue RPC. Approved-template mail uses `telloya_enquiry_queue_mail_v1` plus the existing dispatcher. Production is not given a customer origin in this phase.
 
@@ -157,7 +158,7 @@ No unsupported AI-training or retention assurances.
 
 ## Owner runbook (ChatGPT + owner)
 
-1. Confirm DEV ledger is 141 / `20261204200000`. Do not replay SETUP-04. Apply SETUP-05 only after independent review.
+1. Clean DEV already has 142 applied migrations and head `20261205010000`. SETUP-05 is applied exactly once. Do not replay SETUP-04 or SETUP-05. The only pending repository file is `20261207010000_commercial_quantity_trigger_definer_v1.sql`.
 2. Deploy Admin with the webhook route. Do not set `TELLOYA_VOICE_WEBHOOK_ENABLED` until signature verification is ready.
 3. Set `TELLOYA_RETELL_DEV_API_KEY` on Admin Preview. Never put it in client env or this document.
 4. Exclude `dev-hooks.profilerelaunch.com` from Vercel Authentication for POST `/api/webhooks/retell` the same way Resend is excluded. Keep session protection on every other Admin path.

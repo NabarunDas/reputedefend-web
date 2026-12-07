@@ -136,7 +136,7 @@ describe("Telloya admin preview journey", () => {
     expect(migrationHead.filename).toBe("20261207010000_commercial_quantity_trigger_definer_v1.sql")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261205010000_telloya_operational_call_integration_v1.sql", "20261207010000_commercial_quantity_trigger_definer_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261207010000_commercial_quantity_trigger_definer_v1.sql"])
   })
 
   it("covers the other catalogue choices and the closed paths", () => {

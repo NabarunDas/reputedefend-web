@@ -181,7 +181,7 @@ export function QuestionnaireForm({
   initialAssistance?: SetupAssistanceView | null
 }) {
   const router = useRouter()
-  const [step, setStep] = useState<QuestionnaireStep>(initialStep)
+  const [step, setStep] = useState<QuestionnaireStep>(draftStatus === "submitted" ? "review" : initialStep)
   const [answers, setAnswers] = useState(initialAnswers)
   const [uncertainty, setUncertainty] = useState(initialUncertainty)
   const [status, setStatus] = useState<"none" | "draft" | "submitted">(draftStatus)
@@ -507,10 +507,6 @@ export function QuestionnaireForm({
   }, [answers, uncertainty, dirty, step])
 
   useEffect(() => {
-    if (locked && step !== "review") setStep("review")
-  }, [locked, step])
-
-  useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirtyRef.current) return
       event.preventDefault()
@@ -526,6 +522,7 @@ export function QuestionnaireForm({
   }
 
   const go = async (next: QuestionnaireStep) => {
+    if (status === "submitted" && !amending) return
     const ok = await persist("save", next, answers, uncertainty)
     if (!ok) return
     setStep(next)
@@ -742,7 +739,7 @@ export function QuestionnaireForm({
             <ol>
               {QUESTIONNAIRE_STEPS.map((key, index) => (
                 <li key={key} className={key === step ? "is-current" : index < stepIndex ? "is-done" : undefined}>
-                  <button type="button" onClick={() => void go(key)} disabled={busy}>
+                  <button type="button" onClick={() => void go(key)} disabled={busy || locked}>
                     <span className="setup-questionnaire-step-index">{index + 1}</span>
                     <span>{QUESTIONNAIRE_STEP_LABELS[key]}</span>
                   </button>

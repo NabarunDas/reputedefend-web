@@ -11,7 +11,6 @@ import {
   isCallInstructionCode,
 } from "./preference-instruction-map"
 
-const WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const
 const SHORT_DAY = {
   mon: "monday",
   tue: "tuesday",
@@ -22,7 +21,7 @@ const SHORT_DAY = {
   sun: "sunday",
 } as const
 
-type WeekDay = (typeof WEEK)[number]
+type WeekDay = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday"
 
 export type PreferenceGap = {
   path: string

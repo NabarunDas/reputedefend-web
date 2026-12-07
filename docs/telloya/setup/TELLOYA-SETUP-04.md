@@ -30,7 +30,7 @@ Controlled transition from a completed setup consultation to customer-confirmed 
 | Verified DEV applied head | `20261204200000` commercial setup preference review |
 | SETUP-03 appliedToDev | `true` (independently verified as applied exactly once; do not replay) |
 | SETUP-04 appliedToDev | `true` (independently verified as applied exactly once; PR #559 merge `9c329af0`; do not replay) |
-| Repository migration head after SETUP-05 | `20261205010000` (source-only pending operational call integration) |
+| SETUP-05 on clean DEV | `20261205010000` applied exactly once (142 entries). Pending repository file is `20261207010000_commercial_quantity_trigger_definer_v1.sql` |
 | Production | Unchanged historical head `20261014170000` |
 
 Do not replay or edit applied migrations. SETUP-04 is already on DEV. Do not apply SETUP-04 from Cursor.
@@ -133,7 +133,7 @@ Customer-portal PGlite suites that pin the pending-upgrade filename chain after 
 
 ## Known limitations
 
-- Migration `20261204200000` is applied on DEV (141 / PR #559). Do not replay it. SETUP-05 (`20261205010000`) remains source-only until independent ChatGPT review and DEV approval
+- Migration `20261204200000` is applied on DEV (141 / PR #559). Do not replay it. SETUP-05 (`20261205010000`) is applied exactly once on clean DEV (142 entries, head `20261205010000`). Do not replay it. The only pending repository file is `20261207010000_commercial_quantity_trigger_definer_v1.sql`
 - Admin snapshot editing reuses labelled summaries plus outstanding/next-action fields; answer edits go through the existing questionnaire then `prepare`
 - Configuration readiness is input only — SETUP-05 must not treat it as a live agent
 - Communication templates are DRAFT definitions only

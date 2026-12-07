@@ -34,6 +34,7 @@ let session = ""
 let planNumber = 400
 let refNumber = 0
 let serial = 0
+let transactionOpen = true
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -445,11 +446,12 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  if (!transactionOpen) return
   await db.exec("ROLLBACK TO SAVEPOINT begin_setup")
 })
 
 afterAll(async () => {
-  await db.exec("ROLLBACK")
+  if (transactionOpen) await db.exec("ROLLBACK")
   await db.close()
 })
 
@@ -725,4 +727,245 @@ describe("audited admin begin setup", () => {
     expect((await effects(armed.prepared.subscription)).guard_entitlements).toBe(1)
     expect((await effects(armed.prepared.subscription)).allocations).toBe(0)
   })
+
+  it("commits begin setup as service_role and still rejects over-allocation", async () => {
+    const correction = readFileSync(
+      new URL("../../../../supabase/migrations/20261207010000_commercial_quantity_trigger_definer_v1.sql", import.meta.url),
+      "utf8",
+    )
+    expect(correction).toContain("Do not apply this file to DEV")
+    expect(correction).toContain("Do not apply this file to Production")
+    expect(correction).toContain("SECURITY DEFINER")
+    expect(correction).not.toMatch(/GRANT\s+(SELECT|INSERT|UPDATE|ALL)\s+ON\s+TABLE/i)
+
+    const privilege = await rows<{
+      definer: boolean
+      search_path: string[] | null
+      anon_execute: boolean
+      authenticated_execute: boolean
+      service_execute: boolean
+      service_subscriptions: boolean
+      service_items: boolean
+      service_entitlements: boolean
+      service_allocations: boolean
+      anon_subscriptions: boolean
+    }>(
+      `select prosecdef as definer, proconfig as search_path,
+        has_function_privilege('anon', 'admin_private.enforce_purchased_location_quantity_v1()', 'EXECUTE') as anon_execute,
+        has_function_privilege('authenticated', 'admin_private.enforce_purchased_location_quantity_v1()', 'EXECUTE') as authenticated_execute,
+        has_function_privilege('service_role', 'admin_private.enforce_purchased_location_quantity_v1()', 'EXECUTE') as service_execute,
+        has_table_privilege('service_role', 'public.commercial_subscriptions', 'SELECT') as service_subscriptions,
+        has_table_privilege('service_role', 'public.commercial_subscription_items', 'SELECT') as service_items,
+        has_table_privilege('service_role', 'public.product_entitlements', 'SELECT') as service_entitlements,
+        has_table_privilege('service_role', 'public.bundle_guard_allocations', 'SELECT') as service_allocations,
+        has_table_privilege('anon', 'public.commercial_subscriptions', 'SELECT') as anon_subscriptions
+       from pg_proc
+       where oid = 'admin_private.enforce_purchased_location_quantity_v1()'::regprocedure`,
+    )
+    expect(privilege[0]).toMatchObject({
+      definer: true,
+      anon_execute: false,
+      authenticated_execute: false,
+      service_execute: false,
+      service_subscriptions: false,
+      service_items: false,
+      service_entitlements: false,
+      service_allocations: false,
+      anon_subscriptions: false,
+    })
+    expect(privilege[0].search_path?.join(" ")).toContain("search_path=")
+    const definition = await rows<{ def: string }>(
+      `select pg_get_functiondef('admin_private.enforce_purchased_location_quantity_v1()'::regprocedure) as def`,
+    )
+    expect(definition[0].def).toContain("FOR UPDATE")
+    expect(definition[0].def).toContain("open locations exceed the purchased quantity")
+    const deferred = await rows<{ name: string; relation: string }>(
+      `select tgname as name, tgrelid::regclass::text as relation
+       from pg_trigger where tgdeferrable and not tgisinternal
+       order by tgname`,
+    )
+    expect(deferred).toEqual([
+      { name: "bundle_guard_allocations_quantity", relation: "bundle_guard_allocations" },
+      { name: "product_entitlements_quantity", relation: "product_entitlements" },
+    ])
+    const writers = await rows<{ name: string }>(
+      `select p.proname as name
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public'
+         and (
+           p.prosrc ilike '%insert into public.product_entitlements%'
+           or p.prosrc ilike '%insert into public.bundle_guard_allocations%'
+         )
+       order by p.proname`,
+    )
+    expect(writers.map(row => row.name)).toEqual(["admin_commercial_begin_setup_v1"])
+    const invokerCommands = await rows<{ name: string }>(
+      `select p.proname as name
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname like 'admin_commercial_%' and not p.prosecdef
+       order by p.proname`,
+    )
+    expect(invokerCommands).toEqual([])
+
+    const armed = await pay({ locations: [high] })
+    const current = await versions(armed.prepared.subscription)
+    await db.exec("SET LOCAL ROLE service_role")
+    const started = await rpc<Row>("admin_commercial_begin_setup_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      current.subscription_version,
+      JSON.stringify(commandPayload(current, armed.prepared.business)),
+    ])
+    expect(started).toMatchObject({ status: "success", entitlementCount: 1, operationalStatus: "setup_started" })
+    transactionOpen = false
+    expect(await commitMessage()).toBe("")
+    expect(await rows<{ operation: string }>(
+      `select operation from admin_private.commercial_setup_events where subscription_id = $1`,
+      [armed.prepared.subscription],
+    )).toEqual([{ operation: "begin_setup" }])
+    expect((await effects(armed.prepared.subscription)).entitlements).toBe(1)
+
+    await db.exec("BEGIN")
+    await db.exec("SET LOCAL ROLE service_role")
+    const unauthorised = await rpc<Row>("admin_commercial_begin_setup_v1", [
+      "b".repeat(64), randomUUID(), armed.prepared.subscription, current.subscription_version,
+      JSON.stringify(commandPayload(current, armed.prepared.business)),
+    ])
+    expect(unauthorised).toEqual({ status: "unauthorized" })
+    expect(await commitMessage()).toBe("")
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_setup_events where subscription_id = $1`,
+      [armed.prepared.subscription],
+    )).toEqual([{ count: 1 }])
+
+    await db.exec("BEGIN")
+    await db.exec("SET LOCAL ROLE anon")
+    await expect(rpc("admin_commercial_begin_setup_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+      JSON.stringify(commandPayload(current, armed.prepared.business)),
+    ])).rejects.toThrow(/permission denied/)
+    await db.exec("ROLLBACK")
+
+    await db.exec("BEGIN")
+    const over = await pay({ business: twin, locations: [yard] })
+    const side = randomUUID()
+    await db.query(
+      `insert into public.locations(id, business_id, country, location_name) values ($1, $2, 'GB', 'Side')`,
+      [side, twin],
+    )
+    await db.query(
+      `insert into public.product_entitlements(
+        id, business_id, location_id, component_code, source_kind, commercial_subscription_id, state
+      ) values ($1, $2, $3, 'TELLOYA', 'COMMERCIAL_SUBSCRIPTION', $4, 'PENDING')`,
+      [randomUUID(), twin, side, over.prepared.subscription],
+    )
+    const overVersion = await versions(over.prepared.subscription)
+    await db.exec("SET LOCAL ROLE service_role")
+    const overStarted = await rpc<Row>("admin_commercial_begin_setup_v1", [
+      adminToken, randomUUID(), over.prepared.subscription, overVersion.subscription_version,
+      JSON.stringify(commandPayload(overVersion, over.prepared.business)),
+    ])
+    expect(overStarted.status).toBe("success")
+    const overCommit = await commitMessage()
+    expect(overCommit).toMatch(/open locations exceed the purchased quantity/)
+    expect(overCommit).not.toMatch(/permission denied/)
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_setup_events where subscription_id = $1`,
+      [over.prepared.subscription],
+    )).toEqual([{ count: 0 }])
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from public.product_entitlements where commercial_subscription_id = $1`,
+      [over.prepared.subscription],
+    )).toEqual([{ count: 0 }])
+
+    await db.exec(`
+      create function public.probe_guard_allocation_v1(
+        p_subscription uuid, p_customer uuid, p_business uuid, p_location uuid
+      ) returns void
+      language plpgsql
+      security definer
+      set search_path = ''
+      as $fn$
+      begin
+        insert into public.bundle_guard_allocations(
+          subscription_id, customer_id, business_id, location_id, state
+        ) values (p_subscription, p_customer, p_business, p_location, 'RESERVED');
+      end
+      $fn$;
+      revoke all on function public.probe_guard_allocation_v1(uuid, uuid, uuid, uuid)
+        from public, anon, authenticated;
+      grant execute on function public.probe_guard_allocation_v1(uuid, uuid, uuid, uuid) to service_role;
+    `)
+    try {
+      await db.exec("BEGIN")
+      const complete = await pay({ product: "COMPLETE", locations: [oven] })
+      await db.exec("SET LOCAL ROLE service_role")
+      await db.query(`select public.probe_guard_allocation_v1($1, $2, $3, $4)`, [
+        complete.prepared.subscription, alex, kitchen, oven,
+      ])
+      expect(await commitMessage()).toBe("")
+      expect(await rows<{ count: number }>(
+        `select count(*)::int as count from public.bundle_guard_allocations where subscription_id = $1`,
+        [complete.prepared.subscription],
+      )).toEqual([{ count: 1 }])
+
+      await db.exec("BEGIN")
+      await db.exec("SET LOCAL ROLE service_role")
+      await db.query(`select public.probe_guard_allocation_v1($1, $2, $3, $4)`, [
+        complete.prepared.subscription, alex, kitchen, counter,
+      ])
+      const guardCommit = await commitMessage()
+      expect(guardCommit).toMatch(/open locations exceed the purchased quantity/)
+      expect(guardCommit).not.toMatch(/permission denied/)
+      expect(await rows<{ count: number }>(
+        `select count(*)::int as count from public.bundle_guard_allocations where subscription_id = $1`,
+        [complete.prepared.subscription],
+      )).toEqual([{ count: 1 }])
+    } finally {
+      await db.exec("drop function if exists public.probe_guard_allocation_v1(uuid, uuid, uuid, uuid)")
+    }
+
+    await db.exec("BEGIN")
+    await db.exec("SET LOCAL ROLE service_role")
+    await expect(db.query(`select id from public.commercial_subscriptions limit 1`)).rejects.toThrow(/permission denied for table commercial_subscriptions/)
+    await db.exec("ROLLBACK")
+    await db.exec("BEGIN")
+    await db.exec("SET LOCAL ROLE service_role")
+    await expect(db.query(`select id from public.product_entitlements limit 1`)).rejects.toThrow(/permission denied for table product_entitlements/)
+    await db.exec("ROLLBACK")
+    await db.exec("BEGIN")
+    await db.exec("SET LOCAL ROLE service_role")
+    await expect(db.query(
+      `insert into public.bundle_guard_allocations(subscription_id, customer_id, business_id, location_id, state)
+       values ($1, $2, $3, $4, 'RESERVED')`,
+      [armed.prepared.subscription, alex, bakery, high],
+    )).rejects.toThrow(/permission denied/)
+    await db.exec("ROLLBACK")
+  }, 120000)
 })
+
+function errorText(error: unknown) {
+  if (error instanceof Error) {
+    const cause = error.cause instanceof Error ? error.cause.message : ""
+    return `${error.message} ${cause}`
+  }
+  return String(error)
+}
+
+async function commitMessage() {
+  try {
+    await db.exec("COMMIT")
+    return ""
+  } catch (error) {
+    const text = errorText(error)
+    try {
+      await db.exec("ROLLBACK")
+    } catch {
+      // A failed COMMIT already rolled the transaction back.
+    }
+    return text
+  }
+}

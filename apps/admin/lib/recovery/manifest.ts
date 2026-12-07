@@ -2234,25 +2234,43 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only: operational call integration (TELLOYA-SETUP-05).
-    // Repository file: 118324 characters / 118328 bytes. MD5
-    // 09c745ef871abf2f0c03ed31cbfd2cf8. SHA-256
+    // Applied once to clean DEV (TELLOYA-SETUP-05). Independently verified as
+    // applied exactly once. Repository file: 118324 characters / 118328 bytes.
+    // MD5 09c745ef871abf2f0c03ed31cbfd2cf8. SHA-256
     // fb92ef19f1137f2d8688697504c0f047be6369e77a2b7924998463368b487d93.
     // containsDataChange true because the file inserts one DRAFT
     // TELLOYA_ENQUIRY_CAPTURED catalogue row outside a function body. That row
     // is not a customer, payment, subscription, invitation, communication or
     // session record. The template stays DRAFT. Do not approve, dispatch mail,
-    // open admission, apply from Cursor, or apply to Production.
+    // open admission, replay, or apply to Production.
     version: "20261205010000",
     filename: "20261205010000_telloya_operational_call_integration_v1.sql",
     step: "Telloya operational call integration",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
       category: "Telloya operational call integration",
       probe: "public.telloya_operational_ingest_event_v1",
+    },
+  },
+  {
+    // Source-only. Schema and one function attribute. No data change.
+    // Repository file: 3030 characters / 3030 bytes. MD5
+    // 70c2de85069df9de7873ec90156ded8e. SHA-256
+    // 796a7d2256247e85a1d04101b58cd9cc20073903a5f44b46edbc53deaf747845.
+    // Do not apply to DEV or Production from this change.
+    version: "20261207010000",
+    filename: "20261207010000_commercial_quantity_trigger_definer_v1.sql",
+    step: "Commercial quantity trigger definer",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Commercial purchased quantity",
+      probe: "admin_private.enforce_purchased_location_quantity_v1",
     },
   },
 ]
@@ -2266,8 +2284,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261204200000` (entry 141). Repository migration head is `20261205010000`
- * (source-only, pending — Telloya operational call integration).
+ * `20261205010000` (entry 142). Repository migration head is `20261207010000`
+ * (source-only, pending — commercial quantity trigger definer).
+ * `20261205010000` is applied exactly once and must not be replayed.
  * The previous live DEV ledger contained 138 entries and ended at
  * `20261203120000`. The previous ledger contained 137 entries and ended at
  * `20261203010000`. The previous ledger contained 136 entries and ended at
@@ -2426,9 +2445,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261204200000` (141 ledger entries). Repository
- * migration head is `20261205010000`. `pendingMigrations()` contains only
- * `20261205010000_telloya_operational_call_integration_v1.sql`.
+ * Applied DEV head is `20261205010000` (142 ledger entries). Repository
+ * migration head is `20261207010000`. `pendingMigrations()` contains
+ * source-only `20261207010000_commercial_quantity_trigger_definer_v1.sql`.
+ * `20261205010000_telloya_operational_call_integration_v1.sql` was applied
+ * once to DEV and must not be replayed. Do not apply it to Production.
  * `20261204200000_commercial_setup_preference_review_v1.sql` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
  * `20261203200000_commercial_setup_assistance_consultation_v1.sql`,

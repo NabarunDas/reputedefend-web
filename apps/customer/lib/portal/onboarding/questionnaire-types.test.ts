@@ -8,6 +8,8 @@ import {
   parseQuestionnaireAnswers,
   parseQuestionnaireLocationOverrides,
   parseQuestionnaireUncertainty,
+  acceptSuggestedOpeningHours,
+  defaultWeeklyHours,
   questionnaireProgress,
   suggestedQuestionnaireAnswers,
 } from "./questionnaire-types"
@@ -138,5 +140,13 @@ describe("questionnaire contract", () => {
     expect(progress.answeredSections).toBe(1)
     expect(buildQuestionnaireReview(edited, { "business.description": true }, baseline)[0]?.fields
       .find(field => field.key === "business.description")?.kind).toBe("needs_help")
+  })
+
+  it("persists suggested opening hours unchanged when the customer accepts them", () => {
+    const answers = emptyQuestionnaireAnswers()
+    expect(answers.hours.openingHours).toBeNull()
+    const accepted = acceptSuggestedOpeningHours(answers)
+    expect(accepted.hours.openingHours).toEqual(defaultWeeklyHours())
+    expect(acceptSuggestedOpeningHours(accepted)).toBe(accepted)
   })
 })

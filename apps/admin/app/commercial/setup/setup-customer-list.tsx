@@ -27,14 +27,15 @@ export function SetupCustomerList({ items }: { items: readonly SetupQueueItem[] 
   const visible = useMemo(() => filterSetupQueueItems(items, filter), [items, filter])
   if (items.length === 0) return <EmptyState>No paid Telloya or Complete subscription is waiting for setup.</EmptyState>
   return <>
-    <div role="group" aria-label="Setup queue filters">
-      <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{setupFilterLabel("all")}</button>
-      {SETUP_QUEUE_FILTERS.map(value => (
-        <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
-          {setupFilterLabel(value)}
-        </button>
-      ))}
-    </div>
+    <label>
+      Show
+      <select aria-label="Setup queue filter" value={filter} onChange={event => setFilter(event.target.value as SetupQueueFilter | "all")}>
+        <option value="all">{setupFilterLabel("all")}</option>
+        {SETUP_QUEUE_FILTERS.map(value => (
+          <option key={value} value={value}>{setupFilterLabel(value)}</option>
+        ))}
+      </select>
+    </label>
     {visible.length === 0 ? <EmptyState>No subscriptions match this setup filter.</EmptyState> : (
       <div className="table-scroll" role="region" aria-label="Customers in setup" tabIndex={0}>
         <table>
@@ -60,10 +61,15 @@ export function SetupCustomerList({ items }: { items: readonly SetupQueueItem[] 
               <td>
                 {item.plan} · {money(item.monthlyPriceMinor)} a month
                 <br />
-                <span className="muted">{item.locations.length === 0 ? "No location selected" : item.locations.map(location => location.locationName).join(", ")}</span>
+                {item.locations.length === 0 ? <span className="muted">No location selected</span> : (() => {
+                  const names = item.locations
+                    .map(location => location.locationName.trim())
+                    .filter(name => name.toLowerCase() !== item.businessName.trim().toLowerCase())
+                  return names.length === 0 ? null : <span className="muted">{names.join(", ")}</span>
+                })()}
               </td>
               <td>
-                <Badge tone="success">Verified initial settlement</Badge>
+                <Badge tone="success">Payment verified</Badge>
                 <br />
                 <span className="muted">{ukDate(item.paymentConfirmedAt)}</span>
               </td>

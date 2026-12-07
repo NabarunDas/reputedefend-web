@@ -159,7 +159,7 @@ export function commercialPaymentReturnView(
           ? [{ href: `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`, label: "View your receipt" }]
           : []),
         ...(confirmation.setupEligible
-          ? [{ href: "/portal/onboarding/setup", label: "Continue to service setup" }]
+          ? [{ href: "/portal/onboarding/setup", label: "Continue setup" }]
           : [{ href: "/portal/onboarding", label: "Open setup progress" }]),
         { href: `/portal/onboarding/offer/${confirmation.offerRef}`, label: "View accepted offer" },
         { href: "/portal/payments", label: "Open billing" },

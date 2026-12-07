@@ -26,7 +26,7 @@ It does **not** create agents, purchase numbers, configure Twilio, enable live f
 | Verified DEV applied head | `20261204200000` commercial setup preference review |
 | SETUP-04 appliedToDev | `true` (applied exactly once; do not replay) |
 | Repository migration head when authored | `20261205010000`, later applied exactly once on clean DEV (142 entries) |
-| Pending repository file | `20261207010000_commercial_quantity_trigger_definer_v1.sql` |
+| Pending repository file | `20261207120000_telloya_setup_handover_v1.sql` |
 | Production | Unchanged historical head `20261014170000` |
 
 Do not edit or replay applied migrations. Do not apply SETUP-05 from Cursor.
@@ -158,7 +158,7 @@ No unsupported AI-training or retention assurances.
 
 ## Owner runbook (ChatGPT + owner)
 
-1. Clean DEV already has 142 applied migrations and head `20261205010000`. SETUP-05 is applied exactly once. Do not replay SETUP-04 or SETUP-05. The only pending repository file is `20261207010000_commercial_quantity_trigger_definer_v1.sql`.
+1. Clean DEV already has 142 applied migrations and head `20261205010000`. SETUP-05 is applied exactly once. Do not replay SETUP-04 or SETUP-05. The only pending repository file is `20261207120000_telloya_setup_handover_v1.sql`. `20261207010000` is applied exactly once (143 entries) and must not be replayed.
 2. Deploy Admin with the webhook route. Do not set `TELLOYA_VOICE_WEBHOOK_ENABLED` until signature verification is ready.
 3. Set `TELLOYA_RETELL_DEV_API_KEY` on Admin Preview. Never put it in client env or this document.
 4. Exclude `dev-hooks.profilerelaunch.com` from Vercel Authentication for POST `/api/webhooks/retell` the same way Resend is excluded. Keep session protection on every other Admin path.

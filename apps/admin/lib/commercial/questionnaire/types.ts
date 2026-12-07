@@ -793,6 +793,19 @@ export function defaultWeeklyHours(): OpeningHourDay[] {
   ))
 }
 
+export function openingHoursSaved(answers: QuestionnaireAnswers): boolean {
+  return Array.isArray(answers.hours.openingHours) && answers.hours.openingHours.length === 7
+}
+
+/** Persist the suggested week exactly as shown. Does not invent a different schedule. */
+export function acceptSuggestedOpeningHours(answers: QuestionnaireAnswers): QuestionnaireAnswers {
+  if (openingHoursSaved(answers)) return answers
+  return {
+    ...answers,
+    hours: { ...answers.hours, openingHours: defaultWeeklyHours() },
+  }
+}
+
 export function emptyQuestionnaireAnswers(): QuestionnaireAnswers {
   return emptyAnswers()
 }

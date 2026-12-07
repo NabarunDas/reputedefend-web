@@ -16,6 +16,44 @@ const RETRY = "We couldn't save that just now. Please try again shortly."
 const reply = (message: string, http = 401, extra?: Record<string, unknown>) =>
   NextResponse.json({ message, ...extra }, { status: http, headers: privateResponseHeaders })
 
+function gapLabels(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map(item => {
+    if (!item || typeof item !== "object") return ""
+    const row = item as { label?: unknown; path?: unknown; locationName?: unknown }
+    const field = typeof row.label === "string" && row.label.trim()
+      ? row.label.trim()
+      : typeof row.path === "string" ? row.path : ""
+    const location = typeof row.locationName === "string" ? row.locationName.trim() : ""
+    if (location && field) return `${location}: ${field}`
+    return field || location
+  }).filter(Boolean)
+}
+
+export function confirmMessage(adoption: unknown): string {
+  const row = adoption && typeof adoption === "object"
+    ? adoption as { status?: unknown; missing?: unknown; outstanding?: unknown; recorded?: unknown; conflicts?: unknown }
+    : {}
+  const outstanding = gapLabels(row.outstanding)
+  const missing = gapLabels(row.missing)
+  const recorded = gapLabels(row.recorded)
+  const conflicts = gapLabels(row.conflicts)
+  const outstandingNote = outstanding.length > 0 ? ` Still to collect: ${outstanding.join(", ")}.` : ""
+  const missingNote = missing.length > 0 ? ` Not recorded: ${missing.join(", ")}.` : ""
+  const recordedNote = recorded.length > 0 ? ` Recorded for ${recorded.join(", ")}.` : ""
+  if (row.status === "partial" || (missing.length > 0 && (row.status === "recorded" || row.status === "already_recorded"))) {
+    return `Your preferences are confirmed.${recordedNote}${missingNote}${outstandingNote} Your receptionist is not operational yet.`
+  }
+  if (row.status === "exception") {
+    return `Your preferences are confirmed, but they could not be recorded for every location yet.${missingNote} Nothing else was added. Your receptionist is not operational yet.`
+  }
+  if (row.status === "conflict") {
+    const where = conflicts.length > 0 ? ` (${conflicts.join(", ")})` : ""
+    return `Your preferences are confirmed. An existing location record differs from this snapshot${where}, so it was left unchanged. Your receptionist is not operational yet.`
+  }
+  return `Your preferences are confirmed and recorded for your locations.${outstandingNote} Technical setup comes next — your receptionist is not operational yet.`
+}
+
 async function readJson(request: NextRequest, limit: number) {
   const reader = request.body?.getReader()
   const decoder = new TextDecoder()
@@ -76,7 +114,7 @@ export async function setupPreferenceReviewCommand(request: NextRequest) {
     if (status === "ok") {
       return NextResponse.json({
         message: body.operation === "confirm"
-          ? "Your preferences are confirmed. Technical setup comes next — your receptionist is not operational yet."
+          ? confirmMessage(row.adoption)
           : "Your change request is with the setup team. This review is unchanged until a revised version is ready.",
         reviewVersion: row.reviewVersion,
         recordVersion: row.recordVersion,
@@ -87,7 +125,7 @@ export async function setupPreferenceReviewCommand(request: NextRequest) {
     }
     if (status === "stale") return reply(STALE, 409, { reviewVersion: row.reviewVersion ?? null })
     if (status === "conflict") return reply("This request was already used with different details. Refresh and try again.", 409)
-    if (status === "forbidden") return reply("This setup is not available.", 403)
+    if (status === "forbidden" || status === "denied") return reply("This setup is not available.", 403)
     if (status === "active") return reply("Your Telloya service is already active.", 403)
     if (status === "invalid") return reply(INVALID, 400)
     return reply(RETRY, 503)

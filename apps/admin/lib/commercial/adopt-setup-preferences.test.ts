@@ -58,6 +58,22 @@ describe("adopt SETUP-04 preferences command", () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
+  it("names the locations recorded and the fields still missing when recovery is partial", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "partial",
+      recorded: [{ locationName: "High Street", result: "recorded" }],
+      missing: [{ locationName: "Dock", label: "Opening hours", path: "hours.openingHours" }],
+      outstanding: [{ locationName: "High Street", label: "Approved direct contact" }],
+    })
+    const response = await POST(req({ recordConfirmed: true }))
+    expect(response.status).toBe(409)
+    const body = await response.json() as { message: string }
+    expect(body.message).toContain("Recorded for High Street")
+    expect(body.message).toContain("Dock: Opening hours")
+    expect(body.message).toContain("Still to collect: High Street: Approved direct contact")
+    expect(body.message).not.toContain("recorded for the authorised locations")
+  })
+
   it("refuses to invent copy when the confirmed snapshot is not confirmed", async () => {
     mocks.rpc.mockResolvedValue({ status: "ready", subscriptionId: "a033a000-0000-4000-8000-000000000031", reference: "VC-26-ADOPT1", review: { status: "draft" } })
     const response = await POST(req())

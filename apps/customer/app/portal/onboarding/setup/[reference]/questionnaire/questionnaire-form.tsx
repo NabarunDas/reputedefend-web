@@ -19,8 +19,10 @@ import {
 import {
   QUESTIONNAIRE_STEP_LABELS,
   QUESTIONNAIRE_STEPS,
+  acceptSuggestedOpeningHours,
   buildQuestionnaireReview,
   defaultWeeklyHours,
+  openingHoursSaved,
   questionnaireProgress,
   type FaqEntry,
   type OpeningHourDay,
@@ -179,7 +181,7 @@ export function QuestionnaireForm({
   initialAssistance?: SetupAssistanceView | null
 }) {
   const router = useRouter()
-  const [step, setStep] = useState<QuestionnaireStep>(initialStep)
+  const [step, setStep] = useState<QuestionnaireStep>(draftStatus === "submitted" ? "review" : initialStep)
   const [answers, setAnswers] = useState(initialAnswers)
   const [uncertainty, setUncertainty] = useState(initialUncertainty)
   const [status, setStatus] = useState<"none" | "draft" | "submitted">(draftStatus)
@@ -288,7 +290,10 @@ export function QuestionnaireForm({
     })
   }
 
+  const hoursSaved = openingHoursSaved(answers)
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
+  const [amending, setAmending] = useState(false)
+  const locked = status === "submitted" && !amending
   const progress = questionnaireProgress(answers, uncertainty, baselineAnswers)
   const review = buildQuestionnaireReview(answers, uncertainty, baselineAnswers)
   const stepIndex = QUESTIONNAIRE_STEPS.indexOf(step)
@@ -517,6 +522,7 @@ export function QuestionnaireForm({
   }
 
   const go = async (next: QuestionnaireStep) => {
+    if (status === "submitted" && !amending) return
     const ok = await persist("save", next, answers, uncertainty)
     if (!ok) return
     setStep(next)
@@ -558,8 +564,14 @@ export function QuestionnaireForm({
   )
 
   const submit = async () => {
+    if (!openingHoursSaved(answers)) {
+      setStep("hours")
+      setMessage("Accept or edit the suggested opening hours before submitting. The suggested week is not saved until you do.")
+      return
+    }
     const ok = await persist("submit", "review", answers, uncertainty)
     if (!ok) return
+    setAmending(false)
     setStep("review")
     router.refresh()
   }
@@ -727,7 +739,7 @@ export function QuestionnaireForm({
             <ol>
               {QUESTIONNAIRE_STEPS.map((key, index) => (
                 <li key={key} className={key === step ? "is-current" : index < stepIndex ? "is-done" : undefined}>
-                  <button type="button" onClick={() => void go(key)} disabled={busy}>
+                  <button type="button" onClick={() => void go(key)} disabled={busy || locked}>
                     <span className="setup-questionnaire-step-index">{index + 1}</span>
                     <span>{QUESTIONNAIRE_STEP_LABELS[key]}</span>
                   </button>
@@ -1013,6 +1025,23 @@ export function QuestionnaireForm({
                   <p className="setup-q-hint">
                     Missed-call handling by your receptionist is separate from these business opening hours.
                   </p>
+                  {hoursSaved ? (
+                    <p className="setup-q-note">These opening hours are saved with your answers.</p>
+                  ) : (
+                    <div className="setup-q-suggested">
+                      <p className="setup-q-note">These hours are suggested and are not saved yet. Accept them or edit a day before you submit.</p>
+                      <button
+                        type="button"
+                        className="portal-button"
+                        onClick={() => {
+                          const next = acceptSuggestedOpeningHours(answers)
+                          patchHours({ openingHours: next.hours.openingHours })
+                        }}
+                      >
+                        Use these hours
+                      </button>
+                    </div>
+                  )}
                   <ul className="setup-q-hours-list">
                     {hours.map(entry => (
                       <li key={entry.day} className={entry.closed ? "is-closed" : undefined}>
@@ -1412,7 +1441,7 @@ export function QuestionnaireForm({
             {step === "notifications" ? (
               <div className="setup-q-grid">
                 <p className="setup-q-note">
-                  Enquiry summaries arrive by email. Choosing who should receive them here does not send any messages yet.
+                  Enquiry summaries arrive by email. WhatsApp and SMS are not used. Choosing who should receive them here does not send any messages yet.
                 </p>
                 <Field
                   id="primaryRecipientName"
@@ -1485,10 +1514,17 @@ export function QuestionnaireForm({
 
             {step === "review" ? (
               <div className="setup-q-review">
-                <p className="lead">
-                  Check your answers below. You can return to any section to edit. Submission is for your setup
-                  consultation — it does not finalise configuration or turn the receptionist on.
-                </p>
+                {locked ? (
+                  <p className="lead" role="status">
+                    Your answers are submitted. This copy is read-only while the setup team reviews it.
+                    Request an amendment if something needs to change. That keeps this submitted version as it is.
+                  </p>
+                ) : (
+                  <p className="lead">
+                    Check your answers below. You can return to any section to edit. Submission is for your setup
+                    consultation — it does not finalise configuration or turn the receptionist on.
+                  </p>
+                )}
                 <dl className="setup-q-review-list">
                   <div>
                     <dt>Completed with your answers</dt>
@@ -1518,9 +1554,11 @@ export function QuestionnaireForm({
                     <article key={section.step} className="setup-q-review-section">
                       <div className="setup-q-review-section-head">
                         <h3>{section.label}</h3>
-                        <button type="button" className="portal-button secondary" onClick={() => void go(section.step)}>
-                          Edit {section.label}
-                        </button>
+                        {locked ? null : (
+                          <button type="button" className="portal-button secondary" onClick={() => void go(section.step)}>
+                            Edit {section.label}
+                          </button>
+                        )}
                       </div>
                       <ul className="setup-q-review-fields">
                         {section.fields.map(field => (
@@ -1552,23 +1590,31 @@ export function QuestionnaireForm({
 
           <div className="setup-questionnaire-footer">
             <div className="setup-centre-actions">
-              {stepIndex > 0 ? (
-                <button type="button" className="portal-button secondary" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex - 1]!)}>
-                  Back
-                </button>
-              ) : null}
-              {step !== "review" ? (
-                <button type="button" className="portal-button" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex + 1]!)}>
-                  Save and continue
+              {locked ? (
+                <button type="button" className="portal-button secondary" onClick={() => setAmending(true)}>
+                  Request an amendment
                 </button>
               ) : (
-                <button type="button" className="portal-button" onClick={() => void submit()}>
-                  {status === "submitted" && dirty ? "Resubmit for review" : "Submit for review"}
-                </button>
+                <>
+                  {stepIndex > 0 ? (
+                    <button type="button" className="portal-button secondary" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex - 1]!)}>
+                      Back
+                    </button>
+                  ) : null}
+                  {step !== "review" ? (
+                    <button type="button" className="portal-button" onClick={() => void go(QUESTIONNAIRE_STEPS[stepIndex + 1]!)}>
+                      Save and continue
+                    </button>
+                  ) : (
+                    <button type="button" className="portal-button" disabled={status === "submitted" && !dirty} onClick={() => void submit()}>
+                      {status === "submitted" ? "Submit amendment" : "Submit for review"}
+                    </button>
+                  )}
+                  <button type="button" className="portal-button secondary" onClick={() => void saveAndExit()}>
+                    Save and exit
+                  </button>
+                </>
               )}
-              <button type="button" className="portal-button secondary" onClick={() => void saveAndExit()}>
-                Save and exit
-              </button>
             </div>
             <div className="setup-q-help-inline">
               {renderAssistance("inline")}

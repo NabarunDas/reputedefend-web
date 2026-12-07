@@ -2129,6 +2129,14 @@ main.customer-main > section .document-list a {
   border-color: var(--line);
 }
 
+.portal-button.quiet {
+  background: transparent;
+  color: var(--ink);
+  border-color: transparent;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .portal-button:hover { text-decoration: none; }
 
 .case-actions,
@@ -6863,7 +6871,7 @@ button.login-text-action:disabled {
 .setup-q-choice {
   display: inline-flex;
   gap: 0.45rem;
-  align-items: flex-start;
+  align-items: center;
   max-width: 28rem;
   font-size: 0.92rem;
   color: var(--muted);

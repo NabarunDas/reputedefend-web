@@ -26,7 +26,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261207010000_commercial_quantity_trigger_definer_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261207120000_telloya_setup_handover_v1.sql"])
   expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: true,

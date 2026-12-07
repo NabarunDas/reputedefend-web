@@ -477,7 +477,7 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   const canOpenWorkspace = telloyaWorkspaceEnabled()
     && (statuses.includes("active") || statuses.includes("pilot"))
   const setupLink: ProductAction[] = paymentReceived && commercialSetupHandoverReadEnabled()
-    ? [{ label: "View setup steps", href: SETUP_HREF, kind: "view_setup" }]
+    ? [{ label: "Continue setup", href: SETUP_HREF, kind: "view_setup" }]
     : []
   if (!subscribed) {
     return {
@@ -609,10 +609,17 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
     const retained = authoritative
       ? keep.filter(action => action.kind !== "discover" && action.kind !== "enquire")
       : keep
+    const continueSetup = retained.filter(action => action.kind === "view_setup")
+    const rest = retained.filter(action => action.kind !== "view_setup")
     return {
       ...card,
       context: joinParts([card.context, lines]),
-      actions: uniqueActions([...offers, ...retained, progress]),
+      actions: uniqueActions([
+        ...continueSetup,
+        ...offers,
+        ...rest,
+        ...(continueSetup.length > 0 ? [] : [progress]),
+      ]),
       unavailableReason: null,
     }
   }

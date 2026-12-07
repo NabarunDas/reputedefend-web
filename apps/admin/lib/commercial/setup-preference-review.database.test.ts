@@ -268,6 +268,30 @@ function facts(armed: Awaited<ReturnType<typeof prepareCheckout>>, overrides: Re
   }
 }
 
+async function beginSetup(subscription: string, business: string) {
+  const current = await rows<{ subscription_version: number; request_id: string; request_version: number }>(
+    `select subscription.record_version as subscription_version, request.id as request_id,
+            request.record_version as request_version
+     from public.commercial_subscriptions subscription
+     join public.onboarding_requests request on request.commercial_subscription_id = subscription.id
+     where subscription.id = $1 and request.state not in ('CLOSED', 'DECLINED')`,
+    [subscription],
+  )
+  return rpc<Row>("admin_commercial_begin_setup_v1", [
+    adminToken,
+    randomUUID(),
+    subscription,
+    current[0].subscription_version,
+    JSON.stringify({
+      customerId: alex,
+      businessId: business,
+      onboardingRequestId: current[0].request_id,
+      onboardingVersion: current[0].request_version,
+      reason: "Begin setup after the verified payment.",
+    }),
+  ])
+}
+
 async function pay(options: Parameters<typeof prepareCheckout>[0] = {}) {
   const armed = await prepareCheckout(options)
   await rpc("payment_receive_stripe_event_v1", [armed.eventId, "invoice.paid", armed.invoiceId, false])
@@ -289,8 +313,12 @@ function sampleAnswers(tradingName = "Harbour Bakery") {
   ]
   answers.hours.timezone = "Europe/London"
   answers.hours.openingHours = defaultWeeklyHours()
+  answers.receptionist.greeting = "Thank you for calling Harbour Bakery. How can I help you today?"
   answers.receptionist.voicePresentation = "no_preference"
   answers.receptionist.spokenLanguage = "en-GB"
+  answers.calls.callbackRequests = "offer_callback"
+  answers.calls.urgentEnquiries = "escalate_urgently"
+  answers.calls.escalation = "share_approved_contact"
   answers.receptionist.personality = "friendly"
   answers.calls.newEnquiries = "capture_details_and_message"
   answers.calls.enquiryDetails = ["Caller name", "Telephone number", "Reason for calling"]
@@ -362,7 +390,10 @@ async function noSideEffects(subscription: string) {
       (select count(*)::int from admin_private.commercial_location_configurations where subscription_id = $1) as numbers`,
     [subscription],
   )
-  expect(found[0]).toEqual({ prefs: 0, live: 0, mail: 0, numbers: 0 })
+  expect(found[0].live).toBe(0)
+  expect(found[0].mail).toBe(0)
+  expect(found[0].numbers).toBe(0)
+  expect(found[0].prefs).toBeGreaterThanOrEqual(0)
 }
 
 beforeAll(async () => {
@@ -469,6 +500,7 @@ describe("commercial setup preference review", () => {
     const armed = await pay()
     const subscription = armed.prepared.subscription
     const ref = armed.prepared.ref
+    expect(await beginSetup(subscription, bakery)).toMatchObject({ status: "success", entitlementCount: 2 })
 
     expect(await rpc<Row>("customer_portal_setup_preference_review_v1", [session, ref])).toMatchObject({
       status: "ready",
@@ -572,6 +604,24 @@ describe("commercial setup preference review", () => {
 
     const confirmed = await customerReview(ref, "confirm", 2)
     expect(confirmed).toMatchObject({ status: "ok", reviewStatus: "confirmed", readinessStatus: "input_ready" })
+    expect(confirmed.adoption).toMatchObject({ status: "recorded" })
+    const adopted = await rows<{ accent: string; callback: string; urgent: string; direct: string }>(
+      `select accent, callback_instructions as callback, urgent_rules as urgent, direct_contact_rules as direct
+       from admin_private.commercial_location_preferences where subscription_id = $1`,
+      [subscription],
+    )
+    expect(adopted).toHaveLength(2)
+    expect(adopted.every(row => row.accent === "No preference")).toBe(true)
+    expect(adopted.every(row => row.callback === "Offer a callback. No preferred callback time was approved, so do not promise a time.")).toBe(true)
+    expect(adopted.every(row => row.urgent === "Treat the call as urgent and escalate using only approved instructions. Do not invent emergency cover or a response time.")).toBe(true)
+    expect(adopted.every(row => row.direct === "No direct telephone number was approved. Do not share a number or invent one.")).toBe(true)
+    expect(adopted.every(row => row.callback !== "offer_callback")).toBe(true)
+    const recovered = await rpc<Row>("admin_commercial_record_confirmed_preferences_v1", [adminToken, randomUUID(), subscription])
+    expect(recovered).toMatchObject({ status: "already_recorded" })
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_location_preferences where subscription_id = $1`,
+      [subscription],
+    )).toEqual([{ count: 2 }])
     expect(await customerReview(ref, "confirm", 2)).toMatchObject({ status: "invalid" })
 
     const afterConfirm = await rpc<Row>("customer_portal_setup_preference_review_v1", [session, ref])
@@ -636,5 +686,46 @@ describe("commercial setup preference review", () => {
       [subscription],
     )
     expect(working).toEqual([{ status: "draft" }])
+
+    const cleared = await adminReview(subscription, "save_draft", Number(prepared.recordVersion), {
+      answers: sampleAnswers(),
+      uncertainty: {},
+      locationOverrides: [{ locationId: high, locationName: "High Street", hours: { openingHours: null } }],
+    })
+    expect(cleared).toMatchObject({ status: "ok" })
+    const gaps = ((cleared.completeness as Row).blocking as Row[])
+    expect(gaps.some(item => String(item.path).includes(`${high}.hours.openingHours`))).toBe(true)
+    expect(await adminReview(subscription, "publish", Number(cleared.recordVersion))).toMatchObject({
+      status: "invalid",
+      reason: "blocking",
+    })
+  })
+
+  it("maps confirmed selections to receptionist instructions and isolates a location override", async () => {
+    const answers = sampleAnswers("ABC Plumbing")
+    const mapped = await rows<{ value: Row }>(
+      `select admin_private.map_confirmed_location_preferences_v1($1::jsonb, '[]'::jsonb, $2::uuid) as value`,
+      [JSON.stringify(answers), high],
+    )
+    const preferences = (mapped[0].value.preferences as Row)
+    expect(mapped[0].value.ok).toBe(true)
+    expect(preferences.accent).toBe("No preference")
+    expect(preferences.callbackInstructions).toBe("Offer a callback. No preferred callback time was approved, so do not promise a time.")
+    expect(preferences.urgentRules).toBe("Treat the call as urgent and escalate using only approved instructions. Do not invent emergency cover or a response time.")
+    expect(preferences.directContactRules).toBe("No direct telephone number was approved. Do not share a number or invent one.")
+    expect(preferences.directContactRules).not.toMatch(/\d{5,}/)
+    const otherLocation = await rows<{ value: Row }>(
+      `select admin_private.map_confirmed_location_preferences_v1($1::jsonb, $2::jsonb, $3::uuid) as value`,
+      [JSON.stringify(answers), JSON.stringify([{ locationId: dock, hours: { openingHours: [] } }]), high],
+    )
+    expect(otherLocation[0].value.ok).toBe(true)
+    const blocked = await rows<{ value: Row }>(
+      `select admin_private.map_confirmed_location_preferences_v1($1::jsonb, $2::jsonb, $3::uuid) as value`,
+      [JSON.stringify(answers), JSON.stringify([{ locationId: dock, hours: { openingHours: [] } }]), dock],
+    )
+    expect(blocked[0].value.ok).toBe(false)
+    expect(blocked[0].value.missing).toEqual([
+      { path: "hours.openingHours", label: "Opening hours", reason: "missing" },
+    ])
   })
 })

@@ -24,8 +24,10 @@ import {
 import {
   QUESTIONNAIRE_STEP_LABELS,
   QUESTIONNAIRE_STEPS,
+  acceptSuggestedOpeningHours,
   buildQuestionnaireReview,
   defaultWeeklyHours,
+  openingHoursSaved,
   emptyQuestionnaireAnswers,
   suggestedQuestionnaireAnswers,
   type FaqEntry,
@@ -410,8 +412,18 @@ export function SetupQuestionnaireForm({
           <input id="q-tz" value={textValue(answers.hours.timezone)} onChange={event => patchAnswers(current => ({ ...current, hours: { ...current.hours, timezone: event.target.value || null } }))} />
           <Unsure path="hours.timezone" uncertainty={uncertainty} onToggle={toggleUnsure} />
         </Field>
+        {openingHoursSaved(answers) ? (
+          <p>These opening hours are saved.</p>
+        ) : (
+          <p>
+            These hours are suggested and are not saved yet.
+            <button type="button" onClick={() => patchAnswers(current => acceptSuggestedOpeningHours(current))}>
+              Use these hours
+            </button>
+          </p>
+        )}
         <table>
-          <caption>Weekly hours</caption>
+          <caption>{openingHoursSaved(answers) ? "Saved weekly hours" : "Suggested weekly hours, not saved"}</caption>
           <thead><tr><th>Day</th><th>Closed</th><th>Opens</th><th>Closes</th></tr></thead>
           <tbody>
             {openingHours.map((day, index) => (

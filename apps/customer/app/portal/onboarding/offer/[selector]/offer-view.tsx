@@ -166,7 +166,9 @@ export function OfferView({
               <h2 id="offer-recorded">What happens next</h2>
               <p>
                 Your offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}.
-                Secure payment is the next milestone. Service setup starts only after payment is confirmed.
+                {offer.paymentConfirmed
+                  ? " Payment is confirmed. This page is the accepted offer record. Continue setup is separate and does not turn the receptionist on."
+                  : " Secure payment is the next milestone. Service setup starts only after payment is confirmed."}
               </p>
               <dl className="offer-facts">
                 <div>
@@ -188,10 +190,14 @@ export function OfferView({
                   </div>
                 ) : null}
               </dl>
-              {offer.payment?.state === "started" ? (
+              {offer.paymentConfirmed ? (
+                <p className="onboarding-banner" role="status">
+                  Payment verified. <a href="/portal/onboarding/setup">Continue setup</a>
+                </p>
+              ) : offer.payment?.state === "started" ? (
                 <p className="onboarding-banner" role="status">{COMMERCIAL_VERIFICATION_MESSAGE}</p>
               ) : null}
-              {offer.payment?.state === "unsupported" ? (
+              {offer.paymentConfirmed ? null : offer.payment?.state === "unsupported" ? (
                 <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
               ) : offer.payment?.state === "started" ? null : paymentAction && offer.payment?.state === "preparing" ? (
                 <div className="offer-payment-cta">
@@ -203,7 +209,7 @@ export function OfferView({
                   Your offer has been accepted. We&apos;re preparing your secure payment link. No payment has been taken.
                 </p>
               )}
-              {offer.payment?.state === "started" ? null : (
+              {offer.paymentConfirmed || offer.payment?.state === "started" ? null : (
                 <p className="offer-billing-note">{COMMERCIAL_PAYMENT_NOT_INITIATED_MESSAGE}</p>
               )}
               <p className="offer-billing-note">

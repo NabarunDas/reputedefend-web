@@ -787,6 +787,19 @@ export function isQuestionnaireStep(value: unknown): value is QuestionnaireStep 
   return typeof value === "string" && (QUESTIONNAIRE_STEPS as readonly string[]).includes(value)
 }
 
+export function openingHoursSaved(answers: QuestionnaireAnswers): boolean {
+  return Array.isArray(answers.hours.openingHours) && answers.hours.openingHours.length === 7
+}
+
+/** Persist the suggested week exactly as shown. Does not invent a different schedule. */
+export function acceptSuggestedOpeningHours(answers: QuestionnaireAnswers): QuestionnaireAnswers {
+  if (openingHoursSaved(answers)) return answers
+  return {
+    ...answers,
+    hours: { ...answers.hours, openingHours: defaultWeeklyHours() },
+  }
+}
+
 export function defaultWeeklyHours(): OpeningHourDay[] {
   return (["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const).map(day => (
     day === "sat" || day === "sun"

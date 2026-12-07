@@ -36,7 +36,7 @@ function invitationHashes(requestId: string) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261207010000_commercial_quantity_trigger_definer_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261207120000_telloya_setup_handover_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

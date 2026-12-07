@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { CALL_INSTRUCTIONS, NO_ACCENT_PREFERENCE, NO_DIRECT_CONTACT } from "./preference-instruction-map"
 import { defaultWeeklyHours, emptyQuestionnaireAnswers } from "./setup-questionnaire-types"
 import { mapSetupPreferenceToCommercial } from "./adopt-setup-preferences-map"
 
@@ -38,15 +39,63 @@ describe("map SETUP-04 preferences into commercial configuration", () => {
   it("denies incomplete greeting, hours and enquiry-detail snapshots rather than padding them", () => {
     const shortGreeting = completeAnswers()
     shortGreeting.receptionist.greeting = "Hi"
-    expect(mapSetupPreferenceToCommercial(shortGreeting, locationId)).toEqual({
-      ok: false,
-      reason: "incomplete_preferences",
-    })
+    const greeting = mapSetupPreferenceToCommercial(shortGreeting, locationId)
+    expect(greeting.ok).toBe(false)
+    if (greeting.ok) return
+    expect(greeting.missing.map(item => item.path)).toEqual(["receptionist.greeting"])
     const missingHours = completeAnswers()
     missingHours.hours.openingHours = defaultWeeklyHours().slice(0, 6)
-    expect(mapSetupPreferenceToCommercial(missingHours, locationId).ok).toBe(false)
+    const hours = mapSetupPreferenceToCommercial(missingHours, locationId)
+    expect(hours.ok).toBe(false)
+    if (hours.ok) return
+    expect(hours.missing.map(item => item.label)).toEqual(["Opening hours"])
     const noDetails = completeAnswers()
     noDetails.calls.enquiryDetails = []
     expect(mapSetupPreferenceToCommercial(noDetails, locationId).ok).toBe(false)
+  })
+
+  it("maps ABC Plumbing's confirmed selections without storing enum codes or inventing facts", () => {
+    const answers = emptyQuestionnaireAnswers()
+    answers.hours.timezone = "Europe/London"
+    answers.hours.openingHours = defaultWeeklyHours()
+    answers.receptionist.greeting = "Thank you for calling ABC Plumbing. How can I help you today?"
+    answers.receptionist.voicePresentation = "no_preference"
+    answers.receptionist.spokenLanguage = "en-GB"
+    answers.receptionist.accent = null
+    answers.calls.directContactRules = null
+    answers.calls.callbackRequests = "offer_callback"
+    answers.calls.urgentEnquiries = "escalate_urgently"
+    answers.calls.escalation = "share_approved_contact"
+    answers.hours.urgentRules = null
+    answers.calls.enquiryDetails = ["Caller name", "Telephone number", "Reason for calling"]
+    const mapped = mapSetupPreferenceToCommercial(answers, locationId)
+    expect(mapped.ok).toBe(true)
+    if (!mapped.ok) return
+    expect(mapped.preferences.accent).toBe(NO_ACCENT_PREFERENCE)
+    expect(mapped.preferences.callbackInstructions).toBe(CALL_INSTRUCTIONS.offer_callback)
+    expect(mapped.preferences.urgentRules).toBe(CALL_INSTRUCTIONS.escalate_urgently)
+    expect(mapped.preferences.directContactRules).toBe(NO_DIRECT_CONTACT)
+    expect(mapped.preferences.callbackInstructions).not.toBe("offer_callback")
+    expect(mapped.preferences.urgentRules).not.toBe("escalate_urgently")
+    expect(mapped.outstanding.map(item => item.path)).toEqual(["calls.directContactRules"])
+    expect(mapped.preferences.greeting).toBe(answers.receptionist.greeting)
+    expect(mapped.preferences.openingHours).toHaveLength(7)
+  })
+
+  it("uses a location override and blocks that location when its hours were cleared", () => {
+    const answers = completeAnswers()
+    const other = "33333333-3333-4333-8333-333333333333"
+    const cleared = mapSetupPreferenceToCommercial(answers, locationId, [{
+      locationId,
+      locationName: "Yard",
+      hours: { openingHours: null },
+    }])
+    expect(cleared.ok).toBe(false)
+    const kept = mapSetupPreferenceToCommercial(answers, other, [{
+      locationId,
+      locationName: "Yard",
+      hours: { openingHours: null },
+    }])
+    expect(kept.ok).toBe(true)
   })
 })

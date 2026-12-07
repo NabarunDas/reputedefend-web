@@ -2256,21 +2256,39 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Schema and one function attribute. No data change.
+    // Applied once to clean DEV. Schema and one function attribute. No data change.
     // Repository file: 3030 characters / 3030 bytes. MD5
     // 70c2de85069df9de7873ec90156ded8e. SHA-256
     // 796a7d2256247e85a1d04101b58cd9cc20073903a5f44b46edbc53deaf747845.
-    // Do not apply to DEV or Production from this change.
+    // Do not replay. Do not apply to Production.
     version: "20261207010000",
     filename: "20261207010000_commercial_quantity_trigger_definer_v1.sql",
     step: "Commercial quantity trigger definer",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Commercial purchased quantity",
       probe: "admin_private.enforce_purchased_location_quantity_v1",
+    },
+  },
+  {
+    // Source-only. Records confirmed customer preferences for authorised
+    // locations and keeps a paid accepted offer readable. No data change.
+    // Repository file: 73566 bytes. MD5 f29e59e7f4d276bf383844d7260a8796.
+    // SHA-256 b36c0a0d5b9f74e80cff47b455325c0c4a2d7dbaee96a29de34c075a3f5ec072.
+    // Do not apply to hosted DEV or Production from this change.
+    version: "20261207120000",
+    filename: "20261207120000_telloya_setup_handover_v1.sql",
+    step: "Telloya setup handover",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya setup handover",
+      probe: "public.admin_commercial_record_confirmed_preferences_v1",
     },
   },
 ]
@@ -2284,9 +2302,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261205010000` (entry 142). Repository migration head is `20261207010000`
- * (source-only, pending — commercial quantity trigger definer).
- * `20261205010000` is applied exactly once and must not be replayed.
+ * `20261207010000` (entry 143). Repository migration head is `20261207120000`
+ * (source-only, pending — Telloya setup handover).
+ * `20261207010000` is applied exactly once and must not be replayed.
  * The previous live DEV ledger contained 138 entries and ended at
  * `20261203120000`. The previous ledger contained 137 entries and ended at
  * `20261203010000`. The previous ledger contained 136 entries and ended at
@@ -2445,9 +2463,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261205010000` (142 ledger entries). Repository
- * migration head is `20261207010000`. `pendingMigrations()` contains
- * source-only `20261207010000_commercial_quantity_trigger_definer_v1.sql`.
+ * Applied DEV head is `20261207010000` (143 ledger entries). Repository
+ * migration head is `20261207120000`. `pendingMigrations()` contains
+ * source-only `20261207120000_telloya_setup_handover_v1.sql`.
  * `20261205010000_telloya_operational_call_integration_v1.sql` was applied
  * once to DEV and must not be replayed. Do not apply it to Production.
  * `20261204200000_commercial_setup_preference_review_v1.sql` was applied once

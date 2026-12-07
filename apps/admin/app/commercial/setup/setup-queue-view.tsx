@@ -178,23 +178,14 @@ export function AdoptSetupPreferences({ item, explainUnavailable = false }: { it
     && progress !== null
     && progress.locations.some(location => !location.confirmed)
   const remaining = progress?.locations.filter(location => !location.confirmed) ?? []
-  const [locationId, setLocationId] = useState(remaining[0]?.locationId ?? "")
-  const [attestation, setAttestation] = useState("")
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
-  if (!ready || !progress || remaining.length === 0) return heldBack(explainUnavailable, "Confirmed preferences cannot be adopted yet. This needs a subscription in progress, a confirmed customer review, and a location that is not yet recorded.")
-  const chosen = progress.locations.find(location => location.locationId === locationId) ?? remaining[0]
+  if (!ready || !progress || remaining.length === 0) return heldBack(explainUnavailable, "Confirmed preferences cannot be recorded yet. This needs a subscription in progress, a confirmed customer review, and a location that is not yet recorded.")
 
   async function submit() {
-    if (pending || !item.subscriptionId || !chosen || !isUuidKey(key.current)) return
-    const trimmed = attestation.trim()
-    if (trimmed.length < 20 || trimmed.length > 500) {
-      setMessage("Write a staff attestation of 20 to 500 characters. Do not invent greeting or hours copy.")
-      setTone("warning")
-      return
-    }
+    if (pending || !item.subscriptionId || !isUuidKey(key.current)) return
     setPending(true)
     setMessage(null)
     try {
@@ -203,9 +194,7 @@ export function AdoptSetupPreferences({ item, explainUnavailable = false }: { it
         headers: { "content-type": "application/json", "idempotency-key": key.current },
         body: JSON.stringify({
           subscriptionId: item.subscriptionId,
-          locationId: chosen.locationId,
-          preferenceVersion: chosen.version,
-          attestation: trimmed,
+          recordConfirmed: true,
         }),
       })
       const body = await response.json().catch(() => null) as { message?: string } | null
@@ -225,21 +214,14 @@ export function AdoptSetupPreferences({ item, explainUnavailable = false }: { it
   }
 
   return <div>
-    <p>SETUP-04 confirmed. Adopt those preferences into commercial configuration without a second customer confirmation.</p>
-    <button type="button" onClick={() => { key.current = crypto.randomUUID(); setOpen(true) }}>Adopt confirmed SETUP-04 preferences</button>
-    {open ? <section aria-label={`Adopt confirmed SETUP-04 preferences for ${item.reference}`}>
-      <h3>Adopt confirmed SETUP-04 preferences</h3>
-      <p>This records the already-confirmed customer snapshot as commercial location preferences. It does not provision a Retell agent, allocate a number, or make the service live.</p>
-      <label>Location
-        <select value={chosen.locationId} onChange={event => setLocationId(event.target.value)}>
-          {remaining.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
-        </select>
-      </label>
-      <label>Staff attestation
-        <textarea value={attestation} onChange={event => setAttestation(event.target.value)} maxLength={500} />
-      </label>
+    <p>The customer has confirmed these preferences. Record them for the authorised locations. This does not ask the customer to confirm again, and it does not turn the receptionist on.</p>
+    <button type="button" onClick={() => { key.current = crypto.randomUUID(); setOpen(true) }}>Record confirmed customer preferences</button>
+    {open ? <section aria-label={`Record confirmed customer preferences for ${item.reference}`}>
+      <h3>Record confirmed customer preferences</h3>
+      <p>This records the already-confirmed customer snapshot for each authorised location. It does not provision a receptionist, buy a number, or make the service live. Locations still missing a required fact are listed and left unchanged.</p>
+      <p>Locations still to record: {remaining.map(location => location.locationName).join(", ")}</p>
       {message ? <Notice tone={tone}>{message}</Notice> : null}
-      <button type="button" disabled={pending} onClick={submit}>Record adopted preferences</button>
+      <button type="button" disabled={pending} onClick={submit}>Record confirmed customer preferences</button>
       <button type="button" onClick={() => setOpen(false)}>Cancel</button>
     </section> : null}
   </div>
@@ -1959,14 +1941,15 @@ export function SetupQueueView({ items, beginSetupEnabled = false, confirmPrefer
   return <>
     {items.length === 0 ? <EmptyState>No paid Telloya or Complete subscription is waiting for setup.</EmptyState> : (
       <>
-        <div role="group" aria-label="Setup queue filters">
-          <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{setupFilterLabel("all")}</button>
-          {SETUP_QUEUE_FILTERS.map(value => (
-            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>
-              {setupFilterLabel(value)}
-            </button>
-          ))}
-        </div>
+        <label>
+          Show
+          <select aria-label="Setup queue filter" value={filter} onChange={event => setFilter(event.target.value as SetupQueueFilter | "all")}>
+            <option value="all">{setupFilterLabel("all")}</option>
+            {SETUP_QUEUE_FILTERS.map(value => (
+              <option key={value} value={value}>{setupFilterLabel(value)}</option>
+            ))}
+          </select>
+        </label>
         {visible.length === 0 ? (
           <EmptyState>No subscriptions match this setup filter.</EmptyState>
         ) : (

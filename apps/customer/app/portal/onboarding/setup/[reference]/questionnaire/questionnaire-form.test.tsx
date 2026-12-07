@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import {
+  defaultWeeklyHours,
   emptyQuestionnaireAnswers,
   suggestedQuestionnaireAnswers,
 } from "@/lib/portal/onboarding/questionnaire-types"
@@ -564,7 +565,14 @@ describe("QuestionnaireForm persist integration", () => {
         }),
       }
     })
-    renderForm()
+    const baseline = suggestedQuestionnaireAnswers(prepopulate)
+    renderForm({
+      initialAnswers: {
+        ...baseline,
+        business: { ...baseline.business, description: "Local bakery for the neighbourhood." },
+        hours: { ...baseline.hours, openingHours: defaultWeeklyHours() },
+      },
+    })
     fireEvent.change(screen.getByLabelText("Add a service"), { target: { value: "Leak detection" } })
     // Jump to review via the step rail — persist must flush the pending service first.
     fireEvent.click(screen.getByRole("button", { name: /Review/i }))
@@ -622,5 +630,37 @@ describe("QuestionnaireForm persist integration", () => {
       value: originalLocation,
     })
     confirm.mockRestore()
+  })
+
+  it("persists the suggested opening hours when the customer accepts them unchanged", async () => {
+    fetchMock.mockResolvedValue(okBody(2))
+    renderForm({ initialStep: "hours" })
+    expect(screen.getByText(/suggested and are not saved yet/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Use these hours" }))
+    expect(screen.getByText(/saved with your answers/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled()
+    })
+    const saved = fetchMock.mock.calls.map(call => JSON.parse(String(call[1]?.body)) as {
+      answers: { hours: { openingHours: Array<{ day: string; opens: string | null; closes: string | null; closed: boolean }> | null } }
+    }).find(body => Array.isArray(body.answers.hours.openingHours))
+    expect(saved?.answers.hours.openingHours).toHaveLength(7)
+    expect(saved?.answers.hours.openingHours?.[0]).toMatchObject({ day: "mon", closed: false, opens: "09:00", closes: "17:30" })
+    expect(saved?.answers.hours.openingHours?.[5]).toMatchObject({ day: "sat", closed: true, opens: null, closes: null })
+  })
+
+  it("shows a submitted questionnaire as read-only and keeps amendment separate", async () => {
+    renderForm({
+      draftStatus: "submitted",
+      submittedAt: "2026-12-04T12:00:00.000Z",
+      initialStep: "business",
+    })
+    expect(await screen.findByText(/Your answers are submitted/i)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Submit for review" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Edit Your business" })).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Back to Setup Centre" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    fireEvent.click(screen.getByRole("button", { name: "Request an amendment" }))
+    expect(screen.getByRole("button", { name: "Submit amendment" })).toBeDisabled()
   })
 })

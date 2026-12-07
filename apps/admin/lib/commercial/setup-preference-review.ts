@@ -22,6 +22,21 @@ export {
 const reply = (message: string, status: number, extra?: Record<string, unknown>) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
 
+function blockingMessage(completeness: unknown): string {
+  const blocking = completeness && typeof completeness === "object" && "blocking" in completeness
+    ? (completeness as { blocking?: unknown }).blocking
+    : null
+  const labels = Array.isArray(blocking)
+    ? blocking.map(item => {
+      if (!item || typeof item !== "object") return ""
+      const row = item as { label?: unknown; path?: unknown }
+      return typeof row.label === "string" && row.label.trim() ? row.label.trim() : typeof row.path === "string" ? row.path : ""
+    }).filter(Boolean)
+    : []
+  if (!labels.length) return "Blocking information is still missing. Do not invent the missing facts."
+  return `Still needed before this can be published: ${labels.join(", ")}. Do not invent the missing facts.`
+}
+
 async function readJson(request: NextRequest, limit: number) {
   const reader = request.body?.getReader()
   const decoder = new TextDecoder()
@@ -141,7 +156,7 @@ export async function adminPreferenceReviewCommand(request: NextRequest) {
         return reply(setupAdminDeniedMessage(result.reason), 403)
       case "invalid":
         if (result.reason === "consultation") return reply("Complete the setup consultation before preparing final preferences.", 400)
-        if (result.reason === "blocking") return reply("Blocking information is still missing. Do not invent the missing facts.", 400)
+        if (result.reason === "blocking") return reply(blockingMessage(result.completeness), 400, { completeness: result.completeness ?? null })
         if (result.reason === "location") return reply("Location overrides must use authorised selected locations only.", 400)
         return reply("Check the preference review before continuing.", 400)
       default:

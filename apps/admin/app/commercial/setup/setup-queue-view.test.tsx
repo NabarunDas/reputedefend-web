@@ -120,14 +120,15 @@ describe("paid setup queue", () => {
         nextAction: "Complete setup consultation",
       },
     ]} />)
-    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true")
+    const filter = screen.getByRole("combobox", { name: "Setup queue filter" })
+    expect(filter).toHaveValue("all")
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.getByText("Dockside Cafe")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Consultation arranged" }))
+    fireEvent.change(filter, { target: { value: "consultation_arranged" } })
     expect(screen.queryByText("Harbour Bakery")).toBeNull()
     expect(screen.getByText("Dockside Cafe")).toBeTruthy()
     expect(screen.getByText("Next action: Begin setup")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Questionnaire in progress" }))
+    fireEvent.change(filter, { target: { value: "questionnaire_in_progress" } })
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.queryByText("Dockside Cafe")).toBeNull()
     expect(screen.getByText("Draft in progress")).toBeTruthy()

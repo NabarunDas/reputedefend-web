@@ -267,7 +267,7 @@ describe("payment return page", () => {
       "href",
       `/portal/payments/commercial-receipt?selector=${receipt}`,
     )
-    expect(screen.getByRole("link", { name: "Continue to service setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.getByRole("link", { name: "Continue setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
   })
 
   it("treats an unauthorized commercial offer as unavailable", async () => {

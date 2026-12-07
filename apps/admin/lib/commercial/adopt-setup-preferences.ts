@@ -11,7 +11,18 @@ import { commercialConfirmPreferencesEnabled } from "./confirm-preferences-flag"
 import { parseAdminPreferenceReview } from "./setup-preference-review-parsers"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 
-const reply = (message: string, status: number) => NextResponse.json({ message }, { status, headers: privateResponseHeaders })
+const reply = (message: string, status: number, extra?: Record<string, unknown>) =>
+  NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
+
+function missingMessage(missing: { label?: string; path?: string }[]): string {
+  const labels = missing
+    .map(item => item.label || item.path)
+    .filter((label): label is string => Boolean(label))
+  if (labels.length === 0) {
+    return "The confirmed preferences are missing a required fact. Do not invent greeting, hours, or contact details."
+  }
+  return `These confirmed preferences cannot be recorded yet. Still needed: ${labels.join(", ")}. Do not invent greeting, hours, or contact details.`
+}
 
 function text(value: unknown, minimum: number, maximum: number): string | null {
   if (typeof value !== "string") return null
@@ -53,6 +64,37 @@ export async function adoptSetupPreferencesCommand(request: NextRequest) {
     if (typeof input.subscriptionId !== "string" || !isUuid(input.subscriptionId)) {
       return reply("Check the location before adopting the confirmed preferences.", 400)
     }
+    if (input.recordConfirmed === true) {
+      const result = await backend().rpc<{
+        status: string
+        reason?: string
+        missing?: { label?: string; path?: string }[]
+        outstanding?: { label?: string; path?: string }[]
+      }>("admin_commercial_record_confirmed_preferences_v1", {
+        p_token: tokenHash(token),
+        p_request: key,
+        p_subscription: input.subscriptionId,
+      })
+      const outstanding = Array.isArray(result.outstanding) ? result.outstanding : []
+      const outstandingNote = outstanding.length > 0
+        ? ` Still to collect: ${outstanding.map(item => item.label || item.path).filter(Boolean).join(", ")}.`
+        : ""
+      switch (result.status) {
+        case "recorded":
+        case "already_recorded":
+          return reply(`The confirmed customer preferences are recorded for the authorised locations. The receptionist is not live.${outstandingNote}`, 200, { outstanding })
+        case "unauthorized": return reply("Your session has ended. Please sign in again.", 401)
+        case "reauth_required": return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+        case "exception":
+          return reply(missingMessage(Array.isArray(result.missing) ? result.missing : []), 409, { missing: result.missing ?? [] })
+        case "conflict":
+          return reply("A recorded preference already differs from this confirmed snapshot. It was left unchanged.", 409)
+        case "denied":
+          return reply("These confirmed preferences cannot be recorded for this subscription.", 403)
+        default:
+          return reply("We couldn’t record the confirmed preferences. Reload the customer before trying again.", 503)
+      }
+    }
     if (typeof input.locationId !== "string" || !isUuid(input.locationId)) {
       return reply("Check the location before adopting the confirmed preferences.", 400)
     }
@@ -76,7 +118,7 @@ export async function adoptSetupPreferencesCommand(request: NextRequest) {
       review.review.locationOverrides,
     )
     if (!mapped.ok) {
-      return reply("The confirmed SETUP-04 snapshot is missing required commercial preference fields. Do not invent greeting, hours, or callback copy.", 403)
+      return reply(missingMessage(mapped.missing), 409, { missing: mapped.missing })
     }
 
     const result = await backend().rpc<{ status: string; reason?: string }>("admin_commercial_adopt_setup_preferences_v1", {
@@ -99,7 +141,7 @@ export async function adoptSetupPreferencesCommand(request: NextRequest) {
         return reply("This request was already used with different details. Reload the queue and start again.", 409)
       case "denied":
         if (result.reason === "unconfirmed") return reply("Confirm the SETUP-04 preference review before adopting it into commercial configuration.", 403)
-        if (result.reason === "incomplete_preferences") return reply("The confirmed SETUP-04 snapshot is missing required commercial preference fields. Do not invent greeting, hours, or callback copy.", 403)
+        if (result.reason === "incomplete_preferences") return reply(missingMessage([]), 409)
         return reply("The confirmed preferences cannot be adopted for this subscription.", 403)
       case "invalid": return reply("Check the location before adopting the confirmed preferences.", 400)
       default: return reply("We couldn’t adopt the confirmed preferences. Reload the queue before trying again.", 503)

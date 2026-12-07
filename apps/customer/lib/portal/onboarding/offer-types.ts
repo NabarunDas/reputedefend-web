@@ -76,6 +76,8 @@ export type AcceptedOffer = Omit<PricedOffer, "conditions"> & {
   acceptedAt: string
   conditions: AcceptedConditions
   payment?: CommercialPaymentReadiness
+  /** Present only after the subscription payment is verified. */
+  paymentConfirmed?: true
 }
 
 export type LimitedOffer = {
@@ -348,6 +350,15 @@ export function parseCommercialOffer(value: unknown): Exclude<CommercialOfferRea
       "priceMinor", "currency", "taxBehaviour", "taxMinor", "totalMinor", "cadence", "recurring",
       "agreement", "conditions", "acceptedAt", "nextStep",
     ]
+    if (row.paymentConfirmed === true) {
+      if (!exactKeys(row, [...acceptedKeys, "paymentConfirmed"])) return null
+      const acceptedAt = text(row.acceptedAt, 40)
+      const recorded = conditions(row.conditions, true)
+      if (!acceptedAt || Number.isNaN(new Date(acceptedAt).getTime()) || !recorded || !("overageOptIn" in recorded)) return null
+      const price = priced(row, offerRef, product as OfferProduct, businessName, nextStep, recorded)
+      if (!price) return null
+      return { ...price, conditions: recorded, status: "accepted", acceptedAt, paymentConfirmed: true as const }
+    }
     const withPayment = exactKeys(row, [...acceptedKeys, "payment"])
     if (!withPayment && !exactKeys(row, acceptedKeys)) return null
     const acceptedAt = text(row.acceptedAt, 40)

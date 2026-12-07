@@ -83,6 +83,7 @@ export function SetupJourneyView({
         {action.command === null && action.id !== "unsupported" ? <Notice tone="info">{action.explanation}</Notice> : null}
         <LocationProgress item={item} stage={stage?.id ?? "payment"} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
+        {showingCurrent && stage?.id === "preferences" ? <PreferenceSources item={item} /> : null}
       </section>
       <details className="setup-stages-panel">
         <summary>Full setup journey, {complete} of {journey.stages.length} complete</summary>
@@ -185,6 +186,16 @@ function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: st
   }))
 }
 
+function PreferenceSources({ item }: { item: SetupQueueItem }) {
+  return <>
+    <p className="muted">The setup consultation is after payment. It is separate from the pre-sale demonstration and from a later customer demonstration.</p>
+    <p className="muted">If the questionnaire changed after the consultation, the preference review lists that version difference with the other outstanding items. Compare the submitted answers and the consultation here before recording preferences. A confirmed snapshot is not changed from this page.</p>
+    <SetupQuestionnairePanel item={item} />
+    <SetupConsultationPanel item={item} />
+    <SetupPreferenceReviewPanel item={item} />
+  </>
+}
+
 function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStageId }) {
   if (stage === "preferences") {
     return <dl className="evidence-dl">
@@ -222,9 +233,7 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       : <Notice tone="blocked">Begin setup is not enabled. The payment record stays as it is.</Notice>
   }
   if (command === "assistance") return <SetupAssistancePanel item={item} explainUnavailable />
-  if (command === "questionnaire") return <SetupQuestionnairePanel item={item} explainUnavailable />
-  if (command === "consultation") return <SetupConsultationPanel item={item} explainUnavailable />
-  if (command === "review") return <SetupPreferenceReviewPanel item={item} explainUnavailable />
+  if (command === "questionnaire" || command === "consultation" || command === "review") return null
   if (command === "preferences") {
     const adopted = item.preferenceReviewStatus === "confirmed"
     return <>
@@ -233,16 +242,7 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
         : flags.confirmPreferencesEnabled
           ? <ConfirmPreferences item={item} explainUnavailable />
           : <Notice tone="blocked">Confirming business preferences is not enabled.</Notice>}
-      {adopted ? <p className="muted">The customer’s confirmed preferences are already saved. Adoption records them for the selected location. It does not ask the customer to submit them again.</p> : null}
-      <p className="muted">The setup consultation is after payment. It is separate from the pre-sale demonstration and from a later customer demonstration.</p>
-      <details>
-        <summary>Review questionnaire, consultation and submitted answers</summary>
-        <SetupQuestionnairePanel item={item} />
-        <SetupAssistancePanel item={item} />
-        <SetupConsultationPanel item={item} />
-        <SetupPreferenceReviewPanel item={item} />
-        {!adopted && flags.confirmPreferencesEnabled ? <AdoptSetupPreferences item={item} /> : null}
-      </details>
+      {adopted ? <p className="muted">The customer’s confirmed preferences are already saved. Recording them does not ask the customer to submit them again.</p> : null}
     </>
   }
   if (command === "configuration") {

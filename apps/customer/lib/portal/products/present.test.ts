@@ -1035,7 +1035,7 @@ describe("product launcher", () => {
         }],
       },
     })), "telloya")
-    expect(linked.actions).toEqual([{ label: "View setup steps", href: "/portal/onboarding/setup", kind: "view_setup" }])
+    expect(linked.actions).toEqual([{ label: "Continue setup", href: "/portal/onboarding/setup", kind: "view_setup" }])
     vi.unstubAllEnvs()
   })
 })

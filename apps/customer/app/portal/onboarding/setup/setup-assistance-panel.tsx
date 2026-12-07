@@ -319,7 +319,7 @@ export function SetupAssistancePanel({
             {!alreadyOpen ? (
               <button
                 type="button"
-                className="portal-button secondary"
+                className="portal-button quiet"
                 disabled={busy}
                 onClick={() => {
                   setOpen(false)

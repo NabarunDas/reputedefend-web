@@ -8,6 +8,7 @@ import { isUuid } from "../records/model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 import { commercialProviderLane } from "./provider-lane"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+import { providerDurationCeilingSeconds } from "./controlled-call-limits"
 import { commercialInitiateAgentTestCallEnabled } from "./initiate-agent-test-call-flag"
 import { createAgentWebCall, readDevAgentCallDuration, telloyaVoiceApiKey } from "./agent-test-call-provider"
 
@@ -357,6 +358,7 @@ function connectionReply(
       iceServers,
       expiresAt: connection?.expiresAt,
       maxDurationSeconds: state.maxDurationSeconds ?? 600,
+      providerDurationCeilingSeconds,
       providerConfirmedAgent: state.providerConfirmedAgent === true,
       providerConfirmedVersion: state.providerConfirmedVersion === true,
       provisionState: state.provisionState,

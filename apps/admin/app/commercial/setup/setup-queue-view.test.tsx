@@ -708,7 +708,9 @@ describe("paid setup queue", () => {
     expect(summary).toHaveTextContent("VC-26-HND2AB")
     expect(summary).toHaveTextContent("High Street")
     expect(summary).toHaveTextContent("Version 1. +441632960441")
-    expect(summary).toHaveTextContent("agent-high-01, configuration version 1")
+    expect(summary).toHaveTextContent("Provider agent reference")
+    expect(summary).toHaveTextContent("agent-high-01")
+    expect(summary).toHaveTextContent("Configuration version")
     expect(summary).toHaveTextContent("Unanswered calls")
     expect(summary).toHaveTextContent("Example Telecom")
     expect(summary).toHaveTextContent("+441632960100")
@@ -1226,7 +1228,7 @@ describe("start controlled receptionist test", () => {
   let media: ReturnType<typeof vi.fn>
   let fetches: string[]
   let peers: Array<{ close: () => void }>
-  let reviewCheck: "ongoing" | "ended" | "reconcile"
+  let reviewCheck: "ongoing" | "ended" | "reconcile" | "unconnected"
   let recovery: Record<string, unknown> | null
   let gateInitiate: Promise<Response> | null
   let cancelResult: "completed" | "uncertain"
@@ -1270,6 +1272,7 @@ describe("start controlled receptionist test", () => {
       }
     })
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: media } })
+    delete (document as { permissionsPolicy?: unknown }).permissionsPolicy
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       const target = String(url)
       fetches.push(`${init?.method ?? "GET"} ${target}`)
@@ -1300,6 +1303,14 @@ describe("start controlled receptionist test", () => {
             return new Response(JSON.stringify({
               status: "completed",
               message: "The controlled web call has ended. Telephone forwarding is not verified, and the receptionist is not live.",
+              forwardingVerified: false,
+              testPassed: false,
+            }), { status: 200, headers: { "content-type": "application/json" } })
+          }
+          if (reviewCheck === "unconnected") {
+            return new Response(JSON.stringify({
+              status: "unconnected",
+              message: "The provider record shows this controlled call never connected. The attempt is closed and it is not a passed test. Telephone forwarding is not verified, and the receptionist is not live. You can start another test after the microphone is available.",
               forwardingVerified: false,
               testPassed: false,
             }), { status: 200, headers: { "content-type": "application/json" } })
@@ -1372,6 +1383,10 @@ describe("start controlled receptionist test", () => {
     expect(screen.queryByLabelText("Provider call reference")).toBeNull()
     expect(screen.getByText(/A typed call reference is not accepted/)).toBeTruthy()
     expect(screen.getByText(/may incur a provider usage charge/)).toBeTruthy()
+    expect(screen.getByText(/stops this test after 5 minutes/)).toBeTruthy()
+    expect(screen.getByText(/leaves the audio after 10 minutes/)).toBeTruthy()
+    expect(screen.getByText("Provider agent reference")).toBeTruthy()
+    expect(screen.getByText("Configuration version")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Start controlled test" }))
     expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(0)
     await confirmAndStart()
@@ -1416,9 +1431,54 @@ describe("start controlled receptionist test", () => {
     renderStart()
     fireEvent.click(screen.getByRole("checkbox", { name: /may incur a provider usage charge/ }))
     fireEvent.click(screen.getByRole("button", { name: "Start controlled test" }))
-    await screen.findByText(/microphone was not available/)
-    expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(1)
-    expect(screen.getByRole("button", { name: "Start controlled test" })).toBeDisabled()
+    await screen.findByText(/No provider call was opened/)
+    expect(screen.getByText(/allow the microphone for this Admin page/)).toBeTruthy()
+    expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(0)
+    expect(screen.getByRole("button", { name: "Start controlled test" })).toBeEnabled()
+    expect(screen.getByText("Connection: Not started")).toBeTruthy()
+  })
+
+  it("does not open a provider call when the page still blocks the microphone", async () => {
+    installBrowser()
+    Object.defineProperty(document, "permissionsPolicy", {
+      configurable: true,
+      value: { allowsFeature: (feature: string) => feature !== "microphone" },
+    })
+    renderStart()
+    fireEvent.click(screen.getByRole("checkbox", { name: /may incur a provider usage charge/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Start controlled test" }))
+    await screen.findByText(/Reload this setup page/)
+    expect(media).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Reload this page" })).toBeTruthy()
+    expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(0)
+  })
+
+  it("closes a never-connected attempt from the status check and does not mark it passed", async () => {
+    installBrowser()
+    reviewCheck = "unconnected"
+    recovery = {
+      status: "found",
+      attemptState: "BOUND",
+      sessionRef: "TS-26-CF078375",
+      requestId: "33333333-3333-4333-8333-333333333333",
+      callId: "call_b14d054113f10780d916027d884",
+      businessId: item.businessId,
+      locationId: item.locations[0].locationId,
+      forwardingVerified: false,
+      testPassed: false,
+    }
+    renderStart()
+    await screen.findByText(/Test session TS-26-CF078375/)
+    expect(screen.getByText("Connection: Provider call open. Not passed.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Check test-call status" }))
+    await screen.findByText(/never connected/)
+    expect(screen.getByText(/not a passed test/)).toBeTruthy()
+    expect(screen.getByText("Connection: Closed. Not passed.")).toBeTruthy()
+    expect(document.body.textContent).not.toContain("has passed its conversation test")
+    expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(0)
+    expect(screen.getByRole("checkbox", { name: /may incur a provider usage charge/ })).not.toBeChecked()
+    fireEvent.click(screen.getByRole("checkbox", { name: /may incur a provider usage charge/ }))
+    expect(screen.getByRole("button", { name: "Start controlled test" })).toBeEnabled()
   })
 
   it("reports an audio connection failure and does not start another provider call", async () => {

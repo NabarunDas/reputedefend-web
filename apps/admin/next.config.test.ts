@@ -16,9 +16,9 @@ const customerConfig = await loadConfig("../customer/next.config.mjs")
 
 async function headerMap(config: NextConfigLike) {
   const rules = await config.headers()
-  expect(rules).toHaveLength(1)
-  expect(rules[0].source).toBe("/:path*")
-  return Object.fromEntries(rules[0].headers.map(header => [header.key, header.value]))
+  const baseline = rules.find(rule => rule.source === "/:path*")
+  expect(baseline).toBeTruthy()
+  return Object.fromEntries(baseline!.headers.map(header => [header.key, header.value]))
 }
 
 describe("Admin response headers", () => {
@@ -35,6 +35,28 @@ describe("Admin response headers", () => {
     expect(headers["Referrer-Policy"]).toBe("no-referrer")
     expect(headers["Strict-Transport-Security"]).toMatch(/^max-age=\d{8,}$/)
     expect(headers["Permissions-Policy"]).toBe("camera=(), microphone=(), geolocation=()")
+  })
+
+  it("allows the microphone only on the controlled test pages", async () => {
+    const rules = await adminConfig.headers()
+    const customer = await customerConfig.headers()
+    expect(customer).toHaveLength(1)
+    expect(customer[0].headers.find(header => header.key === "Permissions-Policy")?.value).toBe("camera=(), microphone=(), geolocation=()")
+    const allowed = rules.filter(rule => rule.headers.some(header => header.value.includes("microphone=(self)")))
+    expect(allowed.map(rule => rule.source)).toEqual([
+      "/telloya/setup",
+      "/telloya/setup/:path*",
+      "/commercial/setup",
+      "/commercial/setup/:path*",
+      "/workspace/preview/telloya/setup",
+      "/workspace/preview/telloya/setup/:path*",
+    ])
+    for (const rule of allowed) {
+      expect(rule.headers).toEqual([{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }])
+    }
+    const baseline = rules.find(rule => rule.source === "/:path*")
+    expect(baseline?.headers.find(header => header.key === "Permissions-Policy")?.value).toBe("camera=(), microphone=(), geolocation=()")
+    expect(baseline?.headers.find(header => header.key === "Content-Security-Policy")?.value).toContain("default-src 'self'")
   })
 
   it("restricts content to the same origin, with the presigned upload and public logo as the only exceptions", async () => {

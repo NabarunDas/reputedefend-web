@@ -9,10 +9,13 @@ import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 import { commercialProviderLane } from "./provider-lane"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { commercialInitiateAgentTestCallEnabled } from "./initiate-agent-test-call-flag"
-import { retrieveAgentTestCall, telloyaVoiceApiKey } from "./agent-test-call-provider"
+import { retrieveAgentTestCall, telloyaVoiceApiKey, unconnectedWebCall } from "./agent-test-call-provider"
 
 const endedMessage = "The controlled web call has ended. Telephone forwarding is not verified, and the receptionist is not live."
-const openMessage = "The provider still reports this controlled call as active. It is not yet complete. Another call was not started."
+const openMessage = "The provider still reports this controlled call as connected. It is not yet complete. Another call was not started."
+const registeredMessage = "The provider has issued this call, and the browser has not joined it. It is not complete, and it is not a passed test. Another call was not started."
+const unconnectedMessage = "The provider record shows this controlled call never connected. The attempt is closed and it is not a passed test. Telephone forwarding is not verified, and the receptionist is not live. You can start another test after the microphone is available."
+const missingMessage = "The provider has no record of this controlled call. That is not enough to close the attempt. Do not start another one. This attempt needs reconciliation."
 const investigateMessage = "This controlled test needs investigation before another call can start. Another call was not started."
 const reconcileMessage = "We couldn’t confirm whether the provider ended the web call. Do not start another one. This attempt needs reconciliation."
 
@@ -208,6 +211,27 @@ export async function reviewAgentTestCallCommand(request: NextRequest) {
     if (retrieved.availability === "retrieved" && retrieved.evidence.callType === "phone_call") {
       return reply("This status check does not apply to a telephone route. Forwarding and live routing were not changed.", 409, { ...visible(found), status: "rejected" })
     }
+    if (retrieved.availability === "not_found") {
+      return reply(missingMessage, 409, { ...visible(found), status: "reconciliation" })
+    }
+    if (retrieved.availability === "retrieved" && unconnectedWebCall(retrieved.evidence)) {
+      const settled = await backend().rpc<ReadState>("admin_commercial_settle_agent_test_call_v1", {
+        ...args,
+        p_request: found.requestId,
+        p_payload: {
+          outcome: "unconnected",
+          providerCallId: found.callId,
+          locationId: command.locationId,
+          callType: "web_call",
+          callStatus: retrieved.evidence.callStatus,
+          disconnectionReason: retrieved.evidence.disconnectionReason,
+        },
+      })
+      if (settled.status === "completed") {
+        return reply(unconnectedMessage, 200, { ...visible(found), status: "unconnected", attemptState: "COMPLETED", testPassed: false })
+      }
+      return reply(reconcileMessage, 409, { ...visible(found), status: "reconciliation" })
+    }
     if (retrieved.availability === "retrieved" && retrieved.evidence.callType === "web_call" && retrieved.evidence.callStatus === "ended") {
       const settled = await backend().rpc<ReadState>("admin_commercial_settle_agent_test_call_v1", {
         ...args,
@@ -225,7 +249,10 @@ export async function reviewAgentTestCallCommand(request: NextRequest) {
       }
       return reply(reconcileMessage, 409, { ...visible(found), status: "reconciliation" })
     }
-    if (retrieved.availability === "retrieved" && retrieved.evidence.callType === "web_call" && (retrieved.evidence.callStatus === "ongoing" || retrieved.evidence.callStatus === "registered")) {
+    if (retrieved.availability === "retrieved" && retrieved.evidence.callType === "web_call" && retrieved.evidence.callStatus === "registered") {
+      return reply(registeredMessage, 200, { ...visible(found), status: "registered" })
+    }
+    if (retrieved.availability === "retrieved" && retrieved.evidence.callType === "web_call" && retrieved.evidence.callStatus === "ongoing") {
       return reply(openMessage, 200, { ...visible(found), status: "ongoing" })
     }
     return reply(reconcileMessage, 409, { ...visible(found), status: "reconciliation" })

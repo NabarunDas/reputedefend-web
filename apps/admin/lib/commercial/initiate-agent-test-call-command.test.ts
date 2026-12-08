@@ -238,6 +238,7 @@ describe("start controlled receptionist test", () => {
       transport: "gateway",
       iceServers: [{ urls: "turn:example.invalid", username: "turn-user", credential: "turn-secret" }],
       maxDurationSeconds: 600,
+      providerDurationCeilingSeconds: 300,
       providerConfirmedAgent: false,
       providerConfirmedVersion: false,
       forwardingVerified: false,

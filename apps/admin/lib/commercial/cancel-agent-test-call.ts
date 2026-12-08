@@ -9,7 +9,7 @@ import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 import { commercialProviderLane } from "./provider-lane"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { commercialInitiateAgentTestCallEnabled } from "./initiate-agent-test-call-flag"
-import { retrieveAgentTestCall, stopAgentWebCall, telloyaVoiceApiKey } from "./agent-test-call-provider"
+import { retrieveAgentTestCall, stopAgentWebCall, telloyaVoiceApiKey, unconnectedWebCall } from "./agent-test-call-provider"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) => NextResponse.json(
   { message, forwardingVerified: false, testPassed: false, ...extra },
@@ -165,7 +165,7 @@ export async function cancelAgentTestCallCommand(request: NextRequest) {
       p_environment: lane,
       p_payload: context(command),
     }
-    const settle = (outcome: string, evidence: { callType?: string | null; callStatus?: string | null }) => backend().rpc<CancelState>("admin_commercial_settle_agent_test_call_v1", {
+    const settle = (outcome: string, evidence: { callType?: string | null; callStatus?: string | null; disconnectionReason?: string | null }) => backend().rpc<CancelState>("admin_commercial_settle_agent_test_call_v1", {
       ...args,
       p_payload: {
         outcome,
@@ -173,6 +173,7 @@ export async function cancelAgentTestCallCommand(request: NextRequest) {
         locationId: command.locationId,
         callType: evidence.callType ?? null,
         callStatus: evidence.callStatus ?? null,
+        ...(evidence.disconnectionReason ? { disconnectionReason: evidence.disconnectionReason } : {}),
       },
     })
     const authorized = await backend().rpc<CancelState>("admin_commercial_authorize_agent_test_cancel_v1", args)
@@ -199,6 +200,17 @@ export async function cancelAgentTestCallCommand(request: NextRequest) {
     const found = await retrieveAgentTestCall({ callId: command.providerCallId, lane })
     if (found.availability === "retrieved" && found.evidence.callType === "phone_call") {
       return reply("This cancellation does not apply to a telephone route. Forwarding and live routing were not changed.", 409, { status: "rejected" })
+    }
+    if (found.availability === "retrieved" && unconnectedWebCall(found.evidence)) {
+      const settled = await settle("unconnected", {
+        callType: "web_call",
+        callStatus: found.evidence.callStatus,
+        disconnectionReason: found.evidence.disconnectionReason,
+      })
+      if (settled.status === "completed") {
+        return reply("The provider record shows this controlled call never connected. The attempt is closed and it is not a passed test. Telephone forwarding is not verified, and the receptionist is not live.", 200, { status: "unconnected" })
+      }
+      return reply("We couldn’t confirm whether the provider ended the web call. Do not start another one. This attempt needs reconciliation.", 409, { status: "reconciliation" })
     }
     if (found.availability === "retrieved" && found.evidence.callType === "web_call" && found.evidence.callStatus === "ended") {
       const settled = await settle("ended", { callType: "web_call", callStatus: "ended" })

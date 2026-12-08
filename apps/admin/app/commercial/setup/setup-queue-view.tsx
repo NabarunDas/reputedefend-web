@@ -11,7 +11,9 @@ import {
   setupFilterLabel,
   type SetupQueueFilter,
 } from "@/lib/commercial/setup-queue-shared"
+import { browserAudioSafeguardSeconds, providerDurationCeilingSeconds } from "@/lib/commercial/controlled-call-limits"
 import { startControlledReceptionistCall } from "@/lib/commercial/controlled-web-call"
+import { microphonePreflightMessage, prepareControlledCallMicrophone, reloadForMicrophonePolicy } from "@/lib/commercial/microphone-preflight"
 import { resolveSetupAction, setupActionLabel } from "@/lib/commercial/setup-journey"
 import { Badge, EmptyState, Notice } from "../../ui"
 import {
@@ -1265,7 +1267,8 @@ export function RecordForwardingInstructions({ item, lane, explainUnavailable = 
           <div><dt>Subscription</dt><dd>{item.reference}</dd></div>
           <div><dt>Location</dt><dd>{place.locationName}</dd></div>
           <div><dt>Allocation</dt><dd>Version {reviewedPayload.allocationVersion}. {place.e164}</dd></div>
-          <div><dt>Receptionist</dt><dd>{place.agentRef ?? "Not recorded"}, configuration version {reviewedPayload.configurationVersion}</dd></div>
+          <div><dt>Provider agent reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
+          <div><dt>Configuration version</dt><dd>{reviewedPayload.configurationVersion}</dd></div>
           <div><dt>Forwarding method</dt><dd>{forwardingLabel(reviewedPayload.instruction.forwardingMode)}</dd></div>
           <div><dt>Telephone provider</dt><dd>{reviewedPayload.instruction.carrierKnown ? reviewedPayload.instruction.carrierName : "Exact settings vary by telephone provider."}</dd></div>
           {reviewedPayload.instruction.customerTelephone ? <div><dt>Customer telephone</dt><dd>{reviewedPayload.instruction.customerTelephone}</dd></div> : null}
@@ -1319,7 +1322,7 @@ const emptyQa = (): Record<TestQaKey, boolean> => ({
 
 function staffCallError(error: Error) {
   if (error.name === "NotAllowedError" || /notallowed|permission denied|microphone|getUserMedia/i.test(`${error.name} ${error.message}`)) {
-    return "The microphone was not available, so the browser could not join the controlled web call. Another call was not started."
+    return "The microphone was not available, so the browser could not join the controlled web call. Check the test status before starting another one."
   }
   if (/provider charge|reconciliation|Do not start another|already recorded|was not opened|not ready|time limit|telephone route|still open|not yet complete|investigation|already in progress|still reports/i.test(error.message)) return error.message
   return "The browser could not keep the audio connection. Another call was not started."
@@ -1385,6 +1388,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
   const [checking, setChecking] = useState(false)
   const [ending, setEnding] = useState(false)
   const [providerOpen, setProviderOpen] = useState(false)
+  const [policyBlocked, setPolicyBlocked] = useState(false)
   const passed = place?.status === "passed"
   useEffect(() => () => { releaseRef.current?.() }, [])
 
@@ -1461,7 +1465,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       })
       const payload = await response.json().catch(() => null) as { status?: string; message?: string } | null
       const text = typeof payload?.message === "string" ? payload.message : "We couldn’t confirm whether the provider ended the web call. Do not start another one. This attempt needs reconciliation."
-      if (payload?.status === "completed") {
+      if (payload?.status === "completed" || payload?.status === "unconnected") {
         setSaved(current => current ? { ...current, attemptState: "COMPLETED" } : current)
         setProviderOpen(false)
         setLocked(false)
@@ -1474,7 +1478,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
         setTone("warning")
         return
       }
-      if (payload?.status === "ongoing") {
+      if (payload?.status === "ongoing" || payload?.status === "registered") {
         setProviderOpen(true)
         setLocked(true)
         setPending(false)
@@ -1516,7 +1520,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       })
       const payload = await response.json().catch(() => null) as { status?: string; message?: string } | null
       const text = typeof payload?.message === "string" ? payload.message : "We couldn’t confirm whether the provider ended the web call. Do not start another one. This attempt needs reconciliation."
-      if (response.ok && payload?.status === "completed") {
+      if (response.ok && (payload?.status === "completed" || payload?.status === "unconnected")) {
         setSaved(current => current ? { ...current, attemptState: "COMPLETED" } : current)
         setProviderOpen(false)
         setLocked(false)
@@ -1554,7 +1558,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
     return keyRef.current
   }
 
-  function send() {
+  async function send() {
     const live = requestBody()
     if (!live || passed || !chargeAccepted || locked || pending || ending) return
     if (phase === "connecting" || phase === "connected" || providerOpen) return
@@ -1562,9 +1566,19 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
     const fingerprint = JSON.stringify(live)
     const requestKey = currentKey(fingerprint)
     setPending(true)
-    setMessage(null)
-    setPhase("connecting")
+    setPolicyBlocked(false)
+    setMessage("Checking the microphone before opening a provider call.")
     setTone("warning")
+    const microphone = await prepareControlledCallMicrophone()
+    if (microphone !== "ready") {
+      setPending(false)
+      setPhase("idle")
+      setPolicyBlocked(microphone === "policy")
+      setMessage(microphonePreflightMessage(microphone))
+      setTone("warning")
+      return
+    }
+    setPhase("connecting")
     failedRef.current = false
     try {
       const handle = startControlledReceptionistCall({
@@ -1647,11 +1661,12 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
     <form className="commercial-command" onSubmit={event => event.preventDefault()}>
       <h3>Start controlled receptionist test</h3>
       <p>{item.customerName} · {item.businessName}. This asks the provider to open a web conversation for the configured receptionist and version. It does not place a telephone call, enable forwarding, or make the receptionist live. A typed call reference is not accepted.</p>
+      <p>The provider stops this test after {providerDurationCeilingSeconds / 60} minutes. This browser leaves the audio after {browserAudioSafeguardSeconds / 60} minutes if the provider has not confirmed that ending. Leaving the audio does not complete the test and does not pass it.</p>
       <label>Controlled test location<select value={selected} disabled={holdLocation} onChange={event => { if (holdLocation) return; setSelected(event.target.value); setCallId(null); setSaved(null); setProviderOpen(false); setMessage(null); setPhase("idle"); setLocked(false); setChargeAccepted(false); keyRef.current = ""; fingerRef.current = "" }}>{item.testProgress.locations.map(entry => <option key={entry.locationId} value={entry.locationId}>{entry.locationName} · {entry.status}</option>)}</select></label>
       <dl className="commercial-review">
         <div><dt>Subscription</dt><dd>{item.reference}</dd></div>
         <div><dt>Location</dt><dd>{place.locationName}</dd></div>
-        <div><dt>Receptionist</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
+        <div><dt>Provider agent reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
         <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
       </dl>
       {passed ? <Notice tone="success"><span role="status">This location already has a passed conversation test.</span></Notice> : null}
@@ -1659,9 +1674,11 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       {saved && attemptOpen ? <p role="status">{item.businessName}. {place.locationName}. Test session {saved.sessionRef}. Current state {attemptLabel(saved.attemptState)}.</p> : null}
       {saved && attemptOpen && !saved.callId ? <p role="status">This controlled test needs investigation before another call can start. Another call was not started.</p> : null}
       {passed ? null : <label><input type="checkbox" checked={chargeAccepted} onChange={event => setChargeAccepted(event.target.checked)} /> I understand this controlled web call may incur a provider usage charge.</label>}
-      {passed ? null : <button type="button" disabled={pending || locked || !ready || !chargeAccepted || liveCall || attemptOpen || providerOpen} onClick={send}>Start controlled test</button>}
+      {passed ? null : <button type="button" disabled={pending || locked || !ready || !chargeAccepted || liveCall || attemptOpen || providerOpen} onClick={() => void send()}>Start controlled test</button>}
       {canEndBrowser || canEndRecovered ? <button type="button" disabled={ending} onClick={endCall}>End call</button> : null}
       {(saved?.callId || callId) && !liveCall ? <button type="button" disabled={checking} onClick={() => void checkStatus()}>Check test-call status</button> : null}
+      <p role="status">Connection: {phase === "connected" ? "Connected" : phase === "connecting" ? "Connecting" : phase === "error" ? "Did not join" : saved?.attemptState === "REQUIRES_RECONCILIATION" ? "Needs reconciliation" : saved?.attemptState === "COMPLETED" || phase === "ended" ? "Closed. Not passed." : attemptOpen ? "Provider call open. Not passed." : "Not started"}</p>
+      {policyBlocked ? <button type="button" onClick={reloadForMicrophonePolicy}>Reload this page</button> : null}
       {phase === "connecting" ? <p role="status">Connecting the browser to the controlled web call.</p> : null}
       {callId ? <p role="status">Provider call reference {callId}. Telephone forwarding is not verified, and the receptionist is not live.</p> : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
@@ -1877,7 +1894,7 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
         <div><dt>Subscription</dt><dd>{item.reference}</dd></div>
         <div><dt>Business</dt><dd>{item.businessName}</dd></div>
         <div><dt>Location</dt><dd>{place.locationName}</dd></div>
-        <div><dt>Receptionist</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
+        <div><dt>Provider agent reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
         <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
         <div><dt>Assigned number</dt><dd>{place.e164 ?? "Not recorded"}</dd></div>
         <div><dt>Allocation version</dt><dd>{place.allocationVersion}</dd></div>
@@ -1904,7 +1921,8 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
             <div><dt>Business</dt><dd>{item.businessName}</dd></div>
             <div><dt>Subscription</dt><dd>{item.reference}</dd></div>
             <div><dt>Location</dt><dd>{place.locationName}</dd></div>
-            <div><dt>Receptionist</dt><dd>{place.agentRef}, configuration version {reviewedPayload.configurationVersion}</dd></div>
+            <div><dt>Provider agent reference</dt><dd>{place.agentRef}</dd></div>
+            <div><dt>Configuration version</dt><dd>{reviewedPayload.configurationVersion}</dd></div>
             <div><dt>Assigned number</dt><dd>{place.e164}</dd></div>
             <div><dt>Forwarding instructions</dt><dd>Shared, version {reviewedPayload.instructionVersion}</dd></div>
             <div><dt>Provider call reference</dt><dd>{reviewedPayload.callId}</dd></div>

@@ -678,6 +678,9 @@ th { background: color-mix(in srgb, var(--lime) 22%, var(--surface)); font-size:
 .reference { overflow-wrap: anywhere; font-size: .85rem; color: var(--muted); }
 .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
 dl { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: .4rem 1rem; margin: 0 0 1rem; }
+.commercial-review { grid-template-columns: minmax(0, 1fr); }
+.commercial-review > div { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); column-gap: 1rem; align-items: start; }
+.commercial-review dt, .commercial-review dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 dt { color: var(--muted); font-weight: 700; }
 dd { margin: 0; }
 summary { cursor: pointer; }

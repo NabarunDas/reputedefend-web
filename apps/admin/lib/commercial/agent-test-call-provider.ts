@@ -1,4 +1,5 @@
 import "server-only"
+import { providerDurationCeilingMs } from "./controlled-call-limits"
 
 export type AgentTestLane = "dev" | "production"
 
@@ -8,7 +9,7 @@ export type RetrievedAgentCall = {
   agentVersionQuality: "present" | "missing" | "malformed"
   availability: "retrieved" | "not_found" | "unavailable" | "incomplete"
   callId: string
-  callStatus: "ended" | "error" | "ongoing" | "registered" | "unknown" | null
+  callStatus: "ended" | "error" | "not_connected" | "ongoing" | "registered" | "unknown" | null
   callType: "web_call" | "phone_call" | "unknown" | null
   disconnectionReason: string | null
   endedAt: string | null
@@ -102,7 +103,7 @@ function project(body: Record<string, unknown>, callId: string, lane: AgentTestL
   const status = text(body.call_status)
   const type = text(body.call_type)
   const reason = text(body.disconnection_reason)?.toLowerCase() ?? null
-  const callStatus = status === "ended" || status === "error" || status === "ongoing" || status === "registered" ? status : status ? "unknown" : null
+  const callStatus = status === "ended" || status === "error" || status === "not_connected" || status === "ongoing" || status === "registered" ? status : status ? "unknown" : null
   const callType = type === "web_call" || type === "phone_call" ? type : type ? "unknown" : null
   return {
     agentId: agent && agentPattern.test(agent) ? agent : null,
@@ -173,7 +174,29 @@ export type CreatedAgentWebCall =
 
 const createWebCallEndpoint = "https://api.retellai.com/v3/create-web-call"
 const providerDurationFloorMs = 60_000
-export const devTestMaxCallDurationMs = 300_000
+export const devTestMaxCallDurationMs = providerDurationCeilingMs
+
+const joinFailureReasons = new Set(["error_user_not_joined", "registered_call_timeout"])
+const notConnectedReasons = new Set([
+  "dial_busy",
+  "dial_failed",
+  "dial_no_answer",
+  "invalid_destination",
+  "telephony_provider_permission_denied",
+  "telephony_provider_unavailable",
+  "sip_routing_error",
+  "marked_as_spam",
+  "network_blocked",
+  "user_declined",
+])
+
+/** Authoritative provider evidence that this web call never connected. Elapsed time is not evidence. */
+export function unconnectedWebCall(evidence: Pick<RetrievedAgentCall, "callType" | "callStatus" | "disconnectionReason">): boolean {
+  if (evidence.callType !== "web_call" || !evidence.disconnectionReason) return false
+  if (evidence.callStatus === "error") return joinFailureReasons.has(evidence.disconnectionReason)
+  if (evidence.callStatus === "not_connected") return notConnectedReasons.has(evidence.disconnectionReason)
+  return false
+}
 
 function iceServers(value: unknown): ProviderIceServer[] | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > 8) return null

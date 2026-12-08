@@ -149,6 +149,40 @@ describe("cancel a controlled receptionist test", () => {
     expect(fetchMock.mock.calls.map(call => String(call[0])).join(" ")).not.toContain("create-phone-call")
   })
 
+  it("closes a never-joined web call without sending a stop or opening another call", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes("/v2/get-call/")) {
+        return providerGet({ call_status: "error", disconnection_reason: "error_user_not_joined" })
+      }
+      return new Response("stop", { status: 204 })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const response = await POST(req())
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.status).toBe("unconnected")
+    expect(json.message).toContain("never connected")
+    expect(json.message).toContain("not a passed test")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls.map(call => String(call[0])).join(" ")).not.toContain("stop-call")
+    expect(fetchMock.mock.calls.map(call => String(call[0])).join(" ")).not.toContain("create-web-call")
+    expect(mocks.rpc.mock.calls.find(call => call[0] === "admin_commercial_settle_agent_test_call_v1")?.[1].p_payload).toMatchObject({
+      outcome: "unconnected",
+      callStatus: "error",
+      disconnectionReason: "error_user_not_joined",
+    })
+  })
+
+  it("does not complete a cancellation when the provider record is missing", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({}), { status: 404 }))
+    vi.stubGlobal("fetch", fetchMock)
+    const response = await POST(req())
+    expect(response.status).toBe(409)
+    expect((await response.json()).status).toBe("reconciliation")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_authorize_agent_test_cancel_v1"])
+  })
+
   it("does not stop a telephone route", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       void url

@@ -2469,6 +2469,53 @@ describe("audited AI receptionist test call", () => {
     expect(await rpc<Row>("admin_commercial_bind_agent_test_call_v1", [
       adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
     ])).toMatchObject({ status: "success", attemptState: "BOUND", callId: "callovenlife1" })
+    await db.exec("SAVEPOINT unconnected_recovery")
+    expect(await rows<{ seconds: number }>(
+      `select max_duration_seconds as seconds from admin_private.commercial_agent_test_attempts where initiation_request_id = $1`,
+      [request],
+    )).toEqual([{ seconds: 600 }])
+    const settle = (payload: Record<string, unknown>) => rpc<Row>("admin_commercial_settle_agent_test_call_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(payload),
+    ])
+    expect(await settle({
+      outcome: "unconnected", providerCallId: "callovenlife1", callType: "web_call",
+      callStatus: "error", disconnectionReason: "error_unknown", locationId: oven,
+    })).toMatchObject({ status: "denied", reason: "open", testPassed: false })
+    expect(await settle({
+      outcome: "unconnected", providerCallId: "callovenlife1", callType: "web_call",
+      callStatus: "not_connected", disconnectionReason: "error_user_not_joined", locationId: oven,
+    })).toMatchObject({ status: "denied", reason: "open" })
+    expect(await settle({
+      outcome: "unconnected", providerCallId: "callovenlife1", callType: "phone_call",
+      callStatus: "not_connected", disconnectionReason: "dial_no_answer", locationId: oven,
+    })).toMatchObject({ status: "denied", reason: "route", testPassed: false })
+    expect(await rows<{ state: string }>(
+      `select state from admin_private.commercial_agent_test_attempts where initiation_request_id = $1`,
+      [request],
+    )).toEqual([{ state: "BOUND" }])
+    expect(await settle({
+      outcome: "unconnected", providerCallId: "callovenlife1", callType: "web_call",
+      callStatus: "error", disconnectionReason: "error_user_not_joined", locationId: oven,
+    })).toMatchObject({ status: "completed", completionBasis: "provider_unconnected", testPassed: false, forwardingVerified: false })
+    expect(await rows<{ state: string; basis: string; reason: string }>(
+      `select state, completion_basis as basis, reason from admin_private.commercial_agent_test_attempts where initiation_request_id = $1`,
+      [request],
+    )).toEqual([{ state: "COMPLETED", basis: "provider_unconnected", reason: "error_user_not_joined" }])
+    expect(await rows<{ state: string; passed: Date | null }>(
+      `select state, agent_test_passed_at as passed from public.service_provisions where location_id = $1`,
+      [oven],
+    )).toEqual([{ state: "TEST_REQUIRED", passed: null }])
+    const recovered = randomUUID()
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, recovered, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "prepared" })
+    await db.exec("ROLLBACK TO SAVEPOINT unconnected_recovery")
+    await db.exec("SAVEPOINT unconnected_timeout")
+    expect(await settle({
+      outcome: "unconnected", providerCallId: "callovenlife1", callType: "web_call",
+      callStatus: "error", disconnectionReason: "registered_call_timeout", locationId: oven,
+    })).toMatchObject({ status: "completed", completionBasis: "provider_unconnected", testPassed: false })
+    await db.exec("ROLLBACK TO SAVEPOINT unconnected_timeout")
     const visible = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
       adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
     ])

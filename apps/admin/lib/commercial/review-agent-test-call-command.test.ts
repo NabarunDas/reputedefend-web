@@ -137,6 +137,98 @@ describe("review a controlled receptionist test", () => {
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_read_agent_test_attempt_v1"])
   })
 
+  it("closes a never-joined web call from the provider record and does not pass it", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      void url
+      return new Response(JSON.stringify({
+        call_id: callId,
+        call_type: "web_call",
+        call_status: "error",
+        disconnection_reason: "error_user_not_joined",
+      }), { status: 200, headers: { "content-type": "application/json" } })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const response = await POST(req())
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.status).toBe("unconnected")
+    expect(json.testPassed).toBe(false)
+    expect(json.message).toContain("never connected")
+    expect(json.message).toContain("not a passed test")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/v2/get-call/")
+    expect(fetchMock.mock.calls.map(call => String(call[0])).join(" ")).not.toContain("stop-call")
+    expect(fetchMock.mock.calls.map(call => String(call[0])).join(" ")).not.toContain("create-web-call")
+    const settled = mocks.rpc.mock.calls.find(call => call[0] === "admin_commercial_settle_agent_test_call_v1")
+    expect(settled?.[1].p_request).toBe(storedRequest)
+    expect(settled?.[1].p_payload).toMatchObject({
+      outcome: "unconnected",
+      providerCallId: callId,
+      callType: "web_call",
+      callStatus: "error",
+      disconnectionReason: "error_user_not_joined",
+    })
+  })
+
+  it("keeps a registered call open until the provider records a terminal reason", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      call_id: callId,
+      call_type: "web_call",
+      call_status: "registered",
+    }), { status: 200, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    const response = await POST(req())
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.status).toBe("registered")
+    expect(json.message).toContain("has not joined")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_read_agent_test_attempt_v1"])
+  })
+
+  it("does not close an attempt when the provider record is missing or the reason is not authoritative", async () => {
+    const missing = vi.fn(async () => new Response(JSON.stringify({}), { status: 404 }))
+    vi.stubGlobal("fetch", missing)
+    const missingResponse = await POST(req())
+    expect(missingResponse.status).toBe(409)
+    expect((await missingResponse.json()).message).toContain("no record")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_read_agent_test_attempt_v1"])
+
+    mocks.rpc.mockClear()
+    const ambiguous = vi.fn(async () => new Response(JSON.stringify({
+      call_id: callId,
+      call_type: "web_call",
+      call_status: "error",
+      disconnection_reason: "error_unknown",
+    }), { status: 200, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", ambiguous)
+    const ambiguousResponse = await POST(req())
+    expect(ambiguousResponse.status).toBe(409)
+    expect((await ambiguousResponse.json()).status).toBe("reconciliation")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_read_agent_test_attempt_v1"])
+
+    mocks.rpc.mockClear()
+    const unavailable = vi.fn(async () => new Response("unavailable", { status: 503 }))
+    vi.stubGlobal("fetch", unavailable)
+    const unavailableResponse = await POST(req())
+    expect(unavailableResponse.status).toBe(409)
+    expect((await unavailableResponse.json()).status).toBe("reconciliation")
+    expect(mocks.rpc.mock.calls.filter(call => call[0] === "admin_commercial_settle_agent_test_call_v1")).toHaveLength(0)
+  })
+
+  it("does not treat a telephone not-connected result as a web-call recovery", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      call_id: callId,
+      call_type: "phone_call",
+      call_status: "not_connected",
+      disconnection_reason: "dial_no_answer",
+    }), { status: 200, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    const response = await POST(req())
+    expect(response.status).toBe(409)
+    expect((await response.json()).message).toContain("telephone route")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_read_agent_test_attempt_v1"])
+  })
+
   it("does not settle a telephone route from a status check", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       void url

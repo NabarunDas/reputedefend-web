@@ -2562,28 +2562,22 @@ describe("audited AI receptionist test call", () => {
       adminToken, request, armed.prepared.subscription, version, "dev",
       JSON.stringify({ outcome: "ended", providerCallId: "callovenlife1", callType: "web_call", callStatus: "ended", locationId: oven }),
     ])).toMatchObject({ status: "completed", completionBasis: "provider_ended" })
-    expect(await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
-      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "none" })
-    const uncertainRequest = randomUUID()
-    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
-      adminToken, uncertainRequest, armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "prepared" })
-    expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
-      adminToken, uncertainRequest, armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "claimed" })
-    expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
-      adminToken, uncertainRequest, armed.prepared.subscription, version, "dev", JSON.stringify({ outcome: "uncertain" }),
-    ])).toMatchObject({ status: "recorded", attemptState: "REQUIRES_RECONCILIATION" })
-    const investigation = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+    const restored = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
       adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
     ])
-    expect(investigation).toMatchObject({ status: "found", attemptState: "REQUIRES_RECONCILIATION", requestId: uncertainRequest })
-    expect(investigation).not.toHaveProperty("callId")
-    expect(investigation).not.toHaveProperty("accessToken")
+    expect(restored).toMatchObject({
+      status: "found",
+      attemptState: "COMPLETED",
+      completionBasis: "provider_ended",
+      callId: "callovenlife1",
+      verificationStatus: "awaiting_qa",
+      forwardingVerified: false,
+      testPassed: false,
+    })
+    expect(restored).not.toHaveProperty("accessToken")
     expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
       adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "conflict", reason: "active" })
+    ])).toMatchObject({ status: "denied", reason: "awaiting_verification", testPassed: false })
     expect((await serviceRow(oven)).state).toBe("TEST_REQUIRED")
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
     expect(await rows<{ allowed: boolean }>(
@@ -2592,6 +2586,161 @@ describe("audited AI receptionist test call", () => {
     expect(await rows<{ allowed: boolean }>(
       `select has_function_privilege('anon', 'public.admin_commercial_read_agent_test_attempt_v1(text,uuid,uuid,integer,text,jsonb)', 'execute') as allowed`,
     )).toEqual([{ allowed: false }])
+  })
+
+  it("selects a newer conversation after a failed assessment and records the next configuration through the admin command", async () => {
+    const armed = await ready([counter], { business: kitchen })
+    expect(await confirm(armed, counter, {
+      version: 1,
+      patch: { preferences: { greeting: "Thank you for calling the corrected counter." } },
+    })).toMatchObject({ status: "success", preferenceVersion: 2 })
+    expect(await configure(armed, counter, {
+      preferenceVersion: 2,
+      configurationVersion: 1,
+      agentRef: "agent-0025",
+    })).toMatchObject({ status: "success", configurationVersion: 2, preferenceVersion: 2 })
+    expect(await rows<{ version: number }>(
+      `select version from admin_private.commercial_location_configurations where location_id = $1 order by version`,
+      [counter],
+    )).toEqual([{ version: 1 }, { version: 2 }])
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_configuration_events where location_id = $1 and operation = 'preferences_superseded'`,
+      [counter],
+    )).toEqual([{ count: 1 }])
+    expect(await allocate(armed, counter, {
+      agentRef: "agent-0025",
+      e164: "+441632960701",
+      preferenceVersion: 2,
+      configurationVersion: 2,
+    })).toMatchObject({ status: "success" })
+    expect(await instruct(armed, counter, {
+      status: "SHARED",
+      preferenceVersion: 2,
+      configurationVersion: 2,
+    })).toMatchObject({ status: "success", provisionState: "TEST_REQUIRED" })
+    const version = (await versions(armed.prepared.subscription)).subscription_version
+    const context = {
+      ...(await initiationContext(armed, counter)),
+      preferenceVersion: 2,
+      configurationVersion: 2,
+    }
+    const finish = async (callId: string) => {
+      const request = randomUUID()
+      expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+      ])).toMatchObject({ status: "prepared" })
+      expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+      ])).toMatchObject({ status: "claimed" })
+      expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(createdRecord(callId)),
+      ])).toMatchObject({ status: "recorded" })
+      expect(await rpc<Row>("admin_commercial_bind_agent_test_call_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+      ])).toMatchObject({ status: "success", callId })
+      expect(await rpc<Row>("admin_commercial_settle_agent_test_call_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev",
+        JSON.stringify({ outcome: "ended", providerCallId: callId, callType: "web_call", callStatus: "ended", locationId: counter }),
+      ])).toMatchObject({ status: "completed", completionBasis: "provider_ended", testPassed: false })
+      return request
+    }
+    const assessed = async (callId: string, qa: Record<string, unknown> = {}) => {
+      const binding = (await rows<{ bound_at: string | Date }>(
+        `select bound_at from admin_private.commercial_agent_test_bindings where provider_call_id = $1`,
+        [callId],
+      ))[0]
+      const started = binding.bound_at instanceof Date ? binding.bound_at.toISOString() : new Date(binding.bound_at).toISOString()
+      const ended = new Date(Date.parse(started) + 60_000).toISOString()
+      return verify(armed, counter, {
+        preferenceVersion: 2,
+        configurationVersion: 2,
+        evidence: { callId, agentId: "agent-0025", agentVersion: 4, startedAt: started, endedAt: ended },
+        qa,
+      })
+    }
+    await finish("callfailed01")
+    expect(await assessed("callfailed01", { greeting: false })).toMatchObject({ evidenceOutcome: "VERIFIED_FAILED", testPassed: false })
+    const failedProjection = (await rows<{ value: Row }>(
+      `select admin_private.commercial_agent_test_projection_v1($1::uuid) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    expect((failedProjection.admin as { locations: Row[] }).locations.find(location => location.locationId === counter)).toMatchObject({
+      status: "failed",
+      latestOutcome: "VERIFIED_FAILED",
+      providerCallId: "callfailed01",
+      configurationVersion: 2,
+      attemptCount: 1,
+      allowanceExhausted: false,
+    })
+    await finish("callnext0001")
+    const restored = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])
+    expect(restored).toMatchObject({
+      status: "found",
+      attemptState: "COMPLETED",
+      completionBasis: "provider_ended",
+      callId: "callnext0001",
+      configurationVersion: 2,
+      attemptCount: 2,
+      allowanceExhausted: false,
+      verificationStatus: "awaiting_qa",
+      forwardingVerified: false,
+      testPassed: false,
+    })
+    expect(JSON.stringify(restored)).not.toContain("callfailed01")
+    const staleConfiguration = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify({ ...context, configurationVersion: 1 }),
+    ])
+    expect(staleConfiguration).toMatchObject({ status: "none", testPassed: false })
+    expect(staleConfiguration).not.toHaveProperty("callId")
+    expect(JSON.stringify(staleConfiguration)).not.toContain("callnext0001")
+    const signedInAgain = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])
+    expect(signedInAgain).toMatchObject({ status: "found", callId: "callnext0001", verificationStatus: "awaiting_qa", testPassed: false })
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "denied", reason: "awaiting_verification", testPassed: false })
+    const projection = (await rows<{ value: Row }>(
+      `select admin_private.commercial_agent_test_projection_v1($1::uuid) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    const admin = projection.admin as { locations: Row[] }
+    const customer = projection.customer as { locations: Row[] }
+    expect(admin.locations.find(location => location.locationId === counter)).toMatchObject({
+      status: "awaiting_qa",
+      providerCallId: "callnext0001",
+      latestOutcome: "VERIFIED_FAILED",
+      configurationVersion: 2,
+      attemptCount: 2,
+      allowanceExhausted: false,
+      verificationStatus: "awaiting_qa",
+    })
+    expect(customer.locations.find(location => location.locationId === counter)).toMatchObject({ status: "needed" })
+    expect(JSON.stringify(customer)).not.toContain("callnext0001")
+    expect(JSON.stringify(customer)).not.toContain("callfailed01")
+    expect(await assessed("callnext0001")).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED", testPassed: true, forwardingVerified: false })
+    const afterAssessment = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])
+    expect(afterAssessment).toMatchObject({ status: "none", testPassed: false })
+    expect(afterAssessment).not.toHaveProperty("callId")
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_agent_test_attempts where location_id = $1`,
+      [counter],
+    )).toEqual([{ count: 2 }])
+    expect(await configure(armed, counter, {
+      preferenceVersion: 2,
+      configurationVersion: 2,
+      agentRef: "agent-0025",
+    })).toMatchObject({ status: "denied", reason: "setup" })
+    expect(await rows<{ version: number }>(
+      `select version from admin_private.commercial_location_configurations where location_id = $1 order by version`,
+      [counter],
+    )).toEqual([{ version: 1 }, { version: 2 }])
+    expect((await serviceRow(counter)).state).not.toBe("LIVE")
+    expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
   })
 })
 

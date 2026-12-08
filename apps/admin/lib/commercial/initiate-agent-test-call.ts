@@ -104,6 +104,7 @@ function denied(reason: string | undefined): string {
   if (reason === "closed") return "This onboarding request is closed, so a controlled web call cannot be opened."
   if (reason === "customer") return "That subscription does not belong to this customer and business."
   if (reason === "rate") return "Too many controlled web calls were requested. Wait before starting another."
+  if (reason === "awaiting_verification") return "A completed conversation is waiting for its first assessment. Another call was not opened."
   if (reason === "agent") return "The provider response did not match the configured receptionist. Do not start another one."
   if (reason === "attempt") return "This controlled test is not ready to bind a provider call. Do not start another one."
   return "A controlled web call cannot be opened for this subscription."

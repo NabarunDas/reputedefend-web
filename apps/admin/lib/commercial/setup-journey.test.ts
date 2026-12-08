@@ -176,6 +176,92 @@ describe("Telloya setup journey", () => {
       },
     })).id).toBe("verify_controlled_test")
     expect(primarySetupCommand("Verify AI receptionist test call")).toBe("verify")
+    const awaiting = resolveSetupAction(item({
+      nextAction: "Start controlled receptionist test",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        awaitingCount: 1,
+        locationCount: 1,
+        locations: [],
+      },
+    }))
+    expect(awaiting.id).toBe("verify_controlled_test")
+    expect(awaiting.command).toBe("verify")
+    expect(awaiting.title).toBe("Review and verify conversation")
+    expect(awaiting.explanation).toMatch(/first assessment/)
+    const exhausted = resolveSetupAction(item({
+      nextAction: "Start controlled receptionist test",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ allowanceExhausted: true, verificationStatus: "unconnected", revisionRequired: false, status: "needed" } as never],
+      },
+    }))
+    expect(exhausted.command).toBe("test")
+    expect(exhausted.explanation).toMatch(/allowance/)
+    const revised = resolveSetupAction(item({
+      nextAction: "Start controlled receptionist test",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ revisionRequired: true, allowanceExhausted: false, status: "needed" } as never],
+      },
+    }))
+    expect(revised.command).toBe("test")
+    expect(revised.explanation).toMatch(/own controlled test/)
+    const failed = resolveSetupAction(item({
+      nextAction: "Verify AI receptionist test call",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 1,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ status: "failed", allowanceExhausted: false } as never],
+      },
+    }))
+    expect(failed.command).toBe("test")
+    expect(failed.explanation).toMatch(/did not pass/)
+    expect(failed.explanation).toMatch(/new controlled test/)
+    const failedAllowance = resolveSetupAction(item({
+      nextAction: "Verify AI receptionist test call",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 1,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ status: "failed", allowanceExhausted: true } as never],
+      },
+    }))
+    expect(failedAllowance.command).toBe("test")
+    expect(failedAllowance.explanation).toMatch(/did not pass/)
+    expect(failedAllowance.explanation).toMatch(/allowance/)
+    expect(failedAllowance.explanation).not.toMatch(/new controlled test/)
     expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/does not activate/i)
   })
 

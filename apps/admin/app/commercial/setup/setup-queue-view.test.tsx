@@ -1077,7 +1077,7 @@ const testAttestation = "I reviewed this controlled agent conversation against t
 function testLocation(overrides: {
   locationId?: string
   locationName?: string
-  status?: "needed" | "pending" | "review" | "failed" | "passed"
+  status?: "needed" | "pending" | "review" | "failed" | "passed" | "awaiting_qa"
   configurationVersion?: number
   preferenceVersion?: number
   provisionVersion?: number
@@ -1086,11 +1086,16 @@ function testLocation(overrides: {
   evidenceVersion?: number
   latestOutcome?: "PENDING_VERIFICATION" | "VERIFIED_PASSED" | "VERIFIED_FAILED" | "REQUIRES_REVIEW" | null
   providerCallId?: string | null
+  completedAt?: string | null
+  attemptCount?: number
+  allowanceExhausted?: boolean
+  revisionRequired?: boolean
+  verificationStatus?: "awaiting_qa" | "passed" | "recorded" | "revision" | "unconnected" | "none"
 } = {}) {
   return {
     locationId: item.locations[0].locationId,
     locationName: "High Street",
-    status: "needed" as "needed" | "pending" | "review" | "failed" | "passed",
+    status: "needed" as "needed" | "pending" | "review" | "failed" | "passed" | "awaiting_qa",
     configurationVersion: 1,
     preferenceVersion: 1,
     provisionVersion: 3,
@@ -1760,5 +1765,170 @@ describe("start controlled receptionist test", () => {
     renderStart()
     expect(screen.getByRole("checkbox", { name: /may incur a provider usage charge/ })).not.toBeChecked()
     expect(screen.getByRole("button", { name: "Start controlled test" })).toBeDisabled()
+  })
+})
+
+describe("a completed conversation is offered for assessment after sign-in", () => {
+  const recoveredCall = "call_5b8330111723b91650a07d57264"
+
+  function queue(locations: ReturnType<typeof testLocation>[]) {
+    return <SetupQueueView initiateAgentTestCallEnabled verifyAgentTestCallEnabled providerLane="dev" items={[{
+      ...item,
+      operationalStatus: "setup_started",
+      nextAction: "Review and verify conversation",
+      testProgress: {
+        passedCount: locations.filter(location => location.status === "passed").length,
+        reviewCount: locations.filter(location => location.status === "review").length,
+        failedCount: locations.filter(location => location.status === "failed").length,
+        pendingCount: locations.filter(location => location.status === "pending").length,
+        awaitingCount: locations.filter(location => location.status === "awaiting_qa").length,
+        locationCount: locations.length,
+        locations,
+      },
+    }]} />
+  }
+
+  function installRestore(read: Record<string, unknown>) {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.includes("review-agent-test-call")) {
+        return new Response(JSON.stringify(read), { status: 200, headers: { "content-type": "application/json" } })
+      }
+      if (target.includes("verify-agent-test-call")) {
+        const sent = JSON.parse(String(init?.body ?? "{}")) as { callId?: string; qa?: { greeting?: boolean; staffConfirmed?: boolean } }
+        if (sent.callId !== recoveredCall || sent.qa?.greeting !== true || sent.qa.staffConfirmed !== true) {
+          return new Response(JSON.stringify({ message: "The assessment was not recorded.", testPassed: false, forwardingVerified: false }), { status: 409 })
+        }
+        return new Response(JSON.stringify({
+          message: "Your AI receptionist has passed its conversation test. We still need to confirm the final telephone connection before your service can go live.",
+          evidenceOutcome: "VERIFIED_PASSED",
+          testPassed: true,
+          forwardingVerified: false,
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ message: "Another call was not opened.", testPassed: false }), { status: 403 })
+    }))
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("selects the stored call after a fresh sign-in and records a pass only from the staff assessment", async () => {
+    installRestore({
+      status: "found",
+      message: "A completed conversation is waiting for its first assessment. Review and verify that conversation. Another call was not opened.",
+      attemptState: "COMPLETED",
+      completionBasis: "provider_ended",
+      sessionRef: "TS-26-ABC00001",
+      requestId: "33333333-3333-4333-8333-333333333333",
+      callId: recoveredCall,
+      completedAt: "2026-12-08T12:44:10.000Z",
+      configurationVersion: 1,
+      attemptCount: 3,
+      allowanceExhausted: true,
+      verificationStatus: "awaiting_qa",
+      forwardingVerified: false,
+      testPassed: false,
+    })
+    const location = testLocation({
+      status: "awaiting_qa",
+      providerCallId: recoveredCall,
+      completedAt: "2026-12-08T12:44:10.000Z",
+      attemptCount: 3,
+      allowanceExhausted: true,
+      verificationStatus: "awaiting_qa",
+    })
+    const view = render(queue([location]))
+    const reference = screen.getByLabelText("Provider call reference")
+    expect(reference).toHaveValue(recoveredCall)
+    expect(reference).toHaveProperty("readOnly", true)
+    expect(screen.queryByRole("button", { name: "Start controlled test" })).toBeNull()
+    expect(screen.getByText("Awaiting assessment")).toBeTruthy()
+    expect(screen.getByText("3 of 3")).toBeTruthy()
+    expect(screen.getByText(/8 Dec 2026/)).toBeTruthy()
+    await screen.findByText("Connection: Completed. Awaiting verification.")
+    expect(document.body.textContent).not.toContain("has passed its conversation test")
+    view.unmount()
+    render(queue([location]))
+    expect(screen.getByLabelText("Provider call reference")).toHaveValue(recoveredCall)
+    expect(screen.queryByRole("button", { name: "Start controlled test" })).toBeNull()
+    await screen.findByText("Connection: Completed. Awaiting verification.")
+    prepareTest()
+    expect(screen.getByLabelText("Provider call reference")).toHaveValue(recoveredCall)
+    fireEvent.click(screen.getByRole("button", { name: "Review test call" }))
+    const record = screen.getByRole("button", { name: "Record verification" })
+    expect(record).toBeDisabled()
+    fireEvent.click(screen.getByLabelText(/does not verify telephone forwarding/))
+    fireEvent.click(record)
+    await screen.findByText(/has passed its conversation test/)
+    const sent = JSON.parse(String(vi.mocked(fetch).mock.calls.find(call => String(call[0]).includes("verify-agent-test-call"))?.[1]?.body)) as { callId: string; qa: { greeting: boolean } }
+    expect(sent.callId).toBe(recoveredCall)
+    expect(sent.qa.greeting).toBe(true)
+    expect(vi.mocked(fetch).mock.calls.some(call => String(call[0]).includes("initiate-agent-test-call"))).toBe(false)
+  })
+
+  it("rejects a never-connected attempt and a stale configuration as the selected conversation", async () => {
+    installRestore({
+      status: "none",
+      message: "The earlier attempts never connected. They are not a conversation to verify.",
+      completionBasis: "provider_unconnected",
+      verificationStatus: "unconnected",
+      attemptCount: 2,
+      allowanceExhausted: false,
+      testPassed: false,
+      forwardingVerified: false,
+    })
+    render(queue([testLocation({
+      status: "needed",
+      providerCallId: null,
+      verificationStatus: "unconnected",
+      attemptCount: 2,
+    })]))
+    expect(screen.getByLabelText("Provider call reference")).toHaveValue("")
+    expect(screen.getAllByText(/never connected/).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toContain(recoveredCall)
+    cleanup()
+    installRestore({
+      status: "none",
+      message: "This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.",
+      revisionRequired: true,
+      verificationStatus: "revision",
+      allowanceExhausted: false,
+      testPassed: false,
+      forwardingVerified: false,
+    })
+    render(queue([testLocation({
+      status: "needed",
+      configurationVersion: 2,
+      providerCallId: null,
+      revisionRequired: true,
+      verificationStatus: "revision",
+      latestOutcome: null,
+    })]))
+    expect(screen.getByLabelText("Provider call reference")).toHaveValue("")
+    expect(screen.getAllByText(/own controlled test/).length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toContain(recoveredCall)
+    expect(screen.getByRole("button", { name: "Start controlled test" })).toBeTruthy()
+    cleanup()
+    installRestore({
+      status: "none",
+      message: "The attempt allowance for this location is used. Another call is not opened.",
+      allowanceExhausted: true,
+      attemptCount: 3,
+      verificationStatus: "unconnected",
+      completionBasis: "provider_unconnected",
+      testPassed: false,
+      forwardingVerified: false,
+    })
+    render(queue([testLocation({
+      status: "needed",
+      providerCallId: null,
+      allowanceExhausted: true,
+      attemptCount: 3,
+      verificationStatus: "unconnected",
+    })]))
+    expect(screen.queryByRole("button", { name: "Start controlled test" })).toBeNull()
+    expect(screen.getByText(/attempt allowance for this location is used/)).toBeTruthy()
   })
 })

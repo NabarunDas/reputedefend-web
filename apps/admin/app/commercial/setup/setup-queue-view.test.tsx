@@ -1435,7 +1435,7 @@ describe("start controlled receptionist test", () => {
     expect(screen.getByText(/allow the microphone for this Admin page/)).toBeTruthy()
     expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(0)
     expect(screen.getByRole("button", { name: "Start controlled test" })).toBeEnabled()
-    expect(screen.getByText("Connection: Not started")).toBeTruthy()
+    expect(screen.getByText("Connection: Microphone unavailable")).toBeTruthy()
   })
 
   it("does not open a provider call when the page still blocks the microphone", async () => {
@@ -1451,6 +1451,35 @@ describe("start controlled receptionist test", () => {
     expect(media).not.toHaveBeenCalled()
     expect(screen.getByRole("button", { name: "Reload this page" })).toBeTruthy()
     expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(0)
+  })
+
+  it("does not open a provider call when the document security policy blocks signalling", async () => {
+    installBrowser()
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      fetches.push(`${init?.method ?? "GET"} ${target}`)
+      if (target.startsWith("https://api.retellai.com")) {
+        document.dispatchEvent(new Event("securitypolicyviolation"))
+        const blocked = new Event("securitypolicyviolation") as Event & { effectiveDirective: string; blockedURI: string }
+        blocked.effectiveDirective = "connect-src"
+        blocked.blockedURI = "https://api.retellai.com/webrtc-proxy/"
+        document.dispatchEvent(blocked)
+        throw new TypeError("Failed to fetch")
+      }
+      return new Response(JSON.stringify({ status: "none" }), { status: 200 })
+    }))
+    renderStart()
+    fireEvent.click(screen.getByRole("checkbox", { name: /may incur a provider usage charge/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Start controlled test" }))
+    await screen.findByText(/still blocking the audio signalling connection/)
+    expect(screen.getByRole("button", { name: "Reload this page" })).toBeTruthy()
+    expect(screen.getByText("Connection: Blocked by security policy")).toBeTruthy()
+    expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(0)
+    expect(fetches.some(call => call.includes("/v1/webrtc/sessions"))).toBe(false)
+    const probe = vi.mocked(fetch).mock.calls.find(call => String(call[0]).startsWith("https://api.retellai.com"))
+    expect(probe?.[1]?.credentials).toBe("omit")
+    expect(JSON.stringify(probe?.[1]?.headers ?? {})).not.toMatch(/authorization|bearer/i)
+    expect(document.body.textContent).not.toContain(token)
   })
 
   it("closes a never-connected attempt from the status check and does not mark it passed", async () => {
@@ -1500,9 +1529,11 @@ describe("start controlled receptionist test", () => {
     renderStart()
     fireEvent.click(screen.getByRole("checkbox", { name: /may incur a provider usage charge/ }))
     fireEvent.click(screen.getByRole("button", { name: "Start controlled test" }))
-    await screen.findByText(/could not keep the audio connection/)
+    await screen.findByText(/could not complete audio signalling/)
+    expect(screen.getByText("Connection: Signalling failed")).toBeTruthy()
     expect(fetches.filter(call => call.includes("initiate-agent-test-call"))).toHaveLength(1)
     expect(document.body.textContent).not.toContain(token)
+    expect(document.body.textContent).not.toContain("gateway WHIP")
   })
 
   it("ends the browser connection when the form unmounts", async () => {

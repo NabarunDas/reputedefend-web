@@ -1,10 +1,25 @@
+import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { adminContentSecurityPolicy } from "../../lib/security/content-security-policy.mjs"
+import { adminContentSecurityPolicy, controlledTestContentSecurityPolicy } from "../../lib/security/content-security-policy.mjs"
 import { blockedBrowserPermissions, controlledTestBrowserPermissions, controlledTestPermissionSources } from "../../lib/security/permissions-policy.mjs"
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url))
 
+// The header probe writes this marker so its dev server can use its own
+// dist directory beside one that is already running. The file is absent in
+// deployment, and the value cannot point outside `.next`.
+function headerProbeDist() {
+  if (process.env.NODE_ENV === "production") return undefined
+  const marker = "/tmp/reputedefend-admin-header-probe-dist"
+  if (!existsSync(marker)) return undefined
+  const value = readFileSync(marker, "utf8").trim()
+  return /^\.next\/[a-z0-9-]+$/.test(value) ? value : undefined
+}
+
+const probeDist = headerProbeDist()
+
 const config = {
+  ...(probeDist ? { distDir: probeDist } : {}),
   poweredByHeader: false,
   // next dev blocks hydration from 127.0.0.1 unless the host is named here.
   allowedDevOrigins: ["127.0.0.1"],
@@ -30,9 +45,16 @@ const config = {
         { key: "Content-Security-Policy", value: adminContentSecurityPolicy() },
       ],
     },
+    // Listed after the catch-all so these documents replace Permissions-Policy
+    // and Content-Security-Policy. Next keeps one value per header name. A
+    // second Content-Security-Policy would be enforced as well, and the
+    // stricter connect-src would still block signalling.
     ...controlledTestPermissionSources.map(source => ({
       source,
-      headers: [{ key: "Permissions-Policy", value: controlledTestBrowserPermissions }],
+      headers: [
+        { key: "Permissions-Policy", value: controlledTestBrowserPermissions },
+        { key: "Content-Security-Policy", value: controlledTestContentSecurityPolicy() },
+      ],
     })),
     ]
   },

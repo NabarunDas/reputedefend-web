@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { customerEmailLogoUrl } from "../email/customer-message"
 import { renderEvidenceRequest } from "../email/evidence-request"
-import { adminContentSecurityPolicy, marketingContentSecurityPolicy, privateAppContentSecurityPolicy, telloyaStreamFrameOrigin } from "./content-security-policy.mjs"
+import { adminContentSecurityPolicy, controlledTestContentSecurityPolicy, marketingContentSecurityPolicy, privateAppContentSecurityPolicy, retellSignallingOrigin, telloyaStreamFrameOrigin } from "./content-security-policy.mjs"
 
 const marketingConfig = await import(/* @vite-ignore */ new URL("../../next.config.mjs", import.meta.url).href)
 
@@ -88,6 +88,16 @@ describe("content security policy", () => {
     expect(adminContentSecurityPolicy()).toBe(adminPolicy)
     expect(privateAppContentSecurityPolicy()).toBe(customerPolicy)
     expect(marketingContentSecurityPolicy()).not.toContain("https://profilerelaunch.com")
+    expect(adminPolicy).not.toContain("retellai")
+    expect(customerPolicy).not.toContain("retellai")
+    const controlled = controlledTestContentSecurityPolicy()
+    expect(retellSignallingOrigin).toBe("https://api.retellai.com")
+    expect(controlled.replace(` ${retellSignallingOrigin}`, "")).toBe(adminPolicy)
+    expect(controlled).toContain("connect-src 'self' https://*.amazonaws.com https://api.retellai.com")
+    expect(controlled).not.toMatch(/wss:|stun:|turn:|https:\/\/\*\.retellai\.com/)
+    const adminRules = await adminConfig.headers()
+    const setup = adminRules.find((rule: { source: string }) => rule.source === "/commercial/setup")
+    expect(setup?.headers.find((header: { key: string }) => header.key === "Content-Security-Policy")?.value).toBe(controlled)
   })
 
   it("lets Telloya frame only the public Cloudflare Stream player", async () => {

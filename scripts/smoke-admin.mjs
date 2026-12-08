@@ -83,6 +83,19 @@ try {
   assert.match(stripe.headers.get("cache-control") ?? "", /no-store/)
   assert.equal(stripe.status, 503)
   assert.equal((await stripe.json()).status, "disabled")
+  for (const path of ["/telloya/setup", "/telloya/setup/location", "/commercial/setup", "/commercial/setup/location", "/workspace/preview/telloya/setup"]) {
+    const response = await fetch(`${origin}${path}`, { redirect: "manual" })
+    const policy = response.headers.get("content-security-policy") ?? ""
+    assert.equal(policy.split("connect-src").length - 1, 1, path)
+    assert.match(policy, /connect-src 'self' https:\/\/\*\.amazonaws\.com https:\/\/api\.retellai\.com(?=;|$)/, path)
+    assert.doesNotMatch(policy, /wss:|stun:|turn:|https:\/\/\*\.retellai/, path)
+    assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(self), geolocation=()", path)
+    assert.match(policy, /default-src 'self'/, path)
+    assert.match(policy, /frame-ancestors 'none'/, path)
+  }
+  const unrelated = await fetch(`${origin}/commercial`, { redirect: "manual" })
+  assert.doesNotMatch(unrelated.headers.get("content-security-policy") ?? "", /retellai/)
+  assert.equal(unrelated.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()")
   assert.equal((await fetch(`${origin}/login`, { method: "POST" })).status, 401)
   assert.equal((await fetch(`${origin}/api/sessions/revoke`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ sessionId: "33333333-3333-4333-8333-333333333333" }) })).status, 401)
   console.log("Admin production HTTP smoke checks passed")

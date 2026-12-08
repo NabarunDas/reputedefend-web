@@ -52,11 +52,21 @@ describe("Admin response headers", () => {
       "/workspace/preview/telloya/setup/:path*",
     ])
     for (const rule of allowed) {
-      expect(rule.headers).toEqual([{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }])
+      expect(rule.headers.map(header => header.key)).toEqual(["Permissions-Policy", "Content-Security-Policy"])
+      expect(rule.headers[0]).toEqual({ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" })
+      const policy = rule.headers[1]?.value ?? ""
+      expect(policy).toContain("connect-src 'self' https://*.amazonaws.com https://api.retellai.com")
+      expect(policy).not.toContain("wss:")
+      expect(policy).not.toContain("stun:")
+      expect(policy.match(/https:\/\/api\.retellai\.com/g)).toEqual(["https://api.retellai.com"])
     }
     const baseline = rules.find(rule => rule.source === "/:path*")
     expect(baseline?.headers.find(header => header.key === "Permissions-Policy")?.value).toBe("camera=(), microphone=(), geolocation=()")
-    expect(baseline?.headers.find(header => header.key === "Content-Security-Policy")?.value).toContain("default-src 'self'")
+    const baselinePolicy = baseline?.headers.find(header => header.key === "Content-Security-Policy")?.value ?? ""
+    expect(baselinePolicy).toContain("default-src 'self'")
+    expect(baselinePolicy).not.toContain("retellai")
+    const customerPolicy = customer[0].headers.find(header => header.key === "Content-Security-Policy")?.value ?? ""
+    expect(customerPolicy).not.toContain("retellai")
   })
 
   it("restricts content to the same origin, with the presigned upload and public logo as the only exceptions", async () => {

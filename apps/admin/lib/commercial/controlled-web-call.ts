@@ -1,6 +1,8 @@
 "use client"
 
 import { RetellClient, type WebCallSession } from "retell-client-js-sdk"
+import { retellSignallingOrigin } from "../../../../lib/security/content-security-policy.mjs"
+import { classifyControlledCallFault, staffControlledCallMessage } from "./controlled-call-diagnostics"
 
 export type ControlledCallPhase = "connecting" | "connected" | "ended" | "error"
 export type ControlledCallOutcome = "accepted" | "rejected" | "reconciliation"
@@ -15,13 +17,15 @@ type StartControlledCall = {
   onOutcome: (outcome: ControlledCallOutcome) => void
   onCall: (call: { callId: string; maxDurationSeconds: number }) => void
   onLocalEnd?: () => void
+  onFault?: (fault: "csp" | "signalling" | "ice" | "microphone") => void
+  onPlaybackBlocked?: () => void
 }
 
 // The placeholder is not a provider credential. The adapter below is the only
 // call-creation path, and it talks to our authenticated command.
 const sessionPlaceholder = "session"
 
-export function startControlledReceptionistCall(input: StartControlledCall): { end: () => void; release: () => void } {
+export function startControlledReceptionistCall(input: StartControlledCall): { end: () => void; release: () => void; hear: () => Promise<void> } {
   let session: WebCallSession | null = null
   let timer: number | undefined
   let closed = false
@@ -30,6 +34,29 @@ export function startControlledReceptionistCall(input: StartControlledCall): { e
   let connected = false
   let activeCallId = ""
   const unresolved = "We couldn’t confirm whether the provider ended the web call. Do not start another one. This attempt needs reconciliation."
+  let contentSecurityBlocked = false
+  let iceFailed = false
+  const observed = () => ({ contentSecurityBlocked, iceFailed })
+  const reportFault = (error: Error) => {
+    const fault = classifyControlledCallFault(error, observed())
+    if (fault) input.onFault?.(fault)
+    input.onError(new Error(staffControlledCallMessage(error, observed())))
+  }
+  const onViolation = (event: Event) => {
+    const record = event as Event & { effectiveDirective?: string; blockedURI?: string }
+    if ((record.effectiveDirective ?? "").startsWith("connect-src") && (record.blockedURI ?? "").startsWith(retellSignallingOrigin)) {
+      contentSecurityBlocked = true
+    }
+  }
+  document.addEventListener("securitypolicyviolation", onViolation)
+  const restorePeer = watchIceFailure(() => {
+    iceFailed = true
+    input.onFault?.("ice")
+  })
+  const stopWatching = () => {
+    document.removeEventListener("securitypolicyviolation", onViolation)
+    restorePeer()
+  }
   const releaseLocal = () => {
     if (timer !== undefined) window.clearTimeout(timer)
     void session?.end()
@@ -76,6 +103,7 @@ export function startControlledReceptionistCall(input: StartControlledCall): { e
       }).catch(() => undefined)
     }
     releaseLocal()
+    stopWatching()
   }
   const end = () => {
     if (closed) return
@@ -99,6 +127,7 @@ export function startControlledReceptionistCall(input: StartControlledCall): { e
         }
       }
       releaseLocal()
+      stopWatching()
     })()
   }
   const client = new RetellClient({
@@ -189,16 +218,40 @@ export function startControlledReceptionistCall(input: StartControlledCall): { e
         else if (status === "live") {
           connected = true
           input.onStatus("connected")
+          void session?.startAudioPlayback().catch(() => input.onPlaybackBlocked?.())
         } else if (status === "ended") noteLocalEnd()
       },
       onEnd: () => noteLocalEnd(),
       onError: error => {
         input.onStatus("error")
-        input.onError(error)
+        reportFault(error)
       },
     },
   })
-  return { end, release }
+  return {
+    end,
+    release,
+    hear: () => session?.startAudioPlayback() ?? Promise.resolve(),
+  }
+}
+
+function watchIceFailure(onFailed: () => void): () => void {
+  const Original = window.RTCPeerConnection
+  if (typeof Original !== "function") return () => undefined
+  const Wrapped = function (this: RTCPeerConnection, config?: RTCConfiguration) {
+    const peer = new Original(config)
+    const note = () => {
+      if (peer.connectionState === "failed" || peer.iceConnectionState === "failed") onFailed()
+    }
+    peer.addEventListener?.("connectionstatechange", note)
+    peer.addEventListener?.("iceconnectionstatechange", note)
+    return peer
+  } as unknown as typeof RTCPeerConnection
+  Wrapped.prototype = Original.prototype
+  window.RTCPeerConnection = Wrapped
+  return () => {
+    if (window.RTCPeerConnection === Wrapped) window.RTCPeerConnection = Original
+  }
 }
 
 function jsonResponse(body: unknown, status: number) {

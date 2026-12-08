@@ -13,7 +13,9 @@ import {
 } from "@/lib/commercial/setup-queue-shared"
 import { browserAudioSafeguardSeconds, providerDurationCeilingSeconds } from "@/lib/commercial/controlled-call-limits"
 import { startControlledReceptionistCall } from "@/lib/commercial/controlled-web-call"
+import { connectionFaultLabel, controlledCallFaultMessage, type ControlledCallFault } from "@/lib/commercial/controlled-call-diagnostics"
 import { microphonePreflightMessage, prepareControlledCallMicrophone, reloadForMicrophonePolicy } from "@/lib/commercial/microphone-preflight"
+import { prepareControlledCallSignalling, signallingPolicyMessage } from "@/lib/commercial/signalling-preflight"
 import { resolveSetupAction, setupActionLabel } from "@/lib/commercial/setup-journey"
 import { Badge, EmptyState, Notice } from "../../ui"
 import {
@@ -1320,14 +1322,6 @@ const emptyQa = (): Record<TestQaKey, boolean> => ({
   conclusion: false,
 })
 
-function staffCallError(error: Error) {
-  if (error.name === "NotAllowedError" || /notallowed|permission denied|microphone|getUserMedia/i.test(`${error.name} ${error.message}`)) {
-    return "The microphone was not available, so the browser could not join the controlled web call. Check the test status before starting another one."
-  }
-  if (/provider charge|reconciliation|Do not start another|already recorded|was not opened|not ready|time limit|telephone route|still open|not yet complete|investigation|already in progress|still reports/i.test(error.message)) return error.message
-  return "The browser could not keep the audio connection. Another call was not started."
-}
-
 const activeAttemptStates = new Set([
   "INTENT_RECORDED",
   "CREATION_IN_PROGRESS",
@@ -1389,6 +1383,10 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
   const [ending, setEnding] = useState(false)
   const [providerOpen, setProviderOpen] = useState(false)
   const [policyBlocked, setPolicyBlocked] = useState(false)
+  const [connectionFault, setConnectionFault] = useState<ControlledCallFault | null>(null)
+  const [needsHear, setNeedsHear] = useState(false)
+  const hearRef = useRef<(() => Promise<void>) | null>(null)
+  const faultRef = useRef<ControlledCallFault | null>(null)
   const passed = place?.status === "passed"
   useEffect(() => () => { releaseRef.current?.() }, [])
 
@@ -1482,8 +1480,8 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
         setProviderOpen(true)
         setLocked(true)
         setPending(false)
-        setMessage(text)
-        setTone("warning")
+        setMessage(faultRef.current === "ice" ? controlledCallFaultMessage("ice") : text)
+        setTone(faultRef.current === "ice" ? "danger" : "warning")
         return
       }
       setProviderOpen(false)
@@ -1567,14 +1565,29 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
     const requestKey = currentKey(fingerprint)
     setPending(true)
     setPolicyBlocked(false)
+    setConnectionFault(null)
+    faultRef.current = null
+    setNeedsHear(false)
     setMessage("Checking the microphone before opening a provider call.")
     setTone("warning")
     const microphone = await prepareControlledCallMicrophone()
     if (microphone !== "ready") {
       setPending(false)
       setPhase("idle")
+      setConnectionFault(microphone === "policy" || microphone === "denied" || microphone === "missing" ? "microphone" : null)
       setPolicyBlocked(microphone === "policy")
       setMessage(microphonePreflightMessage(microphone))
+      setTone("warning")
+      return
+    }
+    const signalling = await prepareControlledCallSignalling()
+    if (signalling === "policy") {
+      setPending(false)
+      setPhase("idle")
+      setConnectionFault("csp")
+      faultRef.current = "csp"
+      setPolicyBlocked(true)
+      setMessage(signallingPolicyMessage())
       setTone("warning")
       return
     }
@@ -1623,10 +1636,23 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
         },
         onCall: call => setCallId(call.callId),
         onLocalEnd: () => { void checkStatus() },
+        onFault: fault => {
+          faultRef.current = fault
+          setConnectionFault(fault)
+          if (fault === "ice") {
+            failedRef.current = true
+            setPhase("error")
+            setMessage(controlledCallFaultMessage("ice"))
+            setTone("danger")
+            setPending(false)
+            setLocked(true)
+          }
+        },
+        onPlaybackBlocked: () => setNeedsHear(true),
         onError: error => {
           failedRef.current = true
           setPhase("error")
-          setMessage(staffCallError(error))
+          setMessage(error.message)
           setTone("danger")
           setPending(false)
           setLocked(true)
@@ -1634,6 +1660,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       })
       endRef.current = handle.end
       releaseRef.current = handle.release
+      hearRef.current = handle.hear
     } catch {
       setPhase("error")
       setLocked(true)
@@ -1677,7 +1704,8 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       {passed ? null : <button type="button" disabled={pending || locked || !ready || !chargeAccepted || liveCall || attemptOpen || providerOpen} onClick={() => void send()}>Start controlled test</button>}
       {canEndBrowser || canEndRecovered ? <button type="button" disabled={ending} onClick={endCall}>End call</button> : null}
       {(saved?.callId || callId) && !liveCall ? <button type="button" disabled={checking} onClick={() => void checkStatus()}>Check test-call status</button> : null}
-      <p role="status">Connection: {phase === "connected" ? "Connected" : phase === "connecting" ? "Connecting" : phase === "error" ? "Did not join" : saved?.attemptState === "REQUIRES_RECONCILIATION" ? "Needs reconciliation" : saved?.attemptState === "COMPLETED" || phase === "ended" ? "Closed. Not passed." : attemptOpen ? "Provider call open. Not passed." : "Not started"}</p>
+      <p role="status">Connection: {phase === "connected" && connectionFault !== "ice" ? "Connected" : phase === "connecting" ? "Connecting" : connectionFaultLabel(connectionFault, phase) ?? (saved?.attemptState === "REQUIRES_RECONCILIATION" ? "Needs reconciliation" : saved?.attemptState === "COMPLETED" || phase === "ended" ? "Closed. Not passed." : attemptOpen ? "Provider call open. Not passed." : "Not started")}</p>
+      {needsHear && phase === "connected" ? <button type="button" onClick={() => { void hearRef.current?.().then(() => setNeedsHear(false)).catch(() => setNeedsHear(true)) }}>Hear the receptionist</button> : null}
       {policyBlocked ? <button type="button" onClick={reloadForMicrophonePolicy}>Reload this page</button> : null}
       {phase === "connecting" ? <p role="status">Connecting the browser to the controlled web call.</p> : null}
       {callId ? <p role="status">Provider call reference {callId}. Telephone forwarding is not verified, and the receptionist is not live.</p> : null}

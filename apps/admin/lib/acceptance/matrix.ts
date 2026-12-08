@@ -332,7 +332,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Paid commercial setup",
-    routes: ["/commercial/setup", "/commercial/setup/visual", "/telloya/setup", "/telloya/setup/[reference]", "/workspace/preview/telloya", "/workspace/preview/telloya/setup"],
+    routes: ["/commercial/setup", "/commercial/setup/visual", "/telloya/setup", "/telloya/setup/[reference]", "/workspace/preview/telloya", "/workspace/preview/telloya/setup", "/workspace/preview/telloya/connection"],
     surfaces: [],
     action: "See which paid Telloya and Complete subscriptions are waiting for service setup, and begin setup only after confirmation.",
     expected: "The queue shows the customer, business, reference, plan, price, locations, verified payment time, operational status and the next action. Begin setup appears only when both setup flags are on, and only after the Admin confirms. A successful command shows setup in progress and the next step, confirm business preferences.",

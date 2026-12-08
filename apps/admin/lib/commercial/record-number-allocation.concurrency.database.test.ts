@@ -1128,7 +1128,7 @@ describe.skipIf(!pgBin)("simultaneous telephone number allocation", () => {
     expect(view.handover.testProgress.passedCount).toBe(2)
     expect(view.handover.preferenceProgress.confirmedCount).toBe(2)
     expect(view.handover.configurationProgress.recordedCount).toBe(2)
-    expect(view.handover.nextAction).toBe("Confirm readiness for the final telephone connection")
+    expect(view.handover.nextAction).toBe("Arrange customer demonstration")
     expect(view.lock).toMatchObject({ state: "AWAITING_CONFIRMATION", authoritative: null })
     expect(view.lock.persistent).toBeTruthy()
 

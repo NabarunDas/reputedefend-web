@@ -5,6 +5,8 @@ import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
 import { loadQuestionnaireSummaries } from "@/lib/portal/onboarding/questionnaire-load"
 import { loadPreferenceReviewSummaries } from "@/lib/portal/onboarding/preference-review-load"
+import { loadReceptionistReview, receptionistReviewState } from "@/lib/portal/onboarding/receptionist-review"
+import type { SetupReceptionistReviewInput } from "@/lib/portal/onboarding/setup-centre"
 import type { SetupCentrePlanInput, SetupQuestionnaireInput } from "@/lib/portal/onboarding/setup-centre"
 import {
   loadCommercialPaymentConfirmation,
@@ -56,6 +58,15 @@ export default async function SetupHandoverPage() {
       .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
       .map(subscription => subscription.reference),
   )
+  const receptionistReviews: Record<string, SetupReceptionistReviewInput | null> = {}
+  await Promise.all(loaded.subscriptions
+    .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
+    .map(async subscription => {
+      const review = await loadReceptionistReview(subscription.reference)
+      receptionistReviews[subscription.reference] = review.status === "ready"
+        ? { state: receptionistReviewState(review.locations) }
+        : { state: "none" }
+    }))
   const preferenceReviews = await loadPreferenceReviewSummaries(
     loaded.subscriptions
       .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
@@ -103,6 +114,7 @@ export default async function SetupHandoverPage() {
       questionnaires={questionnaires}
       assistanceEvidence={assistanceEvidence}
       preferenceReviews={preferenceReviews}
+      receptionistReviews={receptionistReviews}
       contacts={contacts}
     />
   )

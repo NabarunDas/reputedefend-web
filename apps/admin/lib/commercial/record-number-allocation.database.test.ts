@@ -1789,7 +1789,7 @@ describe("audited AI receptionist test call", () => {
       testPassed: true,
       routingActive: false,
       forwardingVerified: false,
-      nextAction: "Confirm readiness for the final telephone connection",
+      nextAction: "Arrange customer demonstration",
     })
     const replay = await verify(armed, high, { request, subscriptionVersion: passed.subscriptionVersion, body: passed.body })
     expect(replay).toMatchObject({
@@ -1942,10 +1942,10 @@ describe("audited AI receptionist test call", () => {
     await simulateProviderCreatedTest(armed.prepared.subscription, dock, "calldock001")
     expect(await verify(armed, dock, { evidence: { callId: "calldock001", agentId: "agent-0022" } })).toMatchObject({
       evidenceOutcome: "VERIFIED_PASSED",
-      nextAction: "Confirm readiness for the final telephone connection",
+      nextAction: "Arrange customer demonstration",
     })
     const finished = (await rows<{ value: Row }>(`select admin_private.commercial_setup_handover_v1($1) as value`, [armed.prepared.subscription]))[0].value
-    expect(finished.message).toBe(passedConversation)
+    expect(finished.message).toBe("Your AI receptionist has passed its internal test and is ready for your review. It is not answering live calls.")
     expect((finished.checklist as { key: string; state: string }[]).find(step => step.key === "test")?.state).toBe("complete")
     expect((finished.checklist as { key: string; state: string }[]).find(step => step.key === "activation")?.state).toBe("planned")
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
@@ -2862,7 +2862,7 @@ describe("a recorded allocation stays complete through later setup stages", () =
     expect(view.testing.passedCount).toBe(2)
     expect(view.preferences.confirmedCount).toBe(2)
     expect(view.configuration.recordedCount).toBe(2)
-    expect(view.handover.nextAction).toBe("Confirm readiness for the final telephone connection")
+    expect(view.handover.nextAction).toBe("Arrange customer demonstration")
     expect(view.locks.every(row => row.state === "AWAITING_CONFIRMATION" && row.authoritative === null && row.persistent !== null)).toBe(true)
 
     await db.query(
@@ -2978,5 +2978,283 @@ describe("a recorded allocation stays complete through later setup stages", () =
     expect(view.testing.passedCount).toBe(2)
     expect(view.preferences.confirmedCount).toBe(2)
     expect(view.configuration.recordedCount).toBe(2)
+  })
+})
+
+describe("customer demonstration and receptionist acceptance", () => {
+  const reviewMessage = "Your AI receptionist has passed its internal test and is ready for your review. It is not answering live calls."
+
+  async function projection(subscription: string) {
+    return (await rows<{ value: Row }>(`select admin_private.commercial_receptionist_review_projection_v1($1) as value`, [subscription]))[0].value
+  }
+
+  async function referenceOf(subscription: string) {
+    return (await rows<{ public_ref: string }>(`select public_ref from public.commercial_subscriptions where id = $1`, [subscription]))[0].public_ref
+  }
+
+  async function demonstrate(armed: Awaited<ReturnType<typeof shared>>, location: string, operation: string, version: number) {
+    const current = await versions(armed.prepared.subscription)
+    return rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      current.subscription_version,
+      JSON.stringify({ operation, locationId: location, configurationVersion: 1, demonstrationVersion: version }),
+    ])
+  }
+
+  async function passed(location: string, agentRef: string, callId: string) {
+    const armed = await shared(location, `+44163296${callId.slice(-4)}`, { agentRef })
+    await simulateProviderCreatedTest(armed.prepared.subscription, location, callId)
+    expect(await verify(armed, location, { evidence: { callId, agentId: agentRef } })).toMatchObject({
+      evidenceOutcome: "VERIFIED_PASSED",
+      provisionState: "AWAITING_CONFIRMATION",
+      nextAction: "Arrange customer demonstration",
+    })
+    return armed
+  }
+
+  it("opens a passed internal test at customer demonstration and records acceptance without going live", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833011")
+    const before = await serviceRow(high)
+    expect(before.confirmed).toBeNull()
+    expect(before.state).toBe("AWAITING_CONFIRMATION")
+    expect(before.live).toBeNull()
+    const opened = await projection(armed.prepared.subscription)
+    expect(opened.acceptedCount).toBe(0)
+    expect((opened.locations as Row[])[0]).toMatchObject({
+      internalQa: "passed",
+      demonstrationStatus: "not_arranged",
+      acceptanceStatus: "awaiting",
+      configurationVersion: 1,
+    })
+    const handover = (await rows<{ value: Row }>(`select admin_private.commercial_setup_handover_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect(handover.nextAction).toBe("Arrange customer demonstration")
+    expect(handover.message).toBe(reviewMessage)
+    expect((handover.demonstrationProgress as Row).locationCount).toBe(1)
+
+    expect(await demonstrate(armed, high, "arrange", 0)).toMatchObject({ status: "ok", demonstrationStatus: "arranged" })
+    expect(await demonstrate(armed, high, "complete", 1)).toMatchObject({ status: "ok", demonstrationStatus: "completed" })
+    const requested = await demonstrate(armed, high, "request_approval", 2)
+    expect(requested).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested", notification: "template_approval_required", live: false })
+    const again = await demonstrate(armed, high, "request_approval", 3)
+    expect(again).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested" })
+
+    const reference = await referenceOf(armed.prepared.subscription)
+    const review = await rpc<Row>("customer_portal_receptionist_review_v1", [session, reference])
+    expect(review.status).toBe("ready")
+    expect(review.live).toBe(false)
+    expect(JSON.stringify(review)).not.toContain("call5b833011")
+    const request = randomUUID()
+    const accepted = await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session,
+      request,
+      JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted", comment: "Looks right." }),
+    ])
+    expect(accepted).toMatchObject({ status: "ok", decision: "accepted", live: false, forwardingVerified: false })
+    const replay = await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session,
+      request,
+      JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted", comment: "Looks right." }),
+    ])
+    expect(replay).toEqual(accepted)
+    const after = await serviceRow(high)
+    expect(after.state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+    expect(after.confirmed).toBeTruthy()
+    expect(after.live).toBeNull()
+    expect(after.test_ref).toBe("call5b833011")
+    const closed = (await rows<{ value: Row }>(`select admin_private.commercial_setup_handover_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect(closed.nextAction).toBe("Telephone connection verification")
+    expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
+  })
+
+  it("keeps a change request on the published version and requires a new test after revision", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833012")
+    expect(await demonstrate(armed, high, "arrange", 0)).toMatchObject({ status: "ok" })
+    expect(await demonstrate(armed, high, "complete", 1)).toMatchObject({ status: "ok" })
+    expect(await demonstrate(armed, high, "request_approval", 2)).toMatchObject({ status: "ok" })
+    const reference = await referenceOf(armed.prepared.subscription)
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "changes_requested", comment: "Please shorten the greeting." }),
+    ])).toMatchObject({ status: "ok", decision: "changes_requested" })
+    expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+    expect((await serviceRow(high)).confirmed).toBeNull()
+    const attempts = (await rows<{ count: number }>(`select count(*)::int as count from admin_private.commercial_agent_test_attempts where location_id = $1`, [high]))[0].count
+    const current = await versions(armed.prepared.subscription)
+    const place = ((await projection(armed.prepared.subscription)).locations as Row[])[0]
+    const revised = await rpc<Row>("admin_commercial_revise_published_configuration_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      current.subscription_version,
+      JSON.stringify({
+        locationId: high,
+        configurationVersion: 1,
+        provisionVersion: place.provisionVersion,
+        agentRef: "agent-0021",
+        revision: "rev-0005",
+        attestation: "I published this revised receptionist in the provider console.",
+        staffConfirmed: true,
+      }),
+    ])
+    expect(revised).toMatchObject({ status: "ok", configurationVersion: 2, numberPreserved: true, testPassed: false, live: false })
+    expect((await rows<{ count: number }>(`select count(*)::int as count from admin_private.commercial_agent_test_attempts where location_id = $1`, [high]))[0].count).toBe(attempts)
+    const after = await serviceRow(high)
+    expect(after.state).toBe("TEST_REQUIRED")
+    expect(after.outcome).toBeNull()
+    expect(after.confirmed).toBeNull()
+    expect(after.allocated).toBeTruthy()
+    expect(after.binding).toBeTruthy()
+    const next = await projection(armed.prepared.subscription)
+    expect((next.locations as Row[])[0]).toMatchObject({ configurationVersion: 2, internalQa: "needed", acceptanceStatus: "awaiting" })
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_receptionist_acceptances where location_id = $1 and configuration_version = 1 and decision = 'changes_requested'`,
+      [high],
+    )).toEqual([{ count: 1 }])
+  })
+
+  it("waits for every location before telephone connection verification", async () => {
+    const armed = await ready([high, dock])
+    expect(await allocate(armed, high, { agentRef: "agent-0021", e164: "+441632960801" })).toMatchObject({ status: "success" })
+    expect(await allocate(armed, dock, { agentRef: "agent-0022", e164: "+441632960802" })).toMatchObject({ status: "success" })
+    expect(await instruct(armed, high, { status: "SHARED" })).toMatchObject({ status: "success" })
+    expect(await instruct(armed, dock, { status: "SHARED" })).toMatchObject({ status: "success" })
+    await simulateProviderCreatedTest(armed.prepared.subscription, high, "callhigh801")
+    await simulateProviderCreatedTest(armed.prepared.subscription, dock, "calldock802")
+    expect(await verify(armed, high, { evidence: { callId: "callhigh801" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED" })
+    expect(await verify(armed, dock, { evidence: { callId: "calldock802", agentId: "agent-0022" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED" })
+    for (const location of [high, dock]) {
+      expect(await demonstrate(armed, location, "arrange", 0)).toMatchObject({ status: "ok" })
+      expect(await demonstrate(armed, location, "complete", 1)).toMatchObject({ status: "ok" })
+      expect(await demonstrate(armed, location, "request_approval", 2)).toMatchObject({ status: "ok" })
+    }
+    const reference = await referenceOf(armed.prepared.subscription)
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted", comment: "" }),
+    ])).toMatchObject({ status: "ok" })
+    expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+    expect((await serviceRow(dock)).state).toBe("AWAITING_CONFIRMATION")
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session, randomUUID(), JSON.stringify({ reference, locationId: dock, configurationVersion: 1, decision: "accepted", comment: "" }),
+    ])).toMatchObject({ status: "ok" })
+    expect((await serviceRow(high)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+    expect((await serviceRow(dock)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+    expect((await serviceRow(high)).live).toBeNull()
+  })
+
+  it("rejects unauthorised, cross-tenant, stale, and unpaid review requests", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833013")
+    expect(await demonstrate(armed, high, "arrange", 0)).toMatchObject({ status: "ok" })
+    expect(await demonstrate(armed, high, "complete", 1)).toMatchObject({ status: "ok" })
+    expect(await demonstrate(armed, high, "request_approval", 2)).toMatchObject({ status: "ok" })
+    const reference = await referenceOf(armed.prepared.subscription)
+    expect(await rpc<Row | null>("customer_portal_receptionist_review_v1", ["b".repeat(64), reference])).toBeNull()
+    const blake = await portalSession("blake.begin@example.com", blakeAuth)
+    expect(await rpc<Row>("customer_portal_receptionist_review_v1", [blake, reference])).toMatchObject({ status: "unavailable" })
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 99, decision: "accepted", comment: "" }),
+    ])).toMatchObject({ status: "denied", reason: "setup" })
+    const current = await versions(armed.prepared.subscription)
+    expect(await rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+      "not-a-session", randomUUID(), armed.prepared.subscription, current.subscription_version,
+      JSON.stringify({ operation: "arrange", locationId: high, configurationVersion: 1, demonstrationVersion: 3 }),
+    ])).toMatchObject({ status: "unauthorized" })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(`update public.commercial_subscriptions set current_period_end = now() - interval '1 day' where id = $1`, [armed.prepared.subscription])
+    await db.query(`update public.commercial_payment_evidence set period_end = now() - interval '1 day' where subscription_id = $1`, [armed.prepared.subscription])
+    await db.exec("set local session_replication_role = origin")
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted", comment: "" }),
+    ])).toMatchObject({ status: "denied", reason: "payment" })
+    expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+  })
+
+  it("keeps demonstration as the queue action and does not repeat an unchanged demonstration", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833014")
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.commercial_setup_configuration_readiness(
+         subscription_id, review_id, review_version, status, configuration_input
+       )
+       select review.subscription_id, review.id, review.review_version, 'input_ready', '{}'::jsonb
+       from admin_private.commercial_setup_preference_reviews review
+       where review.subscription_id = $1
+       order by review.review_version desc
+       limit 1
+       on conflict (subscription_id) do update set status = 'input_ready'`,
+      [armed.prepared.subscription],
+    )
+    await db.exec("set local session_replication_role = origin")
+    const reference = await referenceOf(armed.prepared.subscription)
+    const queue = await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])
+    expect(queue.items.find(row => row.reference === reference)?.nextAction).toBe("Arrange customer demonstration")
+
+    expect(await demonstrate(armed, high, "arrange", 0)).toMatchObject({ status: "ok", demonstrationVersion: 1 })
+    expect(await demonstrate(armed, high, "arrange", 1)).toMatchObject({ status: "ok", demonstrationVersion: 1, notification: "none" })
+    expect(await demonstrate(armed, high, "complete", 1)).toMatchObject({ status: "ok", demonstrationVersion: 2 })
+    expect(await demonstrate(armed, high, "complete", 2)).toMatchObject({ status: "ok", demonstrationVersion: 2 })
+    expect(await demonstrate(armed, high, "request_approval", 2)).toMatchObject({ notification: "template_approval_required", demonstrationVersion: 3 })
+    expect(await demonstrate(armed, high, "request_approval", 3)).toMatchObject({ notification: "template_approval_required", demonstrationVersion: 3 })
+    expect(await rows<{ operation: string; count: number }>(
+      `select operation, count(*)::int as count
+       from admin_private.commercial_receptionist_review_events
+       where subscription_id = $1
+       group by operation
+       order by operation`,
+      [armed.prepared.subscription],
+    )).toEqual([
+      { operation: "arrange_demonstration", count: 1 },
+      { operation: "complete_demonstration", count: 1 },
+      { operation: "request_approval", count: 1 },
+    ])
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from public.communications where template_key = 'SETUP_RECEPTIONIST_REVIEW'`,
+    )).toEqual([{ count: 0 }])
+  })
+
+  it("reschedules an arranged demonstration and records the new date", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833015")
+    const current = await versions(armed.prepared.subscription)
+    const firstAt = "2026-12-10T15:00:00.000Z"
+    const nextAt = "2026-12-12T09:30:00.000Z"
+    const arrange = (version: number, arrangedFor: string, request: string) => rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+      adminToken,
+      request,
+      armed.prepared.subscription,
+      current.subscription_version,
+      JSON.stringify({
+        operation: "arrange",
+        locationId: high,
+        configurationVersion: 1,
+        demonstrationVersion: version,
+        arrangedFor,
+      }),
+    ])
+    const firstRequest = randomUUID()
+    const nextRequest = randomUUID()
+    const first = await arrange(0, firstAt, firstRequest)
+    const moved = await arrange(1, nextAt, nextRequest)
+    expect(first).toMatchObject({ status: "ok", demonstrationStatus: "arranged", demonstrationVersion: 1 })
+    expect(moved).toMatchObject({ status: "ok", demonstrationStatus: "arranged", demonstrationVersion: 2 })
+    expect(new Date(String(first.arrangedFor)).toISOString()).toBe(firstAt)
+    expect(new Date(String(moved.arrangedFor)).toISOString()).toBe(nextAt)
+    expect(await rows<{ matches: boolean; record_version: number }>(
+      `select (arranged_for = $3::timestamptz) as matches, record_version
+       from admin_private.commercial_receptionist_demonstrations
+       where subscription_id = $1 and location_id = $2`,
+      [armed.prepared.subscription, high, nextAt],
+    )).toEqual([{ matches: true, record_version: 2 }])
+    expect(await rows<{ request_id: string; operation: string }>(
+      `select request_id::text, operation
+       from admin_private.commercial_receptionist_review_events
+       where subscription_id = $1
+       order by id`,
+      [armed.prepared.subscription],
+    )).toEqual([
+      { request_id: firstRequest, operation: "arrange_demonstration" },
+      { request_id: nextRequest, operation: "arrange_demonstration" },
+    ])
   })
 })

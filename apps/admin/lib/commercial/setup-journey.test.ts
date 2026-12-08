@@ -278,15 +278,91 @@ describe("Telloya setup journey", () => {
     expect(action.command).toBe("assistance")
   })
 
-  it("leaves activation as an explanation once the recorded steps are complete", () => {
+  it("opens customer demonstration after a verified internal test", () => {
+    const demonstration = {
+      acceptedCount: 0,
+      changesCount: 0,
+      awaitingCount: 1,
+      locationCount: 1,
+      readyForTelephoneVerification: false,
+      locations: [{
+        locationId: "a033a000-0000-4000-8000-000000000021",
+        locationName: "High Street",
+        configurationVersion: 1,
+        agentRef: "agent-0021",
+        internalQa: "passed" as const,
+        demonstrationStatus: "not_arranged" as const,
+        arrangedFor: null,
+        completedAt: null,
+        staffNote: null,
+        demonstrationVersion: 0,
+        acceptanceStatus: "awaiting" as const,
+        acceptanceComment: null,
+        provisionVersion: 4,
+      }],
+    }
+    const opened = resolveSetupAction(item({
+      nextAction: "Arrange customer demonstration",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: demonstration,
+    }))
+    expect(opened.command).toBe("demonstrate")
+    expect(opened.stage).toBe("demonstration")
+    const changes = resolveSetupAction(item({
+      nextAction: "Review customer change request",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: { ...demonstration, changesCount: 1, locations: [{ ...demonstration.locations[0], acceptanceStatus: "changes_requested" }] },
+    }))
+    expect(changes.command).toBe("revise")
+    const ready = resolveSetupAction(item({
+      nextAction: "Telephone connection verification",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: { ...demonstration, acceptedCount: 1, awaitingCount: 0, readyForTelephoneVerification: true, locations: [{ ...demonstration.locations[0], acceptanceStatus: "accepted" }] },
+    }))
+    expect(ready.command).toBeNull()
+    expect(ready.stage).toBe("connection")
+    const journey = setupJourney(item({
+      nextAction: "Telephone connection verification",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: { ...demonstration, acceptedCount: 1, awaitingCount: 0, readyForTelephoneVerification: true, locations: [{ ...demonstration.locations[0], acceptanceStatus: "accepted" }] },
+    }))
+    expect(journey.stages.find(stage => stage.id === "demonstration")?.state).toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "connection")?.state).toBe("current")
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("pending")
+  })
+
+  it("keeps setup incomplete when demonstration progress is unavailable", () => {
     const action = resolveSetupAction(item({
       nextAction: "Approve activation",
       checklist: laterChecklist("complete", "complete"),
       allocationProgress: allocation(1, 1),
       forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: null,
     }))
-    expect(action.id).toBe("activation_readiness")
+    expect(action.id).toBe("demonstration_unavailable")
     expect(action.command).toBeNull()
+    expect(action.explanation).toMatch(/not complete/i)
+    const journey = setupJourney(item({
+      nextAction: "Approve activation",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: null,
+    }))
+    expect(journey.current).toBe("demonstration")
+    expect(journey.stages.find(stage => stage.id === "demonstration")?.state).toBe("current")
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("pending")
+    expect(journey.stages.find(stage => stage.id === "connection")?.state).toBe("pending")
   })
 
   it("keeps forwarding outstanding when a number is allocated and forwarding progress is missing", () => {

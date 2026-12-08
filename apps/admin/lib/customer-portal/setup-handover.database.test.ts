@@ -906,7 +906,7 @@ describe("commercial post-payment handover", () => {
     )
     const body = definition[0].definition
     expect(body.indexOf("customer_confirmed_at")).toBeGreaterThan(0)
-    expect(body.indexOf("Approve activation")).toBeGreaterThan(body.indexOf("confirmation_ready"))
+    expect(body.indexOf("Telephone connection verification")).toBeGreaterThan(body.indexOf("confirmation_ready"))
     expect(body.indexOf("preferences_complete := false")).toBeGreaterThan(0)
   })
 

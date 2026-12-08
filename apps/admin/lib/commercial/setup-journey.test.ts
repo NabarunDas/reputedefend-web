@@ -278,6 +278,57 @@ describe("Telloya setup journey", () => {
     expect(action.command).toBe("assistance")
   })
 
+  it("opens customer demonstration after a verified internal test", () => {
+    const demonstration = {
+      acceptedCount: 0,
+      changesCount: 0,
+      awaitingCount: 1,
+      locationCount: 1,
+      readyForTelephoneVerification: false,
+      locations: [{
+        locationId: "a033a000-0000-4000-8000-000000000021",
+        locationName: "High Street",
+        configurationVersion: 1,
+        agentRef: "agent-0021",
+        internalQa: "passed" as const,
+        demonstrationStatus: "not_arranged" as const,
+        arrangedFor: null,
+        completedAt: null,
+        staffNote: null,
+        demonstrationVersion: 0,
+        acceptanceStatus: "awaiting" as const,
+        acceptanceComment: null,
+        provisionVersion: 4,
+      }],
+    }
+    const opened = resolveSetupAction(item({
+      nextAction: "Arrange customer demonstration",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: demonstration,
+    }))
+    expect(opened.command).toBe("demonstrate")
+    expect(opened.stage).toBe("demonstration")
+    const changes = resolveSetupAction(item({
+      nextAction: "Review customer change request",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: { ...demonstration, changesCount: 1, locations: [{ ...demonstration.locations[0], acceptanceStatus: "changes_requested" }] },
+    }))
+    expect(changes.command).toBe("revise")
+    const ready = resolveSetupAction(item({
+      nextAction: "Telephone connection verification",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: { ...demonstration, acceptedCount: 1, awaitingCount: 0, readyForTelephoneVerification: true, locations: [{ ...demonstration.locations[0], acceptanceStatus: "accepted" }] },
+    }))
+    expect(ready.command).toBeNull()
+    expect(ready.stage).toBe("connection")
+  })
+
   it("leaves activation as an explanation once the recorded steps are complete", () => {
     const action = resolveSetupAction(item({
       nextAction: "Approve activation",

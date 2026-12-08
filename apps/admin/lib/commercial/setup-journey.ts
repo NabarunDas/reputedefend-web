@@ -5,7 +5,8 @@
  * The operator-facing milestones follow the backend prerequisites:
  * payment, preferences (questionnaire, consultation and confirmation),
  * receptionist configuration, number registration, forwarding instructions,
- * controlled test, then activation readiness.
+ * controlled test, customer demonstration, telephone connection verification,
+ * then activation readiness.
  *
  * The pre-sale demonstration is not this journey. It is recorded on the
  * enquiry. The setup consultation is a post-payment preference step.
@@ -25,6 +26,8 @@ export const setupStageOrder = [
   "number",
   "forwarding",
   "testing",
+  "demonstration",
+  "connection",
   "activation",
 ] as const
 
@@ -46,6 +49,8 @@ const labels: Record<SetupStageId, string> = {
   number: "Telephone number registration",
   forwarding: "Forwarding instructions",
   testing: "Controlled internal testing",
+  demonstration: "Customer demonstration and approval",
+  connection: "Telephone connection verification",
   activation: "Activation readiness",
 }
 
@@ -69,6 +74,8 @@ export type SetupCommandId =
   | "forwarding"
   | "test"
   | "verify"
+  | "demonstrate"
+  | "revise"
 
 const stageByPhrase: Record<string, SetupStageId> = {
   "begin setup": "payment",
@@ -82,6 +89,12 @@ const stageByPhrase: Record<string, SetupStageId> = {
   "record forwarding instructions": "forwarding",
   "start controlled receptionist test": "testing",
   "verify ai receptionist test call": "testing",
+  "arrange customer demonstration": "demonstration",
+  "complete customer demonstration": "demonstration",
+  "request customer receptionist approval": "demonstration",
+  "waiting for customer receptionist approval": "demonstration",
+  "review customer change request": "demonstration",
+  "telephone connection verification": "connection",
 }
 
 const commandByPhrase: Record<string, SetupCommandId> = {
@@ -96,6 +109,11 @@ const commandByPhrase: Record<string, SetupCommandId> = {
   "record forwarding instructions": "forwarding",
   "start controlled receptionist test": "test",
   "verify ai receptionist test call": "verify",
+  "arrange customer demonstration": "demonstrate",
+  "complete customer demonstration": "demonstrate",
+  "request customer receptionist approval": "demonstrate",
+  "waiting for customer receptionist approval": "demonstrate",
+  "review customer change request": "revise",
 }
 
 function phrase(nextAction: string): string {
@@ -130,6 +148,10 @@ export const setupActionIds = [
   "record_forwarding",
   "start_controlled_test",
   "verify_controlled_test",
+  "record_demonstration",
+  "await_receptionist_approval",
+  "review_receptionist_changes",
+  "telephone_connection",
   "activation_readiness",
   "unsupported",
 ] as const
@@ -159,6 +181,7 @@ type SetupActionInput = Pick<SetupQueueItem,
   | "allocationProgress"
   | "forwardingProgress"
   | "testProgress"
+  | "demonstrationProgress"
 >
 
 const recoveryHref = "/telloya/setup"
@@ -294,6 +317,22 @@ function laterAction(item: SetupActionInput): SetupAction {
     }
     return described("start_controlled_test", "testing", "test", "Start the controlled test", "Start the controlled internal test. It is not the customer's demonstration.")
   }
+  const demonstration = item.demonstrationProgress
+  if (demonstration && demonstration.locationCount > 0 && !demonstration.readyForTelephoneVerification) {
+    if (demonstration.changesCount > 0) {
+      return described("review_receptionist_changes", "demonstration", "revise", "Review the customer change request", "The customer asked for changes to this published receptionist. The earlier configuration and its assessment stay on record. Revise the published configuration, then run the controlled test for that version.")
+    }
+    const waiting = demonstration.locations.some(location => location.internalQa === "passed" && location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "approval_requested")
+    const completed = demonstration.locations.some(location => location.internalQa === "passed" && location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "completed")
+    const arranged = demonstration.locations.some(location => location.internalQa === "passed" && location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "arranged")
+    if (waiting && !completed && !arranged && demonstration.locations.every(location => location.acceptanceStatus !== "awaiting" || location.demonstrationStatus === "approval_requested" || location.internalQa !== "passed")) {
+      return described("await_receptionist_approval", "demonstration", "demonstrate", "Waiting for customer approval", "The customer can approve this receptionist in Setup Centre. Internal testing is not their acceptance, and the receptionist is not answering live calls.")
+    }
+    return described("record_demonstration", "demonstration", "demonstrate", "Customer demonstration", "The internal conversation test is recorded. Arrange the demonstration, record that it happened, and ask the customer to approve this published configuration.")
+  }
+  if (demonstration?.readyForTelephoneVerification) {
+    return described("telephone_connection", "connection", null, "Telephone connection verification", "Customer approval is recorded for the current configuration. Telephone connection verification is not an enabled command, and this page does not activate the receptionist.")
+  }
   return described("activation_readiness", "activation", null, "Activation readiness", "The recorded setup steps are complete. Approve activation is not an enabled command, and this page does not activate the receptionist.")
 }
 
@@ -397,6 +436,12 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
         state = "unknown"
         note = "This stage has no checklist entry."
       }
+    } else if ((id === "demonstration" || id === "connection") && index < currentIndex) {
+      state = "complete"
+      note = noteFor(id, item, "complete")
+    } else if (id === "connection") {
+      state = "pending"
+      note = "Telephone connection verification is not offered here."
     } else if (id === "activation") {
       state = checklist === "complete" ? "complete" : "pending"
       note = "Approve activation is not offered here. Recording forwarding or a test does not activate the receptionist."
@@ -448,6 +493,9 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
     return `${item.forwardingProgress.sharedCount} of ${item.forwardingProgress.locationCount} locations have shared instructions.`
   }
   if (id === "testing" && state === "complete") return "The controlled internal test is recorded. That is not the customer’s demonstration or acceptance of the configured service."
+  if (id === "demonstration" && state === "complete") return "Customer approval is recorded for the current configuration."
+  if (id === "demonstration") return "The customer demonstration follows the internal test."
+  if (id === "connection") return "Telephone connection verification is not offered here."
   if (id === "activation") return "Approve activation is not offered here."
   if (state === "pending") return "Not started."
   return "Recorded on the setup queue."

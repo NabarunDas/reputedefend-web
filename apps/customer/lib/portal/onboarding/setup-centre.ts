@@ -68,6 +68,10 @@ export type SetupAssistanceInput = {
 
 export type { SetupPreferenceReviewInput }
 
+export type SetupReceptionistReviewInput = {
+  state: "preparing" | "approval_requested" | "changes_requested" | "accepted" | "none"
+}
+
 export type SetupCentreModel = {
   product: "Telloya" | "Complete"
   reference: string
@@ -325,6 +329,7 @@ export function presentSetupCentre(
   questionnaire: SetupQuestionnaireInput | null = null,
   evidence: SetupAssistanceInput | null = null,
   preferenceReview: SetupPreferenceReviewInput | null = null,
+  receptionistReview: SetupReceptionistReviewInput | null = null,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
@@ -526,6 +531,13 @@ export function presentSetupCentre(
         href: "/portal/telloya",
         note: "Your service is active. Setup history stays available here for reference.",
       }
+    : receptionistReview?.state === "approval_requested"
+      ? {
+          label: "Review your receptionist",
+          kind: "questionnaire",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
+          note: "It has passed internal testing. Approving it does not turn it on or make it answer live calls.",
+        }
     : preferenceReview?.customerState === "ready_for_review"
       ? {
           label: "Review your receptionist preferences",

@@ -28,6 +28,7 @@ import {
   RecordNumberAllocation,
   VerifyAgentTestCall,
 } from "./setup-queue-view"
+import { ReceptionistDemonstration } from "./receptionist-demonstration"
 
 function money(minor: number): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -298,6 +299,7 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       ? <VerifyAgentTestCall item={item} lane={lane} explainUnavailable />
       : <Notice tone="blocked">Verifying the controlled test is not enabled.</Notice>
   }
+  if (command === "demonstrate" || command === "revise") return <ReceptionistDemonstration item={item} />
   if (command === null) return null
   return <Notice tone="warning">This step has no form on this page. Reload the customer. Nothing was recorded.</Notice>
 }

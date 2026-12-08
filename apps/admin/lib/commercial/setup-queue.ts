@@ -175,6 +175,31 @@ export type AgentTestProgress = {
   locations: AgentTestLocationProgress[]
 }
 
+export type ReceptionistDemonstrationLocation = {
+  locationId: string
+  locationName: string
+  configurationVersion: number
+  agentRef: string | null
+  internalQa: "passed" | "needed"
+  demonstrationStatus: "not_arranged" | "arranged" | "completed" | "approval_requested"
+  arrangedFor: string | null
+  completedAt: string | null
+  staffNote: string | null
+  demonstrationVersion: number
+  acceptanceStatus: "awaiting" | "accepted" | "changes_requested"
+  acceptanceComment: string | null
+  provisionVersion: number
+}
+
+export type ReceptionistDemonstrationProgress = {
+  acceptedCount: number
+  changesCount: number
+  awaitingCount: number
+  locationCount: number
+  readyForTelephoneVerification: boolean
+  locations: ReceptionistDemonstrationLocation[]
+}
+
 export type SetupQueueItem = {
   reference: string
   customerName: string
@@ -215,6 +240,7 @@ export type SetupQueueItem = {
   allocationProgress: AllocationProgress | null
   forwardingProgress: ForwardingProgress | null
   testProgress?: AgentTestProgress | null
+  demonstrationProgress?: ReceptionistDemonstrationProgress | null
   /** SETUP-03 enrichment. Missing on older queue shapes → null. */
   questionnaireStatus: QuestionnaireQueueStatus | null
   questionnaireUpdatedAt: string | null
@@ -513,6 +539,46 @@ function verificationStatus(location: Record<string, unknown>, status: AgentTest
   return "none"
 }
 
+function demonstrationProgress(value: unknown): ReceptionistDemonstrationProgress | null | undefined {
+  if (value === undefined || value === null) return null
+  if (!value || typeof value !== "object") return undefined
+  const row = value as Record<string, unknown>
+  const counts = { acceptedCount: 0, changesCount: 0, awaitingCount: 0, locationCount: 0 }
+  for (const key of ["acceptedCount", "changesCount", "awaitingCount", "locationCount"] as const) {
+    const count = row[key]
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return undefined
+    counts[key] = count
+  }
+  if (typeof row.readyForTelephoneVerification !== "boolean") return undefined
+  if (!Array.isArray(row.locations) || row.locations.length !== counts.locationCount) return undefined
+  const locations: ReceptionistDemonstrationLocation[] = []
+  for (const entry of row.locations) {
+    if (!entry || typeof entry !== "object") return undefined
+    const location = entry as Record<string, unknown>
+    if (typeof location.locationId !== "string" || typeof location.locationName !== "string") return undefined
+    if (typeof location.configurationVersion !== "number" || typeof location.demonstrationVersion !== "number" || typeof location.provisionVersion !== "number") return undefined
+    if (location.internalQa !== "passed" && location.internalQa !== "needed") return undefined
+    if (location.demonstrationStatus !== "not_arranged" && location.demonstrationStatus !== "arranged" && location.demonstrationStatus !== "completed" && location.demonstrationStatus !== "approval_requested") return undefined
+    if (location.acceptanceStatus !== "awaiting" && location.acceptanceStatus !== "accepted" && location.acceptanceStatus !== "changes_requested") return undefined
+    locations.push({
+      locationId: location.locationId,
+      locationName: location.locationName,
+      configurationVersion: location.configurationVersion,
+      agentRef: typeof location.agentRef === "string" ? location.agentRef : null,
+      internalQa: location.internalQa,
+      demonstrationStatus: location.demonstrationStatus,
+      arrangedFor: typeof location.arrangedFor === "string" ? location.arrangedFor : null,
+      completedAt: typeof location.completedAt === "string" ? location.completedAt : null,
+      staffNote: typeof location.staffNote === "string" ? location.staffNote : null,
+      demonstrationVersion: location.demonstrationVersion,
+      acceptanceStatus: location.acceptanceStatus,
+      acceptanceComment: typeof location.acceptanceComment === "string" ? location.acceptanceComment : null,
+      provisionVersion: location.provisionVersion,
+    })
+  }
+  return { ...counts, readyForTelephoneVerification: row.readyForTelephoneVerification, locations }
+}
+
 function testProgress(value: unknown): AgentTestProgress | null | undefined {
   if (value === undefined || value === null) return null
   if (!value || typeof value !== "object") return undefined
@@ -739,6 +805,8 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
     if (forwarding === undefined) return null
     const tests = testProgress(row.testProgress)
     if (tests === undefined) return null
+    const demonstration = demonstrationProgress(row.demonstrationProgress)
+    if (demonstration === undefined) return null
     if (subscriptionId === undefined || customerId === undefined || onboardingRequestId === undefined || subscriptionVersion === undefined || onboardingVersion === undefined || setupStartedAt === undefined) return null
     const questionnaireStatus = optionalQuestionnaireStatus(row.questionnaireStatus)
     if (questionnaireStatus === undefined) return null
@@ -811,6 +879,7 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       allocationProgress: allocation,
       forwardingProgress: forwarding,
       testProgress: tests,
+      demonstrationProgress: demonstration,
       questionnaireStatus,
       questionnaireUpdatedAt,
       questionnaireStep,

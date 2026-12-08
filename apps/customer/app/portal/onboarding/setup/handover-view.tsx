@@ -10,6 +10,7 @@ import {
   type SetupMilestoneState,
   type SetupQuestionnaireInput,
   type SetupPreferenceReviewInput,
+  type SetupReceptionistReviewInput,
 } from "@/lib/portal/onboarding/setup-centre"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
 import { CopyForwardingNumber } from "./copy-number"
@@ -281,6 +282,7 @@ function SubscriptionSetup({
   questionnaire,
   evidence,
   preferenceReview,
+  receptionistReview,
   contact,
 }: {
   subscription: HandoverSubscription
@@ -289,6 +291,7 @@ function SubscriptionSetup({
   questionnaire: SetupQuestionnaireInput | null
   evidence: SetupAssistanceInput | null
   preferenceReview: SetupPreferenceReviewInput | null
+  receptionistReview: SetupReceptionistReviewInput | null
   contact: {
     contactName: string | null
     contactEmail: string | null
@@ -296,7 +299,7 @@ function SubscriptionSetup({
     timezoneHint: string | null
   }
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview)
   return (
     <article className="setup-centre-subscription">
       <SetupHero model={model} />
@@ -337,6 +340,7 @@ export function HandoverView({
   questionnaires = {},
   assistanceEvidence = {},
   preferenceReviews = {},
+  receptionistReviews = {},
   contacts = {},
 }: {
   subscriptions: readonly HandoverSubscription[]
@@ -348,6 +352,7 @@ export function HandoverView({
     consultation: SetupConsultationView | null
   } | null>>
   preferenceReviews?: Readonly<Record<string, SetupPreferenceReviewInput | null>>
+  receptionistReviews?: Readonly<Record<string, SetupReceptionistReviewInput | null>>
   contacts?: Readonly<Record<string, {
     contactName: string | null
     contactEmail: string | null
@@ -378,6 +383,7 @@ export function HandoverView({
             questionnaire={questionnaires[subscription.reference] ?? null}
             evidence={assistanceEvidence[subscription.reference] ?? null}
             preferenceReview={preferenceReviews[subscription.reference] ?? null}
+            receptionistReview={receptionistReviews[subscription.reference] ?? null}
             contact={contacts[subscription.reference] ?? {
               contactName: null,
               contactEmail: null,

@@ -391,4 +391,18 @@ describe("presentSetupCentre", () => {
     expect(recorded.guardNote).toMatch(/included for Main depot/i)
     expect(recorded.guardNote).toMatch(/Monitoring has not started/i)
   })
+
+  it("opens receptionist review after internal testing without treating that as a live service", () => {
+    const model = presentSetupCentre({
+      ...base,
+      operationalStatus: "setup_started",
+      reference: "VC-26-W6WUPJ",
+    }, confirmation, null, null, null, null, { state: "approval_requested" })
+    expect(model.primaryAction).toMatchObject({
+      label: "Review your receptionist",
+      href: "/portal/onboarding/setup/VC-26-W6WUPJ/receptionist",
+    })
+    expect(model.primaryAction?.note).toMatch(/does not turn it on/i)
+    expect(model.primaryAction?.note).toMatch(/live calls/i)
+  })
 })

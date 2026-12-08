@@ -2329,21 +2329,39 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. A completed provider-ended conversation is restored for
-    // its first staff assessment. No data change. Do not apply to hosted DEV
-    // or Production. Do not replay 20261208120000.
+    // Applied once on hosted DEV. A completed provider-ended conversation is
+    // restored for its first staff assessment. No data change.
     // Repository file: 64317 bytes. MD5 6ff9cca0effe24d7bf9ff8217033a819.
     // SHA-256 0c068c36ab696ac3e98b72813db910b2d96462bb137a9514f761f954c87417c6.
+    // Do not replay. Do not apply to Production.
     version: "20261208150000",
     filename: "20261208150000_telloya_completed_test_restore_v1.sql",
     step: "Telloya completed test restore",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Telloya completed test restore",
       probe: "public.admin_commercial_read_agent_test_attempt_v1",
+    },
+  },
+  {
+    // Source-only. Customer demonstration and receptionist acceptance follow
+    // a verified internal test. One draft communication template row.
+    // Do not apply to hosted DEV or Production. Do not replay 20261208150000.
+    // Repository file: 71344 bytes. MD5 e2a780f3438af1dc1b24687c54c1fc92.
+    // SHA-256 3a21c3acc71cdf46c553d2c484c062bf9804288393390456c57a5dc7c0278763.
+    version: "20261208180000",
+    filename: "20261208180000_telloya_customer_demonstration_v1.sql",
+    step: "Telloya customer demonstration",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: true,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya customer demonstration",
+      probe: "public.admin_commercial_receptionist_demonstration_v1",
     },
   },
 ]
@@ -2357,8 +2375,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261208120000` (entry 146). Repository migration head is `20261208150000`
- * (source-only, pending — completed conversation restore).
+ * `20261208150000` (entry 147). Repository migration head is `20261208180000`
+ * (source-only, pending — customer demonstration and receptionist acceptance).
  * `20261207180000` is applied exactly once and must not be replayed.
  * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.
@@ -2520,9 +2538,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261208120000` (146 ledger entries). Repository
- * migration head is `20261208150000`. `pendingMigrations()` contains
- * source-only `20261208150000_telloya_completed_test_restore_v1.sql`.
+ * Applied DEV head is `20261208150000` (147 ledger entries). Repository
+ * migration head is `20261208180000`. `pendingMigrations()` contains
+ * source-only `20261208180000_telloya_customer_demonstration_v1.sql`.
+ * `20261208150000` was applied once to DEV and must not be replayed.
  * `20261207180000_telloya_allocation_projection_lifecycle_v1.sql` was applied
  * once to DEV and must not be replayed. Do not apply it to Production.
  * `20261207120000_telloya_setup_handover_v1.sql` was applied once to DEV

@@ -385,7 +385,8 @@ async function noSideEffects(subscription: string) {
         where entitlement.commercial_subscription_id = $1 and provision.state = 'LIVE') as live,
       (select count(*)::int from public.communications where template_key in (
         'SETUP_ASSISTANCE_ACKNOWLEDGEMENT', 'SETUP_CONSULTATION_ARRANGED', 'SETUP_CONSULTATION_RESCHEDULED',
-        'SETUP_CONSULTATION_CANCELLED', 'SETUP_PREFERENCES_READY', 'SETUP_PREFERENCES_CONFIRMED'
+        'SETUP_CONSULTATION_CANCELLED', 'SETUP_PREFERENCES_READY', 'SETUP_PREFERENCES_CONFIRMED',
+        'SETUP_RECEPTIONIST_REVIEW'
       )) as mail,
       (select count(*)::int from admin_private.commercial_location_configurations where subscription_id = $1) as numbers`,
     [subscription],
@@ -487,7 +488,15 @@ describe("commercial setup preference review", () => {
       `select template_key, status from admin_private.communication_templates
        where template_key like 'SETUP_%' order by template_key`,
     )
-    expect(templates).toHaveLength(6)
+    expect(templates.map(row => row.template_key)).toEqual([
+      "SETUP_ASSISTANCE_ACKNOWLEDGEMENT",
+      "SETUP_CONSULTATION_ARRANGED",
+      "SETUP_CONSULTATION_CANCELLED",
+      "SETUP_CONSULTATION_RESCHEDULED",
+      "SETUP_PREFERENCES_CONFIRMED",
+      "SETUP_PREFERENCES_READY",
+      "SETUP_RECEPTIONIST_REVIEW",
+    ])
     expect(templates.every(row => row.status === "DRAFT")).toBe(true)
   })
 

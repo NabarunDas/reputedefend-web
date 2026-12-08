@@ -283,6 +283,60 @@ describe("review a controlled receptionist test", () => {
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_read_agent_test_attempt_v1"])
   })
 
+  it("returns a completed conversation for assessment without passing it or calling the provider", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    mocks.rpc.mockResolvedValue({
+      ...found,
+      attemptState: "COMPLETED",
+      completionBasis: "provider_ended",
+      completedAt: "2026-12-08T12:44:10.000Z",
+      configurationVersion: 1,
+      attemptCount: 3,
+      allowanceExhausted: true,
+      verificationStatus: "awaiting_qa",
+    })
+    const response = await POST(req({ ...body, action: "check" }))
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json).toMatchObject({
+      status: "found",
+      attemptState: "COMPLETED",
+      completionBasis: "provider_ended",
+      callId,
+      attemptCount: 3,
+      allowanceExhausted: true,
+      verificationStatus: "awaiting_qa",
+      testPassed: false,
+      forwardingVerified: false,
+    })
+    expect(json.message).toMatch(/first assessment/)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_commercial_read_agent_test_attempt_v1"])
+  })
+
+  it("does not select a never-connected attempt as the conversation to verify", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    mocks.rpc.mockResolvedValue({
+      status: "none",
+      completionBasis: "provider_unconnected",
+      verificationStatus: "unconnected",
+      attemptCount: 2,
+      allowanceExhausted: false,
+      forwardingVerified: false,
+      testPassed: false,
+    })
+    const response = await POST(req({ ...body, action: "read" }))
+    expect(response.status).toBe(200)
+    const json = await response.json()
+    expect(json.callId).toBeNull()
+    expect(json.completionBasis).toBe("provider_unconnected")
+    expect(json.testPassed).toBe(false)
+    expect(json.message).toMatch(/never connected/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it("does not stop or create a call from the status command", () => {
     const source = readFileSync(new URL("./review-agent-test-call.ts", import.meta.url), "utf8")
     expect(source).toContain("retrieveAgentTestCall")

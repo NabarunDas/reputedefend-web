@@ -2562,28 +2562,22 @@ describe("audited AI receptionist test call", () => {
       adminToken, request, armed.prepared.subscription, version, "dev",
       JSON.stringify({ outcome: "ended", providerCallId: "callovenlife1", callType: "web_call", callStatus: "ended", locationId: oven }),
     ])).toMatchObject({ status: "completed", completionBasis: "provider_ended" })
-    expect(await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
-      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "none" })
-    const uncertainRequest = randomUUID()
-    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
-      adminToken, uncertainRequest, armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "prepared" })
-    expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
-      adminToken, uncertainRequest, armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "claimed" })
-    expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
-      adminToken, uncertainRequest, armed.prepared.subscription, version, "dev", JSON.stringify({ outcome: "uncertain" }),
-    ])).toMatchObject({ status: "recorded", attemptState: "REQUIRES_RECONCILIATION" })
-    const investigation = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+    const restored = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
       adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
     ])
-    expect(investigation).toMatchObject({ status: "found", attemptState: "REQUIRES_RECONCILIATION", requestId: uncertainRequest })
-    expect(investigation).not.toHaveProperty("callId")
-    expect(investigation).not.toHaveProperty("accessToken")
+    expect(restored).toMatchObject({
+      status: "found",
+      attemptState: "COMPLETED",
+      completionBasis: "provider_ended",
+      callId: "callovenlife1",
+      verificationStatus: "awaiting_qa",
+      forwardingVerified: false,
+      testPassed: false,
+    })
+    expect(restored).not.toHaveProperty("accessToken")
     expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
       adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "conflict", reason: "active" })
+    ])).toMatchObject({ status: "denied", reason: "awaiting_verification", testPassed: false })
     expect((await serviceRow(oven)).state).toBe("TEST_REQUIRED")
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
     expect(await rows<{ allowed: boolean }>(
@@ -2592,6 +2586,204 @@ describe("audited AI receptionist test call", () => {
     expect(await rows<{ allowed: boolean }>(
       `select has_function_privilege('anon', 'public.admin_commercial_read_agent_test_attempt_v1(text,uuid,uuid,integer,text,jsonb)', 'execute') as allowed`,
     )).toEqual([{ allowed: false }])
+  })
+
+  it("restores a completed conversation for assessment and keeps a later configuration separate", async () => {
+    const armed = await shared(counter, "+441632960701", { ready: { business: kitchen }, agentRef: "agent-0025" })
+    const version = (await versions(armed.prepared.subscription)).subscription_version
+    const context = await initiationContext(armed, counter)
+    const finish = async (callId: string, basis: "unconnected" | "ended") => {
+      const request = randomUUID()
+      expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+      ])).toMatchObject({ status: "prepared" })
+      expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+      ])).toMatchObject({ status: "claimed" })
+      expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(createdRecord(callId)),
+      ])).toMatchObject({ status: "recorded" })
+      expect(await rpc<Row>("admin_commercial_bind_agent_test_call_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+      ])).toMatchObject({ status: "success", callId })
+      const payload = basis === "unconnected"
+        ? { outcome: "unconnected", providerCallId: callId, callType: "web_call", callStatus: "error", disconnectionReason: "error_user_not_joined", locationId: counter }
+        : { outcome: "ended", providerCallId: callId, callType: "web_call", callStatus: "ended", locationId: counter }
+      expect(await rpc<Row>("admin_commercial_settle_agent_test_call_v1", [
+        adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(payload),
+      ])).toMatchObject({ status: "completed", completionBasis: basis === "unconnected" ? "provider_unconnected" : "provider_ended", testPassed: false })
+      return request
+    }
+    await finish("callunconn01", "unconnected")
+    const unconnectedRead = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])
+    expect(unconnectedRead).toMatchObject({
+      status: "none",
+      completionBasis: "provider_unconnected",
+      verificationStatus: "unconnected",
+      allowanceExhausted: false,
+      testPassed: false,
+    })
+    expect(unconnectedRead).not.toHaveProperty("callId")
+    await finish("callunconn02", "unconnected")
+    await finish("callended001", "ended")
+    const restored = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])
+    expect(restored).toMatchObject({
+      status: "found",
+      attemptState: "COMPLETED",
+      completionBasis: "provider_ended",
+      callId: "callended001",
+      configurationVersion: 1,
+      attemptCount: 3,
+      allowanceExhausted: true,
+      verificationStatus: "awaiting_qa",
+      forwardingVerified: false,
+      testPassed: false,
+    })
+    expect(JSON.stringify(restored)).not.toContain("callunconn01")
+    expect(JSON.stringify(restored)).not.toContain("callunconn02")
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "denied", reason: "awaiting_verification", testPassed: false })
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_agent_test_attempts where location_id = $1`,
+      [counter],
+    )).toEqual([{ count: 3 }])
+    const projection = (await rows<{ value: Row }>(
+      `select admin_private.commercial_agent_test_projection_v1($1::uuid) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    const admin = projection.admin as { locations: Row[] }
+    const customer = projection.customer as { locations: Row[] }
+    expect(admin.locations.find(location => location.locationId === counter)).toMatchObject({
+      status: "awaiting_qa",
+      providerCallId: "callended001",
+      attemptCount: 3,
+      allowanceExhausted: true,
+      verificationStatus: "awaiting_qa",
+    })
+    expect(customer.locations.find(location => location.locationId === counter)).toMatchObject({ status: "needed" })
+    expect(JSON.stringify(customer)).not.toContain("callended001")
+    const binding = (await rows<{ bound_at: string | Date }>(
+      `select bound_at from admin_private.commercial_agent_test_bindings where provider_call_id = 'callended001'`,
+    ))[0]
+    const started = binding.bound_at instanceof Date ? binding.bound_at.toISOString() : new Date(binding.bound_at).toISOString()
+    const ended = new Date(Date.parse(started) + 60_000).toISOString()
+    const rejected = await verify(armed, counter, {
+      evidence: { callId: "callunconn01", agentId: "agent-0025", agentVersion: 4, startedAt: started, endedAt: ended },
+    })
+    expect(rejected.testPassed).toBe(false)
+    expect(rejected.evidenceOutcome).not.toBe("VERIFIED_PASSED")
+    const passed = await verify(armed, counter, {
+      evidence: { callId: "callended001", agentId: "agent-0025", agentVersion: 4, startedAt: started, endedAt: ended },
+    })
+    expect(passed).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED", testPassed: true, forwardingVerified: false })
+    const afterAssessment = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])
+    expect(afterAssessment).toMatchObject({ status: "none", testPassed: false })
+    expect(afterAssessment).not.toHaveProperty("callId")
+    await db.query(
+      `insert into admin_private.commercial_location_configurations (
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         preference_id, preference_version, version, business_name, location_name, timezone,
+         opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions,
+         callback_windows, urgent_rules, direct_contact_rules, special_instructions, voice_presentation,
+         accent, spoken_language, additional_languages, pronunciation_notes, provider, environment,
+         agent_ref, provider_revision, configuration_fingerprint, chosen_voice, chosen_language,
+         verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+              preference_id, preference_version, version + 1, business_name, location_name, timezone,
+              opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions,
+              callback_windows, urgent_rules, direct_contact_rules, special_instructions, voice_presentation,
+              accent, spoken_language, additional_languages, pronunciation_notes, provider, environment,
+              agent_ref, provider_revision, configuration_fingerprint, chosen_voice, chosen_language,
+              verification_basis, attestation, recorded_by, gen_random_uuid()
+       from admin_private.commercial_location_configurations
+       where subscription_id = $1 and location_id = $2
+       order by version desc
+       limit 1`,
+      [armed.prepared.subscription, counter],
+    )
+    const revised = (await rows<{ value: Row }>(
+      `select admin_private.commercial_agent_test_projection_v1($1::uuid) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    const revisedAdmin = (revised.admin as { locations: Row[] }).locations.find(location => location.locationId === counter)
+    expect(revisedAdmin).toMatchObject({
+      status: "needed",
+      configurationVersion: 2,
+      providerCallId: null,
+      latestOutcome: null,
+      revisionRequired: true,
+      verificationStatus: "revision",
+    })
+    expect(revisedAdmin?.status).not.toBe("passed")
+    const revisedRead = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify({ ...context, configurationVersion: 2 }),
+    ])
+    expect(revisedRead).toMatchObject({ status: "none", revisionRequired: true, testPassed: false })
+    expect(revisedRead).not.toHaveProperty("callId")
+    expect(JSON.stringify(revisedRead)).not.toContain("callended001")
+
+    const fresh = await shared(high, "+441632960702", { ready: { business: bakery }, agentRef: "agent-0021" })
+    const freshVersion = (await versions(fresh.prepared.subscription)).subscription_version
+    const freshContext = await initiationContext(fresh, high)
+    const freshRequest = randomUUID()
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, freshRequest, fresh.prepared.subscription, freshVersion, "dev", JSON.stringify(freshContext),
+    ])).toMatchObject({ status: "prepared" })
+    expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
+      adminToken, freshRequest, fresh.prepared.subscription, freshVersion, "dev", JSON.stringify(freshContext),
+    ])).toMatchObject({ status: "claimed" })
+    expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
+      adminToken, freshRequest, fresh.prepared.subscription, freshVersion, "dev", JSON.stringify(createdRecord("callhighend1")),
+    ])).toMatchObject({ status: "recorded" })
+    expect(await rpc<Row>("admin_commercial_bind_agent_test_call_v1", [
+      adminToken, freshRequest, fresh.prepared.subscription, freshVersion, "dev", JSON.stringify(freshContext),
+    ])).toMatchObject({ status: "success" })
+    expect(await rpc<Row>("admin_commercial_settle_agent_test_call_v1", [
+      adminToken, freshRequest, fresh.prepared.subscription, freshVersion, "dev",
+      JSON.stringify({ outcome: "ended", providerCallId: "callhighend1", callType: "web_call", callStatus: "ended", locationId: high }),
+    ])).toMatchObject({ status: "completed", completionBasis: "provider_ended", testPassed: false })
+    await db.query(
+      `insert into admin_private.commercial_location_configurations (
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         preference_id, preference_version, version, business_name, location_name, timezone,
+         opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions,
+         callback_windows, urgent_rules, direct_contact_rules, special_instructions, voice_presentation,
+         accent, spoken_language, additional_languages, pronunciation_notes, provider, environment,
+         agent_ref, provider_revision, configuration_fingerprint, chosen_voice, chosen_language,
+         verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+              preference_id, preference_version, version + 1, business_name, location_name, timezone,
+              opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions,
+              callback_windows, urgent_rules, direct_contact_rules, special_instructions, voice_presentation,
+              accent, spoken_language, additional_languages, pronunciation_notes, provider, environment,
+              agent_ref, provider_revision, configuration_fingerprint, chosen_voice, chosen_language,
+              verification_basis, attestation, recorded_by, gen_random_uuid()
+       from admin_private.commercial_location_configurations
+       where subscription_id = $1 and location_id = $2
+       order by version desc
+       limit 1`,
+      [fresh.prepared.subscription, high],
+    )
+    const retestContext = { ...(await initiationContext(fresh, high)), configurationVersion: 2 }
+    const staleRead = await rpc<Row>("admin_commercial_read_agent_test_attempt_v1", [
+      adminToken, randomUUID(), fresh.prepared.subscription, freshVersion, "dev", JSON.stringify(retestContext),
+    ])
+    expect(staleRead).toMatchObject({ status: "none", revisionRequired: true, testPassed: false })
+    expect(staleRead).not.toHaveProperty("callId")
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), fresh.prepared.subscription, freshVersion, "dev", JSON.stringify(retestContext),
+    ])).toMatchObject({ status: "prepared", attemptState: "INTENT_RECORDED" })
+    expect((await serviceRow(counter)).state).not.toBe("LIVE")
+    expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
   })
 })
 

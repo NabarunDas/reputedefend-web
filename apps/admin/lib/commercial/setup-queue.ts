@@ -144,7 +144,7 @@ export type ForwardingProgress = {
 export type AgentTestLocationProgress = {
   locationId: string
   locationName: string
-  status: "needed" | "pending" | "review" | "failed" | "passed"
+  status: "needed" | "pending" | "review" | "failed" | "passed" | "awaiting_qa"
   configurationVersion: number
   preferenceVersion: number
   provisionVersion: number
@@ -158,6 +158,11 @@ export type AgentTestLocationProgress = {
   evidenceVersion: number
   latestOutcome: "PENDING_VERIFICATION" | "VERIFIED_PASSED" | "VERIFIED_FAILED" | "REQUIRES_REVIEW" | null
   providerCallId: string | null
+  completedAt?: string | null
+  attemptCount?: number
+  allowanceExhausted?: boolean
+  revisionRequired?: boolean
+  verificationStatus?: "awaiting_qa" | "passed" | "recorded" | "revision" | "unconnected" | "none"
 }
 
 export type AgentTestProgress = {
@@ -165,6 +170,7 @@ export type AgentTestProgress = {
   reviewCount: number
   failedCount: number
   pendingCount: number
+  awaitingCount?: number
   locationCount: number
   locations: AgentTestLocationProgress[]
 }
@@ -497,6 +503,16 @@ function forwardingProgress(value: unknown): ForwardingProgress | null | undefin
   return { sharedCount: row.sharedCount, reviewCount: row.reviewCount, draftCount: row.draftCount, locationCount: row.locationCount, locations }
 }
 
+function verificationStatus(location: Record<string, unknown>, status: AgentTestLocationProgress["status"]): AgentTestLocationProgress["verificationStatus"] {
+  const recorded = location.verificationStatus
+  if (recorded === "awaiting_qa" || recorded === "passed" || recorded === "recorded" || recorded === "revision" || recorded === "unconnected" || recorded === "none") return recorded
+  if (status === "awaiting_qa") return "awaiting_qa"
+  if (status === "passed") return "passed"
+  if (status === "failed" || status === "review" || status === "pending") return "recorded"
+  if (location.revisionRequired === true) return "revision"
+  return "none"
+}
+
 function testProgress(value: unknown): AgentTestProgress | null | undefined {
   if (value === undefined || value === null) return null
   if (!value || typeof value !== "object") return undefined
@@ -507,7 +523,9 @@ function testProgress(value: unknown): AgentTestProgress | null | undefined {
     if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return undefined
     counts[key] = count
   }
-  if (counts.passedCount + counts.reviewCount + counts.failedCount + counts.pendingCount > counts.locationCount) return undefined
+  const awaitingCount = row.awaitingCount === undefined ? 0 : row.awaitingCount
+  if (typeof awaitingCount !== "number" || !Number.isInteger(awaitingCount) || awaitingCount < 0) return undefined
+  if (counts.passedCount + counts.reviewCount + counts.failedCount + counts.pendingCount + awaitingCount > counts.locationCount) return undefined
   if (!Array.isArray(row.locations) || row.locations.length !== counts.locationCount) return undefined
   const outcomes = ["PENDING_VERIFICATION", "VERIFIED_PASSED", "VERIFIED_FAILED", "REQUIRES_REVIEW"]
   const locations: AgentTestLocationProgress[] = []
@@ -516,7 +534,7 @@ function testProgress(value: unknown): AgentTestProgress | null | undefined {
     const location = entry as Record<string, unknown>
     if (typeof location.locationId !== "string" || !uuid.test(location.locationId)) return undefined
     if (typeof location.locationName !== "string" || location.locationName.trim().length === 0) return undefined
-    if (location.status !== "needed" && location.status !== "pending" && location.status !== "review" && location.status !== "failed" && location.status !== "passed") return undefined
+    if (location.status !== "needed" && location.status !== "pending" && location.status !== "review" && location.status !== "failed" && location.status !== "passed" && location.status !== "awaiting_qa") return undefined
     for (const key of ["configurationVersion", "preferenceVersion", "provisionVersion", "allocationVersion", "instructionVersion", "evidenceVersion"] as const) {
       if (typeof location[key] !== "number" || !Number.isInteger(location[key]) || (location[key] as number) < 0) return undefined
     }
@@ -527,6 +545,10 @@ function testProgress(value: unknown): AgentTestProgress | null | undefined {
     if (location.environment !== null && location.environment !== "dev" && location.environment !== "production") return undefined
     if (location.latestOutcome !== null && !outcomes.includes(String(location.latestOutcome))) return undefined
     if (location.providerCallId !== null && typeof location.providerCallId !== "string") return undefined
+    if (location.completedAt !== undefined && location.completedAt !== null && typeof location.completedAt !== "string") return undefined
+    if (location.attemptCount !== undefined && (typeof location.attemptCount !== "number" || !Number.isInteger(location.attemptCount) || location.attemptCount < 0)) return undefined
+    if (location.allowanceExhausted !== undefined && typeof location.allowanceExhausted !== "boolean") return undefined
+    if (location.revisionRequired !== undefined && typeof location.revisionRequired !== "boolean") return undefined
     locations.push({
       locationId: location.locationId,
       locationName: location.locationName,
@@ -544,17 +566,24 @@ function testProgress(value: unknown): AgentTestProgress | null | undefined {
       evidenceVersion: location.evidenceVersion as number,
       latestOutcome: location.latestOutcome as AgentTestLocationProgress["latestOutcome"],
       providerCallId: location.providerCallId as string | null,
+      completedAt: typeof location.completedAt === "string" ? location.completedAt : null,
+      attemptCount: typeof location.attemptCount === "number" ? location.attemptCount : 0,
+      allowanceExhausted: location.allowanceExhausted === true,
+      revisionRequired: location.revisionRequired === true,
+      verificationStatus: verificationStatus(location, location.status),
     })
   }
   if (locations.filter(location => location.status === "passed").length !== counts.passedCount) return undefined
   if (locations.filter(location => location.status === "review").length !== counts.reviewCount) return undefined
   if (locations.filter(location => location.status === "failed").length !== counts.failedCount) return undefined
   if (locations.filter(location => location.status === "pending").length !== counts.pendingCount) return undefined
+  if (locations.filter(location => location.status === "awaiting_qa").length !== awaitingCount) return undefined
   return {
     passedCount: counts.passedCount,
     reviewCount: counts.reviewCount,
     failedCount: counts.failedCount,
     pendingCount: counts.pendingCount,
+    awaitingCount,
     locationCount: counts.locationCount,
     locations,
   }

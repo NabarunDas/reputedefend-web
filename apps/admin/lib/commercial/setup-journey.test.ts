@@ -176,6 +176,57 @@ describe("Telloya setup journey", () => {
       },
     })).id).toBe("verify_controlled_test")
     expect(primarySetupCommand("Verify AI receptionist test call")).toBe("verify")
+    const awaiting = resolveSetupAction(item({
+      nextAction: "Start controlled receptionist test",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        awaitingCount: 1,
+        locationCount: 1,
+        locations: [],
+      },
+    }))
+    expect(awaiting.id).toBe("verify_controlled_test")
+    expect(awaiting.command).toBe("verify")
+    expect(awaiting.title).toBe("Review and verify conversation")
+    expect(awaiting.explanation).toMatch(/first assessment/)
+    const exhausted = resolveSetupAction(item({
+      nextAction: "Start controlled receptionist test",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ allowanceExhausted: true, verificationStatus: "unconnected", revisionRequired: false, status: "needed" } as never],
+      },
+    }))
+    expect(exhausted.command).toBe("test")
+    expect(exhausted.explanation).toMatch(/allowance/)
+    const revised = resolveSetupAction(item({
+      nextAction: "Start controlled receptionist test",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 0,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ revisionRequired: true, allowanceExhausted: false, status: "needed" } as never],
+      },
+    }))
+    expect(revised.command).toBe("test")
+    expect(revised.explanation).toMatch(/own controlled test/)
     expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/does not activate/i)
   })
 

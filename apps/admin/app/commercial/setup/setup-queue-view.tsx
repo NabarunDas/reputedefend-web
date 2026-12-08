@@ -1336,6 +1336,19 @@ type SavedAttempt = {
   requestId: string
   callId: string | null
   reason: string | null
+  completionBasis: string | null
+  completedAt: string | null
+  configurationVersion: number | null
+  attemptCount: number | null
+  allowanceExhausted: boolean
+}
+
+type RestoredTest = {
+  completionBasis: string | null
+  attemptCount: number | null
+  allowanceExhausted: boolean
+  revisionRequired: boolean
+  verificationStatus: string | null
 }
 
 function attemptLabel(state: string) {
@@ -1355,9 +1368,45 @@ function savedAttempt(value: unknown): SavedAttempt | null {
     sessionRef: row.sessionRef,
     attemptState: row.attemptState,
     requestId: row.requestId,
-    callId: typeof row.callId === "string" ? row.callId : null,
+    callId: row.completionBasis === "provider_unconnected" ? null : typeof row.callId === "string" ? row.callId : null,
     reason: typeof row.reason === "string" ? row.reason : null,
+    completionBasis: typeof row.completionBasis === "string" ? row.completionBasis : null,
+    completedAt: typeof row.completedAt === "string" ? row.completedAt : null,
+    configurationVersion: typeof row.configurationVersion === "number" ? row.configurationVersion : null,
+    attemptCount: typeof row.attemptCount === "number" ? row.attemptCount : null,
+    allowanceExhausted: row.allowanceExhausted === true,
   }
+}
+
+function restoredTest(value: unknown): RestoredTest | null {
+  if (!value || typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (row.status !== "found" && row.status !== "none") return null
+  return {
+    completionBasis: typeof row.completionBasis === "string" ? row.completionBasis : null,
+    attemptCount: typeof row.attemptCount === "number" ? row.attemptCount : null,
+    allowanceExhausted: row.allowanceExhausted === true,
+    revisionRequired: row.revisionRequired === true,
+    verificationStatus: typeof row.verificationStatus === "string" ? row.verificationStatus : null,
+  }
+}
+
+function completedStamp(value: string) {
+  const parsed = Date.parse(value)
+  if (!Number.isFinite(parsed)) return value
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(parsed))
+}
+
+function boundCallId(location: { status?: string; providerCallId?: string | null } | null | undefined) {
+  return location?.status === "awaiting_qa" && location.providerCallId ? location.providerCallId : ""
 }
 
 export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }: { item: SetupQueueItem; lane: "dev" | "production"; explainUnavailable?: boolean }) {
@@ -1379,6 +1428,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
   const [phase, setPhase] = useState<"idle" | "connecting" | "connected" | "ended" | "error">("idle")
   const [callId, setCallId] = useState<string | null>(null)
   const [saved, setSaved] = useState<SavedAttempt | null>(null)
+  const [restored, setRestored] = useState<RestoredTest | null>(null)
   const [checking, setChecking] = useState(false)
   const [ending, setEnding] = useState(false)
   const [providerOpen, setProviderOpen] = useState(false)
@@ -1427,11 +1477,26 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
           headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
           body: JSON.stringify({ ...identity, action: "read" }),
         })
-        const payload = await response.json().catch(() => null)
+        const payload = await response.json().catch(() => null) as { message?: string } | null
         if (ignore) return
+        const progress = restoredTest(payload)
+        setRestored(progress)
         const next = savedAttempt(payload)
-        if (!next) return
+        if (!next) {
+          if (typeof payload?.message === "string" && progress && (progress.completionBasis === "provider_unconnected" || progress.allowanceExhausted || progress.revisionRequired)) {
+            setMessage(payload.message)
+            setTone("warning")
+          }
+          return
+        }
         setSaved(next)
+        if (next.attemptState === "COMPLETED" && next.completionBasis === "provider_ended") {
+          if (typeof payload?.message === "string") {
+            setMessage(payload.message)
+            setTone("warning")
+          }
+          return
+        }
         if (!isUuidKey(keyRef.current)) {
           keyRef.current = next.requestId
           fingerRef.current = JSON.stringify(live)
@@ -1674,7 +1739,9 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
   const ready = Boolean(requestBody())
   const liveCall = phase === "connecting" || phase === "connected"
   const attemptOpen = saved !== null && activeAttemptStates.has(saved.attemptState)
-  const holdLocation = liveCall || providerOpen || attemptOpen
+  const awaitingConversation = place.status === "awaiting_qa" || (saved?.attemptState === "COMPLETED" && saved.completionBasis === "provider_ended")
+  const allowanceClosed = (place.allowanceExhausted === true || restored?.allowanceExhausted === true) && !awaitingConversation && !passed
+  const holdLocation = liveCall || providerOpen || attemptOpen || awaitingConversation
   const canEndBrowser = liveCall
   const canEndRecovered = !liveCall && attemptOpen && Boolean(saved?.callId)
   function endCall() {
@@ -1689,7 +1756,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       <h3>Start controlled receptionist test</h3>
       <p>{item.customerName} · {item.businessName}. This asks the provider to open a web conversation for the configured receptionist and version. It does not place a telephone call, enable forwarding, or make the receptionist live. A typed call reference is not accepted.</p>
       <p>The provider stops this test after {providerDurationCeilingSeconds / 60} minutes. This browser leaves the audio after {browserAudioSafeguardSeconds / 60} minutes if the provider has not confirmed that ending. Leaving the audio does not complete the test and does not pass it.</p>
-      <label>Controlled test location<select value={selected} disabled={holdLocation} onChange={event => { if (holdLocation) return; setSelected(event.target.value); setCallId(null); setSaved(null); setProviderOpen(false); setMessage(null); setPhase("idle"); setLocked(false); setChargeAccepted(false); keyRef.current = ""; fingerRef.current = "" }}>{item.testProgress.locations.map(entry => <option key={entry.locationId} value={entry.locationId}>{entry.locationName} · {entry.status}</option>)}</select></label>
+      <label>Controlled test location<select value={selected} disabled={holdLocation} onChange={event => { if (holdLocation) return; setSelected(event.target.value); setCallId(null); setSaved(null); setRestored(null); setProviderOpen(false); setMessage(null); setPhase("idle"); setLocked(false); setChargeAccepted(false); keyRef.current = ""; fingerRef.current = "" }}>{item.testProgress.locations.map(entry => <option key={entry.locationId} value={entry.locationId}>{entry.locationName} · {entry.status}</option>)}</select></label>
       <dl className="commercial-review">
         <div><dt>Subscription</dt><dd>{item.reference}</dd></div>
         <div><dt>Location</dt><dd>{place.locationName}</dd></div>
@@ -1697,14 +1764,19 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
         <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
       </dl>
       {passed ? <Notice tone="success"><span role="status">This location already has a passed conversation test.</span></Notice> : null}
+      {awaitingConversation ? <Notice tone="warning"><span role="status">A completed conversation is waiting for its first assessment. Review and verify that conversation. Another call is not opened.</span></Notice> : null}
+      {!awaitingConversation && place.revisionRequired ? <Notice tone="warning"><span role="status">This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.</span></Notice> : null}
+      {!awaitingConversation && (place.verificationStatus === "unconnected" || restored?.completionBasis === "provider_unconnected") ? <Notice tone="warning"><span role="status">The earlier attempts never connected. They are not a conversation to verify.</span></Notice> : null}
+      {allowanceClosed ? <Notice tone="warning"><span role="status">The attempt allowance for this location is used. Another call is not opened.</span></Notice> : null}
       {!place.instructionId ? <Notice tone="warning">Share the forwarding instructions for this location before opening a controlled web call.</Notice> : null}
       {saved && attemptOpen ? <p role="status">{item.businessName}. {place.locationName}. Test session {saved.sessionRef}. Current state {attemptLabel(saved.attemptState)}.</p> : null}
+      {saved && awaitingConversation ? <p role="status">{item.businessName}. {place.locationName}. Test session {saved.sessionRef}. Completed {saved.completedAt ? completedStamp(saved.completedAt) : "and recorded"}. Configuration version {saved.configurationVersion ?? place.configurationVersion}. Attempts used {saved.attemptCount ?? place.attemptCount ?? 0} of 3. Verification awaiting assessment.</p> : null}
       {saved && attemptOpen && !saved.callId ? <p role="status">This controlled test needs investigation before another call can start. Another call was not started.</p> : null}
-      {passed ? null : <label><input type="checkbox" checked={chargeAccepted} onChange={event => setChargeAccepted(event.target.checked)} /> I understand this controlled web call may incur a provider usage charge.</label>}
-      {passed ? null : <button type="button" disabled={pending || locked || !ready || !chargeAccepted || liveCall || attemptOpen || providerOpen} onClick={() => void send()}>Start controlled test</button>}
+      {passed || awaitingConversation || allowanceClosed ? null : <label><input type="checkbox" checked={chargeAccepted} onChange={event => setChargeAccepted(event.target.checked)} /> I understand this controlled web call may incur a provider usage charge.</label>}
+      {passed || awaitingConversation || allowanceClosed ? null : <button type="button" disabled={pending || locked || !ready || !chargeAccepted || liveCall || attemptOpen || providerOpen} onClick={() => void send()}>Start controlled test</button>}
       {canEndBrowser || canEndRecovered ? <button type="button" disabled={ending} onClick={endCall}>End call</button> : null}
-      {(saved?.callId || callId) && !liveCall ? <button type="button" disabled={checking} onClick={() => void checkStatus()}>Check test-call status</button> : null}
-      <p role="status">Connection: {phase === "connected" && connectionFault !== "ice" ? "Connected" : phase === "connecting" ? "Connecting" : connectionFaultLabel(connectionFault, phase) ?? (saved?.attemptState === "REQUIRES_RECONCILIATION" ? "Needs reconciliation" : saved?.attemptState === "COMPLETED" || phase === "ended" ? "Closed. Not passed." : attemptOpen ? "Provider call open. Not passed." : "Not started")}</p>
+      {(saved?.callId || callId) && !liveCall && !awaitingConversation ? <button type="button" disabled={checking} onClick={() => void checkStatus()}>Check test-call status</button> : null}
+      <p role="status">Connection: {phase === "connected" && connectionFault !== "ice" ? "Connected" : phase === "connecting" ? "Connecting" : connectionFaultLabel(connectionFault, phase) ?? (awaitingConversation ? "Completed. Awaiting verification." : saved?.attemptState === "REQUIRES_RECONCILIATION" ? "Needs reconciliation" : restored?.completionBasis === "provider_unconnected" ? "Closed. The call never connected." : saved?.attemptState === "COMPLETED" || phase === "ended" ? "Closed. Not passed." : attemptOpen ? "Provider call open. Not passed." : "Not started")}</p>
       {needsHear && phase === "connected" ? <button type="button" onClick={() => { void hearRef.current?.().then(() => setNeedsHear(false)).catch(() => setNeedsHear(true)) }}>Hear the receptionist</button> : null}
       {policyBlocked ? <button type="button" onClick={reloadForMicrophonePolicy}>Reload this page</button> : null}
       {phase === "connecting" ? <p role="status">Connecting the browser to the controlled web call.</p> : null}
@@ -1723,11 +1795,14 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
   const keyRef = useRef("")
   const fingerRef = useRef("")
   const epochRef = useRef(-1)
-  const initial = item.testProgress?.locations.find(location => location.status !== "passed")?.locationId ?? item.testProgress?.locations[0]?.locationId ?? ""
+  const initialLocation = item.testProgress?.locations.find(location => location.status === "awaiting_qa")
+    ?? item.testProgress?.locations.find(location => location.status !== "passed")
+    ?? item.testProgress?.locations[0]
+  const initial = initialLocation?.locationId ?? ""
   const [selected, setSelected] = useState(initial)
   const serverLocation = item.testProgress?.locations.find(entry => entry.locationId === selected) ?? null
   const [held, setHeld] = useState<{ locationId: string; provisionVersion: number } | null>(null)
-  const [callId, setCallId] = useState("")
+  const [callId, setCallId] = useState(boundCallId(initialLocation))
   const [checks, setChecks] = useState(emptyQa)
   const [attestation, setAttestation] = useState("")
   const [review, setReview] = useState(false)
@@ -1740,13 +1815,14 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
   const place: AgentTestLocationProgress | null = serverLocation && held?.locationId === serverLocation.locationId
     ? { ...serverLocation, provisionVersion: Math.max(serverLocation.provisionVersion, held.provisionVersion) }
     : serverLocation
-  const identity = `${place?.locationId ?? ""}:${place?.configurationVersion ?? 0}:${place?.allocationId ?? ""}:${place?.allocationVersion ?? 0}:${place?.instructionId ?? ""}:${place?.instructionVersion ?? 0}:${place?.e164 ?? ""}`
+  const serverBound = boundCallId(place)
+  const identity = `${place?.locationId ?? ""}:${place?.configurationVersion ?? 0}:${place?.allocationId ?? ""}:${place?.allocationVersion ?? 0}:${place?.instructionId ?? ""}:${place?.instructionVersion ?? 0}:${place?.e164 ?? ""}:${serverBound}`
   const [seenIdentity, setSeenIdentity] = useState(identity)
   const [epoch, setEpoch] = useState(0)
   if (seenIdentity !== identity) {
     setSeenIdentity(identity)
     setEpoch(value => value + 1)
-    setCallId("")
+    setCallId(serverBound)
     setChecks(emptyQa())
     setAttestation("")
     setReview(false)
@@ -1821,8 +1897,9 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
   }
 
   function choose(id: string) {
+    const next = item.testProgress?.locations.find(entry => entry.locationId === id) ?? null
     setSelected(id)
-    setCallId("")
+    setCallId(boundCallId(next))
     setChecks(emptyQa())
     setAttestation("")
     setMessage(null)
@@ -1928,13 +2005,23 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
         <div><dt>Allocation version</dt><dd>{place.allocationVersion}</dd></div>
         <div><dt>Forwarding instructions</dt><dd>{place.instructionId ? `Shared, version ${place.instructionVersion}` : "Not shared"}</dd></div>
         <div><dt>Latest test</dt><dd>{place.latestOutcome ?? "None recorded"}{place.providerCallId ? ` · ${place.providerCallId}` : ""}</dd></div>
+        {place.status === "awaiting_qa" ? <>
+          <div><dt>Completed</dt><dd>{place.completedAt ? completedStamp(place.completedAt) : "Recorded"}</dd></div>
+          <div><dt>Attempts used</dt><dd>{place.attemptCount ?? 0} of 3</dd></div>
+          <div><dt>Verification</dt><dd>Awaiting assessment</dd></div>
+        </> : null}
       </dl>
       {passed ? <Notice tone="success"><span role="status">Your AI receptionist has passed its conversation test. We still need to confirm the final telephone connection before your service can go live.</span></Notice> : null}
+      {place.status === "awaiting_qa" ? <Notice tone="warning"><span role="status">A completed conversation is waiting for its first assessment. The recorded provider call reference is selected for this review. Recording a pass still needs the staff assessment.</span></Notice> : null}
       {place.status === "failed" ? <Notice tone="warning">The last conversation test did not pass. Record a new controlled test when you are ready. Telephone forwarding is not verified.</Notice> : null}
+      {place.revisionRequired ? <Notice tone="warning"><span role="status">This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.</span></Notice> : null}
+      {place.verificationStatus === "unconnected" ? <Notice tone="warning"><span role="status">The earlier attempts never connected. They are not a conversation to verify.</span></Notice> : null}
       {!place.instructionId ? <Notice tone="warning">Share the forwarding instructions for this location before recording a conversation test.</Notice> : null}
       {passed ? null : <>
-        <label>Provider call reference<input value={callId} onChange={event => setCallId(event.target.value)} /></label>
-        <p>The reference is only the lookup key. The server reads the call from the provider. Typing a reference is not proof that the call succeeded, and it does not prove the call was this location’s controlled test. A pass is recorded only when a pre-authorised test session for this location is already bound to that provider call. Typing the reference does not create that binding.</p>
+        <label>Provider call reference<input value={callId} readOnly={serverBound.length > 0} onChange={event => { if (serverBound) return; setCallId(event.target.value) }} /></label>
+        {serverBound
+          ? <p>This reference was recorded with the completed conversation. It is the lookup key for this assessment. The server reads the call from the provider. A pass is recorded only when a pre-authorised test session for this location is already bound to that provider call, and only after this staff assessment.</p>
+          : <p>The reference is only the lookup key. The server reads the call from the provider. Typing a reference is not proof that the call succeeded, and it does not prove the call was this location’s controlled test. A pass is recorded only when a pre-authorised test session for this location is already bound to that provider call. Typing the reference does not create that binding.</p>}
         <fieldset>
           <legend>Human QA</legend>
           {testQa.map(([key, label]) => (

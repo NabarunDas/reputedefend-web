@@ -256,10 +256,37 @@ function laterAction(item: SetupActionInput): SetupAction {
   }
   if (!checklistComplete(item, "test")) {
     const progress = item.testProgress
-    const verify = !!progress && (progress.pendingCount > 0 || progress.reviewCount > 0 || progress.failedCount > 0)
-    return verify
-      ? described("verify_controlled_test", "testing", "verify", "Verify the controlled test", "A controlled test is waiting for verification. A passed test is not customer acceptance or activation.")
-      : described("start_controlled_test", "testing", "test", "Start the controlled test", "Start the controlled internal test. It is not the customer's demonstration.")
+    const awaiting = !!progress && ((progress.awaitingCount ?? 0) > 0 || progress.locations.some(location => location.status === "awaiting_qa"))
+    const verify = !!progress && (progress.pendingCount > 0 || progress.reviewCount > 0 || progress.failedCount > 0 || awaiting)
+    if (progress && awaiting && progress.pendingCount === 0 && progress.reviewCount === 0 && progress.failedCount === 0) {
+      const allowance = progress.locations.some(location => location.allowanceExhausted)
+      const explanation = allowance
+        ? "A completed conversation is waiting for its first assessment. Review and verify that conversation. The attempt allowance for this location is used, so another call is not opened."
+        : "A completed conversation is waiting for its first assessment. Review and verify that conversation. Another call is not opened while it waits."
+      return described("verify_controlled_test", "testing", "verify", "Review and verify conversation", explanation)
+    }
+    if (verify) {
+      return described("verify_controlled_test", "testing", "verify", "Verify the controlled test", "A controlled test is waiting for verification. A passed test is not customer acceptance or activation.")
+    }
+    const allowance = !!progress && progress.locations.some(location => location.allowanceExhausted)
+    const revision = !!progress && progress.locations.some(location => location.revisionRequired)
+    const unconnected = !!progress && progress.locations.some(location => location.verificationStatus === "unconnected")
+    if (allowance && revision) {
+      return described("start_controlled_test", "testing", "test", "Start the controlled test", "This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered. The attempt allowance for this location is used, so another call is not opened.")
+    }
+    if (revision) {
+      return described("start_controlled_test", "testing", "test", "Start the controlled test", "This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.")
+    }
+    if (allowance && unconnected) {
+      return described("start_controlled_test", "testing", "test", "Start the controlled test", "The earlier attempts never connected. The attempt allowance for this location is used, so another call is not opened.")
+    }
+    if (allowance) {
+      return described("start_controlled_test", "testing", "test", "Start the controlled test", "The attempt allowance for this location is used. Another call is not opened.")
+    }
+    if (unconnected) {
+      return described("start_controlled_test", "testing", "test", "Start the controlled test", "The earlier attempts never connected. They are not a conversation to verify. Start a controlled test when the microphone is available.")
+    }
+    return described("start_controlled_test", "testing", "test", "Start the controlled test", "Start the controlled internal test. It is not the customer's demonstration.")
   }
   return described("activation_readiness", "activation", null, "Activation readiness", "The recorded setup steps are complete. Approve activation is not an enabled command, and this page does not activate the receptionist.")
 }

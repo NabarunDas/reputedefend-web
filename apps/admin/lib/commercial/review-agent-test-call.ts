@@ -12,6 +12,9 @@ import { commercialInitiateAgentTestCallEnabled } from "./initiate-agent-test-ca
 import { retrieveAgentTestCall, telloyaVoiceApiKey, unconnectedWebCall } from "./agent-test-call-provider"
 
 const endedMessage = "The controlled web call has ended. Telephone forwarding is not verified, and the receptionist is not live."
+const awaitingQaMessage = "A completed conversation is waiting for its first assessment. Review and verify that conversation. Another call was not opened."
+const allowanceMessage = "The attempt allowance for this location is used. Another call is not opened."
+const unconnectedClosedMessage = "The earlier attempts never connected. They are not a conversation to verify."
 const openMessage = "The provider still reports this controlled call as connected. It is not yet complete. Another call was not started."
 const registeredMessage = "The provider has issued this call, and the browser has not joined it. It is not complete, and it is not a passed test. Another call was not started."
 const unconnectedMessage = "The provider record shows this controlled call never connected. The attempt is closed and it is not a passed test. Telephone forwarding is not verified, and the receptionist is not live. You can start another test after the microphone is available."
@@ -64,11 +67,18 @@ type ReadState = {
   status: string
   reason?: string | null
   attemptState?: string | null
+  completionBasis?: string | null
   sessionRef?: string | null
   requestId?: string | null
   callId?: string | null
   businessId?: string | null
   locationId?: string | null
+  completedAt?: string | null
+  configurationVersion?: number | null
+  attemptCount?: number | null
+  allowanceExhausted?: boolean | null
+  verificationStatus?: string | null
+  revisionRequired?: boolean | null
 }
 
 function payload(value: unknown): ReviewBody | "reference" | null {
@@ -129,15 +139,29 @@ function visible(row: ReadState) {
   return {
     status: row.status,
     attemptState: row.attemptState ?? null,
+    completionBasis: row.completionBasis ?? null,
     reason: row.reason ?? null,
     sessionRef: row.sessionRef ?? null,
     requestId: row.requestId ?? null,
-    callId: row.callId ?? null,
+    callId: row.completionBasis === "provider_unconnected" ? null : row.callId ?? null,
     businessId: row.businessId ?? null,
     locationId: row.locationId ?? null,
+    completedAt: row.completedAt ?? null,
+    configurationVersion: row.configurationVersion ?? null,
+    attemptCount: row.attemptCount ?? null,
+    allowanceExhausted: row.allowanceExhausted === true,
+    verificationStatus: row.verificationStatus ?? null,
+    revisionRequired: row.revisionRequired === true,
     forwardingVerified: false as const,
     testPassed: false as const,
   }
+}
+
+function restoredConversation(found: ReadState) {
+  return found.status === "found"
+    && found.attemptState === "COMPLETED"
+    && found.completionBasis === "provider_ended"
+    && typeof found.callId === "string"
 }
 
 export async function reviewAgentTestCallCommand(request: NextRequest) {
@@ -190,7 +214,17 @@ export async function reviewAgentTestCallCommand(request: NextRequest) {
     if (found.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
     if (found.status === "invalid") return reply("Check the controlled test before requesting its status.", 400)
     if (found.status === "conflict") return reply("These test records have changed. Reload the queue before trying again.", 409)
+    if (restoredConversation(found)) {
+      return reply(awaitingQaMessage, 200, { ...visible(found), status: "found", attemptState: "COMPLETED" })
+    }
     if (command.action === "read") {
+      if (found.status === "none" && found.completionBasis === "provider_unconnected") {
+        return reply(found.allowanceExhausted ? `${unconnectedClosedMessage} ${allowanceMessage}` : unconnectedClosedMessage, 200, visible(found))
+      }
+      if (found.status === "none" && found.allowanceExhausted) return reply(allowanceMessage, 200, visible(found))
+      if (found.status === "none" && found.revisionRequired) {
+        return reply("This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.", 200, visible(found))
+      }
       if (found.status === "none") return reply("There is no active controlled test for this location.", 200, visible(found))
       if (found.status !== "found") return reply("Check the controlled test before requesting its status.", 409)
       return reply(
@@ -200,6 +234,9 @@ export async function reviewAgentTestCallCommand(request: NextRequest) {
         200,
         visible(found),
       )
+    }
+    if (found.status === "none" && found.completionBasis === "provider_unconnected") {
+      return reply(`${unconnectedClosedMessage} Another call was not started.`, 200, visible(found))
     }
     if (found.status === "none") return reply("There is no active controlled test for this location. Another call was not started.", 200, visible(found))
     if (found.status !== "found" || !found.requestId || !isUuid(found.requestId)) {

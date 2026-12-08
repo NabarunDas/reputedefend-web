@@ -1,4 +1,4 @@
-/** Provider hard stop checked before a dev web call is created. Five minutes. */
+/** Provider hard stop checked before a dev web call is created. 300000 ms. */
 export const providerDurationCeilingMs = 300_000
 
 export const providerDurationCeilingSeconds = providerDurationCeilingMs / 1000

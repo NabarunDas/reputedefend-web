@@ -118,13 +118,13 @@ export function ReceptionistDemonstration({ item }: { item: SetupQueueItem }) {
           <label>New demonstration time
             <input type="datetime-local" value={arrangedFor} onChange={event => setArrangedFor(event.target.value)} />
           </label>
-          <p className="muted">Enter the time in your local timezone. The record is shown in UTC.</p>
-          <button type="button" disabled={pending || !arrangedFor} onClick={() => void send("/api/commercial/receptionist-demonstration", {
+          <p className="muted">Enter the time in your local timezone. The record is shown in UTC. Leave the time empty to clear it.</p>
+          <button type="button" disabled={pending} onClick={() => void send("/api/commercial/receptionist-demonstration", {
             ...identity,
             operation: "arrange",
             demonstrationVersion: place.demonstrationVersion,
-            arrangedFor: new Date(arrangedFor).toISOString(),
-          })}>Reschedule demonstration</button>
+            arrangedFor: arrangedFor ? new Date(arrangedFor).toISOString() : null,
+          })}>{arrangedFor ? "Reschedule demonstration" : "Clear demonstration time"}</button>
           <label>Note for the setup record
             <textarea value={note} maxLength={500} onChange={event => setNote(event.target.value)} />
           </label>

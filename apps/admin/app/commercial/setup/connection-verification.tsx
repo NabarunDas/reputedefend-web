@@ -94,23 +94,25 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
         <div><dt>Business number</dt><dd>{place.businessNumber ?? "Not recorded"}</dd></div>
         <div><dt>Allocated answering number</dt><dd>{place.allocatedNumber ?? "Not recorded"}</dd></div>
         <div><dt>Provider binding</dt><dd>{place.providerBinding ?? "Not recorded"}</dd></div>
+        <div><dt>Routing</dt><dd>{place.routingVerified ? "A current call matches this customer, location, allocated number, and receptionist." : place.providerBinding ? "A provider binding is recorded. That is not verification that calls reach this customer and location." : "Not verified"}</dd></div>
         <div><dt>Receptionist</dt><dd>{place.receptionistName ?? "Name not recorded"}</dd></div>
         <div><dt>Provider reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
         <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
         <div><dt>Customer acceptance</dt><dd>{place.acceptanceStatus === "accepted" ? "Accepted for this configuration" : "Not accepted for this configuration"}</dd></div>
         <div><dt>Forwarding instructions</dt><dd>{forwardingLabel(place.forwardingStatus)}{place.forwardingMode ? ` · ${modeLabel(place.forwardingMode)}` : ""}</dd></div>
-        <div><dt>Telephone test</dt><dd>{place.callProcessing === "completed" ? "A completed call is recorded on the allocated number" : place.callProcessing === "recorded" ? "A provider call is recorded, and it is not a completed match" : "No provider call is recorded"}</dd></div>
+        <div><dt>Telephone test</dt><dd>{place.callProcessing === "completed" ? "A current completed call matches this location" : place.callProcessing === "recorded" ? "A current call matches this location, and it is not completed" : "No current call is recorded for this location"}</dd></div>
         <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured" : "Pending"}</dd></div>
       </dl>
       {place.instructionText ? <p>{place.instructionText}</p> : null}
       <p>{progress.dependency}</p>
       <p className="muted">A passed connection cannot be recorded until a call to the customer’s own number is shown to have been forwarded. This page does not place that call or change the customer’s telephone settings.</p>
-      {place.verificationStatus === "failed" ? <Notice tone="warning"><span role="status">{place.failureReason === "incorrect_routing" ? "The recorded call did not match this customer, location, number, or receptionist. Correct the forwarding or the provider binding, then record another failed check only against a new provider call." : "The recorded call did not complete. Ask the customer to check the forwarding condition, then record another check against a new provider call."}</span></Notice> : null}
+      {place.verificationStatus === "failed" ? <Notice tone="warning"><span role="status">{place.failureReason === "incorrect_routing" ? "The controlled test call did not match this customer, location, number, or receptionist. Correct the forwarding or the provider binding, then record another failed check only against that test." : "The controlled test call did not complete. Ask the customer to check the forwarding condition, then record another check against that test."}</span></Notice> : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="button" disabled={pending || place.acceptanceStatus !== "accepted"} onClick={() => void send({ ...identity, operation: "confirm_forwarding" })}>Customer has configured forwarding</button>
       <label>Provider call already recorded
         <input value={callRef} onChange={event => setCallRef(event.target.value)} autoComplete="off" />
       </label>
+      <p className="muted">A failed connection can be recorded only for the controlled test call for this location. Another customer’s call, or an older call, cannot be attached.</p>
       <button type="button" disabled={pending || !callRef.trim() || place.acceptanceStatus !== "accepted"} onClick={() => void send({
         ...identity,
         operation: "record_outcome",

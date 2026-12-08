@@ -9,13 +9,22 @@ const identity = {
 }
 
 describe("demonstration command payload", () => {
-  it("omits an absent time and note", () => {
-    expect(demonstrationCommandPayload({ ...identity, arrangedFor: null, staffNote: null })).toEqual({
+  it("omits an absent time and note, and sends null when a time is cleared", () => {
+    expect(demonstrationCommandPayload({ ...identity, staffNote: null })).toEqual({
       operation: "arrange",
       locationId: identity.locationId,
       configurationVersion: 1,
       demonstrationVersion: 0,
     })
+    expect(demonstrationCommandPayload({ ...identity, arrangedFor: null, staffNote: null })).toEqual({
+      operation: "arrange",
+      locationId: identity.locationId,
+      configurationVersion: 1,
+      demonstrationVersion: 0,
+      arrangedFor: null,
+    })
+    expect(demonstrationCommandPayload({ ...identity, arrangedFor: "" })).toMatchObject({ arrangedFor: null })
+    expect(demonstrationCommandPayload({ ...identity, operation: "complete", arrangedFor: null, staffNote: "   " })).not.toHaveProperty("arrangedFor")
     expect(demonstrationCommandPayload({ ...identity, operation: "complete", staffNote: "   " })).not.toHaveProperty("staffNote")
   })
 

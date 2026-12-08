@@ -79,8 +79,11 @@ export async function adminConnectionVerification(request: NextRequest) {
     if (result.status === "denied" && result.reason === "forwarding_evidence_unavailable") {
       return reply("A passed connection cannot be recorded. Provider records do not show that a call to the customer’s own number was forwarded.", 403)
     }
+    if (result.status === "denied" && result.reason === "call_not_for_this_test") {
+      return reply("That provider call is not the controlled test for this location and configuration, so it cannot be recorded against this connection.", 403)
+    }
     if (result.status === "denied" && result.reason === "call_not_recorded") {
-      return reply("That provider call is not in the recorded provider evidence, so it cannot verify or fail the connection.", 403)
+      return reply("That controlled test has no recorded provider call, so it cannot verify or fail the connection.", 403)
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
     if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)

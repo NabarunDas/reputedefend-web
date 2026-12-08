@@ -2369,8 +2369,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     // follow customer acceptance. A passed connection cannot be recorded, and
     // live activation stays closed. Do not apply to hosted DEV or Production.
     // Do not replay 20261208180000.
-    // Repository file: 67128 bytes. MD5 3cefc85378a502c372a8e7696e5b1be3.
-    // SHA-256 08430a8cf992f3b745150292225b058c8403350c45fa4031e58486f43c10191f.
+    // Repository file: 72590 bytes. MD5 2a0a28ea16d9980aa1582ecbf26dbddc.
+    // SHA-256 06ecfaed9027ebca951ed5c6cf014f256d7297175d21851f587c7d565bb2f021.
     version: "20261208210000",
     filename: "20261208210000_telloya_connection_readiness_v1.sql",
     step: "Telloya connection and activation readiness",

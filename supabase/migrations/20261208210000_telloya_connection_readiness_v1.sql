@@ -4,6 +4,13 @@
 -- Customer forwarding confirmation is not technical verification.
 -- Provider records do not prove a call to the customer's own number was forwarded
 -- to the allocated answering number, so a passed verification cannot be recorded.
+-- A recorded provider binding is not verified customer or location routing.
+-- Call processing is met only when every applicable location has its own current,
+-- correctly routed completed call. A stored summary is not customer-visible proof.
+-- Privacy and operational readiness stay outstanding. The live-activation
+-- constraint is a safety gate, not that proof.
+-- A failed connection can cite only the controlled test call for the current
+-- configuration. An unrelated, historical, or cross-tenant call is not attached.
 -- Live activation stays closed by service_provisions_live_closed. This file does
 -- not set LIVE, place a call, buy a number, change a customer's telephone settings,
 -- approve SETUP_RECEPTIONIST_REVIEW, or send email.
@@ -83,77 +90,183 @@ STABLE
 SET search_path = ''
 AS $$
 DECLARE
+  sub public.commercial_subscriptions;
+  config_version integer;
+  config_agent text;
+  config_recorded_at timestamptz;
   allocated text;
-  agent text;
-  environment text;
+  alloc_agent text;
+  alloc_environment text;
+  intended text;
   v_call text;
   lead public.telloya_voice_leads;
   receipt_ok boolean := false;
   binding_ok boolean := false;
+  routed boolean := false;
+  completed boolean := false;
 BEGIN
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  SELECT recorded.version, recorded.agent_ref, recorded.recorded_at
+  INTO config_version, config_agent, config_recorded_at
+  FROM admin_private.commercial_location_configurations recorded
+  WHERE recorded.subscription_id = p_subscription
+    AND recorded.location_id = p_location
+  ORDER BY recorded.version DESC
+  LIMIT 1;
   SELECT allocation.e164, allocation.agent_ref, allocation.environment
-  INTO allocated, agent, environment
+  INTO allocated, alloc_agent, alloc_environment
   FROM admin_private.commercial_location_allocations allocation
   WHERE allocation.subscription_id = p_subscription
     AND allocation.location_id = p_location
   ORDER BY allocation.version DESC
   LIMIT 1;
-  v_call := p_call;
-  IF v_call IS NULL THEN
-    SELECT recorded.provider_call_ref INTO v_call
+
+  -- Readiness looks at this location only. A call for the business, another
+  -- location, or a configuration that has since been replaced does not count.
+  IF p_call IS NULL THEN
+    SELECT recorded.* INTO lead
     FROM public.telloya_voice_leads recorded
-    JOIN public.commercial_subscriptions subscription ON subscription.id = p_subscription
-    WHERE recorded.location_id = p_location
-      AND recorded.business_id = subscription.business_id
+    WHERE sub.id IS NOT NULL
+      AND config_recorded_at IS NOT NULL
+      AND recorded.location_id = p_location
+      AND recorded.business_id = sub.business_id
+      AND recorded.environment = alloc_environment
+      AND recorded.created_at >= config_recorded_at
+      AND EXISTS (
+        SELECT 1
+        FROM public.telloya_voice_number_bindings binding
+        WHERE binding.environment = recorded.environment
+          AND binding.location_id = p_location
+          AND binding.business_id = sub.business_id
+          AND binding.active
+          AND binding.inbound_to_number = allocated
+          AND binding.agent_id = alloc_agent
+      )
     ORDER BY recorded.created_at DESC
     LIMIT 1;
-  END IF;
-  IF v_call IS NULL OR v_call !~ '^[A-Za-z0-9_-]{1,128}$' THEN
+    IF lead.id IS NOT NULL THEN
+      SELECT EXISTS (
+        SELECT 1
+        FROM public.telloya_voice_event_receipts receipt
+        WHERE receipt.environment = lead.environment
+          AND receipt.provider_call_ref = lead.provider_call_ref
+          AND receipt.event_type = 'call_ended'
+          AND receipt.processing_status = 'accepted'
+      ) INTO receipt_ok;
+    END IF;
+    routed := lead.id IS NOT NULL;
+    completed := routed AND lead.call_status = 'completed' AND lead.finalised AND receipt_ok;
     RETURN jsonb_build_object(
-      'recorded', false,
-      'routingMatches', false,
-      'completed', false,
-      'summaryRecorded', false,
+      'recorded', routed,
+      'routingMatches', routed,
+      'completed', completed,
+      'summaryStored', routed AND char_length(lead.summary) > 0,
+      'customerSummaryVerified', false,
       'forwardingProven', false,
+      'correlated', false,
+      'unrelated', false,
+      'stale', false,
+      'crossTenant', false,
       'dependency', admin_private.connection_forwarding_dependency_v1()
     );
   END IF;
+
+  v_call := p_call;
+  IF sub.id IS NULL OR config_version IS NULL OR v_call !~ '^[A-Za-z0-9_-]{1,128}$' THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', false,
+      'unrelated', true, 'stale', false, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+
+  -- A typed call id is evidence only when it is the call bound to the current
+  -- configuration's controlled test for this customer and location.
+  SELECT binding.provider_call_id INTO intended
+  FROM admin_private.commercial_agent_test_bindings binding
+  JOIN admin_private.commercial_agent_test_intents intent ON intent.id = binding.intent_id
+  WHERE intent.subscription_id = p_subscription
+    AND intent.location_id = p_location
+    AND intent.customer_id = sub.customer_id
+    AND intent.business_id = sub.business_id
+    AND intent.configuration_version = config_version
+    AND intent.agent_ref = config_agent
+    AND intent.environment = alloc_environment
+    AND binding.provider_call_id = v_call
+  ORDER BY binding.bound_at DESC
+  LIMIT 1;
+  IF intended IS NULL THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', false,
+      'unrelated', true, 'stale', false, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+
   SELECT * INTO lead
   FROM public.telloya_voice_leads recorded
   WHERE recorded.provider_call_ref = v_call
+    AND recorded.environment = alloc_environment
   ORDER BY recorded.created_at DESC
   LIMIT 1;
+  IF lead.id IS NULL THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', true,
+      'unrelated', false, 'stale', false, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+  IF lead.business_id IS DISTINCT FROM sub.business_id THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', true,
+      'unrelated', false, 'stale', false, 'crossTenant', true,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+  IF lead.created_at < config_recorded_at THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', true,
+      'unrelated', false, 'stale', true, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.telloya_voice_number_bindings binding
+    WHERE binding.environment = alloc_environment
+      AND binding.location_id = p_location
+      AND binding.business_id = sub.business_id
+      AND binding.active
+      AND binding.inbound_to_number = allocated
+      AND binding.agent_id = alloc_agent
+  ) INTO binding_ok;
   SELECT EXISTS (
     SELECT 1
     FROM public.telloya_voice_event_receipts receipt
-    WHERE receipt.provider_call_ref = v_call
+    WHERE receipt.environment = alloc_environment
+      AND receipt.provider_call_ref = v_call
       AND receipt.event_type = 'call_ended'
       AND receipt.processing_status = 'accepted'
   ) INTO receipt_ok;
-  IF lead.id IS NOT NULL THEN
-    SELECT EXISTS (
-      SELECT 1
-      FROM public.telloya_voice_number_bindings binding
-      WHERE binding.environment = lead.environment
-        AND binding.location_id = p_location
-        AND binding.business_id = lead.business_id
-        AND binding.active
-        AND binding.inbound_to_number = allocated
-        AND binding.agent_id = agent
-    ) INTO binding_ok;
-  END IF;
+  routed := lead.location_id = p_location AND binding_ok AND lead.environment = alloc_environment;
+  completed := routed AND lead.call_status = 'completed' AND lead.finalised AND receipt_ok;
   RETURN jsonb_build_object(
-    'recorded', lead.id IS NOT NULL OR receipt_ok,
-    'routingMatches', lead.id IS NOT NULL
-      AND lead.location_id = p_location
-      AND lead.business_id = (
-        SELECT subscription.business_id FROM public.commercial_subscriptions subscription WHERE subscription.id = p_subscription
-      )
-      AND binding_ok
-      AND lead.environment = environment,
-    'completed', lead.id IS NOT NULL AND lead.call_status = 'completed' AND lead.finalised AND receipt_ok,
-    'summaryRecorded', lead.id IS NOT NULL AND lead.finalised AND char_length(lead.summary) > 0,
+    'recorded', true,
+    'routingMatches', routed,
+    'completed', completed,
+    'summaryStored', char_length(lead.summary) > 0,
+    'customerSummaryVerified', false,
     'forwardingProven', false,
+    'correlated', true,
+    'unrelated', false,
+    'stale', false,
+    'crossTenant', false,
     'dependency', admin_private.connection_forwarding_dependency_v1()
   );
 END;
@@ -391,9 +504,10 @@ BEGIN
       'verificationStatus', verification_status,
       'verificationVersion', verification_version,
       'failureReason', failure_reason,
+      'routingVerified', coalesce((evidence ->> 'routingMatches')::boolean, false),
       'callProcessing', CASE
         WHEN coalesce((evidence ->> 'completed')::boolean, false) THEN 'completed'
-        WHEN coalesce((evidence ->> 'recorded')::boolean, false) THEN 'recorded'
+        WHEN coalesce((evidence ->> 'routingMatches')::boolean, false) THEN 'recorded'
         ELSE 'not_recorded'
       END
     ) ORDER BY location_name), '[]'::jsonb)
@@ -422,16 +536,13 @@ AS $$
 DECLARE
   handover jsonb;
   connection jsonb;
-  live_closed boolean;
   notification text;
-  summary_met boolean;
   processing_met boolean;
+  routing_met boolean;
+  binding_recorded boolean;
 BEGIN
   handover := admin_private.commercial_setup_handover_v1(p_subscription);
   connection := admin_private.commercial_connection_projection_v1(p_subscription);
-  SELECT EXISTS (
-    SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = 'service_provisions_live_closed'
-  ) INTO live_closed;
   SELECT CASE
     WHEN bool_or(outbox.delivery_status = 'pending') THEN 'pending'
     WHEN bool_or(outbox.delivery_status = 'failed') THEN 'failed'
@@ -443,18 +554,22 @@ BEGIN
   JOIN public.telloya_voice_leads lead ON lead.id = outbox.lead_id
   JOIN public.commercial_subscriptions sub ON sub.id = p_subscription
   WHERE lead.business_id = sub.business_id;
-  processing_met := EXISTS (
+  processing_met := coalesce((connection ->> 'locationCount')::integer, 0) > 0
+    AND NOT EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(coalesce(connection -> 'locations', '[]'::jsonb)) location
+      WHERE location ->> 'callProcessing' IS DISTINCT FROM 'completed'
+    );
+  routing_met := coalesce((connection ->> 'locationCount')::integer, 0) > 0
+    AND NOT EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(coalesce(connection -> 'locations', '[]'::jsonb)) location
+      WHERE coalesce((location ->> 'routingVerified')::boolean, false) IS DISTINCT FROM true
+    );
+  binding_recorded := EXISTS (
     SELECT 1
     FROM jsonb_array_elements(coalesce(connection -> 'locations', '[]'::jsonb)) location
-    WHERE location ->> 'callProcessing' = 'completed'
-  );
-  summary_met := processing_met AND EXISTS (
-    SELECT 1
-    FROM public.telloya_voice_leads lead
-    JOIN public.commercial_subscriptions sub ON sub.id = p_subscription
-    WHERE lead.business_id = sub.business_id
-      AND lead.finalised
-      AND char_length(lead.summary) > 0
+    WHERE coalesce(location ->> 'providerBinding', '') <> ''
   );
   RETURN jsonb_build_object(
     'activationPermitted', false,
@@ -468,16 +583,16 @@ BEGIN
       jsonb_build_object('id', 'internal_qa', 'label', 'Current internal test', 'status', CASE WHEN coalesce((handover -> 'testProgress' ->> 'passedCount')::integer, 0) > 0 AND (handover -> 'testProgress' ->> 'passedCount') = (handover -> 'testProgress' ->> 'locationCount') THEN 'met' ELSE 'outstanding' END, 'explanation', 'The published configuration needs its own passed internal test.'),
       jsonb_build_object('id', 'acceptance', 'label', 'Customer acceptance', 'status', CASE WHEN coalesce((handover -> 'demonstrationProgress' ->> 'readyForTelephoneVerification')::boolean, false) THEN 'met' ELSE 'outstanding' END, 'explanation', 'Acceptance applies only to the current published configuration.'),
       jsonb_build_object('id', 'forwarding_verified', 'label', 'Verified telephone forwarding', 'status', 'outstanding', 'explanation', connection ->> 'dependency'),
-      jsonb_build_object('id', 'routing', 'label', 'Customer and location routing', 'status', CASE WHEN coalesce((connection ->> 'locationCount')::integer, 0) > 0 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(connection -> 'locations', '[]'::jsonb)) location WHERE coalesce(location ->> 'providerBinding', '') = '' OR coalesce(location ->> 'allocatedNumber', '') = '') THEN 'met' ELSE 'outstanding' END, 'explanation', 'Routing uses the recorded provider binding and allocated number.'),
-      jsonb_build_object('id', 'call_processing', 'label', 'Verified call processing', 'status', CASE WHEN processing_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN processing_met THEN 'A completed provider call is recorded for this business.' ELSE 'No completed provider call is recorded for this business.' END),
-      jsonb_build_object('id', 'call_summary', 'label', 'Customer-visible call summary', 'status', CASE WHEN summary_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN summary_met THEN 'A finalised call summary is recorded.' ELSE 'A customer-visible call summary is not recorded.' END),
+      jsonb_build_object('id', 'routing', 'label', 'Customer and location routing', 'status', CASE WHEN routing_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN routing_met THEN 'Every selected location has a current call that matches its customer, location, allocated number, and receptionist.' WHEN binding_recorded THEN 'A provider binding is recorded. That record is not verification that calls reach this customer and location.' ELSE 'No provider binding is recorded, and customer and location routing is not verified.' END),
+      jsonb_build_object('id', 'call_processing', 'label', 'Verified call processing', 'status', CASE WHEN processing_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN processing_met THEN 'Every selected location has a current completed call routed to that customer and location.' ELSE 'Call processing stays outstanding until every selected location has a current completed call routed to that customer and location. A call recorded for the business as a whole is not enough.' END),
+      jsonb_build_object('id', 'call_summary', 'label', 'Customer-visible call summary', 'status', 'outstanding', 'explanation', 'A summary stored on a call is not proof the customer can see it.'),
       jsonb_build_object('id', 'notification', 'label', 'Notification delivery', 'status', 'outstanding', 'explanation', CASE
         WHEN notification = 'pending' THEN 'A call notification is waiting. Delivered is not recorded, and no email is sent from this setup step.'
         WHEN notification = 'failed' THEN 'A call notification failed. Delivered is not recorded, and no email is sent from this setup step.'
         WHEN notification = 'skipped' THEN 'A call notification was skipped. Delivered is not recorded, and no email is sent from this setup step.'
         ELSE 'No call notification is recorded as delivered. No email is sent from this setup step.'
       END),
-      jsonb_build_object('id', 'controls', 'label', 'Privacy and operational controls', 'status', CASE WHEN live_closed AND NOT EXISTS (SELECT 1 FROM public.service_provisions provision JOIN public.commercial_subscriptions sub ON sub.business_id = provision.business_id WHERE sub.id = p_subscription AND provision.state IS NOT DISTINCT FROM 'LIVE') THEN 'met' ELSE 'outstanding' END, 'explanation', 'Live activation remains closed. The receptionist is not answering live calls.')
+      jsonb_build_object('id', 'controls', 'label', 'Privacy and operational controls', 'status', 'outstanding', 'explanation', 'The live-activation constraint stops the receptionist answering live calls. It is not evidence that privacy or operational controls are ready.')
     )
   );
 END;
@@ -862,27 +977,27 @@ BEGIN
     END IF;
   ELSE
     evidence := admin_private.connection_call_evidence_v1(sub.id, chosen_location, call_ref);
-    IF outcome_name = 'passed' OR coalesce((evidence ->> 'recorded')::boolean, false) IS DISTINCT FROM true THEN
-      outcome := jsonb_build_object(
-        'status', 'denied',
-        'reason', CASE
-          WHEN coalesce((evidence ->> 'recorded')::boolean, false) THEN 'forwarding_evidence_unavailable'
-          ELSE 'call_not_recorded'
-        END,
-        'dependency', evidence ->> 'dependency',
-        'live', false,
-        'forwardingVerified', false
-      );
-      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
-      VALUES (p_request, actor, fingerprint, outcome);
-      RETURN outcome;
-    END IF;
-    IF coalesce((evidence ->> 'routingMatches')::boolean, false)
-      AND coalesce((evidence ->> 'completed')::boolean, false)
+    IF outcome_name = 'passed'
+      OR coalesce((evidence ->> 'unrelated')::boolean, false)
+      OR coalesce((evidence ->> 'stale')::boolean, false)
+      OR coalesce((evidence ->> 'crossTenant')::boolean, false)
+      OR coalesce((evidence ->> 'recorded')::boolean, false) IS DISTINCT FROM true
+      OR (
+        coalesce((evidence ->> 'routingMatches')::boolean, false)
+        AND coalesce((evidence ->> 'completed')::boolean, false)
+      )
     THEN
       outcome := jsonb_build_object(
         'status', 'denied',
-        'reason', 'forwarding_evidence_unavailable',
+        'reason', CASE
+          WHEN coalesce((evidence ->> 'unrelated')::boolean, false)
+            OR coalesce((evidence ->> 'stale')::boolean, false)
+            OR coalesce((evidence ->> 'crossTenant')::boolean, false)
+            THEN 'call_not_for_this_test'
+          WHEN coalesce((evidence ->> 'recorded')::boolean, false) IS DISTINCT FROM true
+            THEN 'call_not_recorded'
+          ELSE 'forwarding_evidence_unavailable'
+        END,
         'dependency', evidence ->> 'dependency',
         'live', false,
         'forwardingVerified', false
@@ -952,7 +1067,7 @@ GRANT EXECUTE ON FUNCTION public.admin_commercial_connection_verification_v1(tex
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_commercial_connection_verification_v1(text, uuid, uuid, integer, jsonb) IS
-  'Records that the customer says forwarding is configured, or records a failed connection against a real provider call. A passed outcome is refused because provider records do not prove forwarding from the customer business number. This does not place a call, change telephone settings, or activate the receptionist.';
+  'Records that the customer says forwarding is configured, or records a failed connection against the controlled test call for the current configuration. An unrelated, historical, or cross-tenant call is not attached. A passed outcome is refused because provider records do not prove forwarding from the customer business number. This does not place a call, change telephone settings, or activate the receptionist.';
 
 CREATE FUNCTION public.admin_commercial_activation_v1(
   p_token text,

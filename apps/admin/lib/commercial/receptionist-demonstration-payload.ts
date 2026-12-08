@@ -14,7 +14,9 @@ export function demonstrationCommandPayload(input: {
     configurationVersion: input.configurationVersion,
     demonstrationVersion: input.demonstrationVersion,
   }
-  if (input.arrangedFor !== undefined && input.arrangedFor !== null && input.arrangedFor !== "") {
+  if (input.operation === "arrange" && (input.arrangedFor === null || input.arrangedFor === "")) {
+    payload.arrangedFor = null
+  } else if (input.arrangedFor !== undefined && input.arrangedFor !== null && input.arrangedFor !== "") {
     if (typeof input.arrangedFor !== "string" || !arrangedForPattern.test(input.arrangedFor) || Number.isNaN(Date.parse(input.arrangedFor))) return null
     payload.arrangedFor = input.arrangedFor
   }

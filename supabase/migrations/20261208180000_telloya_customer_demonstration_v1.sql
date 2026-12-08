@@ -226,7 +226,7 @@ DECLARE
   current_version integer;
   expected_demo integer;
   operation text;
-  arranged_for timestamptz;
+  v_arranged_for timestamptz;
   note_text text;
   demo admin_private.commercial_receptionist_demonstrations;
   provision public.service_provisions;
@@ -267,7 +267,7 @@ BEGIN
     IF (p_payload ->> 'arrangedFor') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?$' THEN
       RETURN jsonb_build_object('status', 'invalid');
     END IF;
-    arranged_for := (p_payload ->> 'arrangedFor')::timestamptz;
+    v_arranged_for := (p_payload ->> 'arrangedFor')::timestamptz;
   END IF;
   fingerprint := md5(jsonb_build_object(
     'operation', operation,
@@ -368,17 +368,17 @@ BEGIN
         status, arranged_for, staff_note
       ) VALUES (
         sub.id, sub.customer_id, sub.business_id, chosen_location, current_version,
-        'arranged', arranged_for, note_text
+        'arranged', v_arranged_for, note_text
       ) RETURNING * INTO demo;
       changed := true;
     ELSIF demo.status = 'arranged'
       AND (
-        (p_payload ? 'arrangedFor' AND demo.arranged_for IS DISTINCT FROM arranged_for)
+        (p_payload ? 'arrangedFor' AND demo.arranged_for IS DISTINCT FROM v_arranged_for)
         OR (p_payload ? 'staffNote' AND demo.staff_note IS DISTINCT FROM note_text)
       )
     THEN
       UPDATE admin_private.commercial_receptionist_demonstrations recorded
-      SET arranged_for = CASE WHEN p_payload ? 'arrangedFor' THEN arranged_for ELSE recorded.arranged_for END,
+      SET arranged_for = CASE WHEN p_payload ? 'arrangedFor' THEN v_arranged_for ELSE recorded.arranged_for END,
           staff_note = CASE WHEN p_payload ? 'staffNote' THEN note_text ELSE recorded.staff_note END,
           record_version = recorded.record_version + 1,
           updated_at = pg_catalog.now()

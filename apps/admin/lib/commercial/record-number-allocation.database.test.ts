@@ -3213,4 +3213,48 @@ describe("customer demonstration and receptionist acceptance", () => {
       `select count(*)::int as count from public.communications where template_key = 'SETUP_RECEPTIONIST_REVIEW'`,
     )).toEqual([{ count: 0 }])
   })
+
+  it("reschedules an arranged demonstration and records the new date", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833015")
+    const current = await versions(armed.prepared.subscription)
+    const firstAt = "2026-12-10T15:00:00.000Z"
+    const nextAt = "2026-12-12T09:30:00.000Z"
+    const arrange = (version: number, arrangedFor: string, request: string) => rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+      adminToken,
+      request,
+      armed.prepared.subscription,
+      current.subscription_version,
+      JSON.stringify({
+        operation: "arrange",
+        locationId: high,
+        configurationVersion: 1,
+        demonstrationVersion: version,
+        arrangedFor,
+      }),
+    ])
+    const firstRequest = randomUUID()
+    const nextRequest = randomUUID()
+    const first = await arrange(0, firstAt, firstRequest)
+    const moved = await arrange(1, nextAt, nextRequest)
+    expect(first).toMatchObject({ status: "ok", demonstrationStatus: "arranged", demonstrationVersion: 1 })
+    expect(moved).toMatchObject({ status: "ok", demonstrationStatus: "arranged", demonstrationVersion: 2 })
+    expect(new Date(String(first.arrangedFor)).toISOString()).toBe(firstAt)
+    expect(new Date(String(moved.arrangedFor)).toISOString()).toBe(nextAt)
+    expect(await rows<{ matches: boolean; record_version: number }>(
+      `select (arranged_for = $3::timestamptz) as matches, record_version
+       from admin_private.commercial_receptionist_demonstrations
+       where subscription_id = $1 and location_id = $2`,
+      [armed.prepared.subscription, high, nextAt],
+    )).toEqual([{ matches: true, record_version: 2 }])
+    expect(await rows<{ request_id: string; operation: string }>(
+      `select request_id::text, operation
+       from admin_private.commercial_receptionist_review_events
+       where subscription_id = $1
+       order by id`,
+      [armed.prepared.subscription],
+    )).toEqual([
+      { request_id: firstRequest, operation: "arrange_demonstration" },
+      { request_id: nextRequest, operation: "arrange_demonstration" },
+    ])
+  })
 })

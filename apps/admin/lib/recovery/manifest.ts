@@ -2274,21 +2274,40 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Records confirmed customer preferences for authorised
-    // locations and keeps a paid accepted offer readable. No data change.
-    // Repository file: 82240 bytes. MD5 2235ba113bdfd0c5f81c7d10fd755a43.
-    // SHA-256 eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e.
-    // Do not apply to hosted DEV or Production from this change.
+    // Applied once to DEV. Records confirmed customer preferences for
+    // authorised locations and keeps a paid accepted offer readable.
+    // No data change. Repository file: 82240 bytes. MD5
+    // 2235ba113bdfd0c5f81c7d10fd755a43. SHA-256
+    // eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e.
+    // Do not replay. Do not apply to Production.
     version: "20261207120000",
     filename: "20261207120000_telloya_setup_handover_v1.sql",
     step: "Telloya setup handover",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Telloya setup handover",
       probe: "public.admin_commercial_record_confirmed_preferences_v1",
+    },
+  },
+  {
+    // Source-only. A recorded telephone allocation stays complete after
+    // forwarding and later lifecycle states. No data change. Repository
+    // file: 29617 bytes. MD5 4f84f0f939fd5187b2967db8b8dc63c7. SHA-256
+    // 62a639ae81501c9500b132e2bff6f0c7c7b2170c767aa9c8d562375c9e9e5580.
+    // Do not apply to hosted DEV or Production from this change.
+    version: "20261207180000",
+    filename: "20261207180000_telloya_allocation_projection_lifecycle_v1.sql",
+    step: "Telloya allocation projection lifecycle",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya allocation projection lifecycle",
+      probe: "admin_private.commercial_persistent_allocation_id_v1",
     },
   },
 ]
@@ -2302,8 +2321,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261207010000` (entry 143). Repository migration head is `20261207120000`
- * (source-only, pending — Telloya setup handover).
+ * `20261207120000` (entry 144). Repository migration head is `20261207180000`
+ * (source-only, pending — allocation projection lifecycle).
+ * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.
  * The previous live DEV ledger contained 138 entries and ended at
  * `20261203120000`. The previous ledger contained 137 entries and ended at
@@ -2463,9 +2483,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261207010000` (143 ledger entries). Repository
- * migration head is `20261207120000`. `pendingMigrations()` contains
- * source-only `20261207120000_telloya_setup_handover_v1.sql`.
+ * Applied DEV head is `20261207120000` (144 ledger entries). Repository
+ * migration head is `20261207180000`. `pendingMigrations()` contains
+ * source-only `20261207180000_telloya_allocation_projection_lifecycle_v1.sql`.
+ * `20261207120000_telloya_setup_handover_v1.sql` was applied once to DEV
+ * and must not be replayed. Do not apply it to Production.
  * `20261205010000_telloya_operational_call_integration_v1.sql` was applied
  * once to DEV and must not be replayed. Do not apply it to Production.
  * `20261204200000_commercial_setup_preference_review_v1.sql` was applied once

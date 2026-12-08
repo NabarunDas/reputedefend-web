@@ -2587,3 +2587,200 @@ async function initiationContext(armed: Awaited<ReturnType<typeof pay>>, locatio
     confirmedCharge: true,
   }
 }
+
+describe("a recorded allocation stays complete through later setup stages", () => {
+  async function picture(subscription: string) {
+    const handover = (await rows<{ value: Row }>(
+      `select admin_private.commercial_setup_handover_v1($1) as value`,
+      [subscription],
+    ))[0].value
+    const allocation = handover.allocationProgress as { recordedCount: number; locationCount: number; locations: { locationId: string; status: string }[] }
+    const forwarding = handover.forwardingProgress as { sharedCount: number; locationCount: number; locations: { locationId: string; status: string }[] }
+    const configuration = handover.configurationProgress as { recordedCount: number; locationCount: number }
+    const preferences = handover.preferenceProgress as { confirmedCount: number; locationCount: number }
+    const testing = handover.testProgress as { passedCount: number; locationCount: number }
+    const locks = await rows<{ location_id: string; state: string; authoritative: string | null; persistent: string | null }>(
+      `select provision.location_id::text as location_id, provision.state,
+              admin_private.commercial_authoritative_allocation_id_v1(entitlement.id)::text as authoritative,
+              admin_private.commercial_persistent_allocation_id_v1(entitlement.id)::text as persistent
+       from public.product_entitlements entitlement
+       join public.service_provisions provision on provision.entitlement_id = entitlement.id
+       where entitlement.commercial_subscription_id = $1
+       order by provision.location_id`,
+      [subscription],
+    )
+    return { handover, allocation, forwarding, configuration, preferences, testing, locks }
+  }
+
+  function recorded(view: Awaited<ReturnType<typeof picture>>, location: string) {
+    return view.allocation.locations.find(entry => entry.locationId === location)?.status
+  }
+
+  it("keeps every earlier stage complete after forwarding, testing, and later states", async () => {
+    const armed = await ready([high, dock])
+    expect(await allocate(armed, high, { agentRef: "agent-0021", e164: "+441632960701" })).toMatchObject({ status: "success" })
+    expect(await allocate(armed, dock, { agentRef: "agent-0022", e164: "+441632960702" })).toMatchObject({ status: "success" })
+    let view = await picture(armed.prepared.subscription)
+    expect(view.preferences).toMatchObject({ confirmedCount: 2, locationCount: 2 })
+    expect(view.configuration).toMatchObject({ recordedCount: 2, locationCount: 2 })
+    expect(view.allocation).toMatchObject({ recordedCount: 2, locationCount: 2 })
+    expect(recorded(view, high)).toBe("recorded")
+    expect(recorded(view, dock)).toBe("recorded")
+    expect(view.locks.every(row => row.state === "FORWARDING_REQUIRED" && row.authoritative === row.persistent && row.persistent !== null)).toBe(true)
+
+    expect(await instruct(armed, high, { status: "SHARED" })).toMatchObject({ status: "success", provisionState: "TEST_REQUIRED" })
+    view = await picture(armed.prepared.subscription)
+    expect(view.preferences.confirmedCount).toBe(2)
+    expect(view.configuration.recordedCount).toBe(2)
+    expect(recorded(view, high)).toBe("recorded")
+    expect(recorded(view, dock)).toBe("recorded")
+    expect(view.allocation.recordedCount).toBe(2)
+    expect(view.forwarding.locations.find(entry => entry.locationId === high)?.status).toBe("shared")
+    expect(view.locks.find(row => row.location_id === high)).toMatchObject({ state: "TEST_REQUIRED", authoritative: null })
+    expect(view.locks.find(row => row.location_id === high)?.persistent).toBeTruthy()
+    expect(view.handover.nextAction).not.toBe("Record provider and number allocation")
+
+    expect(await instruct(armed, dock, { status: "SHARED" })).toMatchObject({ status: "success", provisionState: "TEST_REQUIRED" })
+    view = await picture(armed.prepared.subscription)
+    expect(view.allocation).toMatchObject({ recordedCount: 2, locationCount: 2 })
+    expect(view.forwarding).toMatchObject({ sharedCount: 2, locationCount: 2 })
+    expect(view.preferences.confirmedCount).toBe(2)
+    expect(view.configuration.recordedCount).toBe(2)
+    expect(view.handover.nextAction).toBe("Verify AI receptionist test call")
+    expect(view.locks.every(row => row.authoritative === null && row.persistent !== null)).toBe(true)
+    expect(await allocate(armed, high, {
+      agentRef: "agent-0021",
+      e164: "+441632960703",
+      allocationVersion: 1,
+      configurationVersion: 1,
+      provisionVersion: await provisionVersion(armed.prepared.subscription, high),
+    })).toMatchObject({ status: "denied", reason: "setup" })
+
+    await simulateProviderCreatedTest(armed.prepared.subscription, high, "call0701ok")
+    await simulateProviderCreatedTest(armed.prepared.subscription, dock, "call0702ok")
+    expect(await verify(armed, high, { evidence: { callId: "call0701ok" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED", provisionState: "AWAITING_CONFIRMATION" })
+    expect(await verify(armed, dock, { evidence: { callId: "call0702ok", agentId: "agent-0022" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED", provisionState: "AWAITING_CONFIRMATION" })
+    view = await picture(armed.prepared.subscription)
+    expect(view.allocation.recordedCount).toBe(2)
+    expect(view.forwarding.sharedCount).toBe(2)
+    expect(view.testing.passedCount).toBe(2)
+    expect(view.preferences.confirmedCount).toBe(2)
+    expect(view.configuration.recordedCount).toBe(2)
+    expect(view.handover.nextAction).toBe("Confirm readiness for the final telephone connection")
+    expect(view.locks.every(row => row.state === "AWAITING_CONFIRMATION" && row.authoritative === null && row.persistent !== null)).toBe(true)
+
+    await db.query(
+      `update public.service_provisions set state = 'READY_FOR_PROVIDER_VERIFICATION'
+       where location_id in ($1, $2)`,
+      [high, dock],
+    )
+    view = await picture(armed.prepared.subscription)
+    expect(view.allocation.recordedCount).toBe(2)
+    expect(view.forwarding.sharedCount).toBe(2)
+    expect(view.testing.passedCount).toBe(2)
+    expect(view.locks.every(row => row.state === "READY_FOR_PROVIDER_VERIFICATION" && row.persistent !== null)).toBe(true)
+
+    await db.query(
+      `update public.service_provisions
+       set state = 'SUSPENDED', suspended_at = now(), suspension_reason = 'The service is paused without releasing the recorded number.'
+       where location_id in ($1, $2)`,
+      [high, dock],
+    )
+    view = await picture(armed.prepared.subscription)
+    expect(view.allocation.recordedCount).toBe(2)
+    expect(view.locks.every(row => row.persistent !== null && row.authoritative === null)).toBe(true)
+
+    await db.exec("SAVEPOINT changed_configuration")
+    await db.query(
+      `insert into admin_private.commercial_location_configurations(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         preference_id, preference_version, version, business_name, location_name, timezone, opening_hours,
+         exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions, callback_windows,
+         urgent_rules, direct_contact_rules, special_instructions, voice_presentation, accent, spoken_language,
+         additional_languages, pronunciation_notes, provider, environment, agent_ref, provider_revision,
+         configuration_fingerprint, chosen_voice, chosen_language, verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         preference_id, preference_version, version + 1, business_name, location_name, timezone, opening_hours,
+         exceptional_hours, out_of_hours, 'Thank you for calling the changed Harbour Bakery.',
+         enquiry_details, callback_instructions, callback_windows, urgent_rules, direct_contact_rules,
+         special_instructions, voice_presentation, accent, spoken_language, additional_languages, pronunciation_notes,
+         provider, environment, agent_ref, provider_revision, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+         chosen_voice, chosen_language, verification_basis, attestation, recorded_by, $3
+       from admin_private.commercial_location_configurations
+       where subscription_id = $1 and location_id = $2 and version = 1`,
+      [armed.prepared.subscription, high, randomUUID()],
+    )
+    view = await picture(armed.prepared.subscription)
+    expect(recorded(view, high)).toBe("review")
+    expect(recorded(view, dock)).toBe("recorded")
+    expect(view.allocation.recordedCount).toBe(1)
+    await db.exec("ROLLBACK TO SAVEPOINT changed_configuration")
+
+    await db.exec("SAVEPOINT incorrect_reference")
+    await db.query(
+      `update public.service_provisions set provider_binding_ref = $2 where location_id = $1`,
+      [high, `alloc:${randomUUID()}`],
+    )
+    view = await picture(armed.prepared.subscription)
+    expect(recorded(view, high)).toBe("review")
+    expect(view.locks.find(row => row.location_id === high)?.persistent).toBeNull()
+    expect(recorded(view, dock)).toBe("recorded")
+    await db.exec("ROLLBACK TO SAVEPOINT incorrect_reference")
+
+    await db.exec("SAVEPOINT location_mismatch")
+    const mismatched = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_location_allocations(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version, provider, environment,
+         agent_ref, provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, $3, entitlement_id,
+         configuration_id, configuration_version, preference_version, version, provider, environment,
+         agent_ref, provider_revision, '+441632960798', 'evidence-other-location', verification_basis, attestation,
+         recorded_by, $4
+       from admin_private.commercial_location_allocations
+       where subscription_id = $1 and location_id = $2 and version = 1
+       returning id::text as id`,
+      [armed.prepared.subscription, high, oven, randomUUID()],
+    ))[0].id
+    await db.query(
+      `update public.service_provisions set provider_binding_ref = $2 where location_id = $1`,
+      [high, `alloc:${mismatched}`],
+    )
+    view = await picture(armed.prepared.subscription)
+    expect(recorded(view, high)).toBe("review")
+    expect(view.locks.find(row => row.location_id === high)?.persistent).toBeNull()
+    expect(recorded(view, dock)).toBe("recorded")
+    await db.exec("ROLLBACK TO SAVEPOINT location_mismatch")
+
+    await db.exec("SAVEPOINT stale_allocation")
+    await db.query(
+      `insert into admin_private.commercial_location_allocations(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version, provider, environment,
+         agent_ref, provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version + 1, provider, environment,
+         agent_ref, provider_revision, '+441632960799', 'evidence-stale-02', verification_basis, attestation,
+         recorded_by, $3
+       from admin_private.commercial_location_allocations
+       where subscription_id = $1 and location_id = $2 and version = 1`,
+      [armed.prepared.subscription, high, randomUUID()],
+    )
+    view = await picture(armed.prepared.subscription)
+    expect(recorded(view, high)).toBe("review")
+    expect(view.locks.find(row => row.location_id === high)?.persistent).toBeNull()
+    expect(view.locks.find(row => row.location_id === high)?.authoritative).toBeNull()
+    expect(recorded(view, dock)).toBe("recorded")
+    await db.exec("ROLLBACK TO SAVEPOINT stale_allocation")
+
+    view = await picture(armed.prepared.subscription)
+    expect(view.allocation.recordedCount).toBe(2)
+    expect(view.forwarding.sharedCount).toBe(2)
+    expect(view.testing.passedCount).toBe(2)
+    expect(view.preferences.confirmedCount).toBe(2)
+    expect(view.configuration.recordedCount).toBe(2)
+  })
+})

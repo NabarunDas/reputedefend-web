@@ -6,6 +6,7 @@ import { backend, tokenHash, validToken } from "../auth/backend"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
+import { demonstrationCommandPayload } from "./receptionist-demonstration-payload"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 
@@ -69,20 +70,22 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
   if (typeof body.subscriptionVersion !== "number" || typeof body.configurationVersion !== "number" || typeof body.demonstrationVersion !== "number") {
     return reply("Check the demonstration details and try again.", 400)
   }
+  const payload = demonstrationCommandPayload({
+    operation,
+    locationId: body.locationId,
+    configurationVersion: body.configurationVersion,
+    demonstrationVersion: body.demonstrationVersion,
+    arrangedFor: body.arrangedFor,
+    staffNote: body.staffNote,
+  })
+  if (!payload) return reply("Check the demonstration details and try again.", 400)
   try {
     const result = await backend().rpc<Record<string, unknown>>("admin_commercial_receptionist_demonstration_v1", {
       p_token: tokenHash(gate.token),
       p_request: gate.key,
       p_subscription: body.subscriptionId,
       p_version: body.subscriptionVersion,
-      p_payload: {
-        operation,
-        locationId: body.locationId,
-        configurationVersion: body.configurationVersion,
-        demonstrationVersion: body.demonstrationVersion,
-        arrangedFor: typeof body.arrangedFor === "string" && body.arrangedFor ? body.arrangedFor : null,
-        staffNote: typeof body.staffNote === "string" ? body.staffNote : null,
-      },
+      p_payload: payload,
     })
     if (result.status === "ok") {
       const message = operation === "arrange"

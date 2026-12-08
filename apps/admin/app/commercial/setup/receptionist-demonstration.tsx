@@ -1,7 +1,8 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useState } from "react"
-import type { ReceptionistDemonstrationLocation, SetupQueueItem } from "@/lib/commercial/setup-queue"
+import type { ReceptionistDemonstrationLocation, ReviewNotice, SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { Notice } from "../../ui"
 
 function stamp(value: string | null): string {
@@ -11,7 +12,23 @@ function stamp(value: string | null): string {
   return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date) + " UTC"
 }
 
+function uncertain(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500
+}
+
+function noticeCopy(notice: ReviewNotice | null | undefined): string | null {
+  if (!notice || notice.status === "none") return null
+  if (notice.status === "queued") return "The review notice is queued. Queued is not sent or delivered, and another notice is not created."
+  if (notice.status === "sent") return "The mail provider accepted the review notice. Delivery is not confirmed, and another notice is not created."
+  if (notice.status === "delivered") return "The review notice was delivered. Another notice is not created."
+  if (notice.status === "failed") return "The review notice failed. A replacement can be queued. It is not sent from this page."
+  if (notice.status === "recipient_not_allowed") return "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
+  if (notice.status === "template_approval_required") return "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."
+  return "The review notice has not been queued. The customer can still review this receptionist in Setup Centre."
+}
+
 export function ReceptionistDemonstration({ item }: { item: SetupQueueItem }) {
+  const router = useRouter()
   const progress = item.demonstrationProgress
   const locations = progress?.locations ?? []
   const [selected, setSelected] = useState(locations[0]?.locationId ?? "")
@@ -42,12 +59,19 @@ export function ReceptionistDemonstration({ item }: { item: SetupQueueItem }) {
       const payload = await response.json().catch(() => null) as { message?: string } | null
       const text = typeof payload?.message === "string" ? payload.message : "The demonstration could not be recorded. Reload the customer before trying again."
       setMessage(text)
-      setTone(response.ok ? "success" : "danger")
-      if (!response.ok) setKey(crypto.randomUUID())
+      if (response.ok) {
+        setTone("success")
+        setKey(crypto.randomUUID())
+        router.refresh()
+      } else if (uncertain(response.status)) {
+        setTone("danger")
+      } else {
+        setTone("danger")
+        setKey(crypto.randomUUID())
+      }
     } catch {
       setMessage("The demonstration could not be recorded. Reload the customer before trying again.")
       setTone("danger")
-      setKey(crypto.randomUUID())
     } finally {
       setPending(false)
     }
@@ -59,34 +83,48 @@ export function ReceptionistDemonstration({ item }: { item: SetupQueueItem }) {
     locationId: place.locationId,
     configurationVersion: place.configurationVersion,
   }
+  const review = noticeCopy(item.reviewNotice)
 
   return (
     <form className="commercial-command" onSubmit={event => event.preventDefault()}>
       <h3>Customer demonstration</h3>
-      <p>{item.customerName} · {item.businessName}. The internal test is recorded. This step is the customer’s review of that receptionist. It does not place a call or turn the receptionist on.</p>
-      <label>Location
-        <select value={place.locationId} onChange={event => { setSelected(event.target.value); setMessage(null); setConfirmed(false); setKey(crypto.randomUUID()) }}>
-          {locations.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
-        </select>
-      </label>
+      {locations.length > 1 ? (
+        <label>Location
+          <select value={place.locationId} onChange={event => { setSelected(event.target.value); setMessage(null); setConfirmed(false); setArrangedFor(""); setKey(crypto.randomUUID()) }}>
+            {locations.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
+          </select>
+        </label>
+      ) : <p>{place.locationName}</p>}
       <Review place={place} />
       {place.acceptanceStatus === "changes_requested" ? <ChangeRequest place={place} /> : null}
+      {review ? <p className="muted" role="status">{review}</p> : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       {place.internalQa === "passed" && place.acceptanceStatus === "awaiting" && place.demonstrationStatus === "not_arranged" ? (
         <>
           <label>Demonstration time, if already agreed
             <input type="datetime-local" value={arrangedFor} onChange={event => setArrangedFor(event.target.value)} />
           </label>
+          <p className="muted">Enter the time in your local timezone. The record is shown in UTC.</p>
           <button type="button" disabled={pending} onClick={() => void send("/api/commercial/receptionist-demonstration", {
             ...identity,
             operation: "arrange",
             demonstrationVersion: place.demonstrationVersion,
-            arrangedFor: arrangedFor ? new Date(arrangedFor).toISOString() : null,
+            ...(arrangedFor ? { arrangedFor: new Date(arrangedFor).toISOString() } : {}),
           })}>Arrange demonstration</button>
         </>
       ) : null}
       {place.internalQa === "passed" && place.acceptanceStatus === "awaiting" && place.demonstrationStatus === "arranged" ? (
         <>
+          <label>New demonstration time
+            <input type="datetime-local" value={arrangedFor} onChange={event => setArrangedFor(event.target.value)} />
+          </label>
+          <p className="muted">Enter the time in your local timezone. The record is shown in UTC.</p>
+          <button type="button" disabled={pending || !arrangedFor} onClick={() => void send("/api/commercial/receptionist-demonstration", {
+            ...identity,
+            operation: "arrange",
+            demonstrationVersion: place.demonstrationVersion,
+            arrangedFor: new Date(arrangedFor).toISOString(),
+          })}>Reschedule demonstration</button>
           <label>Note for the setup record
             <textarea value={note} maxLength={500} onChange={event => setNote(event.target.value)} />
           </label>
@@ -94,7 +132,7 @@ export function ReceptionistDemonstration({ item }: { item: SetupQueueItem }) {
             ...identity,
             operation: "complete",
             demonstrationVersion: place.demonstrationVersion,
-            staffNote: note,
+            ...(note.trim() ? { staffNote: note.trim() } : {}),
           })}>Record demonstration</button>
         </>
       ) : null}
@@ -104,6 +142,12 @@ export function ReceptionistDemonstration({ item }: { item: SetupQueueItem }) {
           operation: "request_approval",
           demonstrationVersion: place.demonstrationVersion,
         })}>Ask the customer to approve</button>
+      ) : null}
+      {item.reviewNotice?.status === "failed" && item.subscriptionId && item.subscriptionVersion != null ? (
+        <button type="button" disabled={pending} onClick={() => void send("/api/commercial/retry-review-notice", {
+          subscriptionId: item.subscriptionId,
+          subscriptionVersion: item.subscriptionVersion,
+        })}>Queue a replacement review notice</button>
       ) : null}
       {place.acceptanceStatus === "changes_requested" ? (
         <>
@@ -141,7 +185,8 @@ function Review({ place }: { place: ReceptionistDemonstrationLocation }) {
       : "Awaiting the customer"
   return (
     <dl className="commercial-review">
-      <div><dt>Receptionist</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
+      <div><dt>Receptionist</dt><dd>{place.receptionistName ?? "Name not recorded"}</dd></div>
+      <div><dt>Provider reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
       <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
       <div><dt>Internal test</dt><dd>{place.internalQa === "passed" ? "Passed" : "Needed for this version"}</dd></div>
       <div><dt>Demonstration</dt><dd>{demonstration}</dd></div>

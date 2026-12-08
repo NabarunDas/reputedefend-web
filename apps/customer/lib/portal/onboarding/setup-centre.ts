@@ -82,6 +82,7 @@ export type SetupCentreModel = {
   operationalStatus: HandoverSubscription["operationalStatus"]
   heroMode: "welcome" | "progress" | "active" | "pending_payment"
   showQuestionnaireIntro: boolean
+  showReceptionistNext: boolean
   nextActionLabel: string
   payment: SetupPaymentSummary
   milestones: SetupMilestone[]
@@ -292,9 +293,14 @@ function nextActionLabelFor(
   questionnaireDraft: boolean,
   consultation: SetupConsultationView | null,
   preference: SetupPreferenceReviewInput | null,
+  receptionist: SetupReceptionistReviewInput | null,
   next: SetupMilestone | null,
 ): string {
   if (activationComplete) return "Service active"
+  if (receptionist?.state === "approval_requested") return "Review your receptionist"
+  if (receptionist?.state === "changes_requested") return "Changes in progress"
+  if (receptionist?.state === "accepted") return "Telephone connection"
+  if (receptionist?.state === "preparing") return "Receptionist being prepared"
   if (preference?.customerState === "preparing_receptionist") return "Preparing your receptionist"
   if (preference?.customerState === "confirmed") return "Preferences confirmed"
   if (preference?.customerState === "change_requested") return "Changes requested"
@@ -454,13 +460,28 @@ export function presentSetupCentre(
     {
       key: "preview",
       label: "Preview and approve",
-      // No customer preview/approval evidence exists yet — never invent completion.
-      state: "upcoming",
-      detail: activationComplete
-        ? "Customer preview and approval history will appear here when that record is available."
-        : configRecorded
-          ? "Customer preview and approval are not recorded yet. Configuration alone does not complete this step."
-          : "Available after the receptionist is personalised and shared for your review.",
+      state: activationComplete && !receptionistReview
+        ? "upcoming"
+        : receptionistReview?.state === "accepted"
+          ? "complete"
+          : receptionistReview?.state === "approval_requested"
+            ? "waiting_customer"
+            : receptionistReview?.state === "changes_requested" || receptionistReview?.state === "preparing"
+              ? "waiting_telloya"
+              : "upcoming",
+      detail: receptionistReview?.state === "accepted"
+        ? "You approved this receptionist. It is not answering live calls."
+        : receptionistReview?.state === "approval_requested"
+          ? "Your receptionist is awaiting your approval. Approving it does not turn it on or make it answer live calls."
+          : receptionistReview?.state === "changes_requested"
+            ? "You asked for changes. Those changes are being made, and the receptionist is not answering calls."
+            : receptionistReview?.state === "preparing"
+              ? "Your receptionist is being prepared for your review. It is not answering calls."
+              : activationComplete
+                ? "Customer preview and approval history will appear here when that record is available."
+                : configRecorded
+                  ? "Customer preview and approval are not recorded yet. Configuration alone does not complete this step."
+                  : "Available after the receptionist is personalised and shared for your review.",
     },
     {
       key: "telephone",
@@ -468,16 +489,22 @@ export function presentSetupCentre(
       // Shared forwarding instructions are not proof the line is connected.
       state: activationComplete
         ? "complete"
-        : phoneInstructionsReady || phonePartial
-          ? "waiting_telloya"
-          : configRecorded
+        : receptionistReview?.state === "accepted"
+          ? (phoneInstructionsReady ? "waiting_telloya" : "waiting_customer")
+          : phoneInstructionsReady || phonePartial
             ? "waiting_telloya"
-            : "upcoming",
+            : configRecorded
+              ? "waiting_telloya"
+              : "upcoming",
       detail: activationComplete
         ? "Your telephone connection is part of the active service."
-        : phoneInstructionsReady
-          ? "Forwarding instructions are ready. They prepare a later connection — they do not mean your telephone is connected yet."
-          : "Telephone allocation and forwarding follow receptionist preparation.",
+        : receptionistReview?.state === "accepted"
+          ? (phoneInstructionsReady
+            ? "Forwarding instructions are ready. Telloya still needs to check the connection. The receptionist is not answering live calls."
+            : "Configure call forwarding with your telephone provider. Telling us it is configured is not the connection check, and the receptionist is not answering live calls.")
+          : phoneInstructionsReady
+            ? "Forwarding instructions are ready. They prepare a later connection — they do not mean your telephone is connected yet."
+            : "Telephone allocation and forwarding follow receptionist preparation.",
     },
     {
       key: "activation",
@@ -491,9 +518,11 @@ export function presentSetupCentre(
             : "upcoming",
       detail: activationComplete
         ? "Your service is active."
-        : conversationTestPassed
-          ? "Conversation testing passed. That is separate from telephone connection verification. Final activation still needs confirmation."
-          : "Conversation testing and telephone connection checks happen before activation. Payment does not turn the receptionist on.",
+        : receptionistReview?.state === "accepted"
+          ? "Connection verification is still pending. Telloya is not ready for activation, and the receptionist is not answering live calls."
+          : conversationTestPassed
+            ? "Conversation testing passed. That is separate from telephone connection verification. Final activation still needs confirmation."
+            : "Conversation testing and telephone connection checks happen before activation. Payment does not turn the receptionist on.",
     },
   ]
 
@@ -520,7 +549,10 @@ export function presentSetupCentre(
     ? `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`
     : null
 
-  const showQuestionnaireIntro = financialVerified && !activationComplete
+  const showReceptionistNext = receptionistReview?.state === "approval_requested"
+    || receptionistReview?.state === "changes_requested"
+    || receptionistReview?.state === "accepted"
+  const showQuestionnaireIntro = financialVerified && !activationComplete && !showReceptionistNext
   const workspaceHref = activationComplete ? "/portal/telloya" : null
   const href = questionnaireHref(subscription.reference)
 
@@ -537,6 +569,20 @@ export function presentSetupCentre(
           kind: "questionnaire",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
           note: "It has passed internal testing. Approving it does not turn it on or make it answer live calls.",
+        }
+    : receptionistReview?.state === "changes_requested"
+      ? {
+          label: "Changes in progress",
+          kind: "deferred",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
+          note: "Your feedback is with the setup team. The receptionist is not answering calls.",
+        }
+    : receptionistReview?.state === "accepted"
+      ? {
+          label: "Telephone connection",
+          kind: "deferred",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
+          note: "Your approval is recorded. Forwarding and the connection check come next. The receptionist is not answering live calls.",
         }
     : preferenceReview?.customerState === "ready_for_review"
       ? {
@@ -647,6 +693,7 @@ export function presentSetupCentre(
     operationalStatus: subscription.operationalStatus,
     heroMode,
     showQuestionnaireIntro,
+    showReceptionistNext,
     nextActionLabel: nextActionLabelFor(
       activationComplete,
       helpRequested,
@@ -654,6 +701,7 @@ export function presentSetupCentre(
       questionnaireDraft,
       consultation,
       preferenceReview,
+      receptionistReview,
       next,
     ),
     payment: {

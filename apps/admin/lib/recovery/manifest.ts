@@ -2350,8 +2350,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Source-only. Customer demonstration and receptionist acceptance follow
     // a verified internal test. One draft communication template row.
     // Do not apply to hosted DEV or Production. Do not replay 20261208150000.
-    // Repository file: 71344 bytes. MD5 e2a780f3438af1dc1b24687c54c1fc92.
-    // SHA-256 3a21c3acc71cdf46c553d2c484c062bf9804288393390456c57a5dc7c0278763.
+    // Repository file: 87929 bytes. MD5 c625a7aaa34ffd9cd2b67bdb2fba3460.
+    // SHA-256 cd6f6a453e9a84d173b2c8dbf707db2087dd6f97aa1c545467d6befb62e45932.
     version: "20261208180000",
     filename: "20261208180000_telloya_customer_demonstration_v1.sql",
     step: "Telloya customer demonstration",

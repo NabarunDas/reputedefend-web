@@ -152,6 +152,7 @@ export const setupActionIds = [
   "await_receptionist_approval",
   "review_receptionist_changes",
   "telephone_connection",
+  "demonstration_unavailable",
   "activation_readiness",
   "unsupported",
 ] as const
@@ -318,7 +319,10 @@ function laterAction(item: SetupActionInput): SetupAction {
     return described("start_controlled_test", "testing", "test", "Start the controlled test", "Start the controlled internal test. It is not the customer's demonstration.")
   }
   const demonstration = item.demonstrationProgress
-  if (demonstration && demonstration.locationCount > 0 && !demonstration.readyForTelephoneVerification) {
+  if (!demonstration || demonstration.locationCount <= 0) {
+    return described("demonstration_unavailable", "demonstration", null, "Customer demonstration", "Customer demonstration progress is not available. This setup is not complete, and no command is opened.")
+  }
+  if (!demonstration.readyForTelephoneVerification) {
     if (demonstration.changesCount > 0) {
       return described("review_receptionist_changes", "demonstration", "revise", "Review the customer change request", "The customer asked for changes to this published receptionist. The earlier configuration and its assessment stay on record. Revise the published configuration, then run the controlled test for that version.")
     }
@@ -330,10 +334,7 @@ function laterAction(item: SetupActionInput): SetupAction {
     }
     return described("record_demonstration", "demonstration", "demonstrate", "Customer demonstration", "The internal conversation test is recorded. Arrange the demonstration, record that it happened, and ask the customer to approve this published configuration.")
   }
-  if (demonstration?.readyForTelephoneVerification) {
-    return described("telephone_connection", "connection", null, "Telephone connection verification", "Customer approval is recorded for the current configuration. Telephone connection verification is not an enabled command, and this page does not activate the receptionist.")
-  }
-  return described("activation_readiness", "activation", null, "Activation readiness", "The recorded setup steps are complete. Approve activation is not an enabled command, and this page does not activate the receptionist.")
+  return described("telephone_connection", "connection", null, "Telephone connection verification", "Customer approval is recorded for the current configuration. Telephone connection verification is not an enabled command, and this page does not activate the receptionist.")
 }
 
 function unsupported(item: SetupActionInput, explanation: string): SetupAction {
@@ -423,7 +424,22 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
         ? "First incomplete checklist step. The recorded next action is not a known command, so no form is opened from it."
         : action.explanation
     } else if (index < currentIndex) {
-      if (checklist === "complete" || forwarding === "complete") {
+      if (id === "demonstration") {
+        const progress = item.demonstrationProgress
+        if (!progress || progress.locationCount <= 0) {
+          state = "unavailable"
+          note = "Customer demonstration progress is not available, so this stage is not complete."
+        } else if (progress.readyForTelephoneVerification) {
+          state = "complete"
+          note = noteFor(id, item, "complete")
+        } else {
+          state = "pending"
+          note = "Customer approval is still outstanding for the published configuration."
+        }
+      } else if (id === "connection") {
+        state = "complete"
+        note = noteFor(id, item, "complete")
+      } else if (checklist === "complete" || forwarding === "complete") {
         state = "complete"
         note = noteFor(id, item, "complete")
       } else if (id === "forwarding" && forwarding === "unavailable") {
@@ -436,9 +452,6 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
         state = "unknown"
         note = "This stage has no checklist entry."
       }
-    } else if ((id === "demonstration" || id === "connection") && index < currentIndex) {
-      state = "complete"
-      note = noteFor(id, item, "complete")
     } else if (id === "connection") {
       state = "pending"
       note = "Telephone connection verification is not offered here."

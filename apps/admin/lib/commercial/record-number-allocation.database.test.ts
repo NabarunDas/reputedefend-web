@@ -3036,7 +3036,7 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(await demonstrate(armed, high, "arrange", 0)).toMatchObject({ status: "ok", demonstrationStatus: "arranged" })
     expect(await demonstrate(armed, high, "complete", 1)).toMatchObject({ status: "ok", demonstrationStatus: "completed" })
     const requested = await demonstrate(armed, high, "request_approval", 2)
-    expect(requested).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested", notification: "portal", live: false })
+    expect(requested).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested", notification: "template_approval_required", live: false })
     const again = await demonstrate(armed, high, "request_approval", 3)
     expect(again).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested" })
 
@@ -3169,5 +3169,48 @@ describe("customer demonstration and receptionist acceptance", () => {
       session, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted", comment: "" }),
     ])).toMatchObject({ status: "denied", reason: "payment" })
     expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+  })
+
+  it("keeps demonstration as the queue action and does not repeat an unchanged demonstration", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833014")
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.commercial_setup_configuration_readiness(
+         subscription_id, review_id, review_version, status, configuration_input
+       )
+       select review.subscription_id, review.id, review.review_version, 'input_ready', '{}'::jsonb
+       from admin_private.commercial_setup_preference_reviews review
+       where review.subscription_id = $1
+       order by review.review_version desc
+       limit 1
+       on conflict (subscription_id) do update set status = 'input_ready'`,
+      [armed.prepared.subscription],
+    )
+    await db.exec("set local session_replication_role = origin")
+    const reference = await referenceOf(armed.prepared.subscription)
+    const queue = await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])
+    expect(queue.items.find(row => row.reference === reference)?.nextAction).toBe("Arrange customer demonstration")
+
+    expect(await demonstrate(armed, high, "arrange", 0)).toMatchObject({ status: "ok", demonstrationVersion: 1 })
+    expect(await demonstrate(armed, high, "arrange", 1)).toMatchObject({ status: "ok", demonstrationVersion: 1, notification: "none" })
+    expect(await demonstrate(armed, high, "complete", 1)).toMatchObject({ status: "ok", demonstrationVersion: 2 })
+    expect(await demonstrate(armed, high, "complete", 2)).toMatchObject({ status: "ok", demonstrationVersion: 2 })
+    expect(await demonstrate(armed, high, "request_approval", 2)).toMatchObject({ notification: "template_approval_required", demonstrationVersion: 3 })
+    expect(await demonstrate(armed, high, "request_approval", 3)).toMatchObject({ notification: "template_approval_required", demonstrationVersion: 3 })
+    expect(await rows<{ operation: string; count: number }>(
+      `select operation, count(*)::int as count
+       from admin_private.commercial_receptionist_review_events
+       where subscription_id = $1
+       group by operation
+       order by operation`,
+      [armed.prepared.subscription],
+    )).toEqual([
+      { operation: "arrange_demonstration", count: 1 },
+      { operation: "complete_demonstration", count: 1 },
+      { operation: "request_approval", count: 1 },
+    ])
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from public.communications where template_key = 'SETUP_RECEPTIONIST_REVIEW'`,
+    )).toEqual([{ count: 0 }])
   })
 })

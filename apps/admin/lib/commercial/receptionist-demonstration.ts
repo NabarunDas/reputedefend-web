@@ -89,7 +89,11 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
         ? "Demonstration arranged. This does not start a call or ask the customer to approve it yet."
         : operation === "complete"
           ? "Demonstration recorded. Ask the customer to approve this receptionist when you are ready."
-          : "The customer can review this receptionist in Setup Centre. No email was sent from this workspace."
+          : result.notification === "queued"
+            ? "The review notice is queued for the allowlisted development recipient. The mail provider has not been called."
+            : result.notification === "recipient_not_allowed"
+              ? "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
+              : "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."
       return NextResponse.json({ message, ...result }, { headers: privateResponseHeaders })
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)

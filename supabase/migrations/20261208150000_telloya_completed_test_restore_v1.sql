@@ -44,10 +44,19 @@ AS $$
     AND attempt.completion_basis = 'provider_ended'
     AND intent.configuration_version = p_configuration_version
     AND attempt.provider_call_id IS NOT NULL
+    AND attempt.completed_at IS NOT NULL
     AND NOT EXISTS (
       SELECT 1
       FROM admin_private.commercial_agent_test_evidence recorded
       WHERE recorded.provider_call_id = attempt.provider_call_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM admin_private.commercial_agent_test_evidence recorded
+      WHERE recorded.subscription_id = attempt.subscription_id
+        AND recorded.location_id = attempt.location_id
+        AND recorded.configuration_version = p_configuration_version
+        AND recorded.created_at >= attempt.completed_at
     )
   ORDER BY attempt.completed_at DESC NULLS LAST, attempt.updated_at DESC
   LIMIT 1
@@ -57,7 +66,7 @@ REVOKE ALL ON FUNCTION admin_private.commercial_agent_test_restorable_conversati
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION admin_private.commercial_agent_test_restorable_conversation_v1(uuid, uuid, integer) IS
-  'Returns the latest completed provider-ended conversation for the current configuration when no assessment has been recorded for that provider call. A never-connected attempt is excluded. This does not pass the conversation.';
+  'Returns the latest completed provider-ended conversation for the current configuration when that call has no assessment and it is newer than the latest assessment for this configuration. An older failed, review, or pending assessment stays on record and does not hide this conversation. A never-connected attempt is excluded. This does not pass the conversation.';
 
 CREATE OR REPLACE FUNCTION public.admin_commercial_prepare_agent_test_call_v1(
   p_token text,
@@ -492,10 +501,10 @@ BEGIN
                  'ENDED'
                )
                THEN 'passed'
+             WHEN conversation.provider_call_id IS NOT NULL THEN 'awaiting_qa'
              WHEN evidence.configuration_version = config.version AND evidence.outcome = 'VERIFIED_FAILED' THEN 'failed'
              WHEN evidence.configuration_version = config.version AND evidence.outcome = 'REQUIRES_REVIEW' THEN 'review'
              WHEN evidence.configuration_version = config.version AND evidence.outcome = 'PENDING_VERIFICATION' THEN 'pending'
-             WHEN conversation.provider_call_id IS NOT NULL THEN 'awaiting_qa'
              ELSE 'needed'
            END AS status
     FROM public.commercial_subscriptions sub
@@ -674,7 +683,7 @@ REVOKE ALL ON FUNCTION admin_private.commercial_agent_test_projection_v1(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION admin_private.commercial_agent_test_projection_v1(uuid) IS
-  'Projects conversation-test evidence for the current configuration version. A passed test stays passed through later lifecycle states while that outcome still matches the current version. A completed conversation with no assessment is awaiting staff review and is not passed. An earlier version does not cover a later published configuration. The verify command keeps its TEST_REQUIRED gate.';
+  'Projects conversation-test evidence for the current configuration version. A passed test stays passed through later lifecycle states while that outcome still matches the current version. A newer completed conversation awaiting assessment is selected ahead of an older failed, review, or pending assessment, and that earlier outcome remains the latest recorded assessment. An earlier version does not cover a later published configuration. The verify command keeps its TEST_REQUIRED gate.';
 
 CREATE OR REPLACE FUNCTION public.admin_commercial_verify_agent_test_call_v1(
   p_token text,

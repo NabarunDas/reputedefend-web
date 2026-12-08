@@ -1765,6 +1765,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       </dl>
       {passed ? <Notice tone="success"><span role="status">This location already has a passed conversation test.</span></Notice> : null}
       {awaitingConversation ? <Notice tone="warning"><span role="status">A completed conversation is waiting for its first assessment. Review and verify that conversation. Another call is not opened.</span></Notice> : null}
+      {!awaitingConversation && place.status === "failed" ? <Notice tone="warning"><span role="status">{allowanceClosed ? "The last conversation test did not pass. The earlier assessment stays on record. The attempt allowance for this location is used, so another call is not opened." : "The last conversation test did not pass. The earlier assessment stays on record. Start a new controlled test."}</span></Notice> : null}
       {!awaitingConversation && place.revisionRequired ? <Notice tone="warning"><span role="status">This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.</span></Notice> : null}
       {!awaitingConversation && (place.verificationStatus === "unconnected" || restored?.completionBasis === "provider_unconnected") ? <Notice tone="warning"><span role="status">The earlier attempts never connected. They are not a conversation to verify.</span></Notice> : null}
       {allowanceClosed ? <Notice tone="warning"><span role="status">The attempt allowance for this location is used. Another call is not opened.</span></Notice> : null}
@@ -2004,7 +2005,7 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
         <div><dt>Assigned number</dt><dd>{place.e164 ?? "Not recorded"}</dd></div>
         <div><dt>Allocation version</dt><dd>{place.allocationVersion}</dd></div>
         <div><dt>Forwarding instructions</dt><dd>{place.instructionId ? `Shared, version ${place.instructionVersion}` : "Not shared"}</dd></div>
-        <div><dt>Latest test</dt><dd>{place.latestOutcome ?? "None recorded"}{place.providerCallId ? ` · ${place.providerCallId}` : ""}</dd></div>
+        <div><dt>Latest test</dt><dd>{place.latestOutcome ?? "None recorded"}{place.status === "awaiting_qa" || !place.providerCallId ? "" : ` · ${place.providerCallId}`}</dd></div>
         {place.status === "awaiting_qa" ? <>
           <div><dt>Completed</dt><dd>{place.completedAt ? completedStamp(place.completedAt) : "Recorded"}</dd></div>
           <div><dt>Attempts used</dt><dd>{place.attemptCount ?? 0} of 3</dd></div>

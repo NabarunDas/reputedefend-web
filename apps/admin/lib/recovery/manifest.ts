@@ -2332,8 +2332,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Source-only. A completed provider-ended conversation is restored for
     // its first staff assessment. No data change. Do not apply to hosted DEV
     // or Production. Do not replay 20261208120000.
-    // Repository file: 63690 bytes. MD5 9fe43726aef778b4f9e587bb072ad7b1.
-    // SHA-256 fab34f7bb86ba90296b8418a118427259dcb90d6b045c5f2f43b0677eb4ca0a2.
+    // Repository file: 64317 bytes. MD5 6ff9cca0effe24d7bf9ff8217033a819.
+    // SHA-256 0c068c36ab696ac3e98b72813db910b2d96462bb137a9514f761f954c87417c6.
     version: "20261208150000",
     filename: "20261208150000_telloya_completed_test_restore_v1.sql",
     step: "Telloya completed test restore",

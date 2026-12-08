@@ -227,6 +227,41 @@ describe("Telloya setup journey", () => {
     }))
     expect(revised.command).toBe("test")
     expect(revised.explanation).toMatch(/own controlled test/)
+    const failed = resolveSetupAction(item({
+      nextAction: "Verify AI receptionist test call",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 1,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ status: "failed", allowanceExhausted: false } as never],
+      },
+    }))
+    expect(failed.command).toBe("test")
+    expect(failed.explanation).toMatch(/did not pass/)
+    expect(failed.explanation).toMatch(/new controlled test/)
+    const failedAllowance = resolveSetupAction(item({
+      nextAction: "Verify AI receptionist test call",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      testProgress: {
+        passedCount: 0,
+        reviewCount: 0,
+        failedCount: 1,
+        pendingCount: 0,
+        locationCount: 1,
+        locations: [{ status: "failed", allowanceExhausted: true } as never],
+      },
+    }))
+    expect(failedAllowance.command).toBe("test")
+    expect(failedAllowance.explanation).toMatch(/did not pass/)
+    expect(failedAllowance.explanation).toMatch(/allowance/)
+    expect(failedAllowance.explanation).not.toMatch(/new controlled test/)
     expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/does not activate/i)
   })
 

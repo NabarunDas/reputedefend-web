@@ -257,20 +257,26 @@ function laterAction(item: SetupActionInput): SetupAction {
   if (!checklistComplete(item, "test")) {
     const progress = item.testProgress
     const awaiting = !!progress && ((progress.awaitingCount ?? 0) > 0 || progress.locations.some(location => location.status === "awaiting_qa"))
-    const verify = !!progress && (progress.pendingCount > 0 || progress.reviewCount > 0 || progress.failedCount > 0 || awaiting)
-    if (progress && awaiting && progress.pendingCount === 0 && progress.reviewCount === 0 && progress.failedCount === 0) {
+    if (progress && awaiting && progress.pendingCount === 0 && progress.reviewCount === 0) {
       const allowance = progress.locations.some(location => location.allowanceExhausted)
       const explanation = allowance
         ? "A completed conversation is waiting for its first assessment. Review and verify that conversation. The attempt allowance for this location is used, so another call is not opened."
         : "A completed conversation is waiting for its first assessment. Review and verify that conversation. Another call is not opened while it waits."
       return described("verify_controlled_test", "testing", "verify", "Review and verify conversation", explanation)
     }
-    if (verify) {
+    if (progress && (progress.pendingCount > 0 || progress.reviewCount > 0)) {
       return described("verify_controlled_test", "testing", "verify", "Verify the controlled test", "A controlled test is waiting for verification. A passed test is not customer acceptance or activation.")
     }
     const allowance = !!progress && progress.locations.some(location => location.allowanceExhausted)
+    const failed = !!progress && (progress.failedCount > 0 || progress.locations.some(location => location.status === "failed"))
     const revision = !!progress && progress.locations.some(location => location.revisionRequired)
     const unconnected = !!progress && progress.locations.some(location => location.verificationStatus === "unconnected")
+    if (failed && allowance) {
+      return described("start_controlled_test", "testing", "test", "Start the controlled test", "The last conversation test did not pass. The earlier assessment stays on record. The attempt allowance for this location is used, so another call is not opened.")
+    }
+    if (failed) {
+      return described("start_controlled_test", "testing", "test", "Start the controlled test", "The last conversation test did not pass. The earlier assessment stays on record. Start a new controlled test.")
+    }
     if (allowance && revision) {
       return described("start_controlled_test", "testing", "test", "Start the controlled test", "This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered. The attempt allowance for this location is used, so another call is not opened.")
     }

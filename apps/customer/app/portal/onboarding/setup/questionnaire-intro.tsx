@@ -22,7 +22,7 @@ export function QuestionnaireIntro({
   assistance: SetupAssistanceView | null
 }) {
   return (
-    <section className="setup-centre-questionnaire" aria-labelledby="setup-questionnaire-heading">
+    <section className="ty-hero setup-centre-questionnaire setup-centre-next setup-centre-span" aria-labelledby="setup-questionnaire-heading">
       <div className="setup-centre-section-head">
         <h2 id="setup-questionnaire-heading">Personalise your AI receptionist</h2>
         <p className="lead">

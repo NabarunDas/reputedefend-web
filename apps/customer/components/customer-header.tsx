@@ -9,7 +9,10 @@ import { PortalAccountMenu } from "@/components/portal-account-menu"
 import { ProductSwitch } from "@/app/portal/product-switch"
 
 function isTelloyaAppPath(pathname: string | null) {
-  return pathname === "/portal/telloya" || !!pathname?.startsWith("/portal/telloya/")
+  return pathname === "/portal/telloya"
+    || !!pathname?.startsWith("/portal/telloya/")
+    || pathname === "/portal/onboarding/setup"
+    || !!pathname?.startsWith("/portal/onboarding/setup/")
 }
 
 function isTelloyaVisualPath(pathname: string | null) {
@@ -61,16 +64,17 @@ export function CustomerHeader({
     <header className={headerClass}>
       <div className="customer-container customer-header-inner">
         {telloyaApp ? (
-          <a className="customer-logo-link telloya-app-mark" href="/portal/telloya" aria-label="Telloya home">
+          <a className="customer-logo-link telloya-app-mark ty-brand" href="/portal/telloya" aria-label="Telloya home">
             <Image
               src="/brand/telloya-connected-t-lockup.webp"
               alt=""
               width={640}
               height={160}
-              sizes="(max-width: 480px) 140px, 168px"
+              sizes="168px"
               className="customer-logo telloya-app-lockup"
               priority
             />
+            <small>by ProfileRelaunch</small>
           </a>
         ) : (
           <a className="customer-logo-link" href={marketingOrigin} aria-label={marketingHomeLabel}>

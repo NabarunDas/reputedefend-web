@@ -76,11 +76,12 @@ describe("premium Setup Centre", () => {
         plans={{ [paid.reference]: { tier: "Basic" } }}
       />,
     )
-    expect(screen.getByRole("heading", { level: 1, name: "ABC Plumbing" })).toBeTruthy()
-    expect(screen.getByText("Payment is confirmed. One next step is shown below. The receptionist is not answering calls yet.")).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 1, name: "Welcome" })).toBeTruthy()
+    expect(screen.getByText("Welcome")).toBeTruthy()
+    expect(screen.getByText(/The receptionist is not answering calls yet/i)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
     expect(screen.getAllByText("ABC Plumbing").length).toBeGreaterThan(0)
-    expect(screen.getByText("Telloya Basic")).toBeTruthy()
+    expect(screen.getAllByText("Telloya Basic").length).toBeGreaterThan(0)
     expect(screen.getByText(/£49\.00/)).toBeTruthy()
     expect(screen.getByText("CM-26-ABCDEF")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View receipt" })).toHaveAttribute(
@@ -110,7 +111,7 @@ describe("premium Setup Centre", () => {
 
   it("uses a generic Telloya label when plan evidence is unavailable", () => {
     render(<HandoverView subscriptions={[paid]} confirmations={{ [paid.reference]: confirmation }} />)
-    expect(screen.getByText("Telloya")).toBeTruthy()
+    expect(screen.getAllByText("Telloya").length).toBeGreaterThan(0)
     expect(screen.queryByText("Telloya Basic")).toBeNull()
   })
 
@@ -182,7 +183,7 @@ describe("premium Setup Centre", () => {
       },
     }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Growth" } }} />)
     expect(screen.getByText(/Setup is underway/i)).toBeTruthy()
-    expect(screen.getByText("Telloya Growth")).toBeTruthy()
+    expect(screen.getAllByText("Telloya Growth").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "Continue your setup" })).toHaveAttribute(
       "href",
       "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
@@ -243,7 +244,7 @@ describe("premium Setup Centre", () => {
     expect(screen.getByRole("heading", { name: "Your locations" })).toBeTruthy()
     expect(screen.getByText("Main depot")).toBeTruthy()
     expect(screen.getByText("Showroom")).toBeTruthy()
-    expect(screen.getAllByRole("heading", { level: 1, name: "ABC Plumbing" })).toHaveLength(1)
+    expect(screen.getAllByRole("heading", { level: 1, name: "Welcome" })).toHaveLength(1)
   })
 
   it("keeps the answering number off the setup home until the connection page", () => {
@@ -363,7 +364,7 @@ describe("premium Setup Centre", () => {
     }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Pro" } }} />)
     expect(screen.getByText(/Your Telloya service is active/i)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
-    expect(screen.getByText("Telloya Pro")).toBeTruthy()
+    expect(screen.getAllByText("Telloya Pro").length).toBeGreaterThan(0)
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
     expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Start personalising" })).toBeNull()

@@ -6,6 +6,7 @@ import { CustomerHeader } from "@/components/customer-header"
 import { brandAppleIcon, brandIcon, brandName } from "@/lib/brand"
 import { loadPortalHeaderName } from "@/lib/portal/account/header"
 import "./globals.css"
+import "./telloya-design.css"
 
 const bodyFont = Inter({ subsets: ["latin"], variable: "--font-body" })
 const displayFont = Manrope({ subsets: ["latin"], variable: "--font-display" })

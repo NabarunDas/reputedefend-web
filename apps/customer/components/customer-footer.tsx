@@ -17,7 +17,10 @@ const compactLinks = [
 ] as const
 
 function isTelloyaWorkspacePath(pathname: string | null) {
-  return pathname === "/portal/telloya" || !!pathname?.startsWith("/portal/telloya/")
+  return pathname === "/portal/telloya"
+    || !!pathname?.startsWith("/portal/telloya/")
+    || pathname === "/portal/onboarding/setup"
+    || !!pathname?.startsWith("/portal/onboarding/setup/")
 }
 
 function isLoginGatewayPath(pathname: string | null) {

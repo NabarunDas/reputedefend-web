@@ -65,19 +65,24 @@ export function ReceptionistReviewForm({
 
   return (
     <form className="rx-review" onSubmit={event => event.preventDefault()}>
-      <section className="rx-hero" aria-labelledby="rx-heading">
-        <p className="rx-kicker">Meet your receptionist</p>
-        <h2 id="rx-heading">{name}</h2>
-        <p>{businessName}{locations.length === 1 ? "" : ` · ${place.locationName}`}</p>
-        <p className="rx-status">
-          {place.acceptanceStatus === "accepted"
-            ? "Approved by you. Not answering live calls."
-            : place.acceptanceStatus === "changes_requested"
-              ? "Changes requested. Not answering calls."
-              : place.internalQa === "passed"
-                ? "Prepared for your review. Not answering calls."
-                : "Still being prepared. Not answering calls."}
-        </p>
+      <section className="ty-hero rx-hero" aria-labelledby="rx-heading">
+        <div>
+          <p className="ty-eyebrow">Meet your AI receptionist</p>
+          <h2 id="rx-heading">{name}</h2>
+          <p>{businessName}{locations.length === 1 ? " · Ready for your approval" : ` · ${place.locationName}`}</p>
+          <p className="rx-status">
+            {place.acceptanceStatus === "accepted"
+              ? "Approved by you. Not answering live calls."
+              : place.acceptanceStatus === "changes_requested"
+                ? "Changes requested. Not answering calls."
+                : place.internalQa === "passed"
+                  ? "Prepared for your review. Not answering calls."
+                  : "Still being prepared. Not answering calls."}
+          </p>
+        </div>
+        <div className="rx-hero-side">
+          <p className="ty-pill">Not live yet</p>
+        </div>
       </section>
 
       {locations.length > 1 ? (
@@ -89,33 +94,50 @@ export function ReceptionistReviewForm({
       ) : null}
 
       {place.snapshot ? (
-        <section className="rx-snapshot" aria-label="Published receptionist">
-          <h3>What callers will hear</h3>
-          <p className="rx-greeting">{place.snapshot.greeting ?? "Greeting not published with this version."}</p>
-          <dl>
-            <div><dt>Voice</dt><dd>{[place.snapshot.voice, place.snapshot.recordedVoice].filter(Boolean).join(" · ") || "Not published with this version."}</dd></div>
-            <div><dt>Personality</dt><dd>{place.snapshot.personality ?? "Not published with this version."}</dd></div>
-            <div><dt>Language</dt><dd>{place.snapshot.language ?? "Not published with this version."}</dd></div>
-            <div><dt>Accent</dt><dd>{place.snapshot.accent ?? "Not published with this version."}</dd></div>
-            <div><dt>Hours</dt><dd>{place.snapshot.hours ?? place.snapshot.hoursNote ?? "Not published with this version."}</dd></div>
-            <div><dt>Out of hours</dt><dd>{place.snapshot.outOfHours ?? "Not published with this version."}</dd></div>
-            <div><dt>Services</dt><dd>{place.snapshot.services.length ? place.snapshot.services.join(", ") : place.snapshot.missing.includes("services") ? "Not published with this version." : "None published for this version."}</dd></div>
-            <div><dt>Caller details</dt><dd>{place.snapshot.callerFields.length ? place.snapshot.callerFields.join(", ") : "Not published with this version."}</dd></div>
-            <div><dt>Handling</dt><dd>{place.snapshot.handling ?? "Not published with this version."}</dd></div>
-            <div><dt>Messages</dt><dd>{place.snapshot.callback ?? "Not published with this version."}</dd></div>
-            <div><dt>Urgent calls</dt><dd>{place.snapshot.urgent ?? "Not published with this version."}</dd></div>
-            <div><dt>Notifications</dt><dd>{place.snapshot.notifications ?? "Not published with this version."}</dd></div>
-          </dl>
-          {place.snapshot.faqs.length ? (
-            <div>
-              <h4>Approved answers</h4>
-              <ul>
-                {place.snapshot.faqs.map(faq => <li key={faq.question}><strong>{faq.question}</strong> {faq.answer}</li>)}
+        <div className="rx-panels">
+          <section className="rx-panel" aria-labelledby="rx-voice">
+            <h3 id="rx-voice">Voice & greeting</h3>
+            <blockquote className="rx-greeting">{place.snapshot.greeting ?? "Greeting not published with this version."}</blockquote>
+            <dl className="rx-grid">
+              <div><dt>Voice</dt><dd>{[place.snapshot.voice, place.snapshot.recordedVoice].filter(Boolean).join(" · ") || "Not published with this version."}</dd></div>
+              <div><dt>Personality</dt><dd>{place.snapshot.personality ?? "Not published with this version."}</dd></div>
+              <div><dt>Language</dt><dd>{place.snapshot.language ?? "Not published with this version."}</dd></div>
+              <div><dt>Accent</dt><dd>{place.snapshot.accent ?? "Not published with this version."}</dd></div>
+            </dl>
+          </section>
+          <section className="rx-panel" aria-labelledby="rx-knowledge">
+            <h3 id="rx-knowledge">Business knowledge</h3>
+            <p><strong>Hours.</strong> {place.snapshot.hours ?? place.snapshot.hoursNote ?? "Not published with this version."}</p>
+            <p><strong>Services.</strong> {place.snapshot.services.length ? place.snapshot.services.join(", ") : place.snapshot.missing.includes("services") ? "Not published with this version." : "None published for this version."}</p>
+            {place.snapshot.faqs.length ? (
+              <div className="rx-faqs">
+                {place.snapshot.faqs.map(faq => (
+                  <details key={faq.question}>
+                    <summary>{faq.question}</summary>
+                    <p>{faq.answer}</p>
+                  </details>
+                ))}
+              </div>
+            ) : <p>{place.snapshot.missing.includes("faqs") ? "Approved answers are not published with this version." : "No approved answers were published for this version."}</p>}
+          </section>
+          <section className="rx-panel" aria-labelledby="rx-collected">
+            <h3 id="rx-collected">Information collected</h3>
+            {place.snapshot.callerFields.length ? (
+              <ul className="rx-ticks">
+                {place.snapshot.callerFields.map(field => <li key={field}>{field}</li>)}
               </ul>
-            </div>
-          ) : <p>{place.snapshot.missing.includes("faqs") ? "Approved answers are not published with this version." : "No approved answers were published for this version."}</p>}
+            ) : <p>Caller details are not published with this version.</p>}
+          </section>
+          <section className="rx-panel" aria-labelledby="rx-handling">
+            <h3 id="rx-handling">Call handling & updates</h3>
+            <p><strong>Out of hours.</strong> {place.snapshot.outOfHours ?? "Not published with this version."}</p>
+            <p><strong>Urgent calls.</strong> {place.snapshot.urgent ?? "Not published with this version."}</p>
+            <p><strong>Messages.</strong> {place.snapshot.callback ?? "Not published with this version."} This is not a guaranteed callback.</p>
+            <p><strong>Handling.</strong> {place.snapshot.handling ?? "Not published with this version."}</p>
+            <p><strong>Notifications.</strong> {place.snapshot.notifications ?? "Not published with this version."}</p>
+          </section>
           {place.snapshot.complete ? null : <p className="rx-missing" role="status">Some details are missing from this version. Approval stays closed until they are published.</p>}
-        </section>
+        </div>
       ) : (
         <p className="rx-missing" role="status">Some receptionist details are not on this review yet. Approval stays closed until they are published.</p>
       )}
@@ -128,9 +150,11 @@ export function ReceptionistReviewForm({
 
       {canDecide ? (
         <section className="rx-decision" aria-label="Your decision">
+          <h3>Happy with {name}?</h3>
+          <p>Approve the agreed setup. Your telephone connection will be checked before activation. Approval does not turn the receptionist on.</p>
           <div className="rx-actions">
-            <button type="button" className="rx-primary" disabled={pending || !snapshotReady} onClick={() => void send("accepted")}>Approve my receptionist</button>
-            <button type="button" className="rx-secondary" disabled={pending} onClick={() => setChangesOpen(true)}>Request some changes</button>
+            <button type="button" className="rx-secondary" disabled={pending} onClick={() => setChangesOpen(true)}>Request changes</button>
+            <button type="button" className="rx-primary" disabled={pending || !snapshotReady} onClick={() => void send("accepted")}>Approve receptionist</button>
           </div>
           {changesOpen ? (
             <div className="rx-changes">

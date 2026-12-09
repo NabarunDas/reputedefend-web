@@ -213,19 +213,26 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
 
   return (
     <div className="telloya-page telloya-home">
-      <section className="telloya-welcome" aria-labelledby="telloya-overview-heading">
+      <header className="ty-pagehead telloya-welcome" aria-labelledby="telloya-overview-heading">
         <div>
-          <p className="telloya-welcome-kicker">Your business receptionist</p>
-          <h1 id="telloya-overview-heading">{data.businessName}</h1>
-          <p className="telloya-welcome-meta">
-            {[data.receptionistName, data.planLabel, data.periodLabel].filter(Boolean).join(" · ") || "Telloya"}
+          <p className="ty-eyebrow">{data.businessName} · Your workspace</p>
+          <h1 id="telloya-overview-heading">Welcome back</h1>
+          <p className="ty-sub">
+            {[data.planLabel, data.periodLabel].filter(Boolean).join(" · ") || "Telloya"}
           </p>
         </div>
-        <p className="telloya-status-pill" data-tone={statusTone(data.status)}>{data.statusLabel}</p>
-        {data.receptionistName ? (
-          <a className="telloya-welcome-link" href={`/portal/telloya/settings${locationQuery(location)}`}>View receptionist</a>
-        ) : null}
-      </section>
+        <p className={active ? "ty-pill" : "ty-pill ty-wait"}>{data.statusLabel}</p>
+      </header>
+      {active && data.receptionistName ? (
+        <section className="ty-hero" aria-labelledby="telloya-receptionist-heading">
+          <div>
+            <p className="ty-eyebrow">Your AI receptionist</p>
+            <h2 id="telloya-receptionist-heading">{data.receptionistName} is answering calls</h2>
+            <p>{[data.planLabel, "Business hours and call handling as agreed"].filter(Boolean).join(" · ")}</p>
+          </div>
+          <a className="ty-primary" href={`/portal/telloya/settings${locationQuery(location)}`}>View receptionist</a>
+        </section>
+      ) : null}
 
       {!active ? (
         <section className="telloya-next-panel" aria-labelledby="telloya-next-heading">
@@ -244,6 +251,7 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         hint="Calls and enquiries follow this location. Usage is subscription-wide."
       />
 
+      <h2 className="telloya-glance">At a glance</h2>
       <section className="telloya-metric-grid" aria-label="Service metrics">
         <a className="telloya-metric" href={`/portal/telloya/calls${locationQuery(location)}`} data-state={data.callsHandled.state}>
           <span>Calls answered</span>
@@ -263,6 +271,8 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         </a>
       </section>
 
+      <div className="telloya-home-split">
+      <div className="telloya-home-main">
       {data.activity && data.activity.length > 0 ? (
         <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
           <h2 id="telloya-activity-heading">Call activity</h2>
@@ -284,7 +294,12 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
             </tbody>
           </table>
         </section>
-      ) : null}
+      ) : (
+        <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
+          <h2 id="telloya-activity-heading">Call activity</h2>
+          <p>No calls are recorded for this period yet.</p>
+        </section>
+      )}
 
       <section className="telloya-panel-card" aria-labelledby="telloya-recent-heading">
         <div className="telloya-section-head">
@@ -317,6 +332,23 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         )}
       </section>
 
+      </div>
+      <aside className="telloya-home-side">
+        <section className="telloya-panel-card" aria-labelledby="telloya-usage-side">
+          <h2 id="telloya-usage-side">Plan usage</h2>
+          <p className="telloya-side-figure">{usedEstimate != null ? usedEstimate : metricDisplay(data.minutesRemaining.value, data.minutesRemaining.state)}</p>
+          <p>{data.minutesRemaining.label}</p>
+          <p><a href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</a></p>
+        </section>
+        <section className="telloya-panel-card" aria-labelledby="telloya-calls-side">
+          <h2 id="telloya-calls-side">Recent calls</h2>
+          <p>{data.callsHandled.state === "ready" || data.callsHandled.state === "zero"
+            ? `${metricDisplay(data.callsHandled.value, data.callsHandled.state)} answered in this view.`
+            : "Call history is not available until the service is answering calls."}</p>
+          <p><a href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</a></p>
+        </section>
+      </aside>
+      </div>
       <p className="telloya-asof">Updated {when(data.asOf)}. Subscription-wide usage is separate from this location.</p>
     </div>
   )

@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { PortalIdleGuard } from "./idle-guard"
@@ -25,7 +26,7 @@ function useNarrowDrawer() {
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return
-    const query = window.matchMedia("(max-width: 900px)")
+    const query = window.matchMedia("(max-width: 760px)")
     const apply = () => setNarrow(query.matches)
     apply()
     query.addEventListener("change", apply)
@@ -55,6 +56,8 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       ||       pathname === "/portal/onboarding/setup/visual"
       || pathname === "/portal/onboarding/setup/questionnaire/visual"
       || pathname === "/portal/onboarding/setup/preferences/visual"
+      || pathname === "/portal/onboarding/setup/receptionist/visual"
+      || pathname === "/portal/onboarding/setup/connection/visual"
       || pathname === "/portal/telloya/visual"
       || pathname.startsWith("/portal/telloya/visual/")
     )
@@ -71,7 +74,8 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       : "legacy"
   const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
   const telloyaShell = shell === "telloya"
-  const telloyaApp = telloyaShell && isTelloyaOperationalPath(pathname)
+  const telloyaSetup = pathname.startsWith("/portal/onboarding/setup")
+  const telloyaApp = telloyaShell && (isTelloyaOperationalPath(pathname) || telloyaSetup)
   const launcher = shell === "launcher"
 
   const [menuPath, setMenuPath] = useState<string | null>(null)
@@ -151,6 +155,7 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
     return (
       <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
         <div className="telloya-app-bar" inert={backgroundInert}>
+          <Image className="telloya-app-logo" src="/brand/telloya-connected-t-lockup.webp" alt="Telloya" width={132} height={36} priority />
           <button
             ref={toggleRef}
             type="button"
@@ -185,9 +190,11 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
         <nav className="telloya-tabbar" aria-label="Telloya sections">
-          <a href="/portal/telloya">Overview</a>
-          <a href="/portal/telloya/calls">Calls</a>
-          <a href="/portal/telloya/enquiries">Enquiries</a>
+          {telloyaSetup ? <a href="/portal/onboarding/setup" aria-current="page">Setup</a> : <>
+            <a href="/portal/telloya">Overview</a>
+            <a href="/portal/telloya/calls">Calls</a>
+            <a href="/portal/telloya/enquiries">Enquiries</a>
+          </>}
           <button type="button" onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}>More</button>
         </nav>
       </div>

@@ -47,6 +47,15 @@ export default async function ReceptionistVisualPage({
   return (
     <div className="setup-centre setup-centre-wide">
       <p className="telloya-synthetic-banner">Synthetic preview. This receptionist is not answering live calls.</p>
+      <header className="ty-pagehead">
+        <div>
+          <p className="ty-crumb"><a href="/portal/onboarding/setup/visual?state=approval">Setup Centre</a> <span aria-hidden="true">/</span> Review</p>
+          <p className="ty-eyebrow">Your personalised receptionist</p>
+          <h1>Review your receptionist</h1>
+          <p className="ty-sub">Check the configuration agreed during your demonstration.</p>
+        </div>
+        <p className="ty-pill">Internal test passed</p>
+      </header>
       <ReceptionistReviewForm
         reference="VC-26-W6WUPJ"
         businessName="ABC Plumbing"

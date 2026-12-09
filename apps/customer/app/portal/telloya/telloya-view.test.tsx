@@ -40,11 +40,14 @@ describe("Telloya workspace views", () => {
         <TelloyaOverviewView data={telloyaOverviewFixture("active")} />
       </>,
     )
-    expect(screen.getByRole("heading", { name: "ABC Plumbing" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeTruthy()
+    expect(screen.getByText(/ABC Plumbing/)).toBeTruthy()
     expect(screen.getByText("2")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/portal/payments")
+    expect(screen.getByRole("link", { name: "Usage & billing" })).toHaveAttribute("href", "/portal/telloya/usage")
     expect(screen.getByText("Your account")).toBeTruthy()
-    expect(screen.getByRole("link", { name: /Contact support/i })).toHaveAttribute("href", "/portal/messages")
+    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages")
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages")
+    expect(screen.queryByRole("link", { name: "Billing" })).toBeNull()
     expect(screen.getByRole("navigation", { name: "Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "View enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
     expect(document.querySelector(".telloya-cinematic-lockup")).toBeNull()

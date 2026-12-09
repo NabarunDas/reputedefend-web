@@ -3,21 +3,21 @@
 import { usePathname, useSearchParams } from "next/navigation"
 
 const items = [
+  { label: "Setup Centre", href: "/portal/onboarding/setup", surface: "setup", icon: "home" },
   { label: "Overview", href: "/portal/telloya", surface: "overview", icon: "home" },
   { label: "Calls", href: "/portal/telloya/calls", surface: "calls", icon: "phone" },
   { label: "Enquiries", href: "/portal/telloya/enquiries", surface: "enquiries", icon: "inbox" },
   { label: "My receptionist", href: "/portal/telloya/settings", surface: "settings", icon: "gear" },
-  { label: "Usage & billing", href: "/portal/telloya/usage", surface: "usage", icon: "chart" },
+  { label: "Telephone connection", href: "/portal/onboarding/setup", surface: "connection", icon: "phone" },
 ] as const
 
 const account = [
-  { label: "Billing", href: "/portal/payments", icon: "card" },
-  { label: "Support", href: "/portal/messages", icon: "mail" },
-  { label: "Documents", href: "/portal/documents", icon: "file" },
+  { label: "Usage & billing", href: "/portal/telloya/usage", icon: "chart" },
+  { label: "Messages", href: "/portal/messages", icon: "mail" },
   { label: "Account", href: "/portal/account", icon: "user" },
 ] as const
 
-type IconName = (typeof items)[number]["icon"] | (typeof account)[number]["icon"] | "support"
+type IconName = (typeof items)[number]["icon"] | (typeof account)[number]["icon"] | "support" | "card" | "file"
 
 function withLocation(href: string, location: string | null) {
   if (!location || !/^tl-[0-9a-f]{64}$/.test(location)) return href
@@ -29,16 +29,6 @@ function visualHref(surface: string) {
   if (surface === "overview") return "/portal/telloya/visual"
   if (surface === "enquiries") return "/portal/telloya/visual?surface=enquiries"
   return `/portal/telloya/visual?surface=${surface}`
-}
-
-function current(pathname: string, href: string, surface: string, visualSurface: string | null, visual: boolean) {
-  if (visual) {
-    if (surface === "overview") return !visualSurface || visualSurface === "overview"
-    if (surface === "enquiries") return visualSurface === "enquiries" || visualSurface === "enquiry"
-    return visualSurface === surface
-  }
-  if (href === "/portal/telloya") return pathname === "/portal/telloya"
-  return pathname === href || pathname.startsWith(`${href}/`)
 }
 
 function NavIcon({ name }: { name: IconName }) {
@@ -143,23 +133,55 @@ export function TelloyaNav({
 }) {
   const pathname = usePathname() ?? ""
   const search = useSearchParams()
-  const visual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
+  const telloyaVisual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
+  const visual = telloyaVisual || pathname.includes("/visual")
   const visualSurface = search.get("surface")
   const location = search.get("location")
+  const reference = pathname.match(/^\/portal\/onboarding\/setup\/([^/]+)\//)?.[1]
+  const setupReference = reference && !["visual", "questionnaire", "preferences", "receptionist", "connection"].includes(reference)
+    ? reference
+    : null
+  const active = pathname.includes("/connection")
+    ? "connection"
+    : pathname.includes("/receptionist") || pathname.includes("/settings") || visualSurface === "settings"
+      ? "settings"
+      : pathname.includes("/calls") || visualSurface === "calls"
+        ? "calls"
+        : pathname.includes("/enquiries") || visualSurface === "enquiries" || visualSurface === "enquiry"
+          ? "enquiries"
+          : pathname.includes("/usage") || visualSurface === "usage"
+            ? "usage"
+            : pathname === "/portal/telloya" || (telloyaVisual && (!visualSurface || visualSurface === "overview"))
+              ? "overview"
+              : pathname.startsWith("/portal/onboarding/setup")
+                ? "setup"
+                : ""
 
   return (
     <nav className="telloya-nav" aria-label="Telloya workspace" id={id}>
+      <p className="ty-nav-label">Your workspace</p>
       <ul className="telloya-nav-list">
         {items.map(item => {
-          const href = visual ? visualHref(item.surface) : withLocation(item.href, location)
-          const active = current(pathname, item.href, item.surface, visualSurface, visual)
+          const href = item.surface === "connection"
+            ? setupReference
+              ? `/portal/onboarding/setup/${setupReference}/connection`
+              : visual
+                ? "/portal/onboarding/setup/connection/visual"
+                : "/portal/onboarding/setup"
+            : item.surface === "setup"
+              ? visual && pathname.startsWith("/portal/onboarding/setup")
+                ? "/portal/onboarding/setup/visual"
+                : "/portal/onboarding/setup"
+              : visual
+                ? visualHref(item.surface)
+                : withLocation(item.href, location)
           return (
             <li key={item.surface}>
               <a
                 className="telloya-nav-link"
                 href={href}
                 onClick={onNavigate}
-                {...(active ? { "aria-current": "page" as const } : {})}
+                {...(active === item.surface ? { "aria-current": "page" as const } : {})}
               >
                 <span className="telloya-nav-icon"><NavIcon name={item.icon} /></span>
                 <span className="telloya-nav-label">{item.label}</span>
@@ -173,17 +195,23 @@ export function TelloyaNav({
         <ul className="telloya-nav-shared-list">
           {account.map(item => (
             <li key={item.href}>
-              <a className="telloya-nav-shared-link" href={item.href} onClick={onNavigate}>
+              <a
+                className="telloya-nav-shared-link"
+                href={visual && item.href.startsWith("/portal/telloya") ? visualHref("usage") : item.href}
+                onClick={onNavigate}
+                {...(item.href.includes("/usage") && active === "usage" ? { "aria-current": "page" as const } : {})}
+              >
                 <span className="telloya-nav-icon"><NavIcon name={item.icon} /></span>
                 <span className="telloya-nav-label">{item.label}</span>
               </a>
             </li>
           ))}
         </ul>
-        <a className="telloya-nav-support" href="/portal/messages" onClick={onNavigate}>
-          <span className="telloya-nav-icon"><NavIcon name="support" /></span>
-          <span>Contact support</span>
-        </a>
+      </div>
+      <div className="ty-help">
+        <b>Need a hand?</b>
+        <p>We're here to help you get set up.</p>
+        <a href="/portal/messages">Contact Telloya support</a>
       </div>
     </nav>
   )

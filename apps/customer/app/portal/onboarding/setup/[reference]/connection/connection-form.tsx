@@ -67,11 +67,36 @@ export function ConnectionForm({
 
   return (
     <section className="cx-connection" aria-labelledby="cx-heading">
-      <header className="cx-hero">
-        <p className="cx-kicker">Telephone connection</p>
-        <h1 id="cx-heading">{businessName}</h1>
-        <p>This prepares a connection check. It does not turn the receptionist on, and it is not answering live calls.</p>
+      <p className="ty-crumb"><a href="/portal/onboarding/setup">Setup Centre</a> / Telephone</p>
+      <header className="ty-pagehead">
+        <div>
+          <p className="ty-eyebrow">{businessName} · Connection</p>
+          <h1 id="cx-heading">Connect your business phone</h1>
+          <p className="ty-sub">We'll guide you through the next step, without changing your telephone provider.</p>
+        </div>
+        <p className={place.e164 ? "ty-pill" : "ty-pill ty-wait"}>{place.stage === "waiting_for_telloya" || place.stage === "before_acceptance" ? "Waiting for Telloya" : place.stage === "confirmed" ? "Confirmation recorded" : place.stage === "failed" ? "Check did not succeed" : "Ready for you"}</p>
       </header>
+      <div className="ty-hero">
+        <div>
+          <p className="ty-eyebrow">{place.e164 ? "Next step · Your action" : "Next step · Controlled test"}</p>
+          <h2>{place.e164 ? "Your answering number is ready." : "We're preparing your connection."}</h2>
+          <p>{place.e164
+            ? "Configure forwarding with your own telephone provider, then tell us. That confirmation is not a technical check, and the receptionist is not answering live calls."
+            : "Nothing is required from you right now. Your answering number and instructions will only be available after we have authorised a safe test."}</p>
+        </div>
+      </div>
+      <div className="ty-cols">
+      <div className="ty-stack">
+      <section className="ty-card">
+        <h2>How connection works</h2>
+        <ul className="ty-ticks">
+          <li>Keep your existing business number.</li>
+          <li>Telloya provides a dedicated answering number.</li>
+          <li>Configure the agreed forwarding settings only during the authorised test.</li>
+          <li>Tell us when forwarding is configured. We'll verify the connection separately.</li>
+        </ul>
+        {place.e164 ? null : <p className="ty-callout">Your receptionist is not live yet. No number or actionable instructions will appear before the test is released.</p>}
+      </section>
 
       {locations.length > 1 ? (
         <label className="cx-location">Location
@@ -126,6 +151,23 @@ export function ConnectionForm({
         <p className="cx-later"><a href="/portal/onboarding/setup">I haven&apos;t configured it yet</a></p>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
+      <section className="ty-card">
+        <h2>Need help connecting?</h2>
+        <p className="ty-sub">Our setup team can guide you through your provider's verified instructions and how to revert forwarding.</p>
+        <p><a href="/portal/messages">Contact Telloya support</a></p>
+      </section>
+      </div>
+      <section className="ty-card">
+        <h2>Connection checklist</h2>
+        <ol className="ty-steps" aria-label="Connection steps">
+          <li className={place.stage === "before_acceptance" ? "is-current" : "is-complete"}><span>1</span><b>Receptionist approved</b></li>
+          <li className={place.stage === "waiting_for_telloya" ? "is-current" : place.stage === "before_acceptance" ? "is-upcoming" : "is-complete"}><span>2</span><b>Safe test release</b>{place.stage === "waiting_for_telloya" ? <small>Waiting for Telloya</small> : null}</li>
+          <li className={place.e164 && place.stage !== "confirmed" && place.stage !== "failed" ? "is-current" : place.stage === "confirmed" || place.stage === "failed" ? "is-complete" : "is-upcoming"}><span>3</span><b>Configure forwarding</b><small>Your action after release</small></li>
+          <li className={place.stage === "confirmed" ? "is-current" : "is-upcoming"}><span>4</span><b>Confirm forwarding</b><small>Not technical verification</small></li>
+          <li className="is-upcoming"><span>5</span><b>Connection verified</b><small>Telloya checks the result</small></li>
+        </ol>
+      </section>
+      </div>
     </section>
   )
 }

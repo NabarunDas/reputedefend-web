@@ -70,11 +70,19 @@ describe("commercial receipt page", () => {
     expect(html).toContain("Stripe invoice reference")
     expect(html).toContain('href="/portal/payments"')
     expect(html).toContain("Back to billing")
-    expect(html).toContain('href="/portal/onboarding/setup"')
-    expect(html).toContain("Back to Setup Centre")
+    expect(html).not.toContain("Back to Setup Centre")
     expect(html).toContain(`/api/portal/payments/commercial-receipt?selector=${selector}`)
     expect(html).toContain("Download PDF")
     expect(html).toContain("Print")
+
+    const telloya = await CommercialReceiptPage({
+      searchParams: Promise.resolve({ selector, product: "telloya", return: "setup" }),
+    })
+    const telloyaHtml = renderToStaticMarkup(telloya)
+    expect(telloyaHtml).toContain('href="/portal/onboarding/setup"')
+    expect(telloyaHtml).toContain("Back to Setup Centre")
+    expect(telloyaHtml).not.toContain("Back to billing")
+    expect(telloyaHtml).toContain("ProfileRelaunch")
   })
 
   it("keeps taxable Complete receipts on the same BillingDocument design", async () => {

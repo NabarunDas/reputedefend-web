@@ -934,4 +934,47 @@ describe("Telloya operational ingest", () => {
       summary: "redacted",
     })
   })
+
+  it("classifies an open telephone-test window as non-billable and leaves other calls as customer usage", async () => {
+    await db.query(
+      `insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, release_id,
+        configuration_version, instruction_version, business_e164, allocated_e164, agent_ref,
+        approved_caller_e164, environment, status, expires_at, request_id
+      ) values (
+        $1, $2, $3, $4, gen_random_uuid(),
+        1, 1, '+441242555010', $5, $6,
+        '+447700900111', 'dev', 'open', now() + interval '30 minutes', gen_random_uuid()
+      )`,
+      [SUB_A, CUSTOMER, BUSINESS, LOCATION, NUMBER_A, AGENT],
+    )
+    const correlated = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_window",
+      bodySha256: digest("call_ops_window-ended"),
+      fromNumber: "+447700900111",
+      forwardedFrom: "+441242555010",
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(correlated).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    expect(await billedCustomerPhone("call_ops_window")).toBe(0)
+    const otherNumber = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_other_number",
+      bodySha256: digest("call_ops_other_number-ended"),
+      toNumber: NUMBER_B,
+      agentId: AGENT_B,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(otherNumber).toMatchObject({ outcome: "accepted", callScope: "customer_phone" })
+    expect(await billedCustomerPhone("call_ops_other_number")).toBe(1)
+  })
 })

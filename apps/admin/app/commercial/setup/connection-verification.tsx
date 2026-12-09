@@ -107,6 +107,7 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
       <p>{progress.dependency}</p>
       <p className="muted">A passed connection cannot be recorded until a call to the customer’s own number is shown to have been forwarded. This page does not place that call or change the customer’s telephone settings.</p>
       <ReleasePanel item={item} place={place} pending={pending} onReleased={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
+      <PreparationPanel item={item} place={place} pending={pending} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
       {place.verificationStatus === "failed" ? <Notice tone="warning"><span role="status">{place.failureReason === "incorrect_routing" ? "The controlled test call did not match this customer, location, number, or receptionist. Correct the forwarding or the provider binding, then record another failed check only against that test." : "The controlled test call did not complete. Ask the customer to check the forwarding condition, then record another check against that test."}</span></Notice> : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="button" disabled={pending || place.acceptanceStatus !== "accepted"} onClick={() => void send({ ...identity, operation: "confirm_forwarding" })}>Customer has configured forwarding</button>
@@ -133,6 +134,93 @@ const releaseCopy: Record<string, string> = {
   mismatch: "The shared instruction is not the allocated answering number.",
   acceptance: "The customer has not accepted this receptionist.",
   internal_test: "The current internal test has not passed.",
+  business_number: "The customer's own business number is not recorded.",
+  unsafe_instruction: "The shared instruction still says not to enable forwarding.",
+  revert_plan: "The shared instruction does not say how to turn forwarding off.",
+}
+
+function safeInstruction(allocated: string | null): string {
+  const number = allocated ?? "the allocated answering number"
+  return `Forward unanswered calls from the customer's own business number to ${number}. If the controlled test fails, turn forwarding off with the telephone provider so calls return to the business number. This instruction does not change the telephone line by itself and does not switch on live answering.`
+}
+
+function PreparationPanel({
+  item,
+  place,
+  pending,
+  onDone,
+}: {
+  item: SetupQueueItem
+  place: ConnectionLocation
+  pending: boolean
+  onDone: (message: string, tone: "success" | "danger") => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  const [telephone, setTelephone] = useState(place.businessNumber ?? "")
+  const [instruction, setInstruction] = useState(place.instructionText && !/do not enable/i.test(place.instructionText) ? place.instructionText : safeInstruction(place.allocatedNumber))
+  const [caller, setCaller] = useState("")
+  const [evidenceRef, setEvidenceRef] = useState("")
+  async function post(body: Record<string, unknown>) {
+    setBusy(true)
+    try {
+      const response = await fetch("/api/commercial/telephone-test", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          subscriptionVersion: item.subscriptionVersion,
+          locationId: place.locationId,
+          configurationVersion: place.configurationVersion,
+          ...body,
+        }),
+      })
+      const payload = await response.json().catch(() => null) as { message?: string } | null
+      const text = typeof payload?.message === "string" ? payload.message : "The telephone step could not be recorded. Reload the customer before trying again."
+      onDone(text, response.ok ? "success" : "danger")
+      if (!uncertain(response.status)) setKey(crypto.randomUUID())
+    } catch {
+      onDone("The telephone step could not be recorded. Reload the customer before trying again.", "danger")
+    } finally {
+      setBusy(false)
+    }
+  }
+  const test = place.telephoneTest
+  return (
+    <section>
+      <h4>Connection preparation</h4>
+      <p>Record the customer’s own number and how to turn forwarding off. Releasing the answering number does not place a call, and a confirmation from the customer is not a technical check.</p>
+      <label>Business number
+        <input value={telephone} onChange={event => setTelephone(event.target.value)} autoComplete="off" placeholder="+441242555010" />
+      </label>
+      <label>Instruction, including the revert step
+        <textarea value={instruction} onChange={event => setInstruction(event.target.value)} rows={5} />
+      </label>
+      <button type="button" disabled={pending || busy || place.acceptanceStatus !== "accepted"} onClick={() => void post({
+        operation: "record_preparation",
+        customerTelephone: telephone.trim(),
+        instructionText: instruction.trim(),
+      })}>Record business number</button>
+      <button type="button" disabled={pending || busy} onClick={() => void post({ operation: "reconcile_binding" })}>Register inactive binding</button>
+      <h4>Controlled telephone test</h4>
+      <p>Open a 30-minute window, then place the test from a separate phone to the business number. This page does not start that call. A call straight to the answering number checks reachability only.</p>
+      {test ? <p role="status">Test window: {test.status}{test.outcome ? `, result ${test.outcome}` : ""}.{test.approvedCaller ? ` Approved caller ${test.approvedCaller}.` : ""}</p> : <p>No test window is open.</p>}
+      <label>Approved test caller
+        <input value={caller} onChange={event => setCaller(event.target.value)} autoComplete="off" placeholder="+447700900123" />
+      </label>
+      <button type="button" disabled={pending || busy || !place.releaseId} onClick={() => void post({ operation: "open_session", approvedCaller: caller.trim() })}>Open a 30-minute test</button>
+      <label>Recorded provider call
+        <input value={evidenceRef} onChange={event => setEvidenceRef(event.target.value)} autoComplete="off" />
+      </label>
+      <button type="button" disabled={pending || busy || !test?.sessionId || !evidenceRef.trim()} onClick={() => void post({
+        operation: "record_result",
+        result: "passed",
+        sessionId: test?.sessionId,
+        providerCallRef: evidenceRef.trim(),
+      })}>Record forwarding evidence</button>
+      <p className="muted">Passed is refused unless the correlated call shows the business number as the forwarded-from number. A missing carrier field stays pending. No email is sent from this step.</p>
+    </section>
+  )
 }
 
 function ReleasePanel({

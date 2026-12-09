@@ -104,6 +104,8 @@ function ingestPayload(input: {
     callId: input.call.callId,
     bodySha256: input.hash,
     toNumber: input.call.toNumber,
+    fromNumber: input.call.fromNumber ?? null,
+    forwardedFrom: input.call.forwardedFrom ?? null,
     agentId: input.call.agentId,
     callScope: input.call.callType === "web_call" ? "admin_web_qa" : "customer_phone",
     durationSeconds: input.call.durationSeconds,

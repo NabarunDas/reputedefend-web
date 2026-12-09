@@ -2400,6 +2400,25 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_forwarding_confirmation_v1",
     },
   },
+  {
+    // Source-only. Telephone preparation, controlled test sessions, and
+    // correlation of an open test window onto the existing Retell ingest.
+    // Does not drop service_provisions_live_closed. Do not apply to hosted
+    // DEV or Production. Do not replay 20261209140000.
+    // Repository file: 62763 bytes. MD5 9efb80cbf8ac1f6793ef3d557ec62269.
+    // SHA-256 b4241d1512bea2442da481939249bbb1b9e74003518be8c988073e210e10ede7.
+    version: "20261209160000",
+    filename: "20261209160000_telloya_voice_operations_v1.sql",
+    step: "Telloya voice operations",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya voice operations",
+      probe: "public.admin_commercial_open_telephone_test_v1",
+    },
+  },
 ]
 
 /**
@@ -2411,8 +2430,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261208210000` (entry 149). Repository migration head is `20261209140000`
- * (source-only, pending — customer experience, forwarding confirmation).
+ * `20261208210000` (entry 149). Repository migration head is `20261209160000`
+ * (source-only, pending — voice operations). `20261209140000` is also
+ * source-only in this manifest and must not be replayed.
  * `20261207180000` is applied exactly once and must not be replayed.
  * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.

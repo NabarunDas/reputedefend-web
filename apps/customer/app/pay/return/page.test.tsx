@@ -265,7 +265,7 @@ describe("payment return page", () => {
     expect(document.body.textContent).toContain("CM-26-ABCDEF")
     expect(screen.getByRole("link", { name: "View your receipt" })).toHaveAttribute(
       "href",
-      `/portal/payments/commercial-receipt?selector=${receipt}`,
+      `/portal/payments/commercial-receipt?selector=${receipt}&return=setup&product=telloya`,
     )
     expect(screen.getByRole("link", { name: "Continue setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
   })

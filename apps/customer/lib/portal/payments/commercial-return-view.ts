@@ -1,6 +1,7 @@
 import { formatMoney } from "../../../../../lib/money"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { OFFER_REF } from "../onboarding/offer-types"
+import { withProductContext } from "../product-context"
 import type { CommercialPaymentConfirmation } from "./commercial-confirmation"
 import type { PaymentReturnLink, PaymentReturnView } from "./return-view"
 
@@ -156,13 +157,18 @@ export function commercialPaymentReturnView(
       ],
       links: [
         ...(confirmation.receiptSelector
-          ? [{ href: `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`, label: "View your receipt" }]
+          ? [{
+            href: confirmation.product === "Telloya"
+              ? withProductContext(`/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}&return=setup`, "telloya")
+              : `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`,
+            label: "View your receipt",
+          }]
           : []),
         ...(confirmation.setupEligible
           ? [{ href: "/portal/onboarding/setup", label: "Continue setup" }]
           : [{ href: "/portal/onboarding", label: "Open setup progress" }]),
         { href: `/portal/onboarding/offer/${confirmation.offerRef}`, label: "View accepted offer" },
-        { href: "/portal/payments", label: "Open billing" },
+        { href: confirmation.product === "Telloya" ? "/portal/payments?product=telloya" : "/portal/payments", label: "Open billing" },
       ],
       refresh: false,
       offerRef: confirmation.offerRef,

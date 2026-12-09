@@ -150,6 +150,12 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       callId,
       agentId: call.agent_id,
       toNumber,
+      fromNumber: normaliseTelephone(call.from_number),
+      forwardedFrom: normaliseTelephone(
+        call.forwarded_from
+        ?? (isRecord(call.metadata) ? call.metadata.forwarded_from : null)
+        ?? (isRecord(call.retell_llm_dynamic_variables) ? call.retell_llm_dynamic_variables.forwarded_from : null),
+      ),
       callType: isWeb ? "web_call" : "phone_call",
       disconnectionReason: disconnectionFrom(call),
       durationSeconds: duration.seconds,

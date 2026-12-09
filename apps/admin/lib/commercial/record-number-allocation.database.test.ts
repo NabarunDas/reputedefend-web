@@ -3109,7 +3109,32 @@ describe("customer demonstration and receptionist acceptance", () => {
     const waiting = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect((waiting.locations as Row[])[0]).toMatchObject({ stage: "waiting_for_telloya", e164: null, releaseId: null, verified: false, live: false })
     const beforeRelease = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
-    expect((beforeRelease.locations as Row[])[0]).toMatchObject({ releaseReady: true, releaseId: null, releaseBlockers: [] })
+    expect((beforeRelease.locations as Row[])[0]).toMatchObject({ releaseReady: false, releaseId: null })
+    expect((beforeRelease.locations as Row[])[0].releaseBlockers).toEqual(expect.arrayContaining(["business_number", "unsafe_instruction", "revert_plan"]))
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])).toMatchObject({ status: "denied", reason: "not_ready", live: false, forwardingVerified: false })
+    const allocatedForSafe = "+441632963011"
+    const safeInstruction = `Forward unanswered calls from the business number to ${allocatedForSafe}. If this controlled test fails, turn forwarding off with the telephone provider so calls return to the business number. This note does not enable live answering and does not change the customer's telephone line by itself. The receptionist stays off until a later approved activation.`
+    expect(await rpc<Row>("admin_commercial_record_connection_preparation_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({
+        locationId: high,
+        configurationVersion: 1,
+        customerTelephone: "+441242555010",
+        instructionText: safeInstruction,
+        attestation: "The operator recorded the business number and the revert instruction.",
+      }),
+    ])).toMatchObject({ status: "ok", live: false, forwardingVerified: false })
+    const preparedRelease = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect((preparedRelease.locations as Row[])[0]).toMatchObject({ releaseReady: true, businessNumber: "+441242555010", releaseId: null })
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       randomUUID(),
@@ -3173,6 +3198,34 @@ describe("customer demonstration and receptionist acceptance", () => {
     const adminWithdrawn = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
     expect((adminWithdrawn.locations as Row[])[0]).toMatchObject({ verificationStatus: "withdrawn", releaseId, releaseReady: true })
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
+    const rebound = await rpc<Row>("admin_commercial_reconcile_voice_binding_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({ locationId: high }),
+    ])
+    expect(rebound).toMatchObject({ status: "ok", active: false, live: false })
+    const activeBindings = await rows<{ count: number }>(`select count(*)::int as count from public.telloya_voice_number_bindings where active = true`)
+    expect(activeBindings).toEqual([{ count: 0 }])
+    const openedSession = await rpc<Row>("admin_commercial_open_telephone_test_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({ locationId: high, approvedCaller: "+447700900111" }),
+    ])
+    expect(openedSession).toMatchObject({ status: "ok", callPlaced: false, live: false, forwardingVerified: false })
+    expect(await rpc<Row>("admin_commercial_record_telephone_test_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({ sessionId: openedSession.sessionId, operation: "passed", providerCallRef: "call_missing_forward" }),
+    ])).toMatchObject({ status: "denied", reason: "call_not_recorded", live: false, forwardingVerified: false })
+    const readiness = (await rows<{ value: Row }>(`select admin_private.commercial_activation_readiness_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect(readiness.activationPermitted).toBe(false)
+    expect(readiness.blocker).toBe("live_activation_closed")
   })
 
   it("publishes an empty service and answer list without inventing them, and withholds the number until release", async () => {

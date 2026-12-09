@@ -249,6 +249,13 @@ export type ConnectionLocation = {
   releaseId?: string | null
   releaseReady?: boolean | null
   releaseBlockers?: string[]
+  telephoneTest?: {
+    sessionId: string | null
+    status: string
+    expiresAt: string | null
+    outcome: string | null
+    approvedCaller: string | null
+  } | null
 }
 
 export type ConnectionProgress = {
@@ -682,7 +689,7 @@ function publishedSnapshot(value: unknown): PublishedSnapshot | null {
   }
 }
 
-const releaseBlockerCodes = ["payment", "provision", "allocation", "instruction", "mismatch", "acceptance", "internal_test"]
+const releaseBlockerCodes = ["payment", "provision", "allocation", "instruction", "mismatch", "acceptance", "internal_test", "business_number", "unsafe_instruction", "revert_plan"]
 
 function releaseBlockers(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -748,6 +755,21 @@ function reviewNotice(value: unknown): ReviewNotice | null | undefined {
   }
 }
 
+function telephoneTest(value: unknown): ConnectionLocation["telephoneTest"] {
+  if (value == null) return null
+  if (typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (typeof row.status !== "string") return null
+  const sessionId = typeof row.id === "string" && uuid.test(row.id) ? row.id : null
+  return {
+    sessionId,
+    status: row.status,
+    expiresAt: typeof row.expiresAt === "string" ? row.expiresAt : null,
+    outcome: typeof row.outcome === "string" ? row.outcome : null,
+    approvedCaller: typeof row.approvedCaller === "string" ? row.approvedCaller : null,
+  }
+}
+
 function connectionProgress(value: unknown): ConnectionProgress | null | undefined {
   if (value === undefined || value === null) return null
   if (!value || typeof value !== "object") return undefined
@@ -787,6 +809,7 @@ function connectionProgress(value: unknown): ConnectionProgress | null | undefin
       releaseId: typeof location.releaseId === "string" && uuid.test(location.releaseId) ? location.releaseId : null,
       releaseReady: typeof location.releaseReady === "boolean" ? location.releaseReady : null,
       releaseBlockers: releaseBlockers(location.releaseBlockers),
+      telephoneTest: telephoneTest(location.telephoneTest),
     })
   }
   return {

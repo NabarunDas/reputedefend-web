@@ -87,6 +87,8 @@ export type ProjectedCall = {
   callId: string
   agentId: string
   toNumber: string | null
+  fromNumber?: string | null
+  forwardedFrom?: string | null
   callType: ProjectedCallType
   disconnectionReason: string | null
   durationSeconds: number | null

@@ -3384,8 +3384,18 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
       adminToken, randomUUID(), armed.prepared.subscription,
     ])).toMatchObject({ status: "denied", reason: "authorization_required", queued: false, delivered: false })
+    const summaryId = (await rows<{ id: string }>(
+      "select id from admin_private.commercial_telephone_test_summaries where session_id = $1",
+      [telephoneSession.id],
+    ))[0].id
+    const noticePayload = {
+      authorizeTestDelivery: true,
+      summaryId,
+      locationId: high,
+      customerOrigin: "https://profilerelaunch-customer-git-develop-abc.vercel.app",
+    }
     expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify(noticePayload),
     ])).toMatchObject({ status: "denied", reason: "recipient_not_allowlisted", queued: false })
     expect(await rows<{ count: number }>("select count(*)::int as count from public.communications")).toEqual(communicationsBefore)
     await db.query(
@@ -3394,15 +3404,15 @@ describe("customer demonstration and receptionist acceptance", () => {
     )
     const noticeRequest = randomUUID()
     const queuedNotice = await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify(noticePayload),
     ])
     expect(queuedNotice).toMatchObject({ status: "queued", deliveryStatus: "NONE", queued: true, delivered: false, live: false })
     const noticeId = String(queuedNotice.communicationId)
     expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify(noticePayload),
     ])).toEqual(queuedNotice)
     expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify(noticePayload),
     ])).toMatchObject({ status: "replay", communicationId: noticeId })
     expect(await rows<{ count: number }>(
       "select count(*)::int as count from public.communications where template_key = 'TELLOYA_TEST_SUMMARY'",
@@ -3415,12 +3425,26 @@ describe("customer demonstration and receptionist acceptance", () => {
       "select body_text, recipient, delivery_status from public.communications where id = $1",
       [noticeId],
     ))[0]
-    expect(noticeBody.body_text).toBe("ABC Plumbing test summary for the authorised customer.")
+    expect(noticeBody.body_text.startsWith("ABC Plumbing test summary for the authorised customer.")).toBe(true)
+    expect(noticeBody.body_text).toContain("/portal/onboarding/setup/")
+    expect(noticeBody.body_text).toContain("/connection")
     expect(noticeBody.recipient).toBe("alex.begin@example.com")
     expect(noticeBody.delivery_status).toBe("NONE")
+    const html = (await rows<{ body_html: string }>("select body_html from public.communications where id = $1", [noticeId]))[0].body_html
+    expect(html).toContain("Open the controlled test record")
+    expect(html).not.toContain("<script")
+    await db.query(
+      `insert into admin_private.dev_mail_dispatch_activation(id, active_from, note)
+       values (1, now() - interval '1 day', 'Disposable Telloya dispatch activation')
+       on conflict (id) do nothing`,
+    )
+    const claimed = await rpc<Row>("dev_mail_dispatch_claim_v1", [
+      noticeId, "https://profilerelaunch-customer-git-develop-abc.vercel.app",
+    ])
+    expect(claimed).toMatchObject({ status: "success" })
     expect(await rpc<Row>("dev_mail_dispatch_claim_v1", [
       noticeId, "https://profilerelaunch-customer-git-develop-abc.vercel.app",
-    ])).toMatchObject({ status: "denied", reason: "not_send_email" })
+    ])).toMatchObject({ status: "conflict", reason: "leased" })
     const acceptedNotice = await rpc<Row>("communication_mark_provider_accepted_v1", [
       noticeId, "resend", "msg_voice_test_summary", `send-email:${noticeId}:v1`,
     ])
@@ -3464,6 +3488,84 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(requirementStatus("notification")).toBe("met")
     expect(String((afterEvidence.requirements as Row[]).find(row => row.id === "notification")?.explanation)).toMatch(/recorded as delivered/)
     await db.query("update admin_private.commercial_telephone_test_sessions set status = 'revoked' where id = $1", [telephoneSession.id])
+    const allocated = (await rows<{ e164: string; agent_ref: string }>(
+      `select e164, agent_ref from admin_private.commercial_location_allocations
+       where subscription_id = $1 and location_id = $2 order by version desc limit 1`,
+      [armed.prepared.subscription, high],
+    ))[0]
+    const providerRead = {
+      phone_number: allocated.e164,
+      phone_number_type: "custom",
+      inbound_agent_id: null,
+      outbound_agent_id: null,
+      inbound_webhook_url: "https://dev-hooks.profilerelaunch.com/api/webhooks/retell",
+      agent_id: allocated.agent_ref,
+      version: 0,
+    }
+    expect(await rpc<Row>("admin_commercial_record_provider_configuration_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({
+        locationId: high,
+        approveProviderConfiguration: true,
+        backupRoutingDisabled: true,
+        diversionIsTrunkDid: true,
+        trunkName: "profilerelaunch-retell-test",
+        agentVersion: 0,
+        providerRead: { ...providerRead, inbound_agent_id: "agent_still_assigned" },
+      }),
+    ])).toMatchObject({ status: "denied", reason: "default_inbound_agent", live: false, callPlaced: false })
+    expect(await rpc<Row>("admin_commercial_record_provider_configuration_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({
+        locationId: high,
+        approveProviderConfiguration: true,
+        backupRoutingDisabled: true,
+        diversionIsTrunkDid: true,
+        trunkName: "profilerelaunch-retell-test",
+        agentVersion: 0,
+        providerRead,
+      }),
+    ])).toMatchObject({ status: "ok", agentVersion: 0, live: false, forwardingVerified: false, callPlaced: false })
+    const direct = await rpc<Row>("admin_commercial_open_telephone_test_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({ locationId: high, approvedCaller: "+447700900111", intent: "direct", authorizeDirectTest: true }),
+    ])
+    expect(direct).toMatchObject({ status: "ok", intent: "DIRECT_REACHABILITY", live: false, forwardingVerified: false, callPlaced: false })
+    const reservePayload = {
+      environment: "dev",
+      toNumber: allocated.e164,
+      approvedCallerE164: "+447700900111",
+      providerCallRef: "call_direct_once",
+      assertedSubscriptionId: "44444444-4444-4444-8444-444444444441",
+    }
+    expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [
+      JSON.stringify({ ...reservePayload, approvedCallerE164: "+447700900222" }),
+    ])).toMatchObject({ status: "denied", reason: "unexpected_caller", billable: false })
+    const reserved = await rpc<Row>("commercial_telephone_reserve_inbound_v1", [JSON.stringify(reservePayload)])
+    expect(reserved).toMatchObject({ status: "admitted", billable: false, controlledTest: true, agentRef: allocated.agent_ref, agentVersion: 0 })
+    expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [JSON.stringify(reservePayload)])).toMatchObject({
+      status: "replay", decision: "admitted", admissionRef: reserved.admissionRef, billable: false,
+    })
+    expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [
+      JSON.stringify({ ...reservePayload, providerCallRef: "call_direct_second" }),
+    ])).toMatchObject({ status: "denied", reason: "window_already_bound", billable: false })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_usage_events where call_scope = 'customer_phone' and provider_call_ref = 'call_direct_once'",
+    )).toEqual([{ count: 0 }])
+    await db.query("update admin_private.commercial_telephone_test_sessions set status = 'revoked' where id = $1", [String(direct.sessionId)])
+    await db.query(
+      "update admin_private.commercial_telephone_provider_configurations set status = 'revoked', revoked_at = now() where e164 = $1",
+      [allocated.e164],
+    )
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       randomUUID(),

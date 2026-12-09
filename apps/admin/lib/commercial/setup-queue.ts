@@ -261,6 +261,14 @@ export type ConnectionLocation = {
     label: "controlled_test"
     customerRead: boolean
   } | null
+  directTest?: {
+    sessionId: string | null
+    status: string
+    expiresAt: string | null
+    approvedCaller: string | null
+    agentVersion: number | null
+    intent: "DIRECT_REACHABILITY"
+  } | null
 }
 
 export type ConnectionProgress = {
@@ -768,6 +776,21 @@ function testSummary(value: unknown): ConnectionLocation["testSummary"] {
   return { summary: row.summary, label: "controlled_test", customerRead: row.customerRead }
 }
 
+function directTest(value: unknown): ConnectionLocation["directTest"] {
+  if (value == null) return null
+  if (typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (row.intent !== "DIRECT_REACHABILITY" || typeof row.status !== "string") return null
+  return {
+    sessionId: typeof row.id === "string" && uuid.test(row.id) ? row.id : null,
+    status: row.status,
+    expiresAt: typeof row.expiresAt === "string" ? row.expiresAt : null,
+    approvedCaller: typeof row.approvedCaller === "string" ? row.approvedCaller : null,
+    agentVersion: typeof row.agentVersion === "number" ? row.agentVersion : null,
+    intent: "DIRECT_REACHABILITY",
+  }
+}
+
 function telephoneTest(value: unknown): ConnectionLocation["telephoneTest"] {
   if (value == null) return null
   if (typeof value !== "object") return null
@@ -824,6 +847,7 @@ function connectionProgress(value: unknown): ConnectionProgress | null | undefin
       releaseBlockers: releaseBlockers(location.releaseBlockers),
       telephoneTest: telephoneTest(location.telephoneTest),
       testSummary: testSummary(location.testSummary),
+      directTest: directTest(location.directTest),
     })
   }
   return {

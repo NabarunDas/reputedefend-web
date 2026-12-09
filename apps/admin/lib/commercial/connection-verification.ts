@@ -7,6 +7,7 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
+import { readDevImportedNumber } from "./direct-number-configuration"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 
 const reply = (message: string, status: number) =>
@@ -214,7 +215,14 @@ export async function adminTelephoneTest(request: NextRequest) {
   if ("invalid" in raw) return reply("Check the telephone test and try again.", 400)
   const body = raw.body
   const operation = body.operation
-  if (operation !== "record_preparation" && operation !== "open_session" && operation !== "record_result" && operation !== "reconcile_binding") {
+  if (
+    operation !== "record_preparation"
+    && operation !== "open_session"
+    && operation !== "open_direct_session"
+    && operation !== "record_provider_configuration"
+    && operation !== "record_result"
+    && operation !== "reconcile_binding"
+  ) {
     return reply("Check the telephone test and try again.", 400)
   }
   if (!isUuid(body.subscriptionId) || !isUuid(body.locationId)) return reply("Check the telephone test and try again.", 400)
@@ -223,11 +231,13 @@ export async function adminTelephoneTest(request: NextRequest) {
   }
   const rpcName = operation === "record_preparation"
     ? "admin_commercial_record_connection_preparation_v1"
-    : operation === "open_session"
+    : operation === "open_session" || operation === "open_direct_session"
       ? "admin_commercial_open_telephone_test_v1"
-      : operation === "reconcile_binding"
-        ? "admin_commercial_reconcile_voice_binding_v1"
-        : "admin_commercial_record_telephone_test_v1"
+      : operation === "record_provider_configuration"
+        ? "admin_commercial_record_provider_configuration_v1"
+        : operation === "reconcile_binding"
+          ? "admin_commercial_reconcile_voice_binding_v1"
+          : "admin_commercial_record_telephone_test_v1"
   const payload: Record<string, unknown> = { locationId: body.locationId }
   if (operation === "record_preparation") {
     payload.configurationVersion = body.configurationVersion
@@ -236,6 +246,32 @@ export async function adminTelephoneTest(request: NextRequest) {
     payload.attestation = "The operator recorded the business number and the revert instruction for this location."
   }
   if (operation === "open_session") payload.approvedCaller = body.approvedCaller
+  if (operation === "open_direct_session") {
+    payload.approvedCaller = body.approvedCaller
+    payload.intent = "direct"
+    payload.authorizeDirectTest = true
+  }
+  if (operation === "record_provider_configuration") {
+    if (typeof body.e164 !== "string" || typeof body.agentRef !== "string" || typeof body.trunkName !== "string") {
+      return reply("Check the telephone test and try again.", 400)
+    }
+    if (typeof body.agentVersion !== "number" || !Number.isInteger(body.agentVersion) || body.agentVersion < 0) {
+      return reply("Check the telephone test and try again.", 400)
+    }
+    const read = await readDevImportedNumber({ e164: body.e164, agentRef: body.agentRef, agentVersion: body.agentVersion })
+    if (read.availability !== "safe") {
+      const message = read.reason === "default_inbound_agent"
+        ? "This number still has a default inbound agent. Remove it before recording the DEV configuration. No call was placed."
+        : "The provider configuration read is not safe for a DEV test. No call was placed."
+      return reply(message, 403)
+    }
+    payload.approveProviderConfiguration = true
+    payload.backupRoutingDisabled = body.backupRoutingDisabled === true
+    payload.diversionIsTrunkDid = body.diversionIsTrunkDid === true
+    payload.trunkName = body.trunkName
+    payload.agentVersion = body.agentVersion
+    payload.providerRead = read.providerRead
+  }
   if (operation === "record_result") {
     payload.sessionId = body.sessionId
     payload.operation = body.result
@@ -254,6 +290,10 @@ export async function adminTelephoneTest(request: NextRequest) {
         ? "The business number and revert instruction are recorded. This does not release the answering number or turn live answering on."
         : operation === "open_session"
           ? "A 30-minute test window is open. No call was placed."
+          : operation === "open_direct_session"
+            ? "A 30-minute direct reachability window is open. No call was placed, and this does not prove forwarding."
+            : operation === "record_provider_configuration"
+              ? "The DEV provider configuration read is recorded. Live answering stays off."
           : operation === "reconcile_binding"
             ? "An inactive binding was registered from the existing number owner. Live routing stays off."
             : result.outcome === "passed"

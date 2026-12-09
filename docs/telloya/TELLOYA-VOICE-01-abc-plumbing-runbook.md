@@ -1,89 +1,83 @@
-# TELLOYA-VOICE-01 — ABC Plumbing controlled test runbook
+# TELLOYA-VOICE-01 — ABC Plumbing DEV test runbook
 
-Reference `VC-26-W6WUPJ`. Receptionist Suzzane. Configuration 1. This runbook does not place a call, send an email, charge a card, buy a number, or turn live answering on. ChatGPT applies the hosted migration and supervises the real DEV test after review.
+Reference `VC-26-W6WUPJ`. Receptionist Suzzane. Configuration 1. This file does not place a call, send an email, charge a card, buy a number, or turn live answering on. ChatGPT applies the hosted migration and supervises the real DEV test after review.
+
+Reuse the existing Twilio SIP trunk `profilerelaunch-retell-test`, the imported number `+447380328705`, and the Retell agent already assigned to this customer. Do not buy a number, replace the trunk, or infer the agent id or version from the name Suzzane. Read both from the provider before the first test.
 
 ## What this change reuses
 
-- Receipt issuer stays ProfileRelaunch Ltd. Setup Centre now opens the receipt with `product=telloya` and `return=setup`, and the receipt shows one return link.
-- Signed Retell webhook stays `POST /api/webhooks/retell` on `dev-hooks.profilerelaunch.com`. No second webhook, queue, lead table, or meter.
-- Tenant for an operational call stays `admin_private.commercial_provider_number_owners`. An `alloc:` reference is not an operational binding.
-- `public.telloya_voice_number_bindings` can receive an inactive row copied from that owner. `active = true` stays rejected for a commercial agent.
-- Enquiry mail stays on the existing outbox, `TELLOYA_ENQUIRY_CAPTURED`, the DEV allowlist, and template approval. Provider acceptance is not delivery. `TELLOYA_TEST_SUMMARY`, `TELLOYA_CONNECTION_READY`, and `TELLOYA_ACTIVATION_CONFIRMATION` are inserted as DRAFT only. While the test-summary template is DRAFT, `admin_commercial_prepare_test_notice_v1` returns `skipped_draft_template` and inserts nothing. After a later approval, it queues one communication only when the customer has opened the current controlled-test summary, the command sets `authorizeTestDelivery` to true, and that customer's address is an enabled DEV test recipient. The body is that summary. The existing outbox records the queue. `dev_mail_dispatch_claim_v1` returns `not_send_email` for this template, so the queue is not a send. Delivery evidence is the existing provider-event function. Only `DELIVERED` on `TELLOYA_TEST_SUMMARY` for this subscription satisfies readiness.
-- Usage stays on `admin_private.commercial_usage_events`. A call correlated to the current open telephone-test session is `controlled_telephone_test` and is metered as non-customer usage. Other inbound calls stay `customer_phone`. A caller who is not the approved test caller is not billed and is not stored as a lead.
-- `service_provisions_live_closed` is unchanged. `admin_commercial_activation_v1` still returns `live_activation_closed`. `admin_commercial_activation_preflight_v1` reads the checklist and returns `closed` with `providerOperation` `none`. It does not call a provider.
+- Receipt issuer stays ProfileRelaunch Ltd. Setup Centre opens the receipt with `product=telloya` and `return=setup`.
+- Signed Retell webhook stays `POST /api/webhooks/retell` on `dev-hooks.profilerelaunch.com`.
+- Tenant for an operational call stays `admin_private.commercial_provider_number_owners`.
+- Enquiry mail stays on the existing outbox, DEV allowlist, and template approval. `TELLOYA_TEST_SUMMARY` is inserted as DRAFT. This change does not approve it and does not send it.
+- A controlled test is `controlled_telephone_test` and is not a `customer_phone` charge. An unexpected caller is not a lead, is not billed, and does not send mail.
+- `service_provisions_live_closed` is unchanged. Activation preflight returns `closed`, `providerOperation` `none`.
 
 ## Migration
 
 `supabase/migrations/20261209160000_telloya_voice_operations_v1.sql`
 
-- 114251 bytes
-- MD5 `220083041215d14a7d7cb6bfb99ea1d6`
-- SHA-256 `fdaa4b3c535bf6a7e7c84bcf6e584da8969fea86aa87baa8911fb34b15cfb6f7`
+- 184380 bytes
+- MD5 `ac5655d75477333413a43ca320d9a86d`
+- SHA-256 `8843e6e8ad8c1fffd9258dd9c8994724e28e7c5719bed447eb51a4450c8431f2`
 - `containsDataChange` false. `appliedToDev` false. Not safe to replay.
 - `20261209140000_telloya_customer_experience_v1.sql` is unchanged: 102826 bytes, MD5 `09f88c82cd1b8da441b393ca44710567`, SHA-256 `b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf`.
 
-The repository manifest still lists both `20261209140000` and `20261209160000` as not applied. Hosted DEV was reported at ledger entry 150 ending `20261209140000`. Do not replay that file. Apply `20261209160000` once, on DEV only, after review. Do not apply it to Production.
+The repository manifest still lists both files as not applied. Hosted DEV was reported at ledger entry 150 ending `20261209140000`. Do not replay that file. Apply `20261209160000` once, on DEV only, after review. Do not apply it to Production.
 
-## Flags, by name only
+## Flags
 
-| Name | Purpose | Safe default |
+| Name | Required value for the DEV test | Closed behaviour |
 | --- | --- | --- |
-| `TELLOYA_VOICE_WEBHOOK_ENABLED` | Accept signed Retell events | unset, webhook returns closed |
-| `TELLOYA_RETELL_DEV_API_KEY` | Verify the DEV Retell signature | unset, verification fails closed |
-| `TELLOYA_RETELL_PRODUCTION_API_KEY` | Verify the production Retell signature | unset |
-| `TELLOYA_INBOUND_ADMISSION_ENABLED` | Inbound admission lane | unset, fail closed |
-| `CUSTOMER_TELLOYA_WORKSPACE_ENABLED` | Customer Telloya reads | unset |
-| `CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED` | Setup Centre reads | unset |
-| `CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED` | Offer reads | unset |
+| `TELLOYA_VOICE_WEBHOOK_ENABLED` | exactly `true` | webhook returns closed |
+| `TELLOYA_RETELL_DEV_API_KEY` | the existing DEV key, not printed here | signature verification fails closed |
+| `TELLOYA_INBOUND_ADMISSION_ENABLED` | exactly `true` | inbound returns reject and reserves nothing |
+| `TELLOYA_RETELL_PRODUCTION_API_KEY` | leave unset for this test | production lane stays unverified |
 
-Do not print the values. Do not add a bypass of Vercel auth or of the Retell signature.
+Do not print secret values. Production admission stays unverified even when the DEV number has a current configuration read.
 
-## Evidence map
+## Two journeys
 
-| Area | Existing | This change | Still blocked |
-| --- | --- | --- | --- |
-| Receipt shell | Shared ProfileRelaunch document | Setup Centre link carries Telloya context and one return | None in the application |
-| Business number | Instruction field, often null | Audited new shared instruction version | ABC's real number is not in the database |
-| Release | Ready without a business number | Requires the current instruction, a Twilio line type, recorded revert, the owner row, and verified test-only admission | Admission stays unverified. Release returns `provider_admission_unverified`. The number is not published by the command |
-| Forwarding confirmation | Customer confirm and withdraw | Current confirmation is rechecked at open, ingest, and result. Withdrawal or a changed instruction invalidates it | Confirmed is not verified. Do not enable forwarding until the test is authorised |
-| Telephone test | Passed always denied | A session can be opened only after admission is verified. A correlated completed call, with an accepted `call_ended` receipt, is the routing and call-processing evidence in `connection_call_evidence_v1`. Passed stays `provider_forwarding_unverified` because provider evidence cannot be marked verified in this file | No pass is manufactured. A matching `forwarded_from` is stored as unverified and is not a pass |
-| Retell ingest | Signed webhook and operational ingest | Correlation requires the approved caller, agent, start time inside the open window, and the current release, allocation, configuration, and owner. A signed payload does not prove custom fields | No Twilio client. No number purchase. Metadata and dynamic-variable `forwarded_from` are ignored |
-| Binding | Owner table is the tenant source | Inactive binding copied from the owner | `active = true` stays rejected |
-| Summaries | Customer reads persisted leads for `customer_phone` | The labelled `controlled_test` summary is stored from the accepted call and shown on the Admin connection screen and the customer connection page. Opening it writes the audited read. `customerSummaryVerified` is true only after that read | A stored summary is not operational history and not forwarding proof |
-| Notifications | Enquiry outbox, delivery events, and allowlist | Draft templates. After a later approval, prepare queues the customer's own summary through `enqueue_outbox_v1` and `append_delivery_event_v1`. The send claim refuses the template | No email is sent. `PROVIDER_ACCEPTED` does not meet readiness. A bounce does not meet readiness |
-| Usage | `commercial_usage_events` | An accepted test ref is non-customer usage. A `customer_phone` row for that ref keeps usage outstanding | No Stripe charge |
-| Activation | Command closed | Readiness uses the current release and current evidence. Unproven rows stay outstanding. Preflight returns closed | Dropping `service_provisions_live_closed` is a later migration and is not in this file |
+Direct reachability does not use ABC's business number, a forwarding confirmation, or forwarding proof. It proves the dedicated DEV number, the owner agent, call processing, the labelled summary, non-billable usage, and delivery of that summary notice.
 
-## ABC Plumbing steps for the later DEV test
+Forwarded connection is a separate later test. It still requires the real business number, the current instruction and revert, a release, the customer's current confirmation, and trusted originating evidence of that business number. Twilio SIP Diversion on this trunk carries `+447380328705`, not the customer's number. Do not count Diversion, History-Info, a typed call id, a screenshot, or a destination-only completed call as forwarding proof. A direct test must not be recorded as passed and must not activate the service.
 
-Do this in order. Stop at the first blocked step. Do not invent the business number. Do not treat a browser test, a typed call id, a screenshot, or a call placed only to the answering number as a pass.
+## Direct test, in order
 
-1. Confirm payment is current, configuration 1 is the published receptionist Suzzane, acceptance is current, and the internal test matches that configuration.
-2. Record ABC Plumbing's authorised business number in E.164, with provider `twilio`, line type `landline`, `mobile`, or `voip`, and revert evidence that names how to turn forwarding off. A phrase in the instruction is not enough by itself. A new instruction version invalidates the previous release.
-3. Verify the provider configuration and safe test-only admission before any release. Today `call_inbound` stays `UNVERIFIED`, the reserve path returns `launch_blocked`, and a default inbound agent has not been verified. `admin_commercial_release_connection_test_v1` and `admin_commercial_open_telephone_test_v1` therefore return `provider_admission_unverified` even when every other gate passes. Leave the answering number hidden. Do not tell the customer to turn forwarding on.
-4. Publish the current release only after step 3 is actually verified in a later change. The customer then sees the answering number for that release. That is not verification and not live answering.
-5. The customer confirms forwarding for that release, with their own provider, only after the test is authorised. Withdrawal, an expired payment, or a changed instruction or allocation invalidates the confirmation. Confirmed is not verified.
-6. Open the 30-minute window and name the approved caller. The application does not dial. Execute the call only under the later supervised DEV test: from that approved phone, to the business number, under the agreed forwarding condition.
-7. Accept the signed Retell event only when the schema, signature, and call identity are valid. Correlate it only when the caller, agent, start time, release, allocation, configuration, and owner match the open window. Ignore `metadata.forwarded_from` and `retell_llm_dynamic_variables.forwarded_from`. A top-level `call.forwarded_from` is stored as unverified evidence. It does not pass the test. The accepted `call_ended` receipt, the lead, and the current owner row are what Admin uses for routing and call processing. `admin_commercial_record_telephone_test_v1` with operation `passed` stays `provider_forwarding_unverified` until a later verified carrier record exists. Do not mark the test passed in this change.
-8. After a correlated analysed call, the authorised customer opens Telephone connection and sees the labelled controlled-test summary for that location. That read is audited and is what makes `customerSummaryVerified` true. Another customer does not see it. It is not operational call history.
-9. Leave `TELLOYA_TEST_SUMMARY` as DRAFT. Prepare then returns `skipped_draft_template` and sends nothing. A later approval can queue the notice only with `authorizeTestDelivery` true, the audited summary, and an enabled DEV test recipient for that customer. The body is the summary. The send claim returns `not_send_email`. Record delivery only through the existing provider-event function. `PROVIDER_ACCEPTED` leaves notification outstanding. `DELIVERED` on this subscription's test notice is the only delivery evidence. Do not send the email during this change.
-10. Reconcile usage after the call: the accepted test ref is non-customer usage, and there is no `customer_phone` invoice line for that ref. An unexpected caller during the window is not a lead, is not billed, and does not send mail.
-11. Readiness may show individual rows as met only for evidence that is current. Forwarding stays outstanding while the test is not passed. Activation preflight stays `closed`, `providerOperation` is `none`, and there is nothing to roll back because nothing was attempted. Do not press activation.
+Stop at the first failed check. Do not open the window until step 4 is true.
 
-To revert a test the customer already configured: the customer turns forwarding off with their telephone provider. Do not change their line from this application. Revoke the test window in Admin.
+1. Deploy this revision and apply `20261209160000` once on DEV. Confirm the byte count and both checksums above. Leave Production untouched.
+2. Read the provider configuration. Do not change it in this step.
+   - Retell, Test ProfileRelaunch workspace: `GET https://api.retellai.com/get-phone-number/+447380328705` with the DEV key. The number must be custom telephony. `inbound_agent_id` and `outbound_agent_id` must be absent. `inbound_webhook_url` must be `https://dev-hooks.profilerelaunch.com/api/webhooks/retell`.
+   - `GET https://api.retellai.com/get-agent/{agent_id}?version={version}` must return the agent id and integer version already stored on the commercial owner row for this location. Record that integer. Do not use configuration version 1 as the agent version, and do not assume version 0.
+   - Twilio: the UK mobile `+447380328705` stays voice-enabled in IE1, with incoming handling on the SIP trunk `profilerelaunch-retell-test`. Do not purchase a number or replace the trunk.
+3. The owner console currently has an inbound agent assigned and the number-level inbound webhook unticked. ChatGPT changes that hosted Retell number only after this code is deployed, and only for this dedicated number: enable the inbound webhook, remove the default inbound agent, leave backup routing disabled, and leave outbound empty. If the console cannot keep the number with no default agent, stop. Do not turn on a permissive fallback. Until that read is safe, do not record configuration evidence and do not open a window.
+4. In Admin, record the provider configuration for the location. The command is `record_provider_configuration` on `POST /api/commercial/telephone-test`. It performs the two GETs above and then calls `admin_commercial_record_provider_configuration_v1` only when the number has no default inbound agent, no outbound agent, a custom number, and the webhook path. The operator must also send `approveProviderConfiguration`, `backupRoutingDisabled`, and `diversionIsTrunkDid` as true, plus the trunk name `profilerelaunch-retell-test` and the integer `agentVersion` from step 2. A read that still shows an inbound agent returns `default_inbound_agent` and writes nothing. This record is not proof that a call has happened.
+5. Prove rejection before any customer forwarding. With the flags on, send a signed `call_inbound` for `+447380328705` from a number that is not the approved caller. The response is HTTP 200 `{ "call_inbound": { "reject": true } }`. A webhook timeout or a non-2xx response is also a failed attempt: with no default inbound agent, Retell disconnects instead of answering. Do not continue if a failed webhook connects a call.
+6. Open the direct window. `POST /api/commercial/telephone-test` with `operation` `open_direct_session`, the location, and the approved caller. The server sets `intent` `direct` and `authorizeDirectTest` true. This requires current payment, acceptance, the passed internal test, the owner row, the current configuration read, the DEV lane, and no other open window. It does not require a business number or a release. It returns a 30-minute session and does not dial.
+7. The approved person places one call from the approved phone to `+447380328705`. The application does not place it. Retell sends `call_inbound` with the preallocated `call_id`. The webhook returns `override_agent_id` from the owner row, `override_agent_version` from the recorded read, and `metadata.admission_id` generated by the server. The same `call_id` retries the same admission. A second `call_id` in that window is rejected. Asserted subscription, business, and location ids in the payload are ignored.
+8. Inspect the signed `call_ended` and `call_analyzed` events. The admitted call is `controlled_telephone_test`. It has no `customer_phone` usage row. An unexpected caller during the window, or any other call to this number while the configuration read is current, stays unbound: no lead, no bill, no email. Diversion is not stored as forwarding proof.
+9. The authorised customer opens Telephone connection and sees the labelled controlled-test summary for that location. That read is audited. Another customer does not see it.
+10. Leave the template DRAFT until a person approves `TELLOYA_TEST_SUMMARY` outside this migration. Then call `admin_commercial_prepare_test_notice_v1` with `authorizeTestDelivery` true, the current `summaryId`, `locationId`, and the DEV customer origin `https://profilerelaunch-customer-git-develop-<name>.vercel.app`. The recipient must already be an enabled row in `telloya_enquiry_notification_test_recipients`. The body contains the escaped summary and one link to `/portal/onboarding/setup/<VC-ref>/connection`. A second request for the same summary does not create a second communication.
+11. The existing DEV dispatch must already be activated (`dev_mail_dispatch_activation`). `dev_mail_dispatch_claim_v1` can then claim that one communication. A second claim while the lease is live returns `leased`. `communication_mark_provider_accepted_v1` is not delivery. `communication_apply_provider_event_v1` with `email.delivered` for that provider message is delivery. Readiness notification is met only for that linked communication. Another subscription's delivered notice does not count. Do not send the email while developing this change. The supervised DEV test sends it only to the allowlisted address after the template approval.
+12. Close the window in Admin by revoking the session. Revoke the provider-configuration row before any unrelated traffic should be classified again. To stop answering immediately, disable `TELLOYA_INBOUND_ADMISSION_ENABLED` or remove the inbound webhook. Do not assign a default inbound agent as the rollback. A default agent would answer when the webhook fails.
 
-## What ChatGPT can do after review, and what stays with the account owner
+Direct results may show routing, call processing, the summary read, exact usage, and exact delivery as met. Forwarding stays outstanding. Activation stays closed.
 
-ChatGPT can apply `20261209160000` on DEV, confirm the checksum, and leave the webhook flag and signature key as they already are. ChatGPT can watch one allowlisted mail only after a separate approval.
+## Forwarded test, only after the direct test
 
-The account owner, in the provider consoles, confirms the Twilio number already allocated to the Retell agent, the webhook URL, and the signature key's presence. Nobody buys a number, creates an agent, or edits production from this change. A real call and a real email wait for that later supervised test.
+Do this only when ABC's business number is known. Do not invent it.
 
-## Provider gap
+1. Record the business number, Twilio line type, and a revert instruction that says how to turn forwarding off.
+2. Release the answering number with `admin_commercial_release_connection_test_v1`. Release stays denied with `provider_admission_unverified` until the configuration read for the allocated number is current.
+3. The customer confirms that release. Withdrawal or a newer instruction invalidates it. Confirmed is not verified.
+4. Open `open_session` for the approved caller. This is `FORWARDED_CONNECTION`. It still requires the release, the business number, and the current confirmation.
+5. The approved person calls the business number. The signed event must show the business number from a trusted originating field. Diversion on this trunk is the Twilio DID and is not that proof. `admin_commercial_record_telephone_test_v1` with `passed` stays `provider_forwarding_unverified` until that evidence exists.
+6. A forwarded pass still does not set the service LIVE.
 
-These stay blocked. This change does not invent a pass or a verified inbound response.
+## Rollback
 
-- Retell `call_inbound` remains `UNVERIFIED`. The reserve path returns `launch_blocked`. A default inbound agent has not been verified, so a failed inbound attempt must not connect a call. Release and open stay denied with `provider_admission_unverified`.
-- A signed Retell payload authenticates the sender. It does not prove `forwarded_from`, metadata, or dynamic variables. This file stores a top-level `call.forwarded_from` as `unverified` and has no function that can set that evidence to verified.
-- Twilio `ForwardedFrom` is carrier-dependent. This repository has no Twilio client and does not request a call detail record. Until a verified provider CDR shows the original business number on the same call, forwarding stays `provider_forwarding_unverified`.
-- Draft templates are not approved, so no test, connection, or activation email can be queued. Delivery still needs the existing allowlist and an explicit DEV authorisation.
-- `service_provisions_live_closed` remains. Preflight does not attempt a provider operation.
+- Revoke the open session and the current provider-configuration row.
+- Set `TELLOYA_INBOUND_ADMISSION_ENABLED` to any value other than `true`, or remove the number's inbound webhook.
+- Do not assign a default inbound agent and do not enable backup routing. Either one answers when the webhook fails.
+- If the customer already changed forwarding, they turn it off with their own telephone provider. This application does not change their line.

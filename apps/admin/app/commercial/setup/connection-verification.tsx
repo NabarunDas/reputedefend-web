@@ -146,7 +146,7 @@ const releaseCopy: Record<string, string> = {
   revert_plan: "The shared instruction does not say how to turn forwarding off.",
   provider_line: "The telephone provider and line type are not recorded with the revert step.",
   owner_binding: "The allocated number is not tied to this customer and location.",
-  provider_admission: "Inbound admission is unverified, so the answering number stays hidden.",
+  provider_admission: "No current DEV provider-configuration read is recorded for this number, so the answering number stays hidden.",
 }
 
 function safeInstruction(allocated: string | null): string {
@@ -212,13 +212,17 @@ function PreparationPanel({
         instructionText: instruction.trim(),
       })}>Record business number</button>
       <button type="button" disabled={pending || busy} onClick={() => void post({ operation: "reconcile_binding" })}>Register inactive binding</button>
-      <h4>Controlled telephone test</h4>
-      <p>Open a 30-minute window, then place the test from a separate phone to the business number. This page does not start that call. A call straight to the answering number checks reachability only.</p>
-      {test ? <p role="status">Test window: {test.status}{test.outcome ? `, result ${test.outcome}` : ""}.{test.approvedCaller ? ` Approved caller ${test.approvedCaller}.` : ""}</p> : <p>No test window is open.</p>}
       <label>Approved test caller
         <input value={caller} onChange={event => setCaller(event.target.value)} autoComplete="off" placeholder="+447700900123" />
       </label>
-      <button type="button" disabled={pending || busy || !place.releaseId} onClick={() => void post({ operation: "open_session", approvedCaller: caller.trim() })}>Open a 30-minute test</button>
+      <h4>Direct reachability test</h4>
+      <p>This uses the dedicated DEV number only. It does not use the customer’s business number and it does not prove forwarding. This page does not start the call.</p>
+      {place.directTest ? <p role="status">Direct window: {place.directTest.status}.{place.directTest.approvedCaller ? ` Approved caller ${place.directTest.approvedCaller}.` : ""}{place.directTest.agentVersion != null ? ` Agent version ${place.directTest.agentVersion}.` : ""}</p> : <p>No direct window is open.</p>}
+      <button type="button" disabled={pending || busy} onClick={() => void post({ operation: "open_direct_session", approvedCaller: caller.trim() })}>Open a 30-minute direct test</button>
+      <h4>Forwarded connection test</h4>
+      <p>Open a 30-minute window, then place the test from a separate phone to the business number. This page does not start that call.</p>
+      {test ? <p role="status">Forwarded window: {test.status}{test.outcome ? `, result ${test.outcome}` : ""}.{test.approvedCaller ? ` Approved caller ${test.approvedCaller}.` : ""}</p> : <p>No forwarded window is open.</p>}
+      <button type="button" disabled={pending || busy || !place.releaseId} onClick={() => void post({ operation: "open_session", approvedCaller: caller.trim() })}>Open a 30-minute forwarded test</button>
       <label>Recorded provider call
         <input value={evidenceRef} onChange={event => setEvidenceRef(event.target.value)} autoComplete="off" />
       </label>

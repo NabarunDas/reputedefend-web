@@ -1111,4 +1111,64 @@ describe("Telloya operational ingest", () => {
     )
     expect(summaries).toEqual([{ label: "controlled_test", summary: "Caller asked about a birthday cake." }])
   })
+
+  it("classifies one admitted direct call as non-billable and quarantines every other call on that DEV number", async () => {
+    await db.query(
+      `insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent, backup_routing_disabled,
+        inbound_webhook_configured, outbound_agent_absent, telephony, trunk_name, diversion_is_trunk_did,
+        webhook_url, provider_read, source, status, approved_by, request_id
+      ) values (
+        'dev', $1, $2, 0, true, true, true, true, 'custom', 'profilerelaunch-retell-test', true,
+        'https://dev-hooks.profilerelaunch.com/api/webhooks/retell', '{}'::jsonb, 'provider_api_read', 'current', $3, gen_random_uuid()
+      )`,
+      [NUMBER_A, AGENT, CUSTOMER],
+    )
+    const session = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, created_at, request_id
+      ) values (
+        $1, $2, $3, $4, 1, $5, $6, 0, '+447700900111', 'DIRECT_REACHABILITY', 'dev',
+        'open', now() + interval '30 minutes', now() - interval '5 minutes', gen_random_uuid()
+      ) returning id`,
+      [SUB_A, CUSTOMER, BUSINESS, LOCATION, NUMBER_A, AGENT],
+    ))[0]
+    await db.query(
+      `insert into admin_private.commercial_telephone_admissions(
+        admission_ref, session_id, environment, provider_call_id, from_number, to_number, agent_ref, agent_version
+      ) values ('adm_' || md5($1::text), $2, 'dev', 'call_direct_window', '+447700900111', $3, $4, 0)`,
+      [session.id, session.id, NUMBER_A, AGENT],
+    )
+    const startedAt = new Date(Date.now() - 60_000).toISOString()
+    const admitted = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_window",
+      bodySha256: digest("call_direct_window-ended"),
+      fromNumber: "+447700900111",
+      startedAt,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(admitted).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    expect(await billedCustomerPhone("call_direct_window")).toBe(0)
+    const stranger = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_stranger",
+      bodySha256: digest("call_direct_stranger-ended"),
+      fromNumber: "+447700900333",
+      startedAt,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(stranger.outcome).toBe("unknown_binding")
+    expect(await billedCustomerPhone("call_direct_stranger")).toBe(0)
+  })
 })

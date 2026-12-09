@@ -173,6 +173,16 @@ function item(view: "demonstration" | "connection"): SetupQueueItem {
         releaseBlockers: accepted
           ? ["provider_admission"]
           : ["acceptance", "business_number", "unsafe_instruction", "revert_plan"],
+        directTest: accepted
+          ? {
+              sessionId: "a033a000-0000-4000-8000-0000000000d1",
+              status: "recorded",
+              expiresAt: null,
+              approvedCaller: "+447700900111",
+              agentVersion: 0,
+              intent: "DIRECT_REACHABILITY" as const,
+            }
+          : null,
         testSummary: accepted
           ? {
               summary: "Controlled test. The caller asked about a leak at the Gloucester premises. Carrier forwarding is still unverified.",

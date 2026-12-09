@@ -28,6 +28,7 @@ import {
   RecordNumberAllocation,
   VerifyAgentTestCall,
 } from "./setup-queue-view"
+import { ActivationReadinessList, ConnectionVerification } from "./connection-verification"
 import { ReceptionistDemonstration } from "./receptionist-demonstration"
 
 function money(minor: number): string {
@@ -81,7 +82,6 @@ export function SetupJourneyView({
         <p>{stage?.note}</p>
         {journey.current && !showingCurrent ? <p className="muted">The current action remains {action.title}. This view does not repeat the other forms.</p> : null}
         {action.id === "unsupported" ? <Notice tone="warning">{action.explanation} <Link href={action.recoveryHref}>Return to customer setup</Link></Notice> : null}
-        {action.command === null && action.id !== "unsupported" ? <Notice tone="info">{action.explanation}</Notice> : null}
         <LocationProgress item={item} stage={stage?.id ?? "payment"} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
         {showingCurrent && stage?.id === "preferences" ? <PreferenceSources item={item} /> : null}
@@ -163,6 +163,21 @@ function forwardingDetail(status: "needed" | "draft" | "review" | "shared") {
   return "Not recorded"
 }
 
+function demonstrationDetail(location: { demonstrationStatus: string; acceptanceStatus: string }): string {
+  if (location.acceptanceStatus === "accepted") return "Customer accepted this configuration"
+  if (location.acceptanceStatus === "changes_requested") return "Customer asked for changes"
+  if (location.demonstrationStatus === "approval_requested") return "Waiting for customer approval"
+  if (location.demonstrationStatus === "completed") return "Demonstration recorded"
+  if (location.demonstrationStatus === "arranged") return "Demonstration arranged"
+  return "Demonstration not arranged"
+}
+
+function connectionDetail(status: string): string {
+  if (status === "failed") return "Connection check failed"
+  if (status === "forwarding_confirmed") return "Customer says forwarding is configured"
+  return "Connection check pending"
+}
+
 function testDetail(status: string) {
   if (status === "passed" || status === "VERIFIED_PASSED") return "Passed"
   if (status === "failed" || status === "VERIFIED_FAILED") return "Did not pass"
@@ -208,6 +223,28 @@ function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: st
       detail: location.latestOutcome ? testDetail(location.latestOutcome) : testDetail(location.status),
     }))
   }
+  if (stage === "demonstration" && item.demonstrationProgress?.locations.length) {
+    return item.demonstrationProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: demonstrationDetail(location),
+    }))
+  }
+  if (stage === "connection" && item.connectionProgress?.locations.length) {
+    return item.connectionProgress.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: connectionDetail(location.verificationStatus),
+    }))
+  }
+  if (stage === "activation") {
+    const outstanding = item.activationReadiness?.requirements.filter(requirement => requirement.status === "outstanding").length
+    return item.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: outstanding == null ? "Activation readiness is not recorded" : outstanding === 0 ? "Requirements met. Activation stays closed." : `${outstanding} requirements outstanding. Activation stays closed.`,
+    }))
+  }
   return item.locations.map(location => ({
     id: location.locationId,
     name: location.locationName,
@@ -251,7 +288,16 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
     return <p>{progress ? `${progress.passedCount} passed, ${progress.failedCount} failed, ${progress.pendingCount} pending, of ${progress.locationCount} locations.` : "No controlled test is recorded."}</p>
   }
   if (stage === "payment") return <p>Verified initial settlement on {ukDate(item.paymentConfirmedAt)}. A later period is not shown as paid.</p>
-  return <p>Activation stays closed on this page. It does not run because an earlier stage was recorded.</p>
+  if (stage === "demonstration") {
+    const progress = item.demonstrationProgress
+    return <p>{progress ? `${progress.acceptedCount} accepted, ${progress.changesCount} asking for changes, ${progress.awaitingCount} awaiting a decision.` : "Customer demonstration progress is not recorded."}</p>
+  }
+  if (stage === "connection") {
+    const progress = item.connectionProgress
+    return <p>{progress ? progress.dependency : "Telephone connection progress is not recorded."}</p>
+  }
+  if (stage === "activation") return <ActivationReadinessList readiness={item.activationReadiness} />
+  return <p>This step has no extra record on this page.</p>
 }
 
 function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; command: ReturnType<typeof resolveSetupAction>["command"]; flags: SetupCommandFlags }) {
@@ -300,6 +346,7 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       : <Notice tone="blocked">Verifying the controlled test is not enabled.</Notice>
   }
   if (command === "demonstrate" || command === "revise") return <ReceptionistDemonstration item={item} />
+  if (command === "connection") return <ConnectionVerification item={item} />
   if (command === null) return null
   return <Notice tone="warning">This step has no form on this page. Reload the customer. Nothing was recorded.</Notice>
 }

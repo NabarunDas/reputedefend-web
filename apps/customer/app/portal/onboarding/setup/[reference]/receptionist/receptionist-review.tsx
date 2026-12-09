@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import type { ReceptionistReviewLocation } from "@/lib/portal/onboarding/receptionist-review"
 
@@ -15,6 +16,7 @@ export function ReceptionistReviewForm({
   const open = locations.filter(location => location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "approval_requested")
   const [locationId, setLocationId] = useState(open[0]?.locationId ?? locations[0]?.locationId ?? "")
   const place = locations.find(location => location.locationId === locationId) ?? locations[0]
+  const router = useRouter()
   const [comment, setComment] = useState("")
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -34,15 +36,19 @@ export function ReceptionistReviewForm({
           locationId: place.locationId,
           configurationVersion: place.configurationVersion,
           decision,
-          comment,
+          ...(comment.trim() ? { comment: comment.trim() } : {}),
         }),
       })
       const payload = await response.json().catch(() => null) as { message?: string } | null
       setMessage(typeof payload?.message === "string" ? payload.message : "We couldn't save that just now. Please try again shortly.")
-      if (!response.ok) setKey(crypto.randomUUID())
+      if (response.ok) {
+        setKey(crypto.randomUUID())
+        router.refresh()
+      } else if (response.status !== 408 && response.status !== 429 && response.status < 500) {
+        setKey(crypto.randomUUID())
+      }
     } catch {
       setMessage("We couldn't save that just now. Please try again shortly.")
-      setKey(crypto.randomUUID())
     } finally {
       setPending(false)
     }
@@ -59,11 +65,13 @@ export function ReceptionistReviewForm({
       ) : <p>{place.locationName}</p>}
       <dl>
         <div><dt>Business</dt><dd>{businessName}</dd></div>
+        {place.receptionistName ? <div><dt>Receptionist</dt><dd>{place.receptionistName}</dd></div> : null}
         <div><dt>Configuration</dt><dd>Version {place.configurationVersion}</dd></div>
         <div><dt>Internal test</dt><dd>{place.internalQa === "passed" ? "Passed" : "Still being prepared"}</dd></div>
       </dl>
-      {place.acceptanceStatus === "accepted" ? <p role="status">You are happy with this receptionist. It is not answering live calls yet.</p> : null}
+      {place.acceptanceStatus === "accepted" ? <p role="status">Your approval is recorded. Configure call forwarding with your telephone provider, then Telloya checks the connection. This receptionist is not answering live calls.</p> : null}
       {place.acceptanceStatus === "changes_requested" ? <p role="status">Your feedback is with the setup team. {place.acceptanceComment}</p> : null}
+      {place.acceptanceStatus === "awaiting" && !canDecide ? <p role="status">This receptionist is still being prepared for your review. It is not answering calls.</p> : null}
       {canDecide ? (
         <>
           <label>Comment

@@ -189,6 +189,7 @@ export type ReceptionistDemonstrationLocation = {
   acceptanceStatus: "awaiting" | "accepted" | "changes_requested"
   acceptanceComment: string | null
   provisionVersion: number
+  receptionistName?: string | null
 }
 
 export type ReceptionistDemonstrationProgress = {
@@ -198,6 +199,63 @@ export type ReceptionistDemonstrationProgress = {
   locationCount: number
   readyForTelephoneVerification: boolean
   locations: ReceptionistDemonstrationLocation[]
+}
+
+export type ConnectionLocation = {
+  locationId: string
+  locationName: string
+  configurationVersion: number
+  receptionistName: string | null
+  agentRef: string | null
+  businessNumber: string | null
+  allocatedNumber: string | null
+  providerBinding: string | null
+  acceptanceStatus: "accepted" | "changes_requested" | "awaiting"
+  forwardingStatus: "shared" | "draft" | "not_recorded"
+  forwardingMode: string | null
+  instructionText: string | null
+  verificationStatus: "pending" | "forwarding_confirmed" | "failed"
+  verificationVersion: number
+  failureReason: "incorrect_routing" | "call_not_completed" | null
+  routingVerified: boolean
+  callProcessing: "completed" | "recorded" | "not_recorded"
+}
+
+export type ConnectionProgress = {
+  verifiedCount: number
+  locationCount: number
+  forwardingEvidence: "unavailable"
+  dependency: string
+  locations: ConnectionLocation[]
+}
+
+export type ActivationRequirement = {
+  id: string
+  label: string
+  status: "met" | "outstanding"
+  explanation: string
+}
+
+export type ActivationReadiness = {
+  activationPermitted: false
+  blocker: "live_activation_closed"
+  requirements: ActivationRequirement[]
+}
+
+export type ReviewNoticeStatus =
+  | "none"
+  | "not_queued"
+  | "template_approval_required"
+  | "recipient_not_allowed"
+  | "queued"
+  | "sent"
+  | "delivered"
+  | "failed"
+
+export type ReviewNotice = {
+  status: ReviewNoticeStatus
+  portalPath: string | null
+  duplicatePrevented: boolean
 }
 
 export type SetupQueueItem = {
@@ -241,6 +299,10 @@ export type SetupQueueItem = {
   forwardingProgress: ForwardingProgress | null
   testProgress?: AgentTestProgress | null
   demonstrationProgress?: ReceptionistDemonstrationProgress | null
+  nextActionId?: string | null
+  connectionProgress?: ConnectionProgress | null
+  activationReadiness?: ActivationReadiness | null
+  reviewNotice?: ReviewNotice | null
   /** SETUP-03 enrichment. Missing on older queue shapes → null. */
   questionnaireStatus: QuestionnaireQueueStatus | null
   questionnaireUpdatedAt: string | null
@@ -560,6 +622,7 @@ function demonstrationProgress(value: unknown): ReceptionistDemonstrationProgres
     if (location.internalQa !== "passed" && location.internalQa !== "needed") return undefined
     if (location.demonstrationStatus !== "not_arranged" && location.demonstrationStatus !== "arranged" && location.demonstrationStatus !== "completed" && location.demonstrationStatus !== "approval_requested") return undefined
     if (location.acceptanceStatus !== "awaiting" && location.acceptanceStatus !== "accepted" && location.acceptanceStatus !== "changes_requested") return undefined
+    if (location.receptionistName !== undefined && location.receptionistName !== null && typeof location.receptionistName !== "string") return undefined
     locations.push({
       locationId: location.locationId,
       locationName: location.locationName,
@@ -574,9 +637,94 @@ function demonstrationProgress(value: unknown): ReceptionistDemonstrationProgres
       acceptanceStatus: location.acceptanceStatus,
       acceptanceComment: typeof location.acceptanceComment === "string" ? location.acceptanceComment : null,
       provisionVersion: location.provisionVersion,
+      receptionistName: typeof location.receptionistName === "string" && location.receptionistName.trim() ? location.receptionistName.trim() : null,
     })
   }
   return { ...counts, readyForTelephoneVerification: row.readyForTelephoneVerification, locations }
+}
+
+const reviewNoticeStatuses = ["none", "not_queued", "template_approval_required", "recipient_not_allowed", "queued", "sent", "delivered", "failed"] as const
+
+function reviewNotice(value: unknown): ReviewNotice | null | undefined {
+  if (value === undefined || value === null) return null
+  if (!value || typeof value !== "object") return undefined
+  const row = value as Record<string, unknown>
+  if (!reviewNoticeStatuses.includes(row.status as ReviewNoticeStatus)) return undefined
+  if (row.portalPath !== null && typeof row.portalPath !== "string") return undefined
+  if (typeof row.duplicatePrevented !== "boolean") return undefined
+  return {
+    status: row.status as ReviewNoticeStatus,
+    portalPath: typeof row.portalPath === "string" ? row.portalPath : null,
+    duplicatePrevented: row.duplicatePrevented,
+  }
+}
+
+function connectionProgress(value: unknown): ConnectionProgress | null | undefined {
+  if (value === undefined || value === null) return null
+  if (!value || typeof value !== "object") return undefined
+  const row = value as Record<string, unknown>
+  if (typeof row.verifiedCount !== "number" || typeof row.locationCount !== "number" || !Array.isArray(row.locations)) return undefined
+  if (row.locations.length !== row.locationCount || row.forwardingEvidence !== "unavailable" || typeof row.dependency !== "string") return undefined
+  const locations: ConnectionLocation[] = []
+  for (const entry of row.locations) {
+    if (!entry || typeof entry !== "object") return undefined
+    const location = entry as Record<string, unknown>
+    if (typeof location.locationId !== "string" || typeof location.locationName !== "string") return undefined
+    if (typeof location.configurationVersion !== "number" || typeof location.verificationVersion !== "number") return undefined
+    if (location.acceptanceStatus !== "accepted" && location.acceptanceStatus !== "changes_requested" && location.acceptanceStatus !== "awaiting") return undefined
+    if (location.forwardingStatus !== "shared" && location.forwardingStatus !== "draft" && location.forwardingStatus !== "not_recorded") return undefined
+    if (location.verificationStatus !== "pending" && location.verificationStatus !== "forwarding_confirmed" && location.verificationStatus !== "failed") return undefined
+    if (typeof location.routingVerified !== "boolean") return undefined
+    if (location.callProcessing !== "completed" && location.callProcessing !== "recorded" && location.callProcessing !== "not_recorded") return undefined
+    if (location.failureReason !== null && location.failureReason !== "incorrect_routing" && location.failureReason !== "call_not_completed") return undefined
+    locations.push({
+      locationId: location.locationId,
+      locationName: location.locationName,
+      configurationVersion: location.configurationVersion,
+      receptionistName: typeof location.receptionistName === "string" ? location.receptionistName : null,
+      agentRef: typeof location.agentRef === "string" ? location.agentRef : null,
+      businessNumber: typeof location.businessNumber === "string" ? location.businessNumber : null,
+      allocatedNumber: typeof location.allocatedNumber === "string" ? location.allocatedNumber : null,
+      providerBinding: typeof location.providerBinding === "string" ? location.providerBinding : null,
+      acceptanceStatus: location.acceptanceStatus,
+      forwardingStatus: location.forwardingStatus,
+      forwardingMode: typeof location.forwardingMode === "string" ? location.forwardingMode : null,
+      instructionText: typeof location.instructionText === "string" ? location.instructionText : null,
+      verificationStatus: location.verificationStatus,
+      verificationVersion: location.verificationVersion,
+      failureReason: location.failureReason === "incorrect_routing" || location.failureReason === "call_not_completed" ? location.failureReason : null,
+      routingVerified: location.routingVerified,
+      callProcessing: location.callProcessing,
+    })
+  }
+  return {
+    verifiedCount: row.verifiedCount,
+    locationCount: row.locationCount,
+    forwardingEvidence: "unavailable",
+    dependency: row.dependency,
+    locations,
+  }
+}
+
+function activationReadiness(value: unknown): ActivationReadiness | null | undefined {
+  if (value === undefined || value === null) return null
+  if (!value || typeof value !== "object") return undefined
+  const row = value as Record<string, unknown>
+  if (row.activationPermitted !== false || row.blocker !== "live_activation_closed" || !Array.isArray(row.requirements)) return undefined
+  const requirements: ActivationRequirement[] = []
+  for (const entry of row.requirements) {
+    if (!entry || typeof entry !== "object") return undefined
+    const requirement = entry as Record<string, unknown>
+    if (typeof requirement.id !== "string" || typeof requirement.label !== "string" || typeof requirement.explanation !== "string") return undefined
+    if (requirement.status !== "met" && requirement.status !== "outstanding") return undefined
+    requirements.push({
+      id: requirement.id,
+      label: requirement.label,
+      status: requirement.status,
+      explanation: requirement.explanation,
+    })
+  }
+  return { activationPermitted: false, blocker: "live_activation_closed", requirements }
 }
 
 function testProgress(value: unknown): AgentTestProgress | null | undefined {
@@ -807,6 +955,18 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
     if (tests === undefined) return null
     const demonstration = demonstrationProgress(row.demonstrationProgress)
     if (demonstration === undefined) return null
+    const connection = connectionProgress(row.connectionProgress)
+    if (connection === undefined) return null
+    const readiness = activationReadiness(row.activationReadiness)
+    if (readiness === undefined) return null
+    const notice = reviewNotice(row.reviewNotice)
+    if (notice === undefined) return null
+    const nextActionId = row.nextActionId === undefined || row.nextActionId === null
+      ? null
+      : typeof row.nextActionId === "string" && row.nextActionId.trim().length > 0
+        ? row.nextActionId
+        : undefined
+    if (nextActionId === undefined) return null
     if (subscriptionId === undefined || customerId === undefined || onboardingRequestId === undefined || subscriptionVersion === undefined || onboardingVersion === undefined || setupStartedAt === undefined) return null
     const questionnaireStatus = optionalQuestionnaireStatus(row.questionnaireStatus)
     if (questionnaireStatus === undefined) return null
@@ -880,6 +1040,10 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       forwardingProgress: forwarding,
       testProgress: tests,
       demonstrationProgress: demonstration,
+      nextActionId,
+      connectionProgress: connection,
+      activationReadiness: readiness,
+      reviewNotice: notice,
       questionnaireStatus,
       questionnaireUpdatedAt,
       questionnaireStep,

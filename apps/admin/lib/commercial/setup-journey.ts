@@ -76,6 +76,7 @@ export type SetupCommandId =
   | "verify"
   | "demonstrate"
   | "revise"
+  | "connection"
 
 const stageByPhrase: Record<string, SetupStageId> = {
   "begin setup": "payment",
@@ -334,7 +335,7 @@ function laterAction(item: SetupActionInput): SetupAction {
     }
     return described("record_demonstration", "demonstration", "demonstrate", "Customer demonstration", "The internal conversation test is recorded. Arrange the demonstration, record that it happened, and ask the customer to approve this published configuration.")
   }
-  return described("telephone_connection", "connection", null, "Telephone connection verification", "Customer approval is recorded for the current configuration. Telephone connection verification is not an enabled command, and this page does not activate the receptionist.")
+  return described("telephone_connection", "connection", "connection", "Telephone connection verification", "Customer approval is recorded for the current configuration. The customer configures forwarding with their own telephone provider. That confirmation is not the technical check, and this step does not turn the receptionist on.")
 }
 
 function unsupported(item: SetupActionInput, explanation: string): SetupAction {
@@ -393,7 +394,7 @@ export function isSetupStage(value: string | null | undefined): value is SetupSt
   return !!value && (setupStageOrder as readonly string[]).includes(value)
 }
 
-export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "financialStatus">): {
+export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "financialStatus" | "connectionProgress">): {
   current: SetupStageId | null
   stages: SetupStageView[]
 } {
@@ -437,8 +438,10 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
           note = "Customer approval is still outstanding for the published configuration."
         }
       } else if (id === "connection") {
-        state = "complete"
-        note = noteFor(id, item, "complete")
+        const progress = item.connectionProgress
+        const verified = !!progress && progress.locationCount > 0 && progress.verifiedCount === progress.locationCount
+        state = verified ? "complete" : "pending"
+        note = verified ? "Telephone forwarding is verified for every location." : "Telephone forwarding is not verified, so this stage stays outstanding."
       } else if (checklist === "complete" || forwarding === "complete") {
         state = "complete"
         note = noteFor(id, item, "complete")
@@ -454,10 +457,10 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
       }
     } else if (id === "connection") {
       state = "pending"
-      note = "Telephone connection verification is not offered here."
+      note = "Telephone connection verification follows customer approval. It does not turn the receptionist on."
     } else if (id === "activation") {
-      state = checklist === "complete" ? "complete" : "pending"
-      note = "Approve activation is not offered here. Recording forwarding or a test does not activate the receptionist."
+      state = "pending"
+      note = "Live activation stays closed. Recording forwarding, a test, or customer approval does not activate the receptionist."
     } else if (id === "forwarding" && forwarding === "unavailable") {
       state = "pending"
       note = "Forwarding instructions are recorded after a number is allocated. Nothing is recorded yet."
@@ -508,8 +511,8 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
   if (id === "testing" && state === "complete") return "The controlled internal test is recorded. That is not the customer’s demonstration or acceptance of the configured service."
   if (id === "demonstration" && state === "complete") return "Customer approval is recorded for the current configuration."
   if (id === "demonstration") return "The customer demonstration follows the internal test."
-  if (id === "connection") return "Telephone connection verification is not offered here."
-  if (id === "activation") return "Approve activation is not offered here."
+  if (id === "connection") return "Telephone connection verification follows customer approval. It does not turn the receptionist on."
+  if (id === "activation") return "Live activation stays closed."
   if (state === "pending") return "Not started."
   return "Recorded on the setup queue."
 }

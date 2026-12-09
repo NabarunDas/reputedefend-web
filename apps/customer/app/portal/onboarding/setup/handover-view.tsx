@@ -308,6 +308,19 @@ function SubscriptionSetup({
       ) : (
         <StateBanner tone="neutral">{subscription.customerDisplay}</StateBanner>
       )}
+      {model.showReceptionistNext && model.primaryAction ? (
+        <section className="setup-centre-questionnaire" aria-labelledby="setup-receptionist-next-heading">
+          <div className="setup-centre-section-head">
+            <h2 id="setup-receptionist-next-heading">{model.primaryAction.label}</h2>
+            <p className="lead">{model.primaryAction.note}</p>
+          </div>
+          {model.primaryAction.kind !== "deferred" && model.primaryAction.href ? (
+            <div className="setup-centre-actions">
+              <a className="portal-button" href={model.primaryAction.href}>{model.primaryAction.label}</a>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
       {model.showQuestionnaireIntro && model.primaryAction && model.helpAction ? (
         <QuestionnaireIntro
           primary={model.primaryAction}

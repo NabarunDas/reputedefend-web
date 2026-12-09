@@ -62,7 +62,7 @@ exercised. Rendering a component is not acceptance and was not accepted as such.
 | Customer preview | `/records/client/[id]/preview` | PASS |
 | Solicitor agreement confirmation | `/commercial/solicitor-approval` | PASS |
 | Commercial catalogue, quotes and orders | `/commercial`, `/cases/[id]/commercial` | PASS |
-| Paid commercial setup | `/commercial/setup`, `/commercial/setup/visual`, `/telloya/setup`, `/telloya/setup/[reference]`, `/workspace/preview/telloya`, `/workspace/preview/telloya/setup` | PASS |
+| Paid commercial setup | `/commercial/setup`, `/commercial/setup/visual`, `/telloya/setup`, `/telloya/setup/[reference]`, `/workspace/preview/telloya`, `/workspace/preview/telloya/setup`, `/workspace/preview/telloya/connection` | PASS |
 | Money, payments and invoices | `/money`, `/finance`, `/workspace/preview/finance` | DEFERRED_EXTERNAL |
 | Outgoing communications | `/communications`, `/cases/[id]/communications` | DEFERRED_EXTERNAL |
 | Inbound mail and conversations | `/conversations`, `/inbox`, `/workspace/preview/inbox` | PASS |

@@ -18,6 +18,7 @@ export type ReceptionistReviewLocation = {
   arrangedFor: string | null
   acceptanceStatus: "awaiting" | "accepted" | "changes_requested"
   acceptanceComment: string | null
+  receptionistName: string | null
 }
 
 export type ReceptionistReview =
@@ -63,6 +64,7 @@ function parseLocation(value: unknown): ReceptionistReviewLocation | null {
     arrangedFor: typeof row.arrangedFor === "string" ? row.arrangedFor : null,
     acceptanceStatus: row.acceptanceStatus,
     acceptanceComment: typeof row.acceptanceComment === "string" ? row.acceptanceComment : null,
+    receptionistName: typeof row.receptionistName === "string" && row.receptionistName.trim() ? row.receptionistName.trim() : null,
   }
 }
 
@@ -107,19 +109,22 @@ export async function receptionistDecision(request: NextRequest) {
   if (typeof body.reference !== "string" || !OFFER_REF.test(body.reference) || !isUuid(body.locationId)) return reply("Please check the form and try again.", 400)
   if (body.decision !== "accepted" && body.decision !== "changes_requested") return reply("Please check the form and try again.", 400)
   if (typeof body.configurationVersion !== "number") return reply("Please check the form and try again.", 400)
+  if (body.comment !== undefined && typeof body.comment !== "string") return reply("Please check the form and try again.", 400)
   const comment = typeof body.comment === "string" ? body.comment.trim() : ""
   if (body.decision === "changes_requested" && comment.length < 12) return reply("Please describe the changes you want.", 400)
+  if (comment.length > 2000) return reply("Please check the form and try again.", 400)
+  const payload: Record<string, unknown> = {
+    reference: body.reference,
+    locationId: body.locationId,
+    configurationVersion: body.configurationVersion,
+    decision: body.decision,
+  }
+  if (comment) payload.comment = comment
   try {
     const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_receptionist_decision_v1", {
       p_token_hash: tokenHash(token),
       p_request: requestId,
-      p_payload: {
-        reference: body.reference,
-        locationId: body.locationId,
-        configurationVersion: body.configurationVersion,
-        decision: body.decision,
-        comment,
-      },
+      p_payload: payload,
     })
     if (row == null) return reply(SIGN_IN)
     if (row.status === "ok" && row.decision === "accepted") {

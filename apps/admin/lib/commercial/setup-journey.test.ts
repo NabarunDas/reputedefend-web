@@ -325,7 +325,8 @@ describe("Telloya setup journey", () => {
       forwardingProgress: forwarding(1, 1),
       demonstrationProgress: { ...demonstration, acceptedCount: 1, awaitingCount: 0, readyForTelephoneVerification: true, locations: [{ ...demonstration.locations[0], acceptanceStatus: "accepted" }] },
     }))
-    expect(ready.command).toBeNull()
+    expect(ready.command).toBe("connection")
+    expect(ready.id).toBe("telephone_connection")
     expect(ready.stage).toBe("connection")
     const journey = setupJourney(item({
       nextAction: "Telephone connection verification",

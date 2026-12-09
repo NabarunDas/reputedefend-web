@@ -3003,8 +3003,8 @@ describe("customer demonstration and receptionist acceptance", () => {
     ])
   }
 
-  async function passed(location: string, agentRef: string, callId: string) {
-    const armed = await shared(location, `+44163296${callId.slice(-4)}`, { agentRef })
+  async function passed(location: string, agentRef: string, callId: string, ready?: NonNullable<Parameters<typeof shared>[2]>["ready"]) {
+    const armed = await shared(location, `+44163296${callId.slice(-4)}`, { agentRef, ready })
     await simulateProviderCreatedTest(armed.prepared.subscription, location, callId)
     expect(await verify(armed, location, { evidence: { callId, agentId: agentRef } })).toMatchObject({
       evidenceOutcome: "VERIFIED_PASSED",
@@ -3256,5 +3256,390 @@ describe("customer demonstration and receptionist acceptance", () => {
       { request_id: firstRequest, operation: "arrange_demonstration" },
       { request_id: nextRequest, operation: "arrange_demonstration" },
     ])
+  })
+
+  it("clears an arranged demonstration time when the date is explicitly removed", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833023")
+    const current = await versions(armed.prepared.subscription)
+    const arrange = (version: number, arrangedFor: string | null) => rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      current.subscription_version,
+      JSON.stringify({
+        operation: "arrange",
+        locationId: high,
+        configurationVersion: 1,
+        demonstrationVersion: version,
+        arrangedFor,
+      }),
+    ])
+    expect(await arrange(0, "2026-12-10T15:00:00.000Z")).toMatchObject({ status: "ok", demonstrationVersion: 1 })
+    const cleared = await arrange(1, null)
+    expect(cleared).toMatchObject({ status: "ok", demonstrationStatus: "arranged", demonstrationVersion: 2, arrangedFor: null })
+    expect(await rows<{ arranged_for: string | null; record_version: number }>(
+      `select arranged_for, record_version
+       from admin_private.commercial_receptionist_demonstrations
+       where subscription_id = $1 and location_id = $2`,
+      [armed.prepared.subscription, high],
+    )).toEqual([{ arranged_for: null, record_version: 2 }])
+  })
+
+  async function acceptCurrent(location: string, agentRef: string, callId: string, ready?: NonNullable<Parameters<typeof shared>[2]>["ready"]) {
+    const armed = await passed(location, agentRef, callId, ready)
+    expect(await demonstrate(armed, location, "arrange", 0)).toMatchObject({ status: "ok" })
+    expect(await demonstrate(armed, location, "complete", 1)).toMatchObject({ status: "ok" })
+    expect(await demonstrate(armed, location, "request_approval", 2)).toMatchObject({ status: "ok", notification: "template_approval_required" })
+    const reference = await referenceOf(armed.prepared.subscription)
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ reference, locationId: location, configurationVersion: 1, decision: "accepted" }),
+    ])).toMatchObject({ status: "ok", decision: "accepted", live: false })
+    return armed
+  }
+
+  function connect(subscription: string, version: number, payload: Record<string, unknown>, request = randomUUID()) {
+    return rpc<Row>("admin_commercial_connection_verification_v1", [
+      adminToken,
+      request,
+      subscription,
+      version,
+      JSON.stringify(payload),
+    ])
+  }
+
+  it("omits an absent demonstration note and rejects a null note", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833016")
+    const current = await versions(armed.prepared.subscription)
+    const rejected = await rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      current.subscription_version,
+      JSON.stringify({
+        operation: "complete",
+        locationId: high,
+        configurationVersion: 1,
+        demonstrationVersion: 0,
+        staffNote: null,
+      }),
+    ])
+    expect(rejected.status).toBe("invalid")
+    expect(await demonstrate(armed, high, "arrange", 0)).toMatchObject({ status: "ok", demonstrationStatus: "arranged" })
+    expect(await demonstrate(armed, high, "complete", 1)).toMatchObject({ status: "ok", demonstrationStatus: "completed", live: false })
+  })
+
+  it("keeps telephone verification pending and activation closed after acceptance", async () => {
+    const source = readFileSync(new URL("../../../../supabase/migrations/20261208210000_telloya_connection_readiness_v1.sql", import.meta.url), "utf8")
+    expect(source).toContain("Do not apply 20261208210000")
+    expect(source).not.toContain("state = 'LIVE'")
+    const armed = await acceptCurrent(high, "agent-0021", "call5b833017")
+    const current = await versions(armed.prepared.subscription)
+    const base = {
+      locationId: high,
+      configurationVersion: 1,
+      verificationVersion: 0,
+    }
+    const confirmed = await connect(armed.prepared.subscription, current.subscription_version, { ...base, operation: "confirm_forwarding" })
+    expect(confirmed).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", forwardingVerified: false, live: false })
+    const again = await connect(armed.prepared.subscription, current.subscription_version, { ...base, operation: "confirm_forwarding", verificationVersion: 1 })
+    expect(again).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", verificationVersion: 1 })
+    expect(await connect(armed.prepared.subscription, current.subscription_version, {
+      ...base,
+      operation: "record_outcome",
+      outcome: "failed",
+      providerCallRef: "call-not-recorded",
+      verificationVersion: 1,
+    })).toMatchObject({ status: "denied", reason: "call_not_for_this_test", forwardingVerified: false })
+    expect(await connect(armed.prepared.subscription, current.subscription_version, {
+      ...base,
+      operation: "record_outcome",
+      outcome: "failed",
+      providerCallRef: "call5b833017",
+      verificationVersion: 1,
+    })).toMatchObject({ status: "denied", reason: "call_not_recorded", forwardingVerified: false })
+    const business = (await rows<{ business_id: string }>(`select business_id::text from public.commercial_subscriptions where id = $1`, [armed.prepared.subscription]))[0].business_id
+    const number = (await rows<{ e164: string }>(`select e164 from admin_private.commercial_location_allocations where subscription_id = $1 and location_id = $2 order by version desc limit 1`, [armed.prepared.subscription, high]))[0].e164
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.telloya_voice_number_bindings(environment, inbound_to_number, agent_id, business_id, location_id, active)
+       values ('dev', $1, 'agent-0021', $2, $3, true)`,
+      [number, business, high],
+    )
+    await db.query(
+      `insert into public.telloya_voice_leads(environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status, finalised, finalised_by, created_at)
+       values ('dev', $1, $2, 'call5b833017', 'Customer asked about a boiler visit.', false, 'completed', true, 'analysis', now())`,
+      [business, high],
+    )
+    await db.query(
+      `insert into public.telloya_voice_event_receipts(environment, provider_call_ref, event_type, body_sha256, processing_status)
+       values ('dev', 'call5b833017', 'call_ended', $1, 'accepted')`,
+      ["ab".repeat(32)],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await connect(armed.prepared.subscription, current.subscription_version, {
+      ...base,
+      operation: "record_outcome",
+      outcome: "passed",
+      providerCallRef: "call5b833017",
+      verificationVersion: 1,
+    })).toMatchObject({ status: "denied", reason: "forwarding_evidence_unavailable", forwardingVerified: false, live: false })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.telloya_voice_leads(environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status, finalised, finalised_by, created_at)
+       values ('dev', $1, $2, 'callwrong01', 'This call belongs to another location.', false, 'completed', true, 'analysis', now())`,
+      [business, dock],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await connect(armed.prepared.subscription, current.subscription_version, {
+      ...base,
+      operation: "record_outcome",
+      outcome: "failed",
+      providerCallRef: "callwrong01",
+      verificationVersion: 1,
+    })).toMatchObject({ status: "denied", reason: "call_not_for_this_test", forwardingVerified: false, live: false })
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_connection_verifications where provider_call_ref = 'callwrong01'`,
+    )).toEqual([{ count: 0 }])
+    const request = randomUUID()
+    const firstFailure = await connect(armed.prepared.subscription, current.subscription_version, {
+      ...base,
+      operation: "record_outcome",
+      outcome: "failed",
+      providerCallRef: "callwrong01",
+      verificationVersion: 1,
+    }, request)
+    expect(firstFailure).toMatchObject({ status: "denied", reason: "call_not_for_this_test" })
+    expect(await connect(armed.prepared.subscription, current.subscription_version, {
+      ...base,
+      operation: "record_outcome",
+      outcome: "failed",
+      providerCallRef: "callwrong01",
+      verificationVersion: 1,
+    }, request)).toEqual(firstFailure)
+    expect(await connect(armed.prepared.subscription, current.subscription_version, {
+      locationId: yard,
+      configurationVersion: 1,
+      verificationVersion: 0,
+      operation: "confirm_forwarding",
+    })).toMatchObject({ status: "denied", reason: "setup" })
+    const closed = await rpc<Row>("admin_commercial_activation_v1", [adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version])
+    expect(closed).toMatchObject({ status: "closed", reason: "live_activation_closed", live: false })
+    expect(await rows<{ state: string }>(`select state from public.service_provisions where location_id = $1`, [high])).toEqual([{ state: "READY_FOR_PROVIDER_VERIFICATION" }])
+    const queue = await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])
+    const reference = await referenceOf(armed.prepared.subscription)
+    const item = queue.items.find(row => row.reference === reference)
+    expect(item?.nextActionId).toBe("telephone_connection")
+    expect(item?.nextAction).toBe("Telephone connection verification")
+    const readiness = item?.activationReadiness as Row
+    expect(readiness.activationPermitted).toBe(false)
+    expect(readiness.blocker).toBe("live_activation_closed")
+    const requirements = readiness.requirements as Row[]
+    expect(requirements.find(requirement => requirement.id === "forwarding_verified")).toMatchObject({ status: "outstanding" })
+    expect(requirements.find(requirement => requirement.id === "notification")).toMatchObject({ status: "outstanding" })
+    expect(requirements.find(requirement => requirement.id === "acceptance")).toMatchObject({ status: "met" })
+    expect(requirements.find(requirement => requirement.id === "routing")).toMatchObject({ status: "met" })
+    expect(requirements.find(requirement => requirement.id === "call_processing")).toMatchObject({ status: "met" })
+    expect(requirements.find(requirement => requirement.id === "call_summary")).toMatchObject({ status: "outstanding" })
+    expect(requirements.find(requirement => requirement.id === "controls")).toMatchObject({ status: "outstanding" })
+    expect(String(requirements.find(requirement => requirement.id === "call_summary")?.explanation)).toMatch(/not proof the customer can see it/)
+    expect(String(requirements.find(requirement => requirement.id === "controls")?.explanation)).toMatch(/not evidence that privacy or operational controls are ready/)
+  })
+
+  async function recordLocationCall(
+    subscription: string,
+    location: string,
+    callRef: string,
+    options: { stale?: boolean; place?: string; businessId?: string } = {},
+  ) {
+    const allocation = (await rows<{ e164: string; agent_ref: string; environment: string; business_id: string; recorded_at: string | Date }>(
+      `select allocation.e164, allocation.agent_ref, allocation.environment, allocation.business_id::text as business_id, config.recorded_at
+       from admin_private.commercial_location_allocations allocation
+       join admin_private.commercial_location_configurations config on config.id = allocation.configuration_id
+       where allocation.subscription_id = $1 and allocation.location_id = $2
+       order by allocation.version desc
+       limit 1`,
+      [subscription, location],
+    ))[0]
+    const recordedAt = new Date(allocation.recorded_at)
+    const createdAt = options.stale ? new Date(recordedAt.getTime() - 60 * 60 * 1000).toISOString() : new Date().toISOString()
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.telloya_voice_number_bindings(environment, inbound_to_number, agent_id, business_id, location_id, active)
+       select $1, $2, $3, $4, $5, true
+       where not exists (
+         select 1 from public.telloya_voice_number_bindings existing
+         where existing.environment = $1 and existing.inbound_to_number = $2 and existing.active
+       )`,
+      [allocation.environment, allocation.e164, allocation.agent_ref, allocation.business_id, location],
+    )
+    await db.query(
+      `insert into public.telloya_voice_leads(environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status, finalised, finalised_by, created_at)
+       values ($1, $2, $3, $4, 'Stored summary for a boiler visit.', false, 'completed', true, 'analysis', $5)`,
+      [allocation.environment, options.businessId ?? allocation.business_id, options.place ?? location, callRef, createdAt],
+    )
+    await db.query(
+      `insert into public.telloya_voice_event_receipts(environment, provider_call_ref, event_type, body_sha256, processing_status)
+       values ($1, $2, 'call_ended', $3, 'accepted')`,
+      [allocation.environment, callRef, createHash("sha256").update(callRef).digest("hex")],
+    )
+    await db.exec("set local session_replication_role = origin")
+  }
+
+  function requirement(readiness: Row, id: string) {
+    return (readiness.requirements as Row[]).find(row => row.id === id)
+  }
+
+  async function readinessFor(subscription: string) {
+    const queue = await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])
+    const reference = await referenceOf(subscription)
+    return queue.items.find(row => row.reference === reference)?.activationReadiness as Row
+  }
+
+  it("records incorrect routing only for the controlled test call", async () => {
+    const armed = await acceptCurrent(high, "agent-0021", "call5b833020")
+    const current = await versions(armed.prepared.subscription)
+    await recordLocationCall(armed.prepared.subscription, high, "call5b833020", { place: dock })
+    expect(await connect(armed.prepared.subscription, current.subscription_version, {
+      locationId: high,
+      configurationVersion: 1,
+      verificationVersion: 0,
+      operation: "record_outcome",
+      outcome: "failed",
+      providerCallRef: "call5b833020",
+    })).toMatchObject({ status: "ok", verificationStatus: "failed", failureReason: "incorrect_routing", forwardingVerified: false, live: false })
+    expect(await rows<{ provider_call_ref: string }>(
+      `select provider_call_ref from admin_private.commercial_connection_verifications where subscription_id = $1 and location_id = $2`,
+      [armed.prepared.subscription, high],
+    )).toEqual([{ provider_call_ref: "call5b833020" }])
+  })
+
+  it("does not attach an unrelated, historical, stale, or cross-tenant call", async () => {
+    const armed = await acceptCurrent(high, "agent-0021", "call5b833021")
+    const current = await versions(armed.prepared.subscription)
+    const config = (await rows<{ id: string; customer_id: string; business_id: string; entitlement_id: string; agent_ref: string; provider_revision: string; environment: string }>(
+      `select id::text as id, customer_id::text as customer_id, business_id::text as business_id, entitlement_id::text as entitlement_id,
+              agent_ref, provider_revision, environment
+       from admin_private.commercial_location_configurations
+       where subscription_id = $1 and location_id = $2
+       order by version desc limit 1`,
+      [armed.prepared.subscription, high],
+    ))[0]
+    const intent = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_agent_test_intents(
+         subscription_id, customer_id, business_id, entitlement_id, location_id, actor_id,
+         configuration_id, configuration_version, agent_ref, provider_revision, environment,
+         window_starts_at, window_ends_at, test_session_ref, created_at
+       ) values ($1,$2,$3,$4,$5,$6,$7,9,$8,$9,$10, now() - interval '2 minutes', now() + interval '30 minutes', $11, now() - interval '1 minute')
+       returning id::text as id`,
+      [armed.prepared.subscription, config.customer_id, config.business_id, config.entitlement_id, high, adminUser, config.id, config.agent_ref, config.provider_revision, config.environment, `TS-26-${randomBytes(4).toString("hex").toUpperCase()}`],
+    ))[0]
+    await db.query(
+      `insert into admin_private.commercial_agent_test_bindings(intent_id, provider_call_id, bound_at) values ($1, 'callhist901', now())`,
+      [intent.id],
+    )
+    await recordLocationCall(armed.prepared.subscription, high, "callhist901", { place: dock })
+    await recordLocationCall(armed.prepared.subscription, high, "call5b833021", { stale: true })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.telloya_voice_leads(environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status, finalised, finalised_by, created_at)
+       values ('dev', $1, $2, 'calltenant1', 'This call belongs to another customer.', false, 'completed', true, 'analysis', now())`,
+      [twin, yard],
+    )
+    await db.exec("set local session_replication_role = origin")
+    const base = { locationId: high, configurationVersion: 1, verificationVersion: 0, operation: "record_outcome", outcome: "failed" }
+    for (const providerCallRef of ["callhist901", "call5b833021", "calltenant1"]) {
+      expect(await connect(armed.prepared.subscription, current.subscription_version, { ...base, providerCallRef })).toMatchObject({
+        status: "denied",
+        reason: "call_not_for_this_test",
+        forwardingVerified: false,
+        live: false,
+      })
+    }
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_connection_verifications
+       where provider_call_ref in ('callhist901', 'call5b833021', 'calltenant1')`,
+    )).toEqual([{ count: 0 }])
+    const readiness = await readinessFor(armed.prepared.subscription)
+    expect(requirement(readiness, "call_processing")).toMatchObject({ status: "outstanding" })
+    expect(requirement(readiness, "routing")).toMatchObject({ status: "outstanding" })
+    expect(requirement(readiness, "call_summary")).toMatchObject({ status: "outstanding" })
+    expect(String(requirement(readiness, "routing")?.explanation)).toMatch(/provider binding is recorded/i)
+  })
+
+  it("keeps call processing outstanding until every location has current routed evidence", async () => {
+    const armed = await ready([high, dock])
+    expect(await allocate(armed, high, { agentRef: "agent-0021", e164: "+441632960811" })).toMatchObject({ status: "success" })
+    expect(await allocate(armed, dock, { agentRef: "agent-0022", e164: "+441632960812" })).toMatchObject({ status: "success" })
+    expect(await instruct(armed, high, { status: "SHARED" })).toMatchObject({ status: "success" })
+    expect(await instruct(armed, dock, { status: "SHARED" })).toMatchObject({ status: "success" })
+    await simulateProviderCreatedTest(armed.prepared.subscription, high, "callpart801")
+    await simulateProviderCreatedTest(armed.prepared.subscription, dock, "callpart802")
+    expect(await verify(armed, high, { evidence: { callId: "callpart801" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED" })
+    expect(await verify(armed, dock, { evidence: { callId: "callpart802", agentId: "agent-0022" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED" })
+    for (const location of [high, dock]) {
+      expect(await demonstrate(armed, location, "arrange", 0)).toMatchObject({ status: "ok" })
+      expect(await demonstrate(armed, location, "complete", 1)).toMatchObject({ status: "ok" })
+      expect(await demonstrate(armed, location, "request_approval", 2)).toMatchObject({ status: "ok" })
+    }
+    const reference = await referenceOf(armed.prepared.subscription)
+    for (const location of [high, dock]) {
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({ reference, locationId: location, configurationVersion: 1, decision: "accepted", comment: "" }),
+      ])).toMatchObject({ status: "ok" })
+    }
+    const before = await readinessFor(armed.prepared.subscription)
+    expect(requirement(before, "routing")?.status).toBe("outstanding")
+    expect(requirement(before, "call_processing")?.status).toBe("outstanding")
+    expect(requirement(before, "call_summary")?.status).toBe("outstanding")
+    expect(requirement(before, "controls")?.status).toBe("outstanding")
+    expect(before.activationPermitted).toBe(false)
+    await recordLocationCall(armed.prepared.subscription, high, "callstale81", { stale: true })
+    await recordLocationCall(armed.prepared.subscription, dock, "callstale82", { stale: true })
+    const stale = await readinessFor(armed.prepared.subscription)
+    expect(requirement(stale, "routing")?.status).toBe("outstanding")
+    expect(requirement(stale, "call_processing")?.status).toBe("outstanding")
+    await recordLocationCall(armed.prepared.subscription, high, "callpart811")
+    const partial = await readinessFor(armed.prepared.subscription)
+    expect(requirement(partial, "routing")?.status).toBe("outstanding")
+    expect(requirement(partial, "call_processing")?.status).toBe("outstanding")
+    expect(requirement(partial, "call_summary")?.status).toBe("outstanding")
+    await recordLocationCall(armed.prepared.subscription, dock, "callpart812")
+    const complete = await readinessFor(armed.prepared.subscription)
+    expect(requirement(complete, "routing")).toMatchObject({ status: "met" })
+    expect(requirement(complete, "call_processing")).toMatchObject({ status: "met" })
+    expect(requirement(complete, "call_summary")).toMatchObject({ status: "outstanding" })
+    expect(requirement(complete, "controls")).toMatchObject({ status: "outstanding" })
+    expect(requirement(complete, "forwarding_verified")).toMatchObject({ status: "outstanding" })
+    expect(complete.activationPermitted).toBe(false)
+    expect(complete.blocker).toBe("live_activation_closed")
+  })
+
+  it("denies connection commands when payment or entitlement is no longer valid", async () => {
+    const expired = await acceptCurrent(yard, "agent-0026", "call5b833018", { business: twin })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(`update public.commercial_subscriptions set current_period_end = now() - interval '1 day' where id = $1`, [expired.prepared.subscription])
+    await db.exec("set local session_replication_role = origin")
+    const expiredVersion = await versions(expired.prepared.subscription)
+    expect(await connect(expired.prepared.subscription, expiredVersion.subscription_version, {
+      locationId: yard,
+      configurationVersion: 1,
+      verificationVersion: 0,
+      operation: "confirm_forwarding",
+    })).toMatchObject({ status: "denied", reason: "expired", live: false })
+
+    const unpaid = await acceptCurrent(oven, "agent-0024", "call5b833019", { product: "COMPLETE", business: kitchen })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(`update public.product_entitlements set state = 'EXPIRED' where commercial_subscription_id = $1`, [unpaid.prepared.subscription])
+    await db.exec("set local session_replication_role = origin")
+    const unpaidVersion = await versions(unpaid.prepared.subscription)
+    expect(await connect(unpaid.prepared.subscription, unpaidVersion.subscription_version, {
+      locationId: oven,
+      configurationVersion: 1,
+      verificationVersion: 0,
+      operation: "confirm_forwarding",
+    })).toMatchObject({ status: "denied", live: false })
+    expect(await rpc<Row>("admin_commercial_activation_v1", [adminToken, randomUUID(), unpaid.prepared.subscription, unpaidVersion.subscription_version])).toMatchObject({ status: "denied", live: false })
   })
 })

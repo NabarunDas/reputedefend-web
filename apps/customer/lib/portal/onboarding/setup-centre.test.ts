@@ -404,5 +404,27 @@ describe("presentSetupCentre", () => {
     })
     expect(model.primaryAction?.note).toMatch(/does not turn it on/i)
     expect(model.primaryAction?.note).toMatch(/live calls/i)
+    expect(model.showQuestionnaireIntro).toBe(false)
+    expect(model.showReceptionistNext).toBe(true)
+    expect(model.nextActionLabel).toBe("Review your receptionist")
+    expect(model.milestones.find(step => step.key === "preview")?.state).toBe("waiting_customer")
+    expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/does not turn the receptionist on/i)
+  })
+
+  it("shows forwarding and a closed activation after the customer accepts", () => {
+    const model = presentSetupCentre({
+      ...base,
+      operationalStatus: "awaiting_verification",
+      reference: "VC-26-W6WUPJ",
+    }, confirmation, null, null, null, null, { state: "accepted" })
+    expect(model.showQuestionnaireIntro).toBe(false)
+    expect(model.showReceptionistNext).toBe(true)
+    expect(model.nextActionLabel).toBe("Telephone connection")
+    expect(model.primaryAction).toMatchObject({ label: "Telephone connection" })
+    expect(model.primaryAction?.note).toMatch(/not answering live calls/i)
+    expect(model.milestones.find(step => step.key === "preview")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_customer")
+    expect(model.milestones.find(step => step.key === "activation")?.state).not.toBe("complete")
+    expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/not ready for activation/i)
   })
 })

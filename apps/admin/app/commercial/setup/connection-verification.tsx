@@ -101,11 +101,12 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
         <div><dt>Customer acceptance</dt><dd>{place.acceptanceStatus === "accepted" ? "Accepted for this configuration" : "Not accepted for this configuration"}</dd></div>
         <div><dt>Forwarding instructions</dt><dd>{forwardingLabel(place.forwardingStatus)}{place.forwardingMode ? ` · ${modeLabel(place.forwardingMode)}` : ""}</dd></div>
         <div><dt>Telephone test</dt><dd>{place.callProcessing === "completed" ? "A current completed call matches this location" : place.callProcessing === "recorded" ? "A current call matches this location, and it is not completed" : "No current call is recorded for this location"}</dd></div>
-        <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured" : "Pending"}</dd></div>
+        <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured" : place.verificationStatus === "withdrawn" ? "Customer withdrew the confirmation" : "Pending"}</dd></div>
       </dl>
       {place.instructionText ? <p>{place.instructionText}</p> : null}
       <p>{progress.dependency}</p>
       <p className="muted">A passed connection cannot be recorded until a call to the customer’s own number is shown to have been forwarded. This page does not place that call or change the customer’s telephone settings.</p>
+      <ReleasePanel item={item} place={place} pending={pending} onReleased={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
       {place.verificationStatus === "failed" ? <Notice tone="warning"><span role="status">{place.failureReason === "incorrect_routing" ? "The controlled test call did not match this customer, location, number, or receptionist. Correct the forwarding or the provider binding, then record another failed check only against that test." : "The controlled test call did not complete. Ask the customer to check the forwarding condition, then record another check against that test."}</span></Notice> : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="button" disabled={pending || place.acceptanceStatus !== "accepted"} onClick={() => void send({ ...identity, operation: "confirm_forwarding" })}>Customer has configured forwarding</button>
@@ -121,6 +122,74 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
       })}>Record a failed connection</button>
       <p><Link href={`/telloya/setup/${encodeURIComponent(item.reference)}?stage=activation`}>Review activation readiness</Link></p>
     </form>
+  )
+}
+
+const releaseCopy: Record<string, string> = {
+  payment: "Payment is not active for the current period.",
+  provision: "This location is not ready for a controlled test, or live answering is already recorded.",
+  allocation: "No telephone allocation is recorded for this configuration.",
+  instruction: "No shared forwarding instruction matches this configuration.",
+  mismatch: "The shared instruction is not the allocated answering number.",
+  acceptance: "The customer has not accepted this receptionist.",
+  internal_test: "The current internal test has not passed.",
+}
+
+function ReleasePanel({
+  item,
+  place,
+  pending,
+  onReleased,
+}: {
+  item: SetupQueueItem
+  place: ConnectionLocation
+  pending: boolean
+  onReleased: (message: string, tone: "success" | "danger") => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  if (place.releaseReady == null && !place.releaseId) return null
+  const blockers = place.releaseBlockers ?? []
+  async function release() {
+    setBusy(true)
+    try {
+      const response = await fetch("/api/commercial/release-connection-test", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          subscriptionVersion: item.subscriptionVersion,
+          locationId: place.locationId,
+          configurationVersion: place.configurationVersion,
+        }),
+      })
+      const payload = await response.json().catch(() => null) as { message?: string } | null
+      const text = typeof payload?.message === "string" ? payload.message : "The answering number could not be released. Reload the customer before trying again."
+      if (response.ok) onReleased(text, "success")
+      else {
+        onReleased(text, "danger")
+        if (!uncertain(response.status)) setKey(crypto.randomUUID())
+      }
+    } catch {
+      onReleased("The answering number could not be released. Reload the customer before trying again.", "danger")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section>
+      <h4>Controlled-test release</h4>
+      <p>Releasing the answering number lets the customer see it and confirm forwarding. It does not prove that a call to the customer’s own number was forwarded, and it does not turn live answering on.</p>
+      {place.releaseId ? <p role="status">This allocation and instruction are released. The customer can see the answering number.</p> : null}
+      {blockers.length ? (
+        <ul>
+          {blockers.map(blocker => <li key={blocker}>{releaseCopy[blocker] ?? "This release is not ready."}</li>)}
+        </ul>
+      ) : null}
+      {place.releaseReady && !place.releaseId ? (
+        <button type="button" disabled={pending || busy} onClick={() => void release()}>Release the answering number</button>
+      ) : null}
+    </section>
   )
 }
 

@@ -160,3 +160,49 @@ export async function adminRetryReviewNotice(request: NextRequest) {
     return reply("The review notice could not be queued. Reload the customer before trying again.", 503)
   }
 }
+
+export async function adminReleaseConnectionTest(request: NextRequest) {
+  const gate = guard(request, "Telephone connection verification is not switched on.")
+  if (gate instanceof NextResponse) return gate
+  const raw = await readJson(request)
+  if ("invalid" in raw) return reply("Check the connection release and try again.", 400)
+  const body = raw.body
+  if (!isUuid(body.subscriptionId) || !isUuid(body.locationId)) return reply("Check the connection release and try again.", 400)
+  if (typeof body.subscriptionVersion !== "number" || !Number.isInteger(body.subscriptionVersion) || body.subscriptionVersion < 1) {
+    return reply("Check the connection release and try again.", 400)
+  }
+  if (typeof body.configurationVersion !== "number" || !Number.isInteger(body.configurationVersion) || body.configurationVersion < 1) {
+    return reply("Check the connection release and try again.", 400)
+  }
+  try {
+    const result = await backend().rpc<Record<string, unknown>>("admin_commercial_release_connection_test_v1", {
+      p_token: tokenHash(gate.token),
+      p_request: gate.key,
+      p_subscription: body.subscriptionId,
+      p_version: body.subscriptionVersion,
+      p_payload: {
+        locationId: body.locationId,
+        configurationVersion: body.configurationVersion,
+      },
+    })
+    if (result.status === "ok") {
+      return NextResponse.json({
+        message: result.alreadyRecorded === true
+          ? "This allocation and instruction are already released. The number was not released again. This is not a technical check, and live answering stays off."
+          : "The answering number is released for a controlled test. This is not a technical check, and live answering stays off.",
+        ...result,
+      }, { headers: privateResponseHeaders })
+    }
+    if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+    if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+    if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
+    const denied = parseDeniedStatus(result)
+    if (denied?.reason === "not_ready") {
+      return reply("The answering number stays hidden. Payment, acceptance, the current internal test, and the shared number still have to match this configuration.", 403)
+    }
+    if (denied) return reply(setupAdminDeniedMessage(denied.reason), 403)
+    return reply("Check the connection release and try again.", 400)
+  } catch {
+    return reply("The answering number could not be released. Reload the customer before trying again.", 503)
+  }
+}

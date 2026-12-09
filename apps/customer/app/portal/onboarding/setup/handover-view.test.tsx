@@ -76,11 +76,12 @@ describe("premium Setup Centre", () => {
         plans={{ [paid.reference]: { tier: "Basic" } }}
       />,
     )
-    expect(screen.getByRole("heading", { level: 1, name: /Your business/i })).toBeTruthy()
-    expect(screen.getByText("Your payment is confirmed. Let's personalise your AI receptionist around the way you work.")).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 1, name: "Welcome" })).toBeTruthy()
+    expect(screen.getByText("Welcome")).toBeTruthy()
+    expect(screen.getByText(/The receptionist is not answering calls yet/i)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
-    expect(screen.getByText("ABC Plumbing")).toBeTruthy()
-    expect(screen.getByText("Telloya Basic")).toBeTruthy()
+    expect(screen.getAllByText("ABC Plumbing").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Telloya Basic").length).toBeGreaterThan(0)
     expect(screen.getByText(/£49\.00/)).toBeTruthy()
     expect(screen.getByText("CM-26-ABCDEF")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View receipt" })).toHaveAttribute(
@@ -110,7 +111,7 @@ describe("premium Setup Centre", () => {
 
   it("uses a generic Telloya label when plan evidence is unavailable", () => {
     render(<HandoverView subscriptions={[paid]} confirmations={{ [paid.reference]: confirmation }} />)
-    expect(screen.getByText("Telloya")).toBeTruthy()
+    expect(screen.getAllByText("Telloya").length).toBeGreaterThan(0)
     expect(screen.queryByText("Telloya Basic")).toBeNull()
   })
 
@@ -148,7 +149,7 @@ describe("premium Setup Centre", () => {
     }]} />)
     expect(screen.getByRole("heading", { name: "Setup Centre" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment pending" })).toBeTruthy()
-    expect(screen.queryByText("Your payment is confirmed. Let's personalise your AI receptionist around the way you work.")).toBeNull()
+    expect(screen.queryByText("Payment is confirmed. One next step is shown below. The receptionist is not answering calls yet.")).toBeNull()
     expect(screen.queryByRole("button", { name: "Start personalising" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
     expect(screen.getByText("We are still confirming your payment.").closest("li")?.textContent).toContain("Next")
@@ -182,14 +183,14 @@ describe("premium Setup Centre", () => {
       },
     }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Growth" } }} />)
     expect(screen.getByText(/Setup is underway/i)).toBeTruthy()
-    expect(screen.getByText("Telloya Growth")).toBeTruthy()
+    expect(screen.getAllByText("Telloya Growth").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "Continue your setup" })).toHaveAttribute(
       "href",
       "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
     )
     expect(screen.getByRole("button", { name: "Help me set up" })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
-    expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls yet/i)
+    expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls/i)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls/)
   })
 
@@ -243,10 +244,10 @@ describe("premium Setup Centre", () => {
     expect(screen.getByRole("heading", { name: "Your locations" })).toBeTruthy()
     expect(screen.getByText("Main depot")).toBeTruthy()
     expect(screen.getByText("Showroom")).toBeTruthy()
-    expect(screen.getAllByText("ABC Plumbing")).toHaveLength(1)
+    expect(screen.getAllByRole("heading", { level: 1, name: "Welcome" })).toHaveLength(1)
   })
 
-  it("shows shared forwarding without claiming the line is live", () => {
+  it("keeps the answering number off the setup home until the connection page", () => {
     const notice = "Do not enable call forwarding yet. Your receptionist is still being prepared and tested."
     const instruction = `1. Keep +441632960441 for your telephone provider. 2. ${notice}`
     render(<HandoverView subscriptions={[{
@@ -271,10 +272,9 @@ describe("premium Setup Centre", () => {
         }],
       },
     }]} />)
-    expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
-    expect(screen.getByText("+441632960441")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
-    expect(document.body.textContent).toMatch(/not proof that forwarding is switched on/)
+    expect(screen.queryByRole("heading", { name: "Telephone setup" })).toBeNull()
+    expect(screen.queryByText("+441632960441")).toBeNull()
+    expect(document.body.textContent).toMatch(/Nothing to do yet/)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls|Service activated/)
   })
 
@@ -364,7 +364,7 @@ describe("premium Setup Centre", () => {
     }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Pro" } }} />)
     expect(screen.getByText(/Your Telloya service is active/i)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment confirmed" })).toBeTruthy()
-    expect(screen.getByText("Telloya Pro")).toBeTruthy()
+    expect(screen.getAllByText("Telloya Pro").length).toBeGreaterThan(0)
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
     expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Start personalising" })).toBeNull()

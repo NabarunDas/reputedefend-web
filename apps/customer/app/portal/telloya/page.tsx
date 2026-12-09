@@ -3,7 +3,7 @@ import { portalAvailable } from "@/lib/portal/config"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
 import { telloyaWorkspaceEnabled } from "@/lib/portal/telloya/flag"
-import { loadTelloyaOverview } from "@/lib/portal/telloya/load"
+import { loadTelloyaCalls, loadTelloyaOverview, loadTelloyaUsage } from "@/lib/portal/telloya/load"
 import { TelloyaClosed, TelloyaOverviewView, TelloyaUnavailable } from "./telloya-view"
 
 export const metadata = { title: "Telloya" }
@@ -23,10 +23,21 @@ export default async function TelloyaOverviewPage({
     return <TelloyaClosed />
   }
   const params = searchParams ? await searchParams : {}
-  const loaded = await loadTelloyaOverview(params.location ?? null)
-  if (loaded.status === "unauthenticated") redirect("/login")
+  const location = params.location ?? null
+  const [loaded, calls, usage] = await Promise.all([
+    loadTelloyaOverview(location),
+    loadTelloyaCalls(location, { limit: 3, offset: 0 }),
+    loadTelloyaUsage(location),
+  ])
+  if (loaded.status === "unauthenticated" || calls.status === "unauthenticated" || usage.status === "unauthenticated") redirect("/login")
   if (loaded.status === "closed") return <TelloyaClosed />
   if (loaded.status === "unauthorized") redirect("/portal/products")
   if (loaded.status === "unavailable") return <TelloyaUnavailable />
-  return <TelloyaOverviewView data={loaded.data} />
+  return (
+    <TelloyaOverviewView
+      data={loaded.data}
+      recentCalls={calls.status === "ready" ? calls.data.items : null}
+      usage={usage.status === "ready" ? usage.data : null}
+    />
+  )
 }

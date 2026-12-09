@@ -1,4 +1,3 @@
-import Image from "next/image"
 import type { CommercialPaymentConfirmation } from "@/lib/portal/payments/commercial-confirmation"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
 import type { SetupAssistanceView, SetupConsultationView } from "@/lib/portal/onboarding/setup-assistance-model"
@@ -36,10 +35,10 @@ export function HandoverUnavailable() {
   )
 }
 
-function SetupHero({ model }: { model: SetupCentreModel }) {
+function SetupHero({ model, contactName }: { model: SetupCentreModel; contactName: string | null }) {
   if (model.heroMode === "pending_payment") {
     return (
-      <header className="setup-centre-plain-hero">
+      <header className="setup-centre-plain-hero setup-centre-span">
         <p className="setup-centre-kicker">{model.product} setup</p>
         <h1>Setup Centre</h1>
         <p className="lead">
@@ -49,45 +48,36 @@ function SetupHero({ model }: { model: SetupCentreModel }) {
       </header>
     )
   }
-
-  const title = model.heroMode === "active"
-    ? <>Your receptionist.<em>Ready when you are.</em></>
-    : <>Your business.<em>Your receptionist.</em></>
-  const lead = model.heroMode === "welcome"
-    ? "Your payment is confirmed. Let's personalise your AI receptionist around the way you work."
-    : model.heroMode === "active"
-      ? "Your Telloya service is active. Setup history stays here for reference — initial onboarding is complete."
-      : "Setup is underway. Payment confirmation does not mean the receptionist is answering calls yet."
-
+  const named = contactName?.trim()
+  const status = model.heroMode === "active"
+    ? "Your Telloya service is active. Setup history stays here for reference."
+    : model.heroMode === "welcome"
+      ? "The receptionist is not answering calls yet."
+      : "Setup is underway. Payment does not mean the receptionist is answering calls."
   return (
-    <div className="setup-centre-hero">
-      <div className="setup-centre-hero-glow" aria-hidden="true" />
-      <Image
-        className="setup-centre-hero-lockup"
-        src="/brand/telloya-connected-t-lockup.webp"
-        alt="Telloya"
-        width={360}
-        height={120}
-        sizes="(max-width: 640px) 70vw, 192px"
-        priority
-      />
-      <p className="setup-centre-kicker">Setup Centre</p>
-      <h1 className="setup-centre-hero-title">{title}</h1>
-      <p className="setup-centre-hero-lead">{lead}</p>
-    </div>
+    <header className="ty-pagehead setup-centre-span">
+      <div>
+        <p className="ty-eyebrow">{model.businessName} · {model.payment.planLabel}</p>
+        <h1>{named ? `Welcome, ${named}` : "Welcome"}</h1>
+        <p className="ty-sub">{status}</p>
+      </div>
+      <p className={model.heroMode === "active" ? "ty-pill" : "ty-pill ty-wait"}>{model.nextActionLabel}</p>
+    </header>
   )
 }
 
 function PaymentSummary({ model }: { model: SetupCentreModel }) {
   const { payment } = model
   return (
-    <section className="setup-centre-payment" aria-labelledby="setup-payment-heading">
-      <div className="setup-centre-payment-head">
-        <h2 id="setup-payment-heading">{payment.statusLabel}</h2>
-        {payment.confirmedAtLabel ? (
-          <p className="muted">Confirmed in your account {payment.confirmedAtLabel}</p>
-        ) : null}
+    <section className="ty-card setup-centre-payment" aria-labelledby="setup-payment-heading">
+      <div className="ty-card-title">
+        <h2>Your subscription</h2>
+        <p className="ty-pill">{payment.statusLabel}</p>
+        <h2 id="setup-payment-heading" className="ty-sr">{payment.statusLabel}</h2>
       </div>
+      {payment.confirmedAtLabel ? (
+        <p className="ty-fine">Confirmed in your account {payment.confirmedAtLabel}</p>
+      ) : null}
       <dl className="setup-centre-payment-facts">
         <div>
           <dt>Business</dt>
@@ -124,32 +114,69 @@ function PaymentSummary({ model }: { model: SetupCentreModel }) {
           <a className="portal-button secondary" href={payment.receiptHref}>View receipt</a>
         </p>
       ) : null}
-      {model.financialVerified && model.message ? (
-        <p className="setup-centre-payment-note">{model.message}</p>
-      ) : null}
     </section>
   )
 }
 
+const journeyGroups: { label: string; keys: string[] }[] = [
+  { label: "Payment confirmed", keys: ["payment"] },
+  { label: "Business preferences", keys: ["business", "consultation", "preferences"] },
+  { label: "Receptionist prepared", keys: ["personalise"] },
+  { label: "Review and approve", keys: ["preview"] },
+  { label: "Telephone connection", keys: ["telephone"] },
+  { label: "Verification and activation", keys: ["activation"] },
+]
+
+function groupState(steps: SetupCentreModel["milestones"]): SetupMilestoneState {
+  if (steps.some(step => step.state === "current")) return "current"
+  if (steps.some(step => step.state === "waiting_customer")) return "waiting_customer"
+  if (steps.some(step => step.state === "waiting_telloya")) return "waiting_telloya"
+  if (steps.length > 0 && steps.every(step => step.state === "complete")) return "complete"
+  if (steps.every(step => step.state === "upcoming")) return "upcoming"
+  return steps.find(step => step.state !== "complete")?.state ?? "upcoming"
+}
+
 function ProgressJourney({ model }: { model: SetupCentreModel }) {
+  const groups = journeyGroups.map(group => {
+    const steps = model.milestones.filter(step => group.keys.includes(step.key))
+    return { ...group, steps, state: groupState(steps) }
+  }).filter(group => group.steps.length > 0)
+  const done = groups.filter(group => group.state === "complete").length
+  const total = groups.length
   return (
-    <section className="setup-centre-progress" aria-labelledby="setup-progress-heading">
-      <div className="setup-centre-section-head">
-        <h2 id="setup-progress-heading">Your setup journey</h2>
-        <p className="lead">Next: <strong>{model.nextActionLabel}</strong></p>
+    <section className="ty-card setup-centre-progress setup-centre-journey" aria-labelledby="setup-progress-heading">
+      <div className="ty-card-title">
+        <h2 id="setup-progress-heading">Your setup progress</h2>
+        <p className="ty-fine">{done} of {total} complete</p>
       </div>
-      <ol className="setup-centre-milestones" aria-label={`${model.product} setup journey`}>
-        {model.milestones.map((step, index) => (
-          <li key={step.key} className={`setup-centre-milestone is-${step.state}`}>
-            <span className="setup-centre-milestone-mark" aria-hidden="true">
-              {step.state === "complete" ? "✓" : index + 1}
+      <div
+        className="setup-progress"
+        role="progressbar"
+        aria-valuenow={done}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-label="Setup progress"
+      >
+        <span style={{ width: total === 0 ? "0%" : `${Math.round((done / total) * 100)}%` }} />
+      </div>
+      <ol className="ty-steps setup-centre-milestones" aria-label={`${model.product} setup journey`}>
+        {groups.map((group, index) => (
+          <li key={group.label} className={`ty-step setup-centre-milestone is-${group.state}`}>
+            <span className="ty-step-icon setup-centre-milestone-mark" aria-hidden="true">
+              {group.state === "complete" ? "✓" : index + 1}
             </span>
             <div className="setup-centre-milestone-body">
               <p className="setup-centre-milestone-label">
-                {step.label}
-                <span className="setup-centre-milestone-state">{milestoneStateLabel[step.state]}</span>
+                <b>{group.label === "Payment confirmed" && group.state !== "complete" ? "Payment" : group.label}</b>
+                <span className="setup-centre-milestone-state">{milestoneStateLabel[group.state]}</span>
               </p>
-              <p className="setup-centre-milestone-detail">{step.detail}</p>
+              {group.steps.map(step => (
+                <p key={step.key} className={`setup-centre-milestone-detail${group.state === "complete" || step.state === "upcoming" ? " is-quiet" : ""}`}>
+                  <span className="setup-centre-milestone-step">{step.label}</span>
+                  <span className="setup-centre-milestone-state">{milestoneStateLabel[step.state]}</span>
+                  {step.state === "complete" ? null : <> {step.detail}</>}
+                </p>
+              ))}
             </div>
           </li>
         ))}
@@ -164,7 +191,7 @@ function LocationProgress({ model }: { model: SetupCentreModel }) {
   // location label matches the trading name on the handover.
   if (!model.multiLocation) return null
   return (
-    <section className="setup-centre-locations" aria-labelledby="setup-location-heading">
+    <section className="setup-centre-locations setup-centre-span" aria-labelledby="setup-location-heading">
       <h2 id="setup-location-heading">Your locations</h2>
       <p className="lead">Each branch can progress at its own pace.</p>
       <div className="setup-centre-location-list">
@@ -197,7 +224,7 @@ function LocationProgress({ model }: { model: SetupCentreModel }) {
 function ForwardingSection({ model }: { model: SetupCentreModel }) {
   if (model.forwardingShared.length === 0) return null
   return (
-    <section className="setup-centre-forwarding" aria-labelledby="setup-forwarding-heading">
+    <section className="setup-centre-forwarding setup-centre-span" aria-labelledby="setup-forwarding-heading">
       <h2 id="setup-forwarding-heading">Telephone setup</h2>
       <p>
         Instructions ready — service testing pending. These notes prepare a later connection.
@@ -227,7 +254,7 @@ function ForwardingSection({ model }: { model: SetupCentreModel }) {
 function ActiveWorkspace({ model }: { model: SetupCentreModel }) {
   if (!model.workspaceHref || !model.primaryAction || model.primaryAction.kind !== "workspace") return null
   return (
-    <section className="setup-centre-questionnaire" aria-labelledby="setup-workspace-heading">
+    <section className="ty-hero setup-centre-questionnaire setup-centre-next setup-centre-span" aria-labelledby="setup-workspace-heading">
       <div className="setup-centre-section-head">
         <h2 id="setup-workspace-heading">Your Telloya workspace</h2>
         <p className="lead">Initial onboarding is complete. Continue in your operational workspace.</p>
@@ -244,7 +271,7 @@ function ConsultationAppointment({ model }: { model: SetupCentreModel }) {
   if (!model.consultationAppointment) return null
   const appointment = model.consultationAppointment
   return (
-    <section className="setup-centre-consultation" aria-labelledby="setup-consultation-heading">
+    <section className="setup-centre-consultation setup-centre-span" aria-labelledby="setup-consultation-heading">
       <h2 id="setup-consultation-heading">Your consultation appointment</h2>
       <p className="lead">Confirmed by your setup team — this page does not invent available times.</p>
       <dl className="setup-centre-payment-facts">
@@ -283,6 +310,7 @@ function SubscriptionSetup({
   evidence,
   preferenceReview,
   receptionistReview,
+  connectionReleased,
   contact,
 }: {
   subscription: HandoverSubscription
@@ -292,6 +320,7 @@ function SubscriptionSetup({
   evidence: SetupAssistanceInput | null
   preferenceReview: SetupPreferenceReviewInput | null
   receptionistReview: SetupReceptionistReviewInput | null
+  connectionReleased: boolean
   contact: {
     contactName: string | null
     contactEmail: string | null
@@ -299,24 +328,29 @@ function SubscriptionSetup({
     timezoneHint: string | null
   }
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview, connectionReleased)
+  const welcomeName = contact.contactName
   return (
     <article className="setup-centre-subscription">
-      <SetupHero model={model} />
-      {model.financialVerified || subscription.financialStatus === "awaiting_payment" ? (
-        <PaymentSummary model={model} />
-      ) : (
-        <StateBanner tone="neutral">{subscription.customerDisplay}</StateBanner>
-      )}
+      <SetupHero model={model} contactName={welcomeName} />
       {model.showReceptionistNext && model.primaryAction ? (
-        <section className="setup-centre-questionnaire" aria-labelledby="setup-receptionist-next-heading">
-          <div className="setup-centre-section-head">
-            <h2 id="setup-receptionist-next-heading">{model.primaryAction.label}</h2>
-            <p className="lead">{model.primaryAction.note}</p>
+        <section className="ty-hero setup-centre-questionnaire setup-centre-next setup-centre-span" aria-labelledby="setup-receptionist-next-heading">
+          <div>
+            <p className="ty-eyebrow">{model.primaryAction.label === "Review your receptionist" ? "Next step · Receptionist review" : "Next step"}</p>
+            <h2 id="setup-receptionist-next-heading">
+              {model.primaryAction.label === "Review your receptionist"
+                ? "Meet your new receptionist."
+                : model.primaryAction.label === "Waiting for Telloya"
+                  ? "We're preparing your telephone connection."
+                  : model.primaryAction.label}
+            </h2>
+            <p>{model.primaryAction.note}</p>
           </div>
           {model.primaryAction.kind !== "deferred" && model.primaryAction.href ? (
             <div className="setup-centre-actions">
-              <a className="portal-button" href={model.primaryAction.href}>{model.primaryAction.label}</a>
+              <a className="ty-primary portal-button" href={model.primaryAction.href}>
+                {model.primaryAction.label === "Review your receptionist" ? "Review my receptionist" : model.primaryAction.label}
+              </a>
             </div>
           ) : null}
         </section>
@@ -331,17 +365,23 @@ function SubscriptionSetup({
         />
       ) : null}
       <ActiveWorkspace model={model} />
-      <ProgressJourney model={model} />
+      <div className="ty-cols setup-centre-pair setup-centre-span">
+        {model.financialVerified || subscription.financialStatus === "awaiting_payment" ? (
+          <PaymentSummary model={model} />
+        ) : (
+          <StateBanner tone="neutral">{subscription.customerDisplay}</StateBanner>
+        )}
+        <ProgressJourney model={model} />
+      </div>
       <ConsultationAppointment model={model} />
       <LocationProgress model={model} />
       {model.showGuard && model.guardNote ? (
-        <section className="setup-centre-guard" aria-labelledby="setup-guard-heading">
+        <section className="setup-centre-guard setup-centre-span" aria-labelledby="setup-guard-heading">
           <h2 id="setup-guard-heading">Relaunch Guard</h2>
           <p>{model.guardNote}</p>
         </section>
       ) : null}
       <ForwardingSection model={model} />
-      <SupportLinks backHref="/portal/products" backLabel="Back to My Products" />
     </article>
   )
 }
@@ -354,6 +394,7 @@ export function HandoverView({
   assistanceEvidence = {},
   preferenceReviews = {},
   receptionistReviews = {},
+  connectionReleased = {},
   contacts = {},
 }: {
   subscriptions: readonly HandoverSubscription[]
@@ -366,6 +407,7 @@ export function HandoverView({
   } | null>>
   preferenceReviews?: Readonly<Record<string, SetupPreferenceReviewInput | null>>
   receptionistReviews?: Readonly<Record<string, SetupReceptionistReviewInput | null>>
+  connectionReleased?: Readonly<Record<string, boolean>>
   contacts?: Readonly<Record<string, {
     contactName: string | null
     contactEmail: string | null
@@ -397,6 +439,7 @@ export function HandoverView({
             evidence={assistanceEvidence[subscription.reference] ?? null}
             preferenceReview={preferenceReviews[subscription.reference] ?? null}
             receptionistReview={receptionistReviews[subscription.reference] ?? null}
+            connectionReleased={connectionReleased[subscription.reference] === true}
             contact={contacts[subscription.reference] ?? {
               contactName: null,
               contactEmail: null,

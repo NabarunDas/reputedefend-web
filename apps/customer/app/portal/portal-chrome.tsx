@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { PortalIdleGuard } from "./idle-guard"
@@ -7,7 +8,7 @@ import { PortalNav } from "./portal-nav"
 import { ProductSwitch } from "./product-switch"
 import { selectPortalShell, workspaceHeading } from "./portal-shell"
 import { SignOutButton } from "./sign-out-button"
-import { TelloyaNav } from "./telloya/telloya-nav"
+import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/telloya-nav"
 
 function telloyaVisualDestination(surface: string | null): string {
   if (surface === "calls") return "Calls"
@@ -25,7 +26,7 @@ function useNarrowDrawer() {
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return
-    const query = window.matchMedia("(max-width: 900px)")
+    const query = window.matchMedia("(max-width: 760px)")
     const apply = () => setNarrow(query.matches)
     apply()
     query.addEventListener("change", apply)
@@ -42,7 +43,13 @@ function useNarrowDrawer() {
  * Telloya product workspaces keep Switch product and rely on the header
  * account menu for Account / Sign out — no duplicate chrome.
  */
-export function PortalChrome({ hub, children }: { hub: boolean; children: ReactNode }) {
+export function PortalChrome({
+  hub,
+  children,
+}: {
+  hub: boolean
+  children: ReactNode
+}) {
   const pathname = usePathname() ?? ""
   const search = useSearchParams()
   // Dev visual fixtures mirror the hub-on product chrome even when the hub
@@ -55,6 +62,8 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       ||       pathname === "/portal/onboarding/setup/visual"
       || pathname === "/portal/onboarding/setup/questionnaire/visual"
       || pathname === "/portal/onboarding/setup/preferences/visual"
+      || pathname === "/portal/onboarding/setup/receptionist/visual"
+      || pathname === "/portal/onboarding/setup/connection/visual"
       || pathname === "/portal/telloya/visual"
       || pathname.startsWith("/portal/telloya/visual/")
     )
@@ -71,7 +80,8 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
       : "legacy"
   const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
   const telloyaShell = shell === "telloya"
-  const telloyaApp = telloyaShell && isTelloyaOperationalPath(pathname)
+  const telloyaSetup = pathname.startsWith("/portal/onboarding/setup")
+  const telloyaApp = telloyaShell && (isTelloyaOperationalPath(pathname) || telloyaSetup)
   const launcher = shell === "launcher"
 
   const [menuPath, setMenuPath] = useState<string | null>(null)
@@ -149,8 +159,10 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
   if (telloyaApp) {
     const backgroundInert = narrow && open ? true : undefined
     return (
-      <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
+      <TelloyaPhaseProvider>
+        <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
         <div className="telloya-app-bar" inert={backgroundInert}>
+          <Image className="telloya-app-logo" src="/brand/telloya-connected-t-lockup.webp" alt="Telloya" width={132} height={36} priority />
           <button
             ref={toggleRef}
             type="button"
@@ -184,7 +196,11 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
-      </div>
+        <TelloyaTabBar
+          onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))}
+        />
+        </div>
+      </TelloyaPhaseProvider>
     )
   }
 

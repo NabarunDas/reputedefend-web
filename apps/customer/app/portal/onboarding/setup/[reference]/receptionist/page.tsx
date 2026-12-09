@@ -19,13 +19,6 @@ export default async function ReceptionistReviewPage({ params }: { params: Promi
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status !== "ready") redirect("/portal/onboarding/setup")
   const stage = receptionistReviewState(loaded.locations)
-  const heading = stage === "accepted"
-    ? "Telephone connection comes next"
-    : stage === "changes_requested"
-      ? "Changes are being made"
-      : stage === "preparing"
-        ? "Your receptionist is being prepared"
-        : "Your receptionist is ready for review"
   const lead = stage === "accepted"
     ? `${loaded.businessName} has approved this receptionist. Configure call forwarding with your telephone provider, then Telloya checks the connection. It is not answering live calls.`
     : stage === "changes_requested"
@@ -34,11 +27,15 @@ export default async function ReceptionistReviewPage({ params }: { params: Promi
         ? `${loaded.businessName} is still being prepared for review. It is not answering calls.`
         : `${loaded.businessName} has passed internal testing. This review does not turn the receptionist on, and it is not answering live calls.`
   return (
-    <div className="setup-centre">
-      <header className="setup-centre-plain-hero">
-        <p className="setup-centre-kicker">{loaded.product}</p>
-        <h1>{heading}</h1>
-        <p className="lead">{lead}</p>
+    <div className="setup-centre setup-centre-wide">
+      <header className="ty-pagehead">
+        <div>
+          <p className="ty-crumb"><a href="/portal/onboarding/setup">Setup Centre</a> <span aria-hidden="true">/</span> Review</p>
+          <p className="ty-eyebrow">Your personalised receptionist</p>
+          <h1>Review your receptionist</h1>
+          <p className="ty-sub">{lead}</p>
+        </div>
+        {loaded.locations.some(location => location.internalQa === "passed") ? <p className="ty-pill">Internal test passed</p> : null}
       </header>
       <ReceptionistReviewForm reference={loaded.reference} businessName={loaded.businessName} locations={loaded.locations} />
     </div>

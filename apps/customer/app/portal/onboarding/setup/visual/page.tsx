@@ -296,7 +296,7 @@ function reviewReady(subscription: HandoverSubscription): HandoverSubscription {
 export default async function SetupVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ state?: string }>
+  searchParams?: Promise<{ state?: string; released?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
@@ -334,6 +334,7 @@ export default async function SetupVisualPage({
       questionnaires={questionnaireFor(reviewState ? "submitted" : state)}
       preferenceReviews={reviewState ? { "VC-26-W6WUPJ": { customerState: "confirmed", reviewVersion: 1 } } : {}}
       receptionistReviews={receptionistReviews}
+      connectionReleased={state === "connection" && params.released === "1" ? { "VC-26-W6WUPJ": true } : {}}
       assistanceEvidence={reviewState ? {
         "VC-26-W6WUPJ": {
           assistance: null,

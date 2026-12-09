@@ -323,8 +323,8 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261208210000_telloya_connection_readiness_v1.sql"])
-  expect(appliedMigrationHead.version).toBe("20261208180000")
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261209140000_telloya_customer_experience_v1.sql"])
+  expect(appliedMigrationHead.version).toBe("20261208210000")
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

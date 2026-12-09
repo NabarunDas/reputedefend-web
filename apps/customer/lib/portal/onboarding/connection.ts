@@ -1,0 +1,149 @@
+import { cookies } from "next/headers"
+import { NextRequest, NextResponse } from "next/server"
+import { privateResponseHeaders } from "@/lib/access"
+import { backend, tokenHash, validToken } from "@/lib/backend"
+import { customerRequestOriginAllowed } from "@/lib/config"
+import { portalAvailable, portalSessionCookieName } from "@/lib/portal/config"
+import { isUuid } from "@/lib/uuid"
+import { commercialSetupHandoverReadEnabled } from "./flag"
+import { OFFER_REF } from "./offer-types"
+
+export type ConnectionStage = "before_acceptance" | "waiting_for_telloya" | "ready" | "confirmed" | "failed"
+
+export type ConnectionLocation = {
+  locationId: string
+  locationName: string
+  configurationVersion: number
+  releaseId: string | null
+  stage: ConnectionStage
+  e164: string | null
+  forwardingLabel: string | null
+  carrierName: string | null
+  existingNumberMasked: string | null
+  customerConfirmed: boolean
+  withdrawn: boolean
+}
+
+export type ConnectionView =
+  | { status: "unauthenticated" }
+  | { status: "unavailable" }
+  | {
+      status: "ready"
+      reference: string
+      businessName: string
+      locations: ConnectionLocation[]
+    }
+
+const SIGN_IN = "Sign in again to continue."
+const CLOSED = "Telephone connection is not available right now."
+const E164 = /^\+[1-9][0-9]{7,14}$/
+
+function reply(message: string, http = 401) {
+  return NextResponse.json({ message }, { status: http, headers: privateResponseHeaders })
+}
+
+function parseLocation(value: unknown): ConnectionLocation | null {
+  if (!value || typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (typeof row.locationId !== "string" || typeof row.locationName !== "string") return null
+  if (typeof row.configurationVersion !== "number" || !Number.isInteger(row.configurationVersion) || row.configurationVersion < 1) return null
+  if (row.stage !== "before_acceptance" && row.stage !== "waiting_for_telloya" && row.stage !== "ready" && row.stage !== "confirmed" && row.stage !== "failed") return null
+  if (row.verified !== false || row.live !== false) return null
+  const e164 = row.e164 == null ? null : typeof row.e164 === "string" && E164.test(row.e164) ? row.e164 : null
+  if (row.e164 != null && e164 == null) return null
+  if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && e164 != null) return null
+  const releaseId = typeof row.releaseId === "string" && isUuid(row.releaseId) ? row.releaseId : null
+  if ((row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
+  if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && releaseId != null) return null
+  return {
+    locationId: row.locationId,
+    locationName: row.locationName,
+    configurationVersion: row.configurationVersion,
+    releaseId,
+    stage: row.stage,
+    e164,
+    forwardingLabel: typeof row.forwardingLabel === "string" ? row.forwardingLabel : null,
+    carrierName: typeof row.carrierName === "string" ? row.carrierName : null,
+    existingNumberMasked: typeof row.existingNumberMasked === "string" ? row.existingNumberMasked : null,
+    customerConfirmed: row.customerConfirmed === true,
+    withdrawn: row.withdrawn === true,
+  }
+}
+
+export async function loadConnection(reference: string): Promise<ConnectionView> {
+  if (!commercialSetupHandoverReadEnabled() || !OFFER_REF.test(reference)) return { status: "unavailable" }
+  const token = (await cookies()).get(portalSessionCookieName())?.value
+  if (!token || !validToken(token)) return { status: "unauthenticated" }
+  try {
+    const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_connection_v1", {
+      p_token_hash: tokenHash(token),
+      p_selector: reference,
+    })
+    if (row == null) return { status: "unauthenticated" }
+    if (row.status !== "ready" || !Array.isArray(row.locations) || row.live !== false || row.forwardingVerified !== false) {
+      return { status: "unavailable" }
+    }
+    const locations = row.locations.map(parseLocation)
+    if (locations.some(location => location == null)) return { status: "unavailable" }
+    return {
+      status: "ready",
+      reference,
+      businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
+      locations: locations as ConnectionLocation[],
+    }
+  } catch {
+    return { status: "unavailable" }
+  }
+}
+
+export async function forwardingConfirmation(request: NextRequest) {
+  if (!portalAvailable() || !commercialSetupHandoverReadEnabled()) return reply(CLOSED, 403)
+  if (!customerRequestOriginAllowed(request.headers.get("origin"), request.nextUrl.origin)) return reply("This request could not be verified.", 403)
+  const requestId = request.headers.get("idempotency-key")
+  if (!requestId || !isUuid(requestId)) return reply("Missing request key.", 400)
+  const token = request.cookies.get(portalSessionCookieName())?.value
+  if (!token || !validToken(token)) return reply(SIGN_IN)
+  let body: Record<string, unknown>
+  try {
+    body = await request.json() as Record<string, unknown>
+  } catch {
+    return reply("Please check the form and try again.", 400)
+  }
+  if (typeof body.reference !== "string" || !OFFER_REF.test(body.reference) || !isUuid(body.locationId)) return reply("Please check the form and try again.", 400)
+  if (typeof body.configurationVersion !== "number" || !Number.isInteger(body.configurationVersion) || body.configurationVersion < 1) {
+    return reply("Please check the form and try again.", 400)
+  }
+  if (body.operation !== "confirm" && body.operation !== "withdraw") return reply("Please check the form and try again.", 400)
+  if (typeof body.releaseId !== "string" || !isUuid(body.releaseId)) return reply("Please check the form and try again.", 400)
+  try {
+    const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_forwarding_confirmation_v1", {
+      p_token_hash: tokenHash(token),
+      p_request: requestId,
+      p_payload: {
+        operation: body.operation,
+        reference: body.reference,
+        locationId: body.locationId,
+        configurationVersion: body.configurationVersion,
+        releaseId: body.releaseId,
+      },
+    })
+    if (row == null) return reply(SIGN_IN)
+    if (row.status === "ok" && body.operation === "withdraw") {
+      return NextResponse.json({
+        message: "Your confirmation has been withdrawn. The earlier record stays in the history. The receptionist is not answering live calls.",
+      }, { headers: privateResponseHeaders })
+    }
+    if (row.status === "ok") {
+      return NextResponse.json({
+        message: "Your confirmation is recorded. Telloya still needs to check the connection. The receptionist is not answering live calls.",
+      }, { headers: privateResponseHeaders })
+    }
+    if (row.status === "conflict") return reply("This connection has changed. Refresh the page and try again.", 409)
+    if (row.reason === "not_released") return reply("The answering number is not ready to share yet.", 403)
+    if (row.status === "forbidden" || row.status === "denied" || row.status === "unavailable") return reply("Telephone connection is not available for this location.", 403)
+    if (row.status === "invalid") return reply("Please check the form and try again.", 400)
+    return reply("We couldn't save that just now. Please try again shortly.", 503)
+  } catch {
+    return reply("We couldn't save that just now. Please try again shortly.", 503)
+  }
+}

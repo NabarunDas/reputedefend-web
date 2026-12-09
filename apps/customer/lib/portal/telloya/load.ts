@@ -126,6 +126,14 @@ function parseEnquirySummary(value: unknown): TelloyaEnquirySummary | null {
   const locationName = text(row.locationName, 200)
   const incomplete = bool(row.incomplete)
   if (!selector || !ENQUIRY_SELECTOR.test(selector) || !createdAt || !locationName || incomplete == null) return null
+  const reviewStatus = row.reviewStatus == null
+    ? null
+    : row.reviewStatus === "new" || row.reviewStatus === "reviewed" || row.reviewStatus === "resolved"
+      ? row.reviewStatus
+      : undefined
+  if (reviewStatus === undefined) return null
+  const reviewNote = row.reviewNote == null ? null : text(row.reviewNote, 500)
+  if (row.reviewNote != null && reviewNote == null) return null
   return {
     selector,
     createdAt,
@@ -134,6 +142,8 @@ function parseEnquirySummary(value: unknown): TelloyaEnquirySummary | null {
     incomplete,
     locationName,
     summaryPreview: optionalText(row.summaryPreview, 280),
+    reviewStatus,
+    reviewNote,
   }
 }
 
@@ -180,12 +190,26 @@ function parseOverview(value: unknown): TelloyaOverview | null {
     ? null
     : text(row.selectedLocationSelector, 70)
   if (selected != null && !LOCATION_SELECTOR.test(selected)) return null
+  let activity: TelloyaOverview["activity"] = null
+  if (Array.isArray(row.activity)) {
+    if (row.activity.length > 14) return null
+    const points: { label: string; calls: number }[] = []
+    for (const item of row.activity) {
+      const point = asRecord(item)
+      const label = point ? text(point.label, 12) : null
+      const calls = point ? intOrNull(point.calls) : null
+      if (!label || calls == null || calls < 0 || calls > 100000) return null
+      points.push({ label, calls })
+    }
+    activity = points
+  }
   return {
     asOf,
     status,
     statusLabel,
     nextAction: optionalText(row.nextAction, 400),
     businessName,
+    receptionistName: optionalText(row.receptionistName, 80),
     locations,
     selectedLocationSelector: selected,
     planLabel: optionalText(row.planLabel, 120),
@@ -194,6 +218,7 @@ function parseOverview(value: unknown): TelloyaOverview | null {
     minutesRemaining,
     recentEnquiries,
     periodLabel: optionalText(row.periodLabel, 80),
+    activity,
   }
 }
 
@@ -318,11 +343,26 @@ function parseSettings(value: unknown): TelloyaSettingsView | null {
     businessName,
     locations,
     forwardingStatus: optionalText(row.forwardingStatus, 240),
+    receptionistName: optionalText(row.receptionistName, 80),
+    published: parsePublished(row.published),
     receptionistCapabilities,
     billingHref,
     supportHref,
     notes,
   }
+}
+
+function parsePublished(value: unknown): TelloyaSettingsView["published"] {
+  if (value == null) return null
+  const row = asRecord(value)
+  if (!row) return null
+  const greeting = text(row.greeting, 400)
+  const voice = text(row.voice, 40)
+  const language = text(row.language, 80)
+  const accent = text(row.accent, 80)
+  const hoursNote = text(row.hoursNote, 400)
+  if (!greeting || !voice || !language || !accent || !hoursNote) return null
+  return { greeting, voice, language, accent, hoursNote }
 }
 
 function parseListPage<T>(

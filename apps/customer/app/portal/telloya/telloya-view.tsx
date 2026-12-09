@@ -1,4 +1,3 @@
-import Image from "next/image"
 import type {
   TelloyaCallSummary,
   TelloyaEnquiryDetail,
@@ -9,6 +8,7 @@ import type {
   TelloyaUsageView,
 } from "@/lib/portal/telloya/types"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
+import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
 
 function when(value: string) {
@@ -67,42 +67,6 @@ function metricDisplay(value: number | null, state: string) {
 function moneyFromMinor(minor: number | null) {
   if (minor == null) return null
   return `£${(minor / 100).toFixed(2)}`
-}
-
-function KpiIcon({ kind }: { kind: "calls" | "enquiries" | "usage" }) {
-  const common = {
-    width: 22,
-    height: 22,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.75,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true as const,
-  }
-  if (kind === "calls") {
-    return (
-      <svg {...common}>
-        <path d="M7.5 4.5h3l1.2 3.2-1.9 1.2a12.5 12.5 0 0 0 5.3 5.3l1.2-1.9 3.2 1.2v3a1.5 1.5 0 0 1-1.6 1.5A15.5 15.5 0 0 1 4.5 6.1a1.5 1.5 0 0 1 1.5-1.6Z" />
-      </svg>
-    )
-  }
-  if (kind === "enquiries") {
-    return (
-      <svg {...common}>
-        <path d="M4.5 13.5 6.2 5.8A1.5 1.5 0 0 1 7.7 4.5h8.6a1.5 1.5 0 0 1 1.5 1.3l1.7 7.7" />
-        <path d="M4.5 13.5h4.2l1.1 2h4.4l1.1-2h4.2V19a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4.5 19v-5.5Z" />
-      </svg>
-    )
-  }
-  return (
-    <svg {...common}>
-      <path d="M5 19V10" />
-      <path d="M12 19V5" />
-      <path d="M19 19v-7" />
-    </svg>
-  )
 }
 
 function UsageRing({
@@ -198,12 +162,6 @@ function Pagination({
   )
 }
 
-function statusTone(status: string) {
-  if (status === "active" || status === "pilot") return "ready"
-  if (status === "suspended" || status === "ended" || status === "unavailable") return "warn"
-  return "neutral"
-}
-
 export function TelloyaUnavailable({ title = "We couldn’t load Telloya" }: { title?: string }) {
   return (
     <div className="telloya-page">
@@ -228,83 +186,76 @@ export function TelloyaClosed() {
   )
 }
 
-export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
+function numberOrNull(value: number | null | undefined) {
+  return typeof value === "number" ? value : null
+}
+
+export function TelloyaOverviewView({
+  data,
+  recentCalls = null,
+  usage = null,
+}: {
+  data: TelloyaOverview
+  /** Scoped call rows for this location. Null means that list was not returned. */
+  recentCalls?: TelloyaCallSummary[] | null
+  /** Structured allowance. Null means used and included minutes were not returned. */
+  usage?: TelloyaUsageView | null
+}) {
   const location = data.selectedLocationSelector
   const active = data.status === "active" || data.status === "pilot"
-  const usageParts = data.minutesRemaining.label.match(/(\d+)\s+of\s+(\d+)/i)
-  const usedEstimate = usageParts
-    ? Math.max(0, Number(usageParts[2]) - Number(usageParts[1]))
-    : null
-  const includedEstimate = usageParts ? Number(usageParts[2]) : null
-  const usagePercent =
-    includedEstimate && includedEstimate > 0 && usedEstimate != null
-      ? Math.min(100, Math.max(0, Math.round((usedEstimate / includedEstimate) * 100)))
-      : data.minutesRemaining.state === "zero"
-        ? 0
-        : null
-
-  const kpis = [
-    {
-      key: "calls",
-      kind: "calls" as const,
-      title: "Calls",
-      href: `/portal/telloya/calls${locationQuery(location)}`,
-      metric: data.callsHandled,
-    },
-    {
-      key: "enquiries",
-      kind: "enquiries" as const,
-      title: "Enquiries",
-      href: `/portal/telloya/enquiries${locationQuery(location)}`,
-      metric: data.enquiriesCaptured,
-    },
-  ]
+  const includedMinutes = numberOrNull(usage?.includedMinutes)
+  const usedMinutes = numberOrNull(usage?.usedMinutes)
+  const remainingMinutes = numberOrNull(usage?.remainingMinutes)
+    ?? (data.minutesRemaining.state === "ready" || data.minutesRemaining.state === "zero"
+      ? data.minutesRemaining.value
+      : null)
+  const attentionCount = data.recentEnquiries.filter(item => item.incomplete).length
+  const attentionKnown = data.enquiriesCaptured.state === "ready" || data.enquiriesCaptured.state === "zero"
+  const maxActivity = data.activity && data.activity.length > 0
+    ? Math.max(...data.activity.map(point => point.calls), 1)
+    : 1
+  const callsKnown = data.callsHandled.state === "ready" || data.callsHandled.state === "zero"
+  const callsCount = callsKnown ? data.callsHandled.value ?? 0 : null
+  const activityCopy = data.activity && data.activity.length > 0
+    ? null
+    : callsCount === 0
+      ? "No calls are recorded for this period."
+      : callsCount != null
+        ? `Daily totals are not available for this period. ${callsCount} ${callsCount === 1 ? "call is" : "calls are"} recorded.`
+        : "Daily call counts are not available for this period."
 
   return (
-    <div className="telloya-page">
-      <section className="telloya-cinematic" aria-labelledby="telloya-overview-heading">
-        <div className="telloya-cinematic-media" aria-hidden="true">
-          <Image
-            src="/brand/telloya-cinematic-console.webp"
-            alt=""
-            width={960}
-            height={540}
-            sizes="(max-width: 900px) 100vw, 52vw"
-            priority
-            className="telloya-cinematic-desktop"
-          />
-          <Image
-            src="/brand/telloya-cinematic-console-mobile.webp"
-            alt=""
-            width={720}
-            height={900}
-            sizes="100vw"
-            priority
-            className="telloya-cinematic-mobile"
-          />
-        </div>
-        <div className="telloya-cinematic-copy">
-          <div className="telloya-cinematic-heading">
-            <h1 id="telloya-overview-heading">{data.businessName}</h1>
-            <p className="telloya-status-pill" data-tone={statusTone(data.status)}>{data.statusLabel}</p>
-          </div>
-          <p className="telloya-cinematic-meta">
-            {[data.planLabel, data.periodLabel ? `Billing period ${data.periodLabel}` : null]
-              .filter(Boolean)
-              .join(" · ") || "Telloya workspace"}
+    <div className="telloya-page telloya-home">
+      <header className="ty-pagehead telloya-welcome" aria-labelledby="telloya-overview-heading">
+        <div>
+          <p className="ty-eyebrow">{data.businessName} · Your workspace</p>
+          <h1 id="telloya-overview-heading">Welcome back</h1>
+          <p className="ty-sub">
+            {[data.planLabel, data.periodLabel].filter(Boolean).join(" · ") || "Telloya"}
           </p>
-          {data.locations.length === 1 ? (
-            <p className="telloya-cinematic-location">{data.locations[0]?.name}</p>
-          ) : null}
-          {active ? (
-            <p className="telloya-cinematic-actions">
-              <a className="portal-button" href={`/portal/telloya/enquiries${locationQuery(location)}`}>
-                View enquiries
-              </a>
-            </p>
-          ) : null}
         </div>
-      </section>
+        <p className={active ? "ty-pill" : "ty-pill ty-wait"}>{data.statusLabel}</p>
+      </header>
+      {active && data.receptionistName ? (
+        <section className="ty-hero" aria-labelledby="telloya-receptionist-heading">
+          <div>
+            <p className="ty-eyebrow">Your AI receptionist</p>
+            <h2 id="telloya-receptionist-heading">{data.receptionistName} is answering calls</h2>
+            <p>{[data.planLabel, "Business hours and call handling as agreed"].filter(Boolean).join(" · ")}</p>
+          </div>
+          <a className="ty-primary" href={`/portal/telloya/settings${locationQuery(location)}`}>View receptionist</a>
+        </section>
+      ) : null}
+
+      {!active ? (
+        <section className="telloya-next-panel" aria-labelledby="telloya-next-heading">
+          <h2 id="telloya-next-heading">Next step</h2>
+          <p>{data.nextAction ?? "Setup continues before Telloya can answer live calls."}</p>
+          <p className="telloya-next-links">
+            <a href="/portal/onboarding/setup">Continue setup</a>
+          </p>
+        </section>
+      ) : null}
 
       <TelloyaLocationFilter
         locations={data.locations}
@@ -313,61 +264,141 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         hint="Calls and enquiries follow this location. Usage is subscription-wide."
       />
 
-      <section className="telloya-kpi-grid telloya-kpi-grid-overview" aria-label="Service metrics">
-        {kpis.map(item => (
-          <a key={item.key} className="telloya-kpi" href={item.href} data-state={item.metric.state}>
-            <span className="telloya-kpi-icon"><KpiIcon kind={item.kind} /></span>
-            <span className="telloya-kpi-label">{item.title}</span>
-            <span className="telloya-kpi-value">{metricDisplay(item.metric.value, item.metric.state)}</span>
-          </a>
-        ))}
-        <a
-          className="telloya-kpi telloya-kpi-usage"
-          href={`/portal/telloya/usage${locationQuery(location)}`}
-          data-state={data.minutesRemaining.state}
-        >
-          <span className="telloya-kpi-label">Monthly usage</span>
-          <UsageRing
-            percent={usagePercent}
-            label={`${metricDisplay(data.minutesRemaining.value, data.minutesRemaining.state)} min left`}
-            caption="Subscription-wide"
-            state={data.minutesRemaining.state}
-          />
+      <h2 className="telloya-glance">At a glance</h2>
+      <section className="telloya-metric-grid" aria-label="Service metrics">
+        <a className="telloya-metric" href={`/portal/telloya/calls${locationQuery(location)}`} data-state={data.callsHandled.state}>
+          <span>Calls answered</span>
+          <strong>{metricDisplay(data.callsHandled.value, data.callsHandled.state)}</strong>
+          <small>{data.callsHandled.label}</small>
+        </a>
+        <a className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={data.enquiriesCaptured.state}>
+          <span>Enquiries</span>
+          <strong>{metricDisplay(data.enquiriesCaptured.value, data.enquiriesCaptured.state)}</strong>
+          <small>{data.enquiriesCaptured.label}</small>
+        </a>
+        <a className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
+          <span>Needs attention</span>
+          <strong>{attentionKnown ? attentionCount : "—"}</strong>
+          <small>{attentionKnown ? "Latest enquiries shown" : "Unavailable"}</small>
+        </a>
+        <a className="telloya-metric" href={`/portal/telloya/usage${locationQuery(location)}`} data-state={usage?.metricState ?? data.minutesRemaining.state}>
+          <span>{usedMinutes != null ? "Minutes used" : "Minutes remaining"}</span>
+          <strong>{usedMinutes != null ? usedMinutes : remainingMinutes != null ? remainingMinutes : "—"}</strong>
+          <small>
+            {includedMinutes != null && usedMinutes != null
+              ? `${includedMinutes} included`
+              : remainingMinutes != null
+                ? `${remainingMinutes} remaining`
+                : data.minutesRemaining.label}
+          </small>
         </a>
       </section>
 
-      <div className="telloya-overview-split">
-        <section className="telloya-panel-card" aria-labelledby="telloya-recent-heading">
+      <div className="telloya-home-split">
+      <div className="telloya-home-main">
+      {data.activity && data.activity.length > 0 ? (
+        <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
+          <h2 id="telloya-activity-heading">Call activity</h2>
+          <p>Daily counts for this location and period.</p>
+          <div className="telloya-activity-chart" role="img" aria-label={data.activity.map(point => `${point.label} ${point.calls}`).join(", ")}>
+            {data.activity.map(point => (
+              <div key={point.label} className="telloya-activity-col">
+                <span className="telloya-activity-bar" style={{ height: `${Math.max(12, Math.round((point.calls / maxActivity) * 92))}px` }} />
+                <span>{point.label}</span>
+              </div>
+            ))}
+          </div>
+          <table className="telloya-activity-table">
+            <caption>Call activity by day</caption>
+            <thead><tr><th scope="col">Day</th><th scope="col">Calls</th></tr></thead>
+            <tbody>
+              {data.activity.map(point => (
+                <tr key={point.label}><th scope="row">{point.label}</th><td>{point.calls}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : (
+        <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
+          <h2 id="telloya-activity-heading">Call activity</h2>
+          <p>{activityCopy}</p>
+          {callsCount != null && callsCount > 0 ? (
+            <p><a href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</a></p>
+          ) : null}
+        </section>
+      )}
+
+      <section className="telloya-panel-card" aria-labelledby="telloya-recent-heading">
+        <div className="telloya-section-head">
           <h2 id="telloya-recent-heading">Recent enquiries</h2>
-          {data.recentEnquiries.length === 0 ? (
-            <p>No enquiries to show for this period.</p>
+          <a href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</a>
+        </div>
+        {data.recentEnquiries.length === 0 ? (
+          <p>{data.enquiriesCaptured.state === "unavailable" || data.enquiriesCaptured.state === "pending"
+            ? "Enquiries are unavailable until the service is answering calls."
+            : "No enquiries to show for this period."}</p>
+        ) : (
+          <ul className="telloya-list">
+            {data.recentEnquiries.map(item => (
+              <li key={item.selector}>
+                <a href={enquiryHref(item.selector, location)}>
+                  <span>{item.serviceRequested ?? item.callerName ?? "Enquiry"}</span>
+                  <span>{item.callerName ?? "Name not captured"} · {when(item.createdAt)}</span>
+                  {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
+                  {item.reviewStatus === "resolved"
+                    ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
+                    : item.reviewStatus === "reviewed"
+                      ? <span className="telloya-status-pill">Reviewed</span>
+                      : item.reviewStatus === "new"
+                        ? <span className="telloya-status-pill">New</span>
+                        : null}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      </div>
+      <aside className="telloya-home-side">
+        <section className="telloya-panel-card" aria-labelledby="telloya-usage-side">
+          <h2 id="telloya-usage-side">Plan usage</h2>
+          {usedMinutes != null || includedMinutes != null || remainingMinutes != null ? (
+            <dl className="telloya-usage-lines">
+              <div><dt>Used</dt><dd>{usedMinutes ?? "—"}</dd></div>
+              <div><dt>Allowance</dt><dd>{includedMinutes ?? "—"}</dd></div>
+              <div><dt>Remaining</dt><dd>{remainingMinutes ?? "—"}</dd></div>
+            </dl>
           ) : (
+            <p>{data.minutesRemaining.label}</p>
+          )}
+          <p><a href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</a></p>
+        </section>
+        <section className="telloya-panel-card" aria-labelledby="telloya-calls-side">
+          <h2 id="telloya-calls-side">Recent calls</h2>
+          {recentCalls && recentCalls.length > 0 ? (
             <ul className="telloya-list">
-              {data.recentEnquiries.map(item => (
-                <li key={item.selector}>
-                  <a href={enquiryHref(item.selector, location)}>
-                    <span>{item.callerName ?? "Name not captured"}</span>
-                    <span>{item.serviceRequested ?? "Service not captured"}</span>
-                    <span>{when(item.createdAt)} · {item.locationName}</span>
-                    {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
+              {recentCalls.map(call => (
+                <li key={call.selector}>
+                  <a href={`/portal/telloya/calls${locationQuery(location)}`}>
+                    <span>{when(call.occurredAt)}</span>
+                    <span>{call.locationName} · {call.statusLabel}</span>
                   </a>
                 </li>
               ))}
             </ul>
+          ) : recentCalls && callsCount === 0 ? (
+            <p>No calls to show for this period.</p>
+          ) : callsCount != null ? (
+            <p>{callsCount} {callsCount === 1 ? "call" : "calls"} answered this period. Open Calls for the list.</p>
+          ) : (
+            <p>Call history is not available for this view.</p>
           )}
+          <p><a href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</a></p>
         </section>
-
-        <section className="telloya-panel-card telloya-next-panel" aria-labelledby="telloya-next-heading">
-          <h2 id="telloya-next-heading">Next step</h2>
-          <p>{data.nextAction ?? "Review recent calls and enquiries when you are ready."}</p>
-          <p className="telloya-next-links">
-            <a href={`/portal/telloya/usage${locationQuery(location)}`}>Open usage</a>
-            <a href={`/portal/telloya/enquiries${locationQuery(location)}`}>View all enquiries</a>
-          </p>
-        </section>
+      </aside>
       </div>
-
-      <p className="telloya-asof">Updated {when(data.asOf)}</p>
+      <p className="telloya-asof">Updated {when(data.asOf)}. Subscription-wide usage is separate from this location.</p>
     </div>
   )
 }
@@ -485,6 +516,13 @@ export function TelloyaEnquiriesView({
                   <span className="telloya-enquiry-primary">
                     <span>{item.callerName ?? "Name not captured"}</span>
                     {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
+                    {item.reviewStatus === "resolved"
+                      ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
+                      : item.reviewStatus === "reviewed"
+                        ? <span className="telloya-status-pill">Reviewed</span>
+                        : item.reviewStatus === "new"
+                          ? <span className="telloya-status-pill">New</span>
+                          : null}
                   </span>
                   <span>{item.serviceRequested ?? "Service not captured"}</span>
                   <span>{item.summaryPreview ?? "No summary yet"}</span>
@@ -519,7 +557,11 @@ export function TelloyaEnquiriesView({
                     <td>
                       {item.incomplete
                         ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span>
-                        : <span className="telloya-status-pill" data-tone="ready">Details captured</span>}
+                        : item.reviewStatus === "resolved"
+                          ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
+                          : item.reviewStatus === "reviewed"
+                            ? <span className="telloya-status-pill">Reviewed</span>
+                            : <span className="telloya-status-pill" data-tone="ready">Details captured</span>}
                     </td>
                   </tr>
                 ))}
@@ -623,6 +665,14 @@ export function TelloyaEnquiryDetailView({
           </dl>
         </section>
       ) : null}
+      {enquiry.reviewStatus ? (
+        <EnquiryReviewForm selector={enquiry.selector} status={enquiry.reviewStatus} note={enquiry.reviewNote} />
+      ) : (
+        <section className="telloya-panel-card" aria-labelledby="telloya-review-heading">
+          <h2 id="telloya-review-heading">Your follow-up</h2>
+          <p>Follow-up status is not available for this enquiry yet.</p>
+        </section>
+      )}
     </div>
   )
 }
@@ -638,8 +688,8 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
     <div className="telloya-page">
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
-          <h1>Usage</h1>
-          <p className="lead">Allowance and additional minutes for the current billing period.</p>
+          <h1>Usage and billing</h1>
+          <p className="lead">Allowance and additional minutes for the current billing period. Invoices stay in billing.</p>
         </div>
       </header>
 
@@ -720,10 +770,33 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
     <div className="telloya-page">
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
-          <h1>Settings</h1>
-          <p className="lead">Your Telloya subscription and service details.</p>
+          <h1>My receptionist</h1>
+          <p className="lead">
+            {data.receptionistName
+              ? `${data.receptionistName} is the receptionist recorded for ${data.businessName}. Changes go through support.`
+              : "The receptionist Telloya is using for this business. Changes go through support."}
+          </p>
         </div>
       </header>
+
+      {data.published ? (
+        <section className="telloya-panel-card" aria-labelledby="telloya-published-heading">
+          <h2 id="telloya-published-heading">Approved setup</h2>
+          <p>{data.published.greeting}</p>
+          <dl className="telloya-facts">
+            <div><dt>Voice</dt><dd>{data.published.voice}</dd></div>
+            <div><dt>Language</dt><dd>{data.published.language}</dd></div>
+            <div><dt>Accent</dt><dd>{data.published.accent}</dd></div>
+            <div><dt>Hours</dt><dd>{data.published.hoursNote}</dd></div>
+          </dl>
+          <p className="hint">This is the setup you approved. It does not turn the receptionist on, and it is not edited here.</p>
+        </section>
+      ) : (
+        <section className="telloya-panel-card" aria-labelledby="telloya-published-heading">
+          <h2 id="telloya-published-heading">Approved setup</h2>
+          <p>The approved receptionist setup appears here after you accept it. Nothing on this page edits the receptionist directly.</p>
+        </section>
+      )}
 
       <div className="telloya-settings-grid">
         <section className="telloya-panel-card" aria-labelledby="telloya-subscription-heading">
@@ -766,11 +839,13 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
         </section>
       ) : null}
 
-      <p className="telloya-shared-links">
-        <a href={data.billingHref}>Billing and receipts</a>
-        <a href={data.supportHref}>Contact support</a>
-        <a href="/portal/account">Account</a>
-      </p>
+        <p className="telloya-shared-links">
+          <a href="/portal/onboarding/setup">Setup and connection history</a>
+          <a href="/portal/messages">Request changes</a>
+          <a href={data.billingHref}>Billing and receipts</a>
+          <a href={data.supportHref}>Contact support</a>
+          <a href="/portal/account">Account</a>
+        </p>
       <p className="telloya-asof">Updated {when(data.asOf)}</p>
     </div>
   )

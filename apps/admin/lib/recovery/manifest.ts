@@ -2365,22 +2365,39 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Telephone connection verification and activation readiness
-    // follow customer acceptance. A passed connection cannot be recorded, and
-    // live activation stays closed. Do not apply to hosted DEV or Production.
-    // Do not replay 20261208180000.
+    // Applied to DEV as ledger entry 149. Do not replay. Do not apply to Production.
+    // A passed connection cannot be recorded, and live activation stays closed.
     // Repository file: 72590 bytes. MD5 2a0a28ea16d9980aa1582ecbf26dbddc.
     // SHA-256 06ecfaed9027ebca951ed5c6cf014f256d7297175d21851f587c7d565bb2f021.
     version: "20261208210000",
     filename: "20261208210000_telloya_connection_readiness_v1.sql",
     step: "Telloya connection and activation readiness",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Telloya connection and activation readiness",
       probe: "public.admin_commercial_connection_verification_v1",
+    },
+  },
+  {
+    // Source-only. Customer forwarding confirmation and the published
+    // receptionist snapshot. Confirmation is not verification, and live
+    // activation stays closed. Do not apply to hosted DEV or Production.
+    // Do not replay 20261208210000.
+    // Repository file: 102826 bytes. MD5 09f88c82cd1b8da441b393ca44710567.
+    // SHA-256 b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf.
+    version: "20261209140000",
+    filename: "20261209140000_telloya_customer_experience_v1.sql",
+    step: "Telloya customer experience",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya customer experience",
+      probe: "public.customer_portal_forwarding_confirmation_v1",
     },
   },
 ]
@@ -2394,8 +2411,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration is the verified DEV ledger head
- * `20261208180000` (entry 148). Repository migration head is `20261208210000`
- * (source-only, pending — telephone connection verification and activation readiness).
+ * `20261208210000` (entry 149). Repository migration head is `20261209140000`
+ * (source-only, pending — customer experience, forwarding confirmation).
  * `20261207180000` is applied exactly once and must not be replayed.
  * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.

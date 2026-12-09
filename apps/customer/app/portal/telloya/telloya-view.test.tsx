@@ -40,18 +40,69 @@ describe("Telloya workspace views", () => {
         <TelloyaOverviewView data={telloyaOverviewFixture("active")} />
       </>,
     )
-    expect(screen.getByRole("heading", { name: "ABC Plumbing" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeTruthy()
+    expect(screen.getByText(/ABC Plumbing/)).toBeTruthy()
     expect(screen.getByText("2")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/portal/payments")
+    expect(screen.getByText(/Daily totals are not available for this period. 2 calls are recorded/)).toBeTruthy()
+    expect(screen.queryByText(/No calls are recorded for this period/)).toBeNull()
+    expect(screen.getAllByText("Enquiries").length).toBeGreaterThan(0)
+    expect(screen.getByText("Latest enquiries shown")).toBeTruthy()
+    expect(screen.getByText(/calls answered this period/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Usage & billing" })).toHaveAttribute("href", "/portal/telloya/usage")
+    expect(screen.getByRole("link", { name: "Calls" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Setup Centre" })).toBeNull()
     expect(screen.getByText("Your account")).toBeTruthy()
-    expect(screen.getByRole("link", { name: /Contact support/i })).toHaveAttribute("href", "/portal/messages")
+    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages")
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages")
+    expect(screen.queryByRole("link", { name: "Billing" })).toBeNull()
     expect(screen.getByRole("navigation", { name: "Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "View enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
     expect(document.querySelector(".telloya-cinematic-lockup")).toBeNull()
     expect(screen.getByLabelText("Location")).toBeTruthy()
     expect(screen.getAllByText(/subscription-wide/i).length).toBeGreaterThan(0)
     expect(screen.queryByText("Emergency leak")).toBeNull()
-    expect(screen.getByText("Sam Rivera")).toBeTruthy()
+    expect(screen.getByText(/Sam Rivera/)).toBeTruthy()
+  })
+
+  it("shows structured usage and real recent calls, and a zero period without a chart", () => {
+    const calls = telloyaCallsFixture("active", "loc-workshop")
+    const { rerender } = render(
+      <TelloyaOverviewView
+        data={telloyaOverviewFixture("active", "loc-workshop")}
+        recentCalls={calls}
+        usage={telloyaUsageFixture("active")}
+      />,
+    )
+    expect(screen.getByText("Used")).toBeTruthy()
+    expect(screen.getByText("Allowance")).toBeTruthy()
+    expect(screen.getByText("Remaining")).toBeTruthy()
+    expect(screen.getAllByText("26").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("120").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("94").length).toBeGreaterThan(0)
+    expect(screen.getByText(/Completed/)).toBeTruthy()
+    expect(screen.queryByText(/Open Calls for the list/)).toBeNull()
+
+    rerender(
+      <TelloyaOverviewView
+        data={telloyaOverviewFixture("empty")}
+        recentCalls={[]}
+        usage={telloyaUsageFixture("empty")}
+      />,
+    )
+    expect(screen.getByText("No calls are recorded for this period.")).toBeTruthy()
+    expect(screen.getByText("No calls to show for this period.")).toBeTruthy()
+    expect(document.querySelector(".telloya-activity-chart")).toBeNull()
+
+    rerender(
+      <TelloyaOverviewView
+        data={telloyaOverviewFixture("pending")}
+        recentCalls={null}
+        usage={null}
+      />,
+    )
+    expect(screen.getByText("Daily call counts are not available for this period.")).toBeTruthy()
+    expect(screen.getByText("Call history is not available for this view.")).toBeTruthy()
+    expect(screen.getAllByText("Included minutes appear after activation").length).toBeGreaterThan(0)
   })
 
   it("renders call, enquiry, usage and settings surfaces without inventing provider fields", () => {
@@ -92,6 +143,8 @@ describe("Telloya workspace views", () => {
     expect(screen.getAllByText("Tomorrow morning").length).toBeGreaterThan(0)
     expect(screen.getByRole("heading", { name: "Additional captured answers" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "All enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
+    expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Mark resolved" })).toBeTruthy()
 
     rerender(<TelloyaUsageViewPanel data={telloyaUsageFixture("active")} />)
     expect(screen.getByText("94")).toBeTruthy()
@@ -107,8 +160,11 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("heading", { name: "Business locations" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
     expect(screen.getByText(/Call forwarding is active/i)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Approved setup" })).toBeTruthy()
+    expect(screen.getByText(/Suzzane speaking/)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "AI receptionist" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Billing and receipts" })).toHaveAttribute("href", "/portal/payments")
+    expect(screen.getByRole("link", { name: "Setup and connection history" })).toHaveAttribute("href", "/portal/onboarding/setup")
   })
 
   it("shows the closed state without fake live controls", () => {

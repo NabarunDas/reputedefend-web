@@ -32,12 +32,20 @@ export type TelloyaWorkspaceScope = {
   planLabel: string | null
 }
 
+export type TelloyaActivityPoint = {
+  label: string
+  calls: number
+}
+
 export type TelloyaOverview = TelloyaWorkspaceScope & {
+  receptionistName: string | null
   callsHandled: { state: TelloyaMetricState; value: number | null; label: string }
   enquiriesCaptured: { state: TelloyaMetricState; value: number | null; label: string }
   minutesRemaining: { state: TelloyaMetricState; value: number | null; label: string }
   recentEnquiries: TelloyaEnquirySummary[]
   periodLabel: string | null
+  /** Present only when a caller supplied real daily counts. Authenticated reads leave this null. */
+  activity: TelloyaActivityPoint[] | null
 }
 
 export type TelloyaCallStatus = "completed" | "incomplete" | "failed" | "unavailable"
@@ -64,6 +72,8 @@ export type TelloyaCapturedAnswer = {
   value: string
 }
 
+export type TelloyaEnquiryReviewStatus = "new" | "reviewed" | "resolved"
+
 export type TelloyaEnquirySummary = {
   selector: string
   createdAt: string
@@ -72,6 +82,8 @@ export type TelloyaEnquirySummary = {
   incomplete: boolean
   locationName: string
   summaryPreview: string | null
+  reviewStatus: TelloyaEnquiryReviewStatus | null
+  reviewNote: string | null
 }
 
 export type TelloyaEnquiryDetail = TelloyaEnquirySummary & {
@@ -107,6 +119,14 @@ export type TelloyaUsageView = {
   notes: string[]
 }
 
+export type TelloyaPublishedReceptionist = {
+  greeting: string
+  voice: string
+  language: string
+  accent: string
+  hoursNote: string
+}
+
 export type TelloyaSettingsView = {
   asOf: string
   status: TelloyaServiceStatus
@@ -115,6 +135,8 @@ export type TelloyaSettingsView = {
   businessName: string
   locations: TelloyaLocationOption[]
   forwardingStatus: string | null
+  receptionistName: string | null
+  published: TelloyaPublishedReceptionist | null
   receptionistCapabilities: string[]
   billingHref: string
   supportHref: string

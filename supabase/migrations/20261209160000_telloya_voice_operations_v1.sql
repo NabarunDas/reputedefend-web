@@ -3276,6 +3276,10 @@ DECLARE
   offer_html text;
   offer_count_text integer;
   offer_count_html integer;
+  invite_count_text integer;
+  invite_count_html integer;
+  invite_text text;
+  invite_html text;
 BEGIN
   IF position('#t=' in coalesce(p_text, '')) > 0 OR position('#t=' in coalesce(p_html, '')) > 0 THEN
     RETURN 'origin';
@@ -3292,7 +3296,12 @@ BEGIN
       'https://profilerelaunch.com/',
       'https://www.profilerelaunch.com',
       'https://www.profilerelaunch.com/',
-      'https://profilerelaunch.com/brand/profile-relaunch-logo.png'
+      'https://profilerelaunch.com/brand/profile-relaunch-logo.png',
+      'https://telloya.com',
+      'https://telloya.com/',
+      'https://www.telloya.com',
+      'https://www.telloya.com/',
+      'https://telloya.com/brand/telloya-connected-t-lockup-email.png'
     ) THEN
       CONTINUE;
     END IF;
@@ -3348,9 +3357,8 @@ BEGIN
     IF position('/action/' IN body) > 0 OR position('/portal/cases/' IN body) > 0 THEN
       RETURN 'origin';
     END IF;
-    IF position(p_case_ref IN coalesce(p_text, '')) = 0 OR position(p_case_ref IN coalesce(p_html, '')) = 0 THEN
-      RETURN 'origin';
-    END IF;
+    -- Invite-placeholder TELLOYA_OFFER bodies do not embed the VC- public_ref; the offer-URL
+    -- branch still requires the href to end with p_case_ref. Do not require VC- in invite bodies.
     IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
       RETURN 'origin';
     END IF;
@@ -3367,8 +3375,68 @@ BEGIN
     FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
     SELECT count(*) INTO offer_count_html
     FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}', 'g');
+    invite_count_text := (length(coalesce(p_text, '')) - length(replace(coalesce(p_text, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
+    invite_count_html := (length(coalesce(p_html, '')) - length(replace(coalesce(p_html, ''), '/login/invite/ready', ''))) / length('/login/invite/ready');
     offer_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
     offer_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}');
+    invite_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    invite_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/login/invite/ready');
+    IF invite_count_text = 1 AND invite_count_html = 1 AND offer_count_text = 0 AND offer_count_html = 0 THEN
+      IF invite_text IS DISTINCT FROM invite_html OR invite_text IS NULL THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NOT NULL AND left(invite_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+        RETURN 'origin';
+      END IF;
+      IF p_origin IS NULL AND invite_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/login/invite/ready$' THEN
+        RETURN 'origin';
+      END IF;
+      RETURN NULL;
+    END IF;
+    IF offer_count_text IS DISTINCT FROM 1
+      OR offer_count_html IS DISTINCT FROM 1
+      OR offer_text IS DISTINCT FROM offer_html
+      OR offer_text IS NULL
+      OR right(offer_text, length(p_case_ref)) IS DISTINCT FROM p_case_ref
+      OR invite_count_text IS DISTINCT FROM 0
+      OR invite_count_html IS DISTINCT FROM 0
+    THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND left(offer_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND offer_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+      RETURN 'origin';
+    END IF;
+    RETURN NULL;
+  END IF;
+
+  IF p_template = 'TELLOYA_ENQUIRY_CAPTURED' THEN
+    IF p_case_ref IS NULL OR p_case_ref !~ '^te-[0-9a-f]{64}$' THEN
+      RETURN 'origin';
+    END IF;
+    IF position('/action/' IN body) > 0 OR position('/portal/cases/' IN body) > 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_text, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NOT NULL AND position(p_origin IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    IF p_origin IS NULL AND position('https://profilerelaunch-customer-git-develop-' IN coalesce(p_html, '')) = 0 THEN
+      RETURN 'origin';
+    END IF;
+    SELECT count(*) INTO offer_count_text
+    FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}', 'g');
+    SELECT count(*) INTO offer_count_html
+    FROM regexp_matches(coalesce(p_html, ''), 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}', 'g');
+    offer_text := substring(coalesce(p_text, '') FROM 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}');
+    offer_html := substring(coalesce(p_html, '') FROM 'https://[^[:space:]<>"]+/portal/telloya/enquiries/te-[0-9a-f]{64}');
     IF offer_count_text IS DISTINCT FROM 1
       OR offer_count_html IS DISTINCT FROM 1
       OR offer_text IS DISTINCT FROM offer_html
@@ -3380,7 +3448,7 @@ BEGIN
     IF p_origin IS NOT NULL AND left(offer_text, length(p_origin) + 1) IS DISTINCT FROM p_origin || '/' THEN
       RETURN 'origin';
     END IF;
-    IF p_origin IS NULL AND offer_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/portal/onboarding/offer/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+    IF p_origin IS NULL AND offer_text !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app/portal/telloya/enquiries/te-[0-9a-f]{64}$' THEN
       RETURN 'origin';
     END IF;
     RETURN NULL;
@@ -3418,6 +3486,7 @@ BEGIN
     END IF;
     RETURN NULL;
   END IF;
+
   needs_portal := p_template IN (
     'EVIDENCE_REQUEST', 'QUOTE_OFFER', 'GUIDED_PAYMENT_REQUEST', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION'
   );
@@ -3488,6 +3557,7 @@ BEGIN
   RETURN NULL;
 END;
 $fn$;
+
 
 
 CREATE OR REPLACE FUNCTION public.dev_mail_dispatch_candidates_v1(p_limit integer, p_customer_origin text)

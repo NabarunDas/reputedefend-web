@@ -17,13 +17,15 @@ Reuse the existing Twilio SIP trunk `profilerelaunch-retell-test`, the imported 
 
 `supabase/migrations/20261209160000_telloya_voice_operations_v1.sql`
 
-- 184380 bytes
-- MD5 `ac5655d75477333413a43ca320d9a86d`
-- SHA-256 `8843e6e8ad8c1fffd9258dd9c8994724e28e7c5719bed447eb51a4450c8431f2`
+- 187969 bytes
+- MD5 `42a0d1f1535d1477a5989b1710d4cacd`
+- SHA-256 `a101362a60d0d1bf80374ff118a3fd28631b769c2c038a4f22a23529224d843e`
 - `containsDataChange` false. `appliedToDev` false. Not safe to replay.
 - `20261209140000_telloya_customer_experience_v1.sql` is unchanged: 102826 bytes, MD5 `09f88c82cd1b8da441b393ca44710567`, SHA-256 `b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf`.
 
 The repository manifest still lists both files as not applied. Hosted DEV was reported at ledger entry 150 ending `20261209140000`. Do not replay that file. Apply `20261209160000` once, on DEV only, after review. Do not apply it to Production.
+
+The DEV mail link checker in this file is the current function from `20261205010000_telloya_operational_call_integration_v1.sql`, plus one `TELLOYA_TEST_SUMMARY` rule. Offer and enquiry mail keep their existing link rules. The test-summary claim is an extra branch on the existing claim, candidate, and provider-attempt functions. It is not a general template bypass.
 
 ## Flags
 

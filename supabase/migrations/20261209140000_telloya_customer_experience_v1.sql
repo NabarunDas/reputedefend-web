@@ -935,8 +935,8 @@ BEGIN
     OR notifications IS NULL OR btrim(notifications) IS DISTINCT FROM notifications
     OR position('@' IN notifications) > 0
     OR char_length(notifications) NOT BETWEEN 8 AND 200
-    OR jsonb_array_length(services) NOT BETWEEN 1 AND 12
-    OR jsonb_array_length(faqs) NOT BETWEEN 1 AND 12
+    OR jsonb_array_length(services) > 12
+    OR jsonb_array_length(faqs) > 12
     OR p_payload ->> 'attestation' IS NULL
     OR char_length(btrim(p_payload ->> 'attestation')) NOT BETWEEN 20 AND 500
   THEN
@@ -1944,3 +1944,383 @@ $$;
 
 COMMENT ON FUNCTION public.customer_portal_forwarding_confirmation_v1(text, uuid, jsonb) IS
   'Records or withdraws the signed-in customer statement that forwarding is configured, bound to one controlled-test release. Withdrawal keeps the event and clears the current confirmation. It does not verify forwarding, place a call, or activate the receptionist.';
+
+-- Operator projections for the customer snapshot and the controlled-test release.
+-- These replace the read models only. They do not record a release or an attestation.
+
+CREATE OR REPLACE FUNCTION admin_private.commercial_receptionist_review_projection_v1(p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+BEGIN
+  WITH rows AS (
+    SELECT
+      location.id AS location_id,
+      coalesce(nullif(pg_catalog.btrim(location.location_name), ''), 'Selected location') AS location_name,
+      config.version AS configuration_version,
+      config.agent_ref,
+      nullif(pg_catalog.btrim(naming.answers #>> '{receptionist,receptionistName}'), '') AS receptionist_name,
+      CASE
+        WHEN evidence.outcome = 'VERIFIED_PASSED' AND evidence.configuration_version = config.version THEN 'passed'
+        ELSE 'needed'
+      END AS internal_qa,
+      coalesce(demo.status, 'not_arranged') AS demonstration_status,
+      demo.arranged_for,
+      demo.completed_at,
+      demo.staff_note,
+      coalesce(demo.record_version, 0) AS demonstration_version,
+      CASE
+        WHEN decision.decision = 'accepted' THEN 'accepted'
+        WHEN decision.decision = 'changes_requested' THEN 'changes_requested'
+        ELSE 'awaiting'
+      END AS acceptance_status,
+      decision.comment AS acceptance_comment,
+      provision.record_version AS provision_version,
+      provision.state AS provision_state,
+      provision.customer_confirmed_at,
+      published.snapshot AS snapshot,
+      published.preference_personality,
+      published.preference_faqs,
+      published.notification_hint
+    FROM public.commercial_subscriptions sub
+    JOIN public.product_entitlements entitlement
+      ON entitlement.commercial_subscription_id = sub.id
+     AND entitlement.business_id = sub.business_id
+     AND entitlement.component_code = 'TELLOYA'
+     AND entitlement.state IN ('PENDING', 'ELIGIBLE')
+    JOIN public.locations location
+      ON location.id = entitlement.location_id
+     AND location.business_id = sub.business_id
+    JOIN public.service_provisions provision
+      ON provision.entitlement_id = entitlement.id
+     AND provision.location_id = location.id
+     AND provision.business_id = sub.business_id
+    LEFT JOIN LATERAL (
+      SELECT recorded.version, recorded.agent_ref
+      FROM admin_private.commercial_location_configurations recorded
+      WHERE recorded.subscription_id = sub.id
+        AND recorded.location_id = location.id
+      ORDER BY recorded.version DESC
+      LIMIT 1
+    ) config ON true
+    LEFT JOIN LATERAL (
+      SELECT review.answers
+      FROM admin_private.commercial_setup_preference_reviews review
+      WHERE review.subscription_id = sub.id
+        AND review.status = 'confirmed'
+      ORDER BY review.review_version DESC
+      LIMIT 1
+    ) naming ON true
+    LEFT JOIN LATERAL (
+      SELECT recorded.outcome, recorded.configuration_version
+      FROM admin_private.commercial_agent_test_evidence recorded
+      WHERE recorded.subscription_id = sub.id
+        AND recorded.location_id = location.id
+      ORDER BY recorded.version DESC
+      LIMIT 1
+    ) evidence ON true
+    LEFT JOIN admin_private.commercial_receptionist_demonstrations demo
+      ON demo.subscription_id = sub.id
+     AND demo.location_id = location.id
+     AND demo.configuration_version = config.version
+    LEFT JOIN admin_private.commercial_receptionist_acceptances decision
+      ON decision.subscription_id = sub.id
+     AND decision.location_id = location.id
+     AND decision.configuration_version = config.version
+    LEFT JOIN LATERAL (
+      SELECT CASE
+        WHEN config.version IS NULL THEN NULL
+        ELSE admin_private.customer_receptionist_snapshot_v1(sub.id, location.id, config.version, sub.customer_id)
+      END AS snapshot,
+      nullif(pg_catalog.btrim(naming.answers #>> '{receptionist,personality}'), '') AS preference_personality,
+      CASE
+        WHEN position('@' IN coalesce(naming.answers #>> '{notifications,primaryRecipientEmail}', '')) > 0
+          AND split_part(naming.answers #>> '{notifications,primaryRecipientEmail}', '@', 2) !~ '[[:space:]@]'
+          AND char_length(split_part(naming.answers #>> '{notifications,primaryRecipientEmail}', '@', 2)) BETWEEN 3 AND 80
+        THEN 'Email ending ' || split_part(naming.answers #>> '{notifications,primaryRecipientEmail}', '@', 2)
+        ELSE NULL
+      END AS notification_hint,
+      coalesce((
+        SELECT jsonb_agg(jsonb_build_object('question', item ->> 'question', 'answer', item ->> 'answer'))
+        FROM jsonb_array_elements(coalesce(naming.answers #> '{business,faqs}', '[]'::jsonb)) item
+        WHERE jsonb_typeof(item) = 'object'
+          AND char_length(coalesce(item ->> 'question', '')) BETWEEN 8 AND 200
+          AND char_length(coalesce(item ->> 'answer', '')) BETWEEN 8 AND 400
+      ), '[]'::jsonb) AS preference_faqs
+    ) published ON true
+    WHERE sub.id = p_subscription
+  )
+  SELECT jsonb_build_object(
+    'acceptedCount', count(*) FILTER (WHERE acceptance_status = 'accepted' AND internal_qa = 'passed'),
+    'changesCount', count(*) FILTER (WHERE acceptance_status = 'changes_requested'),
+    'awaitingCount', count(*) FILTER (WHERE acceptance_status = 'awaiting' AND internal_qa = 'passed'),
+    'locationCount', count(*),
+    'readyForTelephoneVerification',
+      count(*) > 0
+      AND count(*) FILTER (
+        WHERE acceptance_status = 'accepted'
+          AND internal_qa = 'passed'
+          AND customer_confirmed_at IS NOT NULL
+          AND provision_state = 'READY_FOR_PROVIDER_VERIFICATION'
+      ) = count(*),
+    'locations', coalesce(jsonb_agg(jsonb_build_object(
+      'locationId', location_id,
+      'locationName', location_name,
+      'configurationVersion', coalesce(configuration_version, 0),
+      'agentRef', agent_ref,
+      'receptionistName', receptionist_name,
+      'internalQa', internal_qa,
+      'demonstrationStatus', demonstration_status,
+      'arrangedFor', arranged_for,
+      'completedAt', completed_at,
+      'staffNote', staff_note,
+      'demonstrationVersion', demonstration_version,
+      'acceptanceStatus', acceptance_status,
+      'acceptanceComment', acceptance_comment,
+      'provisionVersion', provision_version,
+      'provisionState', provision_state,
+      'publishedSnapshot', CASE WHEN snapshot IS NULL THEN NULL ELSE snapshot || jsonb_build_object(
+        'preferencePersonality', CASE
+          WHEN char_length(coalesce(preference_personality, '')) BETWEEN 2 AND 80 THEN preference_personality
+          ELSE NULL
+        END,
+        'preferenceFaqs', preference_faqs,
+        'notificationHint', notification_hint
+      ) END
+    ) ORDER BY location_name), '[]'::jsonb)
+  )
+  INTO result
+  FROM rows;
+  RETURN coalesce(result, jsonb_build_object(
+    'acceptedCount', 0,
+    'changesCount', 0,
+    'awaitingCount', 0,
+    'locationCount', 0,
+    'readyForTelephoneVerification', false,
+    'locations', '[]'::jsonb
+  ));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_private.commercial_connection_projection_v1(p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+BEGIN
+  WITH rows AS (
+    SELECT
+      location.id AS location_id,
+      coalesce(nullif(pg_catalog.btrim(location.location_name), ''), 'Selected location') AS location_name,
+      coalesce(config.version, 0) AS configuration_version,
+      config.agent_ref,
+      nullif(pg_catalog.btrim(naming.answers #>> '{receptionist,receptionistName}'), '') AS receptionist_name,
+      instruction.customer_telephone,
+      instruction.e164 AS allocated_number,
+      instruction.forwarding_mode,
+      instruction.instruction_text,
+      CASE
+        WHEN instruction.status = 'SHARED' THEN 'shared'
+        WHEN instruction.status = 'DRAFT' THEN 'draft'
+        ELSE 'not_recorded'
+      END AS forwarding_status,
+      provision.provider_binding_ref,
+      CASE
+        WHEN decision.decision = 'accepted' THEN 'accepted'
+        WHEN decision.decision = 'changes_requested' THEN 'changes_requested'
+        ELSE 'awaiting'
+      END AS acceptance_status,
+      coalesce(recorded.status, 'pending') AS verification_status,
+      coalesce(recorded.record_version, 0) AS verification_version,
+      recorded.failure_reason,
+      admin_private.connection_call_evidence_v1(sub.id, location.id, NULL) AS evidence
+      , sub.state AS subscription_state,
+      sub.current_period_end,
+      provision.state AS provision_state,
+      provision.live_at,
+      allocation.id AS allocation_id,
+      shared_instruction.id AS shared_instruction_id,
+      allocation.e164 AS allocation_e164,
+      shared_instruction.e164 AS shared_e164,
+      test_evidence.outcome AS test_outcome,
+      test_evidence.configuration_version AS test_version,
+      current_release.id AS release_id
+    FROM public.commercial_subscriptions sub
+    JOIN public.product_entitlements entitlement
+      ON entitlement.commercial_subscription_id = sub.id
+     AND entitlement.business_id = sub.business_id
+     AND entitlement.component_code = 'TELLOYA'
+     AND entitlement.state IN ('PENDING', 'ELIGIBLE')
+    JOIN public.locations location
+      ON location.id = entitlement.location_id
+     AND location.business_id = sub.business_id
+    JOIN public.service_provisions provision
+      ON provision.entitlement_id = entitlement.id
+     AND provision.location_id = location.id
+     AND provision.business_id = sub.business_id
+    LEFT JOIN LATERAL (
+      SELECT recorded_config.version, recorded_config.agent_ref
+      FROM admin_private.commercial_location_configurations recorded_config
+      WHERE recorded_config.subscription_id = sub.id
+        AND recorded_config.location_id = location.id
+      ORDER BY recorded_config.version DESC
+      LIMIT 1
+    ) config ON true
+    LEFT JOIN LATERAL (
+      SELECT review.answers
+      FROM admin_private.commercial_setup_preference_reviews review
+      WHERE review.subscription_id = sub.id
+        AND review.status = 'confirmed'
+      ORDER BY review.review_version DESC
+      LIMIT 1
+    ) naming ON true
+    LEFT JOIN LATERAL (
+      SELECT recorded_instruction.customer_telephone, recorded_instruction.e164, recorded_instruction.forwarding_mode,
+             recorded_instruction.instruction_text, recorded_instruction.status
+      FROM admin_private.commercial_forwarding_instructions recorded_instruction
+      WHERE recorded_instruction.subscription_id = sub.id
+        AND recorded_instruction.location_id = location.id
+      ORDER BY recorded_instruction.version DESC
+      LIMIT 1
+    ) instruction ON true
+    LEFT JOIN admin_private.commercial_receptionist_acceptances decision
+      ON decision.subscription_id = sub.id
+     AND decision.location_id = location.id
+     AND decision.configuration_version = config.version
+    LEFT JOIN admin_private.commercial_connection_verifications recorded
+      ON recorded.subscription_id = sub.id
+     AND recorded.location_id = location.id
+     AND recorded.configuration_version = config.version
+    LEFT JOIN LATERAL (
+      SELECT alloc_row.id, alloc_row.version, alloc_row.e164
+      FROM admin_private.commercial_location_allocations alloc_row
+      WHERE alloc_row.subscription_id = sub.id
+        AND alloc_row.location_id = location.id
+        AND alloc_row.configuration_version = config.version
+      ORDER BY alloc_row.version DESC
+      LIMIT 1
+    ) allocation ON true
+    LEFT JOIN LATERAL (
+      SELECT instr_row.id, instr_row.version, instr_row.e164
+      FROM admin_private.commercial_forwarding_instructions instr_row
+      WHERE instr_row.subscription_id = sub.id
+        AND instr_row.location_id = location.id
+        AND instr_row.configuration_version = config.version
+        AND instr_row.status = 'SHARED'
+      ORDER BY instr_row.version DESC
+      LIMIT 1
+    ) shared_instruction ON true
+    LEFT JOIN LATERAL (
+      SELECT recorded.outcome, recorded.configuration_version
+      FROM admin_private.commercial_agent_test_evidence recorded
+      WHERE recorded.subscription_id = sub.id
+        AND recorded.location_id = location.id
+      ORDER BY recorded.version DESC
+      LIMIT 1
+    ) test_evidence ON true
+    LEFT JOIN LATERAL (
+      SELECT release.id
+      FROM admin_private.commercial_connection_test_releases release
+      WHERE release.subscription_id = sub.id
+        AND release.location_id = location.id
+        AND release.configuration_version = config.version
+        AND allocation.id IS NOT NULL
+        AND shared_instruction.id IS NOT NULL
+        AND release.allocation_version = allocation.version
+        AND release.instruction_version = shared_instruction.version
+        AND release.e164 = allocation.e164
+      LIMIT 1
+    ) current_release ON true
+    WHERE sub.id = p_subscription
+  )
+  SELECT jsonb_build_object(
+    'verifiedCount', 0,
+    'locationCount', count(*),
+    'forwardingEvidence', 'unavailable',
+    'dependency', admin_private.connection_forwarding_dependency_v1(),
+    'locations', coalesce(jsonb_agg(jsonb_build_object(
+      'locationId', location_id,
+      'locationName', location_name,
+      'configurationVersion', configuration_version,
+      'receptionistName', receptionist_name,
+      'agentRef', agent_ref,
+      'businessNumber', customer_telephone,
+      'allocatedNumber', allocated_number,
+      'providerBinding', provider_binding_ref,
+      'acceptanceStatus', acceptance_status,
+      'forwardingStatus', forwarding_status,
+      'forwardingMode', forwarding_mode,
+      'instructionText', instruction_text,
+      'verificationStatus', verification_status,
+      'verificationVersion', verification_version,
+      'failureReason', failure_reason,
+      'routingVerified', coalesce((evidence ->> 'routingMatches')::boolean, false),
+      'callProcessing', CASE
+        WHEN coalesce((evidence ->> 'completed')::boolean, false) THEN 'completed'
+        WHEN coalesce((evidence ->> 'routingMatches')::boolean, false) THEN 'recorded'
+        ELSE 'not_recorded'
+      END,
+      'releaseId', release_id,
+      'releaseReady', (
+        subscription_state = 'ACTIVE'
+        AND current_period_end > pg_catalog.now()
+        AND provision_state = 'READY_FOR_PROVIDER_VERIFICATION'
+        AND live_at IS NULL
+        AND allocation_id IS NOT NULL
+        AND shared_instruction_id IS NOT NULL
+        AND allocation_e164 = shared_e164
+        AND acceptance_status = 'accepted'
+        AND test_outcome = 'VERIFIED_PASSED'
+        AND test_version = configuration_version
+      ),
+      'releaseBlockers', (
+        SELECT coalesce(jsonb_agg(code), '[]'::jsonb)
+        FROM (
+          SELECT 'payment'::text AS code
+          WHERE subscription_state IS DISTINCT FROM 'ACTIVE'
+            OR current_period_end IS NULL
+            OR current_period_end <= pg_catalog.now()
+          UNION ALL
+          SELECT 'provision'
+          WHERE provision_state IS DISTINCT FROM 'READY_FOR_PROVIDER_VERIFICATION'
+            OR live_at IS NOT NULL
+          UNION ALL
+          SELECT 'allocation'
+          WHERE allocation_id IS NULL
+          UNION ALL
+          SELECT 'instruction'
+          WHERE shared_instruction_id IS NULL
+          UNION ALL
+          SELECT 'mismatch'
+          WHERE allocation_id IS NOT NULL
+            AND shared_instruction_id IS NOT NULL
+            AND allocation_e164 IS DISTINCT FROM shared_e164
+          UNION ALL
+          SELECT 'acceptance'
+          WHERE acceptance_status IS DISTINCT FROM 'accepted'
+          UNION ALL
+          SELECT 'internal_test'
+          WHERE test_outcome IS DISTINCT FROM 'VERIFIED_PASSED'
+            OR test_version IS DISTINCT FROM configuration_version
+        ) blocker
+      )
+    ) ORDER BY location_name), '[]'::jsonb)
+  )
+  INTO result
+  FROM rows;
+  RETURN coalesce(result, jsonb_build_object(
+    'verifiedCount', 0,
+    'locationCount', 0,
+    'forwardingEvidence', 'unavailable',
+    'dependency', admin_private.connection_forwarding_dependency_v1(),
+    'locations', '[]'::jsonb
+  ));
+END;
+$$;

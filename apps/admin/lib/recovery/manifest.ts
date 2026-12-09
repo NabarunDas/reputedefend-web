@@ -2386,8 +2386,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     // receptionist snapshot. Confirmation is not verification, and live
     // activation stays closed. Do not apply to hosted DEV or Production.
     // Do not replay 20261208210000.
-    // Repository file: 86851 bytes. MD5 8ab02ed038fba0399cb728756a78c1c2.
-    // SHA-256 53373847ed60ad2e3057a2573f5fb41f04dc7ca83b95a91b9512def6ca78bfd2.
+    // Repository file: 102826 bytes. MD5 09f88c82cd1b8da441b393ca44710567.
+    // SHA-256 b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf.
     version: "20261209140000",
     filename: "20261209140000_telloya_customer_experience_v1.sql",
     step: "Telloya customer experience",

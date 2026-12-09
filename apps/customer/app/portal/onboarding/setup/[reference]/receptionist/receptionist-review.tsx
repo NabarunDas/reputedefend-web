@@ -99,7 +99,7 @@ export function ReceptionistReviewForm({
             <div><dt>Accent</dt><dd>{place.snapshot.accent ?? "Not published with this version."}</dd></div>
             <div><dt>Hours</dt><dd>{place.snapshot.hours ?? place.snapshot.hoursNote ?? "Not published with this version."}</dd></div>
             <div><dt>Out of hours</dt><dd>{place.snapshot.outOfHours ?? "Not published with this version."}</dd></div>
-            <div><dt>Services</dt><dd>{place.snapshot.services.length ? place.snapshot.services.join(", ") : "Not published with this version."}</dd></div>
+            <div><dt>Services</dt><dd>{place.snapshot.services.length ? place.snapshot.services.join(", ") : place.snapshot.missing.includes("services") ? "Not published with this version." : "None published for this version."}</dd></div>
             <div><dt>Caller details</dt><dd>{place.snapshot.callerFields.length ? place.snapshot.callerFields.join(", ") : "Not published with this version."}</dd></div>
             <div><dt>Handling</dt><dd>{place.snapshot.handling ?? "Not published with this version."}</dd></div>
             <div><dt>Messages</dt><dd>{place.snapshot.callback ?? "Not published with this version."}</dd></div>
@@ -113,7 +113,7 @@ export function ReceptionistReviewForm({
                 {place.snapshot.faqs.map(faq => <li key={faq.question}><strong>{faq.question}</strong> {faq.answer}</li>)}
               </ul>
             </div>
-          ) : <p>Approved answers are not published with this version.</p>}
+          ) : <p>{place.snapshot.missing.includes("faqs") ? "Approved answers are not published with this version." : "No approved answers were published for this version."}</p>}
           {place.snapshot.complete ? null : <p className="rx-missing" role="status">Some details are missing from this version. Approval stays closed until they are published.</p>}
         </section>
       ) : (

@@ -156,3 +156,83 @@ export async function adminRevisePublishedConfiguration(request: NextRequest) {
     return reply("The configuration could not be recorded. Reload the customer before trying again.", 503)
   }
 }
+
+function exactText(value: unknown, min: number, max: number): string | null {
+  if (typeof value !== "string" || value !== value.trim()) return null
+  if (value.length < min || value.length > max) return null
+  return value
+}
+
+function snapshotPayload(body: Record<string, unknown>) {
+  if (!isUuid(body.locationId)) return null
+  if (typeof body.configurationVersion !== "number" || !Number.isInteger(body.configurationVersion) || body.configurationVersion < 1) return null
+  const personality = exactText(body.personality, 2, 80)
+  const notifications = exactText(body.notifications, 8, 200)
+  const attestation = exactText(body.attestation, 20, 500)
+  if (!personality || !notifications || notifications.includes("@") || !attestation) return null
+  if (!Array.isArray(body.services) || body.services.length > 12 || !Array.isArray(body.faqs) || body.faqs.length > 12) return null
+  const services: string[] = []
+  for (const item of body.services) {
+    const service = exactText(item, 2, 80)
+    if (!service || services.includes(service)) return null
+    services.push(service)
+  }
+  const faqs: { question: string; answer: string }[] = []
+  for (const item of body.faqs) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null
+    const row = item as Record<string, unknown>
+    const question = exactText(row.question, 8, 200)
+    const answer = exactText(row.answer, 8, 400)
+    if (!question || !answer) return null
+    faqs.push({ question, answer })
+  }
+  return {
+    locationId: body.locationId,
+    configurationVersion: body.configurationVersion,
+    personality,
+    services,
+    faqs,
+    notifications,
+    attestation,
+  }
+}
+
+export async function adminReceptionistSnapshot(request: NextRequest) {
+  const gate = guard(request)
+  if (gate instanceof NextResponse) return gate
+  const raw = await readJson(request, 12_000)
+  if ("tooLarge" in raw) return reply("That request is too large.", 413)
+  if ("invalid" in raw) return reply("Check the receptionist snapshot and try again.", 400)
+  const body = raw.body
+  if (!isUuid(body.subscriptionId) || typeof body.subscriptionVersion !== "number") {
+    return reply("Check the receptionist snapshot and try again.", 400)
+  }
+  const payload = snapshotPayload(body)
+  if (!payload) return reply("Record the personality, notification summary, and attestation. Leave services or approved answers empty only when none were published. Do not include an email address.", 400)
+  try {
+    const result = await backend().rpc<Record<string, unknown>>("admin_commercial_receptionist_snapshot_v1", {
+      p_token: tokenHash(gate.token),
+      p_request: gate.key,
+      p_subscription: body.subscriptionId,
+      p_version: body.subscriptionVersion,
+      p_payload: payload,
+    })
+    if (result.status === "ok") {
+      return NextResponse.json({
+        message: result.alreadyRecorded === true
+          ? "This configuration version already has a published snapshot. It was not recorded again."
+          : "The receptionist snapshot is published for this configuration. The customer can approve it when every required detail is present.",
+        ...result,
+      }, { headers: privateResponseHeaders })
+    }
+    if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+    if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+    if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
+    const denied = parseDeniedStatus(result)
+    if (denied?.reason === "version") return reply("This is not the current published configuration. Reload the customer before publishing the snapshot.", 409)
+    if (denied) return reply(setupAdminDeniedMessage(denied.reason), 403)
+    return reply("Check the receptionist snapshot and try again.", 400)
+  } catch {
+    return reply("The receptionist snapshot could not be published. Reload the customer before trying again.", 503)
+  }
+}

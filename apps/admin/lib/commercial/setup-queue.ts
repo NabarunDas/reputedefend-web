@@ -175,6 +175,32 @@ export type AgentTestProgress = {
   locations: AgentTestLocationProgress[]
 }
 
+export type SnapshotFaq = { question: string; answer: string }
+
+export type PublishedSnapshot = {
+  complete: boolean
+  missing: string[]
+  greeting: string | null
+  voice: string | null
+  recordedVoice: string | null
+  personality: string | null
+  language: string | null
+  accent: string | null
+  hours: string | null
+  hoursNote: string | null
+  outOfHours: string | null
+  callerFields: string[]
+  services: string[]
+  faqs: SnapshotFaq[]
+  handling: string | null
+  callback: string | null
+  urgent: string | null
+  notifications: string | null
+  preferencePersonality: string | null
+  preferenceFaqs: SnapshotFaq[]
+  notificationHint: string | null
+}
+
 export type ReceptionistDemonstrationLocation = {
   locationId: string
   locationName: string
@@ -190,6 +216,7 @@ export type ReceptionistDemonstrationLocation = {
   acceptanceComment: string | null
   provisionVersion: number
   receptionistName?: string | null
+  publishedSnapshot?: PublishedSnapshot | null
 }
 
 export type ReceptionistDemonstrationProgress = {
@@ -219,6 +246,9 @@ export type ConnectionLocation = {
   failureReason: "incorrect_routing" | "call_not_completed" | null
   routingVerified: boolean
   callProcessing: "completed" | "recorded" | "not_recorded"
+  releaseId?: string | null
+  releaseReady?: boolean | null
+  releaseBlockers?: string[]
 }
 
 export type ConnectionProgress = {
@@ -601,6 +631,64 @@ function verificationStatus(location: Record<string, unknown>, status: AgentTest
   return "none"
 }
 
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null
+}
+
+function textList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+}
+
+function faqList(value: unknown): SnapshotFaq[] {
+  if (!Array.isArray(value)) return []
+  const faqs: SnapshotFaq[] = []
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue
+    const row = item as Record<string, unknown>
+    if (typeof row.question !== "string" || typeof row.answer !== "string") continue
+    if (!row.question.trim() || !row.answer.trim()) continue
+    faqs.push({ question: row.question, answer: row.answer })
+  }
+  return faqs
+}
+
+function publishedSnapshot(value: unknown): PublishedSnapshot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const row = value as Record<string, unknown>
+  if (typeof row.complete !== "boolean") return null
+  return {
+    complete: row.complete,
+    missing: textList(row.missing),
+    greeting: textOrNull(row.greeting),
+    voice: textOrNull(row.voice),
+    recordedVoice: textOrNull(row.recordedVoice),
+    personality: textOrNull(row.personality),
+    language: textOrNull(row.language),
+    accent: textOrNull(row.accent),
+    hours: textOrNull(row.hours),
+    hoursNote: textOrNull(row.hoursNote),
+    outOfHours: textOrNull(row.outOfHours),
+    callerFields: textList(row.callerFields),
+    services: textList(row.services),
+    faqs: faqList(row.faqs),
+    handling: textOrNull(row.handling),
+    callback: textOrNull(row.callback),
+    urgent: textOrNull(row.urgent),
+    notifications: textOrNull(row.notifications),
+    preferencePersonality: textOrNull(row.preferencePersonality),
+    preferenceFaqs: faqList(row.preferenceFaqs),
+    notificationHint: textOrNull(row.notificationHint),
+  }
+}
+
+const releaseBlockerCodes = ["payment", "provision", "allocation", "instruction", "mismatch", "acceptance", "internal_test"]
+
+function releaseBlockers(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === "string" && releaseBlockerCodes.includes(item))
+}
+
 function demonstrationProgress(value: unknown): ReceptionistDemonstrationProgress | null | undefined {
   if (value === undefined || value === null) return null
   if (!value || typeof value !== "object") return undefined
@@ -638,6 +726,7 @@ function demonstrationProgress(value: unknown): ReceptionistDemonstrationProgres
       acceptanceComment: typeof location.acceptanceComment === "string" ? location.acceptanceComment : null,
       provisionVersion: location.provisionVersion,
       receptionistName: typeof location.receptionistName === "string" && location.receptionistName.trim() ? location.receptionistName.trim() : null,
+      publishedSnapshot: publishedSnapshot(location.publishedSnapshot),
     })
   }
   return { ...counts, readyForTelephoneVerification: row.readyForTelephoneVerification, locations }
@@ -695,6 +784,9 @@ function connectionProgress(value: unknown): ConnectionProgress | null | undefin
       failureReason: location.failureReason === "incorrect_routing" || location.failureReason === "call_not_completed" ? location.failureReason : null,
       routingVerified: location.routingVerified,
       callProcessing: location.callProcessing,
+      releaseId: typeof location.releaseId === "string" && uuid.test(location.releaseId) ? location.releaseId : null,
+      releaseReady: typeof location.releaseReady === "boolean" ? location.releaseReady : null,
+      releaseBlockers: releaseBlockers(location.releaseBlockers),
     })
   }
   return {

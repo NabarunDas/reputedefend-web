@@ -3069,6 +3069,11 @@ describe("customer demonstration and receptionist acceptance", () => {
         attestation: "I checked these details against the published receptionist.",
       }),
     ])).toMatchObject({ status: "ok", live: false })
+    const adminPublished = (await rows<{ value: Row }>(`select admin_private.commercial_receptionist_review_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    const adminSnapshot = ((adminPublished.locations as Row[])[0].publishedSnapshot as Row)
+    expect(adminSnapshot.complete).toBe(true)
+    expect(adminSnapshot.personality).toBe("Calm and direct")
+    expect(JSON.stringify(adminSnapshot)).not.toContain("@")
     const published = await rpc<Row>("customer_portal_receptionist_review_v1", [session, reference])
     const snapshot = ((published.locations as Row[])[0].snapshot as Row)
     expect(snapshot.complete).toBe(true)
@@ -3103,6 +3108,8 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
     const waiting = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect((waiting.locations as Row[])[0]).toMatchObject({ stage: "waiting_for_telloya", e164: null, releaseId: null, verified: false, live: false })
+    const beforeRelease = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect((beforeRelease.locations as Row[])[0]).toMatchObject({ releaseReady: true, releaseId: null, releaseBlockers: [] })
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       randomUUID(),
@@ -3117,6 +3124,9 @@ describe("customer demonstration and receptionist acceptance", () => {
     ])
     expect(openedRelease).toMatchObject({ status: "ok", live: false, forwardingVerified: false })
     const releaseId = openedRelease.releaseId
+    const adminReleased = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect(adminReleased.forwardingEvidence).toBe("unavailable")
+    expect((adminReleased.locations as Row[])[0]).toMatchObject({ releaseReady: true, releaseId })
     const released = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect((released.locations as Row[])[0].stage).toBe("ready")
     expect((released.locations as Row[])[0].e164).toMatch(/^\+44163296/)
@@ -3160,7 +3170,54 @@ describe("customer demonstration and receptionist acceptance", () => {
     ])).toMatchObject({ status: "denied", reason: "not_released", live: false })
     const seen = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect((seen.locations as Row[])[0]).toMatchObject({ stage: "ready", customerConfirmed: false, withdrawn: true, verified: false, live: false })
+    const adminWithdrawn = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect((adminWithdrawn.locations as Row[])[0]).toMatchObject({ verificationStatus: "withdrawn", releaseId, releaseReady: true })
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
+  })
+
+  it("publishes an empty service and answer list without inventing them, and withholds the number until release", async () => {
+    const armed = await passed(high, "agent-0021", "call5b833019")
+    const current = await versions(armed.prepared.subscription)
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])).toMatchObject({ status: "denied", reason: "not_ready", live: false, forwardingVerified: false })
+    const blocked = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
+    expect((blocked.locations as Row[])[0].releaseReady).toBe(false)
+    expect((blocked.locations as Row[])[0].releaseBlockers).toEqual(expect.arrayContaining(["acceptance"]))
+    expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+      JSON.stringify({
+        locationId: high, configurationVersion: 1, personality: "Calm and direct",
+        services: [], faqs: [],
+        notifications: "Email to the business address on the account",
+        attestation: "No services or approved answers were published with this receptionist.",
+      }),
+    ])).toMatchObject({ status: "ok", live: false })
+    const reference = await referenceOf(armed.prepared.subscription)
+    const review = await rpc<Row>("customer_portal_receptionist_review_v1", [session, reference])
+    const snapshot = ((review.locations as Row[])[0].snapshot as Row)
+    expect(snapshot.services).toEqual([])
+    expect(snapshot.faqs).toEqual([])
+    expect(snapshot.missing).not.toEqual(expect.arrayContaining(["services", "faqs", "notifications"]))
+    expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+      adminToken, randomUUID(), "a033a000-0000-4000-8000-000000009999", current.subscription_version,
+      JSON.stringify({
+        locationId: high, configurationVersion: 1, personality: "Calm and direct",
+        services: [], faqs: [],
+        notifications: "Email to the business address on the account",
+        attestation: "No services or approved answers were published with this receptionist.",
+      }),
+    ])).toMatchObject({ status: "conflict" })
+    expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+      JSON.stringify({
+        locationId: high, configurationVersion: 9, personality: "Calm and direct",
+        services: [], faqs: [],
+        notifications: "Email to the business address on the account",
+        attestation: "No services or approved answers were published with this receptionist.",
+      }),
+    ])).toMatchObject({ status: "denied", reason: "version" })
   })
 
   it("keeps a change request on the published version and requires a new test after revision", async () => {

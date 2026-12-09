@@ -141,6 +141,7 @@ function ingestPayload(input: {
     captureComplete: analysis?.captureComplete ?? null,
     capturedAnswers: capturedAnswersObject(input.call),
     analysisPending: input.call.event !== "call_analyzed",
+    admissionRef: input.call.admissionRef ?? null,
   }
 }
 

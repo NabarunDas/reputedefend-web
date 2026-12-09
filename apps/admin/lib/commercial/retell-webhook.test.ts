@@ -270,11 +270,10 @@ describe("Retell operational webhook", () => {
     })
     const inbound = JSON.stringify({
       event: "call_inbound",
+      event_timestamp: 1780012672105,
       call_inbound: {
-        call_id: "call_direct_open",
         from_number: "+447700900123",
         to_number: "+447380328705",
-        metadata: { subscription_id: "44444444-4444-4444-8444-444444444441" },
       },
     })
     const response = await handleRetellWebhook(
@@ -290,9 +289,11 @@ describe("Retell operational webhook", () => {
       },
     })
     const reserve = mocks.rpc.mock.calls.find(call => call[0] === "commercial_telephone_reserve_inbound_v1")
-    const payload = (reserve?.[1] as { p_payload: { approvedCallerE164: string; assertedSubscriptionId: string | null } }).p_payload
+    const payload = (reserve?.[1] as { p_payload: { approvedCallerE164: string; assertedSubscriptionId: string | null; providerCallRef: string | null; eventTimestamp: number | null } }).p_payload
     expect(payload.approvedCallerE164).toBe("+447700900123")
-    expect(payload.assertedSubscriptionId).toBe("44444444-4444-4444-8444-444444444441")
+    expect(payload.providerCallRef).toBeNull()
+    expect(payload.eventTimestamp).toBe(1780012672105)
+    expect(payload.assertedSubscriptionId).toBeNull()
   })
 
   it("returns 413 for an oversized body without verifying a signature", async () => {

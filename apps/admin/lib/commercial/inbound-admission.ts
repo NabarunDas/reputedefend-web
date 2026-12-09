@@ -16,9 +16,11 @@ const ADMISSION_REF = /^adm_[0-9a-f]{32}$/
  * An approved response is available only when the caller passes VERIFIED, and
  * then it carries override_agent_id so a default inbound agent is not required.
  *
- * call_id is optional. This code does not treat a preallocated call id as
- * guaranteed provider behaviour. A well-formed value, when present, is stored
- * for correlation. The caller number is not an identity.
+ * The initial call_inbound used for this pilot does not supply a call id.
+ * A well-formed call_id, when a payload includes one, is not the admission
+ * identity and is not stored. The server admission reference is returned in
+ * metadata.admission_id. A later signed call event binds one real call id
+ * only when it echoes that reference. The caller number is not an identity.
  *
  * Response metadata and an in-progress provider stop are unverified against a
  * live Retell call. A later event that matches neither a stored provider call
@@ -57,6 +59,8 @@ export type InboundReservationPayload = {
   /** Allowlist input for a controlled test. It is not a tenant identity. */
   approvedCallerE164: string | null
   now: string
+  /** Documented top-level event_timestamp. Retries of the same value share one admission. */
+  eventTimestamp: number | null
   bodySha256: string
   assertedSubscriptionId: string | null
   assertedBusinessId: string | null
@@ -204,6 +208,13 @@ export function inboundReservationPayload(input: {
   const metadata = isRecord(call.metadata) ? call.metadata : {}
   const quoted = suppliedId(metadata, "admission_id")
   if (quoted != null && !ADMISSION_REF.test(quoted)) return { error: "rejected_payload" }
+  let eventTimestamp: number | null = null
+  if (parsed.event_timestamp != null) {
+    if (typeof parsed.event_timestamp !== "number" || !Number.isSafeInteger(parsed.event_timestamp) || parsed.event_timestamp <= 0) {
+      return { error: "rejected_payload" }
+    }
+    eventTimestamp = parsed.event_timestamp
+  }
   return {
     payload: {
       environment: input.environment,
@@ -212,6 +223,7 @@ export function inboundReservationPayload(input: {
       toNumber: scope === "customer_phone" ? toNumber : null,
       approvedCallerE164: fromNumber,
       now: new Date(input.nowMs).toISOString(),
+      eventTimestamp,
       bodySha256: hashBody(input.rawBody),
       assertedSubscriptionId: suppliedId(metadata, "subscription_id"),
       assertedBusinessId: suppliedId(metadata, "business_id"),

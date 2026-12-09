@@ -3545,19 +3545,30 @@ describe("customer demonstration and receptionist acceptance", () => {
       toNumber: allocated.e164,
       approvedCallerE164: "+447700900111",
       providerCallRef: "call_direct_once",
+      eventTimestamp: 1780012672105,
       assertedSubscriptionId: "44444444-4444-4444-8444-444444444441",
     }
+    expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [
+      JSON.stringify({ ...reservePayload, eventTimestamp: null }),
+    ])).toMatchObject({ status: "denied", reason: "missing_event_timestamp", billable: false })
     expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [
       JSON.stringify({ ...reservePayload, approvedCallerE164: "+447700900222" }),
     ])).toMatchObject({ status: "denied", reason: "unexpected_caller", billable: false })
     const reserved = await rpc<Row>("commercial_telephone_reserve_inbound_v1", [JSON.stringify(reservePayload)])
     expect(reserved).toMatchObject({ status: "admitted", billable: false, controlledTest: true, agentRef: allocated.agent_ref, agentVersion: 0 })
-    expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [JSON.stringify(reservePayload)])).toMatchObject({
+    expect(String(reserved.admissionRef)).toMatch(/^adm_[0-9a-f]{32}$/)
+    expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [
+      JSON.stringify({ ...reservePayload, providerCallRef: "call_direct_ignored" }),
+    ])).toMatchObject({
       status: "replay", decision: "admitted", admissionRef: reserved.admissionRef, billable: false,
     })
     expect(await rpc<Row>("commercial_telephone_reserve_inbound_v1", [
-      JSON.stringify({ ...reservePayload, providerCallRef: "call_direct_second" }),
+      JSON.stringify({ ...reservePayload, eventTimestamp: 1780012673105 }),
     ])).toMatchObject({ status: "denied", reason: "window_already_bound", billable: false })
+    expect(await rows<{ provider_call_id: string | null }>(
+      "select provider_call_id from admin_private.commercial_telephone_admissions where admission_ref = $1",
+      [String(reserved.admissionRef)],
+    )).toEqual([{ provider_call_id: null }])
     expect(await rows<{ count: number }>(
       "select count(*)::int as count from admin_private.commercial_usage_events where call_scope = 'customer_phone' and provider_call_ref = 'call_direct_once'",
     )).toEqual([{ count: 0 }])

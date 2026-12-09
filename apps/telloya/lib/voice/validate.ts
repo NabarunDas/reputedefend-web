@@ -94,6 +94,12 @@ function capturedAnswersFrom(custom: Record<string, unknown>): CapturedAnswer[] 
   return answers
 }
 
+function admissionRefFrom(call: Record<string, unknown>): string | null {
+  if (!isRecord(call.metadata)) return null
+  const value = call.metadata.admission_id
+  return typeof value === "string" && /^adm_[0-9a-f]{32}$/.test(value) ? value : null
+}
+
 function analysisFrom(call: Record<string, unknown>, event: RetellEventName): ProjectedAnalysis | null {
   if (event !== "call_analyzed") return null
   const raw = call.call_analysis
@@ -162,6 +168,7 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       endedAtMs: duration.endedAtMs,
       providerError: call.call_status === "error",
       analysis: analysisFrom(call, namedEvent),
+      admissionRef: admissionRefFrom(call),
     },
   }
 }

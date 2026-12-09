@@ -97,6 +97,8 @@ export type ProjectedCall = {
   endedAtMs: number | null
   providerError: boolean
   analysis: ProjectedAnalysis | null
+  /** Echoed call_inbound.metadata.admission_id. Absent until a later event carries it. */
+  admissionRef?: string | null
 }
 
 export type ValidationIssueCode =

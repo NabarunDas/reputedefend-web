@@ -93,6 +93,7 @@ describe("inbound call admission", () => {
     const other = inboundReservationPayload({ environment: "dev", rawBody: second, nowMs: NOW_MS })
     if (!("payload" in built) || !("payload" in other)) throw new Error("payload")
     expect(built.payload.providerCallRef).toBeNull()
+    expect(built.payload.eventTimestamp).toBe(NOW_MS)
     expect(built.payload.toNumber).toBe("+441111111111")
     expect(built.payload.callScope).toBe("customer_phone")
     expect(built.payload.approvedCallerE164).toBe("+447700900123")

@@ -152,14 +152,27 @@ CREATE TABLE admin_private.commercial_telephone_admissions (
   admission_ref text NOT NULL UNIQUE CHECK (admission_ref ~ '^adm_[0-9a-f]{32}$'),
   session_id uuid NOT NULL UNIQUE REFERENCES admin_private.commercial_telephone_test_sessions (id) ON DELETE RESTRICT,
   environment text NOT NULL CHECK (environment = 'dev'),
-  provider_call_id text NOT NULL CHECK (provider_call_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  provider_call_id text CHECK (provider_call_id IS NULL OR provider_call_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  inbound_event_ms bigint NOT NULL CHECK (inbound_event_ms > 0),
+  inbound_fingerprint text NOT NULL CHECK (inbound_fingerprint ~ '^[0-9a-f]{32}$'),
   from_number text NOT NULL CHECK (from_number ~ '^\+[1-9][0-9]{7,14}$'),
   to_number text NOT NULL CHECK (to_number ~ '^\+[1-9][0-9]{7,14}$'),
   agent_ref text NOT NULL CHECK (agent_ref ~ '^[A-Za-z0-9_-]{8,128}$'),
   agent_version integer NOT NULL CHECK (agent_version >= 0),
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
-  UNIQUE (environment, provider_call_id)
+  bound_at timestamptz,
+  CONSTRAINT commercial_telephone_admissions_bound_shape CHECK (
+    (provider_call_id IS NULL AND bound_at IS NULL)
+    OR (provider_call_id IS NOT NULL AND bound_at IS NOT NULL)
+  )
 );
+
+CREATE UNIQUE INDEX commercial_telephone_admissions_call_idx
+  ON admin_private.commercial_telephone_admissions (environment, provider_call_id)
+  WHERE provider_call_id IS NOT NULL;
+
+CREATE UNIQUE INDEX commercial_telephone_admissions_attempt_idx
+  ON admin_private.commercial_telephone_admissions (environment, inbound_event_ms, inbound_fingerprint);
 
 CREATE TABLE admin_private.commercial_telephone_test_notices (
   summary_id uuid PRIMARY KEY REFERENCES admin_private.commercial_telephone_test_summaries (id) ON DELETE RESTRICT,
@@ -1690,6 +1703,7 @@ DECLARE
   v_session uuid;
   v_existing admin_private.commercial_telephone_test_call_refs;
   v_result jsonb;
+  v_token text;
 BEGIN
   PERFORM pg_catalog.set_config('telloya.telephone_test_session', '', true);
   PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '', true);
@@ -1698,6 +1712,7 @@ BEGIN
   v_to := nullif($1 ->> 'toNumber', '');
   v_from := nullif($1 ->> 'fromNumber', '');
   v_agent := $1 ->> 'agentId';
+  v_token := nullif($1 ->> 'admissionRef', '');
   v_source := $1 ->> 'forwardingSource';
   v_fwd := CASE WHEN v_source = 'provider_call_field' THEN nullif($1 ->> 'forwardedFrom', '') ELSE NULL END;
   IF v_source IS DISTINCT FROM 'provider_call_field' THEN
@@ -1708,6 +1723,58 @@ BEGIN
       v_started := ($1 ->> 'startedAt')::timestamptz;
     EXCEPTION WHEN others THEN
       v_started := NULL;
+    END;
+  END IF;
+  IF v_env = 'dev'
+    AND v_token ~ '^adm_[0-9a-f]{32}$'
+    AND v_call ~ '^[A-Za-z0-9_-]{1,128}$'
+    AND v_to ~ '^\+[1-9][0-9]{7,14}$'
+    AND v_from ~ '^\+[1-9][0-9]{7,14}$'
+    AND v_agent ~ '^[A-Za-z0-9_-]{8,128}$'
+    AND v_started IS NOT NULL
+  THEN
+    BEGIN
+      UPDATE admin_private.commercial_telephone_admissions admission
+      SET provider_call_id = v_call,
+          bound_at = pg_catalog.clock_timestamp()
+      WHERE admission.admission_ref = v_token
+        AND admission.environment = 'dev'
+        AND admission.provider_call_id IS NULL
+        AND admission.from_number = v_from
+        AND admission.to_number = v_to
+        AND admission.agent_ref = v_agent
+        AND NOT EXISTS (
+          SELECT 1 FROM admin_private.commercial_telephone_admissions other
+          WHERE other.environment = 'dev'
+            AND other.provider_call_id = v_call
+            AND other.id IS DISTINCT FROM admission.id
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_telephone_test_sessions session
+          JOIN admin_private.commercial_provider_number_owners owner_row
+            ON owner_row.provider = 'telloya_voice'
+           AND owner_row.environment = 'dev'
+           AND owner_row.e164 = session.allocated_e164
+           AND owner_row.agent_ref = session.agent_ref
+           AND owner_row.subscription_id = session.subscription_id
+           AND owner_row.location_id = session.location_id
+           AND owner_row.business_id = session.business_id
+          JOIN public.commercial_subscriptions sub ON sub.id = session.subscription_id
+          WHERE session.id = admission.session_id
+            AND session.intent = 'DIRECT_REACHABILITY'
+            AND session.environment = 'dev'
+            AND session.status IS DISTINCT FROM 'revoked'
+            AND session.allocated_e164 = v_to
+            AND session.approved_caller_e164 = v_from
+            AND session.agent_ref = v_agent
+            AND v_started >= session.created_at
+            AND v_started < session.expires_at
+            AND sub.state IN ('ACTIVE', 'ACCEPTED')
+            AND sub.current_period_end > pg_catalog.now()
+        );
+    EXCEPTION WHEN unique_violation THEN
+      NULL;
     END;
   END IF;
   IF v_env IN ('dev', 'production') AND v_call ~ '^[A-Za-z0-9_-]{1,128}$' THEN
@@ -1769,6 +1836,7 @@ BEGIN
         AND release.e164 = session.allocated_e164
         AND sub.state IN ('ACTIVE', 'ACCEPTED')
         AND sub.current_period_end > pg_catalog.now()
+        AND (v_token IS NULL OR v_token !~ '^adm_[0-9a-f]{32}$')
         AND EXISTS (
           SELECT 1 FROM admin_private.commercial_connection_verifications verification
           WHERE verification.subscription_id = session.subscription_id
@@ -1797,6 +1865,14 @@ BEGIN
           AND config.e164 = v_to
           AND config.revoked_at IS NULL
           AND config.status = 'current'
+      ) OR (
+        v_token ~ '^adm_[0-9a-f]{32}$'
+        AND NOT EXISTS (
+          SELECT 1 FROM admin_private.commercial_telephone_admissions admission
+          WHERE admission.environment = v_env
+            AND admission.provider_call_id = v_call
+            AND admission.admission_ref = v_token
+        )
       ) THEN
         PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '1', true);
       END IF;
@@ -3070,7 +3146,9 @@ DECLARE
   env text;
   to_number text;
   from_number text;
-  call_id text;
+  event_text text;
+  event_ms bigint;
+  fingerprint text;
   session admin_private.commercial_telephone_test_sessions;
   existing admin_private.commercial_telephone_admissions;
   admission_ref text;
@@ -3081,22 +3159,26 @@ BEGIN
   env := p_payload ->> 'environment';
   to_number := p_payload ->> 'toNumber';
   from_number := p_payload ->> 'approvedCallerE164';
-  call_id := p_payload ->> 'providerCallRef';
+  event_text := p_payload ->> 'eventTimestamp';
   IF env IS DISTINCT FROM 'dev'
     OR to_number !~ '^\+[1-9][0-9]{7,14}$'
     OR from_number !~ '^\+[1-9][0-9]{7,14}$'
   THEN
     RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'wrong_lane', 'billable', false, 'controlledTest', false);
   END IF;
-  IF call_id IS NULL OR call_id !~ '^[A-Za-z0-9_-]{1,128}$' THEN
-    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'missing_call_id', 'billable', false, 'controlledTest', false);
+  IF event_text IS NULL OR event_text !~ '^[1-9][0-9]{0,14}$' THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'missing_event_timestamp', 'billable', false, 'controlledTest', false);
   END IF;
+  event_ms := event_text::bigint;
+  fingerprint := md5('call_inbound:' || event_text || ':' || from_number || ':' || to_number);
   IF coalesce((admin_private.commercial_telephone_admission_status_v1(to_number) ->> 'verified')::boolean, false) IS DISTINCT FROM true THEN
     RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'provider_admission_unverified', 'billable', false, 'controlledTest', false);
   END IF;
   SELECT * INTO existing
   FROM admin_private.commercial_telephone_admissions admission
-  WHERE admission.environment = 'dev' AND admission.provider_call_id = call_id;
+  WHERE admission.environment = 'dev'
+    AND admission.inbound_event_ms = event_ms
+    AND admission.inbound_fingerprint = fingerprint;
   IF existing.id IS NOT NULL THEN
     SELECT * INTO session FROM admin_private.commercial_telephone_test_sessions WHERE id = existing.session_id;
     IF session.id IS NOT NULL
@@ -3119,7 +3201,7 @@ BEGIN
         'agentVersion', existing.agent_version
       );
     END IF;
-    RETURN pg_catalog.jsonb_build_object('status', 'conflict', 'reason', 'call_already_bound', 'billable', false, 'controlledTest', false);
+    RETURN pg_catalog.jsonb_build_object('status', 'conflict', 'reason', 'attempt_already_bound', 'billable', false, 'controlledTest', false);
   END IF;
   SELECT session_row.* INTO session
   FROM admin_private.commercial_telephone_test_sessions session_row
@@ -3143,7 +3225,8 @@ BEGIN
     AND sub.state IN ('ACTIVE', 'ACCEPTED')
     AND sub.current_period_end > pg_catalog.now()
   ORDER BY session_row.created_at DESC
-  LIMIT 1;
+  LIMIT 1
+  FOR UPDATE OF session_row;
   IF session.id IS NULL THEN
     IF EXISTS (
       SELECT 1 FROM admin_private.commercial_telephone_test_sessions session_row
@@ -3162,12 +3245,35 @@ BEGIN
   ) THEN
     RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'window_already_bound', 'billable', false, 'controlledTest', false);
   END IF;
-  admission_ref := 'adm_' || md5(session.id::text || ':' || call_id);
-  INSERT INTO admin_private.commercial_telephone_admissions(
-    admission_ref, session_id, environment, provider_call_id, from_number, to_number, agent_ref, agent_version
-  ) VALUES (
-    admission_ref, session.id, 'dev', call_id, from_number, to_number, session.agent_ref, session.agent_version
-  );
+  admission_ref := 'adm_' || md5(session.id::text || ':' || event_text || ':' || fingerprint);
+  BEGIN
+    INSERT INTO admin_private.commercial_telephone_admissions(
+      admission_ref, session_id, environment, provider_call_id, inbound_event_ms, inbound_fingerprint,
+      from_number, to_number, agent_ref, agent_version
+    ) VALUES (
+      admission_ref, session.id, 'dev', NULL, event_ms, fingerprint,
+      from_number, to_number, session.agent_ref, session.agent_version
+    );
+  EXCEPTION WHEN unique_violation THEN
+    SELECT * INTO existing
+    FROM admin_private.commercial_telephone_admissions admission
+    WHERE admission.environment = 'dev'
+      AND admission.inbound_event_ms = event_ms
+      AND admission.inbound_fingerprint = fingerprint;
+    IF existing.id IS NOT NULL AND existing.from_number = from_number AND existing.to_number = to_number THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'replay',
+        'decision', 'admitted',
+        'reason', 'already_reserved',
+        'billable', false,
+        'controlledTest', true,
+        'admissionRef', existing.admission_ref,
+        'agentRef', existing.agent_ref,
+        'agentVersion', existing.agent_version
+      );
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'window_already_bound', 'billable', false, 'controlledTest', false);
+  END;
   RETURN pg_catalog.jsonb_build_object(
     'status', 'admitted',
     'decision', 'admitted',
@@ -3187,7 +3293,7 @@ GRANT EXECUTE ON FUNCTION public.commercial_telephone_reserve_inbound_v1(jsonb)
   TO service_role;
 
 COMMENT ON FUNCTION public.commercial_telephone_reserve_inbound_v1(jsonb) IS
-  'Binds one preallocated call id to one open DEV direct-test window. The caller number is an allowlist, not an identity. Asserted tenant ids are ignored. The reservation is not a customer-billed minute. A second call id for the same window is refused.';
+  'Admits one open DEV direct-test window from the signed inbound attempt. call_inbound has no call id here: the admission reference is server-generated and provider_call_id stays null until a later signed event echoes metadata.admission_id. Retries of the same event_timestamp, caller, and destination return the same reference. A second attempt in the window is refused. providerCallRef is ignored. The caller number is an allowlist, not an identity. Asserted tenant ids are ignored. This is not a customer minute reservation and it does not check or consume the normal-service allowance. Normal service, before launch, allows a new call only when completed usage is strictly below the included allowance plus authorised extra, permits the whole call, and records the completed duration once. That production decision is not activated by this function.';
 
 CREATE FUNCTION admin_private.telloya_test_summary_mail_ready_v1(p_communication uuid)
 RETURNS text

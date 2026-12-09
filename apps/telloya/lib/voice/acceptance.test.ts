@@ -475,6 +475,13 @@ describe("acceptance scenarios", () => {
     if (!claimed.ok) return
     expect(claimed.projected.forwardedFrom).toBeNull()
     expect(claimed.projected.forwardingSource).toBeNull()
+    const echoed = projectRetellEvent(callBody("call_started", baseCall({
+      call_id: "call_test_admission",
+      metadata: { admission_id: "adm_" + "a".repeat(32), subscription_id: "44444444-4444-4444-8444-444444444441" },
+    })))
+    expect(echoed.ok).toBe(true)
+    if (!echoed.ok) return
+    expect(echoed.projected.admissionRef).toBe("adm_" + "a".repeat(32))
   })
 
   it("scenario 19 refuses charges for unknown usage, concurrency, and enquiry preferences", () => {

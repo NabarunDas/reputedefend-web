@@ -1137,8 +1137,12 @@ describe("Telloya operational ingest", () => {
     ))[0]
     await db.query(
       `insert into admin_private.commercial_telephone_admissions(
-        admission_ref, session_id, environment, provider_call_id, from_number, to_number, agent_ref, agent_version
-      ) values ('adm_' || md5($1::text), $2, 'dev', 'call_direct_window', '+447700900111', $3, $4, 0)`,
+        admission_ref, session_id, environment, provider_call_id, inbound_event_ms, inbound_fingerprint,
+        from_number, to_number, agent_ref, agent_version, bound_at
+      ) values (
+        'adm_' || md5($1::text), $2, 'dev', 'call_direct_window', 1780012672105, md5('already-bound'),
+        '+447700900111', $3, $4, 0, now()
+      )`,
       [session.id, session.id, NUMBER_A, AGENT],
     )
     const startedAt = new Date(Date.now() - 60_000).toISOString()
@@ -1170,5 +1174,183 @@ describe("Telloya operational ingest", () => {
     }))
     expect(stranger.outcome).toBe("unknown_binding")
     expect(await billedCustomerPhone("call_direct_stranger")).toBe(0)
+  })
+
+  it("admits a documented inbound attempt with no call id and binds only the first echoed call", async () => {
+    await db.query(
+      `update admin_private.commercial_telephone_test_sessions
+       set status = 'revoked' where subscription_id = $1 and status = 'open'`,
+      [SUB_A],
+    )
+    await db.query(
+      `insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent, backup_routing_disabled,
+        inbound_webhook_configured, outbound_agent_absent, telephony, trunk_name, diversion_is_trunk_did,
+        webhook_url, provider_read, source, status, approved_by, request_id
+      ) values (
+        'dev', $1, $2, 0, true, true, true, true, 'custom', 'profilerelaunch-retell-test', true,
+        'https://dev-hooks.profilerelaunch.com/api/webhooks/retell', '{}'::jsonb, 'provider_api_read', 'current', $3, gen_random_uuid()
+      ) on conflict do nothing`,
+      [NUMBER_A, AGENT, CUSTOMER],
+    )
+    const opened = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, created_at, request_id
+      ) values (
+        $1, $2, $3, $4, 1, $5, $6, 0, '+447700900111', 'DIRECT_REACHABILITY', 'dev',
+        'open', now() + interval '30 minutes', now() - interval '5 minutes', gen_random_uuid()
+      ) returning id`,
+      [SUB_A, CUSTOMER, BUSINESS, LOCATION, NUMBER_A, AGENT],
+    ))[0]
+    const attempt = {
+      environment: "dev",
+      toNumber: NUMBER_A,
+      approvedCallerE164: "+447700900111",
+      eventTimestamp: 1780012672105,
+      providerCallRef: "call_not_supplied",
+    }
+    const reserved = (await rows<{ result: Record<string, unknown> }>(
+      "select public.commercial_telephone_reserve_inbound_v1($1::jsonb) as result",
+      [JSON.stringify(attempt)],
+    ))[0].result
+    expect(reserved).toMatchObject({ status: "admitted", billable: false, controlledTest: true, agentRef: AGENT, agentVersion: 0 })
+    const admissionRef = String(reserved.admissionRef)
+    expect(admissionRef).toMatch(/^adm_[0-9a-f]{32}$/)
+    expect((await rows<{ result: Record<string, unknown> }>(
+      "select public.commercial_telephone_reserve_inbound_v1($1::jsonb) as result",
+      [JSON.stringify({ ...attempt, providerCallRef: "call_retry_ignored" })],
+    ))[0].result).toMatchObject({ status: "replay", admissionRef, billable: false })
+    expect((await rows<{ result: Record<string, unknown> }>(
+      "select public.commercial_telephone_reserve_inbound_v1($1::jsonb) as result",
+      [JSON.stringify({ ...attempt, eventTimestamp: 1780012673105 })],
+    ))[0].result).toMatchObject({ status: "denied", reason: "window_already_bound", billable: false })
+    expect(await rows<{ provider_call_id: string | null }>(
+      "select provider_call_id from admin_private.commercial_telephone_admissions where session_id = $1",
+      [opened.id],
+    )).toEqual([{ provider_call_id: null }])
+    const startedAt = new Date(Date.now() - 60_000).toISOString()
+    const reservationsBefore = (await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_reservations",
+    ))[0].n
+    const late = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_late",
+      bodySha256: digest("call_direct_late-ended"),
+      fromNumber: "+447700900111",
+      startedAt: "2020-01-01T00:00:00.000Z",
+      admissionRef,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(late.outcome).toBe("unknown_binding")
+    expect(await billedCustomerPhone("call_direct_late")).toBe(0)
+    expect(await rows<{ provider_call_id: string | null }>(
+      "select provider_call_id from admin_private.commercial_telephone_admissions where admission_ref = $1",
+      [admissionRef],
+    )).toEqual([{ provider_call_id: null }])
+    const bound = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_bound",
+      bodySha256: digest("call_direct_bound-ended"),
+      fromNumber: "+447700900111",
+      startedAt,
+      admissionRef,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(bound).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    expect(await billedCustomerPhone("call_direct_bound")).toBe(0)
+    expect(await rows<{ provider_call_id: string }>(
+      "select provider_call_id from admin_private.commercial_telephone_admissions where admission_ref = $1",
+      [admissionRef],
+    )).toEqual([{ provider_call_id: "call_direct_bound" }])
+    const second = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_other",
+      bodySha256: digest("call_direct_other-ended"),
+      fromNumber: "+447700900111",
+      startedAt,
+      admissionRef,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(second.outcome).toBe("unknown_binding")
+    expect(await billedCustomerPhone("call_direct_other")).toBe(0)
+    expect(await rows<{ provider_call_id: string }>(
+      "select provider_call_id from admin_private.commercial_telephone_admissions where admission_ref = $1",
+      [admissionRef],
+    )).toEqual([{ provider_call_id: "call_direct_bound" }])
+    const wrongToken = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_wrong_token",
+      bodySha256: digest("call_direct_wrong_token-ended"),
+      fromNumber: "+447700900111",
+      startedAt,
+      admissionRef: "adm_" + "b".repeat(32),
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(wrongToken.outcome).toBe("unknown_binding")
+    const missingToken = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_missing_token",
+      bodySha256: digest("call_direct_missing_token-ended"),
+      fromNumber: "+447700900111",
+      startedAt,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(missingToken.outcome).toBe("unknown_binding")
+    const wrongCaller = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_wrong_caller",
+      bodySha256: digest("call_direct_wrong_caller-ended"),
+      fromNumber: "+447700900222",
+      startedAt,
+      admissionRef: "adm_" + "c".repeat(32),
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(wrongCaller.outcome).toBe("unknown_binding")
+    const wrongAgent = await ingest(event({
+      event: "call_ended",
+      callId: "call_direct_wrong_agent",
+      bodySha256: digest("call_direct_wrong_agent-ended"),
+      agentId: AGENT_B,
+      fromNumber: "+447700900111",
+      startedAt,
+      admissionRef,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(wrongAgent.outcome).toBe("unknown_binding")
+    expect(await billedCustomerPhone("call_direct_bound")).toBe(0)
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_reservations",
+    ))[0].n).toBe(reservationsBefore)
+    await db.query("update admin_private.commercial_telephone_test_sessions set status = 'revoked' where id = $1", [opened.id])
   })
 })

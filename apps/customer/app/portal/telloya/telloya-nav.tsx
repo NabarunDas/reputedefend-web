@@ -1,7 +1,32 @@
 "use client"
 
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
+import { loadTelloyaNavPhaseAction } from "./telloya-phase-action"
+
+const TelloyaPhaseContext = createContext<TelloyaNavPhase>("unknown")
+
+/** One entitlement read for the sidebar and the mobile tab bar. */
+export function TelloyaPhaseProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname() ?? ""
+  const [phase, setPhase] = useState<TelloyaNavPhase>("unknown")
+  useEffect(() => {
+    if (pathname.includes("/visual")) return
+    let live = true
+    loadTelloyaNavPhaseAction().then(next => {
+      if (live) setPhase(next)
+    }).catch(() => {})
+    return () => { live = false }
+  }, [pathname])
+  return <TelloyaPhaseContext.Provider value={phase}>{children}</TelloyaPhaseContext.Provider>
+}
+
+const overview = { label: "Overview", href: "/portal/telloya", surface: "overview", icon: "home" } as const
+const calls = { label: "Calls", href: "/portal/telloya/calls", surface: "calls", icon: "phone" } as const
+const enquiries = { label: "Enquiries", href: "/portal/telloya/enquiries", surface: "enquiries", icon: "inbox" } as const
+const receptionist = { label: "My receptionist", href: "/portal/telloya/settings", surface: "settings", icon: "gear" } as const
+const operationalItems = [overview, calls, enquiries, receptionist] as const
 
 const account = [
   { label: "Usage & billing", href: "/portal/telloya/usage", surface: "usage", icon: "chart" },
@@ -125,7 +150,8 @@ function NavIcon({ name }: { name: IconName }) {
   )
 }
 
-function useTelloyaPlaces(phase: TelloyaNavPhase) {
+function useTelloyaPlaces() {
+  const phase = useContext(TelloyaPhaseContext)
   const pathname = usePathname() ?? ""
   const search = useSearchParams()
   const telloyaVisual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
@@ -182,12 +208,10 @@ function useTelloyaPlaces(phase: TelloyaNavPhase) {
 
   const operational = workspace === "operational" || workspace === "history"
   const primary: { label: string; href: string; surface: NavSurface; icon: IconName }[] = operational
-    ? [
-        { label: "Overview", href: visual ? visualHref("overview") : withLocation("/portal/telloya", location), surface: "overview", icon: "home" },
-        { label: "Calls", href: visual ? visualHref("calls") : withLocation("/portal/telloya/calls", location), surface: "calls", icon: "phone" },
-        { label: "Enquiries", href: visual ? visualHref("enquiries") : withLocation("/portal/telloya/enquiries", location), surface: "enquiries", icon: "inbox" },
-        { label: "My receptionist", href: visual ? visualHref("settings") : withLocation("/portal/telloya/settings", location), surface: "settings", icon: "gear" },
-      ]
+    ? operationalItems.map(item => ({
+        ...item,
+        href: visual ? visualHref(item.surface) : withLocation(item.href, location),
+      }))
     : [
         { label: "Setup Centre", href: setupHref, surface: "setup", icon: "home" },
         ...(receptionistHref ? [{ label: "Review receptionist", href: receptionistHref, surface: "settings" as const, icon: "gear" as const }] : []),
@@ -200,13 +224,11 @@ function useTelloyaPlaces(phase: TelloyaNavPhase) {
 export function TelloyaNav({
   onNavigate,
   id,
-  phase = "unknown",
 }: {
   onNavigate?: () => void
   id?: string
-  phase?: TelloyaNavPhase
 }) {
-  const { active, operational, primary, visual } = useTelloyaPlaces(phase)
+  const { active, operational, primary, visual } = useTelloyaPlaces()
   return (
     <nav className="telloya-nav" aria-label="Telloya workspace" id={id}>
       <p className="ty-nav-label">Your workspace</p>
@@ -255,13 +277,11 @@ export function TelloyaNav({
 }
 
 export function TelloyaTabBar({
-  phase = "unknown",
   onMore,
 }: {
-  phase?: TelloyaNavPhase
   onMore: () => void
 }) {
-  const { active, primary } = useTelloyaPlaces(phase)
+  const { active, primary } = useTelloyaPlaces()
   const tabs = primary.slice(0, 3)
   const moreCurrent = active !== "" && !tabs.some(item => item.surface === active)
   const moreLabel = moreCurrent

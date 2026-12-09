@@ -8,8 +8,7 @@ import { PortalNav } from "./portal-nav"
 import { ProductSwitch } from "./product-switch"
 import { selectPortalShell, workspaceHeading } from "./portal-shell"
 import { SignOutButton } from "./sign-out-button"
-import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
-import { TelloyaNav, TelloyaTabBar } from "./telloya/telloya-nav"
+import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/telloya-nav"
 
 function telloyaVisualDestination(surface: string | null): string {
   if (surface === "calls") return "Calls"
@@ -46,11 +45,9 @@ function useNarrowDrawer() {
  */
 export function PortalChrome({
   hub,
-  telloyaPhase = "unknown",
   children,
 }: {
   hub: boolean
-  telloyaPhase?: TelloyaNavPhase
   children: ReactNode
 }) {
   const pathname = usePathname() ?? ""
@@ -162,7 +159,8 @@ export function PortalChrome({
   if (telloyaApp) {
     const backgroundInert = narrow && open ? true : undefined
     return (
-      <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
+      <TelloyaPhaseProvider>
+        <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
         <div className="telloya-app-bar" inert={backgroundInert}>
           <Image className="telloya-app-logo" src="/brand/telloya-connected-t-lockup.webp" alt="Telloya" width={132} height={36} priority />
           <button
@@ -194,15 +192,15 @@ export function PortalChrome({
           inert={narrow && !open ? true : undefined}
           aria-hidden={narrow && !open ? true : undefined}
         >
-          <TelloyaNav phase={telloyaPhase} onNavigate={() => closeMenu(false)} />
+          <TelloyaNav onNavigate={() => closeMenu(false)} />
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
         <TelloyaTabBar
-          phase={telloyaPhase}
           onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))}
         />
-      </div>
+        </div>
+      </TelloyaPhaseProvider>
     )
   }
 

@@ -89,6 +89,8 @@ export type ProjectedCall = {
   toNumber: string | null
   fromNumber?: string | null
   forwardedFrom?: string | null
+  forwardingSource?: "provider_call_field" | null
+  startedAt?: string | null
   callType: ProjectedCallType
   disconnectionReason: string | null
   durationSeconds: number | null

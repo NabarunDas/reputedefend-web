@@ -151,11 +151,11 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       agentId: call.agent_id,
       toNumber,
       fromNumber: normaliseTelephone(call.from_number),
-      forwardedFrom: normaliseTelephone(
-        call.forwarded_from
-        ?? (isRecord(call.metadata) ? call.metadata.forwarded_from : null)
-        ?? (isRecord(call.retell_llm_dynamic_variables) ? call.retell_llm_dynamic_variables.forwarded_from : null),
-      ),
+      forwardedFrom: normaliseTelephone(call.forwarded_from),
+      forwardingSource: normaliseTelephone(call.forwarded_from) ? "provider_call_field" : null,
+      startedAt: typeof call.start_timestamp === "number" && Number.isFinite(call.start_timestamp)
+        ? new Date(call.start_timestamp).toISOString()
+        : null,
       callType: isWeb ? "web_call" : "phone_call",
       disconnectionReason: disconnectionFrom(call),
       durationSeconds: duration.seconds,

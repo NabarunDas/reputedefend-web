@@ -137,6 +137,9 @@ const releaseCopy: Record<string, string> = {
   business_number: "The customer's own business number is not recorded.",
   unsafe_instruction: "The shared instruction still says not to enable forwarding.",
   revert_plan: "The shared instruction does not say how to turn forwarding off.",
+  provider_line: "The telephone provider and line type are not recorded with the revert step.",
+  owner_binding: "The allocated number is not tied to this customer and location.",
+  provider_admission: "Inbound admission is unverified, so the answering number stays hidden.",
 }
 
 function safeInstruction(allocated: string | null): string {

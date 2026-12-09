@@ -689,7 +689,7 @@ function publishedSnapshot(value: unknown): PublishedSnapshot | null {
   }
 }
 
-const releaseBlockerCodes = ["payment", "provision", "allocation", "instruction", "mismatch", "acceptance", "internal_test", "business_number", "unsafe_instruction", "revert_plan"]
+const releaseBlockerCodes = ["payment", "provision", "allocation", "instruction", "mismatch", "acceptance", "internal_test", "business_number", "unsafe_instruction", "revert_plan", "provider_line", "owner_binding", "provider_admission"]
 
 function releaseBlockers(value: unknown): string[] {
   if (!Array.isArray(value)) return []

@@ -154,13 +154,15 @@ function item(view: "demonstration" | "connection"): SetupQueueItem {
         configurationVersion: 1,
         receptionistName: "Alex",
         agentRef: "agent_preview",
-        businessNumber: null,
+        businessNumber: accepted ? "+441242555010" : null,
         allocatedNumber: "+441242000111",
         providerBinding: "binding_preview",
         acceptanceStatus: accepted ? "accepted" : "awaiting",
         forwardingStatus: "shared",
         forwardingMode: "UNANSWERED",
-        instructionText: "Do not enable call forwarding yet. Your receptionist is still being prepared and tested. We will tell you when it is ready for the final connection. Keep the allocated answering number for the telephone provider.",
+        instructionText: accepted
+          ? "Forward unanswered calls from +441242555010 to +441242000111. If this controlled test fails, turn forwarding off with the telephone provider so calls return to the business number. This note does not enable live answering."
+          : "Do not enable call forwarding yet. Your receptionist is still being prepared and tested. We will tell you when it is ready for the final connection. Keep the allocated answering number for the telephone provider.",
         verificationStatus: "pending",
         verificationVersion: 0,
         failureReason: null,
@@ -169,7 +171,7 @@ function item(view: "demonstration" | "connection"): SetupQueueItem {
         releaseId: null,
         releaseReady: false,
         releaseBlockers: accepted
-          ? ["business_number", "unsafe_instruction", "revert_plan"]
+          ? ["provider_admission"]
           : ["acceptance", "business_number", "unsafe_instruction", "revert_plan"],
       }],
     },
@@ -187,7 +189,8 @@ function item(view: "demonstration" | "connection"): SetupQueueItem {
         { id: "forwarding_verified", label: "Verified telephone forwarding", status: "outstanding", explanation: "A completed call on the allocated number is not proof the customer's own number forwarded it." },
         { id: "routing", label: "Customer and location routing", status: "outstanding", explanation: "A provider binding is recorded. That record is not verification that calls reach this customer and location." },
         { id: "call_processing", label: "Verified call processing", status: "outstanding", explanation: "Call processing stays outstanding until every selected location has a current completed call routed to that customer and location." },
-        { id: "call_summary", label: "Customer-visible call summary", status: "outstanding", explanation: "A summary stored on a call is not proof the customer can see it." },
+        { id: "call_summary", label: "Customer-visible test summary", status: "outstanding", explanation: "A stored summary is not proof the customer can see it. The labelled test summary stays separate from ordinary call history." },
+        { id: "usage", label: "Usage reconciliation", status: "outstanding", explanation: "No accepted controlled test has been reconciled, or a test call was recorded as customer usage." },
         { id: "notification", label: "Notification delivery", status: "outstanding", explanation: "No call notification is recorded as delivered. No email is sent from this setup step." },
         { id: "controls", label: "Privacy and operational controls", status: "outstanding", explanation: "The live-activation constraint stops the receptionist answering live calls. It is not evidence that privacy or operational controls are ready." },
       ],

@@ -936,24 +936,42 @@ describe("Telloya operational ingest", () => {
   })
 
   it("classifies an open telephone-test window as non-billable and leaves other calls as customer usage", async () => {
+    const release = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_connection_test_releases(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocation_id, allocation_version, instruction_id, instruction_version, e164, released_by, request_id
+      ) values (
+        $1, $2, $3, $4, 1, gen_random_uuid(), 1, gen_random_uuid(), 1, $5, $2, gen_random_uuid()
+      ) returning id`,
+      [SUB_A, CUSTOMER, BUSINESS, LOCATION, NUMBER_A],
+    ))[0]
+    await db.query(
+      `insert into admin_private.commercial_connection_verifications(
+        subscription_id, customer_id, business_id, location_id, configuration_version, status, forwarding_confirmed_at
+      ) values ($1, $2, $3, $4, 1, 'forwarding_confirmed', now())`,
+      [SUB_A, CUSTOMER, BUSINESS, LOCATION],
+    )
     await db.query(
       `insert into admin_private.commercial_telephone_test_sessions(
         subscription_id, customer_id, business_id, location_id, release_id,
         configuration_version, instruction_version, business_e164, allocated_e164, agent_ref,
-        approved_caller_e164, environment, status, expires_at, request_id
+        approved_caller_e164, environment, status, expires_at, created_at, request_id
       ) values (
-        $1, $2, $3, $4, gen_random_uuid(),
+        $1, $2, $3, $4, $7,
         1, 1, '+441242555010', $5, $6,
-        '+447700900111', 'dev', 'open', now() + interval '30 minutes', gen_random_uuid()
+        '+447700900111', 'dev', 'open', now() + interval '30 minutes', now() - interval '5 minutes', gen_random_uuid()
       )`,
-      [SUB_A, CUSTOMER, BUSINESS, LOCATION, NUMBER_A, AGENT],
+      [SUB_A, CUSTOMER, BUSINESS, LOCATION, NUMBER_A, AGENT, release.id],
     )
+    const startedAt = new Date(Date.now() - 60_000).toISOString()
     const correlated = await ingest(event({
       event: "call_ended",
       callId: "call_ops_window",
       bodySha256: digest("call_ops_window-ended"),
       fromNumber: "+447700900111",
       forwardedFrom: "+441242555010",
+      forwardingSource: "provider_call_field",
+      startedAt,
       finalised: false,
       finalisedBy: null,
       analysisPending: true,
@@ -962,6 +980,20 @@ describe("Telloya operational ingest", () => {
     }))
     expect(correlated).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
     expect(await billedCustomerPhone("call_ops_window")).toBe(0)
+    const wrongCaller = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_wrong_caller",
+      bodySha256: digest("call_ops_wrong_caller-ended"),
+      fromNumber: "+447700900222",
+      startedAt,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(wrongCaller.outcome).toBe("unknown_binding")
+    expect(await billedCustomerPhone("call_ops_wrong_caller")).toBe(0)
     const otherNumber = await ingest(event({
       event: "call_ended",
       callId: "call_ops_other_number",
@@ -976,5 +1008,107 @@ describe("Telloya operational ingest", () => {
     }))
     expect(otherNumber).toMatchObject({ outcome: "accepted", callScope: "customer_phone" })
     expect(await billedCustomerPhone("call_ops_other_number")).toBe(1)
+    const wrongAgent = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_wrong_agent",
+      bodySha256: digest("call_ops_wrong_agent-ended"),
+      agentId: AGENT_B,
+      fromNumber: "+447700900111",
+      startedAt,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(wrongAgent.outcome).toBe("unknown_binding")
+    expect(await billedCustomerPhone("call_ops_wrong_agent")).toBe(0)
+    const webQa = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_window_web",
+      bodySha256: digest("call_ops_window_web-ended"),
+      toNumber: null,
+      callScope: "admin_web_qa",
+      fromNumber: "+447700900111",
+      startedAt,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(webQa).toMatchObject({ outcome: "accepted", callScope: "admin_web_qa" })
+    expect(await billedCustomerPhone("call_ops_window_web")).toBe(0)
+    const late = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_late_start",
+      bodySha256: digest("call_ops_late_start-ended"),
+      fromNumber: "+447700900111",
+      startedAt: "2020-01-01T00:00:00.000Z",
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(late.outcome).toBe("unknown_binding")
+    expect(await billedCustomerPhone("call_ops_late_start")).toBe(0)
+    const claimedWeb = await ingest(event({
+      event: "call_ended",
+      callId: "call_ops_claimed_web",
+      bodySha256: digest("call_ops_claimed_web-ended"),
+      callScope: "admin_web_qa",
+      fromNumber: "+447700900111",
+      forwardedFrom: "+441242555010",
+      forwardingSource: "provider_call_field",
+      startedAt,
+      finalised: false,
+      finalisedBy: null,
+      analysisPending: true,
+      capturedAnswers: {},
+      summary: "Awaiting analysis.",
+    }))
+    expect(claimedWeb).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    expect(await billedCustomerPhone("call_ops_claimed_web")).toBe(0)
+    const conflict = await ingest(event({
+      callId: "call_ops_window",
+      bodySha256: digest("call_ops_window-conflict"),
+      fromNumber: "+447700900111",
+      forwardedFrom: "+441632960099",
+      forwardingSource: "provider_call_field",
+      startedAt,
+    }))
+    expect(conflict.outcome).toBe("conflict")
+    expect(await rows<{ forwarded_from: string }>(
+      "select forwarded_from from admin_private.commercial_telephone_test_call_refs where provider_call_id = 'call_ops_window'",
+    )).toEqual([{ forwarded_from: "+441242555010" }])
+    const rejected = await ingest(event({
+      callId: "call_ops_rejected_shape",
+      bodySha256: "not-a-hash",
+      fromNumber: "+447700900111",
+      startedAt,
+    }))
+    expect(rejected.outcome).toBe("rejected")
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_telephone_test_call_refs where provider_call_id in ('call_ops_wrong_caller', 'call_ops_wrong_agent', 'call_ops_window_web', 'call_ops_late_start', 'call_ops_rejected_shape')",
+    )).toEqual([{ n: 0 }])
+    await db.query(
+      "update admin_private.commercial_telephone_test_sessions set status = 'expired', expires_at = now() - interval '1 minute' where allocated_e164 = $1 and status = 'open'",
+      [NUMBER_A],
+    )
+    const delayed = await ingest(event({
+      callId: "call_ops_window",
+      bodySha256: digest("call_ops_window-analyzed"),
+      fromNumber: "+447700900111",
+      forwardedFrom: "+441242555010",
+      forwardingSource: "provider_call_field",
+      startedAt,
+    }))
+    expect(delayed).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    expect(await billedCustomerPhone("call_ops_window")).toBe(0)
+    const summaries = await rows<{ label: string; summary: string }>(
+      "select label, summary from admin_private.commercial_telephone_test_summaries",
+    )
+    expect(summaries).toEqual([{ label: "controlled_test", summary: "Caller asked about a birthday cake." }])
   })
 })

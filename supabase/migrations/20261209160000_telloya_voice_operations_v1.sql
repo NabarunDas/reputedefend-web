@@ -52,14 +52,84 @@ CREATE TABLE admin_private.commercial_telephone_test_call_refs (
   to_number text,
   from_number text,
   forwarded_from text,
+  started_at timestamptz,
+  forwarding_source text CHECK (forwarding_source IS NULL OR forwarding_source = 'provider_call_field'),
+  accepted boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   PRIMARY KEY (environment, provider_call_id)
 );
 
+CREATE TABLE admin_private.commercial_connection_preparations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subscription_id uuid NOT NULL,
+  location_id uuid NOT NULL,
+  instruction_version integer NOT NULL CHECK (instruction_version >= 1),
+  provider text NOT NULL CHECK (provider = 'twilio'),
+  line_type text NOT NULL CHECK (line_type IN ('landline', 'mobile', 'voip')),
+  business_e164 text NOT NULL CHECK (business_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  revert_recorded boolean NOT NULL CHECK (revert_recorded),
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  UNIQUE (subscription_id, location_id, instruction_version)
+);
+
+CREATE TABLE admin_private.commercial_telephone_provider_evidence (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  environment text NOT NULL CHECK (environment IN ('dev', 'production')),
+  provider_call_id text NOT NULL,
+  session_id uuid NOT NULL REFERENCES admin_private.commercial_telephone_test_sessions (id) ON DELETE RESTRICT,
+  status text NOT NULL CHECK (status = 'unverified'),
+  source text NOT NULL CHECK (source = 'provider_call_field'),
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  UNIQUE (environment, provider_call_id, session_id)
+);
+
+CREATE TABLE admin_private.commercial_telephone_test_summaries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id uuid NOT NULL UNIQUE REFERENCES admin_private.commercial_telephone_test_sessions (id) ON DELETE RESTRICT,
+  lead_id uuid NOT NULL,
+  customer_id uuid NOT NULL,
+  business_id uuid NOT NULL,
+  location_id uuid NOT NULL,
+  summary text NOT NULL CHECK (char_length(summary) BETWEEN 1 AND 600),
+  label text NOT NULL CHECK (label = 'controlled_test'),
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now()
+);
+
+CREATE TABLE admin_private.commercial_telephone_test_summary_reads (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  summary_id uuid NOT NULL REFERENCES admin_private.commercial_telephone_test_summaries (id) ON DELETE RESTRICT,
+  customer_id uuid NOT NULL,
+  read_at timestamptz NOT NULL DEFAULT pg_catalog.now()
+);
+
 ALTER TABLE admin_private.commercial_telephone_test_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_private.commercial_telephone_test_call_refs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_private.commercial_connection_preparations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_private.commercial_telephone_provider_evidence ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_private.commercial_telephone_test_summaries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_private.commercial_telephone_test_summary_reads ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE admin_private.commercial_telephone_test_sessions FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON TABLE admin_private.commercial_telephone_test_call_refs FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON TABLE admin_private.commercial_connection_preparations FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON TABLE admin_private.commercial_telephone_provider_evidence FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON TABLE admin_private.commercial_telephone_test_summaries FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON TABLE admin_private.commercial_telephone_test_summary_reads FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.commercial_telephone_admission_status_v1()
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $fn$
+  SELECT pg_catalog.jsonb_build_object(
+    'verified', false,
+    'reason', 'provider_admission_unverified',
+    'dependency', 'Retell call_inbound stays reject:true while the provider configuration is UNVERIFIED. The reserve path returns launch_blocked. A default inbound agent has not been verified, and a signed payload is not a carrier forwarding record. This file does not approve an inbound response, reserve a customer minute, or tell the customer to turn forwarding on.'
+  );
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.commercial_telephone_admission_status_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON TABLE admin_private.commercial_telephone_test_sessions IS
   'A short staff-opened window for one location. It does not place a call, buy a number, or set LIVE. A direct call to the answering number is not a pass.';
@@ -198,8 +268,39 @@ BEGIN
         AND evidence.configuration_version = current_version
         AND evidence.outcome = 'VERIFIED_PASSED'
     )
+    OR NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_connection_preparations preparation
+      WHERE preparation.subscription_id = sub.id
+        AND preparation.location_id = chosen_location
+        AND preparation.instruction_version = instruction.version
+        AND preparation.business_e164 = instruction.customer_telephone
+        AND preparation.provider = 'twilio'
+        AND preparation.line_type IN ('landline', 'mobile', 'voip')
+        AND preparation.revert_recorded
+    )
+    OR NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
+      WHERE owner_row.environment = allocation.environment
+        AND owner_row.e164 = allocation.e164
+        AND owner_row.agent_ref = allocation.agent_ref
+        AND owner_row.subscription_id = sub.id
+        AND owner_row.location_id = chosen_location
+        AND owner_row.business_id = sub.business_id
+    )
   THEN
     outcome := jsonb_build_object('status', 'denied', 'reason', 'not_ready', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF coalesce((admin_private.commercial_telephone_admission_status_v1() ->> 'verified')::boolean, false) IS DISTINCT FROM true THEN
+    outcome := jsonb_build_object(
+      'status', 'denied',
+      'reason', 'provider_admission_unverified',
+      'dependency', admin_private.commercial_telephone_admission_status_v1() ->> 'dependency',
+      'live', false,
+      'forwardingVerified', false
+    );
     INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
@@ -292,6 +393,7 @@ BEGIN
       shared_instruction.e164 AS shared_e164,
       shared_instruction.customer_telephone AS shared_telephone,
       shared_instruction.instruction_text AS shared_text,
+      shared_instruction.version AS shared_instruction_version,
       test_evidence.outcome AS test_outcome,
       test_evidence.configuration_version AS test_version,
       current_release.id AS release_id
@@ -352,7 +454,7 @@ BEGIN
     ) allocation ON true
     LEFT JOIN LATERAL (
       SELECT instr_row.id, instr_row.version, instr_row.e164,
-             instr_row.customer_telephone, instr_row.instruction_text
+             instr_row.customer_telephone, instr_row.instruction_text, instr_row.version AS instruction_version
       FROM admin_private.commercial_forwarding_instructions instr_row
       WHERE instr_row.subscription_id = sub.id
         AND instr_row.location_id = location.id
@@ -426,6 +528,21 @@ BEGIN
         AND shared_telephone ~ '^\+[1-9][0-9]{7,14}$'
         AND shared_text !~* 'do not enable'
         AND shared_text ~* 'turn forwarding off|disable forwarding|revert forwarding'
+        AND coalesce((admin_private.commercial_telephone_admission_status_v1() ->> 'verified')::boolean, false)
+        AND EXISTS (
+          SELECT 1 FROM admin_private.commercial_connection_preparations preparation
+          WHERE preparation.subscription_id = p_subscription
+            AND preparation.location_id = location_id
+            AND preparation.instruction_version = shared_instruction_version
+            AND preparation.business_e164 = shared_telephone
+            AND preparation.revert_recorded
+        )
+        AND EXISTS (
+          SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
+          WHERE owner_row.e164 = allocation_e164
+            AND owner_row.subscription_id = p_subscription
+            AND owner_row.location_id = location_id
+        )
       ),
       'releaseBlockers', (
         SELECT coalesce(jsonb_agg(code), '[]'::jsonb)
@@ -468,6 +585,31 @@ BEGIN
           SELECT 'revert_plan'
           WHERE shared_instruction_id IS NOT NULL
             AND coalesce(shared_text, '') !~* 'turn forwarding off|disable forwarding|revert forwarding'
+          UNION ALL
+          SELECT 'provider_line'
+          WHERE shared_instruction_id IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM admin_private.commercial_connection_preparations preparation
+              WHERE preparation.subscription_id = p_subscription
+                AND preparation.location_id = location_id
+                AND preparation.instruction_version = shared_instruction_version
+                AND preparation.provider = 'twilio'
+                AND preparation.line_type IN ('landline', 'mobile', 'voip')
+                AND preparation.revert_recorded
+                AND preparation.business_e164 = shared_telephone
+            )
+          UNION ALL
+          SELECT 'owner_binding'
+          WHERE allocation_id IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
+              WHERE owner_row.e164 = allocation_e164
+                AND owner_row.subscription_id = p_subscription
+                AND owner_row.location_id = location_id
+            )
+          UNION ALL
+          SELECT 'provider_admission'
+          WHERE coalesce((admin_private.commercial_telephone_admission_status_v1() ->> 'verified')::boolean, false) IS DISTINCT FROM true
         ) blocker
       ),
       'telephoneTest', (
@@ -481,6 +623,10 @@ BEGIN
         FROM admin_private.commercial_telephone_test_sessions session
         WHERE session.subscription_id = p_subscription
           AND session.location_id = location_id
+          AND release_id IS NOT NULL
+          AND session.release_id = release_id
+          AND session.configuration_version = configuration_version
+          AND session.instruction_version = shared_instruction_version
         ORDER BY session.created_at DESC
         LIMIT 1
       )
@@ -525,6 +671,7 @@ DECLARE
   telephone text;
   instruction_text text;
   attestation text;
+  line_type text;
   outcome jsonb;
 BEGIN
   s := public.admin_session_v1(p_token);
@@ -544,6 +691,7 @@ BEGIN
   telephone := nullif(pg_catalog.btrim(p_payload ->> 'customerTelephone'), '');
   instruction_text := p_payload ->> 'instructionText';
   attestation := pg_catalog.btrim(p_payload ->> 'attestation');
+  line_type := p_payload ->> 'lineType';
   IF telephone IS NULL OR telephone !~ '^\+[1-9][0-9]{7,14}$'
     OR instruction_text IS NULL
     OR char_length(instruction_text) < 160
@@ -553,6 +701,9 @@ BEGIN
     OR attestation IS NULL
     OR char_length(attestation) < 20
     OR char_length(attestation) > 500
+    OR p_payload ->> 'provider' IS DISTINCT FROM 'twilio'
+    OR line_type NOT IN ('landline', 'mobile', 'voip')
+    OR coalesce((p_payload ->> 'revertRecorded')::boolean, false) IS DISTINCT FROM true
   THEN
     RETURN jsonb_build_object('status', 'invalid', 'live', false, 'forwardingVerified', false);
   END IF;
@@ -563,7 +714,9 @@ BEGIN
     'location', chosen_location,
     'configurationVersion', (p_payload ->> 'configurationVersion')::integer,
     'telephone', telephone,
-    'text', md5(instruction_text)
+    'text', md5(instruction_text),
+    'provider', 'twilio',
+    'lineType', line_type
   )::text);
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
@@ -637,6 +790,11 @@ BEGIN
     instruction.e164, instruction.forwarding_mode, instruction.carrier_known, instruction.carrier_name, telephone,
     instruction_text, instruction.instruction_revision, 'SHARED', pg_catalog.now(),
     'OPERATOR_ATTESTED', attestation, actor, p_request
+  );
+  INSERT INTO admin_private.commercial_connection_preparations(
+    subscription_id, location_id, instruction_version, provider, line_type, business_e164, revert_recorded
+  ) VALUES (
+    sub.id, chosen_location, next_version, 'twilio', line_type, telephone, true
   );
   outcome := jsonb_build_object(
     'status', 'ok',
@@ -783,6 +941,45 @@ BEGIN
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
   END IF;
+  IF sub.state IS DISTINCT FROM 'ACTIVE' OR sub.current_period_end IS NULL OR sub.current_period_end <= pg_catalog.now() THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'payment', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_connection_events event
+    WHERE event.subscription_id = sub.id
+      AND event.location_id = chosen_location
+      AND event.release_id = release.id
+      AND event.operation = 'confirm_forwarding'
+      AND event.id = (
+        SELECT latest.id FROM admin_private.commercial_connection_events latest
+        WHERE latest.subscription_id = sub.id
+          AND latest.location_id = chosen_location
+          AND latest.release_id = release.id
+          AND latest.operation IN ('confirm_forwarding', 'withdraw_forwarding')
+        ORDER BY latest.id DESC
+        LIMIT 1
+      )
+  ) OR NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_connection_verifications verification
+    WHERE verification.subscription_id = sub.id
+      AND verification.location_id = chosen_location
+      AND verification.configuration_version = release.configuration_version
+      AND verification.status = 'forwarding_confirmed'
+  ) THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'confirmation_withdrawn', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF coalesce((admin_private.commercial_telephone_admission_status_v1() ->> 'verified')::boolean, false) IS DISTINCT FROM true THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'provider_admission_unverified', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
   INSERT INTO admin_private.commercial_telephone_test_sessions(
     subscription_id, customer_id, business_id, location_id, release_id,
     configuration_version, instruction_version, business_e164, allocated_e164, agent_ref,
@@ -919,36 +1116,67 @@ BEGIN
     WHERE id = session.id;
     outcome := jsonb_build_object('status', 'ok', 'sessionStatus', 'revoked', 'live', false, 'forwardingVerified', false);
   ELSIF operation = 'failed' THEN
-    UPDATE admin_private.commercial_telephone_test_sessions
-    SET status = 'recorded', recorded_outcome = 'failed', recorded_call_id = call_ref,
-        failure_reason = 'operator_recorded_failure', recorded_at = pg_catalog.now()
-    WHERE id = session.id;
-    outcome := jsonb_build_object('status', 'ok', 'sessionStatus', 'recorded', 'outcome', 'failed', 'live', false, 'forwardingVerified', false);
+    IF call_ref IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_telephone_test_call_refs ref
+      WHERE ref.environment = session.environment
+        AND ref.provider_call_id = call_ref
+        AND ref.session_id = session.id
+        AND ref.accepted
+    ) THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'call_not_for_this_test', 'live', false, 'forwardingVerified', false);
+    ELSE
+      UPDATE admin_private.commercial_telephone_test_sessions
+      SET status = 'recorded', recorded_outcome = 'failed', recorded_call_id = call_ref,
+          failure_reason = 'operator_recorded_failure', recorded_at = pg_catalog.now()
+      WHERE id = session.id;
+      outcome := jsonb_build_object('status', 'ok', 'sessionStatus', 'recorded', 'outcome', 'failed', 'live', false, 'forwardingVerified', false);
+    END IF;
   ELSE
     SELECT ref.forwarded_from INTO forwarded
     FROM admin_private.commercial_telephone_test_call_refs ref
     WHERE ref.environment = session.environment
       AND ref.provider_call_id = call_ref
-      AND ref.session_id = session.id;
+      AND ref.session_id = session.id
+      AND ref.accepted
+      AND ref.from_number = session.approved_caller_e164;
     SELECT lead.call_scope, lead.location_id, lead.business_id, lead.finalised
     INTO lead_scope, lead_location, lead_business, lead_finalised
     FROM public.telloya_voice_leads lead
     WHERE lead.environment = session.environment
-      AND lead.provider_call_ref = call_ref;
+      AND lead.provider_call_ref = call_ref
+      AND lead.provider_error IS DISTINCT FROM true
+      AND coalesce(lead.duration_seconds, 0) > 0
+      AND lead.disconnection_reason IS NOT NULL;
     IF lead_scope IS NULL THEN
       reason := 'call_not_recorded';
     ELSIF lead_scope IS DISTINCT FROM 'controlled_telephone_test'
       OR lead_location IS DISTINCT FROM session.location_id
       OR lead_business IS DISTINCT FROM session.business_id
-      OR lead_finalised IS DISTINCT FROM true
     THEN
-      reason := 'forwarding_evidence_unavailable';
+      reason := 'call_not_for_this_test';
     ELSIF forwarded IS NULL THEN
       reason := 'routing_only';
     ELSIF forwarded IS DISTINCT FROM session.business_e164 THEN
       reason := 'forwarding_evidence_unavailable';
+    ELSIF NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
+      WHERE owner_row.environment = session.environment
+        AND owner_row.e164 = session.allocated_e164
+        AND owner_row.agent_ref = session.agent_ref
+        AND owner_row.location_id = session.location_id
+        AND owner_row.subscription_id = session.subscription_id
+    ) OR NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_connection_test_releases release
+      WHERE release.id = session.release_id
+        AND release.instruction_version = session.instruction_version
+        AND release.configuration_version = session.configuration_version
+    ) OR sub.state IS DISTINCT FROM 'ACTIVE'
+      OR sub.current_period_end IS NULL
+      OR sub.current_period_end <= pg_catalog.now()
+    THEN
+      reason := 'session_stale';
     ELSE
-      reason := NULL;
+      reason := 'provider_forwarding_unverified';
     END IF;
     IF reason IS NOT NULL THEN
       outcome := jsonb_build_object('status', 'denied', 'reason', reason, 'live', false, 'forwardingVerified', false);
@@ -1088,6 +1316,8 @@ LANGUAGE plpgsql
 STABLE
 SET search_path = ''
 AS $fn$
+DECLARE
+  v_test_session text;
 BEGIN
   IF p_to_number IS NULL OR btrim(p_to_number) = '' THEN
     RETURN 'admin_web_qa';
@@ -1138,6 +1368,25 @@ BEGIN
     END IF;
     RETURN 'mismatch';
   END IF;
+  IF pg_catalog.current_setting('telloya.telephone_test_quarantine', true) = '1' THEN
+    RETURN 'mismatch';
+  END IF;
+  v_test_session := nullif(pg_catalog.current_setting('telloya.telephone_test_session', true), '');
+  IF v_test_session ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN
+    IF EXISTS (
+      SELECT 1
+      FROM admin_private.commercial_telephone_test_sessions session
+      WHERE session.id = v_test_session::uuid
+        AND session.environment = p_environment
+        AND session.agent_ref = p_agent_id
+        AND session.location_id = p_location_id
+        AND session.subscription_id = p_subscription_id
+        AND session.status = 'open'
+        AND session.expires_at > pg_catalog.now()
+    ) THEN
+      RETURN 'controlled_telephone_test';
+    END IF;
+  END IF;
   RETURN 'customer_phone';
 END;
 $fn$;
@@ -1160,36 +1409,127 @@ DECLARE
   v_to text;
   v_from text;
   v_fwd text;
+  v_source text;
+  v_agent text;
+  v_started timestamptz;
   v_session uuid;
+  v_existing admin_private.commercial_telephone_test_call_refs;
+  v_result jsonb;
 BEGIN
+  PERFORM pg_catalog.set_config('telloya.telephone_test_session', '', true);
+  PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '', true);
   v_env := $1 ->> 'environment';
   v_call := $1 ->> 'callId';
   v_to := nullif($1 ->> 'toNumber', '');
   v_from := nullif($1 ->> 'fromNumber', '');
-  v_fwd := nullif($1 ->> 'forwardedFrom', '');
-  IF v_env IN ('dev', 'production')
-    AND v_call ~ '^[A-Za-z0-9_-]{1,128}$'
-    AND v_to ~ '^\+[0-9]{8,15}$'
-  THEN
-    SELECT session.id INTO v_session
-    FROM admin_private.commercial_telephone_test_sessions session
-    WHERE session.environment = v_env
-      AND session.allocated_e164 = v_to
-      AND session.status = 'open'
-      AND session.expires_at > pg_catalog.now()
-    ORDER BY session.created_at DESC
-    LIMIT 1;
-    IF v_session IS NOT NULL THEN
-      INSERT INTO admin_private.commercial_telephone_test_call_refs (
-        environment, provider_call_id, session_id, to_number, from_number, forwarded_from
-      ) VALUES (v_env, v_call, v_session, v_to, v_from, v_fwd)
-      ON CONFLICT (environment, provider_call_id) DO UPDATE
-      SET from_number = coalesce(admin_private.commercial_telephone_test_call_refs.from_number, EXCLUDED.from_number),
-          forwarded_from = coalesce(admin_private.commercial_telephone_test_call_refs.forwarded_from, EXCLUDED.forwarded_from)
-      WHERE admin_private.commercial_telephone_test_call_refs.session_id = EXCLUDED.session_id;
+  v_agent := $1 ->> 'agentId';
+  v_source := $1 ->> 'forwardingSource';
+  v_fwd := CASE WHEN v_source = 'provider_call_field' THEN nullif($1 ->> 'forwardedFrom', '') ELSE NULL END;
+  IF v_source IS DISTINCT FROM 'provider_call_field' THEN
+    v_source := NULL;
+  END IF;
+  IF nullif($1 ->> 'startedAt', '') IS NOT NULL THEN
+    BEGIN
+      v_started := ($1 ->> 'startedAt')::timestamptz;
+    EXCEPTION WHEN others THEN
+      v_started := NULL;
+    END;
+  END IF;
+  IF v_env IN ('dev', 'production') AND v_call ~ '^[A-Za-z0-9_-]{1,128}$' THEN
+    SELECT * INTO v_existing
+    FROM admin_private.commercial_telephone_test_call_refs ref
+    WHERE ref.environment = v_env AND ref.provider_call_id = v_call;
+    IF v_existing.provider_call_id IS NOT NULL THEN
+      IF (v_from IS NOT NULL AND v_existing.from_number IS NOT NULL AND v_from IS DISTINCT FROM v_existing.from_number)
+        OR (v_fwd IS NOT NULL AND v_existing.forwarded_from IS NOT NULL AND v_fwd IS DISTINCT FROM v_existing.forwarded_from)
+        OR (v_to IS NOT NULL AND v_existing.to_number IS NOT NULL AND v_to IS DISTINCT FROM v_existing.to_number)
+      THEN
+        RETURN pg_catalog.jsonb_build_object('outcome', 'conflict');
+      END IF;
+    ELSIF v_to ~ '^\+[1-9][0-9]{7,14}$' AND v_agent ~ '^[A-Za-z0-9_-]{8,128}$' THEN
+      SELECT session.id INTO v_session
+      FROM admin_private.commercial_telephone_test_sessions session
+      JOIN admin_private.commercial_connection_test_releases release ON release.id = session.release_id
+      JOIN admin_private.commercial_provider_number_owners owner_row
+        ON owner_row.environment = session.environment
+       AND owner_row.e164 = session.allocated_e164
+       AND owner_row.agent_ref = session.agent_ref
+       AND owner_row.location_id = session.location_id
+       AND owner_row.subscription_id = session.subscription_id
+      JOIN public.commercial_subscriptions sub ON sub.id = session.subscription_id
+      WHERE session.environment = v_env
+        AND session.allocated_e164 = v_to
+        AND session.agent_ref = v_agent
+        AND session.approved_caller_e164 = v_from
+        AND session.status = 'open'
+        AND session.expires_at > pg_catalog.now()
+        AND v_started IS NOT NULL
+        AND v_started >= session.created_at
+        AND v_started < session.expires_at
+        AND release.configuration_version = session.configuration_version
+        AND release.instruction_version = session.instruction_version
+        AND release.e164 = session.allocated_e164
+        AND sub.state IN ('ACTIVE', 'ACCEPTED')
+        AND sub.current_period_end > pg_catalog.now()
+        AND EXISTS (
+          SELECT 1 FROM admin_private.commercial_connection_verifications verification
+          WHERE verification.subscription_id = session.subscription_id
+            AND verification.location_id = session.location_id
+            AND verification.configuration_version = session.configuration_version
+            AND verification.status = 'forwarding_confirmed'
+        )
+      ORDER BY session.created_at DESC
+      LIMIT 1;
+      IF v_session IS NOT NULL THEN
+        PERFORM pg_catalog.set_config('telloya.telephone_test_session', v_session::text, true);
+      ELSIF EXISTS (
+        SELECT 1 FROM admin_private.commercial_telephone_test_sessions session
+        WHERE session.environment = v_env
+          AND session.allocated_e164 = v_to
+          AND session.status = 'open'
+          AND session.expires_at > pg_catalog.now()
+      ) THEN
+        PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '1', true);
+      END IF;
     END IF;
   END IF;
-  RETURN admin_private.telloya_operational_ingest_event_v1($1);
+  v_result := admin_private.telloya_operational_ingest_event_v1($1);
+  IF v_session IS NOT NULL AND v_result ->> 'outcome' = 'accepted' THEN
+    INSERT INTO admin_private.commercial_telephone_test_call_refs (
+      environment, provider_call_id, session_id, to_number, from_number, forwarded_from,
+      started_at, forwarding_source, accepted
+    ) VALUES (
+      v_env, v_call, v_session, v_to, v_from, v_fwd, v_started, v_source, true
+    );
+    IF v_source = 'provider_call_field' AND v_fwd IS NOT NULL THEN
+      INSERT INTO admin_private.commercial_telephone_provider_evidence (
+        environment, provider_call_id, session_id, status, source
+      ) VALUES (v_env, v_call, v_session, 'unverified', 'provider_call_field');
+    END IF;
+  END IF;
+  IF v_result ->> 'outcome' = 'accepted'
+    AND $1 ->> 'event' = 'call_analyzed'
+    AND nullif($1 ->> 'summary', '') IS NOT NULL
+  THEN
+    INSERT INTO admin_private.commercial_telephone_test_summaries (
+      session_id, lead_id, customer_id, business_id, location_id, summary, label
+    )
+    SELECT ref.session_id, lead.id, session.customer_id, session.business_id, session.location_id,
+           left($1 ->> 'summary', 600), 'controlled_test'
+    FROM admin_private.commercial_telephone_test_call_refs ref
+    JOIN admin_private.commercial_telephone_test_sessions session ON session.id = ref.session_id
+    JOIN public.telloya_voice_leads lead
+      ON lead.environment = ref.environment
+     AND lead.provider_call_ref = ref.provider_call_id
+    WHERE ref.environment = v_env
+      AND ref.provider_call_id = v_call
+      AND ref.accepted
+      AND lead.call_scope = 'controlled_telephone_test'
+      AND lead.location_id = session.location_id
+      AND lead.business_id = session.business_id
+    ON CONFLICT (session_id) DO NOTHING;
+  END IF;
+  RETURN v_result;
 END;
 $fn$;
 
@@ -1213,6 +1553,9 @@ DECLARE
   forwarding_met boolean;
   business_met boolean;
   instruction_met boolean;
+  summary_met boolean;
+  delivery_met boolean;
+  usage_met boolean;
 BEGIN
   handover := admin_private.commercial_setup_handover_v1(p_subscription);
   connection := admin_private.commercial_connection_projection_v1(p_subscription);
@@ -1264,7 +1607,43 @@ BEGIN
       WHERE coalesce(location -> 'releaseBlockers', '[]'::jsonb) ? 'unsafe_instruction'
          OR coalesce(location -> 'releaseBlockers', '[]'::jsonb) ? 'revert_plan'
          OR coalesce(location -> 'releaseBlockers', '[]'::jsonb) ? 'instruction'
+         OR coalesce(location -> 'releaseBlockers', '[]'::jsonb) ? 'provider_line'
     );
+  summary_met := coalesce((connection ->> 'locationCount')::integer, 0) > 0
+    AND NOT EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(coalesce(connection -> 'locations', '[]'::jsonb)) location
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM admin_private.commercial_telephone_test_summaries summary
+        JOIN admin_private.commercial_telephone_test_summary_reads summary_read
+          ON summary_read.summary_id = summary.id
+         AND summary_read.customer_id = summary.customer_id
+        WHERE summary.location_id = (location ->> 'locationId')::uuid
+          AND summary.label = 'controlled_test'
+      )
+    );
+  SELECT EXISTS (
+    SELECT 1 FROM public.communications communication
+    JOIN public.commercial_subscriptions sub ON sub.id = p_subscription
+    WHERE communication.commercial_subscription_id = sub.id
+      AND communication.delivery_status = 'DELIVERED'
+  ) INTO delivery_met;
+  usage_met := EXISTS (
+    SELECT 1 FROM admin_private.commercial_telephone_test_call_refs ref
+    JOIN admin_private.commercial_telephone_test_sessions session ON session.id = ref.session_id
+    JOIN public.commercial_subscriptions sub ON sub.id = p_subscription
+    WHERE session.subscription_id = sub.id AND ref.accepted
+  ) AND NOT EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_telephone_test_call_refs ref
+    JOIN admin_private.commercial_telephone_test_sessions session ON session.id = ref.session_id
+    JOIN admin_private.commercial_usage_events usage
+      ON usage.environment = ref.environment
+     AND usage.provider_call_ref = ref.provider_call_id
+     AND usage.call_scope = 'customer_phone'
+    WHERE session.subscription_id = p_subscription
+  );
   RETURN jsonb_build_object(
     'activationPermitted', false,
     'blocker', 'live_activation_closed',
@@ -1281,8 +1660,10 @@ BEGIN
       jsonb_build_object('id', 'forwarding_verified', 'label', 'Verified telephone forwarding', 'status', CASE WHEN forwarding_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN forwarding_met THEN 'A correlated call to the business number was forwarded to the answering number. That is not live activation.' ELSE connection ->> 'dependency' END),
       jsonb_build_object('id', 'routing', 'label', 'Customer and location routing', 'status', CASE WHEN routing_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN routing_met THEN 'Every selected location has a current call that matches its customer, location, allocated number, and receptionist.' WHEN binding_recorded THEN 'A provider binding is recorded. That record is not verification that calls reach this customer and location.' ELSE 'No provider binding is recorded, and customer and location routing is not verified.' END),
       jsonb_build_object('id', 'call_processing', 'label', 'Verified call processing', 'status', CASE WHEN processing_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN processing_met THEN 'Every selected location has a current completed call routed to that customer and location.' ELSE 'Call processing stays outstanding until every selected location has a current completed call routed to that customer and location. A call recorded for the business as a whole is not enough.' END),
-      jsonb_build_object('id', 'call_summary', 'label', 'Customer-visible call summary', 'status', 'outstanding', 'explanation', 'A summary stored on a call is not proof the customer can see it. Test calls are kept out of the customer history.'),
-      jsonb_build_object('id', 'notification', 'label', 'Notification delivery', 'status', 'outstanding', 'explanation', CASE
+      jsonb_build_object('id', 'call_summary', 'label', 'Customer-visible test summary', 'status', CASE WHEN summary_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN summary_met THEN 'The customer opened the labelled controlled-test summary for every location.' ELSE 'A stored summary is not proof the customer can see it. The labelled test summary stays separate from ordinary call history.' END),
+      jsonb_build_object('id', 'usage', 'label', 'Usage reconciliation', 'status', CASE WHEN usage_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN usage_met THEN 'Each accepted controlled test has non-customer usage and no customer invoice line.' ELSE 'No accepted controlled test has been reconciled, or a test call was recorded as customer usage.' END),
+      jsonb_build_object('id', 'notification', 'label', 'Notification delivery', 'status', CASE WHEN delivery_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE
+        WHEN delivery_met THEN 'A communication for this subscription is recorded as delivered.'
         WHEN notification = 'pending' THEN 'A call notification is waiting. Provider acceptance is not delivery, and no email is sent from this setup step.'
         WHEN notification = 'failed' THEN 'A call notification failed. Delivered is not recorded, and no email is sent from this setup step.'
         WHEN notification = 'skipped' THEN 'A call notification was skipped. Delivered is not recorded, and no email is sent from this setup step.'
@@ -1299,5 +1680,190 @@ REVOKE ALL ON FUNCTION admin_private.commercial_activation_readiness_v1(uuid)
 
 COMMENT ON FUNCTION admin_private.commercial_activation_readiness_v1(uuid) IS
   'Activation stays closed. Requirements name the missing evidence. Passing this checklist does not set LIVE. Dropping service_provisions_live_closed would be a later migration and is not part of this file.';
+
+CREATE OR REPLACE FUNCTION public.customer_portal_telloya_test_summary_v1(p_token_hash text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  sess jsonb;
+  customer uuid;
+BEGIN
+  sess := admin_private.customer_portal_session_v1(p_token_hash);
+  IF sess IS NULL THEN
+    RETURN NULL;
+  END IF;
+  customer := (sess ->> 'customerId')::uuid;
+  INSERT INTO admin_private.commercial_telephone_test_summary_reads (summary_id, customer_id)
+  SELECT summary.id, customer
+  FROM admin_private.commercial_telephone_test_summaries summary
+  WHERE summary.customer_id = customer
+    AND summary.label = 'controlled_test'
+    AND NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_telephone_test_summary_reads prior
+      WHERE prior.summary_id = summary.id AND prior.customer_id = customer
+    );
+  RETURN pg_catalog.jsonb_build_object(
+    'label', 'controlled_test',
+    'summaries', coalesce((
+      SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+        'summaryId', summary.id,
+        'locationId', summary.location_id,
+        'summary', summary.summary,
+        'label', summary.label
+      ))
+      FROM admin_private.commercial_telephone_test_summaries summary
+      WHERE summary.customer_id = customer AND summary.label = 'controlled_test'
+    ), '[]'::jsonb)
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_test_summary_v1(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_test_summary_v1(text) TO service_role;
+
+COMMENT ON FUNCTION public.customer_portal_telloya_test_summary_v1(text) IS
+  'Returns labelled controlled-test summaries for the signed-in customer and records that read. It does not return operational leads, another customer''s rows, or a billing line.';
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_activation_preflight_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid,
+  p_version integer
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  s jsonb;
+  actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
+  readiness jsonb;
+  outcome jsonb;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'unauthorized');
+  END IF;
+  actor := (s ->> 'userId')::uuid;
+  IF p_request IS NULL OR p_subscription IS NULL OR p_version IS NULL OR p_version < 1 THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid');
+  END IF;
+  fingerprint := md5(pg_catalog.jsonb_build_object(
+    'operation', 'activation_preflight',
+    'subscription', p_subscription,
+    'version', p_version
+  )::text);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN pg_catalog.jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  readiness := admin_private.commercial_activation_readiness_v1(p_subscription);
+  outcome := pg_catalog.jsonb_build_object(
+    'status', 'closed',
+    'reason', 'live_activation_closed',
+    'activationPermitted', false,
+    'providerOperation', 'none',
+    'rollback', 'No provider operation is attempted, so there is nothing to roll back.',
+    'requirements', readiness -> 'requirements',
+    'live', false
+  );
+  INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+  VALUES (p_request, actor, fingerprint, outcome);
+  RETURN outcome;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.admin_commercial_activation_preflight_v1(text, uuid, uuid, integer)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_activation_preflight_v1(text, uuid, uuid, integer)
+  TO service_role;
+
+COMMENT ON FUNCTION public.admin_commercial_activation_preflight_v1(text, uuid, uuid, integer) IS
+  'Reads the current readiness checklist and returns closed. It does not set LIVE, call a provider, or change the customer''s telephone settings. A future migration would have to drop service_provisions_live_closed before any execution path could exist.';
+
+ALTER TABLE admin_private.communication_templates DROP CONSTRAINT communication_templates_key_check;
+ALTER TABLE admin_private.communication_templates ADD CONSTRAINT communication_templates_key_check
+  CHECK (template_key IN (
+    'EVIDENCE_REQUEST', 'CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT', 'QUOTE_OFFER',
+    'GUIDED_PAYMENT_REQUEST', 'PAYMENT_CONFIRMATION', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION',
+    'MANAGED_PROGRESS', 'MANAGED_RESULT', 'MANAGED_INVOICE', 'MANAGED_COMPLETION',
+    'CUSTOMER_PORTAL_INVITATION', 'TELLOYA_OFFER',
+    'SETUP_ASSISTANCE_ACKNOWLEDGEMENT', 'SETUP_CONSULTATION_ARRANGED',
+    'SETUP_CONSULTATION_RESCHEDULED', 'SETUP_CONSULTATION_CANCELLED',
+    'SETUP_PREFERENCES_READY', 'SETUP_PREFERENCES_CONFIRMED',
+    'TELLOYA_ENQUIRY_CAPTURED', 'SETUP_RECEPTIONIST_REVIEW',
+    'TELLOYA_TEST_SUMMARY', 'TELLOYA_CONNECTION_READY', 'TELLOYA_ACTIVATION_CONFIRMATION'
+  ));
+
+INSERT INTO admin_private.communication_templates (
+  template_key, version, name, subject_template, body_text_template, status, reason
+) VALUES
+  ('TELLOYA_TEST_SUMMARY', 1, 'Controlled test summary',
+   'Your Telloya connection test summary',
+   E'Hello,\n\nThis is the labelled summary of a controlled telephone test. It is not a live call and it is not a bill.\n\nTelloya',
+   'DRAFT', 'Source-only draft. This migration does not approve the template or send mail.'),
+  ('TELLOYA_CONNECTION_READY', 1, 'Connection ready',
+   'Your Telloya connection is ready to review',
+   E'Hello,\n\nTelloya has a connection update for you to review. This message does not turn forwarding on.\n\nTelloya',
+   'DRAFT', 'Source-only draft. This migration does not approve the template or send mail.'),
+  ('TELLOYA_ACTIVATION_CONFIRMATION', 1, 'Activation confirmation',
+   'Telloya activation',
+   E'Hello,\n\nThis draft is not sent. Live answering stays off.\n\nTelloya',
+   'DRAFT', 'Source-only draft. Live activation stays closed, and this migration does not send mail.');
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_prepare_test_notice_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  s jsonb;
+  template_status text;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF p_request IS NULL OR p_subscription IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid');
+  END IF;
+  SELECT template.status INTO template_status
+  FROM admin_private.communication_templates template
+  WHERE template.template_key = 'TELLOYA_TEST_SUMMARY' AND template.version = 1;
+  IF template_status IS DISTINCT FROM 'APPROVED' THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'skipped_draft_template',
+      'queued', false,
+      'delivered', false,
+      'live', false
+    );
+  END IF;
+  RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'not_authorised', 'queued', false, 'delivered', false);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid)
+  TO service_role;
+
+COMMENT ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid) IS
+  'Refuses to queue a controlled-test notice while TELLOYA_TEST_SUMMARY is DRAFT. It does not insert a communication, call a mail provider, or charge a customer.';
 
 COMMIT;

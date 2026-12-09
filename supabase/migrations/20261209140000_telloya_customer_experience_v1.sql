@@ -554,6 +554,7 @@ BEGIN
       'notes', jsonb_build_array(
         'Plan changes and cancellation are handled through ProfileRelaunch support — this page does not invent self-service controls.',
         'Provider settings are not edited from the Customer Portal.',
+        'Capabilities listed are supported capture features, not a live configuration dump.',
         'The published setup is the configuration you approved. Request changes through support.'
       )
     )
@@ -578,6 +579,7 @@ CREATE TABLE admin_private.telloya_customer_enquiry_reviews (
 
 REVOKE ALL ON TABLE admin_private.telloya_customer_enquiry_reviews
   FROM PUBLIC, anon, authenticated, service_role;
+ALTER TABLE admin_private.telloya_customer_enquiry_reviews ENABLE ROW LEVEL SECURITY;
 
 CREATE FUNCTION admin_private.telloya_customer_enquiry_reviews_protect_v1()
 RETURNS trigger

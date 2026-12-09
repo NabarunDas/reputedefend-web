@@ -3045,6 +3045,12 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(review.status).toBe("ready")
     expect(review.live).toBe(false)
     expect(JSON.stringify(review)).not.toContain("call5b833011")
+    expect(JSON.stringify(review)).not.toContain("agent-0021")
+    expect(((review.locations as Row[])[0].snapshot as Row).greeting).toEqual(expect.any(String))
+    const hidden = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect(hidden.live).toBe(false)
+    expect(hidden.forwardingVerified).toBe(false)
+    expect((hidden.locations as Row[])[0]).toMatchObject({ stage: "before_acceptance", e164: null, verified: false, live: false })
     const request = randomUUID()
     const accepted = await rpc<Row>("customer_portal_receptionist_decision_v1", [
       session,
@@ -3065,6 +3071,36 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(after.test_ref).toBe("call5b833011")
     const closed = (await rows<{ value: Row }>(`select admin_private.commercial_setup_handover_v1($1) as value`, [armed.prepared.subscription]))[0].value
     expect(closed.nextAction).toBe("Telephone connection verification")
+    expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
+    const released = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((released.locations as Row[])[0].stage).toBe("ready")
+    expect((released.locations as Row[])[0].e164).toMatch(/^\+44163296/)
+    expect(released.activationPermitted).toBe(false)
+    const confirmRequest = randomUUID()
+    const confirmed = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session,
+      confirmRequest,
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1 }),
+    ])
+    expect(confirmed).toMatchObject({ status: "ok", forwardingVerified: false, live: false, verificationStatus: "forwarding_confirmed" })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session,
+      confirmRequest,
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1 }),
+    ])).toEqual(confirmed)
+    const againConfirmed = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1 }),
+    ])
+    expect(againConfirmed).toMatchObject({ status: "ok", alreadyRecorded: true, forwardingVerified: false, live: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 9 }),
+    ])).toMatchObject({ status: "conflict", live: false, forwardingVerified: false })
+    const seen = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((seen.locations as Row[])[0]).toMatchObject({ stage: "confirmed", customerConfirmed: true, verified: false, live: false })
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
   })
 

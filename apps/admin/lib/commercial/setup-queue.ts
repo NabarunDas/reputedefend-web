@@ -214,7 +214,7 @@ export type ConnectionLocation = {
   forwardingStatus: "shared" | "draft" | "not_recorded"
   forwardingMode: string | null
   instructionText: string | null
-  verificationStatus: "pending" | "forwarding_confirmed" | "failed"
+  verificationStatus: "pending" | "forwarding_confirmed" | "withdrawn" | "failed"
   verificationVersion: number
   failureReason: "incorrect_routing" | "call_not_completed" | null
   routingVerified: boolean
@@ -673,7 +673,7 @@ function connectionProgress(value: unknown): ConnectionProgress | null | undefin
     if (typeof location.configurationVersion !== "number" || typeof location.verificationVersion !== "number") return undefined
     if (location.acceptanceStatus !== "accepted" && location.acceptanceStatus !== "changes_requested" && location.acceptanceStatus !== "awaiting") return undefined
     if (location.forwardingStatus !== "shared" && location.forwardingStatus !== "draft" && location.forwardingStatus !== "not_recorded") return undefined
-    if (location.verificationStatus !== "pending" && location.verificationStatus !== "forwarding_confirmed" && location.verificationStatus !== "failed") return undefined
+    if (location.verificationStatus !== "pending" && location.verificationStatus !== "forwarding_confirmed" && location.verificationStatus !== "withdrawn" && location.verificationStatus !== "failed") return undefined
     if (typeof location.routingVerified !== "boolean") return undefined
     if (location.callProcessing !== "completed" && location.callProcessing !== "recorded" && location.callProcessing !== "not_recorded") return undefined
     if (location.failureReason !== null && location.failureReason !== "incorrect_routing" && location.failureReason !== "call_not_completed") return undefined

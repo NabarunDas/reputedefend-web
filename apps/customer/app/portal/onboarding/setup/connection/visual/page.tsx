@@ -21,6 +21,8 @@ function location(name: string, id: string, current: ConnectionStage): Connectio
     carrierName: released ? null : null,
     existingNumberMasked: released ? "ending 4410" : null,
     customerConfirmed: current === "confirmed",
+    releaseId: released ? "a033a000-0000-4000-8000-000000000044" : null,
+    withdrawn: false,
   }
 }
 

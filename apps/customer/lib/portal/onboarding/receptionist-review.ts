@@ -9,15 +9,27 @@ import { commercialSetupHandoverReadEnabled } from "./flag"
 import { OFFER_REF } from "./offer-types"
 import type { SetupReceptionistReviewInput } from "./setup-centre"
 
+export type ReceptionistFaq = { question: string; answer: string }
+
 export type ReceptionistSnapshot = {
-  greeting: string
-  voice: string
-  language: string
-  accent: string
-  hoursNote: string
-  outOfHours: string
-  callback: string
-  urgent: string
+  greeting: string | null
+  voice: string | null
+  recordedVoice: string | null
+  personality: string | null
+  language: string | null
+  accent: string | null
+  hours: string | null
+  hoursNote: string | null
+  outOfHours: string | null
+  callerFields: string[]
+  services: string[]
+  faqs: ReceptionistFaq[]
+  handling: string | null
+  callback: string | null
+  urgent: string | null
+  notifications: string | null
+  missing: string[]
+  complete: boolean
 }
 
 export type ReceptionistReviewLocation = {
@@ -66,19 +78,51 @@ function snapshotText(value: unknown, max: number) {
   return trimmed
 }
 
+function textList(value: unknown, max: number) {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(item => {
+    const text = snapshotText(item, max)
+    return text ? [text] : []
+  }).slice(0, 12)
+}
+
+function faqList(value: unknown): ReceptionistFaq[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(item => {
+    if (!item || typeof item !== "object") return []
+    const row = item as Record<string, unknown>
+    const question = snapshotText(row.question, 200)
+    const answer = snapshotText(row.answer, 400)
+    return question && answer ? [{ question, answer }] : []
+  }).slice(0, 12)
+}
+
 function parseSnapshot(value: unknown): ReceptionistSnapshot | null {
   if (!value || typeof value !== "object") return null
   const row = value as Record<string, unknown>
-  const greeting = snapshotText(row.greeting, 500)
-  const voice = snapshotText(row.voice, 40)
-  const language = snapshotText(row.language, 40)
-  const accent = snapshotText(row.accent, 80)
-  const hoursNote = snapshotText(row.hoursNote, 500)
-  const outOfHours = snapshotText(row.outOfHours, 500)
-  const callback = snapshotText(row.callback, 500)
-  const urgent = snapshotText(row.urgent, 500)
-  if (!greeting || !voice || !language || !accent || !hoursNote || !outOfHours || !callback || !urgent) return null
-  return { greeting, voice, language, accent, hoursNote, outOfHours, callback, urgent }
+  const missing = Array.isArray(row.missing)
+    ? row.missing.filter((item): item is string => typeof item === "string").slice(0, 20)
+    : []
+  return {
+    greeting: snapshotText(row.greeting, 500),
+    voice: snapshotText(row.voice, 40),
+    recordedVoice: snapshotText(row.recordedVoice, 80),
+    personality: snapshotText(row.personality, 80),
+    language: snapshotText(row.language, 40),
+    accent: snapshotText(row.accent, 80),
+    hours: snapshotText(row.hours, 500),
+    hoursNote: snapshotText(row.hoursNote, 500),
+    outOfHours: snapshotText(row.outOfHours, 500),
+    callerFields: textList(row.callerFields, 80),
+    services: textList(row.services, 80),
+    faqs: faqList(row.faqs),
+    handling: snapshotText(row.handling, 800),
+    callback: snapshotText(row.callback, 500),
+    urgent: snapshotText(row.urgent, 500),
+    notifications: snapshotText(row.notifications, 200),
+    missing,
+    complete: row.complete === true && missing.length === 0,
+  }
 }
 
 function parseLocation(value: unknown): ReceptionistReviewLocation | null {

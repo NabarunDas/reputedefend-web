@@ -419,18 +419,29 @@ describe("presentSetupCentre", () => {
     }, confirmation, null, null, null, null, { state: "accepted" })
     expect(model.showQuestionnaireIntro).toBe(false)
     expect(model.showReceptionistNext).toBe(true)
-    expect(model.nextActionLabel).toBe("Telephone connection")
+    expect(model.nextActionLabel).toBe("Waiting for Telloya")
     expect(model.primaryAction).toMatchObject({
+      label: "Waiting for Telloya",
+      kind: "deferred",
+      href: null,
+    })
+    expect(model.forwardingShared).toEqual([])
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).toMatch(/no number to copy/i)
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/\+44/)
+    expect(model.primaryAction?.note).toMatch(/not answering calls/i)
+    expect(model.milestones.find(step => step.key === "preview")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_telloya")
+    const released = presentSetupCentre({
+      ...base,
+      operationalStatus: "awaiting_verification",
+      reference: "VC-26-W6WUPJ",
+    }, confirmation, null, null, null, null, { state: "accepted" }, true)
+    expect(released.primaryAction).toMatchObject({
       label: "Telephone connection",
       kind: "connection",
       href: "/portal/onboarding/setup/VC-26-W6WUPJ/connection",
     })
-    expect(model.forwardingShared).toEqual([])
-    expect(model.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Nothing to do yet|answering number/i)
-    expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/\+44/)
-    expect(model.primaryAction?.note).toMatch(/not answering live calls/i)
-    expect(model.milestones.find(step => step.key === "preview")?.state).toBe("complete")
-    expect(model.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_customer")
+    expect(released.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/\+44/)
     expect(model.milestones.find(step => step.key === "activation")?.state).not.toBe("complete")
     expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/not ready for activation/i)
   })

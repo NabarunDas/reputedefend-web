@@ -295,11 +295,12 @@ function nextActionLabelFor(
   preference: SetupPreferenceReviewInput | null,
   receptionist: SetupReceptionistReviewInput | null,
   next: SetupMilestone | null,
+  connectionReleased = false,
 ): string {
   if (activationComplete) return "Service active"
   if (receptionist?.state === "approval_requested") return "Review your receptionist"
   if (receptionist?.state === "changes_requested") return "Changes in progress"
-  if (receptionist?.state === "accepted") return "Telephone connection"
+  if (receptionist?.state === "accepted") return connectionReleased ? "Telephone connection" : "Waiting for Telloya"
   if (receptionist?.state === "preparing") return "Receptionist being prepared"
   if (preference?.customerState === "preparing_receptionist") return "Preparing your receptionist"
   if (preference?.customerState === "confirmed") return "Preferences confirmed"
@@ -336,6 +337,7 @@ export function presentSetupCentre(
   evidence: SetupAssistanceInput | null = null,
   preferenceReview: SetupPreferenceReviewInput | null = null,
   receptionistReview: SetupReceptionistReviewInput | null = null,
+  connectionReleased = false,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
@@ -490,7 +492,7 @@ export function presentSetupCentre(
       state: activationComplete
         ? "complete"
         : receptionistReview?.state === "accepted"
-          ? (phoneInstructionsReady ? "waiting_telloya" : "waiting_customer")
+          ? (connectionReleased ? "waiting_customer" : "waiting_telloya")
           : phoneInstructionsReady || phonePartial
             ? "waiting_telloya"
             : configRecorded
@@ -498,9 +500,11 @@ export function presentSetupCentre(
               : "upcoming",
       detail: activationComplete
         ? "Your telephone connection is part of the active service."
-        : receptionistReview?.state === "accepted"
-          ? "Open telephone connection for the answering number. Saying you have configured forwarding is not the connection check, and the receptionist is not answering live calls."
-          : "Your telephone connection is next. Nothing to do yet.",
+        : receptionistReview?.state === "accepted" && connectionReleased
+          ? "Telloya has released the answering number for a controlled test. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
+          : receptionistReview?.state === "accepted"
+            ? "Waiting for Telloya. There is no number to copy yet, and nothing for you to configure."
+            : "Your telephone connection is next. Nothing to do yet.",
     },
     {
       key: "activation",
@@ -573,12 +577,19 @@ export function presentSetupCentre(
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
           note: "Your feedback is with the setup team. The receptionist is not answering calls.",
         }
-    : receptionistReview?.state === "accepted"
+    : receptionistReview?.state === "accepted" && connectionReleased
       ? {
           label: "Telephone connection",
           kind: "connection",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "Your approval is recorded. The answering number is on the telephone connection page. The receptionist is not answering live calls.",
+          note: "The answering number is ready for a controlled test. Saying you have configured forwarding is not a technical check, and the receptionist is not answering live calls.",
+        }
+    : receptionistReview?.state === "accepted"
+      ? {
+          label: "Waiting for Telloya",
+          kind: "deferred",
+          href: null,
+          note: "Your approval is recorded. Telephone connection stays closed until Telloya releases a controlled test. There is no number to copy, and the receptionist is not answering calls.",
         }
     : preferenceReview?.customerState === "ready_for_review"
       ? {
@@ -667,8 +678,9 @@ export function presentSetupCentre(
     }
   })
 
-  // The setup home never shows the answering number. The dedicated connection
-  // page releases it only after acceptance and a shared instruction.
+  // The setup home never shows the answering number. A shared instruction is
+  // not a release. The connection page shows the number only after Telloya
+  // records a current controlled-test release.
   const forwardingShared = [] as SetupCentreModel["forwardingShared"]
 
   return {
@@ -691,6 +703,7 @@ export function presentSetupCentre(
       preferenceReview,
       receptionistReview,
       next,
+      connectionReleased,
     ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,

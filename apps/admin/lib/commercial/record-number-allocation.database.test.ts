@@ -3046,7 +3046,36 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(review.live).toBe(false)
     expect(JSON.stringify(review)).not.toContain("call5b833011")
     expect(JSON.stringify(review)).not.toContain("agent-0021")
-    expect(((review.locations as Row[])[0].snapshot as Row).greeting).toEqual(expect.any(String))
+    expect(((review.locations as Row[])[0].snapshot as Row).complete).toBe(false)
+    expect(((review.locations as Row[])[0].snapshot as Row).missing).toEqual(expect.arrayContaining(["faqs", "services", "notifications"]))
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted", comment: "Looks right." }),
+    ])).toMatchObject({ status: "denied", reason: "snapshot", live: false, forwardingVerified: false })
+    const currentVersions = await versions(armed.prepared.subscription)
+    expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      currentVersions.subscription_version,
+      JSON.stringify({
+        locationId: high,
+        configurationVersion: 1,
+        personality: "Calm and direct",
+        services: ["Emergency callouts", "Boiler servicing"],
+        faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],
+        notifications: "Email to the business address on the account",
+        attestation: "I checked these details against the published receptionist.",
+      }),
+    ])).toMatchObject({ status: "ok", live: false })
+    const published = await rpc<Row>("customer_portal_receptionist_review_v1", [session, reference])
+    const snapshot = ((published.locations as Row[])[0].snapshot as Row)
+    expect(snapshot.complete).toBe(true)
+    expect(snapshot.greeting).toEqual(expect.any(String))
+    expect(snapshot.personality).toBe("Calm and direct")
+    expect(snapshot.faqs).toEqual([{ question: "What areas do you cover?", answer: "The local area agreed during setup." }])
+    expect(JSON.stringify(published)).not.toContain("agent-0021")
     const hidden = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect(hidden.live).toBe(false)
     expect(hidden.forwardingVerified).toBe(false)
@@ -3072,35 +3101,65 @@ describe("customer demonstration and receptionist acceptance", () => {
     const closed = (await rows<{ value: Row }>(`select admin_private.commercial_setup_handover_v1($1) as value`, [armed.prepared.subscription]))[0].value
     expect(closed.nextAction).toBe("Telephone connection verification")
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
+    const waiting = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((waiting.locations as Row[])[0]).toMatchObject({ stage: "waiting_for_telloya", e164: null, releaseId: null, verified: false, live: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1, releaseId: randomUUID() }),
+    ])).toMatchObject({ status: "denied", reason: "not_released", live: false, forwardingVerified: false })
+    const openedRelease = await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])
+    expect(openedRelease).toMatchObject({ status: "ok", live: false, forwardingVerified: false })
+    const releaseId = openedRelease.releaseId
     const released = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect((released.locations as Row[])[0].stage).toBe("ready")
     expect((released.locations as Row[])[0].e164).toMatch(/^\+44163296/)
+    expect((released.locations as Row[])[0].releaseId).toBe(releaseId)
     expect(released.activationPermitted).toBe(false)
     const confirmRequest = randomUUID()
     const confirmed = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       confirmRequest,
-      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1 }),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1, releaseId }),
     ])
     expect(confirmed).toMatchObject({ status: "ok", forwardingVerified: false, live: false, verificationStatus: "forwarding_confirmed" })
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       confirmRequest,
-      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1 }),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1, releaseId }),
     ])).toEqual(confirmed)
     const againConfirmed = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       randomUUID(),
-      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1 }),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1, releaseId }),
     ])
     expect(againConfirmed).toMatchObject({ status: "ok", alreadyRecorded: true, forwardingVerified: false, live: false })
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       randomUUID(),
-      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 9 }),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 9, releaseId }),
     ])).toMatchObject({ status: "conflict", live: false, forwardingVerified: false })
+    const withdrawn = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ operation: "withdraw", reference, locationId: high, configurationVersion: 1, releaseId }),
+    ])
+    expect(withdrawn).toMatchObject({ status: "ok", verificationStatus: "withdrawn", forwardingVerified: false, live: false })
+    const afterWithdraw = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((afterWithdraw.locations as Row[])[0]).toMatchObject({ stage: "ready", customerConfirmed: false, withdrawn: true, verified: false, live: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1, releaseId: randomUUID() }),
+    ])).toMatchObject({ status: "denied", reason: "not_released", live: false })
     const seen = await rpc<Row>("customer_portal_connection_v1", [session, reference])
-    expect((seen.locations as Row[])[0]).toMatchObject({ stage: "confirmed", customerConfirmed: true, verified: false, live: false })
+    expect((seen.locations as Row[])[0]).toMatchObject({ stage: "ready", customerConfirmed: false, withdrawn: true, verified: false, live: false })
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
   })
 
@@ -3167,6 +3226,18 @@ describe("customer demonstration and receptionist acceptance", () => {
       expect(await demonstrate(armed, location, "request_approval", 2)).toMatchObject({ status: "ok" })
     }
     const reference = await referenceOf(armed.prepared.subscription)
+    for (const location of [high, dock]) {
+      const current = await versions(armed.prepared.subscription)
+      expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+        JSON.stringify({
+          locationId: location, configurationVersion: 1, personality: "Calm and direct",
+          services: ["Emergency callouts"], faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],
+          notifications: "Email to the business address on the account",
+          attestation: "I checked these details against the published receptionist.",
+        }),
+      ])).toMatchObject({ status: "ok" })
+    }
     expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
       session, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted", comment: "" }),
     ])).toMatchObject({ status: "ok" })
@@ -3326,6 +3397,16 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(await demonstrate(armed, location, "arrange", 0)).toMatchObject({ status: "ok" })
     expect(await demonstrate(armed, location, "complete", 1)).toMatchObject({ status: "ok" })
     expect(await demonstrate(armed, location, "request_approval", 2)).toMatchObject({ status: "ok", notification: "template_approval_required" })
+    const attested = await versions(armed.prepared.subscription)
+    expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, attested.subscription_version,
+      JSON.stringify({
+        locationId: location, configurationVersion: 1, personality: "Calm and direct",
+        services: ["Emergency callouts"], faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],
+        notifications: "Email to the business address on the account",
+        attestation: "I checked these details against the published receptionist.",
+      }),
+    ])).toMatchObject({ status: "ok", live: false })
     const reference = await referenceOf(armed.prepared.subscription)
     expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
       session,
@@ -3621,6 +3702,16 @@ describe("customer demonstration and receptionist acceptance", () => {
     }
     const reference = await referenceOf(armed.prepared.subscription)
     for (const location of [high, dock]) {
+      const current = await versions(armed.prepared.subscription)
+      expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+        JSON.stringify({
+          locationId: location, configurationVersion: 1, personality: "Calm and direct",
+          services: ["Emergency callouts"], faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],
+          notifications: "Email to the business address on the account",
+          attestation: "I checked these details against the published receptionist.",
+        }),
+      ])).toMatchObject({ status: "ok" })
       expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
         session, randomUUID(), JSON.stringify({ reference, locationId: location, configurationVersion: 1, decision: "accepted", comment: "" }),
       ])).toMatchObject({ status: "ok" })

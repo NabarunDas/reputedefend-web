@@ -14,12 +14,14 @@ export type ConnectionLocation = {
   locationId: string
   locationName: string
   configurationVersion: number
+  releaseId: string | null
   stage: ConnectionStage
   e164: string | null
   forwardingLabel: string | null
   carrierName: string | null
   existingNumberMasked: string | null
   customerConfirmed: boolean
+  withdrawn: boolean
 }
 
 export type ConnectionView =
@@ -50,16 +52,21 @@ function parseLocation(value: unknown): ConnectionLocation | null {
   const e164 = row.e164 == null ? null : typeof row.e164 === "string" && E164.test(row.e164) ? row.e164 : null
   if (row.e164 != null && e164 == null) return null
   if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && e164 != null) return null
+  const releaseId = typeof row.releaseId === "string" && isUuid(row.releaseId) ? row.releaseId : null
+  if ((row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
+  if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && releaseId != null) return null
   return {
     locationId: row.locationId,
     locationName: row.locationName,
     configurationVersion: row.configurationVersion,
+    releaseId,
     stage: row.stage,
     e164,
     forwardingLabel: typeof row.forwardingLabel === "string" ? row.forwardingLabel : null,
     carrierName: typeof row.carrierName === "string" ? row.carrierName : null,
     existingNumberMasked: typeof row.existingNumberMasked === "string" ? row.existingNumberMasked : null,
     customerConfirmed: row.customerConfirmed === true,
+    withdrawn: row.withdrawn === true,
   }
 }
 
@@ -106,18 +113,26 @@ export async function forwardingConfirmation(request: NextRequest) {
   if (typeof body.configurationVersion !== "number" || !Number.isInteger(body.configurationVersion) || body.configurationVersion < 1) {
     return reply("Please check the form and try again.", 400)
   }
+  if (body.operation !== "confirm" && body.operation !== "withdraw") return reply("Please check the form and try again.", 400)
+  if (typeof body.releaseId !== "string" || !isUuid(body.releaseId)) return reply("Please check the form and try again.", 400)
   try {
     const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_forwarding_confirmation_v1", {
       p_token_hash: tokenHash(token),
       p_request: requestId,
       p_payload: {
-        operation: "confirm",
+        operation: body.operation,
         reference: body.reference,
         locationId: body.locationId,
         configurationVersion: body.configurationVersion,
+        releaseId: body.releaseId,
       },
     })
     if (row == null) return reply(SIGN_IN)
+    if (row.status === "ok" && body.operation === "withdraw") {
+      return NextResponse.json({
+        message: "Your confirmation has been withdrawn. The earlier record stays in the history. The receptionist is not answering live calls.",
+      }, { headers: privateResponseHeaders })
+    }
     if (row.status === "ok") {
       return NextResponse.json({
         message: "Your confirmation is recorded. Telloya still needs to check the connection. The receptionist is not answering live calls.",

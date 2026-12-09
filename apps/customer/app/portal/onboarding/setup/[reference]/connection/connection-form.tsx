@@ -23,7 +23,8 @@ export function ConnectionForm({
   const [key, setKey] = useState(() => crypto.randomUUID())
   if (!place) return null
 
-  async function confirm() {
+  async function submit(operation: "confirm" | "withdraw") {
+    if (!place.releaseId) return
     setPending(true)
     setMessage(null)
     try {
@@ -31,9 +32,11 @@ export function ConnectionForm({
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": key },
         body: JSON.stringify({
+          operation,
           reference,
           locationId: place.locationId,
           configurationVersion: place.configurationVersion,
+          releaseId: place.releaseId,
         }),
       })
       const payload = await response.json().catch(() => null) as { message?: string } | null
@@ -76,13 +79,13 @@ export function ConnectionForm({
             {locations.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
           </select>
         </label>
-      ) : <p className="cx-place">{place.locationName}</p>}
+      ) : place.locationName !== businessName ? <p className="cx-place">{place.locationName}</p> : null}
 
       {place.stage === "before_acceptance" ? (
         <p className="cx-wait" role="status">Your telephone connection is next. Nothing to do yet.</p>
       ) : null}
       {place.stage === "waiting_for_telloya" ? (
-        <p className="cx-wait" role="status">Telloya is preparing the connection check. The answering number is not ready to share.</p>
+        <p className="cx-wait" role="status">Waiting for Telloya. There is no number to copy and nothing to configure yet.</p>
       ) : null}
 
       {place.e164 ? (
@@ -91,22 +94,31 @@ export function ConnectionForm({
           <p className="cx-e164">{place.e164}</p>
           <button type="button" onClick={() => void copyNumber()}>{copied ? "Copied" : "Copy number"}</button>
           {place.forwardingLabel ? <p>Agreed forwarding: {place.forwardingLabel}.</p> : null}
-          {place.carrierName ? <p>Telephone provider: {place.carrierName}.</p> : <p>The exact setting depends on your telephone provider.</p>}
+          {place.carrierName ? <p>Telephone provider: {place.carrierName}.</p> : <p>The exact setting depends on your telephone provider. We do not show dial codes here.</p>}
           {place.existingNumberMasked ? <p>Your existing number is stored {place.existingNumberMasked}.</p> : null}
-          <p>You can switch this forwarding off again with the same telephone provider. Telloya does not change that setting for you.</p>
+          <p>Ask your telephone provider to forward calls to this answering number, then tell us when that is done. You can undo that setting with the same provider. Telloya does not change it for you.</p>
         </div>
       ) : null}
 
       {place.stage === "failed" ? (
-        <p role="status">The last connection check did not succeed. Check the forwarding with your telephone provider, then confirm again when it is set. The receptionist is still not answering live calls.</p>
+        <p role="status">The last connection check did not succeed. This is not a live service. Check the forwarding with your telephone provider, or tell us you have switched it off.</p>
+      ) : null}
+      {place.withdrawn ? (
+        <p role="status">You withdrew the previous confirmation. It stays in the history and does not count as the current connection.</p>
       ) : null}
       {place.stage === "confirmed" || place.customerConfirmed ? (
-        <p role="status">Your confirmation is recorded. It is not a technical check, and the receptionist is not answering live calls.</p>
+        <p role="status">Your confirmation is recorded for this release. It is not a technical check, and the receptionist is not answering live calls.</p>
       ) : null}
 
-      {place.e164 && place.stage !== "confirmed" ? (
+      {place.e164 && place.releaseId && place.stage !== "confirmed" ? (
         <div className="cx-actions">
-          <button type="button" className="cx-primary" disabled={pending} onClick={() => void confirm()}>I&apos;ve configured call forwarding</button>
+          <button type="button" className="cx-primary" disabled={pending} onClick={() => void submit("confirm")}>I&apos;ve configured call forwarding</button>
+          <a href="/portal/messages">I need help with this</a>
+        </div>
+      ) : null}
+      {place.e164 && place.releaseId && place.stage === "confirmed" ? (
+        <div className="cx-actions">
+          <button type="button" className="cx-secondary" disabled={pending} onClick={() => void submit("withdraw")}>I&apos;ve switched forwarding off</button>
           <a href="/portal/messages">I need help with this</a>
         </div>
       ) : null}

@@ -6361,6 +6361,22 @@ button.login-text-action:disabled {
   gap: 1.15rem;
 }
 
+@media (min-width: 900px) {
+  .setup-centre-subscription {
+    grid-template-columns: minmax(0, 1.15fr) minmax(18rem, 0.85fr);
+    align-items: start;
+  }
+
+  .setup-centre-span {
+    grid-column: 1 / -1;
+  }
+
+  .setup-centre-journey {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+  }
+}
+
 .setup-centre-hero {
   position: relative;
   overflow: hidden;

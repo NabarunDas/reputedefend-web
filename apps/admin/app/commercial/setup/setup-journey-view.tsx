@@ -175,6 +175,7 @@ function demonstrationDetail(location: { demonstrationStatus: string; acceptance
 function connectionDetail(status: string): string {
   if (status === "failed") return "Connection check failed"
   if (status === "forwarding_confirmed") return "Customer says forwarding is configured"
+  if (status === "withdrawn") return "Customer withdrew the confirmation"
   return "Connection check pending"
 }
 

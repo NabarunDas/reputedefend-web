@@ -50,17 +50,14 @@ function SetupHero({ model }: { model: SetupCentreModel }) {
     )
   }
 
-  const title = model.heroMode === "active"
-    ? <>Your receptionist.<em>Ready when you are.</em></>
-    : <>Your business.<em>Your receptionist.</em></>
   const lead = model.heroMode === "welcome"
-    ? "Your payment is confirmed. Let's personalise your AI receptionist around the way you work."
+    ? "Payment is confirmed. One next step is shown below. The receptionist is not answering calls yet."
     : model.heroMode === "active"
-      ? "Your Telloya service is active. Setup history stays here for reference — initial onboarding is complete."
-      : "Setup is underway. Payment confirmation does not mean the receptionist is answering calls yet."
+      ? "Your Telloya service is active. Setup history stays here for reference."
+      : "Setup is underway. Payment does not mean the receptionist is answering calls."
 
   return (
-    <div className="setup-centre-hero">
+    <div className="setup-centre-hero setup-centre-span">
       <div className="setup-centre-hero-glow" aria-hidden="true" />
       <Image
         className="setup-centre-hero-lockup"
@@ -72,7 +69,7 @@ function SetupHero({ model }: { model: SetupCentreModel }) {
         priority
       />
       <p className="setup-centre-kicker">Setup Centre</p>
-      <h1 className="setup-centre-hero-title">{title}</h1>
+      <h1 className="setup-centre-hero-title">{model.businessName}</h1>
       <p className="setup-centre-hero-lead">{lead}</p>
     </div>
   )
@@ -133,7 +130,7 @@ function PaymentSummary({ model }: { model: SetupCentreModel }) {
 
 function ProgressJourney({ model }: { model: SetupCentreModel }) {
   return (
-    <section className="setup-centre-progress" aria-labelledby="setup-progress-heading">
+    <section className="setup-centre-progress setup-centre-journey" aria-labelledby="setup-progress-heading">
       <div className="setup-centre-section-head">
         <h2 id="setup-progress-heading">Your setup journey</h2>
         <p className="lead">Next: <strong>{model.nextActionLabel}</strong></p>
@@ -164,7 +161,7 @@ function LocationProgress({ model }: { model: SetupCentreModel }) {
   // location label matches the trading name on the handover.
   if (!model.multiLocation) return null
   return (
-    <section className="setup-centre-locations" aria-labelledby="setup-location-heading">
+    <section className="setup-centre-locations setup-centre-span" aria-labelledby="setup-location-heading">
       <h2 id="setup-location-heading">Your locations</h2>
       <p className="lead">Each branch can progress at its own pace.</p>
       <div className="setup-centre-location-list">
@@ -197,7 +194,7 @@ function LocationProgress({ model }: { model: SetupCentreModel }) {
 function ForwardingSection({ model }: { model: SetupCentreModel }) {
   if (model.forwardingShared.length === 0) return null
   return (
-    <section className="setup-centre-forwarding" aria-labelledby="setup-forwarding-heading">
+    <section className="setup-centre-forwarding setup-centre-span" aria-labelledby="setup-forwarding-heading">
       <h2 id="setup-forwarding-heading">Telephone setup</h2>
       <p>
         Instructions ready — service testing pending. These notes prepare a later connection.
@@ -244,7 +241,7 @@ function ConsultationAppointment({ model }: { model: SetupCentreModel }) {
   if (!model.consultationAppointment) return null
   const appointment = model.consultationAppointment
   return (
-    <section className="setup-centre-consultation" aria-labelledby="setup-consultation-heading">
+    <section className="setup-centre-consultation setup-centre-span" aria-labelledby="setup-consultation-heading">
       <h2 id="setup-consultation-heading">Your consultation appointment</h2>
       <p className="lead">Confirmed by your setup team — this page does not invent available times.</p>
       <dl className="setup-centre-payment-facts">
@@ -283,6 +280,7 @@ function SubscriptionSetup({
   evidence,
   preferenceReview,
   receptionistReview,
+  connectionReleased,
   contact,
 }: {
   subscription: HandoverSubscription
@@ -292,6 +290,7 @@ function SubscriptionSetup({
   evidence: SetupAssistanceInput | null
   preferenceReview: SetupPreferenceReviewInput | null
   receptionistReview: SetupReceptionistReviewInput | null
+  connectionReleased: boolean
   contact: {
     contactName: string | null
     contactEmail: string | null
@@ -299,7 +298,7 @@ function SubscriptionSetup({
     timezoneHint: string | null
   }
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview, connectionReleased)
   return (
     <article className="setup-centre-subscription">
       <SetupHero model={model} />
@@ -335,13 +334,15 @@ function SubscriptionSetup({
       <ConsultationAppointment model={model} />
       <LocationProgress model={model} />
       {model.showGuard && model.guardNote ? (
-        <section className="setup-centre-guard" aria-labelledby="setup-guard-heading">
+        <section className="setup-centre-guard setup-centre-span" aria-labelledby="setup-guard-heading">
           <h2 id="setup-guard-heading">Relaunch Guard</h2>
           <p>{model.guardNote}</p>
         </section>
       ) : null}
       <ForwardingSection model={model} />
-      <SupportLinks backHref="/portal/products" backLabel="Back to My Products" />
+      <div className="setup-centre-span">
+        <SupportLinks backHref="/portal/products" backLabel="Back to My Products" />
+      </div>
     </article>
   )
 }
@@ -354,6 +355,7 @@ export function HandoverView({
   assistanceEvidence = {},
   preferenceReviews = {},
   receptionistReviews = {},
+  connectionReleased = {},
   contacts = {},
 }: {
   subscriptions: readonly HandoverSubscription[]
@@ -366,6 +368,7 @@ export function HandoverView({
   } | null>>
   preferenceReviews?: Readonly<Record<string, SetupPreferenceReviewInput | null>>
   receptionistReviews?: Readonly<Record<string, SetupReceptionistReviewInput | null>>
+  connectionReleased?: Readonly<Record<string, boolean>>
   contacts?: Readonly<Record<string, {
     contactName: string | null
     contactEmail: string | null
@@ -397,6 +400,7 @@ export function HandoverView({
             evidence={assistanceEvidence[subscription.reference] ?? null}
             preferenceReview={preferenceReviews[subscription.reference] ?? null}
             receptionistReview={receptionistReviews[subscription.reference] ?? null}
+            connectionReleased={connectionReleased[subscription.reference] === true}
             contact={contacts[subscription.reference] ?? {
               contactName: null,
               contactEmail: null,

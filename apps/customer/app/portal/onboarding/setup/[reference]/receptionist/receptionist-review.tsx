@@ -24,12 +24,13 @@ export function ReceptionistReviewForm({
   const place = locations.find(location => location.locationId === locationId) ?? locations[0]
   const router = useRouter()
   const [comment, setComment] = useState("")
+  const [changesOpen, setChangesOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [key, setKey] = useState(() => crypto.randomUUID())
   if (!place) return null
   const canDecide = place.acceptanceStatus === "awaiting" && place.demonstrationStatus === "approval_requested"
-  const snapshotReady = place.snapshot != null
+  const snapshotReady = place.snapshot?.complete === true
   const name = place.receptionistName ?? "Your receptionist"
 
   async function send(decision: "accepted" | "changes_requested") {
@@ -90,16 +91,30 @@ export function ReceptionistReviewForm({
       {place.snapshot ? (
         <section className="rx-snapshot" aria-label="Published receptionist">
           <h3>What callers will hear</h3>
-          <p className="rx-greeting">{place.snapshot.greeting}</p>
+          <p className="rx-greeting">{place.snapshot.greeting ?? "Greeting not published with this version."}</p>
           <dl>
-            <div><dt>Voice</dt><dd>{place.snapshot.voice}</dd></div>
-            <div><dt>Language</dt><dd>{place.snapshot.language}</dd></div>
-            <div><dt>Accent</dt><dd>{place.snapshot.accent}</dd></div>
-            <div><dt>Hours</dt><dd>{place.snapshot.hoursNote}</dd></div>
-            <div><dt>Out of hours</dt><dd>{place.snapshot.outOfHours}</dd></div>
-            <div><dt>Messages</dt><dd>{place.snapshot.callback}</dd></div>
-            <div><dt>Urgent calls</dt><dd>{place.snapshot.urgent}</dd></div>
+            <div><dt>Voice</dt><dd>{[place.snapshot.voice, place.snapshot.recordedVoice].filter(Boolean).join(" · ") || "Not published with this version."}</dd></div>
+            <div><dt>Personality</dt><dd>{place.snapshot.personality ?? "Not published with this version."}</dd></div>
+            <div><dt>Language</dt><dd>{place.snapshot.language ?? "Not published with this version."}</dd></div>
+            <div><dt>Accent</dt><dd>{place.snapshot.accent ?? "Not published with this version."}</dd></div>
+            <div><dt>Hours</dt><dd>{place.snapshot.hours ?? place.snapshot.hoursNote ?? "Not published with this version."}</dd></div>
+            <div><dt>Out of hours</dt><dd>{place.snapshot.outOfHours ?? "Not published with this version."}</dd></div>
+            <div><dt>Services</dt><dd>{place.snapshot.services.length ? place.snapshot.services.join(", ") : "Not published with this version."}</dd></div>
+            <div><dt>Caller details</dt><dd>{place.snapshot.callerFields.length ? place.snapshot.callerFields.join(", ") : "Not published with this version."}</dd></div>
+            <div><dt>Handling</dt><dd>{place.snapshot.handling ?? "Not published with this version."}</dd></div>
+            <div><dt>Messages</dt><dd>{place.snapshot.callback ?? "Not published with this version."}</dd></div>
+            <div><dt>Urgent calls</dt><dd>{place.snapshot.urgent ?? "Not published with this version."}</dd></div>
+            <div><dt>Notifications</dt><dd>{place.snapshot.notifications ?? "Not published with this version."}</dd></div>
           </dl>
+          {place.snapshot.faqs.length ? (
+            <div>
+              <h4>Approved answers</h4>
+              <ul>
+                {place.snapshot.faqs.map(faq => <li key={faq.question}><strong>{faq.question}</strong> {faq.answer}</li>)}
+              </ul>
+            </div>
+          ) : <p>Approved answers are not published with this version.</p>}
+          {place.snapshot.complete ? null : <p className="rx-missing" role="status">Some details are missing from this version. Approval stays closed until they are published.</p>}
         </section>
       ) : (
         <p className="rx-missing" role="status">Some receptionist details are not on this review yet. Approval stays closed until they are published.</p>
@@ -113,16 +128,27 @@ export function ReceptionistReviewForm({
 
       {canDecide ? (
         <section className="rx-decision" aria-label="Your decision">
-          <label>What would you like changed?
-            <textarea value={comment} maxLength={2000} onChange={event => setComment(event.target.value)} placeholder="A comment is optional when you approve. A change request needs a short description." />
-          </label>
-          <ul className="rx-examples">
-            {examples.map(example => <li key={example}>{example}</li>)}
-          </ul>
           <div className="rx-actions">
             <button type="button" className="rx-primary" disabled={pending || !snapshotReady} onClick={() => void send("accepted")}>Approve my receptionist</button>
-            <button type="button" className="rx-secondary" disabled={pending || comment.trim().length < 12} onClick={() => void send("changes_requested")}>Request some changes</button>
+            <button type="button" className="rx-secondary" disabled={pending} onClick={() => setChangesOpen(true)}>Request some changes</button>
           </div>
+          {changesOpen ? (
+            <div className="rx-changes">
+              <label>What would you like changed?
+                <textarea value={comment} maxLength={2000} onChange={event => setComment(event.target.value)} placeholder="Describe the change. A short description is required." />
+              </label>
+              <ul className="rx-examples">
+                {examples.map(example => <li key={example}>{example}</li>)}
+              </ul>
+              <button type="button" className="rx-secondary" disabled={pending} onClick={() => {
+                if (comment.trim().length < 12) {
+                  setMessage("Please describe the changes you want.")
+                  return
+                }
+                void send("changes_requested")
+              }}>Send change request</button>
+            </div>
+          ) : null}
           <p className="rx-note">Approving records your decision. It does not turn the receptionist on or start live calls.</p>
         </section>
       ) : null}

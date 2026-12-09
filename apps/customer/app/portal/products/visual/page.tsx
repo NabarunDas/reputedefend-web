@@ -8,7 +8,7 @@ import { ProductsView } from "../products-view"
  */
 export const metadata = { title: "My Products visual" }
 
-type State = "prospect" | "multi" | "empty"
+type State = "prospect" | "multi" | "empty" | "paid" | "active"
 
 function fixture(state: State) {
   if (state === "empty") {
@@ -25,6 +25,59 @@ function fixture(state: State) {
       commercial: {
         reads: { telloya: "ok", guard: "ok" },
         businesses: [],
+      },
+    })
+  }
+  if (state === "paid" || state === "active") {
+    const live = state === "active"
+    return presentProducts({
+      recovery: {
+        status: "ready",
+        dashboard: {
+          summary: { activeCases: 0, attentionCases: 0, previousCases: 0 },
+          attentionCases: [],
+          recentCases: [],
+        },
+      },
+      guard: { status: "ready", locations: [] },
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: {
+            status: live ? "active" : "pending",
+            locations: [{ locationName: "Main depot", status: live ? "active" : "pending", nextStep: null }],
+          },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      onboarding: {
+        status: "ready",
+        requests: [{
+          product: "Telloya",
+          stage: "service_setup",
+          statusLabel: "Offer accepted",
+          waitingFor: "us",
+          customerActionRequired: false,
+          businessName: "ABC Plumbing",
+          locations: ["Main depot"],
+          completed: ["Offer accepted", "Payment confirmed"],
+          nextStep: "Setup continues.",
+          receivedAt: "2026-11-01T09:00:00.000Z",
+          updatedAt: "2026-11-04T09:00:00.000Z",
+          offerRef: "VC-26-W6WUPJ",
+          offerState: "accepted",
+        }],
+      },
+      telloyaServices: {
+        status: "ready",
+        services: [{
+          reference: "VC-26-W6WUPJ",
+          businessName: "ABC Plumbing",
+          plan: "Growth",
+          financialStatus: "verified",
+          operationalStatus: live ? "active" : "setup_started",
+        }],
       },
     })
   }
@@ -106,7 +159,9 @@ export default async function ProductsVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const requested = params.state
-  const state: State = requested === "multi" || requested === "empty" ? requested : "prospect"
-  // Prospect CTAs need CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED=true in the Next process env.
+  const state: State = requested === "multi" || requested === "empty" || requested === "paid" || requested === "active"
+    ? requested
+    : "prospect"
+  // Prospect and active CTAs need the offer-read and workspace flags in the Next process env.
   return <ProductsView products={fixture(state)} accountName="Alex Owner" />
 }

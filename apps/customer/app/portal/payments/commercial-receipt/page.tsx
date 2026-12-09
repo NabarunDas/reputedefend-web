@@ -4,6 +4,7 @@ import { documentFromCommercialReceipt } from "@/lib/portal/billing/commercial-p
 import { BillingDocumentView, BillingUnavailable } from "@/lib/portal/billing/view"
 import { BillingPrintButton } from "@/lib/portal/billing/print-button"
 import { loadCommercialReceipt } from "@/lib/portal/payments/commercial-confirmation"
+import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 import styles from "@/lib/portal/billing/document.module.css"
 
 export const metadata = { title: "Payment receipt" }
@@ -18,7 +19,11 @@ export default async function CommercialReceiptPage({
   if (!portalAvailable()) redirect("/")
   const query = await searchParams
   const selector = typeof query.selector === "string" ? query.selector : ""
-  if (Object.keys(query).length !== 1 || !SELECTOR.test(selector)) notFound()
+  const productValue = typeof query.product === "string" ? query.product : null
+  const product = parseProductContext(productValue)
+  const keys = Object.keys(query)
+  if (!SELECTOR.test(selector) || keys.some(key => key !== "selector" && key !== "product")) notFound()
+  if (productValue != null && !product) notFound()
   const loaded = await loadCommercialReceipt(selector)
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "not_found") notFound()
@@ -30,7 +35,7 @@ export default async function CommercialReceiptPage({
   return (
     <div className={`billing-page ${styles.page}`}>
       <p className={`billing-page-tools ${styles.tools}`}>
-        <a className="portal-button secondary" href="/portal/payments">Back to billing</a>
+        <a className="portal-button secondary" href={withProductContext("/portal/payments", product)}>Back to billing</a>
         <a className="portal-button secondary" href="/portal/onboarding/setup">Back to Setup Centre</a>
         <a className="portal-button" href={`/api/portal/payments/commercial-receipt?selector=${selector}`}>
           Download PDF

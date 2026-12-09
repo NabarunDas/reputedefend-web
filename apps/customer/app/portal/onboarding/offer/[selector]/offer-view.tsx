@@ -60,7 +60,11 @@ function offerStatusLabel(
   offer: Exclude<CommercialOfferRead, { status: "unauthenticated" | "unavailable" }>,
   accepted: boolean,
 ): string {
-  if (accepted) return "Accepted — payment and setup follow separately"
+  if (accepted) {
+    if ("paymentConfirmed" in offer && offer.paymentConfirmed) return "Payment verified"
+    if ("payment" in offer && offer.payment?.state === "started") return "Payment checking"
+    return "Accepted — payment and setup follow separately"
+  }
   if (offer.status === "ready") return "Ready to review"
   if (offer.status === "withdrawn") return "Withdrawn — cannot be accepted"
   if (offer.status === "expired") return "Expired — cannot be accepted"
@@ -99,7 +103,11 @@ function OfferHero({
         <h1>{accepted ? "Offer accepted" : `Your ${offer.product} proposal`}</h1>
         <p className="lead">
           {accepted
-            ? "Acceptance is recorded. Secure payment is the next step. Service setup starts only after payment is confirmed."
+            ? "paymentConfirmed" in offer && offer.paymentConfirmed
+              ? "This is your accepted offer. Payment is verified. Setup continues in Setup Centre, and this page does not start live answering."
+              : "payment" in offer && offer.payment?.state === "started"
+                ? "We're checking this payment. Don't start another payment while verification is in progress."
+                : "Acceptance is recorded. Secure payment is the next step. Service setup starts only after payment is confirmed."
             : offer.nextStep}
         </p>
         <p className="offer-hero-status" role="status">
@@ -137,7 +145,7 @@ export function OfferView({
   const accepted = offer.status === "accepted"
   const ready = offer.status === "ready"
   const pendingTerms = offer.status === "terms_pending"
-  const journeyStage = accepted ? "payment" : ready ? "review" : null
+  const journeyStage = accepted && offer.paymentConfirmed ? "setup" : accepted ? "payment" : ready ? "review" : null
 
   return (
     <div className="onboarding-page offer-page">
@@ -214,7 +222,7 @@ export function OfferView({
               )}
               <p className="offer-billing-note">
                 After payment, invoices and payment history appear in{" "}
-                <a href="/portal/payments">Billing</a>.
+                <a href="/portal/payments?product=telloya">Billing</a>.
               </p>
             </section>
           </div>

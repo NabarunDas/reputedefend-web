@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
   checkoutControl,
   invoiceSentence,
@@ -16,6 +16,7 @@ import type { PaymentAction, PaymentCase, PaymentObligation, PaymentOrder } from
 import { formatPortalDate } from "@/lib/portal/cases/model"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { assignTrustedStripeCheckout } from "../../../../../lib/payments/stripe-url"
+import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 import styles from "./transaction.module.css"
 
 type Operation = "confirm_consent" | "start_checkout" | "refresh_checkout"
@@ -124,6 +125,7 @@ export function PaymentsView({
   commercialReceipts?: CommercialReceiptSummary[]
 }) {
   const router = useRouter()
+  const product = parseProductContext(useSearchParams().get("product"))
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const keys = useRef<Record<string, string>>({})
@@ -219,7 +221,7 @@ export function PaymentsView({
                   Recorded {moneyLabel(item.amountMinor, item.currency)} · {formatPortalDate(item.recordedAt)}
                 </p>
                 <p className="portal-actions payments-actions">
-                  <a className="portal-button" href={`/portal/payments/commercial-receipt?selector=${item.selector}`}>
+                  <a className="portal-button" href={withProductContext(`/portal/payments/commercial-receipt?selector=${item.selector}`, product)}>
                     View receipt
                   </a>
                   <a

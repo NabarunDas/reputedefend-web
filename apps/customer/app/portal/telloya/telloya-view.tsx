@@ -7,6 +7,7 @@ import type {
   TelloyaSettingsView,
   TelloyaUsageView,
 } from "@/lib/portal/telloya/types"
+import { withProductContext } from "@/lib/portal/product-context"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
@@ -841,10 +842,10 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
 
         <p className="telloya-shared-links">
           <a href="/portal/onboarding/setup">Setup and connection history</a>
-          <a href="/portal/messages">Request changes</a>
-          <a href={data.billingHref}>Billing and receipts</a>
-          <a href={data.supportHref}>Contact support</a>
-          <a href="/portal/account">Account</a>
+          <a href={withProductContext("/portal/messages", "telloya")}>Request changes</a>
+          <a href={withProductContext(data.billingHref, "telloya")}>Billing and receipts</a>
+          <a href={withProductContext(data.supportHref, "telloya")}>Contact support</a>
+          <a href={withProductContext("/portal/account", "telloya")}>Account</a>
         </p>
       <p className="telloya-asof">Updated {when(data.asOf)}</p>
     </div>

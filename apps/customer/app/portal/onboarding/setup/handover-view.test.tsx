@@ -190,7 +190,7 @@ describe("premium Setup Centre", () => {
     )
     expect(screen.getByRole("button", { name: "Help me set up" })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Service active|Open dashboard|Mark active/)
-    expect(document.body.textContent).toMatch(/does not mean the receptionist is answering calls/i)
+    expect(document.body.textContent).toMatch(/does not turn the receptionist on/i)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls/)
   })
 

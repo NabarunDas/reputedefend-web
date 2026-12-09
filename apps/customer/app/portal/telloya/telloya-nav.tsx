@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { withProductContext } from "@/lib/portal/product-context"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 import { loadTelloyaNavPhaseAction } from "./telloya-phase-action"
 
@@ -178,8 +179,8 @@ function useTelloyaPlaces() {
         ? "calls"
         : pathname.includes("/enquiries") || visualSurface === "enquiries" || visualSurface === "enquiry"
           ? "enquiries"
-          : pathname.includes("/usage") || visualSurface === "usage"
-            ? "usage"
+            : pathname.includes("/usage") || visualSurface === "usage" || pathname.startsWith("/portal/payments")
+              ? "usage"
             : pathname.includes("/messages")
               ? "messages"
               : pathname.includes("/account")
@@ -254,7 +255,7 @@ export function TelloyaNav({
             <li key={item.href}>
               <a
                 className="telloya-nav-shared-link"
-                href={visual && item.surface === "usage" ? visualHref("usage") : item.href}
+                href={visual && item.surface === "usage" ? visualHref("usage") : withProductContext(item.href, "telloya")}
                 onClick={onNavigate}
                 {...(active === item.surface ? { "aria-current": "page" as const } : {})}
               >
@@ -270,7 +271,7 @@ export function TelloyaNav({
         <p>{operational
           ? "Questions about calls or your receptionist can go to the team from here."
           : "We\u2019re here to help you get set up."}</p>
-        <a href="/portal/messages">Contact Telloya support</a>
+        <a href={withProductContext("/portal/messages", "telloya")}>Contact Telloya support</a>
       </div>
     </nav>
   )

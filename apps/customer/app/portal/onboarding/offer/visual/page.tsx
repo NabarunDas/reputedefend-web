@@ -16,7 +16,7 @@ import { OfferView } from "../[selector]/offer-view"
  */
 export const metadata = { title: "Offer visual" }
 
-type State = "ready" | "accepted" | "blocked"
+type State = "ready" | "accepted" | "paid" | "blocked"
 
 function fixture(state: State): ReadyOffer | AcceptedOffer | {
   status: "withdrawn"
@@ -72,7 +72,7 @@ function fixture(state: State): ReadyOffer | AcceptedOffer | {
     }
   }
 
-  if (state === "accepted") {
+  if (state === "accepted" || state === "paid") {
     const { offerVersion: _offerVersion, ...priced } = ready
     const accepted: AcceptedOffer = {
       ...priced,
@@ -83,12 +83,14 @@ function fixture(state: State): ReadyOffer | AcceptedOffer | {
         overageOptIn: false,
         overageCapMinor: null,
       },
-      payment: {
-        state: "preparing",
-        cadence: "MONTH",
-        totalMinor: ready.totalMinor,
-        guardChargeMinor: null,
-      },
+      ...(state === "paid" ? { paymentConfirmed: true as const } : {
+        payment: {
+          state: "preparing" as const,
+          cadence: "MONTH" as const,
+          totalMinor: ready.totalMinor,
+          guardChargeMinor: null,
+        },
+      }),
     }
     return accepted
   }
@@ -104,7 +106,7 @@ export default async function OfferVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const requested = params.state
-  const state: State = requested === "accepted" || requested === "blocked" ? requested : "ready"
+  const state: State = requested === "accepted" || requested === "paid" || requested === "blocked" ? requested : "ready"
   return (
     <OfferView
       offer={fixture(state)}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore } from "react"
+import { useSearchParams } from "next/navigation"
 import { formatPortalDateTime } from "@/lib/portal/cases/model"
 import {
   groupCustomerMessages,
@@ -14,6 +15,7 @@ import {
   messagesReturnStorageKey,
 } from "@/lib/portal/messages/present"
 import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread } from "@/lib/portal/messages/parse"
+import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 
 function MessageText({ text }: { text: string }) {
   const parts = messageTextParts(text)
@@ -102,7 +104,12 @@ function useMessageHash() {
   )
 }
 
+function usePortalProduct() {
+  return parseProductContext(useSearchParams().get("product"))
+}
+
 export function MessagesView({ page, earlier, portalContext }: { page: CustomerMessagePage; earlier: boolean; portalContext: string }) {
+  const product = usePortalProduct()
   const groups = groupCustomerMessages(page.threads)
   const partial = messagesArePartial({ earlier, complete: page.complete })
   const hashId = useMessageHash()
@@ -119,22 +126,24 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
   }, [hashMatch])
   const next = page.nextCursor
   const nextHref = next
-    ? `/portal/messages?before=${encodeURIComponent(next.activityAt)}&selector=${encodeURIComponent(next.selector)}`
+    ? withProductContext(`/portal/messages?before=${encodeURIComponent(next.activityAt)}&selector=${encodeURIComponent(next.selector)}`, product)
     : null
   return (
     <div className="messages-page">
       <header className="portal-page-head">
         <div className="portal-page-head-copy">
-          <p className="portal-page-context">{portalContext}</p>
+          <p className={product === "telloya" ? "portal-page-context sr-only" : "portal-page-context"}>{portalContext}</p>
           <h1>Messages</h1>
-          <p className="lead">Updates for your cases, with the latest activity first.</p>
+          <p className="lead">{product === "telloya"
+            ? "Messages for your ProfileRelaunch services. A message for another service stays visible here."
+            : "Updates for your cases, with the latest activity first."}</p>
         </div>
       </header>
       {groups.length === 0 ? (
         earlier ? (
           <div className="state-panel messages-empty">
             <p>No earlier messages.</p>
-            <p><a href="/portal/messages">Back to messages</a></p>
+            <p><a href={withProductContext("/portal/messages", product)}>Back to messages</a></p>
           </div>
         ) : <p className="state-panel messages-empty">You don&apos;t have any messages yet.</p>
       ) : (
@@ -174,7 +183,7 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
                       <li key={thread.selector}>
                         <a
                           className="message-row"
-                          href={`/portal/messages/${thread.selector}`}
+                          href={withProductContext(`/portal/messages/${thread.selector}`, product)}
                           onClick={() => rememberReturn(portalContext, thread.selector, window.location.search, group.id)}
                         >
                           <span className="message-row-title">{title}</span>
@@ -194,7 +203,7 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
         </ul>
       )}
       {earlier && groups.length > 0 ? (
-        <p className="case-pagination"><a href="/portal/messages">Back to latest messages</a></p>
+        <p className="case-pagination"><a href={withProductContext("/portal/messages", product)}>Back to latest messages</a></p>
       ) : null}
       {!page.complete && nextHref ? (
         <>
@@ -213,7 +222,12 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
   const title = messageTitle(thread.subject)
   const where = context(thread)
   const group = groupCustomerMessages([thread])[0]
-  const back = useMessagesReturn(thread.selector, portalContext, group ? `/portal/messages#${group.id}` : "/portal/messages")
+  const product = usePortalProduct()
+  const back = useMessagesReturn(
+    thread.selector,
+    portalContext,
+    withProductContext(group ? `/portal/messages#${group.id}` : "/portal/messages", product),
+  )
   return (
     <div className="messages-page">
       <p><a href={back}>Back to messages</a></p>

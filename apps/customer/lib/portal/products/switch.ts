@@ -1,3 +1,4 @@
+import { isSharedPortalPath, parseProductContext } from "@/lib/portal/product-context"
 import type { ProductCard, ProductKey } from "./present"
 
 export type ProductSwitchKind = "open" | "contact" | "pending" | "unconfirmed"
@@ -64,7 +65,8 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
 }
 
 /** The workspace the customer is in. Account and the launcher are not a product. */
-export function currentProductKey(pathname: string): ProductKey | null {
+export function currentProductKey(pathname: string, product?: string | null): ProductKey | null {
+  if (isSharedPortalPath(pathname)) return parseProductContext(product)
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"
   if (
     pathname === "/portal/telloya"
@@ -79,10 +81,6 @@ export function currentProductKey(pathname: string): ProductKey | null {
     || pathname.startsWith("/portal/cases/")
     || pathname === "/portal/documents"
     || pathname.startsWith("/portal/documents/")
-    || pathname === "/portal/messages"
-    || pathname.startsWith("/portal/messages/")
-    || pathname === "/portal/payments"
-    || pathname.startsWith("/portal/payments/")
   ) return "recovery"
   return null
 }

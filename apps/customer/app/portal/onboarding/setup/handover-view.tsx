@@ -49,16 +49,19 @@ function SetupHero({ model, contactName }: { model: SetupCentreModel; contactNam
     )
   }
   const named = contactName?.trim()
+  const waiting = model.nextActionLabel === "Waiting for Telloya"
   const status = model.heroMode === "active"
     ? "Your Telloya service is active. Setup history stays here for reference."
-    : model.heroMode === "welcome"
-      ? "The receptionist is not answering calls yet."
-      : "Setup is underway. Payment does not mean the receptionist is answering calls."
+    : waiting
+      ? "We'll let you know when it's time to connect your business phone. No action is needed from you right now."
+      : model.heroMode === "welcome"
+        ? "The receptionist is not answering calls yet."
+        : "Setup is underway."
   return (
     <header className="ty-pagehead setup-centre-span">
       <div>
         <p className="ty-eyebrow">{model.businessName} · {model.payment.planLabel}</p>
-        <h1>{named ? `Welcome, ${named}` : "Welcome"}</h1>
+        <h1>{waiting ? "You're nearly ready!" : named ? `Welcome, ${named}` : "Welcome"}</h1>
         <p className="ty-sub">{status}</p>
       </div>
       <p className={model.heroMode === "active" ? "ty-pill" : "ty-pill ty-wait"}>{model.nextActionLabel}</p>
@@ -345,6 +348,11 @@ function SubscriptionSetup({
                   : model.primaryAction.label}
             </h2>
             <p>{model.primaryAction.note}</p>
+            {model.primaryAction.label === "Waiting for Telloya" ? (
+              <p className="ty-fine">
+                <a className="ty-on-dark" href={`/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`}>View your approved receptionist</a>
+              </p>
+            ) : null}
           </div>
           {model.primaryAction.kind !== "deferred" && model.primaryAction.href ? (
             <div className="setup-centre-actions">

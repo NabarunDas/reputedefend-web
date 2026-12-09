@@ -2,17 +2,25 @@
 
 import Image from "next/image"
 import { useEffect, useState } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
+import { isSharedPortalPath, parseProductContext } from "@/lib/portal/product-context"
 import { brandLogoDark, customerHeaderLogoSizes, logoSize, marketingHomeLabel, marketingOrigin } from "@/lib/brand"
 import { reloadAuthenticatedDocument } from "@/lib/portal/account/document"
 import { PortalAccountMenu } from "@/components/portal-account-menu"
 import { ProductSwitch } from "@/app/portal/product-switch"
+
+function isTelloyaJourneyPath(pathname: string | null) {
+  return pathname === "/portal/onboarding"
+    || pathname === "/portal/onboarding/visual"
+    || !!pathname?.startsWith("/portal/onboarding/offer/")
+}
 
 function isTelloyaAppPath(pathname: string | null) {
   return pathname === "/portal/telloya"
     || !!pathname?.startsWith("/portal/telloya/")
     || pathname === "/portal/onboarding/setup"
     || !!pathname?.startsWith("/portal/onboarding/setup/")
+    || isTelloyaJourneyPath(pathname)
 }
 
 function isTelloyaVisualPath(pathname: string | null) {
@@ -31,8 +39,10 @@ export function CustomerHeader({
   initialPathname?: string | null
 }) {
   const pathname = usePathname() ?? initialPathname
+  const search = useSearchParams()
   const portal = pathname === "/portal" || !!pathname?.startsWith("/portal/")
-  const telloyaApp = isTelloyaAppPath(pathname)
+  const telloyaShared = !!pathname && isSharedPortalPath(pathname) && parseProductContext(search.get("product")) === "telloya"
+  const telloyaApp = isTelloyaAppPath(pathname) || telloyaShared
   const telloyaVisual = isTelloyaVisualPath(pathname)
   const loginGateway = isLoginGatewayPath(pathname)
   const [stuck, setStuck] = useState(false)

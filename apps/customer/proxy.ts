@@ -76,6 +76,8 @@ export async function proxy(request: NextRequest) {
     && (method === "GET" || method === "HEAD")
     && (
       pathname === "/portal/products/visual"
+      || pathname === "/portal/account/visual"
+      || pathname === "/portal/messages/visual"
       || pathname === "/portal/onboarding/offer/visual"
       || pathname === "/portal/onboarding/visual"
       || pathname === "/portal/onboarding/setup/visual"

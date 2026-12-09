@@ -589,7 +589,7 @@ export function presentSetupCentre(
           label: "Waiting for Telloya",
           kind: "deferred",
           href: null,
-          note: "Your approval is recorded. Telloya will let you know when the connection is ready. There is no number to copy, and the receptionist is not answering calls.",
+          note: "We'll let you know when it's time to connect your business phone. No action is needed from you right now. The receptionist is not answering live calls.",
         }
     : preferenceReview?.customerState === "ready_for_review"
       ? {

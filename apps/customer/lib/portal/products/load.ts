@@ -2,11 +2,12 @@ import "server-only"
 import { loadPortalHeaderName } from "@/lib/portal/account/header"
 import { loadCustomerDashboard } from "@/lib/portal/cases/queries"
 import { loadCustomerGuard } from "@/lib/portal/guard/queries"
-import { onboardingStatusReadEnabled } from "@/lib/portal/onboarding/flag"
+import { commercialSetupHandoverReadEnabled, onboardingStatusReadEnabled } from "@/lib/portal/onboarding/flag"
+import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import { loadOnboardingStatus } from "@/lib/portal/onboarding/load"
 import { productsReadEnabled } from "@/lib/portal/products-read"
 import { loadCommercialProducts } from "./queries"
-import { presentProducts, type ProductCard } from "./present"
+import { presentProducts, type ProductCard, type TelloyaServiceRecord } from "./present"
 
 export type ProductHubLoad =
   | { status: "ready"; accountName: string | null; products: ProductCard[] }
@@ -25,11 +26,28 @@ export async function loadProductHub(): Promise<ProductHubLoad> {
   if (dashboard.status === "unauthenticated" || guard.status === "unauthenticated") {
     return { status: "unauthenticated" }
   }
-  const [commercial, onboarding] = await Promise.all([
+  const [commercial, onboarding, handover] = await Promise.all([
     productsReadEnabled() ? loadCommercialProducts() : Promise.resolve(undefined),
     onboardingStatusReadEnabled() ? loadOnboardingStatus() : Promise.resolve(undefined),
+    commercialSetupHandoverReadEnabled() ? loadSetupHandover() : Promise.resolve(undefined),
   ])
-  if (commercial === "unauthenticated" || onboarding?.status === "unauthenticated") return { status: "unauthenticated" }
+  if (commercial === "unauthenticated" || onboarding?.status === "unauthenticated" || handover?.status === "unauthenticated") {
+    return { status: "unauthenticated" }
+  }
+  const telloyaServices = handover?.status === "ready"
+    ? {
+      status: "ready" as const,
+      services: handover.subscriptions.map((subscription): TelloyaServiceRecord => ({
+        reference: subscription.reference,
+        businessName: subscription.businessName,
+        plan: subscription.plan,
+        financialStatus: subscription.financialStatus,
+        operationalStatus: subscription.operationalStatus,
+      })),
+    }
+    : handover?.status === "unavailable"
+      ? { status: "unavailable" as const }
+      : undefined
   return {
     status: "ready",
     accountName,
@@ -48,6 +66,7 @@ export async function loadProductHub(): Promise<ProductHubLoad> {
         : { status: "unavailable" },
       commercial,
       onboarding,
+      telloyaServices,
     }),
   }
 }

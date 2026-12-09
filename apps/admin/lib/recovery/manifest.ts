@@ -2405,8 +2405,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     // correlation of an open test window onto the existing Retell ingest.
     // Does not drop service_provisions_live_closed. Do not apply to hosted
     // DEV or Production. Do not replay 20261209140000.
-    // Repository file: 62763 bytes. MD5 9efb80cbf8ac1f6793ef3d557ec62269.
-    // SHA-256 b4241d1512bea2442da481939249bbb1b9e74003518be8c988073e210e10ede7.
+    // Repository file: 62720 bytes. MD5 df07fbd6e233ea18d80d0965edf385cf.
+    // SHA-256 b7a3c0c32fda9b2854819d8839c84066d88f5867693b47e710c85e981b6ff0ec.
     version: "20261209160000",
     filename: "20261209160000_telloya_voice_operations_v1.sql",
     step: "Telloya voice operations",

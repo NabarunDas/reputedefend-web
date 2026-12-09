@@ -1288,7 +1288,7 @@ BEGIN
         WHEN notification = 'skipped' THEN 'A call notification was skipped. Delivered is not recorded, and no email is sent from this setup step.'
         ELSE 'No call notification is recorded as delivered. No email is sent from this setup step.'
       END),
-      jsonb_build_object('id', 'controls', 'label', 'Privacy and operational controls', 'status', 'outstanding', 'explanation', 'service_provisions_live_closed still rejects LIVE. This checklist does not remove that constraint, and it is not evidence that provider deletion or training settings have been verified.')
+      jsonb_build_object('id', 'controls', 'label', 'Privacy and operational controls', 'status', 'outstanding', 'explanation', 'The live-activation constraint stops the receptionist answering live calls. It is not evidence that privacy or operational controls are ready.')
     )
   );
 END;

@@ -100,7 +100,7 @@ describe("admin customer gate commands", () => {
     }))
     expect(response.status).toBe(403)
     expect(await response.json()).toEqual({
-      message: "The answering number stays hidden. Payment, acceptance, the current internal test, and the shared number still have to match this configuration.",
+      message: "The answering number stays hidden. Record the business number and a revert instruction, then match payment, acceptance, and the current internal test.",
     })
   })
 

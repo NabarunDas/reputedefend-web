@@ -16,9 +16,9 @@ Reference `VC-26-W6WUPJ`. Receptionist Suzzane. Configuration 1. This runbook do
 
 `supabase/migrations/20261209160000_telloya_voice_operations_v1.sql`
 
-- 62763 bytes
-- MD5 `9efb80cbf8ac1f6793ef3d557ec62269`
-- SHA-256 `b4241d1512bea2442da481939249bbb1b9e74003518be8c988073e210e10ede7`
+- 62720 bytes
+- MD5 `df07fbd6e233ea18d80d0965edf385cf`
+- SHA-256 `b7a3c0c32fda9b2854819d8839c84066d88f5867693b47e710c85e981b6ff0ec`
 - `containsDataChange` false. `appliedToDev` false. Not safe to replay.
 - `20261209140000_telloya_customer_experience_v1.sql` is unchanged: 102826 bytes, MD5 `09f88c82cd1b8da441b393ca44710567`, SHA-256 `b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf`.
 

@@ -72,7 +72,7 @@ export function ConnectionForm({
         <div>
           <p className="ty-eyebrow">{businessName} · Connection</p>
           <h1 id="cx-heading">Connect your business phone</h1>
-          <p className="ty-sub">We'll guide you through the next step, without changing your telephone provider.</p>
+          <p className="ty-sub">We&apos;ll guide you through the next step, without changing your telephone provider.</p>
         </div>
         <p className={place.e164 ? "ty-pill" : "ty-pill ty-wait"}>{place.stage === "waiting_for_telloya" || place.stage === "before_acceptance" ? "Waiting for Telloya" : place.stage === "confirmed" ? "Confirmation recorded" : place.stage === "failed" ? "Check did not succeed" : "Ready for you"}</p>
       </header>
@@ -93,7 +93,7 @@ export function ConnectionForm({
           <li>Keep your existing business number.</li>
           <li>Telloya provides a dedicated answering number.</li>
           <li>Configure the agreed forwarding settings only during the authorised test.</li>
-          <li>Tell us when forwarding is configured. We'll verify the connection separately.</li>
+          <li>Tell us when forwarding is configured. We&apos;ll verify the connection separately.</li>
         </ul>
         {place.e164 ? null : <p className="ty-callout">Your receptionist is not live yet. No number or actionable instructions will appear before the test is released.</p>}
       </section>
@@ -153,7 +153,7 @@ export function ConnectionForm({
       {message ? <p role="status">{message}</p> : null}
       <section className="ty-card">
         <h2>Need help connecting?</h2>
-        <p className="ty-sub">Our setup team can guide you through your provider's verified instructions and how to revert forwarding.</p>
+        <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding.</p>
         <p><a href="/portal/messages">Contact Telloya support</a></p>
       </section>
       </div>

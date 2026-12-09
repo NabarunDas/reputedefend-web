@@ -210,7 +210,7 @@ export function TelloyaNav({
       </div>
       <div className="ty-help">
         <b>Need a hand?</b>
-        <p>We're here to help you get set up.</p>
+        <p>We&apos;re here to help you get set up.</p>
         <a href="/portal/messages">Contact Telloya support</a>
       </div>
     </nav>

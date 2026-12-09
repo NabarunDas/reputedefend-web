@@ -162,12 +162,6 @@ function Pagination({
   )
 }
 
-function statusTone(status: string) {
-  if (status === "active" || status === "pilot") return "ready"
-  if (status === "suspended" || status === "ended" || status === "unavailable") return "warn"
-  return "neutral"
-}
-
 export function TelloyaUnavailable({ title = "We couldn’t load Telloya" }: { title?: string }) {
   return (
     <div className="telloya-page">

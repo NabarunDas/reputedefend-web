@@ -4,6 +4,12 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import type { ReceptionistReviewLocation } from "@/lib/portal/onboarding/receptionist-review"
 
+const examples = [
+  "Please use a shorter greeting.",
+  "Please change the hours we quote to callers.",
+  "Please ask for the job address before taking a message.",
+]
+
 export function ReceptionistReviewForm({
   reference,
   businessName,
@@ -23,6 +29,8 @@ export function ReceptionistReviewForm({
   const [key, setKey] = useState(() => crypto.randomUUID())
   if (!place) return null
   const canDecide = place.acceptanceStatus === "awaiting" && place.demonstrationStatus === "approval_requested"
+  const snapshotReady = place.snapshot != null
+  const name = place.receptionistName ?? "Your receptionist"
 
   async function send(decision: "accepted" | "changes_requested") {
     setPending(true)
@@ -55,34 +63,68 @@ export function ReceptionistReviewForm({
   }
 
   return (
-    <form className="setup-centre-panel" onSubmit={event => event.preventDefault()}>
+    <form className="rx-review" onSubmit={event => event.preventDefault()}>
+      <section className="rx-hero" aria-labelledby="rx-heading">
+        <p className="rx-kicker">Meet your receptionist</p>
+        <h2 id="rx-heading">{name}</h2>
+        <p>{businessName}{locations.length === 1 ? "" : ` · ${place.locationName}`}</p>
+        <p className="rx-status">
+          {place.acceptanceStatus === "accepted"
+            ? "Approved by you. Not answering live calls."
+            : place.acceptanceStatus === "changes_requested"
+              ? "Changes requested. Not answering calls."
+              : place.internalQa === "passed"
+                ? "Prepared for your review. Not answering calls."
+                : "Still being prepared. Not answering calls."}
+        </p>
+      </section>
+
       {locations.length > 1 ? (
-        <label>Location
+        <label className="rx-location">Location
           <select value={place.locationId} onChange={event => { setLocationId(event.target.value); setComment(""); setMessage(null); setKey(crypto.randomUUID()) }}>
             {locations.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
           </select>
         </label>
-      ) : <p>{place.locationName}</p>}
-      <dl>
-        <div><dt>Business</dt><dd>{businessName}</dd></div>
-        {place.receptionistName ? <div><dt>Receptionist</dt><dd>{place.receptionistName}</dd></div> : null}
-        <div><dt>Configuration</dt><dd>Version {place.configurationVersion}</dd></div>
-        <div><dt>Internal test</dt><dd>{place.internalQa === "passed" ? "Passed" : "Still being prepared"}</dd></div>
-      </dl>
-      {place.acceptanceStatus === "accepted" ? <p role="status">Your approval is recorded. Configure call forwarding with your telephone provider, then Telloya checks the connection. This receptionist is not answering live calls.</p> : null}
+      ) : null}
+
+      {place.snapshot ? (
+        <section className="rx-snapshot" aria-label="Published receptionist">
+          <h3>What callers will hear</h3>
+          <p className="rx-greeting">{place.snapshot.greeting}</p>
+          <dl>
+            <div><dt>Voice</dt><dd>{place.snapshot.voice}</dd></div>
+            <div><dt>Language</dt><dd>{place.snapshot.language}</dd></div>
+            <div><dt>Accent</dt><dd>{place.snapshot.accent}</dd></div>
+            <div><dt>Hours</dt><dd>{place.snapshot.hoursNote}</dd></div>
+            <div><dt>Out of hours</dt><dd>{place.snapshot.outOfHours}</dd></div>
+            <div><dt>Messages</dt><dd>{place.snapshot.callback}</dd></div>
+            <div><dt>Urgent calls</dt><dd>{place.snapshot.urgent}</dd></div>
+          </dl>
+        </section>
+      ) : (
+        <p className="rx-missing" role="status">Some receptionist details are not on this review yet. Approval stays closed until they are published.</p>
+      )}
+
+      {place.acceptanceStatus === "accepted" ? (
+        <p role="status">Your approval is recorded. Telephone connection is the next step. This receptionist is not answering live calls.</p>
+      ) : null}
       {place.acceptanceStatus === "changes_requested" ? <p role="status">Your feedback is with the setup team. {place.acceptanceComment}</p> : null}
       {place.acceptanceStatus === "awaiting" && !canDecide ? <p role="status">This receptionist is still being prepared for your review. It is not answering calls.</p> : null}
+
       {canDecide ? (
-        <>
-          <label>Comment
-            <textarea value={comment} maxLength={2000} onChange={event => setComment(event.target.value)} />
+        <section className="rx-decision" aria-label="Your decision">
+          <label>What would you like changed?
+            <textarea value={comment} maxLength={2000} onChange={event => setComment(event.target.value)} placeholder="A comment is optional when you approve. A change request needs a short description." />
           </label>
-          <div className="setup-centre-actions">
-            <button type="button" disabled={pending} onClick={() => void send("accepted")}>I&apos;m happy with my receptionist</button>
-            <button type="button" disabled={pending || comment.trim().length < 12} onClick={() => void send("changes_requested")}>I&apos;d like some changes</button>
+          <ul className="rx-examples">
+            {examples.map(example => <li key={example}>{example}</li>)}
+          </ul>
+          <div className="rx-actions">
+            <button type="button" className="rx-primary" disabled={pending || !snapshotReady} onClick={() => void send("accepted")}>Approve my receptionist</button>
+            <button type="button" className="rx-secondary" disabled={pending || comment.trim().length < 12} onClick={() => void send("changes_requested")}>Request some changes</button>
           </div>
-          <p className="muted">A comment is optional when you are happy with the receptionist. A change request needs a short description.</p>
-        </>
+          <p className="rx-note">Approving records your decision. It does not turn the receptionist on or start live calls.</p>
+        </section>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
     </form>

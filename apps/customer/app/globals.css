@@ -6352,7 +6352,7 @@ button.login-text-action:disabled {
 .setup-centre {
   display: grid;
   gap: 1.25rem;
-  width: min(52rem, 100%);
+  width: min(72rem, calc(100% - 2rem));
   max-width: none;
 }
 
@@ -7770,4 +7770,242 @@ button.login-text-action:disabled {
   .setup-pref-actions {
     padding: 0.9rem;
   }
+}
+
+/* TELLOYA-CUSTOMER-EXPERIENCE-01 — scoped premium workspace */
+.telloya-synthetic-banner {
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 12px;
+  background: #fff4d6;
+  color: #3d2e04;
+  font-size: 0.85rem;
+}
+
+.telloya-welcome {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.15rem 1.2rem 1.25rem;
+  border-radius: 22px;
+  color: #f4fbf6;
+  background:
+    radial-gradient(90% 80% at 100% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 55%),
+    linear-gradient(155deg, #0b3d34 0%, var(--night) 70%);
+}
+
+.telloya-welcome h1 {
+  margin: 0.15rem 0 0;
+  color: white;
+  font-size: clamp(1.7rem, 3vw, 2.35rem);
+  letter-spacing: -0.03em;
+}
+
+.telloya-welcome-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, white 78%, var(--lime));
+}
+
+.telloya-welcome-meta { margin: 0.35rem 0 0; color: color-mix(in srgb, white 82%, transparent); }
+
+.telloya-welcome .telloya-status-pill {
+  justify-self: start;
+  background: color-mix(in srgb, white 14%, transparent);
+  color: white;
+}
+
+.telloya-welcome-link {
+  justify-self: start;
+  color: white;
+  font-weight: 700;
+}
+
+.telloya-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.telloya-metric {
+  display: grid;
+  gap: 0.35rem;
+  min-height: 6.2rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--green) 16%, var(--line));
+  border-radius: 18px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: var(--shadow-soft);
+}
+
+.telloya-metric span { color: var(--muted); font-size: 0.82rem; }
+.telloya-metric strong { font-size: 1.8rem; letter-spacing: -0.04em; }
+.telloya-metric[data-state="unavailable"] strong,
+.telloya-metric[data-state="pending"] strong { font-size: 1.05rem; }
+
+.telloya-activity,
+.rx-review,
+.cx-connection {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.telloya-activity-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.45rem;
+  height: 9rem;
+  padding: 0.8rem;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.telloya-activity-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 7.2rem;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.telloya-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.telloya-review-actions button { width: auto; }
+
+.telloya-activity-bar {
+  display: block;
+  width: 100%;
+  border-radius: 8px 8px 3px 3px;
+  background: linear-gradient(180deg, var(--accent), var(--green-dark));
+}
+
+.telloya-activity-table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.telloya-section-head,
+.telloya-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.telloya-tabbar {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .telloya-metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .setup-centre-milestones { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 899px) {
+  .telloya-tabbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0.5rem 0 0;
+    padding: 0.35rem;
+    border: 1px solid color-mix(in srgb, var(--green) 18%, var(--line));
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--surface) 92%, white);
+  }
+  .telloya-tabbar a,
+  .telloya-tabbar button {
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--green-dark);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+  }
+}
+
+.rx-hero,
+.cx-hero {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1.2rem;
+  border-radius: 22px;
+  color: #f7fbf8;
+  background: linear-gradient(155deg, #0b3d34, var(--night));
+}
+
+.rx-hero h2,
+.cx-hero h1 { margin: 0; color: white; }
+.rx-kicker,
+.cx-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.rx-snapshot,
+.cx-number,
+.rx-decision {
+  display: grid;
+  gap: 0.7rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.rx-greeting { font-size: 1.15rem; }
+.rx-snapshot dl,
+.rx-snapshot div { display: grid; gap: 0.15rem; }
+.rx-snapshot dl { gap: 0.75rem; }
+.rx-snapshot dt { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.rx-snapshot dd,
+.cx-e164 { margin: 0; }
+.cx-e164 { font-size: 1.45rem; letter-spacing: 0.02em; }
+.rx-actions,
+.cx-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.rx-primary,
+.cx-primary,
+.rx-secondary,
+.cx-number button {
+  width: auto;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rx-primary,
+.cx-primary { border: 0; background: var(--green); color: white; }
+.rx-secondary,
+.cx-number button { border: 1px solid var(--line); background: white; color: var(--ink); }
+.rx-primary:disabled,
+.rx-secondary:disabled,
+.cx-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.rx-examples { margin: 0; padding-left: 1.1rem; color: var(--muted); }
+.rx-decision textarea,
+.cx-location select { width: 100%; min-height: 44px; }
+.rx-decision textarea { min-height: 7rem; }
+.rx-missing,
+.cx-wait { padding: 0.9rem 1rem; border-radius: 16px; background: color-mix(in srgb, var(--lime) 25%, white); }
+
+@media (prefers-reduced-motion: reduce) {
+  .telloya-activity-bar { transition: none; }
 }

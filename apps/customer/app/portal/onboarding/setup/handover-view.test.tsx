@@ -246,7 +246,7 @@ describe("premium Setup Centre", () => {
     expect(screen.getAllByText("ABC Plumbing")).toHaveLength(1)
   })
 
-  it("shows shared forwarding without claiming the line is live", () => {
+  it("keeps the answering number off the setup home until the connection page", () => {
     const notice = "Do not enable call forwarding yet. Your receptionist is still being prepared and tested."
     const instruction = `1. Keep +441632960441 for your telephone provider. 2. ${notice}`
     render(<HandoverView subscriptions={[{
@@ -271,10 +271,9 @@ describe("premium Setup Centre", () => {
         }],
       },
     }]} />)
-    expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
-    expect(screen.getByText("+441632960441")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
-    expect(document.body.textContent).toMatch(/not proof that forwarding is switched on/)
+    expect(screen.queryByRole("heading", { name: "Telephone setup" })).toBeNull()
+    expect(screen.queryByText("+441632960441")).toBeNull()
+    expect(document.body.textContent).toMatch(/Nothing to do yet/)
     expect(document.body.textContent).not.toMatch(/Your receptionist is answering calls|Service activated/)
   })
 

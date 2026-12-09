@@ -184,6 +184,12 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
+        <nav className="telloya-tabbar" aria-label="Telloya sections">
+          <a href="/portal/telloya">Overview</a>
+          <a href="/portal/telloya/calls">Calls</a>
+          <a href="/portal/telloya/enquiries">Enquiries</a>
+          <button type="button" onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}>More</button>
+        </nav>
       </div>
     )
   }

@@ -31,6 +31,8 @@ const enquiries: TelloyaEnquiryDetail[] = [
     captureComplete: true,
     analysisPending: false,
     capturedAnswers: [{ key: "preferred_time", label: "Preferred time", value: "Tomorrow morning" }],
+    reviewStatus: "new",
+    reviewNote: null,
   },
   {
     selector: "enq-1002",
@@ -49,6 +51,8 @@ const enquiries: TelloyaEnquiryDetail[] = [
     captureComplete: false,
     analysisPending: false,
     capturedAnswers: [],
+    reviewStatus: "new",
+    reviewNote: null,
   },
 ]
 
@@ -84,8 +88,10 @@ export type TelloyaFixtureState = "active" | "empty" | "pending" | "suspended" |
 function enquirySummaries(): TelloyaEnquirySummary[] {
   return enquiries.map(({
     selector, createdAt, callerName, serviceRequested, incomplete, locationName, summaryPreview,
+    reviewStatus, reviewNote,
   }) => ({
     selector, createdAt, callerName, serviceRequested, incomplete, locationName, summaryPreview,
+    reviewStatus, reviewNote,
   }))
 }
 
@@ -122,6 +128,7 @@ export function telloyaOverviewFixture(
       statusLabel: "Active",
       nextAction: "No incomplete enquiry captures for this location.",
       businessName: "ABC Plumbing",
+      receptionistName: null,
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
       planLabel: "Basic plan",
@@ -130,6 +137,7 @@ export function telloyaOverviewFixture(
       minutesRemaining: { state: "ready", value: 120, label: "120 of 120 minutes remaining" },
       recentEnquiries: [],
       periodLabel: "1–31 Dec 2026",
+      activity: null,
     }
   }
   if (state === "pending") {
@@ -139,6 +147,7 @@ export function telloyaOverviewFixture(
       statusLabel: "Setup in progress",
       nextAction: "Finish setup with ProfileRelaunch before Telloya can take live calls.",
       businessName: "ABC Plumbing",
+      receptionistName: null,
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
       planLabel: "Basic plan",
@@ -147,6 +156,7 @@ export function telloyaOverviewFixture(
       minutesRemaining: { state: "pending", value: null, label: "Included minutes appear after activation" },
       recentEnquiries: [],
       periodLabel: null,
+      activity: null,
     }
   }
   if (state === "suspended") {
@@ -156,6 +166,7 @@ export function telloyaOverviewFixture(
       statusLabel: "Suspended",
       nextAction: "This Telloya service is suspended. Contact ProfileRelaunch if you need help.",
       businessName: "ABC Plumbing",
+      receptionistName: null,
       locations: [locations[0]],
       selectedLocationSelector: locations[0].selector,
       planLabel: "Basic plan",
@@ -164,6 +175,7 @@ export function telloyaOverviewFixture(
       minutesRemaining: { state: "unavailable", value: null, label: "Unavailable while suspended" },
       recentEnquiries: [],
       periodLabel: "1–31 Dec 2026",
+      activity: null,
     }
   }
 
@@ -180,6 +192,7 @@ export function telloyaOverviewFixture(
       ? `Review the incomplete enquiry capture at ${selected.name}.`
       : "No incomplete enquiry captures for this location.",
     businessName: "ABC Plumbing",
+    receptionistName: "Suzzane",
     locations: [...locations],
     selectedLocationSelector: selected.selector,
     planLabel: "Basic plan",
@@ -196,6 +209,30 @@ export function telloyaOverviewFixture(
     minutesRemaining: { state: "ready", value: 94, label: "94 of 120 minutes remaining" },
     recentEnquiries: locationEnquiries,
     periodLabel: "1–31 Dec 2026",
+    activity: null,
+  }
+}
+
+/** Labelled synthetic dashboard for visual review. Not an authenticated customer projection. */
+export function telloyaShowcaseFixture(): TelloyaOverview {
+  const base = telloyaOverviewFixture("active")
+  return {
+    ...base,
+    status: "active",
+    statusLabel: "Live",
+    receptionistName: "Suzzane",
+    callsHandled: { state: "ready", value: 48, label: "This month" },
+    enquiriesCaptured: { state: "ready", value: 19, label: "This month" },
+    minutesRemaining: { state: "ready", value: 34, label: "34 of 120 minutes remaining" },
+    activity: [
+      { label: "Mon", calls: 4 },
+      { label: "Tue", calls: 9 },
+      { label: "Wed", calls: 5 },
+      { label: "Thu", calls: 11 },
+      { label: "Fri", calls: 8 },
+      { label: "Sat", calls: 6 },
+      { label: "Sun", calls: 5 },
+    ],
   }
 }
 
@@ -298,6 +335,14 @@ export function telloyaSettingsFixture(state: TelloyaFixtureState = "active"): T
     businessName: overview.businessName,
     locations: overview.locations,
     forwardingStatus: forwardingFor(state),
+    receptionistName: state === "active" || state === "multi" ? "Suzzane" : null,
+    published: state === "active" || state === "multi" ? {
+      greeting: "Good morning, ABC Plumbing, Suzzane speaking. How can I help?",
+      voice: "Female",
+      language: "English",
+      accent: "British",
+      hoursNote: "Monday to Friday, 8am to 5pm. Closed on bank holidays.",
+    } : null,
     receptionistCapabilities: [
       "Capture caller name and callback number",
       "Record the service requested and preferred callback window",

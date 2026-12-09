@@ -1,0 +1,50 @@
+import { notFound } from "next/navigation"
+import type { ReceptionistReviewLocation } from "@/lib/portal/onboarding/receptionist-review"
+import { ReceptionistReviewForm } from "../../[reference]/receptionist/receptionist-review"
+
+export const metadata = { title: "Receptionist review visual" }
+
+const location: ReceptionistReviewLocation = {
+  locationId: "a033a000-0000-4000-8000-000000000024",
+  locationName: "ABC Plumbing",
+  configurationVersion: 1,
+  internalQa: "passed",
+  demonstrationStatus: "approval_requested",
+  arrangedFor: null,
+  acceptanceStatus: "awaiting",
+  acceptanceComment: null,
+  receptionistName: "Suzzane",
+  snapshot: {
+    greeting: "Good morning, ABC Plumbing, Suzzane speaking. How can I help?",
+    voice: "Female",
+    language: "English",
+    accent: "British",
+    hoursNote: "Monday to Friday, 8am to 5pm. Closed on bank holidays.",
+    outOfHours: "Take a message and say the team will call back on the next working day.",
+    callback: "Ask for the caller’s name, number, and the job they need.",
+    urgent: "For an active leak, take the address and mark the message urgent.",
+  },
+}
+
+export default async function ReceptionistVisualPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ state?: string }>
+}) {
+  if (process.env.NODE_ENV === "production") notFound()
+  const params = searchParams ? await searchParams : {}
+  const accepted = params.state === "accepted"
+  return (
+    <div className="setup-centre setup-centre-wide">
+      <p className="telloya-synthetic-banner">Synthetic preview. This receptionist is not answering live calls.</p>
+      <ReceptionistReviewForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        locations={[{
+          ...location,
+          acceptanceStatus: accepted ? "accepted" : "awaiting",
+        }]}
+      />
+    </div>
+  )
+}

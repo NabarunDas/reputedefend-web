@@ -51,7 +51,7 @@ describe("Telloya workspace views", () => {
     expect(screen.getByLabelText("Location")).toBeTruthy()
     expect(screen.getAllByText(/subscription-wide/i).length).toBeGreaterThan(0)
     expect(screen.queryByText("Emergency leak")).toBeNull()
-    expect(screen.getByText("Sam Rivera")).toBeTruthy()
+    expect(screen.getByText(/Sam Rivera/)).toBeTruthy()
   })
 
   it("renders call, enquiry, usage and settings surfaces without inventing provider fields", () => {
@@ -92,6 +92,8 @@ describe("Telloya workspace views", () => {
     expect(screen.getAllByText("Tomorrow morning").length).toBeGreaterThan(0)
     expect(screen.getByRole("heading", { name: "Additional captured answers" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "All enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
+    expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Mark resolved" })).toBeTruthy()
 
     rerender(<TelloyaUsageViewPanel data={telloyaUsageFixture("active")} />)
     expect(screen.getByText("94")).toBeTruthy()
@@ -107,6 +109,8 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("heading", { name: "Business locations" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
     expect(screen.getByText(/Call forwarding is active/i)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Approved setup" })).toBeTruthy()
+    expect(screen.getByText(/Suzzane speaking/)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "AI receptionist" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Billing and receipts" })).toHaveAttribute("href", "/portal/payments")
   })

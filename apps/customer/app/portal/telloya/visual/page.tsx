@@ -5,6 +5,7 @@ import {
   telloyaEnquiryDetailFixture,
   telloyaOverviewFixture,
   telloyaSettingsFixture,
+  telloyaShowcaseFixture,
   telloyaUsageFixture,
   type TelloyaFixtureState,
 } from "@/lib/portal/telloya/fixtures"
@@ -25,8 +26,8 @@ export const metadata = { title: "Telloya workspace visual" }
 
 type Surface = "overview" | "calls" | "enquiries" | "enquiry" | "usage" | "settings"
 
-function fixtureState(value: string | undefined): TelloyaFixtureState {
-  if (value === "empty" || value === "pending" || value === "suspended" || value === "multi") return value
+function fixtureState(value: string | undefined): TelloyaFixtureState | "showcase" {
+  if (value === "empty" || value === "pending" || value === "suspended" || value === "multi" || value === "showcase") return value
   return "active"
 }
 
@@ -52,13 +53,19 @@ export default async function TelloyaVisualPage({
   const state = fixtureState(params.state)
   const view = surface(params.surface)
   const selectedLocation = locationSelector(params.location)
-  const overview = telloyaOverviewFixture(state, selectedLocation)
+  const fixture = state === "showcase" ? "active" : state
+  const overview = state === "showcase"
+    ? telloyaShowcaseFixture()
+    : telloyaOverviewFixture(fixture, selectedLocation)
+  const banner = <p className="telloya-synthetic-banner">Synthetic preview. These figures are not a customer’s records.</p>
 
   if (view === "calls") {
-    const items = telloyaCallsFixture(state, overview.selectedLocationSelector)
+    const items = telloyaCallsFixture(fixture, overview.selectedLocationSelector)
     const limit = items.length > 0 ? Math.min(2, items.length) : 25
     const pageItems = items.slice(0, limit)
     return (
+      <>
+      {banner}
       <TelloyaCallsView
         page={{
           items: pageItems,
@@ -70,13 +77,16 @@ export default async function TelloyaVisualPage({
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
       />
+      </>
     )
   }
   if (view === "enquiries") {
-    const items = telloyaEnquiriesFixture(state, overview.selectedLocationSelector)
+    const items = telloyaEnquiriesFixture(fixture, overview.selectedLocationSelector)
     const limit = items.length > 0 ? Math.min(1, items.length) : 25
     const pageItems = items.slice(0, limit)
     return (
+      <>
+      {banner}
       <TelloyaEnquiriesView
         page={{
           items: pageItems,
@@ -88,6 +98,7 @@ export default async function TelloyaVisualPage({
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
       />
+      </>
     )
   }
   if (view === "enquiry") {
@@ -95,13 +106,16 @@ export default async function TelloyaVisualPage({
       ?? telloyaEnquiryDetailFixture("enq-1001")
     if (!enquiry) notFound()
     return (
-      <TelloyaEnquiryDetailView
-        enquiry={enquiry}
-        locationSelected={overview.selectedLocationSelector}
-      />
+      <>
+        {banner}
+        <TelloyaEnquiryDetailView
+          enquiry={enquiry}
+          locationSelected={overview.selectedLocationSelector}
+        />
+      </>
     )
   }
-  if (view === "usage") return <TelloyaUsageViewPanel data={telloyaUsageFixture(state)} />
-  if (view === "settings") return <TelloyaSettingsViewPanel data={telloyaSettingsFixture(state)} />
-  return <TelloyaOverviewView data={overview} />
+  if (view === "usage") return <>{banner}<TelloyaUsageViewPanel data={telloyaUsageFixture(fixture)} /></>
+  if (view === "settings") return <>{banner}<TelloyaSettingsViewPanel data={telloyaSettingsFixture(fixture)} /></>
+  return <>{banner}<TelloyaOverviewView data={overview} /></>
 }

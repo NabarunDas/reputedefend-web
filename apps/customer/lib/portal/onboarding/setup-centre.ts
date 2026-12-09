@@ -51,7 +51,7 @@ export type SetupPaymentSummary = {
 
 export type SetupPrimaryAction = {
   label: string
-  kind: "deferred" | "questionnaire" | "workspace" | "help"
+  kind: "deferred" | "questionnaire" | "workspace" | "help" | "connection"
   href: string | null
   note: string
 }
@@ -499,12 +499,8 @@ export function presentSetupCentre(
       detail: activationComplete
         ? "Your telephone connection is part of the active service."
         : receptionistReview?.state === "accepted"
-          ? (phoneInstructionsReady
-            ? "Forwarding instructions are ready. Telloya still needs to check the connection. The receptionist is not answering live calls."
-            : "Configure call forwarding with your telephone provider. Telling us it is configured is not the connection check, and the receptionist is not answering live calls.")
-          : phoneInstructionsReady
-            ? "Forwarding instructions are ready. They prepare a later connection — they do not mean your telephone is connected yet."
-            : "Telephone allocation and forwarding follow receptionist preparation.",
+          ? "Open telephone connection for the answering number. Saying you have configured forwarding is not the connection check, and the receptionist is not answering live calls."
+          : "Your telephone connection is next. Nothing to do yet.",
     },
     {
       key: "activation",
@@ -580,9 +576,9 @@ export function presentSetupCentre(
     : receptionistReview?.state === "accepted"
       ? {
           label: "Telephone connection",
-          kind: "deferred",
-          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
-          note: "Your approval is recorded. Forwarding and the connection check come next. The receptionist is not answering live calls.",
+          kind: "connection",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
+          note: "Your approval is recorded. The answering number is on the telephone connection page. The receptionist is not answering live calls.",
         }
     : preferenceReview?.customerState === "ready_for_review"
       ? {
@@ -671,17 +667,9 @@ export function presentSetupCentre(
     }
   })
 
-  const forwardingShared = (forwarding?.locations ?? [])
-    .filter(location => location.status === "shared" && location.e164 && location.instruction)
-    .map(location => ({
-      locationId: location.locationId,
-      locationName: location.locationName,
-      e164: location.e164!,
-      forwardingLabel: location.forwardingLabel,
-      carrierName: location.carrierKnown ? location.carrierName : null,
-      instruction: location.instruction!,
-      notice: location.notice,
-    }))
+  // The setup home never shows the answering number. The dedicated connection
+  // page releases it only after acceptance and a shared instruction.
+  const forwardingShared = [] as SetupCentreModel["forwardingShared"]
 
   return {
     product: subscription.product,

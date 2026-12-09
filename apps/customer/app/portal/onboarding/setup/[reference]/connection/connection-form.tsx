@@ -1,0 +1,119 @@
+"use client"
+
+import { useRouter } from "next/navigation"
+import { useState } from "react"
+import type { ConnectionLocation } from "@/lib/portal/onboarding/connection"
+
+export function ConnectionForm({
+  reference,
+  businessName,
+  locations,
+}: {
+  reference: string
+  businessName: string
+  locations: readonly ConnectionLocation[]
+}) {
+  const actionable = locations.filter(location => location.stage === "ready" || location.stage === "failed" || location.stage === "confirmed")
+  const [locationId, setLocationId] = useState(actionable[0]?.locationId ?? locations[0]?.locationId ?? "")
+  const place = locations.find(location => location.locationId === locationId) ?? locations[0]
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  if (!place) return null
+
+  async function confirm() {
+    setPending(true)
+    setMessage(null)
+    try {
+      const response = await fetch("/api/portal/onboarding/setup/connection", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          reference,
+          locationId: place.locationId,
+          configurationVersion: place.configurationVersion,
+        }),
+      })
+      const payload = await response.json().catch(() => null) as { message?: string } | null
+      setMessage(typeof payload?.message === "string" ? payload.message : "We couldn't save that just now. Please try again shortly.")
+      if (response.ok) {
+        setKey(crypto.randomUUID())
+        router.refresh()
+      } else if (response.status !== 408 && response.status !== 429 && response.status < 500) {
+        setKey(crypto.randomUUID())
+      }
+    } catch {
+      setMessage("We couldn't save that just now. Please try again shortly.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function copyNumber() {
+    if (!place.e164) return
+    try {
+      await navigator.clipboard.writeText(place.e164)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+      setMessage("Select the number and copy it from your device.")
+    }
+  }
+
+  return (
+    <section className="cx-connection" aria-labelledby="cx-heading">
+      <header className="cx-hero">
+        <p className="cx-kicker">Telephone connection</p>
+        <h1 id="cx-heading">{businessName}</h1>
+        <p>This prepares a connection check. It does not turn the receptionist on, and it is not answering live calls.</p>
+      </header>
+
+      {locations.length > 1 ? (
+        <label className="cx-location">Location
+          <select value={place.locationId} onChange={event => { setLocationId(event.target.value); setMessage(null); setCopied(false); setKey(crypto.randomUUID()) }}>
+            {locations.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
+          </select>
+        </label>
+      ) : <p className="cx-place">{place.locationName}</p>}
+
+      {place.stage === "before_acceptance" ? (
+        <p className="cx-wait" role="status">Your telephone connection is next. Nothing to do yet.</p>
+      ) : null}
+      {place.stage === "waiting_for_telloya" ? (
+        <p className="cx-wait" role="status">Telloya is preparing the connection check. The answering number is not ready to share.</p>
+      ) : null}
+
+      {place.e164 ? (
+        <div className="cx-number">
+          <p>Answering number</p>
+          <p className="cx-e164">{place.e164}</p>
+          <button type="button" onClick={() => void copyNumber()}>{copied ? "Copied" : "Copy number"}</button>
+          {place.forwardingLabel ? <p>Agreed forwarding: {place.forwardingLabel}.</p> : null}
+          {place.carrierName ? <p>Telephone provider: {place.carrierName}.</p> : <p>The exact setting depends on your telephone provider.</p>}
+          {place.existingNumberMasked ? <p>Your existing number is stored {place.existingNumberMasked}.</p> : null}
+          <p>You can switch this forwarding off again with the same telephone provider. Telloya does not change that setting for you.</p>
+        </div>
+      ) : null}
+
+      {place.stage === "failed" ? (
+        <p role="status">The last connection check did not succeed. Check the forwarding with your telephone provider, then confirm again when it is set. The receptionist is still not answering live calls.</p>
+      ) : null}
+      {place.stage === "confirmed" || place.customerConfirmed ? (
+        <p role="status">Your confirmation is recorded. It is not a technical check, and the receptionist is not answering live calls.</p>
+      ) : null}
+
+      {place.e164 && place.stage !== "confirmed" ? (
+        <div className="cx-actions">
+          <button type="button" className="cx-primary" disabled={pending} onClick={() => void confirm()}>I&apos;ve configured call forwarding</button>
+          <a href="/portal/messages">I need help with this</a>
+        </div>
+      ) : null}
+      {place.e164 && place.stage !== "confirmed" ? (
+        <p className="cx-later"><a href="/portal/onboarding/setup">I haven&apos;t configured it yet</a></p>
+      ) : null}
+      {message ? <p role="status">{message}</p> : null}
+    </section>
+  )
+}

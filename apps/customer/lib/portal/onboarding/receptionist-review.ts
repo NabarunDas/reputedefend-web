@@ -9,6 +9,17 @@ import { commercialSetupHandoverReadEnabled } from "./flag"
 import { OFFER_REF } from "./offer-types"
 import type { SetupReceptionistReviewInput } from "./setup-centre"
 
+export type ReceptionistSnapshot = {
+  greeting: string
+  voice: string
+  language: string
+  accent: string
+  hoursNote: string
+  outOfHours: string
+  callback: string
+  urgent: string
+}
+
 export type ReceptionistReviewLocation = {
   locationId: string
   locationName: string
@@ -19,6 +30,7 @@ export type ReceptionistReviewLocation = {
   acceptanceStatus: "awaiting" | "accepted" | "changes_requested"
   acceptanceComment: string | null
   receptionistName: string | null
+  snapshot: ReceptionistSnapshot | null
 }
 
 export type ReceptionistReview =
@@ -47,6 +59,28 @@ export function receptionistReviewState(locations: readonly ReceptionistReviewLo
   return "none"
 }
 
+function snapshotText(value: unknown, max: number) {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > max) return null
+  return trimmed
+}
+
+function parseSnapshot(value: unknown): ReceptionistSnapshot | null {
+  if (!value || typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  const greeting = snapshotText(row.greeting, 500)
+  const voice = snapshotText(row.voice, 40)
+  const language = snapshotText(row.language, 40)
+  const accent = snapshotText(row.accent, 80)
+  const hoursNote = snapshotText(row.hoursNote, 500)
+  const outOfHours = snapshotText(row.outOfHours, 500)
+  const callback = snapshotText(row.callback, 500)
+  const urgent = snapshotText(row.urgent, 500)
+  if (!greeting || !voice || !language || !accent || !hoursNote || !outOfHours || !callback || !urgent) return null
+  return { greeting, voice, language, accent, hoursNote, outOfHours, callback, urgent }
+}
+
 function parseLocation(value: unknown): ReceptionistReviewLocation | null {
   if (!value || typeof value !== "object") return null
   const row = value as Record<string, unknown>
@@ -65,6 +99,7 @@ function parseLocation(value: unknown): ReceptionistReviewLocation | null {
     acceptanceStatus: row.acceptanceStatus,
     acceptanceComment: typeof row.acceptanceComment === "string" ? row.acceptanceComment : null,
     receptionistName: typeof row.receptionistName === "string" && row.receptionistName.trim() ? row.receptionistName.trim() : null,
+    snapshot: parseSnapshot(row.snapshot),
   }
 }
 

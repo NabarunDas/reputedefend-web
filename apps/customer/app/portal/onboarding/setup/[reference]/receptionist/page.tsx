@@ -34,13 +34,14 @@ export default async function ReceptionistReviewPage({ params }: { params: Promi
         ? `${loaded.businessName} is still being prepared for review. It is not answering calls.`
         : `${loaded.businessName} has passed internal testing. This review does not turn the receptionist on, and it is not answering live calls.`
   return (
-    <div className="setup-centre">
+    <div className="setup-centre setup-centre-wide">
       <header className="setup-centre-plain-hero">
         <p className="setup-centre-kicker">{loaded.product}</p>
         <h1>{heading}</h1>
         <p className="lead">{lead}</p>
       </header>
       <ReceptionistReviewForm reference={loaded.reference} businessName={loaded.businessName} locations={loaded.locations} />
+      <p className="setup-centre-back"><a href="/portal/onboarding/setup">Back to setup</a></p>
     </div>
   )
 }

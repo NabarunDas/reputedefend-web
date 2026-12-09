@@ -3,16 +3,16 @@
 import { usePathname, useSearchParams } from "next/navigation"
 
 const items = [
-  { label: "Dashboard", href: "/portal/telloya", surface: "overview", icon: "home" },
+  { label: "Overview", href: "/portal/telloya", surface: "overview", icon: "home" },
   { label: "Calls", href: "/portal/telloya/calls", surface: "calls", icon: "phone" },
   { label: "Enquiries", href: "/portal/telloya/enquiries", surface: "enquiries", icon: "inbox" },
-  { label: "Usage", href: "/portal/telloya/usage", surface: "usage", icon: "chart" },
-  { label: "Settings", href: "/portal/telloya/settings", surface: "settings", icon: "gear" },
+  { label: "My receptionist", href: "/portal/telloya/settings", surface: "settings", icon: "gear" },
+  { label: "Usage & billing", href: "/portal/telloya/usage", surface: "usage", icon: "chart" },
 ] as const
 
 const account = [
   { label: "Billing", href: "/portal/payments", icon: "card" },
-  { label: "Messages", href: "/portal/messages", icon: "mail" },
+  { label: "Support", href: "/portal/messages", icon: "mail" },
   { label: "Documents", href: "/portal/documents", icon: "file" },
   { label: "Account", href: "/portal/account", icon: "user" },
 ] as const

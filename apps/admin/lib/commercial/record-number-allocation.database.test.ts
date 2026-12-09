@@ -3246,6 +3246,12 @@ describe("customer demonstration and receptionist acceptance", () => {
       [telephoneSession.id],
     )
     await db.query(
+      `insert into public.telloya_voice_event_receipts(environment, provider_call_ref, event_type, body_sha256, processing_status)
+       select environment, 'call_voice_forward', 'call_ended', $2, 'accepted'
+       from admin_private.commercial_telephone_test_sessions where id = $1`,
+      [telephoneSession.id, "ab".repeat(32)],
+    )
+    await db.query(
       `insert into admin_private.commercial_telephone_test_call_refs(
         environment, provider_call_id, session_id, from_number, forwarded_from, forwarding_source, accepted
       )
@@ -3283,6 +3289,18 @@ describe("customer demonstration and receptionist acceptance", () => {
       where session.id = $1`,
       [telephoneSession.id],
     )
+    const evidenceBeforeRead = (await rows<{ value: Row }>(
+      "select admin_private.connection_call_evidence_v1($1, $2, null) as value",
+      [armed.prepared.subscription, high],
+    ))[0].value
+    expect(evidenceBeforeRead).toMatchObject({
+      recorded: true,
+      routingMatches: true,
+      completed: true,
+      summaryStored: true,
+      customerSummaryVerified: false,
+      forwardingProven: false,
+    })
     const otherSession = (await rows<{ id: string }>(
       `insert into admin_private.commercial_telephone_test_sessions(
         subscription_id, customer_id, business_id, location_id, release_id,
@@ -3320,6 +3338,34 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(JSON.stringify(ownSummary)).not.toContain("Other customer summary.")
     expect(await rpc<Row>("customer_portal_telloya_test_summary_v1", [session])).toEqual(ownSummary)
     expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual([{ count: beforeReads[0].count + 1 }])
+    const evidenceAfterRead = (await rows<{ value: Row }>(
+      "select admin_private.connection_call_evidence_v1($1, $2, 'call_voice_forward') as value",
+      [armed.prepared.subscription, high],
+    ))[0].value
+    expect(evidenceAfterRead).toMatchObject({
+      recorded: true,
+      routingMatches: true,
+      completed: true,
+      customerSummaryVerified: true,
+      forwardingProven: false,
+      unrelated: false,
+    })
+    expect((await rows<{ value: Row }>(
+      "select admin_private.connection_call_evidence_v1($1, $2, 'call_not_this_test') as value",
+      [armed.prepared.subscription, high],
+    ))[0].value).toMatchObject({ recorded: false, unrelated: true, forwardingProven: false })
+    const projectedSummary = (await rows<{ value: Row }>(
+      "select admin_private.commercial_connection_projection_v1($1) as value",
+      [armed.prepared.subscription],
+    ))[0].value
+    const projectedPlace = (projectedSummary.locations as Row[]).find(row => row.locationId === high)
+    expect(projectedPlace?.testSummary).toEqual({
+      summary: "ABC Plumbing test summary for the authorised customer.",
+      label: "controlled_test",
+      customerRead: true,
+    })
+    expect(projectedPlace?.routingVerified).toBe(true)
+    expect(projectedPlace?.callProcessing).toBe("completed")
     const blakeSession = await portalSession("blake.begin@example.com", blakeAuth)
     const blakeSummary = await rpc<Row>("customer_portal_telloya_test_summary_v1", [blakeSession])
     expect(JSON.stringify(blakeSummary)).not.toContain("ABC Plumbing test summary")
@@ -3329,6 +3375,71 @@ describe("customer demonstration and receptionist acceptance", () => {
       adminToken, randomUUID(), armed.prepared.subscription,
     ])).toMatchObject({ status: "skipped_draft_template", queued: false, delivered: false, live: false })
     expect(await rows<{ count: number }>("select count(*)::int as count from public.communications")).toEqual(communicationsBefore)
+    await db.query(
+      `update admin_private.communication_templates
+       set status = 'APPROVED', approval_source = 'ADMIN', approved_by = $1, approved_at = now(), record_version = record_version + 1
+       where template_key = 'TELLOYA_TEST_SUMMARY' and version = 1`,
+      [adminUser],
+    )
+    expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription,
+    ])).toMatchObject({ status: "denied", reason: "authorization_required", queued: false, delivered: false })
+    expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+    ])).toMatchObject({ status: "denied", reason: "recipient_not_allowlisted", queued: false })
+    expect(await rows<{ count: number }>("select count(*)::int as count from public.communications")).toEqual(communicationsBefore)
+    await db.query(
+      `insert into admin_private.telloya_enquiry_notification_test_recipients(environment, email_normalized, enabled)
+       values ('dev', admin_private.normalize_email_v1('alex.begin@example.com'), true)`,
+    )
+    const noticeRequest = randomUUID()
+    const queuedNotice = await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
+      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+    ])
+    expect(queuedNotice).toMatchObject({ status: "queued", deliveryStatus: "NONE", queued: true, delivered: false, live: false })
+    const noticeId = String(queuedNotice.communicationId)
+    expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
+      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+    ])).toEqual(queuedNotice)
+    expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify({ authorizeTestDelivery: true }),
+    ])).toMatchObject({ status: "replay", communicationId: noticeId })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.communications where template_key = 'TELLOYA_TEST_SUMMARY'",
+    )).toEqual([{ count: 1 }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.job_outbox where aggregate_id = $1 and topic = 'SEND_EMAIL'",
+      [noticeId],
+    )).toEqual([{ count: 1 }])
+    const noticeBody = (await rows<{ body_text: string; recipient: string; delivery_status: string }>(
+      "select body_text, recipient, delivery_status from public.communications where id = $1",
+      [noticeId],
+    ))[0]
+    expect(noticeBody.body_text).toBe("ABC Plumbing test summary for the authorised customer.")
+    expect(noticeBody.recipient).toBe("alex.begin@example.com")
+    expect(noticeBody.delivery_status).toBe("NONE")
+    expect(await rpc<Row>("dev_mail_dispatch_claim_v1", [
+      noticeId, "https://profilerelaunch-customer-git-develop-abc.vercel.app",
+    ])).toMatchObject({ status: "denied", reason: "not_send_email" })
+    const acceptedNotice = await rpc<Row>("communication_mark_provider_accepted_v1", [
+      noticeId, "resend", "msg_voice_test_summary", `send-email:${noticeId}:v1`,
+    ])
+    expect(acceptedNotice).toMatchObject({ status: "success", deliveryStatus: "PROVIDER_ACCEPTED" })
+    const acceptedReadiness = (await rows<{ value: Row }>(
+      "select admin_private.commercial_activation_readiness_v1($1) as value",
+      [armed.prepared.subscription],
+    ))[0].value
+    expect((acceptedReadiness.requirements as Row[]).find(row => row.id === "notification")?.status).toBe("outstanding")
+    expect(await rpc<Row>("communication_apply_provider_event_v1", [
+      "resend", "evt_voice_test_delivered", "email.delivered", "msg_voice_test_summary", "2026-12-09T18:00:00.000Z",
+    ])).toMatchObject({ status: "success", applied: true, duplicate: false })
+    expect(await rpc<Row>("communication_apply_provider_event_v1", [
+      "resend", "evt_voice_test_delivered", "email.delivered", "msg_voice_test_summary", "2026-12-09T18:00:00.000Z",
+    ])).toMatchObject({ duplicate: true })
+    expect((await rows<{ delivery_status: string }>(
+      "select delivery_status from public.communications where id = $1",
+      [noticeId],
+    ))[0].delivery_status).toBe("DELIVERED")
     const preflightRequest = randomUUID()
     const preflight = await rpc<Row>("admin_commercial_activation_preflight_v1", [
       adminToken, preflightRequest, armed.prepared.subscription, (await versions(armed.prepared.subscription)).subscription_version,
@@ -3350,7 +3461,8 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(requirementStatus("forwarding_verified")).toBe("outstanding")
     expect(requirementStatus("call_summary")).toBe("met")
     expect(requirementStatus("usage")).toBe("met")
-    expect(requirementStatus("notification")).toBe("outstanding")
+    expect(requirementStatus("notification")).toBe("met")
+    expect(String((afterEvidence.requirements as Row[]).find(row => row.id === "notification")?.explanation)).toMatch(/recorded as delivered/)
     await db.query("update admin_private.commercial_telephone_test_sessions set status = 'revoked' where id = $1", [telephoneSession.id])
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,

@@ -166,13 +166,20 @@ function item(view: "demonstration" | "connection"): SetupQueueItem {
         verificationStatus: "pending",
         verificationVersion: 0,
         failureReason: null,
-        routingVerified: false,
-        callProcessing: "not_recorded",
+        routingVerified: accepted,
+        callProcessing: accepted ? "completed" : "not_recorded",
         releaseId: null,
         releaseReady: false,
         releaseBlockers: accepted
           ? ["provider_admission"]
           : ["acceptance", "business_number", "unsafe_instruction", "revert_plan"],
+        testSummary: accepted
+          ? {
+              summary: "Controlled test. The caller asked about a leak at the Gloucester premises. Carrier forwarding is still unverified.",
+              label: "controlled_test" as const,
+              customerRead: true,
+            }
+          : null,
       }],
     },
     activationReadiness: {

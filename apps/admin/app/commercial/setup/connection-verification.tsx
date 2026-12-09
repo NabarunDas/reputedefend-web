@@ -103,6 +103,13 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
         <div><dt>Telephone test</dt><dd>{place.callProcessing === "completed" ? "A current completed call matches this location" : place.callProcessing === "recorded" ? "A current call matches this location, and it is not completed" : "No current call is recorded for this location"}</dd></div>
         <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured" : place.verificationStatus === "withdrawn" ? "Customer withdrew the confirmation" : "Pending"}</dd></div>
       </dl>
+      {place.testSummary ? (
+        <section>
+          <h4>Controlled test summary</h4>
+          <p>{place.testSummary.summary}</p>
+          <p className="muted">{place.testSummary.customerRead ? "The authorised customer has opened this summary." : "The authorised customer has not opened this summary yet."} It stays separate from operational call history, and it is not a bill.</p>
+        </section>
+      ) : null}
       {place.instructionText ? <p>{place.instructionText}</p> : null}
       <p>{progress.dependency}</p>
       <p className="muted">A passed connection cannot be recorded until a call to the customer’s own number is shown to have been forwarded. This page does not place that call or change the customer’s telephone settings.</p>

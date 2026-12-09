@@ -256,6 +256,11 @@ export type ConnectionLocation = {
     outcome: string | null
     approvedCaller: string | null
   } | null
+  testSummary?: {
+    summary: string
+    label: "controlled_test"
+    customerRead: boolean
+  } | null
 }
 
 export type ConnectionProgress = {
@@ -755,6 +760,14 @@ function reviewNotice(value: unknown): ReviewNotice | null | undefined {
   }
 }
 
+function testSummary(value: unknown): ConnectionLocation["testSummary"] {
+  if (value == null) return null
+  if (typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (typeof row.summary !== "string" || row.summary.length === 0 || row.label !== "controlled_test" || typeof row.customerRead !== "boolean") return null
+  return { summary: row.summary, label: "controlled_test", customerRead: row.customerRead }
+}
+
 function telephoneTest(value: unknown): ConnectionLocation["telephoneTest"] {
   if (value == null) return null
   if (typeof value !== "object") return null
@@ -810,6 +823,7 @@ function connectionProgress(value: unknown): ConnectionProgress | null | undefin
       releaseReady: typeof location.releaseReady === "boolean" ? location.releaseReady : null,
       releaseBlockers: releaseBlockers(location.releaseBlockers),
       telephoneTest: telephoneTest(location.telephoneTest),
+      testSummary: testSummary(location.testSummary),
     })
   }
   return {

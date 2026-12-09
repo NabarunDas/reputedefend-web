@@ -29,18 +29,24 @@ function location(name: string, id: string, current: ConnectionStage): Connectio
 export default async function ConnectionVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ stage?: string }>
+  searchParams?: Promise<{ stage?: string; summary?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const current = stage(params.stage)
+  const locationId = "a033a000-0000-4000-8000-000000000024"
   return (
     <div className="setup-centre setup-centre-wide">
       <p className="telloya-synthetic-banner">Synthetic preview. This is not a customer telephone connection.</p>
       <ConnectionForm
         reference="VC-26-W6WUPJ"
         businessName="ABC Plumbing"
-        locations={[location("ABC Plumbing", "a033a000-0000-4000-8000-000000000024", current)]}
+        locations={[location("ABC Plumbing", locationId, current)]}
+        summaries={params.summary === "1" ? [{
+          locationId,
+          summary: "Controlled test. The caller asked about a leak. This summary is for ABC Plumbing only.",
+          label: "controlled_test",
+        }] : []}
       />
     </div>
   )

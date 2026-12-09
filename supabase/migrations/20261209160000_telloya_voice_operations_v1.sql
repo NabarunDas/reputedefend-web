@@ -629,6 +629,28 @@ BEGIN
           AND session.instruction_version = shared_instruction_version
         ORDER BY session.created_at DESC
         LIMIT 1
+      ),
+      'testSummary', (
+        SELECT jsonb_build_object(
+          'summary', summary.summary,
+          'label', summary.label,
+          'customerRead', EXISTS (
+            SELECT 1
+            FROM admin_private.commercial_telephone_test_summary_reads summary_read
+            WHERE summary_read.summary_id = summary.id
+              AND summary_read.customer_id = summary.customer_id
+          )
+        )
+        FROM admin_private.commercial_telephone_test_summaries summary
+        JOIN admin_private.commercial_telephone_test_sessions session
+          ON session.id = summary.session_id
+        WHERE summary.location_id = rows.location_id
+          AND summary.label = 'controlled_test'
+          AND rows.release_id IS NOT NULL
+          AND session.release_id = rows.release_id
+          AND session.configuration_version = rows.configuration_version
+        ORDER BY summary.created_at DESC
+        LIMIT 1
       )
     ) ORDER BY location_name), '[]'::jsonb)
   )
@@ -1619,14 +1641,19 @@ BEGIN
         JOIN admin_private.commercial_telephone_test_summary_reads summary_read
           ON summary_read.summary_id = summary.id
          AND summary_read.customer_id = summary.customer_id
+        JOIN admin_private.commercial_telephone_test_sessions session
+          ON session.id = summary.session_id
         WHERE summary.location_id = (location ->> 'locationId')::uuid
           AND summary.label = 'controlled_test'
+          AND (location ->> 'releaseId') ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+          AND session.release_id = (location ->> 'releaseId')::uuid
+          AND session.configuration_version = (location ->> 'configurationVersion')::integer
       )
     );
   SELECT EXISTS (
     SELECT 1 FROM public.communications communication
-    JOIN public.commercial_subscriptions sub ON sub.id = p_subscription
-    WHERE communication.commercial_subscription_id = sub.id
+    WHERE communication.commercial_subscription_id = p_subscription
+      AND communication.template_key = 'TELLOYA_TEST_SUMMARY'
       AND communication.delivery_status = 'DELIVERED'
   ) INTO delivery_met;
   usage_met := EXISTS (
@@ -1663,7 +1690,7 @@ BEGIN
       jsonb_build_object('id', 'call_summary', 'label', 'Customer-visible test summary', 'status', CASE WHEN summary_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN summary_met THEN 'The customer opened the labelled controlled-test summary for every location.' ELSE 'A stored summary is not proof the customer can see it. The labelled test summary stays separate from ordinary call history.' END),
       jsonb_build_object('id', 'usage', 'label', 'Usage reconciliation', 'status', CASE WHEN usage_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE WHEN usage_met THEN 'Each accepted controlled test has non-customer usage and no customer invoice line.' ELSE 'No accepted controlled test has been reconciled, or a test call was recorded as customer usage.' END),
       jsonb_build_object('id', 'notification', 'label', 'Notification delivery', 'status', CASE WHEN delivery_met THEN 'met' ELSE 'outstanding' END, 'explanation', CASE
-        WHEN delivery_met THEN 'A communication for this subscription is recorded as delivered.'
+        WHEN delivery_met THEN 'The controlled-test summary notice for this subscription is recorded as delivered. Provider acceptance is not delivery.'
         WHEN notification = 'pending' THEN 'A call notification is waiting. Provider acceptance is not delivery, and no email is sent from this setup step.'
         WHEN notification = 'failed' THEN 'A call notification failed. Delivered is not recorded, and no email is sent from this setup step.'
         WHEN notification = 'skipped' THEN 'A call notification was skipped. Delivered is not recorded, and no email is sent from this setup step.'
@@ -1822,10 +1849,95 @@ INSERT INTO admin_private.communication_templates (
    E'Hello,\n\nThis draft is not sent. Live answering stays off.\n\nTelloya',
    'DRAFT', 'Source-only draft. Live activation stays closed, and this migration does not send mail.');
 
-CREATE OR REPLACE FUNCTION public.admin_commercial_prepare_test_notice_v1(
+-- A controlled-test notice uses the same subscription parent as an enquiry mail.
+-- The templates stay DRAFT. Nothing in this migration inserts a communication.
+ALTER TABLE public.communications DROP CONSTRAINT communications_template_check;
+ALTER TABLE public.communications ADD CONSTRAINT communications_template_check CHECK (
+  (lifecycle IS NULL AND template_key IS NULL AND template_version IS NULL)
+  OR (lifecycle IS NOT NULL AND template_key IN (
+    'EVIDENCE_REQUEST', 'CASE_UPDATE', 'CONVERSATION_REPLY', 'GUARD_ALERT', 'QUOTE_OFFER',
+    'GUIDED_PAYMENT_REQUEST', 'PAYMENT_CONFIRMATION', 'GUIDED_PACK_READY', 'GUIDED_COMPLETION',
+    'MANAGED_PROGRESS', 'MANAGED_RESULT', 'MANAGED_INVOICE', 'MANAGED_COMPLETION',
+    'CUSTOMER_PORTAL_INVITATION', 'TELLOYA_OFFER',
+    'SETUP_ASSISTANCE_ACKNOWLEDGEMENT', 'SETUP_CONSULTATION_ARRANGED',
+    'SETUP_CONSULTATION_RESCHEDULED', 'SETUP_CONSULTATION_CANCELLED',
+    'SETUP_PREFERENCES_READY', 'SETUP_PREFERENCES_CONFIRMED',
+    'TELLOYA_ENQUIRY_CAPTURED', 'SETUP_RECEPTIONIST_REVIEW',
+    'TELLOYA_TEST_SUMMARY', 'TELLOYA_CONNECTION_READY', 'TELLOYA_ACTIVATION_CONFIRMATION'
+  ) AND template_version >= 1)
+);
+
+ALTER TABLE public.communications DROP CONSTRAINT communications_invitation_case_check;
+ALTER TABLE public.communications ADD CONSTRAINT communications_invitation_case_check CHECK (
+  (
+    template_key IS DISTINCT FROM 'CUSTOMER_PORTAL_INVITATION'
+    AND template_key IS DISTINCT FROM 'TELLOYA_OFFER'
+    AND template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED'
+    AND template_key IS DISTINCT FROM 'SETUP_RECEPTIONIST_REVIEW'
+    AND template_key IS DISTINCT FROM 'TELLOYA_TEST_SUMMARY'
+    AND template_key IS DISTINCT FROM 'TELLOYA_CONNECTION_READY'
+    AND template_key IS DISTINCT FROM 'TELLOYA_ACTIVATION_CONFIRMATION'
+    AND case_id IS NOT NULL
+    AND invitation_request_id IS NULL
+    AND invitation_generation IS NULL
+    AND commercial_subscription_id IS NULL
+  )
+  OR (
+    template_key = 'CUSTOMER_PORTAL_INVITATION'
+    AND case_id IS NULL
+    AND customer_id IS NOT NULL
+    AND invitation_request_id IS NOT NULL
+    AND invitation_generation BETWEEN 1 AND 3
+    AND link_key_version >= 1
+    AND commercial_subscription_id IS NULL
+  )
+  OR (
+    template_key IN (
+      'TELLOYA_OFFER', 'TELLOYA_ENQUIRY_CAPTURED', 'SETUP_RECEPTIONIST_REVIEW',
+      'TELLOYA_TEST_SUMMARY', 'TELLOYA_CONNECTION_READY', 'TELLOYA_ACTIVATION_CONFIRMATION'
+    )
+    AND case_id IS NULL
+    AND customer_id IS NOT NULL
+    AND business_id IS NOT NULL
+    AND commercial_subscription_id IS NOT NULL
+    AND invitation_request_id IS NULL
+    AND invitation_generation IS NULL
+    AND link_key_version >= 1
+  )
+);
+
+ALTER TABLE public.communications DROP CONSTRAINT communications_exactly_one_parent;
+ALTER TABLE public.communications ADD CONSTRAINT communications_exactly_one_parent CHECK (
+  (
+    template_key IS DISTINCT FROM 'CUSTOMER_PORTAL_INVITATION'
+    AND template_key IS DISTINCT FROM 'TELLOYA_OFFER'
+    AND template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED'
+    AND template_key IS DISTINCT FROM 'SETUP_RECEPTIONIST_REVIEW'
+    AND template_key IS DISTINCT FROM 'TELLOYA_TEST_SUMMARY'
+    AND template_key IS DISTINCT FROM 'TELLOYA_CONNECTION_READY'
+    AND template_key IS DISTINCT FROM 'TELLOYA_ACTIVATION_CONFIRMATION'
+    AND num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 1
+  )
+  OR (
+    template_key = 'CUSTOMER_PORTAL_INVITATION'
+    AND num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 0
+    AND invitation_request_id IS NOT NULL
+  )
+  OR (
+    template_key IN (
+      'TELLOYA_OFFER', 'TELLOYA_ENQUIRY_CAPTURED', 'SETUP_RECEPTIONIST_REVIEW',
+      'TELLOYA_TEST_SUMMARY', 'TELLOYA_CONNECTION_READY', 'TELLOYA_ACTIVATION_CONFIRMATION'
+    )
+    AND num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 0
+    AND commercial_subscription_id IS NOT NULL
+  )
+);
+
+CREATE FUNCTION public.admin_commercial_prepare_test_notice_v1(
   p_token text,
   p_request uuid,
-  p_subscription uuid
+  p_subscription uuid,
+  p_payload jsonb DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -1834,16 +1946,29 @@ SET search_path = ''
 AS $fn$
 DECLARE
   s jsonb;
+  actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
   template_status text;
+  template_version integer;
+  template_subject text;
+  summary_row admin_private.commercial_telephone_test_summaries;
+  recipient text;
+  existing public.communications;
+  queued public.communications;
+  event_key text;
+  outcome jsonb;
 BEGIN
   s := public.admin_session_v1(p_token);
   IF s IS NULL THEN
     RETURN pg_catalog.jsonb_build_object('status', 'unauthorized');
   END IF;
+  actor := (s ->> 'userId')::uuid;
   IF p_request IS NULL OR p_subscription IS NULL THEN
     RETURN pg_catalog.jsonb_build_object('status', 'invalid');
   END IF;
-  SELECT template.status INTO template_status
+  SELECT template.status, template.version, template.subject_template
+    INTO template_status, template_version, template_subject
   FROM admin_private.communication_templates template
   WHERE template.template_key = 'TELLOYA_TEST_SUMMARY' AND template.version = 1;
   IF template_status IS DISTINCT FROM 'APPROVED' THEN
@@ -1854,16 +1979,448 @@ BEGIN
       'live', false
     );
   END IF;
-  RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'not_authorised', 'queued', false, 'delivered', false);
+  IF coalesce(p_payload ->> 'authorizeTestDelivery', '') IS DISTINCT FROM 'true' THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'authorization_required',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  SELECT summary.* INTO summary_row
+  FROM admin_private.commercial_telephone_test_summaries summary
+  JOIN admin_private.commercial_telephone_test_summary_reads summary_read
+    ON summary_read.summary_id = summary.id
+   AND summary_read.customer_id = summary.customer_id
+  JOIN admin_private.commercial_telephone_test_sessions session
+    ON session.id = summary.session_id
+  JOIN public.commercial_subscriptions sub
+    ON sub.id = session.subscription_id
+   AND sub.customer_id = summary.customer_id
+   AND sub.business_id = summary.business_id
+  WHERE session.subscription_id = p_subscription
+    AND summary.label = 'controlled_test'
+  ORDER BY summary_read.read_at DESC
+  LIMIT 1;
+  IF summary_row.id IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'summary_not_read',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  SELECT admin_private.normalize_email_v1(customer.email) INTO recipient
+  FROM public.customers customer
+  WHERE customer.id = summary_row.customer_id;
+  IF recipient IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_enquiry_notification_test_recipients allowed
+    WHERE allowed.environment = 'dev'
+      AND allowed.enabled IS TRUE
+      AND allowed.email_normalized = recipient
+  ) THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'recipient_not_allowlisted',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  fingerprint := md5(pg_catalog.jsonb_build_object(
+    'operation', 'prepare_test_notice',
+    'subscription', p_subscription,
+    'summary', summary_row.id,
+    'authorizeTestDelivery', true
+  )::text);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN pg_catalog.jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  SELECT * INTO existing
+  FROM public.communications communication
+  WHERE communication.commercial_subscription_id = p_subscription
+    AND communication.template_key = 'TELLOYA_TEST_SUMMARY'
+    AND communication.customer_id = summary_row.customer_id
+    AND communication.body_text = summary_row.summary
+  ORDER BY communication.created_at
+  LIMIT 1;
+  IF existing.id IS NOT NULL THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'replay',
+      'communicationId', existing.id,
+      'deliveryStatus', existing.delivery_status,
+      'queued', true,
+      'delivered', existing.delivery_status = 'DELIVERED',
+      'live', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  INSERT INTO public.communications(
+    case_id, customer_id, business_id, commercial_subscription_id,
+    channel, communication_type, direction, recipient, subject, body_text, body_html,
+    status, lifecycle, delivery_status, template_key, template_version,
+    author_id, queued_at, sender_address, reply_to_address,
+    content_version, record_version, content_locked, link_key_version
+  ) VALUES (
+    NULL, summary_row.customer_id, summary_row.business_id, p_subscription,
+    'EMAIL', 'TELLOYA_TEST_SUMMARY', 'OUTBOUND', recipient,
+    template_subject, summary_row.summary, summary_row.summary,
+    'PENDING', 'QUEUED', 'NONE', 'TELLOYA_TEST_SUMMARY', template_version,
+    NULL, pg_catalog.now(), 'support@profilerelaunch.com', 'support@profilerelaunch.com',
+    1, 1, true, 1
+  ) RETURNING * INTO queued;
+  event_key := 'send-email:' || queued.id::text || ':v' || queued.content_version::text;
+  PERFORM admin_private.enqueue_outbox_v1(
+    event_key, 'SEND_EMAIL', 'communication', queued.id,
+    pg_catalog.jsonb_build_object('communicationId', queued.id, 'contentVersion', queued.content_version)
+  );
+  PERFORM admin_private.append_delivery_event_v1(
+    queued.id, 'QUEUED', 'Controlled test summary queued. Queued is not delivered and this template is not claimed for sending.'
+  );
+  outcome := pg_catalog.jsonb_build_object(
+    'status', 'queued',
+    'communicationId', queued.id,
+    'deliveryStatus', 'NONE',
+    'queued', true,
+    'delivered', false,
+    'live', false
+  );
+  INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+  VALUES (p_request, actor, fingerprint, outcome);
+  RETURN outcome;
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid)
+REVOKE ALL ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid, jsonb)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid)
+GRANT EXECUTE ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid, jsonb)
   TO service_role;
 
-COMMENT ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid) IS
-  'Refuses to queue a controlled-test notice while TELLOYA_TEST_SUMMARY is DRAFT. It does not insert a communication, call a mail provider, or charge a customer.';
+COMMENT ON FUNCTION public.admin_commercial_prepare_test_notice_v1(text, uuid, uuid, jsonb) IS
+  'While TELLOYA_TEST_SUMMARY is DRAFT, returns skipped and inserts nothing. After a later approval, an explicit authorizeTestDelivery flag, an audited summary read, and an enabled DEV test recipient, it queues one communication through the existing outbox. The DEV send claim does not include this template, so the queue is not a send. It does not call a mail provider.';
+
+-- Step 8 and 9 read the accepted controlled-test lead. An active number binding
+-- is still required for an ordinary call. Forwarding stays unproven.
+CREATE OR REPLACE FUNCTION admin_private.connection_call_evidence_v1(
+  p_subscription uuid,
+  p_location uuid,
+  p_call text
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  sub public.commercial_subscriptions;
+  config_version integer;
+  config_agent text;
+  config_recorded_at timestamptz;
+  allocated text;
+  alloc_agent text;
+  alloc_environment text;
+  intended text;
+  v_call text;
+  lead public.telloya_voice_leads;
+  receipt_ok boolean := false;
+  binding_ok boolean := false;
+  routed boolean := false;
+  completed boolean := false;
+  controlled boolean := false;
+  telephone boolean := false;
+  customer_read boolean := false;
+BEGIN
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  SELECT recorded.version, recorded.agent_ref, recorded.recorded_at
+  INTO config_version, config_agent, config_recorded_at
+  FROM admin_private.commercial_location_configurations recorded
+  WHERE recorded.subscription_id = p_subscription
+    AND recorded.location_id = p_location
+  ORDER BY recorded.version DESC
+  LIMIT 1;
+  SELECT allocation.e164, allocation.agent_ref, allocation.environment
+  INTO allocated, alloc_agent, alloc_environment
+  FROM admin_private.commercial_location_allocations allocation
+  WHERE allocation.subscription_id = p_subscription
+    AND allocation.location_id = p_location
+  ORDER BY allocation.version DESC
+  LIMIT 1;
+
+  IF p_call IS NULL THEN
+    SELECT recorded.* INTO lead
+    FROM public.telloya_voice_leads recorded
+    WHERE sub.id IS NOT NULL
+      AND config_recorded_at IS NOT NULL
+      AND recorded.location_id = p_location
+      AND recorded.business_id = sub.business_id
+      AND recorded.environment = alloc_environment
+      AND recorded.created_at >= config_recorded_at
+      AND EXISTS (
+        SELECT 1
+        FROM public.telloya_voice_number_bindings binding
+        WHERE binding.environment = recorded.environment
+          AND binding.location_id = p_location
+          AND binding.business_id = sub.business_id
+          AND binding.active
+          AND binding.inbound_to_number = allocated
+          AND binding.agent_id = alloc_agent
+      )
+    ORDER BY recorded.created_at DESC
+    LIMIT 1;
+    IF lead.id IS NULL THEN
+      SELECT voice_lead.* INTO lead
+      FROM public.telloya_voice_leads voice_lead
+      JOIN admin_private.commercial_telephone_test_call_refs ref
+        ON ref.environment = voice_lead.environment
+       AND ref.provider_call_id = voice_lead.provider_call_ref
+       AND ref.accepted
+      JOIN admin_private.commercial_telephone_test_sessions session
+        ON session.id = ref.session_id
+      JOIN admin_private.commercial_connection_test_releases release
+        ON release.id = session.release_id
+      JOIN admin_private.commercial_provider_number_owners owner_row
+        ON owner_row.provider = 'telloya_voice'
+       AND owner_row.e164 = release.e164
+       AND owner_row.environment = session.environment
+       AND owner_row.subscription_id = session.subscription_id
+       AND owner_row.location_id = session.location_id
+       AND owner_row.business_id = session.business_id
+       AND owner_row.agent_ref = session.agent_ref
+      WHERE voice_lead.business_id = sub.business_id
+        AND voice_lead.location_id = p_location
+        AND voice_lead.call_scope = 'controlled_telephone_test'
+        AND voice_lead.incomplete = false
+        AND voice_lead.environment = alloc_environment
+        AND voice_lead.created_at >= config_recorded_at
+        AND session.subscription_id = p_subscription
+        AND session.location_id = p_location
+        AND session.configuration_version = config_version
+        AND session.agent_ref = alloc_agent
+        AND release.subscription_id = p_subscription
+        AND release.location_id = p_location
+        AND release.configuration_version = config_version
+        AND release.e164 = allocated
+      ORDER BY voice_lead.created_at DESC
+      LIMIT 1;
+      controlled := lead.id IS NOT NULL;
+    END IF;
+    IF lead.id IS NOT NULL THEN
+      SELECT EXISTS (
+        SELECT 1
+        FROM public.telloya_voice_event_receipts receipt
+        WHERE receipt.environment = lead.environment
+          AND receipt.provider_call_ref = lead.provider_call_ref
+          AND receipt.event_type = 'call_ended'
+          AND receipt.processing_status = 'accepted'
+      ) INTO receipt_ok;
+      SELECT EXISTS (
+        SELECT 1
+        FROM admin_private.commercial_telephone_test_summaries summary
+        JOIN admin_private.commercial_telephone_test_summary_reads summary_read
+          ON summary_read.summary_id = summary.id
+         AND summary_read.customer_id = sub.customer_id
+        WHERE summary.lead_id = lead.id
+          AND summary.label = 'controlled_test'
+          AND summary.customer_id = sub.customer_id
+          AND summary.location_id = p_location
+      ) INTO customer_read;
+    END IF;
+    routed := lead.id IS NOT NULL;
+    completed := routed
+      AND lead.call_status = 'completed'
+      AND lead.finalised
+      AND receipt_ok
+      AND (
+        NOT controlled
+        OR (
+          coalesce(lead.duration_seconds, 0) > 0
+          AND lead.provider_error IS DISTINCT FROM true
+          AND lead.disconnection_reason IS NOT NULL
+        )
+      );
+    RETURN jsonb_build_object(
+      'recorded', routed,
+      'routingMatches', routed,
+      'completed', completed,
+      'summaryStored', routed AND char_length(lead.summary) > 0,
+      'customerSummaryVerified', customer_read,
+      'forwardingProven', false,
+      'correlated', false,
+      'unrelated', false,
+      'stale', false,
+      'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+
+  v_call := p_call;
+  IF sub.id IS NULL OR config_version IS NULL OR v_call !~ '^[A-Za-z0-9_-]{1,128}$' THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', false,
+      'unrelated', true, 'stale', false, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+
+  SELECT binding.provider_call_id INTO intended
+  FROM admin_private.commercial_agent_test_bindings binding
+  JOIN admin_private.commercial_agent_test_intents intent ON intent.id = binding.intent_id
+  WHERE intent.subscription_id = p_subscription
+    AND intent.location_id = p_location
+    AND intent.customer_id = sub.customer_id
+    AND intent.business_id = sub.business_id
+    AND intent.configuration_version = config_version
+    AND intent.agent_ref = config_agent
+    AND intent.environment = alloc_environment
+    AND binding.provider_call_id = v_call
+  ORDER BY binding.bound_at DESC
+  LIMIT 1;
+  IF intended IS NULL THEN
+    SELECT ref.provider_call_id INTO intended
+    FROM admin_private.commercial_telephone_test_call_refs ref
+    JOIN admin_private.commercial_telephone_test_sessions session ON session.id = ref.session_id
+    JOIN admin_private.commercial_connection_test_releases release ON release.id = session.release_id
+    JOIN admin_private.commercial_provider_number_owners owner_row
+      ON owner_row.provider = 'telloya_voice'
+     AND owner_row.e164 = release.e164
+     AND owner_row.environment = session.environment
+     AND owner_row.subscription_id = session.subscription_id
+     AND owner_row.location_id = session.location_id
+     AND owner_row.business_id = session.business_id
+     AND owner_row.agent_ref = session.agent_ref
+    WHERE ref.provider_call_id = v_call
+      AND ref.accepted
+      AND ref.environment = alloc_environment
+      AND session.subscription_id = p_subscription
+      AND session.location_id = p_location
+      AND session.configuration_version = config_version
+      AND session.agent_ref = alloc_agent
+      AND release.subscription_id = p_subscription
+      AND release.location_id = p_location
+      AND release.configuration_version = config_version
+      AND release.e164 = allocated
+    LIMIT 1;
+    telephone := intended IS NOT NULL;
+  END IF;
+  IF intended IS NULL THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', false,
+      'unrelated', true, 'stale', false, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+
+  SELECT * INTO lead
+  FROM public.telloya_voice_leads recorded
+  WHERE recorded.provider_call_ref = v_call
+    AND recorded.environment = alloc_environment
+  ORDER BY recorded.created_at DESC
+  LIMIT 1;
+  IF lead.id IS NULL THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', true,
+      'unrelated', false, 'stale', false, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+  IF telephone AND lead.call_scope IS DISTINCT FROM 'controlled_telephone_test' THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', false,
+      'unrelated', true, 'stale', false, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+  IF lead.business_id IS DISTINCT FROM sub.business_id THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', true,
+      'unrelated', false, 'stale', false, 'crossTenant', true,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+  IF lead.created_at < config_recorded_at THEN
+    RETURN jsonb_build_object(
+      'recorded', false, 'routingMatches', false, 'completed', false, 'summaryStored', false,
+      'customerSummaryVerified', false, 'forwardingProven', false, 'correlated', true,
+      'unrelated', false, 'stale', true, 'crossTenant', false,
+      'dependency', admin_private.connection_forwarding_dependency_v1()
+    );
+  END IF;
+
+  IF telephone THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM admin_private.commercial_provider_number_owners owner_row
+      WHERE owner_row.provider = 'telloya_voice'
+        AND owner_row.e164 = allocated
+        AND owner_row.environment = alloc_environment
+        AND owner_row.subscription_id = p_subscription
+        AND owner_row.location_id = p_location
+        AND owner_row.business_id = sub.business_id
+        AND owner_row.agent_ref = alloc_agent
+    ) INTO binding_ok;
+  ELSE
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.telloya_voice_number_bindings binding
+      WHERE binding.environment = alloc_environment
+        AND binding.location_id = p_location
+        AND binding.business_id = sub.business_id
+        AND binding.active
+        AND binding.inbound_to_number = allocated
+        AND binding.agent_id = alloc_agent
+    ) INTO binding_ok;
+  END IF;
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.telloya_voice_event_receipts receipt
+    WHERE receipt.environment = alloc_environment
+      AND receipt.provider_call_ref = v_call
+      AND receipt.event_type = 'call_ended'
+      AND receipt.processing_status = 'accepted'
+  ) INTO receipt_ok;
+  SELECT EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_telephone_test_summaries summary
+    JOIN admin_private.commercial_telephone_test_summary_reads summary_read
+      ON summary_read.summary_id = summary.id
+     AND summary_read.customer_id = sub.customer_id
+    WHERE summary.lead_id = lead.id
+      AND summary.label = 'controlled_test'
+      AND summary.customer_id = sub.customer_id
+      AND summary.location_id = p_location
+  ) INTO customer_read;
+  routed := lead.location_id = p_location AND binding_ok AND lead.environment = alloc_environment;
+  completed := routed
+    AND lead.call_status = 'completed'
+    AND lead.finalised
+    AND receipt_ok
+    AND (
+      NOT telephone
+      OR (
+        coalesce(lead.duration_seconds, 0) > 0
+        AND lead.provider_error IS DISTINCT FROM true
+        AND lead.disconnection_reason IS NOT NULL
+      )
+    );
+  RETURN jsonb_build_object(
+    'recorded', true,
+    'routingMatches', routed,
+    'completed', completed,
+    'summaryStored', char_length(lead.summary) > 0,
+    'customerSummaryVerified', customer_read,
+    'forwardingProven', false,
+    'correlated', true,
+    'unrelated', false,
+    'stale', false,
+    'crossTenant', false,
+    'dependency', admin_private.connection_forwarding_dependency_v1()
+  );
+END;
+$$;
 
 COMMIT;

@@ -24,6 +24,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ ref
         reference={loaded.reference}
         businessName={loaded.businessName}
         locations={loaded.locations}
+        summaries={loaded.summaries}
       />
       <p className="setup-centre-back"><a href="/portal/onboarding/setup">Back to setup</a></p>
     </div>

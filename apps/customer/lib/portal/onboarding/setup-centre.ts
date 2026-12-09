@@ -501,9 +501,9 @@ export function presentSetupCentre(
       detail: activationComplete
         ? "Your telephone connection is part of the active service."
         : receptionistReview?.state === "accepted" && connectionReleased
-          ? "Telloya has released the answering number for a controlled test. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
+          ? "Telloya has released the answering number. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
           : receptionistReview?.state === "accepted"
-            ? "Waiting for Telloya. There is no number to copy yet, and nothing for you to configure."
+            ? "Telloya will let you know when the connection is ready. There is no number to copy yet."
             : "Your telephone connection is next. Nothing to do yet.",
     },
     {
@@ -582,14 +582,14 @@ export function presentSetupCentre(
           label: "Telephone connection",
           kind: "connection",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "The answering number is ready for a controlled test. Saying you have configured forwarding is not a technical check, and the receptionist is not answering live calls.",
+          note: "The answering number is ready. Saying you have configured forwarding is not a technical check, and the receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted"
       ? {
           label: "Waiting for Telloya",
           kind: "deferred",
           href: null,
-          note: "Your approval is recorded. Telephone connection stays closed until Telloya releases a controlled test. There is no number to copy, and the receptionist is not answering calls.",
+          note: "Your approval is recorded. Telloya will let you know when the connection is ready. There is no number to copy, and the receptionist is not answering calls.",
         }
     : preferenceReview?.customerState === "ready_for_review"
       ? {

@@ -117,5 +117,8 @@ export default async function TelloyaVisualPage({
   }
   if (view === "usage") return <>{banner}<TelloyaUsageViewPanel data={telloyaUsageFixture(fixture)} /></>
   if (view === "settings") return <>{banner}<TelloyaSettingsViewPanel data={telloyaSettingsFixture(fixture)} /></>
-  return <>{banner}<TelloyaOverviewView data={overview} /></>
+  const recentCalls = state === "showcase" || fixture === "active" || fixture === "multi"
+    ? telloyaCallsFixture(fixture === "multi" ? "active" : fixture, overview.selectedLocationSelector).slice(0, 3)
+    : telloyaCallsFixture(fixture, overview.selectedLocationSelector)
+  return <>{banner}<TelloyaOverviewView data={overview} recentCalls={recentCalls} usage={telloyaUsageFixture(fixture)} /></>
 }

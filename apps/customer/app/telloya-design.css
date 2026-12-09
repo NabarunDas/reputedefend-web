@@ -385,9 +385,7 @@ body:has(.telloya-app) {
 .is-complete > .ty-step-icon,
 .is-complete > .setup-centre-milestone-mark { background: #e6f3eb; color: #086846; }
 .is-current > .ty-step-icon,
-.is-current > .setup-centre-milestone-mark,
-.is-waiting_customer > .setup-centre-milestone-mark,
-.is-waiting_telloya > .setup-centre-milestone-mark { background: #086846; color: #fff; }
+.is-current > .setup-centre-milestone-mark { background: #086846; color: #fff; }
 
 .setup-centre-milestone-label { margin: 0; font-weight: 650; }
 .setup-centre-milestone-state,
@@ -412,7 +410,17 @@ body:has(.telloya-app) {
   color: #5b6d64;
 }
 
-.rx-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.rx-panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.rx-panels > :nth-child(1) { grid-column: 1; grid-row: 1; }
+.rx-panels > :nth-child(2) { grid-column: 2; grid-row: 1; }
+.rx-panels > :nth-child(3) { grid-column: 1; grid-row: 2; }
+.rx-panels > :nth-child(4) { grid-column: 2; grid-row: 2; }
+.rx-panels > :nth-child(n + 5) { grid-column: 1 / -1; }
 .rx-greeting {
   margin: 8px 0 12px;
   padding: 12px 14px;
@@ -440,9 +448,14 @@ body:has(.telloya-app) {
 
 .telloya-glance { margin: 4px 0 0; font-size: 1.2rem; font-weight: 650; }
 .telloya-metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.telloya-metric { display: grid; gap: 6px; padding: 16px; text-decoration: none; color: inherit; }
-.telloya-metric span { color: #5b6d64; font-size: 13px; }
+.telloya-metric { display: grid; gap: 6px; padding: 16px; text-decoration: none; color: inherit; min-width: 0; }
+.telloya-metric span, .telloya-metric small { color: #5b6d64; font-size: 13px; }
+.telloya-metric small { line-height: 1.35; }
 .telloya-metric strong { font-size: 2rem; line-height: 1.1; font-weight: 650; color: #142c25; }
+.telloya-usage-lines { display: grid; gap: 8px; margin: 10px 0; }
+.telloya-usage-lines div { display: flex; justify-content: space-between; gap: 12px; }
+.telloya-usage-lines dt { color: #5b6d64; }
+.telloya-usage-lines dd { margin: 0; font-weight: 650; }
 .telloya-home-split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
 .telloya-home-main, .telloya-home-side { display: grid; gap: 16px; align-content: start; }
 .telloya-activity-chart { display: flex; align-items: flex-end; gap: 10px; height: 140px; margin-top: 12px; }
@@ -460,15 +473,19 @@ body:has(.telloya-app) {
 @media (max-width: 760px) {
   .customer-header.is-telloya-app .customer-header-inner { width: min(100% - 24px, 1440px); }
   .customer-header.is-telloya-app .ty-brand small { display: none; }
-  .ty-pagehead, .ty-card-title { flex-wrap: wrap; }
+  .ty-pagehead, .ty-card-title { flex-direction: column; align-items: flex-start; flex-wrap: wrap; }
+  .ty-pagehead h1 { font-size: 1.65rem; }
   .ty-pill { white-space: normal; }
+  body:has(.telloya-app) .customer-footer {
+    margin-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
 
   .portal-shell.telloya-app {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "main";
   }
 
-  .telloya-app-main { padding: 18px 16px 96px; }
+  .telloya-app-main { padding: 18px 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
 
   .telloya-sidebar {
     position: fixed;
@@ -494,9 +511,12 @@ body:has(.telloya-app) {
 
   .ty-cols,
   .rx-panels,
-  .telloya-metric-grid,
   .telloya-home-split,
   .rx-grid { grid-template-columns: 1fr; }
+  .rx-panels > :nth-child(n) { grid-column: auto; grid-row: auto; }
+  .telloya-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .telloya-metric { padding: 12px; }
+  .telloya-metric strong { font-size: 1.55rem; }
 
   .ty-hero { flex-direction: column; align-items: stretch; min-height: 0; }
   .ty-hero .portal-button,
@@ -516,7 +536,12 @@ body:has(.telloya-app) {
     border-left: 0;
     border-right: 0;
     background: #fff;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
+}
+
+@media (max-width: 340px) {
+  .telloya-metric-grid { grid-template-columns: 1fr; }
 }
 
 @media (min-width: 761px) {

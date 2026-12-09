@@ -8,7 +8,8 @@ import { PortalNav } from "./portal-nav"
 import { ProductSwitch } from "./product-switch"
 import { selectPortalShell, workspaceHeading } from "./portal-shell"
 import { SignOutButton } from "./sign-out-button"
-import { TelloyaNav } from "./telloya/telloya-nav"
+import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
+import { TelloyaNav, TelloyaTabBar } from "./telloya/telloya-nav"
 
 function telloyaVisualDestination(surface: string | null): string {
   if (surface === "calls") return "Calls"
@@ -43,7 +44,15 @@ function useNarrowDrawer() {
  * Telloya product workspaces keep Switch product and rely on the header
  * account menu for Account / Sign out — no duplicate chrome.
  */
-export function PortalChrome({ hub, children }: { hub: boolean; children: ReactNode }) {
+export function PortalChrome({
+  hub,
+  telloyaPhase = "unknown",
+  children,
+}: {
+  hub: boolean
+  telloyaPhase?: TelloyaNavPhase
+  children: ReactNode
+}) {
   const pathname = usePathname() ?? ""
   const search = useSearchParams()
   // Dev visual fixtures mirror the hub-on product chrome even when the hub
@@ -185,18 +194,14 @@ export function PortalChrome({ hub, children }: { hub: boolean; children: ReactN
           inert={narrow && !open ? true : undefined}
           aria-hidden={narrow && !open ? true : undefined}
         >
-          <TelloyaNav onNavigate={() => closeMenu(false)} />
+          <TelloyaNav phase={telloyaPhase} onNavigate={() => closeMenu(false)} />
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
-        <nav className="telloya-tabbar" aria-label="Telloya sections">
-          {telloyaSetup ? <a href="/portal/onboarding/setup" aria-current="page">Setup</a> : <>
-            <a href="/portal/telloya">Overview</a>
-            <a href="/portal/telloya/calls">Calls</a>
-            <a href="/portal/telloya/enquiries">Enquiries</a>
-          </>}
-          <button type="button" onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}>More</button>
-        </nav>
+        <TelloyaTabBar
+          phase={telloyaPhase}
+          onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))}
+        />
       </div>
     )
   }

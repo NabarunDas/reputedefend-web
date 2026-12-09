@@ -186,24 +186,43 @@ export function TelloyaClosed() {
   )
 }
 
-export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
+function numberOrNull(value: number | null | undefined) {
+  return typeof value === "number" ? value : null
+}
+
+export function TelloyaOverviewView({
+  data,
+  recentCalls = null,
+  usage = null,
+}: {
+  data: TelloyaOverview
+  /** Scoped call rows for this location. Null means that list was not returned. */
+  recentCalls?: TelloyaCallSummary[] | null
+  /** Structured allowance. Null means used and included minutes were not returned. */
+  usage?: TelloyaUsageView | null
+}) {
   const location = data.selectedLocationSelector
   const active = data.status === "active" || data.status === "pilot"
-  const usageParts = data.minutesRemaining.label.match(/(\d+)\s+of\s+(\d+)/i)
-  const usedEstimate = usageParts
-    ? Math.max(0, Number(usageParts[2]) - Number(usageParts[1]))
-    : null
-
+  const includedMinutes = numberOrNull(usage?.includedMinutes)
+  const usedMinutes = numberOrNull(usage?.usedMinutes)
+  const remainingMinutes = numberOrNull(usage?.remainingMinutes)
+    ?? (data.minutesRemaining.state === "ready" || data.minutesRemaining.state === "zero"
+      ? data.minutesRemaining.value
+      : null)
   const attentionCount = data.recentEnquiries.filter(item => item.incomplete).length
-  const attentionState = data.enquiriesCaptured.state === "unavailable" || data.enquiriesCaptured.state === "pending"
-    ? data.enquiriesCaptured.state
-    : "ready"
+  const attentionKnown = data.enquiriesCaptured.state === "ready" || data.enquiriesCaptured.state === "zero"
   const maxActivity = data.activity && data.activity.length > 0
     ? Math.max(...data.activity.map(point => point.calls), 1)
     : 1
-  const minutesCaption = usedEstimate != null
-    ? "Minutes used, subscription-wide"
-    : "Minutes left, subscription-wide"
+  const callsKnown = data.callsHandled.state === "ready" || data.callsHandled.state === "zero"
+  const callsCount = callsKnown ? data.callsHandled.value ?? 0 : null
+  const activityCopy = data.activity && data.activity.length > 0
+    ? null
+    : callsCount === 0
+      ? "No calls are recorded for this period."
+      : callsCount != null
+        ? `Daily totals are not available for this period. ${callsCount} ${callsCount === 1 ? "call is" : "calls are"} recorded.`
+        : "Daily call counts are not available for this period."
 
   return (
     <div className="telloya-page telloya-home">
@@ -250,18 +269,28 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
         <a className="telloya-metric" href={`/portal/telloya/calls${locationQuery(location)}`} data-state={data.callsHandled.state}>
           <span>Calls answered</span>
           <strong>{metricDisplay(data.callsHandled.value, data.callsHandled.state)}</strong>
+          <small>{data.callsHandled.label}</small>
         </a>
         <a className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={data.enquiriesCaptured.state}>
-          <span>New enquiries</span>
+          <span>Enquiries</span>
           <strong>{metricDisplay(data.enquiriesCaptured.value, data.enquiriesCaptured.state)}</strong>
+          <small>{data.enquiriesCaptured.label}</small>
         </a>
-        <a className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={attentionState}>
+        <a className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
           <span>Needs attention</span>
-          <strong>{attentionState === "ready" ? attentionCount : metricDisplay(null, attentionState)}</strong>
+          <strong>{attentionKnown ? attentionCount : "—"}</strong>
+          <small>{attentionKnown ? "Latest enquiries shown" : "Unavailable"}</small>
         </a>
-        <a className="telloya-metric" href={`/portal/telloya/usage${locationQuery(location)}`} data-state={data.minutesRemaining.state}>
-          <span>{minutesCaption}</span>
-          <strong>{usedEstimate != null ? usedEstimate : metricDisplay(data.minutesRemaining.value, data.minutesRemaining.state)}</strong>
+        <a className="telloya-metric" href={`/portal/telloya/usage${locationQuery(location)}`} data-state={usage?.metricState ?? data.minutesRemaining.state}>
+          <span>{usedMinutes != null ? "Minutes used" : "Minutes remaining"}</span>
+          <strong>{usedMinutes != null ? usedMinutes : remainingMinutes != null ? remainingMinutes : "—"}</strong>
+          <small>
+            {includedMinutes != null && usedMinutes != null
+              ? `${includedMinutes} included`
+              : remainingMinutes != null
+                ? `${remainingMinutes} remaining`
+                : data.minutesRemaining.label}
+          </small>
         </a>
       </section>
 
@@ -270,6 +299,7 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
       {data.activity && data.activity.length > 0 ? (
         <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
           <h2 id="telloya-activity-heading">Call activity</h2>
+          <p>Daily counts for this location and period.</p>
           <div className="telloya-activity-chart" role="img" aria-label={data.activity.map(point => `${point.label} ${point.calls}`).join(", ")}>
             {data.activity.map(point => (
               <div key={point.label} className="telloya-activity-col">
@@ -291,7 +321,10 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
       ) : (
         <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
           <h2 id="telloya-activity-heading">Call activity</h2>
-          <p>No calls are recorded for this period yet.</p>
+          <p>{activityCopy}</p>
+          {callsCount != null && callsCount > 0 ? (
+            <p><a href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</a></p>
+          ) : null}
         </section>
       )}
 
@@ -330,15 +363,37 @@ export function TelloyaOverviewView({ data }: { data: TelloyaOverview }) {
       <aside className="telloya-home-side">
         <section className="telloya-panel-card" aria-labelledby="telloya-usage-side">
           <h2 id="telloya-usage-side">Plan usage</h2>
-          <p className="telloya-side-figure">{usedEstimate != null ? usedEstimate : metricDisplay(data.minutesRemaining.value, data.minutesRemaining.state)}</p>
-          <p>{data.minutesRemaining.label}</p>
+          {usedMinutes != null || includedMinutes != null || remainingMinutes != null ? (
+            <dl className="telloya-usage-lines">
+              <div><dt>Used</dt><dd>{usedMinutes ?? "—"}</dd></div>
+              <div><dt>Allowance</dt><dd>{includedMinutes ?? "—"}</dd></div>
+              <div><dt>Remaining</dt><dd>{remainingMinutes ?? "—"}</dd></div>
+            </dl>
+          ) : (
+            <p>{data.minutesRemaining.label}</p>
+          )}
           <p><a href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</a></p>
         </section>
         <section className="telloya-panel-card" aria-labelledby="telloya-calls-side">
           <h2 id="telloya-calls-side">Recent calls</h2>
-          <p>{data.callsHandled.state === "ready" || data.callsHandled.state === "zero"
-            ? `${metricDisplay(data.callsHandled.value, data.callsHandled.state)} answered in this view.`
-            : "Call history is not available until the service is answering calls."}</p>
+          {recentCalls && recentCalls.length > 0 ? (
+            <ul className="telloya-list">
+              {recentCalls.map(call => (
+                <li key={call.selector}>
+                  <a href={`/portal/telloya/calls${locationQuery(location)}`}>
+                    <span>{when(call.occurredAt)}</span>
+                    <span>{call.locationName} · {call.statusLabel}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : recentCalls && callsCount === 0 ? (
+            <p>No calls to show for this period.</p>
+          ) : callsCount != null ? (
+            <p>{callsCount} {callsCount === 1 ? "call" : "calls"} answered this period. Open Calls for the list.</p>
+          ) : (
+            <p>Call history is not available for this view.</p>
+          )}
           <p><a href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</a></p>
         </section>
       </aside>
@@ -785,6 +840,7 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
       ) : null}
 
         <p className="telloya-shared-links">
+          <a href="/portal/onboarding/setup">Setup and connection history</a>
           <a href="/portal/messages">Request changes</a>
           <a href={data.billingHref}>Billing and receipts</a>
           <a href={data.supportHref}>Contact support</a>

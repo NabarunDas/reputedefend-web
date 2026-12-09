@@ -23,7 +23,7 @@ const location: ReceptionistReviewLocation = {
     accent: "British",
     hours: "Monday to Friday, 8am to 5pm.",
     hoursNote: "Closed on bank holidays.",
-    outOfHours: "Take a message and say the team will call back on the next working day.",
+    outOfHours: "Take a message. Do not promise a visit time or a return call.",
     callerFields: ["Caller name", "Telephone number", "Job address"],
     services: ["Emergency callouts", "Boiler servicing"],
     faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],

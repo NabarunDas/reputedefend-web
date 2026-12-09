@@ -48,7 +48,7 @@ function allowedPortalHref(href: string) {
     /^\/portal\/onboarding\/offer\/\$\{[^}]+\}$/,
     /^\/portal\/onboarding\/setup$/,
     /^\/portal\/onboarding\/setup\/visual(?:\?state=approval)?$/,
-    /^\/portal\/onboarding\/setup\/\$\{[^}]+\}\/(?:questionnaire|connection)$/,
+    /^\/portal\/onboarding\/setup\/\$\{[^}]+\}\/(?:questionnaire|connection|receptionist)$/,
     /^\/portal\/recovery$/,
     /^\/portal\/telloya$/,
     /^\/portal\/telloya\/(?:calls|enquiries|usage|settings)$/,

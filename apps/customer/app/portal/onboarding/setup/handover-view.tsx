@@ -114,9 +114,6 @@ function PaymentSummary({ model }: { model: SetupCentreModel }) {
           <a className="portal-button secondary" href={payment.receiptHref}>View receipt</a>
         </p>
       ) : null}
-      {model.financialVerified && model.message ? (
-        <p className="setup-centre-payment-note">{model.message}</p>
-      ) : null}
     </section>
   )
 }
@@ -339,7 +336,7 @@ function SubscriptionSetup({
       {model.showReceptionistNext && model.primaryAction ? (
         <section className="ty-hero setup-centre-questionnaire setup-centre-next setup-centre-span" aria-labelledby="setup-receptionist-next-heading">
           <div>
-            <p className="ty-eyebrow">{model.primaryAction.label === "Review your receptionist" ? "Next step · Receptionist review" : model.primaryAction.label === "Waiting for Telloya" ? "Next step · Controlled test" : "Next step"}</p>
+            <p className="ty-eyebrow">{model.primaryAction.label === "Review your receptionist" ? "Next step · Receptionist review" : "Next step"}</p>
             <h2 id="setup-receptionist-next-heading">
               {model.primaryAction.label === "Review your receptionist"
                 ? "Meet your new receptionist."
@@ -385,9 +382,6 @@ function SubscriptionSetup({
         </section>
       ) : null}
       <ForwardingSection model={model} />
-      <div className="setup-centre-span">
-        <SupportLinks backHref="/portal/products" backLabel="Back to My Products" />
-      </div>
     </article>
   )
 }

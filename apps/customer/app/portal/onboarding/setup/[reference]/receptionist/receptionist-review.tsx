@@ -10,6 +10,12 @@ const examples = [
   "Please ask for the job address before taking a message.",
 ]
 
+const promisedReturn = /\b(will call|we will call|we'll call|call you back|calls you back|callback on the next|next working day)\b/i
+
+function promisesReturnCall(value: string | null | undefined) {
+  return typeof value === "string" && promisedReturn.test(value)
+}
+
 export function ReceptionistReviewForm({
   reference,
   businessName,
@@ -132,7 +138,10 @@ export function ReceptionistReviewForm({
             <h3 id="rx-handling">Call handling & updates</h3>
             <p><strong>Out of hours.</strong> {place.snapshot.outOfHours ?? "Not published with this version."}</p>
             <p><strong>Urgent calls.</strong> {place.snapshot.urgent ?? "Not published with this version."}</p>
-            <p><strong>Messages.</strong> {place.snapshot.callback ?? "Not published with this version."} This is not a guaranteed callback.</p>
+            <p><strong>Messages.</strong> {place.snapshot.callback ?? "Not published with this version."}</p>
+            {promisesReturnCall(place.snapshot.outOfHours) || promisesReturnCall(place.snapshot.callback) || promisesReturnCall(place.snapshot.urgent) ? (
+              <p className="rx-conflict" role="status">This wording promises a return call. Approval does not make that a guarantee. Ask the setup team to review it if that is not what you agreed.</p>
+            ) : null}
             <p><strong>Handling.</strong> {place.snapshot.handling ?? "Not published with this version."}</p>
             <p><strong>Notifications.</strong> {place.snapshot.notifications ?? "Not published with this version."}</p>
           </section>
@@ -151,7 +160,7 @@ export function ReceptionistReviewForm({
       {canDecide ? (
         <section className="rx-decision" aria-label="Your decision">
           <h3>Happy with {name}?</h3>
-          <p>Approve the agreed setup. Your telephone connection will be checked before activation. Approval does not turn the receptionist on.</p>
+          <p>Approve the agreed setup. Approval does not turn the receptionist on.</p>
           <div className="rx-actions">
             <button type="button" className="rx-secondary" disabled={pending} onClick={() => setChangesOpen(true)}>Request changes</button>
             <button type="button" className="rx-primary" disabled={pending || !snapshotReady} onClick={() => void send("accepted")}>Approve receptionist</button>
@@ -173,7 +182,6 @@ export function ReceptionistReviewForm({
               }}>Send change request</button>
             </div>
           ) : null}
-          <p className="rx-note">Approving records your decision. It does not turn the receptionist on or start live calls.</p>
         </section>
       ) : null}
       {message ? <p role="status">{message}</p> : null}

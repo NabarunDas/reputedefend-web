@@ -28,6 +28,7 @@ export type ProductPresentationStatus = "open" | "exploring" | "unavailable"
 
 export type ProductActionKind =
   | "review_offer"
+  | "complete_payment"
   | "view_accepted_offer"
   | "track_progress"
   | "open_workspace"
@@ -116,12 +117,28 @@ export type ProductSources = {
   commercial?: CommercialProjection
   /** Absent when the onboarding read was not attempted. Unavailable is not "no request". */
   onboarding?: OnboardingRead
+  /**
+   * Structured setup handover. Absent when that read is not enabled.
+   * Unavailable is not "unpaid" and is not "paid".
+   */
+  telloyaServices?: TelloyaServiceRead
 }
+
+export type TelloyaServiceRecord = {
+  reference: string
+  businessName: string
+  plan: "Basic" | "Growth" | "Pro" | "Custom" | null
+  financialStatus: "awaiting_payment" | "verified" | "unverified"
+  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+}
+
+export type TelloyaServiceRead =
+  | { status: "ready"; services: readonly TelloyaServiceRecord[] }
+  | { status: "unavailable" }
 
 const PROGRESS_HREF = "/portal/onboarding"
 const SETUP_HREF = "/portal/onboarding/setup"
-const PAYMENT_RECEIVED_STEP = "Payment received. Your AI receptionist setup has not started."
-const PAYMENT_CHECKING_STEP = "We're checking your payment. Don't start another payment while verification is in progress."
+const WORKSPACE_HREF = "/portal/telloya"
 const GUARD_PACKAGE_STEP = "Included in your package. Monitoring setup is pending."
 const GUARD_ALLOCATION_STEP = "Guard monitoring is not active from this bundle."
 
@@ -146,6 +163,7 @@ const STATUS_LABEL: Record<CommercialStatus, string> = {
 
 const ACTION_PRIORITY: Record<ProductActionKind, number> = {
   review_offer: 10,
+  complete_payment: 15,
   open_workspace: 20,
   view_setup: 30,
   view_accepted_offer: 40,
@@ -447,17 +465,7 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   }
   const statuses = contributingStatuses(commercial.businesses, "telloya")
   const locations = commercial.businesses.flatMap(business => business.telloya.locations)
-  const paymentReceived = statuses.length > 0
-    && statuses.every(status => status === "pending")
-    && locations.some(location => location.nextStep === PAYMENT_RECEIVED_STEP)
-  const paymentChecking = statuses.length > 0
-    && statuses.every(status => status === "pending")
-    && locations.some(location => location.nextStep === PAYMENT_CHECKING_STEP)
-  const label = paymentReceived
-    ? "Setup pending"
-    : paymentChecking
-      ? "Payment checking"
-      : summaryLabel(statuses)
+  const label = summaryLabel(statuses)
   const lines = detailLines(commercial.businesses, "telloya")
   if (label === STATUS_UNAVAILABLE) {
     return {
@@ -476,7 +484,9 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   const subscribed = label !== STATUS_LABEL.not_subscribed
   const canOpenWorkspace = telloyaWorkspaceEnabled()
     && (statuses.includes("active") || statuses.includes("pilot"))
-  const setupLink: ProductAction[] = paymentReceived && commercialSetupHandoverReadEnabled()
+  const structuredSetup = commercialSetupHandoverReadEnabled()
+    && statuses.some(status => status === "setup" || status === "ready_for_provider")
+  const setupLink: ProductAction[] = structuredSetup
     ? [{ label: "Continue setup", href: SETUP_HREF, kind: "view_setup" }]
     : []
   if (!subscribed) {
@@ -496,16 +506,10 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
     group: "yours",
     status: canOpenWorkspace ? "open" : "exploring",
     statusLabel: label,
-    context: paymentReceived
-      ? "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps."
-      : paymentChecking
-        ? "We're checking your payment. Don't start another payment while verification is in progress."
-        : lines ? sentence(lines) : null,
+    context: lines ? sentence(lines) : null,
     actions: canOpenWorkspace
       ? uniqueActions([openDashboard("/portal/telloya"), ...setupLink])
-      : paymentChecking
-        ? [{ label: "Open setup progress", href: "/portal/onboarding", kind: "track_progress" as const }, ...setupLink]
-        : setupLink,
+      : setupLink,
     attention: next,
     unavailableReason: null,
   }
@@ -638,6 +642,129 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
   }
 }
 
+function offerReference(href: string): string | null {
+  const match = href.match(/\/portal\/onboarding\/offer\/(VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})$/)
+  return match?.[1] ?? null
+}
+
+function serviceContext(services: readonly TelloyaServiceRecord[]): string | null {
+  const names = [...new Set(services.map(service => service.businessName.trim()).filter(name => name.length > 0))]
+  const plans = [...new Set(services.map(service => service.plan).filter((plan): plan is NonNullable<TelloyaServiceRecord["plan"]> => !!plan))]
+  const place = businessContext(names)
+  const plan = plans.length === 1 ? `${plans[0]} plan` : null
+  return [place, plan].filter((part): part is string => !!part).join(" · ") || null
+}
+
+const ENDED_LABELS = new Set(["Suspended", "Expired", "Cancelled"])
+
+/**
+ * Payment and setup come from the handover projection, not from a next-step sentence
+ * and not from an accepted offer on its own. A failed handover read leaves the card unchanged.
+ */
+function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | undefined): ProductCard {
+  if (!services || services.status !== "ready" || services.services.length === 0) return card
+  if (card.statusLabel && ENDED_LABELS.has(card.statusLabel)) return card
+  const rows = services.services
+  const byReference = new Map(rows.map(service => [service.reference, service]))
+  const verifiedSetup = rows.filter(service => service.financialStatus === "verified" && service.operationalStatus !== "active")
+  const live = rows.filter(service => service.operationalStatus === "active")
+  const checking = rows.some(service => service.financialStatus === "unverified")
+  const actions: ProductAction[] = []
+  if (verifiedSetup.length > 0) {
+    actions.push({ label: "Continue setup", href: SETUP_HREF, kind: "view_setup" })
+  }
+  if (live.length > 0 && telloyaWorkspaceEnabled()) {
+    actions.push(openDashboard("/portal/telloya"))
+  }
+  for (const action of card.actions) {
+    if (action.kind === "open_workspace" || action.kind === "view_setup") {
+      actions.push(action)
+      continue
+    }
+    if (action.kind === "track_progress" || action.kind === "discover" || action.kind === "enquire") {
+      if (verifiedSetup.length > 0 || live.length > 0 || checking) continue
+      actions.push(action)
+      continue
+    }
+    const reference = offerReference(action.href)
+    const service = reference ? byReference.get(reference) : undefined
+    if (action.kind === "review_offer") {
+      if (service?.financialStatus === "verified" || service?.financialStatus === "unverified") continue
+      actions.push(action)
+      continue
+    }
+    if (action.kind === "view_accepted_offer") {
+      if (service?.financialStatus === "verified") {
+        actions.push(action)
+        continue
+      }
+      if (service?.financialStatus === "unverified") continue
+      const place = action.label.includes(" · ") ? action.label.slice(action.label.indexOf(" · ")) : ""
+      actions.push({
+        label: `Complete payment${place}`,
+        href: action.href,
+        kind: "complete_payment",
+      })
+    }
+  }
+  if (checking && verifiedSetup.length === 0 && live.length === 0) {
+    return {
+      ...card,
+      group: "yours",
+      status: "exploring",
+      statusLabel: "Payment checking",
+      context: "We're checking your payment. Don't start another payment while verification is in progress.",
+      actions: uniqueActions(actions),
+      attention: null,
+    }
+  }
+  if (verifiedSetup.length === 0 && live.length === 0) {
+    return { ...card, actions: uniqueActions(actions) }
+  }
+  const described = verifiedSetup.length > 0 ? verifiedSetup : live
+  return {
+    ...card,
+    group: "yours",
+    status: live.length > 0 && telloyaWorkspaceEnabled() ? "open" : "exploring",
+    statusLabel: live.length > 0 && verifiedSetup.length > 0
+      ? "Partially active"
+      : live.length > 0
+        ? card.statusLabel && card.statusLabel !== STATUS_LABEL.pending
+          ? card.statusLabel
+          : "Active"
+        : "Setup in progress",
+    context: serviceContext(described),
+    actions: uniqueActions(actions),
+    attention: null,
+  }
+}
+
+/**
+ * Where a legacy progress URL should send this customer.
+ * Mixed paid and unpaid requests stay on the progress page. Null means do not redirect.
+ */
+export function telloyaLegacyDestination(input: {
+  requests: readonly OnboardingRequestView[]
+  services: readonly TelloyaServiceRecord[] | null
+  workspaceEnabled: boolean
+}): "/portal/onboarding/setup" | "/portal/telloya" | null {
+  const services = input.services
+  if (!services) return null
+  const open = input.requests.filter(request => !historyRequest(request))
+  const verifiedSetup = services.filter(service => service.financialStatus === "verified" && service.operationalStatus !== "active")
+  const live = services.filter(service => service.operationalStatus === "active")
+  const byReference = new Map(services.map(service => [service.reference, service]))
+  const unresolved = open.filter(request => {
+    if (!request.offerRef) return true
+    const service = byReference.get(request.offerRef)
+    return service?.financialStatus !== "verified"
+  })
+  if (unresolved.length > 0) return null
+  if (verifiedSetup.length > 0 && live.length === 0) return SETUP_HREF
+  if (live.length > 0 && verifiedSetup.length === 0 && input.workspaceEnabled) return WORKSPACE_HREF
+  return null
+}
+
 /** Hub-level next actions drawn from owned products, ordered by structured priority. */
 export function hubPriorityActions(products: readonly ProductCard[]): ProductAction[] {
   const actionable = products
@@ -648,5 +775,12 @@ export function hubPriorityActions(products: readonly ProductCard[]): ProductAct
 }
 
 export function presentProducts(sources: ProductSources): ProductCard[] {
-  return [recoveryTile(sources), guardTile(sources), applyOnboarding(telloyaTile(sources.commercial), sources.onboarding)]
+  return [
+    recoveryTile(sources),
+    guardTile(sources),
+    applyTelloyaServices(
+      applyOnboarding(telloyaTile(sources.commercial), sources.onboarding),
+      sources.telloyaServices,
+    ),
+  ]
 }

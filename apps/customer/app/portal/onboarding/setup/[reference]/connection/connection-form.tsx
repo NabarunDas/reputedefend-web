@@ -82,7 +82,7 @@ export function ConnectionForm({
           <h2>{place.e164 ? "Your answering number is ready." : "We\u2019re preparing your connection."}</h2>
           <p>{place.e164
             ? "Configure forwarding with your own telephone provider, then tell us. That confirmation is not a technical check, and the receptionist is not answering live calls."
-            : "Telloya will let you know when it is ready to connect. There is no number to copy until then, and the receptionist is not answering live calls."}</p>
+            : "We\u2019ll let you know when it\u2019s time to connect your business phone. No action is needed from you right now. The receptionist is not answering live calls."}</p>
         </div>
       </div>
       <div className="ty-cols">

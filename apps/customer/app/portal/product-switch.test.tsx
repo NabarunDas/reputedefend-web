@@ -7,7 +7,7 @@ import { ProductSwitch } from "./product-switch"
 import type { ProductSwitchChoice } from "@/lib/portal/products/switch"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal/recovery" }))
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }))
 
 const open: ProductSwitchChoice[] = [
   { key: "recovery", name: "Recovery & Review Support", kind: "open", href: "/portal/recovery", note: null },

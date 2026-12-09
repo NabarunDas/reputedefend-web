@@ -32,6 +32,7 @@ function allowedPortalHref(href: string) {
     /^\/portal\/cases\/\$\{[^}]+\}\/(?:documents|service|payments|quotation)$/,
     /^\/portal\/documents$/,
     /^\/portal\/payments$/,
+    /^\/portal\/payments\?product=telloya$/,
     /^\/portal\/payments\/receipt\?selector=\$\{[^}]+\}$/,
     /^\/portal\/payments\/commercial-receipt\?selector=\$\{[^}]+\}$/,
     /^\/portal\/payments\/invoice\?reference=\$\{[^}]+\}\&selector=\$\{[^}]+\}$/,

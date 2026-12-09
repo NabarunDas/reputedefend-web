@@ -36,7 +36,8 @@ export default function CommercialReceiptVisualPage() {
   return (
     <div className={`billing-page ${styles.page}`}>
       <p className={`billing-page-tools ${styles.tools}`}>
-        <a className="portal-button secondary" href="/portal/payments">Back to billing</a>
+        <p className="ty-fine">Sample for layout review. Not a customer record.</p>
+        <a className="portal-button secondary" href="/portal/payments?product=telloya">Back to billing</a>
         <a className="portal-button secondary" href="/portal/onboarding/setup">Back to Setup Centre</a>
         <a className="portal-button" href={`/api/portal/payments/commercial-receipt?selector=${selector}`}>
           Download PDF

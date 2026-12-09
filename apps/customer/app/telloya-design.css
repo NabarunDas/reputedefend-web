@@ -260,6 +260,7 @@ body:has(.telloya-app) {
 
 .ty-hero .ty-eyebrow { color: #d1b475; }
 .ty-hero h2 { margin: 0 0 8px; font-size: 1.55rem; font-weight: 650; letter-spacing: -0.02em; color: #fff; }
+.ty-hero a.ty-on-dark { color: #e6f3eb; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .ty-hero p { margin: 0; color: #d7e4dc; max-width: 62ch; }
 
 .ty-primary,
@@ -546,4 +547,34 @@ body:has(.telloya-app) {
 
 @media (min-width: 761px) {
   .telloya-tabbar { display: none; }
+}
+
+.telloya-app .messages-page,
+.telloya-app .account-page,
+.telloya-app .payments-page,
+.telloya-app .billing-page {
+  color: #142c25;
+}
+
+.telloya-app .messages-page h1,
+.telloya-app .account-page h1,
+.telloya-app .payments-page h1,
+.telloya-app .billing-page h1 {
+  font-size: 1.65rem;
+  letter-spacing: -0.02em;
+}
+
+.telloya-app .message-group,
+.telloya-app .account-page .state-panel,
+.telloya-app .payments-page section,
+.telloya-app .billing-page {
+  border: 1px solid #dfe6df;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.telloya-app .message-group,
+.telloya-app .payments-page section {
+  padding: 8px 16px 12px;
+  margin-bottom: 12px;
 }

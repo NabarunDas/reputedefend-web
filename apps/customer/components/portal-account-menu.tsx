@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { SignOutButton } from "@/app/portal/sign-out-button"
+import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 
 /**
  * Accessible account menu for the Customer Portal header.
@@ -12,6 +14,7 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
   const menuId = useId()
   const root = useRef<HTMLDivElement>(null)
   const label = accountName && accountName !== "My account" ? accountName : "Account"
+  const accountHref = withProductContext("/portal/account", parseProductContext(useSearchParams().get("product")))
 
   useEffect(() => {
     if (!open) return
@@ -46,7 +49,7 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
       </button>
       {open ? (
         <div className="products-account-menu" id={menuId} role="menu">
-          <a className="products-account-item" role="menuitem" href="/portal/account" onClick={() => setOpen(false)}>Account</a>
+          <a className="products-account-item" role="menuitem" href={accountHref} onClick={() => setOpen(false)}>Account</a>
           <a className="products-account-item" role="menuitem" href="mailto:contact@profilerelaunch.com" onClick={() => setOpen(false)}>Help</a>
           <div className="products-account-item products-account-signout" role="none">
             <SignOutButton />

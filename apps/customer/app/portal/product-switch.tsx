@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { currentProductKey, type ProductSwitchChoice } from "@/lib/portal/products/switch"
 
 const productsHome = { label: "My Products", href: "/portal/products" } as const
@@ -12,6 +12,7 @@ function external(href: string) {
 
 export function ProductSwitch({ initial, defaultOpen = false }: { initial?: ProductSwitchChoice[] | null; defaultOpen?: boolean } = {}) {
   const pathname = usePathname() ?? ""
+  const search = useSearchParams()
   const menuId = useId()
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -19,7 +20,7 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
   const [open, setOpen] = useState(defaultOpen)
   const [choices, setChoices] = useState<ProductSwitchChoice[] | null | undefined>(initial)
   const [failed, setFailed] = useState(initial === null)
-  const current = currentProductKey(pathname)
+  const current = currentProductKey(pathname, search.get("product"))
 
   useEffect(() => {
     if (seenPath.current === pathname) return

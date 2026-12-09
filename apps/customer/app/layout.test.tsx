@@ -17,6 +17,7 @@ vi.mock("next/font/google", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn() }),
 }))
 

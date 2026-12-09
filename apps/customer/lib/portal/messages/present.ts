@@ -29,9 +29,9 @@ const PORTAL_PATH = /^\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}(?:\/
 const URL_TOKEN = /https:\/\/[^\s<>"'`]+/gi
 const PORTAL_CONTEXT = /^[a-f0-9]{32}$/
 
-const RETURN_SEARCH = /^\?before=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})&selector=(?:mc|mm)-[a-f0-9]{64}$/
+const RETURN_SEARCH = /^\?before=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})&selector=(?:mc|mm)-[a-f0-9]{64}(?:&product=(?:telloya|recovery|guard))?$/
 const RETURN_GROUP = /^(?:case-(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}|case-note-[0-9a-f]{1,8}|other-messages)$/
-const RETURN_HREF = /^\/portal\/messages(?:\?before=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})&selector=(?:mc|mm)-[a-f0-9]{64})?#(?:case-(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}|case-note-[0-9a-f]{1,8}|other-messages)$/
+const RETURN_HREF = /^\/portal\/messages(?:\?before=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})&selector=(?:mc|mm)-[a-f0-9]{64}(?:&product=(?:telloya|recovery|guard))?)?#(?:case-(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}|case-note-[0-9a-f]{1,8}|other-messages)$/
 
 export type MessageTextPart = { type: "text"; value: string } | { type: "link"; href: string }
 

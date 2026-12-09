@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
+import { withProductContext, type PortalProductContext } from "@/lib/portal/product-context"
 
 const dashboard = { label: "Dashboard", href: "/portal" } as const
 const recoveryDashboard = { label: "Dashboard", href: "/portal/recovery" } as const
@@ -19,8 +20,13 @@ const recoveryMore = [messages, payments, account] as const
 export type PortalNavMode = "legacy" | "recovery" | "guard" | "account"
 
 function current(pathname: string, href: string) {
-  if (href === "/portal") return pathname === "/portal"
-  return pathname === href || pathname.startsWith(`${href}/`)
+  const path = href.split("?")[0]
+  if (path === "/portal") return pathname === "/portal"
+  return pathname === path || pathname.startsWith(`${path}/`)
+}
+
+function linked(href: string, product: PortalProductContext | null) {
+  return withProductContext(href, product)
 }
 
 export function PortalNav({ defaultOpen = false, mode = "legacy" }: { defaultOpen?: boolean; mode?: PortalNavMode } = {}) {
@@ -30,14 +36,17 @@ export function PortalNav({ defaultOpen = false, mode = "legacy" }: { defaultOpe
   const menuRef = useRef<HTMLUListElement>(null)
   const seenPath = useRef(pathname)
   const [open, setOpen] = useState(defaultOpen)
-  const primary = mode === "guard"
+  const product: PortalProductContext | null = mode === "recovery" ? "recovery" : mode === "guard" ? "guard" : null
+  const primary = (mode === "guard"
     ? [guardItem, account]
     : mode === "account"
       ? [account]
       : mode === "recovery"
         ? [recoveryDashboard, cases, documents]
         : [dashboard, cases, documents]
-  const more = mode === "guard" || mode === "account" ? [] : mode === "recovery" ? recoveryMore : legacyMore
+  ).map(item => ({ ...item, href: linked(item.href, product) }))
+  const more = (mode === "guard" || mode === "account" ? [] : mode === "recovery" ? recoveryMore : legacyMore)
+    .map(item => ({ ...item, href: linked(item.href, product) }))
   const activeMore = more.find(item => current(pathname, item.href))
 
   useEffect(() => {

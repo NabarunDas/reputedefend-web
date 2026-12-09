@@ -428,7 +428,7 @@ describe("presentSetupCentre", () => {
     expect(model.forwardingShared).toEqual([])
     expect(model.milestones.find(step => step.key === "telephone")?.detail).toMatch(/no number to copy/i)
     expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/\+44/)
-    expect(model.primaryAction?.note).toMatch(/not answering calls/i)
+    expect(model.primaryAction?.note).toMatch(/not answering live calls/i)
     expect(model.milestones.find(step => step.key === "preview")?.state).toBe("complete")
     expect(model.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_telloya")
     const released = presentSetupCentre({

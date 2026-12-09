@@ -97,7 +97,10 @@ describe("product switch choices", () => {
   it("names the current workspace without treating Account as a product", () => {
     expect(currentProductKey("/portal/recovery")).toBe("recovery")
     expect(currentProductKey("/portal/cases/PR-26-ABCDEF/documents")).toBe("recovery")
-    expect(currentProductKey("/portal/payments")).toBe("recovery")
+    expect(currentProductKey("/portal/payments")).toBeNull()
+    expect(currentProductKey("/portal/payments", "recovery")).toBe("recovery")
+    expect(currentProductKey("/portal/account", "telloya")).toBe("telloya")
+    expect(currentProductKey("/portal/messages", "nope")).toBeNull()
     expect(currentProductKey("/portal/guard")).toBe("guard")
     expect(currentProductKey("/portal/guard/document")).toBe("guard")
     expect(currentProductKey("/portal/account")).toBeNull()

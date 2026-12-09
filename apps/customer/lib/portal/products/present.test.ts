@@ -971,8 +971,8 @@ describe("product launcher", () => {
     }))
     const telloya = tile(paid, "telloya")
     const guard = tile(paid, "guard")
-    expect(telloya.statusLabel).toBe("Setup pending")
-    expect(telloya.context).toBe("Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.")
+    expect(telloya.statusLabel).toBe("Pending")
+    expect(telloya.context).toBe("Harbour Bakery, High Street: Pending.")
     expect(telloya.actions).toEqual([])
     expect(telloya.unavailableReason).toBeNull()
     expect(guard.statusLabel).toBe("Setup pending")
@@ -1028,13 +1028,25 @@ describe("product launcher", () => {
             locations: [{
               locationName: "High Street",
               status: "pending",
-              nextStep: "Payment received. Your AI receptionist setup has not started.",
+              nextStep: "Telloya is not active yet.",
             }],
           },
           guard: { status: "not_subscribed", locations: [] },
         }],
       },
+      telloyaServices: {
+        status: "ready",
+        services: [{
+          reference: "VC-26-AB2347",
+          businessName: "Harbour Bakery",
+          plan: "Growth",
+          financialStatus: "verified",
+          operationalStatus: "setup_started",
+        }],
+      },
     })), "telloya")
+    expect(linked.statusLabel).toBe("Setup in progress")
+    expect(linked.context).toBe("Harbour Bakery · Growth plan")
     expect(linked.actions).toEqual([{ label: "Continue setup", href: "/portal/onboarding/setup", kind: "view_setup" }])
     vi.unstubAllEnvs()
   })

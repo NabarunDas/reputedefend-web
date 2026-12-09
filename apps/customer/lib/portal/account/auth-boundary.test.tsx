@@ -14,6 +14,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => router,
 }))
 vi.mock("@/lib/portal/account/document", () => ({

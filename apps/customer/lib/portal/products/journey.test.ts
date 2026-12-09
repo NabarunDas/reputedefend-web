@@ -1,0 +1,154 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import type { OnboardingRequestView } from "@/lib/portal/onboarding/types"
+import { presentProducts, telloyaLegacyDestination, type ProductSources, type TelloyaServiceRecord } from "./present"
+
+afterEach(() => vi.unstubAllEnvs())
+
+function request(overrides: Partial<OnboardingRequestView> = {}): OnboardingRequestView {
+  return {
+    product: "Telloya",
+    stage: "awaiting_customer",
+    statusLabel: "Offer accepted",
+    waitingFor: "you",
+    customerActionRequired: true,
+    businessName: "ABC Plumbing",
+    locations: ["High Street"],
+    completed: ["Offer accepted"],
+    nextStep: "Payment follows.",
+    receivedAt: "2026-11-01T09:00:00.000Z",
+    updatedAt: "2026-11-02T09:00:00.000Z",
+    offerRef: "VC-26-AB2347",
+    offerState: "accepted",
+    ...overrides,
+  }
+}
+
+function service(overrides: Partial<TelloyaServiceRecord> = {}): TelloyaServiceRecord {
+  return {
+    reference: "VC-26-AB2347",
+    businessName: "ABC Plumbing",
+    plan: "Growth",
+    financialStatus: "verified",
+    operationalStatus: "setup_started",
+    ...overrides,
+  }
+}
+
+function sources(extra: Partial<ProductSources> = {}): ProductSources {
+  return {
+    recovery: {
+      status: "ready",
+      dashboard: { summary: { activeCases: 0, attentionCases: 0, previousCases: 0 }, attentionCases: [], recentCases: [] },
+    },
+    guard: { status: "ready", locations: [] },
+    commercial: {
+      reads: { telloya: "ok", guard: "ok" },
+      businesses: [{
+        businessName: "ABC Plumbing",
+        telloya: {
+          status: "pending",
+          locations: [{ locationName: "High Street", status: "pending", nextStep: "Telloya is not active yet." }],
+        },
+        guard: { status: "not_subscribed", locations: [] },
+      }],
+    },
+    onboarding: { status: "ready", requests: [request()] },
+    ...extra,
+  }
+}
+
+describe("Telloya product journey", () => {
+  it("sends a verified setup subscription to Setup Centre and keeps the accepted offer secondary", () => {
+    vi.stubEnv("CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED", "true")
+    const card = presentProducts(sources({
+      telloyaServices: { status: "ready", services: [service()] },
+    }))[2]
+    expect(card.statusLabel).toBe("Setup in progress")
+    expect(card.context).toBe("ABC Plumbing · Growth plan")
+    expect(card.context).not.toContain("ABC Plumbing: Pending")
+    expect(card.actions.map(action => action.label)).toEqual(["Continue setup", "View accepted offer"])
+    expect(card.actions[0].href).toBe("/portal/onboarding/setup")
+    expect(card.attention).toBeNull()
+  })
+
+  it("does not treat the old payment sentence as paid when the handover is unavailable", () => {
+    const card = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: {
+            status: "pending",
+            locations: [{
+              locationName: "High Street",
+              status: "pending",
+              nextStep: "Payment received. Your AI receptionist setup has not started.",
+            }],
+          },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: { status: "unavailable" },
+    }))[2]
+    expect(card.actions.some(action => action.kind === "view_setup")).toBe(false)
+    expect(card.statusLabel).not.toBe("Setup in progress")
+  })
+
+  it("opens an active service and does not make the accepted offer the primary action", () => {
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED", "true")
+    const card = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: { status: "ready", services: [service({ operationalStatus: "active" })] },
+    }))[2]
+    expect(card.actions[0]).toMatchObject({ kind: "open_workspace", href: "/portal/telloya" })
+    expect(card.actions.some(action => action.kind === "view_setup")).toBe(false)
+  })
+
+  it("keeps an accepted unpaid offer on the existing payment page and a checking payment off that page", () => {
+    vi.stubEnv("CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED", "true")
+    const unpaid = presentProducts(sources({
+      telloyaServices: { status: "ready", services: [service({ financialStatus: "awaiting_payment", operationalStatus: "not_started", plan: null })] },
+    }))[2]
+    expect(unpaid.actions[0]).toEqual({
+      label: "Complete payment",
+      href: "/portal/onboarding/offer/VC-26-AB2347",
+      kind: "complete_payment",
+    })
+    const checking = presentProducts(sources({
+      telloyaServices: { status: "ready", services: [service({ financialStatus: "unverified", operationalStatus: "not_started" })] },
+    }))[2]
+    expect(checking.statusLabel).toBe("Payment checking")
+    expect(checking.actions).toEqual([])
+  })
+
+  it("keeps a pre-offer request on progress and does not redirect a mixed unpaid subscription", () => {
+    const beforeOffer = presentProducts(sources({
+      onboarding: { status: "ready", requests: [request({ offerRef: null, offerState: null, stage: "under_review", statusLabel: "Under review" })] },
+    }))[2]
+    expect(beforeOffer.actions).toEqual([{ label: "View progress", href: "/portal/onboarding", kind: "track_progress" }])
+    expect(telloyaLegacyDestination({
+      requests: [request(), request({ offerRef: "VC-26-CD5678", offerState: "eligible", businessName: "North Yard" })],
+      services: [service()],
+      workspaceEnabled: true,
+    })).toBeNull()
+    expect(telloyaLegacyDestination({
+      requests: [request()],
+      services: [service()],
+      workspaceEnabled: false,
+    })).toBe("/portal/onboarding/setup")
+    expect(telloyaLegacyDestination({
+      requests: [request()],
+      services: [service({ operationalStatus: "active" })],
+      workspaceEnabled: true,
+    })).toBe("/portal/telloya")
+  })
+})

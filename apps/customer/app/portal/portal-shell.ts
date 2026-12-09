@@ -1,17 +1,25 @@
+import { isSharedPortalPath, parseProductContext } from "@/lib/portal/product-context"
+
 export type PortalShell = "legacy" | "launcher" | "recovery" | "guard" | "account" | "onboarding" | "telloya"
 
 /**
  * The product launcher is not a workspace. Hub off keeps the original bar.
  * `/portal` uses the launcher shell while it redirects, so the Recovery tabs
- * do not flash before My Products. Account is neutral: it is not a Recovery route.
- * Authorized Telloya onboarding, offer, payment and setup routes use a Telloya
- * product identity while Switch Product and Account stay shared.
+ * do not flash before My Products. Account, Messages and Billing are shared.
+ * Without an allowlisted product they stay neutral. Telloya onboarding, offer
+ * and setup routes use a Telloya product identity.
  */
-export function selectPortalShell(pathname: string, hub: boolean): PortalShell {
+export function selectPortalShell(pathname: string, hub: boolean, product?: string | null): PortalShell {
   if (!hub) return "legacy"
   if (pathname === "/portal" || pathname === "/portal/products" || pathname.startsWith("/portal/products/")) return "launcher"
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"
-  if (pathname === "/portal/account" || pathname.startsWith("/portal/account/")) return "account"
+  if (isSharedPortalPath(pathname)) {
+    const context = parseProductContext(product)
+    if (context === "telloya") return "telloya"
+    if (context === "guard") return "guard"
+    if (context === "recovery") return "recovery"
+    return "account"
+  }
   if (pathname === "/portal/telloya" || pathname.startsWith("/portal/telloya/")) return "telloya"
   if (
     pathname === "/portal/onboarding"
@@ -52,8 +60,15 @@ export function workspaceHeading(pathname: string, shell: PortalShell): { produc
             : "Dashboard"
     return { product: "Recovery & Review Support", destination }
   }
-  if (shell === "account") return { product: null, destination: "Account" }
+  if (shell === "account") {
+    if (pathname === "/portal/messages" || pathname.startsWith("/portal/messages/")) return { product: null, destination: "Messages" }
+    if (pathname === "/portal/payments" || pathname.startsWith("/portal/payments/")) return { product: null, destination: "Billing" }
+    return { product: null, destination: "Account" }
+  }
   if (shell === "telloya") {
+    if (pathname === "/portal/account" || pathname.startsWith("/portal/account/")) return { product: "Telloya", destination: "Account" }
+    if (pathname === "/portal/messages" || pathname.startsWith("/portal/messages/")) return { product: "Telloya", destination: "Messages" }
+    if (pathname === "/portal/payments" || pathname.startsWith("/portal/payments/")) return { product: "Telloya", destination: "Billing" }
     if (pathname.startsWith("/portal/onboarding/offer/")) return { product: "Telloya", destination: "Your offer" }
     if (pathname.startsWith("/portal/onboarding/setup")) return { product: "Telloya", destination: "Setup" }
     if (pathname === "/portal/onboarding" || pathname.startsWith("/portal/onboarding/")) {

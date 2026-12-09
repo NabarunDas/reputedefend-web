@@ -209,7 +209,7 @@ describe("portal shell", () => {
     expect(dashboard).toHaveAttribute("aria-current", "page")
     expect(screen.queryByRole("link", { name: "Relaunch Guard" })).toBeNull()
     expect(screen.getByRole("link", { name: "Cases" })).toHaveAttribute("href", "/portal/cases")
-    expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/portal/payments")
+    expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/portal/payments?product=recovery")
   })
 
   it("uses a launcher shell on My Products and a Guard shell without Recovery tabs", () => {

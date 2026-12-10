@@ -2,7 +2,9 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import type { TelloyaOperationRow } from "@/lib/commercial/telloya-operational-monitor"
 import { PageHeader } from "../../../ui"
+import type { VoiceHealth } from "@/lib/commercial/voice-health"
 import { TelloyaOperationsView } from "../telloya-operations-view"
+import { VoiceIntegrationHealth } from "../voice-health"
 
 export const metadata = { title: "Telloya operations visual" }
 
@@ -34,6 +36,43 @@ const fixture: TelloyaOperationRow[] = [
   },
 ]
 
+const health: VoiceHealth = {
+  note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt. It does not mean Retell did not send the event.",
+  counts: {
+    receipts: 4,
+    accepted: 3,
+    conflicts: 1,
+    diagnostics: 1,
+    admissionsWithoutRecordedLifecycle: 1,
+  },
+  calls: [
+    {
+      callRef: "call_visual_recorded",
+      environment: "dev",
+      receipts: ["call_ended", "call_analyzed"],
+      diagnosticReasons: [],
+      lastObservedAt: "2026-12-10T09:14:00.000Z",
+      durationSeconds: 94,
+      summaryStored: true,
+      scope: "controlled_test",
+      noticeStatus: "draft",
+      lifecycle: "processed",
+    },
+    {
+      callRef: "call_visual_unrecorded",
+      environment: "dev",
+      receipts: [],
+      diagnosticReasons: ["signature_rejected"],
+      lastObservedAt: "2026-12-10T08:02:00.000Z",
+      durationSeconds: null,
+      summaryStored: false,
+      scope: null,
+      noticeStatus: null,
+      lifecycle: "Not recorded / awaiting reconciliation",
+    },
+  ],
+}
+
 export default function TelloyaOperationsVisualPage() {
   if (process.env.NODE_ENV === "production") notFound()
   return <section className="page">
@@ -43,5 +82,6 @@ export default function TelloyaOperationsVisualPage() {
       description="Service status for allocated Telloya numbers. Caller names, transcripts and recordings are not shown. Live admission and activation stay closed."
     />
     <TelloyaOperationsView items={fixture} />
+    <VoiceIntegrationHealth health={health} />
   </section>
 }

@@ -24,7 +24,14 @@ Reuse the existing Twilio SIP trunk `profilerelaunch-retell-test`, the imported 
 
 This file only names the public ingest and diagnostic arguments and lets a diagnostic row record `unsupported` or `unparsed`. It does not change the ingest body. `20261209160000_telloya_voice_operations_v1.sql` is unchanged: 193218 bytes, MD5 `e8d9115460eda429f3e51f6e5d74099b`, SHA-256 `4786d57935f174a3664d765667bea389fb09240db2e34b929efe6bb78998c130`. `20261209140000_telloya_customer_experience_v1.sql` is unchanged: 102826 bytes, MD5 `09f88c82cd1b8da441b393ca44710567`, SHA-256 `b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf`.
 
-The repository manifest still lists `20261209140000`, `20261209160000`, and `20261210120000` as not applied. Hosted DEV was reported at ledger entry 151 ending `20261209160000`. Do not replay `20261209140000` or `20261209160000`. Apply `20261210120000` once, on DEV only, after review, and only when the hosted head is already `20261209160000`. Do not apply it to Production.
+Hosted DEV already has 152 migrations ending `20261210120000`. Do not replay `20261209140000`, `20261209160000`, or `20261210120000`.
+
+`supabase/migrations/20261210140000_telloya_test_notice_presentation_v1.sql` is the only new file. Apply that file once, on DEV only, after review, and only when the hosted head is already `20261210120000`. Do not apply it to Production. It inserts `TELLOYA_TEST_SUMMARY` version 2 as DRAFT, scopes a customer summary view to the summary on screen, and adds a read-only notice preview plus a bounded voice-health read. It does not approve the template, activate dispatch, or send mail.
+
+- 31237 bytes
+- MD5 `55f6ab13aa0f31c88a8a484e457fbe0a`
+- SHA-256 `df367230d802d65c5ea43909e619957f41ca45601bc7844fbd4033d54662160c`
+- `containsDataChange` false. `appliedToDev` false in this repository manifest. Not safe to replay.
 
 The DEV mail link checker in this file is the current function from `20261205010000_telloya_operational_call_integration_v1.sql`, plus one `TELLOYA_TEST_SUMMARY` rule. Offer and enquiry mail keep their existing link rules. The test-summary claim is an extra branch on the existing claim, candidate, and provider-attempt functions. It is not a general template bypass.
 

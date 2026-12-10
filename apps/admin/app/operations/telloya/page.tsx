@@ -1,7 +1,9 @@
 import Link from "next/link"
 import { loadTelloyaOperations } from "@/lib/commercial/telloya-operational-monitor"
+import { loadTelloyaVoiceHealth } from "@/lib/commercial/voice-health"
 import { PageHeader } from "../../ui"
 import { TelloyaOperationsView } from "./telloya-operations-view"
+import { VoiceIntegrationHealth } from "./voice-health"
 
 export const metadata = { title: "Telloya operations" }
 
@@ -13,5 +15,6 @@ export default async function TelloyaOperationsPage() {
       description="Service status for allocated Telloya numbers. Caller names, transcripts and recordings are not shown. Live admission and activation stay closed."
     />
     <TelloyaOperationsView items={await loadTelloyaOperations()} />
+    <VoiceIntegrationHealth health={await loadTelloyaVoiceHealth()} />
   </section>
 }

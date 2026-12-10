@@ -77,6 +77,7 @@ const portalCasePagePattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/cases\/(?:PR|R
 const invitationPlaceholderPattern = /^https:\/\/[A-Za-z0-9.-]+\/login\/invite\/ready$/
 const offerReviewPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/offer\/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
 const telloyaEnquiryPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/telloya\/enquiries\/te-[0-9a-f]{64}$/
+const telloyaConnectionPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/setup\/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/connection$/
 
 export function trustedActionUrl(value: string): boolean {
   return actionUrlPattern.test(value) && !value.includes("#") && !value.includes("?")
@@ -91,6 +92,7 @@ export function trustedCustomerLink(value: string): boolean {
     || invitationPlaceholderPattern.test(value)
     || offerReviewPattern.test(value)
     || telloyaEnquiryPattern.test(value)
+    || telloyaConnectionPattern.test(value)
   )
 }
 

@@ -415,4 +415,50 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     expect(text).not.toContain("recordings.example")
     expect(text).not.toContain(KEY)
   })
+
+  it("calls the test notice, scoped summary, and voice health functions by name", async () => {
+    const health = await client().rpc("admin_telloya_voice_health_v1", {
+      p_token: "a".repeat(64),
+      p_limit: 5,
+    })
+    expect(health.error).toBeNull()
+    expect(health.data).toMatchObject({ status: "unauthorized" })
+    const healthMiss = await client().rpc("admin_telloya_voice_health_v1", { token: "a".repeat(64) })
+    expect(healthMiss.error?.code).toBe("PGRST202")
+
+    const preview = await client().rpc("admin_commercial_preview_test_notice_v1", {
+      p_token: "a".repeat(64),
+      p_subscription: SUB_A,
+      p_payload: { locationId: LOCATION },
+    })
+    expect(preview.error).toBeNull()
+    expect(preview.data).toMatchObject({ status: "unauthorized" })
+    const previewMiss = await client().rpc("admin_commercial_preview_test_notice_v1", {
+      token: "a".repeat(64),
+      subscription: SUB_A,
+    })
+    expect(previewMiss.error?.code).toBe("PGRST202")
+
+    const summary = await client().rpc("customer_portal_telloya_test_summary_v1", {
+      p_token_hash: "b".repeat(64),
+      p_reference: "VC-26-NPRPCX",
+      p_location: LOCATION,
+      p_record: false,
+    })
+    expect(summary.error).toBeNull()
+    expect(summary.data).toBeNull()
+    const summaryMiss = await client().rpc("customer_portal_telloya_test_summary_v1", {
+      token: "b".repeat(64),
+    })
+    expect(summaryMiss.error?.code).toBe("PGRST202")
+
+    const anon = await client("anon").rpc("admin_telloya_voice_health_v1", {
+      p_token: "a".repeat(64),
+      p_limit: 5,
+    })
+    expect(anon.data).toBeNull()
+    expect(anon.error).not.toBeNull()
+    expect(JSON.stringify(health.data)).not.toContain(CALLER)
+    expect(JSON.stringify(health.data)).not.toContain("transcript")
+  })
 })

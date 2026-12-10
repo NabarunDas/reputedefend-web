@@ -9,6 +9,7 @@ import { isUuid } from "../records/model"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 import { readDevImportedNumber } from "./direct-number-configuration"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+import { prepareTestNotice, previewTestNotice } from "./test-notice-command"
 
 const reply = (message: string, status: number) =>
   NextResponse.json({ message }, { status, headers: privateResponseHeaders })
@@ -222,10 +223,69 @@ export async function adminTelephoneTest(request: NextRequest) {
     && operation !== "record_provider_configuration"
     && operation !== "record_result"
     && operation !== "reconcile_binding"
+    && operation !== "preview_test_notice"
+    && operation !== "prepare_test_notice"
   ) {
     return reply("Check the telephone test and try again.", 400)
   }
   if (!isUuid(body.subscriptionId) || !isUuid(body.locationId)) return reply("Check the telephone test and try again.", 400)
+  if (operation === "preview_test_notice" || operation === "prepare_test_notice") {
+    try {
+      const result = operation === "preview_test_notice"
+        ? await previewTestNotice(gate.token, body.subscriptionId, body.locationId)
+        : { row: await prepareTestNotice(gate.token, gate.key, body.subscriptionId, body.locationId), rendered: null }
+      const row = "row" in result ? result.row : result
+      const rendered = "rendered" in result ? result.rendered : null
+      if (row.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+      if (row.status === "ready" && operation === "preview_test_notice") {
+        const approval = row.templateStatus === "APPROVED" ? "Approved" : "Draft — sending is blocked until this version is approved"
+        return NextResponse.json({
+          message: rendered
+            ? `Preview only. Nothing was sent. Template state: ${approval}. Recipient ${String(row.recipient ?? "not recorded")}.`
+            : "This summary is not a verified successful direct test, so the success notice is not offered. Nothing was sent.",
+          html: rendered?.html ?? null,
+          subject: rendered?.subject ?? null,
+          recipient: row.recipient ?? null,
+          templateStatus: row.templateStatus ?? null,
+          templateVersion: row.templateVersion ?? null,
+          successfulDirect: row.successfulDirect === true,
+          customerRead: row.customerRead === true,
+          noticeStatus: row.noticeStatus ?? null,
+          summaryId: row.summaryId ?? null,
+          queued: false,
+          delivered: false,
+        }, { headers: privateResponseHeaders })
+      }
+      if (row.status === "queued") {
+        return NextResponse.json({
+          message: "The controlled-test notice is queued. Queued is not delivered. No mail provider was called from this page.",
+          ...row,
+        }, { headers: privateResponseHeaders })
+      }
+      if (row.status === "replay") {
+        return NextResponse.json({
+          message: "This summary already has a notice. Another one was not queued.",
+          ...row,
+        }, { headers: privateResponseHeaders })
+      }
+      if (row.status === "skipped_draft_template" || row.reason === "draft_template") {
+        return reply("The test summary template is still a draft. Nothing was queued.", 403)
+      }
+      if (row.reason === "recipient_not_allowlisted") {
+        return reply("The customer address is not an enabled DEV test recipient. Nothing was queued.", 403)
+      }
+      if (row.reason === "not_successful_direct_test") {
+        return reply("The success notice is only for a verified successful controlled direct test. Nothing was queued.", 403)
+      }
+      if (row.reason === "summary_not_read") {
+        return reply("The customer has not opened this summary yet. Nothing was queued.", 403)
+      }
+      if (row.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+      return reply("The test notice could not be prepared. Nothing was sent.", 400)
+    } catch {
+      return reply("The test notice could not be prepared. Nothing was sent.", 503)
+    }
+  }
   if (typeof body.subscriptionVersion !== "number" || !Number.isInteger(body.subscriptionVersion) || body.subscriptionVersion < 1) {
     return reply("Check the telephone test and try again.", 400)
   }

@@ -4,19 +4,26 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { usePathname, useSearchParams } from "next/navigation"
 import { withProductContext } from "@/lib/portal/product-context"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
-import { loadTelloyaNavPhaseAction } from "./telloya-phase-action"
+import { loadTelloyaNavPhaseAction, type TelloyaNavState } from "./telloya-phase-action"
 
-const TelloyaPhaseContext = createContext<TelloyaNavPhase>("unknown")
+const EMPTY_NAV: TelloyaNavState = { phase: "unknown", setupReferences: [] }
+const TelloyaPhaseContext = createContext<TelloyaNavState>(EMPTY_NAV)
+const SETUP_REFERENCE = /^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
+
+function asNavState(value: TelloyaNavState | TelloyaNavPhase): TelloyaNavState {
+  if (typeof value === "string") return { phase: value, setupReferences: [] }
+  return value
+}
 
 /** One entitlement read for the sidebar and the mobile tab bar. */
 export function TelloyaPhaseProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? ""
-  const [phase, setPhase] = useState<TelloyaNavPhase>("unknown")
+  const [phase, setPhase] = useState<TelloyaNavState>(EMPTY_NAV)
   useEffect(() => {
     if (pathname.includes("/visual")) return
     let live = true
     loadTelloyaNavPhaseAction().then(next => {
-      if (live) setPhase(next)
+      if (live) setPhase(asNavState(next))
     }).catch(() => {})
     return () => { live = false }
   }, [pathname])
@@ -152,7 +159,8 @@ function NavIcon({ name }: { name: IconName }) {
 }
 
 function useTelloyaPlaces() {
-  const phase = useContext(TelloyaPhaseContext)
+  const navState = useContext(TelloyaPhaseContext)
+  const phase = navState.phase
   const pathname = usePathname() ?? ""
   const search = useSearchParams()
   const telloyaVisual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
@@ -160,9 +168,11 @@ function useTelloyaPlaces() {
   const visualSurface = search.get("surface")
   const location = search.get("location")
   const reference = pathname.match(/^\/portal\/onboarding\/setup\/([^/]+)\//)?.[1]
-  const setupReference = reference && !["visual", "questionnaire", "preferences", "receptionist", "connection"].includes(reference)
+  const pathReference = reference && !["visual", "questionnaire", "preferences", "receptionist", "connection"].includes(reference) && SETUP_REFERENCE.test(reference)
     ? reference
     : null
+  const entitled = navState.setupReferences.filter(item => SETUP_REFERENCE.test(item))
+  const setupReference = pathReference ?? (entitled.length === 1 ? entitled[0] : null)
   const resolved = phaseForPath(pathname, search.get("state"), phase)
   const workspace: TelloyaNavPhase = resolved === "unknown"
     ? pathname.startsWith("/portal/onboarding/setup")
@@ -205,7 +215,7 @@ function useTelloyaPlaces() {
     ? `/portal/onboarding/setup/${setupReference}/connection`
     : visual && pathname.startsWith("/portal/onboarding/setup")
       ? "/portal/onboarding/setup/connection/visual"
-      : setupHref
+      : null
 
   const operational = workspace === "operational" || workspace === "history"
   const primary: { label: string; href: string; surface: NavSurface; icon: IconName }[] = operational
@@ -216,7 +226,7 @@ function useTelloyaPlaces() {
     : [
         { label: "Setup Centre", href: setupHref, surface: "setup", icon: "home" },
         ...(receptionistHref ? [{ label: "Review receptionist", href: receptionistHref, surface: "settings" as const, icon: "gear" as const }] : []),
-        { label: "Telephone connection", href: connectionHref, surface: "connection", icon: "phone" },
+        ...(connectionHref ? [{ label: "Telephone connection", href: connectionHref, surface: "connection" as const, icon: "phone" as const }] : []),
       ]
 
   return { active, operational, primary, visual, workspace }

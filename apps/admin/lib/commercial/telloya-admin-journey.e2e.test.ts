@@ -133,10 +133,10 @@ describe("Telloya admin preview journey", () => {
     expect(view.usage).toMatch(/not available/)
     expect(telloyaVoiceAllowed("initial_paid")).toBe(false)
     expect(requestTelloyaCancellation("initial_paid").billing).toBe("cancellation_requested")
-    expect(migrationHead.filename).toBe("20261210120000_telloya_operational_rpc_names_v1.sql")
+    expect(migrationHead.filename).toBe("20261210140000_telloya_test_notice_presentation_v1.sql")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261209140000_telloya_customer_experience_v1.sql", "20261209160000_telloya_voice_operations_v1.sql", "20261210120000_telloya_operational_rpc_names_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261209140000_telloya_customer_experience_v1.sql", "20261209160000_telloya_voice_operations_v1.sql", "20261210120000_telloya_operational_rpc_names_v1.sql", "20261210140000_telloya_test_notice_presentation_v1.sql"])
   })
 
   it("covers the other catalogue choices and the closed paths", () => {

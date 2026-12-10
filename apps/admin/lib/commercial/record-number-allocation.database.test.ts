@@ -3338,6 +3338,59 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(JSON.stringify(ownSummary)).not.toContain("Other customer summary.")
     expect(await rpc<Row>("customer_portal_telloya_test_summary_v1", [session])).toEqual(ownSummary)
     expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual([{ count: beforeReads[0].count + 1 }])
+    expect((await rows<{ args: string }>(
+      "select pg_get_function_identity_arguments(oid) as args from pg_proc where proname = 'customer_portal_telloya_test_summary_v1'",
+    ))[0].args).toBe("p_token_hash text, p_reference text, p_location uuid, p_record boolean")
+    expect((await rows<{ status: string }>(
+      "select status from admin_private.communication_templates where template_key = 'TELLOYA_TEST_SUMMARY' and version = 2",
+    ))[0].status).toBe("DRAFT")
+    const secondSummarySession = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, release_id,
+        configuration_version, instruction_version, business_e164, allocated_e164, agent_ref,
+        approved_caller_e164, environment, status, expires_at, recorded_outcome, recorded_at, request_id
+      )
+      select subscription_id, customer_id, business_id, location_id, gen_random_uuid(),
+        configuration_version, instruction_version, business_e164, allocated_e164, agent_ref,
+        approved_caller_e164, environment, 'recorded', now() + interval '30 minutes', 'passed', now(), gen_random_uuid()
+      from admin_private.commercial_telephone_test_sessions where id = $1
+      returning id`,
+      [telephoneSession.id],
+    ))[0]
+    const secondLead = (await rows<{ id: string }>(
+      `insert into public.telloya_voice_leads(
+        environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status,
+        finalised, finalised_by, duration_seconds, disconnection_reason, provider_error, created_at, call_scope
+      )
+      select environment, business_id, location_id, 'call_voice_second_summary',
+        'Second location summary for the same customer.', false, 'completed', true, 'analysis', 20, 'user_hangup', false, now(), 'controlled_telephone_test'
+      from admin_private.commercial_telephone_test_sessions where id = $1
+      returning id`,
+      [secondSummarySession.id],
+    ))[0]
+    await db.query(
+      `insert into admin_private.commercial_telephone_test_summaries(
+        session_id, lead_id, customer_id, business_id, location_id, summary, label
+      )
+      select $1, $2, customer_id, business_id, location_id, 'Second location summary for the same customer.', 'controlled_test'
+      from admin_private.commercial_telephone_test_sessions where id = $1`,
+      [secondSummarySession.id, secondLead.id],
+    )
+    const readsWithTwo = await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")
+    const bothSummaries = await rpc<Row>("customer_portal_telloya_test_summary_v1", [session])
+    expect(bothSummaries.summaries).toHaveLength(2)
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual(readsWithTwo)
+    await rpc<Row>("customer_portal_telloya_test_summary_v1", [session, null, high, true])
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual([{ count: readsWithTwo[0].count + 1 }])
+    const health = await rpc<Row>("admin_telloya_voice_health_v1", [adminToken, 5])
+    expect(health.status).toBe("ready")
+    expect(String(health.note)).toContain("Not recorded / awaiting reconciliation")
+    expect(JSON.stringify(health)).not.toContain("+447")
+    expect(JSON.stringify(health)).not.toContain("transcript")
+    expect((await rows<{ ok: boolean }>(
+      "select admin_private.telloya_test_notice_html_ok_v1($1, $2, $3, $4) as ok",
+      ["<p><script>alert(1)</script></p>", "View your test summary", "https://profilerelaunch-customer-git-develop-abc.vercel.app/portal/onboarding/setup/VC-26-W6WUPJ/connection", "summary"],
+    ))[0].ok).toBe(false)
     const evidenceAfterRead = (await rows<{ value: Row }>(
       "select admin_private.connection_call_evidence_v1($1, $2, 'call_voice_forward') as value",
       [armed.prepared.subscription, high],

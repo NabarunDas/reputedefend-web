@@ -335,6 +335,7 @@ export default async function SetupVisualPage({
       preferenceReviews={reviewState ? { "VC-26-W6WUPJ": { customerState: "confirmed", reviewVersion: 1 } } : {}}
       receptionistReviews={receptionistReviews}
       connectionReleased={state === "connection" && params.released === "1" ? { "VC-26-W6WUPJ": true } : {}}
+      testSummaryReferences={state === "connection" ? ["VC-26-W6WUPJ"] : []}
       assistanceEvidence={reviewState ? {
         "VC-26-W6WUPJ": {
           assistance: null,

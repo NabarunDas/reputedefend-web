@@ -24,12 +24,16 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261210120000_telloya_operational_rpc_names_v1.sql")
-    expect(migrationHead.version).toBe("20261210120000")
+    expect(migrationHead.filename).toBe("20261210140000_telloya_test_notice_presentation_v1.sql")
+    expect(migrationHead.version).toBe("20261210140000")
     const headSql = readFileSync(new URL(migrationHead.filename, directory), "utf8")
-    expect(Buffer.byteLength(headSql)).toBe(12873)
-    expect(createHash("md5").update(headSql).digest("hex")).toBe("ea7866786e8339e8887e8c080fdf5b67")
-    expect(createHash("sha256").update(headSql).digest("hex")).toBe("2f45869a8516b7e8316f2a07c603ebd316fb91e6e4051b6bfb8b2d54241722f4")
+    expect(Buffer.byteLength(headSql)).toBe(31237)
+    expect(createHash("md5").update(headSql).digest("hex")).toBe("55f6ab13aa0f31c88a8a484e457fbe0a")
+    expect(createHash("sha256").update(headSql).digest("hex")).toBe("df367230d802d65c5ea43909e619957f41ca45601bc7844fbd4033d54662160c")
+    const rpcSql = readFileSync(new URL("20261210120000_telloya_operational_rpc_names_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(rpcSql)).toBe(12873)
+    expect(createHash("md5").update(rpcSql).digest("hex")).toBe("ea7866786e8339e8887e8c080fdf5b67")
+    expect(createHash("sha256").update(rpcSql).digest("hex")).toBe("2f45869a8516b7e8316f2a07c603ebd316fb91e6e4051b6bfb8b2d54241722f4")
     const voiceSql = readFileSync(new URL("20261209160000_telloya_voice_operations_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(voiceSql)).toBe(193218)
     expect(createHash("md5").update(voiceSql).digest("hex")).toBe("e8d9115460eda429f3e51f6e5d74099b")
@@ -65,7 +69,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261209140000_telloya_customer_experience_v1.sql", "20261209160000_telloya_voice_operations_v1.sql", "20261210120000_telloya_operational_rpc_names_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261209140000_telloya_customer_experience_v1.sql", "20261209160000_telloya_voice_operations_v1.sql", "20261210120000_telloya_operational_rpc_names_v1.sql", "20261210140000_telloya_test_notice_presentation_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -223,9 +227,13 @@ describe("the migration chain manifest", () => {
       category: "Telloya voice operations",
       probe: "public.admin_commercial_open_telephone_test_v1",
     })
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+    expect(findMigration("20261210120000_telloya_operational_rpc_names_v1.sql")?.verification).toEqual({
       category: "Telloya operational RPC names",
       probe: "public.telloya_operational_ingest_event_v1",
+    })
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya test notice presentation",
+      probe: "public.admin_commercial_preview_test_notice_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

@@ -16,6 +16,17 @@ function forwardingLabel(status: ConnectionLocation["forwardingStatus"]): string
   return "Not recorded"
 }
 
+function windowState(status: string, expiresAt: string | null): string {
+  if (status === "open" && expiresAt && Date.parse(expiresAt) <= Date.now()) return "Expired"
+  if (status === "recorded" || status === "consumed" || status === "revoked") return status === "revoked" ? "Closed" : "Completed"
+  if (status === "expired") return "Expired"
+  return status
+}
+
+function windowOpen(status: string, expiresAt: string | null): boolean {
+  return status === "open" && !(expiresAt && Date.parse(expiresAt) <= Date.now())
+}
+
 function modeLabel(mode: string | null): string {
   if (mode === "UNANSWERED") return "Unanswered calls"
   if (mode === "BUSY") return "Busy calls"
@@ -81,6 +92,25 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
   return (
     <form className="commercial-command" onSubmit={event => event.preventDefault()}>
       <h3>Telephone connection</h3>
+      <p><strong>{currentStep(place)}</strong></p>
+      {place.directTest ? (
+        <section>
+          <h4>Direct test</h4>
+          <p>This is reachability on the dedicated DEV number. It is separate from forwarding and from live answering.</p>
+          <dl className="commercial-review">
+            <div><dt>Window</dt><dd>{windowState(place.directTest.status, place.directTest.expiresAt)}</dd></div>
+            <div><dt>Agent version</dt><dd>{place.directTest.agentVersion ?? "Not recorded"}</dd></div>
+            <div><dt>Processing</dt><dd>{place.callProcessing === "completed" ? "Processed" : place.callProcessing === "recorded" ? "Recorded, not completed" : "Not recorded"}</dd></div>
+          </dl>
+          {place.testSummary ? (
+            <div>
+              <p style={{ whiteSpace: "pre-line" }}>{place.testSummary.summary}</p>
+              <p className="muted">{place.testSummary.customerRead ? "The customer has opened this summary." : "The customer has not opened this summary yet."} Controlled test. Not a bill and not a live call.</p>
+            </div>
+          ) : <p className="muted">No controlled-test summary is stored for this location.</p>}
+          <TestNoticePanel item={item} place={place} pending={pending} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
+        </section>
+      ) : <p>No direct window is open.</p>}
       {locations.length > 1 ? (
         <label>Location
           <select value={place.locationId} onChange={event => { setSelected(event.target.value); setMessage(null); setCallRef(""); setKey(crypto.randomUUID()) }}>
@@ -88,6 +118,8 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
           </select>
         </label>
       ) : null}
+      <details>
+        <summary>Location, routing, and forwarding details</summary>
       <dl className="commercial-review">
         <div><dt>Customer</dt><dd>{item.customerName}</dd></div>
         <div><dt>Location</dt><dd>{place.locationName}</dd></div>
@@ -103,7 +135,8 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
         <div><dt>Telephone test</dt><dd>{place.callProcessing === "completed" ? "A current completed call matches this location" : place.callProcessing === "recorded" ? "A current call matches this location, and it is not completed" : "No current call is recorded for this location"}</dd></div>
         <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured" : place.verificationStatus === "withdrawn" ? "Customer withdrew the confirmation" : "Pending"}</dd></div>
       </dl>
-      {place.testSummary ? (
+      </details>
+      {!place.directTest && place.testSummary ? (
         <section>
           <h4>Controlled test summary</h4>
           <p>{place.testSummary.summary}</p>
@@ -147,6 +180,20 @@ const releaseCopy: Record<string, string> = {
   provider_line: "The telephone provider and line type are not recorded with the revert step.",
   owner_binding: "The allocated number is not tied to this customer and location.",
   provider_admission: "No current DEV provider-configuration read is recorded for this number, so the answering number stays hidden.",
+}
+
+function currentStep(place: ConnectionLocation): string {
+  if (!place.businessNumber) return "Record the customer's business number, the carrier or line type, and how to turn forwarding off."
+  if (place.directTest && windowState(place.directTest.status, place.directTest.expiresAt) === "Completed" && place.testSummary) {
+    return "The direct test is complete. Forwarding from the business number is still a separate check, and live answering stays off."
+  }
+  if (place.directTest && windowState(place.directTest.status, place.directTest.expiresAt) === "Expired") {
+    return "The direct test window has expired. Opening another window is a separate action."
+  }
+  if (place.releaseBlockers && place.releaseBlockers.length > 0) {
+    return `Still to record: ${place.releaseBlockers.map(blocker => releaseCopy[blocker] ?? blocker).join(" ")}`
+  }
+  return "Forwarding is not verified. Live answering stays off."
 }
 
 function safeInstruction(allocated: string | null): string {
@@ -217,12 +264,19 @@ function PreparationPanel({
       </label>
       <h4>Direct reachability test</h4>
       <p>This uses the dedicated DEV number only. It does not use the customer’s business number and it does not prove forwarding. This page does not start the call.</p>
-      {place.directTest ? <p role="status">Direct window: {place.directTest.status}.{place.directTest.approvedCaller ? ` Approved caller ${place.directTest.approvedCaller}.` : ""}{place.directTest.agentVersion != null ? ` Agent version ${place.directTest.agentVersion}.` : ""}</p> : <p>No direct window is open.</p>}
-      <button type="button" disabled={pending || busy} onClick={() => void post({ operation: "open_direct_session", approvedCaller: caller.trim() })}>Open a 30-minute direct test</button>
+      {place.directTest ? <p role="status">Direct window: {windowState(place.directTest.status, place.directTest.expiresAt)}.{place.directTest.approvedCaller ? ` Approved caller ${place.directTest.approvedCaller}.` : ""}{place.directTest.agentVersion != null ? ` Agent version ${place.directTest.agentVersion}.` : ""}</p> : <p>No direct window is open.</p>}
+      <button type="button" disabled={pending || busy || (place.directTest != null && (windowOpen(place.directTest.status, place.directTest.expiresAt) || windowState(place.directTest.status, place.directTest.expiresAt) === "Completed"))} onClick={() => void post({ operation: "open_direct_session", approvedCaller: caller.trim() })}>Open a 30-minute direct test</button>
+      {place.directTest?.sessionId && windowOpen(place.directTest.status, place.directTest.expiresAt) ? (
+        <button type="button" disabled={pending || busy} onClick={() => void post({ operation: "record_result", result: "revoke", sessionId: place.directTest?.sessionId })}>Close this direct window</button>
+      ) : null}
+      <ProviderConfigurationPanel item={item} place={place} pending={pending || busy} onDone={text => onDone(text, text.startsWith("The DEV provider") ? "success" : "danger")} />
       <h4>Forwarded connection test</h4>
       <p>Open a 30-minute window, then place the test from a separate phone to the business number. This page does not start that call.</p>
-      {test ? <p role="status">Forwarded window: {test.status}{test.outcome ? `, result ${test.outcome}` : ""}.{test.approvedCaller ? ` Approved caller ${test.approvedCaller}.` : ""}</p> : <p>No forwarded window is open.</p>}
-      <button type="button" disabled={pending || busy || !place.releaseId} onClick={() => void post({ operation: "open_session", approvedCaller: caller.trim() })}>Open a 30-minute forwarded test</button>
+      {test ? <p role="status">Forwarded window: {windowState(test.status, test.expiresAt)}{test.outcome ? `, result ${test.outcome}` : ""}.{test.approvedCaller ? ` Approved caller ${test.approvedCaller}.` : ""}</p> : <p>No forwarded window is open.</p>}
+      <button type="button" disabled={pending || busy || !place.releaseId || (test != null && (windowOpen(test.status, test.expiresAt) || windowState(test.status, test.expiresAt) === "Completed"))} onClick={() => void post({ operation: "open_session", approvedCaller: caller.trim() })}>Open a 30-minute forwarded test</button>
+      {test?.sessionId && windowOpen(test.status, test.expiresAt) ? (
+        <button type="button" disabled={pending || busy} onClick={() => void post({ operation: "record_result", result: "revoke", sessionId: test.sessionId })}>Close this forwarded window</button>
+      ) : null}
       <label>Recorded provider call
         <input value={evidenceRef} onChange={event => setEvidenceRef(event.target.value)} autoComplete="off" />
       </label>
@@ -290,6 +344,141 @@ function ReleasePanel({
       ) : null}
       {place.releaseReady && !place.releaseId ? (
         <button type="button" disabled={pending || busy} onClick={() => void release()}>Release the answering number</button>
+      ) : null}
+    </section>
+  )
+}
+
+function ProviderConfigurationPanel({
+  item,
+  place,
+  pending,
+  onDone,
+}: {
+  item: SetupQueueItem
+  place: ConnectionLocation
+  pending: boolean
+  onDone: (message: string) => void
+}) {
+  const [version, setVersion] = useState("")
+  const [trunk, setTrunk] = useState("profilerelaunch-retell-test")
+  const [backupOff, setBackupOff] = useState(false)
+  const [diversionIsTrunk, setDiversionIsTrunk] = useState(false)
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  const [busy, setBusy] = useState(false)
+  async function record() {
+    if (!place.allocatedNumber || !place.agentRef) return
+    const agentVersion = Number(version)
+    if (!Number.isInteger(agentVersion) || agentVersion < 0) {
+      onDone("Enter the published agent version you read from the provider. A blank version is not recorded.")
+      return
+    }
+    setBusy(true)
+    try {
+      const response = await fetch("/api/commercial/telephone-test", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          operation: "record_provider_configuration",
+          subscriptionId: item.subscriptionId,
+          subscriptionVersion: item.subscriptionVersion,
+          locationId: place.locationId,
+          e164: place.allocatedNumber,
+          agentRef: place.agentRef,
+          agentVersion,
+          trunkName: trunk.trim(),
+          backupRoutingDisabled: backupOff,
+          diversionIsTrunkDid: diversionIsTrunk,
+        }),
+      })
+      const payload = await response.json().catch(() => null) as { message?: string } | null
+      onDone(typeof payload?.message === "string" ? payload.message : "The provider configuration could not be recorded. No call was placed.")
+      if (!uncertain(response.status)) setKey(crypto.randomUUID())
+    } catch {
+      onDone("The provider configuration could not be recorded. No call was placed.")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <details>
+      <summary>Record the provider configuration you read</summary>
+      <p className="muted">This reads the current DEV number from the provider. It does not assign a default agent, enable backup routing, place a call, or turn live answering on. Diversion on the trunk is the trunk number, not proof of forwarding.</p>
+      <label>Published agent version
+        <input value={version} onChange={event => setVersion(event.target.value)} inputMode="numeric" autoComplete="off" />
+      </label>
+      <label>Trunk name
+        <input value={trunk} onChange={event => setTrunk(event.target.value)} autoComplete="off" />
+      </label>
+      <label><input type="checkbox" checked={backupOff} onChange={event => setBackupOff(event.target.checked)} /> Backup routing is off</label>
+      <label><input type="checkbox" checked={diversionIsTrunk} onChange={event => setDiversionIsTrunk(event.target.checked)} /> Diversion is the trunk number, not the business number</label>
+      <button type="button" disabled={pending || busy || !backupOff || !diversionIsTrunk || !place.allocatedNumber || !place.agentRef} onClick={() => void record()}>Record this provider read</button>
+    </details>
+  )
+}
+
+function TestNoticePanel({
+  item,
+  place,
+  pending,
+  onDone,
+}: {
+  item: SetupQueueItem
+  place: ConnectionLocation
+  pending: boolean
+  onDone: (message: string, tone: "success" | "danger") => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  const [preview, setPreview] = useState<{ html: string; recipient: string; templateStatus: string; noticeStatus: string } | null>(null)
+  async function post(operation: "preview_test_notice" | "prepare_test_notice") {
+    setBusy(true)
+    try {
+      const response = await fetch("/api/commercial/telephone-test", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          operation,
+          subscriptionId: item.subscriptionId,
+          subscriptionVersion: item.subscriptionVersion,
+          locationId: place.locationId,
+        }),
+      })
+      const payload = await response.json().catch(() => null) as {
+        message?: string
+        html?: string | null
+        recipient?: string | null
+        templateStatus?: string | null
+        noticeStatus?: string | null
+      } | null
+      const text = typeof payload?.message === "string" ? payload.message : "The test notice could not be prepared. Nothing was sent."
+      if (operation === "preview_test_notice" && response.ok && payload?.html) {
+        setPreview({
+          html: payload.html,
+          recipient: payload.recipient ?? "not recorded",
+          templateStatus: payload.templateStatus ?? "DRAFT",
+          noticeStatus: payload.noticeStatus ?? "not queued",
+        })
+      }
+      onDone(text, response.ok ? "success" : "danger")
+      if (!uncertain(response.status)) setKey(crypto.randomUUID())
+    } catch {
+      onDone("The test notice could not be prepared. Nothing was sent.", "danger")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section>
+      <h4>Customer test notice</h4>
+      <p className="muted">Preview uses the same renderer as the queued snapshot. Viewing this page does not send mail. The template stays draft until it is approved, and the recipient must already be an enabled DEV test address.</p>
+      <button type="button" disabled={pending || busy || !place.testSummary} onClick={() => void post("preview_test_notice")}>Preview the test notice</button>
+      <button type="button" disabled={pending || busy || !preview || preview.templateStatus !== "APPROVED"} onClick={() => void post("prepare_test_notice")}>Queue the approved notice</button>
+      {preview ? (
+        <div>
+          <p>Recipient {preview.recipient}. Template {preview.templateStatus}. Notice {preview.noticeStatus}.</p>
+          <iframe title="Test notice preview" sandbox="" srcDoc={preview.html} style={{ width: "100%", minHeight: 420, border: "1px solid #dfe6df", background: "#fff" }} />
+        </div>
       ) : null}
     </section>
   )

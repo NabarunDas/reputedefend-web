@@ -24,11 +24,9 @@ export type ConnectionLocation = {
   withdrawn: boolean
 }
 
-export type TestSummary = {
-  locationId: string
-  summary: string
-  label: "controlled_test"
-}
+import { type TestSummary } from "./test-summary"
+
+export { testSummaryRows, type TestSummary } from "./test-summary"
 
 export type ConnectionView =
   | { status: "unauthenticated" }
@@ -97,17 +95,37 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       locations: locations as ConnectionLocation[],
-      summaries: await loadTestSummaries(token),
+      summaries: await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[])),
     }
   } catch {
     return { status: "unavailable" }
   }
 }
 
-async function loadTestSummaries(token: string): Promise<TestSummary[]> {
+function shownLocation(locations: ConnectionLocation[]): string | null {
+  const actionable = locations.find(location => location.stage === "ready" || location.stage === "failed" || location.stage === "confirmed")
+  return (actionable ?? locations[0])?.locationId ?? null
+}
+
+export async function loadOwnedTestSummaryLocations(): Promise<string[] | null> {
+  const token = (await cookies()).get(portalSessionCookieName())?.value
+  if (!token || !validToken(token)) return null
+  const summaries = await loadTestSummaries(token, null, null, false)
+  return summaries.map(summary => summary.locationId)
+}
+
+async function loadTestSummaries(
+  token: string,
+  reference: string | null = null,
+  locationId: string | null = null,
+  record = true,
+): Promise<TestSummary[]> {
   try {
     const row = await backend().rpc<{ label?: unknown; summaries?: unknown } | null>("customer_portal_telloya_test_summary_v1", {
       p_token_hash: tokenHash(token),
+      p_reference: reference,
+      p_location: locationId,
+      p_record: record,
     })
     if (!row || row.label !== "controlled_test" || !Array.isArray(row.summaries)) return []
     const summaries: TestSummary[] = []
@@ -116,7 +134,18 @@ async function loadTestSummaries(token: string): Promise<TestSummary[]> {
       const item = entry as Record<string, unknown>
       if (typeof item.locationId !== "string" || !isUuid(item.locationId)) continue
       if (typeof item.summary !== "string" || item.summary.length === 0 || item.label !== "controlled_test") continue
-      summaries.push({ locationId: item.locationId, summary: item.summary, label: "controlled_test" })
+      const optional = (key: string) => typeof item[key] === "string" && (item[key] as string).trim().length > 0 ? (item[key] as string).trim() : null
+      summaries.push({
+        locationId: item.locationId,
+        summary: item.summary,
+        label: "controlled_test",
+        viewed: item.viewed === true,
+        callerName: optional("callerName"),
+        callbackNumber: optional("callbackNumber"),
+        serviceRequested: optional("serviceRequested"),
+        jobLocation: optional("jobLocation"),
+        callbackWindow: optional("callbackWindow"),
+      })
     }
     return summaries
   } catch {

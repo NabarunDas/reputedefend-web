@@ -1,4 +1,11 @@
 import type { VoiceHealth } from "@/lib/commercial/voice-health"
+
+const ADMISSION_TOKEN = /^adm_[0-9a-f]{32}$/i
+
+function visibleAdmissionId(value: string | null): string | null {
+  if (!value || ADMISSION_TOKEN.test(value.trim())) return null
+  return value
+}
 import { Notice } from "../../ui"
 
 function when(value: string | null): string {
@@ -44,9 +51,11 @@ export function VoiceIntegrationHealth({ health }: { health: VoiceHealth | null 
               </tr>
             </thead>
             <tbody>
-              {health.calls.map(call => (
-                <tr key={`${call.environment}-${call.kind}-${call.callRef ?? call.admissionRef}`}>
-                  <td><span className="token">{call.kind === "admission" ? call.admissionRef : call.callRef}</span><br /><span className="muted">{call.kind === "admission" ? "Observed admission" : call.environment}{call.scope ? ` · ${call.scope}` : ""}</span></td>
+              {health.calls.map(call => {
+                const admissionId = visibleAdmissionId(call.admissionId)
+                return (
+                <tr key={`${call.environment}-${call.kind}-${call.callRef ?? admissionId ?? call.lastObservedAt}`}>
+                  <td><span className="token">{call.kind === "admission" ? admissionId : call.callRef}</span><br /><span className="muted">{call.kind === "admission" ? "Observed admission" : call.environment}{call.scope ? ` · ${call.scope}` : ""}</span></td>
                   <td>{call.businessLabel ?? "Not recorded"}{call.locationLabel ? <><br /><span className="muted">{call.locationLabel}</span></> : null}</td>
                   <td>{when(call.lastObservedAt)}<br /><span className="muted">{call.receipts.map(receipt => `${receipt.event} ${receipt.status}`).join(", ") || "No receipt"}{call.diagnosticReasons.length ? ` · ${call.diagnosticReasons.join(", ")}` : ""}</span></td>
                   <td>{call.lifecycle}</td>
@@ -54,7 +63,8 @@ export function VoiceIntegrationHealth({ health }: { health: VoiceHealth | null 
                   <td>{call.summaryStored ? "Stored" : "Not recorded"}</td>
                   <td>{call.noticeStatus ?? "Not queued"}</td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>

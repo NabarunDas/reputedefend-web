@@ -49,7 +49,7 @@ const health: VoiceHealth = {
     {
       kind: "call",
       callRef: "call_visual_recorded",
-      admissionRef: "adm_visualrecorded000000000000000000",
+      admissionId: "11111111-1111-4111-8111-111111111111",
       environment: "dev",
       businessLabel: "Harbour Bakery",
       locationLabel: "High Street",
@@ -69,7 +69,7 @@ const health: VoiceHealth = {
     {
       kind: "call",
       callRef: "call_visual_ended",
-      admissionRef: null,
+      admissionId: null,
       environment: "dev",
       businessLabel: "Harbour Bakery",
       locationLabel: "High Street",
@@ -85,7 +85,7 @@ const health: VoiceHealth = {
     {
       kind: "admission",
       callRef: null,
-      admissionRef: "adm_visualunbound000000000000000000",
+      admissionId: "22222222-2222-4222-8222-222222222222",
       environment: "dev",
       businessLabel: "Harbour Bakery",
       locationLabel: "High Street",

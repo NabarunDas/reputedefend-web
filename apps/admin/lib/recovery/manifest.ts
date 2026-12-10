@@ -2442,8 +2442,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Customer summary reads are scoped to the summary on screen.
     // Do not apply to hosted DEV until reviewed, and do not apply to Production.
     // Do not replay 20261210120000.
-    // Repository file: 36958 bytes. MD5 e865eb155db2570bfa461bf302d171ef.
-    // SHA-256 1bc9baee8a02c4c20e62255df5ea58273ca132b7b203ef58cfe8e90325155948.
+    // Repository file: 37021 bytes. MD5 bcb6d69342909a0212bce6d4b098848c.
+    // SHA-256 912e6ec75bfa93c42e5a9af5d1454193cfbc73266e86b42ad0093a4c96ee9347.
     version: "20261210140000",
     filename: "20261210140000_telloya_test_notice_presentation_v1.sql",
     step: "Telloya test notice presentation",

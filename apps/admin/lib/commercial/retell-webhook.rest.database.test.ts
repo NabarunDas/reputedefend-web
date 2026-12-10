@@ -12,6 +12,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { NextRequest } from "next/server"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -21,6 +23,8 @@ import { platformPrelude } from "../recovery/harness"
 import { unavailableStorageError } from "../auth/backend"
 import { renderTelloyaControlledTestNotice, telloyaTestNoticeFingerprint } from "../../../../lib/email/telloya-test-notice"
 import { handleRetellWebhook, type VoiceRpc } from "./retell-webhook"
+import { VoiceIntegrationHealth } from "../../app/operations/telloya/voice-health"
+import type { VoiceHealth, VoiceHealthCall } from "./voice-health"
 
 const execFile = promisify(execFileCb)
 const pgRoot = "/usr/lib/postgresql"
@@ -658,6 +662,46 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     })
     expect(JSON.stringify(mismatch.data)).not.toContain(communicationId)
     expect(await psql(`select delivery_status from public.communications where id = '${communicationId}'`)).toBe("DELIVERED")
+    const boundSession = await psql(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${SUB_A}', '${CUSTOMER}', '${BUSINESS}', '${LOCATION}', 1, '${NUMBER}', '${AGENT}', 0, '${CALLER}',
+        'DIRECT_REACHABILITY', 'dev', 'revoked', now() + interval '30 minutes', '88888888-8888-4888-8888-888888888881'
+      ) returning id
+    `)
+    const unboundSession = await psql(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${SUB_A}', '${CUSTOMER}', '${BUSINESS}', '${LOCATION}', 1, '${NUMBER}', '${AGENT}', 0, '${CALLER}',
+        'DIRECT_REACHABILITY', 'dev', 'revoked', now() + interval '30 minutes', '88888888-8888-4888-8888-888888888882'
+      ) returning id
+    `)
+    const boundToken = `adm_${"ab".repeat(16)}`
+    const unboundToken = `adm_${"cd".repeat(16)}`
+    const boundAdmission = await psql(`
+      insert into admin_private.commercial_telephone_admissions(
+        admission_ref, session_id, environment, provider_call_id, inbound_event_ms, inbound_fingerprint,
+        from_number, to_number, agent_ref, agent_version, bound_at
+      ) values (
+        '${boundToken}', '${boundSession}', 'dev', 'call_health_ended', 1780011111111, '${"12".repeat(16)}',
+        '${CALLER}', '${NUMBER}', '${AGENT}', 0, now()
+      ) returning id
+    `)
+    const unboundAdmission = await psql(`
+      insert into admin_private.commercial_telephone_admissions(
+        admission_ref, session_id, environment, provider_call_id, inbound_event_ms, inbound_fingerprint,
+        from_number, to_number, agent_ref, agent_version
+      ) values (
+        '${unboundToken}', '${unboundSession}', 'dev', null, 1780011111112, '${"34".repeat(16)}',
+        '${CALLER}', '${NUMBER}', '${AGENT}', 0
+      ) returning id
+    `)
     await psql(`
       insert into public.telloya_voice_event_receipts(environment, provider_call_ref, event_type, body_sha256, processing_status)
       values ('dev', 'call_health_ended', 'call_ended', '${"ab".repeat(32)}', 'accepted');
@@ -668,9 +712,72 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     expect(observed.error).toBeNull()
     const healthBody = JSON.stringify(observed.data)
     expect(healthBody).toContain("Awaiting analysis")
+    expect(healthBody).toContain("Observed admission")
+    expect(healthBody).toContain(boundAdmission)
+    expect(healthBody).toContain(unboundAdmission)
+    expect(healthBody).not.toMatch(/adm_[0-9a-f]{32}/i)
+    expect(healthBody).not.toContain(boundToken)
+    expect(healthBody).not.toContain(unboundToken)
     expect(healthBody).not.toContain("\"callRef\":\"inbound\"")
     expect(healthBody).not.toContain(NUMBER)
     expect(healthBody).not.toContain(CALLER)
-    expect((observed.data as { calls?: { callRef?: string; lifecycle?: string }[] }).calls?.some(call => call.callRef === "inbound")).toBe(false)
+    const calls = (observed.data as { calls?: { kind?: string; callRef?: string | null; admissionId?: string | null; lifecycle?: string }[] }).calls ?? []
+    expect(calls.some(call => call.callRef === "inbound")).toBe(false)
+    expect(calls.find(call => call.callRef === "call_health_ended")).toMatchObject({ admissionId: boundAdmission, lifecycle: "Awaiting analysis" })
+    expect(calls.find(call => call.kind === "admission" && call.admissionId === unboundAdmission)).toMatchObject({ callRef: null, lifecycle: "Observed admission" })
+    const healthMarkup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, {
+      health: {
+        note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt.",
+        counts: { receipts: 1, accepted: 1, conflicts: 0, diagnostics: 1, admissionsWithoutRecordedLifecycle: 2 },
+        calls: calls.map((call): VoiceHealthCall => ({
+          kind: call.kind === "admission" ? "admission" : "call",
+          callRef: call.callRef ?? null,
+          admissionId: call.admissionId ?? null,
+          environment: "dev",
+          businessLabel: "Harbour Bakery",
+          locationLabel: "High Street",
+          receipts: [],
+          diagnosticReasons: [],
+          lastObservedAt: "2026-12-10T12:00:00.000Z",
+          durationSeconds: null,
+          summaryStored: false,
+          scope: null,
+          noticeStatus: null,
+          lifecycle: call.lifecycle ?? "Not recorded / awaiting reconciliation",
+        })),
+      } satisfies VoiceHealth,
+    }))
+    expect(healthMarkup).toContain(unboundAdmission)
+    expect(healthMarkup).toContain("call_health_ended")
+    expect(healthMarkup).toContain("Observed admission")
+    expect(healthMarkup).toContain("Awaiting analysis")
+    expect(healthMarkup).not.toMatch(/adm_[0-9a-f]{32}/i)
+    expect(healthMarkup).not.toContain(boundToken)
+    expect(healthMarkup).not.toContain(unboundToken)
+    const hiddenTokenMarkup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, {
+      health: {
+        note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt.",
+        counts: { receipts: 0, accepted: 0, conflicts: 0, diagnostics: 0, admissionsWithoutRecordedLifecycle: 1 },
+        calls: [{
+          kind: "admission",
+          callRef: null,
+          admissionId: boundToken,
+          environment: "dev",
+          businessLabel: "Harbour Bakery",
+          locationLabel: "High Street",
+          receipts: [],
+          diagnosticReasons: ["admitted"],
+          lastObservedAt: "2026-12-10T12:00:00.000Z",
+          durationSeconds: null,
+          summaryStored: false,
+          scope: null,
+          noticeStatus: null,
+          lifecycle: "Observed admission",
+        }],
+      } satisfies VoiceHealth,
+    }))
+    expect(hiddenTokenMarkup).toContain("Observed admission")
+    expect(hiddenTokenMarkup).not.toContain(boundToken)
+    expect(hiddenTokenMarkup).not.toMatch(/adm_[0-9a-f]{32}/i)
   })
 })

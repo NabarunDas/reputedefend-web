@@ -26,11 +26,11 @@ This file only names the public ingest and diagnostic arguments and lets a diagn
 
 Hosted DEV already has 152 migrations ending `20261210120000`. Do not replay `20261209140000`, `20261209160000`, or `20261210120000`.
 
-`supabase/migrations/20261210140000_telloya_test_notice_presentation_v1.sql` is the only new file. Apply that file once, on DEV only, after review, and only when the hosted head is already `20261210120000`. Do not apply it to Production. It inserts `TELLOYA_TEST_SUMMARY` version 2 as DRAFT, scopes a customer summary view to the summary on screen, and adds a notice preview plus a bounded voice-health read. Both functions are VOLATILE because they call `admin_session_v1`, which updates `last_seen_at`. PostgREST would reject that update inside a STABLE function. It does not approve the template, activate dispatch, or send mail.
+`supabase/migrations/20261210140000_telloya_test_notice_presentation_v1.sql` is the only new file. Apply that file once, on DEV only, after review, and only when the hosted head is already `20261210120000`. Do not apply it to Production. It inserts `TELLOYA_TEST_SUMMARY` version 2 as DRAFT, scopes a customer summary view to the summary on screen, and adds a notice preview plus a bounded voice-health read. The health read returns the admission row id and does not return the admission correlation token. Both functions are VOLATILE because they call `admin_session_v1`, which updates `last_seen_at`. PostgREST would reject that update inside a STABLE function. It does not approve the template, activate dispatch, or send mail.
 
-- 36958 bytes
-- MD5 `e865eb155db2570bfa461bf302d171ef`
-- SHA-256 `1bc9baee8a02c4c20e62255df5ea58273ca132b7b203ef58cfe8e90325155948`
+- 37021 bytes
+- MD5 `bcb6d69342909a0212bce6d4b098848c`
+- SHA-256 `912e6ec75bfa93c42e5a9af5d1454193cfbc73266e86b42ad0093a4c96ee9347`
 - `containsDataChange` false. `appliedToDev` false in this repository manifest. Not safe to replay.
 
 The DEV mail link checker in this file is the current function from `20261205010000_telloya_operational_call_integration_v1.sql`, plus one `TELLOYA_TEST_SUMMARY` rule. Offer and enquiry mail keep their existing link rules. The test-summary claim is an extra branch on the existing claim, candidate, and provider-attempt functions. It is not a general template bypass.

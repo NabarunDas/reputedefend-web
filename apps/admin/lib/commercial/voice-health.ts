@@ -6,10 +6,17 @@ import { requireStaff } from "../require-staff"
 
 export type VoiceHealthReceipt = { event: string; status: string }
 
+const ADMISSION_TOKEN = /^adm_[0-9a-f]{32}$/i
+
+export function visibleAdmissionId(value: string | null): string | null {
+  if (!value || ADMISSION_TOKEN.test(value.trim())) return null
+  return value
+}
+
 export type VoiceHealthCall = {
   kind: "call" | "admission"
   callRef: string | null
-  admissionRef: string | null
+  admissionId: string | null
   environment: string
   businessLabel: string | null
   locationLabel: string | null
@@ -73,11 +80,11 @@ export async function loadTelloyaVoiceHealth(): Promise<VoiceHealth | null> {
       const item = entry as Record<string, unknown>
       const kind = item.kind === "admission" ? "admission" : "call"
       if (kind === "call" && typeof item.callRef !== "string") return []
-      if (kind === "admission" && typeof item.admissionRef !== "string") return []
+      const admissionId = visibleAdmissionId(typeof item.admissionId === "string" ? item.admissionId : null)
       return [{
         kind,
         callRef: typeof item.callRef === "string" ? item.callRef : null,
-        admissionRef: typeof item.admissionRef === "string" ? item.admissionRef : null,
+        admissionId,
         environment: typeof item.environment === "string" ? item.environment : "unknown",
         businessLabel: label(item.businessLabel),
         locationLabel: label(item.locationLabel),

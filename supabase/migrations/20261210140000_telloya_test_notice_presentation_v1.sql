@@ -720,7 +720,7 @@ BEGIN
           SELECT
             'call'::text AS kind,
             ref.provider_call_ref AS "callRef",
-            admission.admission_ref AS "admissionRef",
+            admission.id::text AS "admissionId",
             ref.environment,
             business.display_name AS "businessLabel",
             location.location_name AS "locationLabel",
@@ -817,7 +817,7 @@ BEGIN
           SELECT
             'admission'::text,
             NULL::text,
-            admission.admission_ref,
+            admission.id::text,
             admission.environment,
             business.display_name,
             location.location_name,
@@ -853,6 +853,6 @@ GRANT EXECUTE ON FUNCTION public.admin_telloya_voice_health_v1(text, integer)
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_telloya_voice_health_v1(text, integer) IS
-  'Bounded read of voice receipts, diagnostics, and admissions for the last 7 days. Processed requires an accepted ended receipt, an accepted analyzed receipt, and a stored summary. Ended without analysis is awaiting analysis. An unbound admission is not a call. The literal diagnostic ref inbound is not shown as a call. It does not store raw payloads, caller numbers, or credentials.';
+  'Bounded read of voice receipts, diagnostics, and admissions for the last 7 days. Processed requires an accepted ended receipt, an accepted analyzed receipt, and a stored summary. Ended without analysis is awaiting analysis. An unbound admission is not a call. The admission row id is returned; the admission correlation token is not. The literal diagnostic ref inbound is not shown as a call. It does not store raw payloads, caller numbers, or credentials.';
 
 NOTIFY pgrst, 'reload schema';

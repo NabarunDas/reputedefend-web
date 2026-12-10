@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { ActivationReadiness, ConnectionLocation, SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { Notice } from "../../ui"
 
@@ -417,6 +417,24 @@ function ProviderConfigurationPanel({
   )
 }
 
+type NoticePreview = {
+  html: string | null
+  recipient: string
+  recipientAllowlisted: boolean
+  dispatchReady: boolean
+  templateStatus: string
+  templateVersion: number
+  noticeStatus: string | null
+  noticeLifecycle: string
+  noticeLabel: string
+  resumeEligible: boolean
+  summaryId: string
+  locationId: string
+  contentFingerprint: string | null
+  successfulDirect: boolean
+  scope: string
+}
+
 function TestNoticePanel({
   item,
   place,
@@ -430,23 +448,62 @@ function TestNoticePanel({
 }) {
   const [busy, setBusy] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
-  const [preview, setPreview] = useState<{
-    html: string
-    recipient: string
-    recipientAllowlisted: boolean
-    dispatchReady: boolean
-    templateStatus: string
-    templateVersion: number
-    noticeStatus: string
-    summaryId: string
-    locationId: string
-    contentFingerprint: string
-    successfulDirect: boolean
-    scope: string
-  } | null>(null)
+  const [preview, setPreview] = useState<NoticePreview | null>(null)
   const previewScope = `${place.locationId}\n${place.testSummary?.summary ?? ""}\n${place.testSummary?.customerRead === true}`
   const shown = preview?.scope === previewScope ? preview : null
-  async function post(operation: "preview_test_notice" | "prepare_test_notice") {
+  const queuedAlready = shown != null && shown.noticeLifecycle !== "not_queued"
+  const canQueue = shown != null
+    && shown.html != null
+    && shown.contentFingerprint != null
+    && shown.templateStatus === "APPROVED"
+    && shown.recipientAllowlisted
+    && shown.dispatchReady
+    && shown.successfulDirect
+    && !queuedAlready
+  const canResume = shown != null
+    && shown.html != null
+    && shown.contentFingerprint != null
+    && shown.templateStatus === "APPROVED"
+    && shown.recipientAllowlisted
+    && shown.dispatchReady
+    && shown.successfulDirect
+    && shown.resumeEligible
+  function applyNotice(payload: {
+    html?: string | null
+    recipient?: string | null
+    recipientAllowlisted?: boolean
+    dispatchReady?: boolean
+    templateStatus?: string | null
+    templateVersion?: number | null
+    noticeStatus?: string | null
+    noticeLifecycle?: string | null
+    noticeLabel?: string | null
+    resumeEligible?: boolean
+    summaryId?: string | null
+    locationId?: string | null
+    contentFingerprint?: string | null
+    successfulDirect?: boolean
+  }, html: string | null, fingerprint: string | null, summaryId: string) {
+    const lifecycle = payload.noticeLifecycle ?? (payload.noticeStatus ? "queued" : "not_queued")
+    setPreview({
+      html,
+      recipient: payload.recipient ?? shown?.recipient ?? "not recorded",
+      recipientAllowlisted: payload.recipientAllowlisted === true,
+      dispatchReady: payload.dispatchReady === true,
+      templateStatus: payload.templateStatus ?? shown?.templateStatus ?? "DRAFT",
+      templateVersion: typeof payload.templateVersion === "number" ? payload.templateVersion : shown?.templateVersion ?? 0,
+      noticeStatus: payload.noticeStatus ?? null,
+      noticeLifecycle: lifecycle,
+      noticeLabel: payload.noticeLabel ?? (lifecycle === "not_queued" ? "Not queued" : lifecycle),
+      resumeEligible: payload.resumeEligible === true,
+      summaryId,
+      locationId: payload.locationId ?? place.locationId,
+      contentFingerprint: fingerprint,
+      successfulDirect: payload.successfulDirect === true,
+      scope: previewScope,
+    })
+  }
+  async function post(operation: "preview_test_notice" | "prepare_test_notice" | "resume_test_notice", silent = false) {
     setBusy(true)
     try {
       const response = await fetch("/api/commercial/telephone-test", {
@@ -457,7 +514,7 @@ function TestNoticePanel({
           subscriptionId: item.subscriptionId,
           subscriptionVersion: item.subscriptionVersion,
           locationId: place.locationId,
-          ...(operation === "prepare_test_notice" && shown ? {
+          ...((operation === "prepare_test_notice" || operation === "resume_test_notice") && shown ? {
             summaryId: shown.summaryId,
             templateVersion: shown.templateVersion,
             contentFingerprint: shown.contentFingerprint,
@@ -473,60 +530,63 @@ function TestNoticePanel({
         templateStatus?: string | null
         templateVersion?: number | null
         noticeStatus?: string | null
+        noticeLifecycle?: string | null
+        noticeLabel?: string | null
+        resumeEligible?: boolean
         summaryId?: string | null
         locationId?: string | null
         contentFingerprint?: string | null
         successfulDirect?: boolean
       } | null
       const text = typeof payload?.message === "string" ? payload.message : "The test notice could not be prepared. Nothing was sent."
-      if (
-        operation === "preview_test_notice"
-        && response.ok
-        && payload?.html
-        && payload.summaryId
-        && payload.locationId === place.locationId
-        && typeof payload.templateVersion === "number"
-        && payload.contentFingerprint
-      ) {
-        setPreview({
-          html: payload.html,
-          recipient: payload.recipient ?? "not recorded",
-          recipientAllowlisted: payload.recipientAllowlisted === true,
-          dispatchReady: payload.dispatchReady === true,
-          templateStatus: payload.templateStatus ?? "DRAFT",
-          templateVersion: payload.templateVersion,
-          noticeStatus: payload.noticeStatus ?? "not queued",
-          summaryId: payload.summaryId,
-          locationId: payload.locationId,
-          contentFingerprint: payload.contentFingerprint,
-          successfulDirect: payload.successfulDirect === true,
-          scope: previewScope,
-        })
+      if (response.ok && operation === "preview_test_notice" && payload?.summaryId && payload.locationId === place.locationId && typeof payload.templateVersion === "number") {
+        applyNotice(payload, payload.html ?? null, payload.contentFingerprint ?? null, payload.summaryId)
+      } else if (response.ok && operation !== "preview_test_notice" && shown) {
+        applyNotice({
+          ...payload,
+          recipient: payload.recipient ?? shown.recipient,
+          templateStatus: payload.templateStatus ?? shown.templateStatus,
+          templateVersion: payload.templateVersion ?? shown.templateVersion,
+          successfulDirect: payload.successfulDirect ?? shown.successfulDirect,
+          recipientAllowlisted: payload.recipientAllowlisted ?? shown.recipientAllowlisted,
+          dispatchReady: payload.dispatchReady ?? shown.dispatchReady,
+        }, shown.html, shown.contentFingerprint, shown.summaryId)
       }
-      onDone(text, response.ok ? "success" : "danger")
+      if (!silent) onDone(text, response.ok ? "success" : "danger")
       if (!uncertain(response.status)) setKey(crypto.randomUUID())
     } catch {
-      onDone("The test notice could not be prepared. Nothing was sent.", "danger")
+      if (!silent) onDone("The test notice could not be prepared. Nothing was sent.", "danger")
     } finally {
       setBusy(false)
     }
   }
+  useEffect(() => {
+    if (!place.testSummary) return
+    void post("preview_test_notice", true)
+    // Load the stored notice status for this location. Queue stays disabled if one already exists.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when the location summary changes
+  }, [previewScope, item.subscriptionId])
   return (
     <section>
       <h4>Customer test notice</h4>
-      <p className="muted">Preview uses the same renderer as the queued snapshot. Viewing this page does not send mail. Queue stays closed unless this exact preview is approved, the recipient is allowlisted, and DEV dispatch is already active.</p>
-      <button type="button" disabled={pending || busy || !place.testSummary} onClick={() => void post("preview_test_notice")}>Preview the test notice</button>
-      <button type="button" disabled={pending || busy || !shown || shown.templateStatus !== "APPROVED" || !shown.recipientAllowlisted || !shown.dispatchReady || !shown.successfulDirect} onClick={() => void post("prepare_test_notice")}>Queue the approved notice</button>
+      <p className="muted">Preview uses the same renderer as the queued snapshot. Viewing this page does not send mail. After a notice is queued for this summary, queue stays closed, including after refresh or sign-in. Send uses the existing stored notice and the shared mail handler.</p>
       {shown ? (
-        <div>
-          <dl className="commercial-review">
-            <div><dt>Recipient</dt><dd>{shown.recipient}</dd></div>
-            <div><dt>Allowlist</dt><dd>{shown.recipientAllowlisted ? "Enabled DEV test address" : "Not an enabled DEV test address"}</dd></div>
-            <div><dt>Dispatch</dt><dd>{shown.dispatchReady ? "Active" : "Inactive. This notice is not send-ready."}</dd></div>
-            <div><dt>Template</dt><dd>{shown.templateStatus} version {shown.templateVersion}. Notice {shown.noticeStatus}.</dd></div>
-          </dl>
-          <iframe title="Test notice preview" sandbox="" srcDoc={shown.html} style={{ width: "100%", minHeight: 420, border: "1px solid #dfe6df", background: "#fff" }} />
-        </div>
+        <dl className="commercial-review">
+          <div><dt>Notice</dt><dd>{shown.noticeLabel}</dd></div>
+          <div><dt>Recipient</dt><dd>{shown.recipient}</dd></div>
+          <div><dt>Allowlist</dt><dd>{shown.recipientAllowlisted ? "Enabled DEV test address" : "Not an enabled DEV test address"}</dd></div>
+          <div><dt>Dispatch</dt><dd>{shown.dispatchReady ? "Active" : "Inactive. This notice is not send-ready."}</dd></div>
+          <div><dt>Template</dt><dd>{shown.templateStatus} version {shown.templateVersion}.</dd></div>
+        </dl>
+      ) : null}
+      <button type="button" disabled={pending || busy || !place.testSummary} onClick={() => void post("preview_test_notice")}>Preview the test notice</button>
+      <button type="button" disabled={pending || busy || !canQueue} onClick={() => void post("prepare_test_notice")}>Queue the approved notice</button>
+      {canResume ? (
+        <button type="button" disabled={pending || busy} onClick={() => void post("resume_test_notice")}>Send the queued notice</button>
+      ) : null}
+      {queuedAlready ? <p className="muted">A notice already exists for this summary. Queue cannot create another one.</p> : null}
+      {shown?.html ? (
+        <iframe title="Test notice preview" sandbox="" srcDoc={shown.html} style={{ width: "100%", minHeight: 420, border: "1px solid #dfe6df", background: "#fff" }} />
       ) : null}
     </section>
   )

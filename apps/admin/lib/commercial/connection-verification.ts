@@ -9,7 +9,14 @@ import { isUuid } from "../records/model"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 import { readDevImportedNumber } from "./direct-number-configuration"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
-import { prepareTestNotice, previewTestNotice } from "./test-notice-command"
+import {
+  previewTestNotice,
+  queueAndDispatchTestNotice,
+  resumeQueuedTestNotice,
+  testNoticeLifecycle,
+  testNoticeLifecycleLabel,
+  type TestNoticeLifecycle,
+} from "./test-notice-command"
 
 const reply = (message: string, status: number) =>
   NextResponse.json({ message }, { status, headers: privateResponseHeaders })
@@ -225,34 +232,30 @@ export async function adminTelephoneTest(request: NextRequest) {
     && operation !== "reconcile_binding"
     && operation !== "preview_test_notice"
     && operation !== "prepare_test_notice"
+    && operation !== "resume_test_notice"
   ) {
     return reply("Check the telephone test and try again.", 400)
   }
   if (!isUuid(body.subscriptionId) || !isUuid(body.locationId)) return reply("Check the telephone test and try again.", 400)
   const subscriptionId = body.subscriptionId
   const locationId = body.locationId
-  if (operation === "preview_test_notice" || operation === "prepare_test_notice") {
+  if (operation === "preview_test_notice" || operation === "prepare_test_notice" || operation === "resume_test_notice") {
     try {
-      const prepared = operation === "prepare_test_notice" ? await (async () => {
+      const expected = (() => {
         const summaryId = body.summaryId
         const templateVersion = body.templateVersion
         const contentFingerprint = body.contentFingerprint
         if (!isUuid(summaryId) || typeof templateVersion !== "number" || !Number.isInteger(templateVersion) || typeof contentFingerprint !== "string" || !/^[0-9a-f]{64}$/.test(contentFingerprint)) return null
-        return {
-          row: await prepareTestNotice(gate.token, gate.key, subscriptionId, {
-            locationId,
-            summaryId,
-            templateVersion,
-            contentFingerprint,
-          }),
-          rendered: null,
-          fingerprint: null,
-        }
-      })() : null
-      if (operation === "prepare_test_notice" && !prepared) {
+        return { locationId, summaryId, templateVersion, contentFingerprint }
+      })()
+      if ((operation === "prepare_test_notice" || operation === "resume_test_notice") && !expected) {
         return reply("Preview this summary again before queueing it. Nothing was queued.", 409)
       }
-      const result = prepared ?? await previewTestNotice(gate.token, body.subscriptionId, body.locationId, isUuid(body.summaryId) ? body.summaryId : undefined)
+      const result = operation === "prepare_test_notice" && expected
+        ? { row: await queueAndDispatchTestNotice(gate.token, gate.key, subscriptionId, expected), rendered: null, fingerprint: null }
+        : operation === "resume_test_notice" && expected
+          ? { row: await resumeQueuedTestNotice(gate.token, gate.key, subscriptionId, expected), rendered: null, fingerprint: null }
+          : await previewTestNotice(gate.token, body.subscriptionId, body.locationId, isUuid(body.summaryId) ? body.summaryId : undefined)
       const row = result.row
       const rendered = result.rendered
       if (row.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
@@ -261,6 +264,7 @@ export async function adminTelephoneTest(request: NextRequest) {
         const allowlist = row.recipientAllowlisted === true ? "Recipient is an enabled DEV test address" : "Recipient is not an enabled DEV test address"
         const dispatch = row.dispatchReady === true ? "DEV dispatch is active" : "DEV dispatch is inactive — not send-ready"
         const draft = typeof row.newerDraftVersion === "number" ? ` A newer draft, version ${row.newerDraftVersion}, is not the queued snapshot.` : ""
+        const lifecycle = testNoticeLifecycle(row.noticeStatus)
         return NextResponse.json({
           message: rendered
             ? `Preview only. Nothing was sent. ${template}. ${allowlist}. ${dispatch}.${draft}`
@@ -276,24 +280,50 @@ export async function adminTelephoneTest(request: NextRequest) {
           successfulDirect: row.successfulDirect === true,
           customerRead: row.customerRead === true,
           noticeStatus: row.noticeStatus ?? null,
+          noticeLifecycle: lifecycle,
+          noticeLabel: testNoticeLifecycleLabel(lifecycle),
+          resumeEligible: lifecycle === "queued",
           summaryId: row.summaryId ?? null,
           locationId: row.locationId ?? body.locationId,
           subscriptionId: row.subscriptionId ?? body.subscriptionId,
-          queued: false,
-          delivered: false,
+          queued: lifecycle === "queued" || lifecycle === "submitted" || lifecycle === "delivered" || lifecycle === "unknown",
+          delivered: lifecycle === "delivered",
         }, { headers: privateResponseHeaders })
       }
-      if (row.status === "queued") {
+      if (row.status === "queued" || row.status === "replay") {
+        const lifecycle = (typeof row.noticeLifecycle === "string"
+          ? row.noticeLifecycle
+          : testNoticeLifecycle(row.deliveryStatus ?? row.noticeStatus)) as TestNoticeLifecycle
+        const dispatch = typeof row.dispatch === "string" ? row.dispatch : "skipped"
+        const message = lifecycle === "submitted"
+          ? "Provider accepted the test notice. That is not delivered."
+          : lifecycle === "delivered"
+            ? "The test notice was delivered."
+            : lifecycle === "failed"
+              ? "The test notice failed. Another notice was not queued."
+              : lifecycle === "unknown"
+                ? "Provider acceptance is unknown. The stored notice was not sent again."
+                : dispatch === "skipped" && row.status === "replay"
+                  ? "This summary already has a notice. Another one was not queued."
+                  : "The controlled-test notice is queued. Queued is not delivered."
         return NextResponse.json({
-          message: "The controlled-test notice is queued. Queued is not delivered. No mail provider was called from this page.",
+          message,
           ...row,
+          summaryId: expected?.summaryId ?? null,
+          locationId,
+          subscriptionId,
+          noticeLifecycle: lifecycle,
+          noticeLabel: testNoticeLifecycleLabel(lifecycle),
+          resumeEligible: lifecycle === "queued",
+          queued: true,
+          delivered: lifecycle === "delivered",
         }, { headers: privateResponseHeaders })
       }
-      if (row.status === "replay") {
-        return NextResponse.json({
-          message: "This summary already has a notice. Another one was not queued.",
-          ...row,
-        }, { headers: privateResponseHeaders })
+      if (row.reason === "not_queued") {
+        return reply("There is no queued test notice for this summary. Nothing was sent.", 409)
+      }
+      if (row.reason === "acceptance_unknown") {
+        return reply("Provider acceptance is unknown. The stored notice was not sent again.", 409)
       }
       if (row.status === "skipped_draft_template" || row.reason === "draft_template") {
         return reply("The test summary template is still a draft. Nothing was queued.", 403)

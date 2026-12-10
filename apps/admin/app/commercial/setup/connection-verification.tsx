@@ -435,6 +435,24 @@ type NoticePreview = {
   scope: string
 }
 
+type NoticePayload = {
+  message?: string
+  html?: string | null
+  recipient?: string | null
+  recipientAllowlisted?: boolean
+  dispatchReady?: boolean
+  templateStatus?: string | null
+  templateVersion?: number | null
+  noticeStatus?: string | null
+  noticeLifecycle?: string | null
+  noticeLabel?: string | null
+  resumeEligible?: boolean
+  summaryId?: string | null
+  locationId?: string | null
+  contentFingerprint?: string | null
+  successfulDirect?: boolean
+}
+
 function TestNoticePanel({
   item,
   place,
@@ -503,7 +521,7 @@ function TestNoticePanel({
       scope: previewScope,
     })
   }
-  async function post(operation: "preview_test_notice" | "prepare_test_notice" | "resume_test_notice", silent = false) {
+  async function post(operation: "preview_test_notice" | "prepare_test_notice" | "resume_test_notice") {
     setBusy(true)
     try {
       const response = await fetch("/api/commercial/telephone-test", {
@@ -521,23 +539,7 @@ function TestNoticePanel({
           } : {}),
         }),
       })
-      const payload = await response.json().catch(() => null) as {
-        message?: string
-        html?: string | null
-        recipient?: string | null
-        recipientAllowlisted?: boolean
-        dispatchReady?: boolean
-        templateStatus?: string | null
-        templateVersion?: number | null
-        noticeStatus?: string | null
-        noticeLifecycle?: string | null
-        noticeLabel?: string | null
-        resumeEligible?: boolean
-        summaryId?: string | null
-        locationId?: string | null
-        contentFingerprint?: string | null
-        successfulDirect?: boolean
-      } | null
+      const payload = await response.json().catch(() => null) as NoticePayload | null
       const text = typeof payload?.message === "string" ? payload.message : "The test notice could not be prepared. Nothing was sent."
       if (response.ok && operation === "preview_test_notice" && payload?.summaryId && payload.locationId === place.locationId && typeof payload.templateVersion === "number") {
         applyNotice(payload, payload.html ?? null, payload.contentFingerprint ?? null, payload.summaryId)
@@ -552,20 +554,38 @@ function TestNoticePanel({
           dispatchReady: payload.dispatchReady ?? shown.dispatchReady,
         }, shown.html, shown.contentFingerprint, shown.summaryId)
       }
-      if (!silent) onDone(text, response.ok ? "success" : "danger")
+      onDone(text, response.ok ? "success" : "danger")
       if (!uncertain(response.status)) setKey(crypto.randomUUID())
     } catch {
-      if (!silent) onDone("The test notice could not be prepared. Nothing was sent.", "danger")
+      onDone("The test notice could not be prepared. Nothing was sent.", "danger")
     } finally {
       setBusy(false)
     }
   }
   useEffect(() => {
     if (!place.testSummary) return
-    void post("preview_test_notice", true)
-    // Load the stored notice status for this location. Queue stays disabled if one already exists.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when the location summary changes
-  }, [previewScope, item.subscriptionId])
+    let cancelled = false
+    const requestKey = crypto.randomUUID()
+    void fetch("/api/commercial/telephone-test", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": requestKey },
+      body: JSON.stringify({
+        operation: "preview_test_notice",
+        subscriptionId: item.subscriptionId,
+        subscriptionVersion: item.subscriptionVersion,
+        locationId: place.locationId,
+      }),
+    }).then(async response => {
+      const payload = await response.json().catch(() => null) as NoticePayload | null
+      if (cancelled || !response.ok || !payload?.summaryId || payload.locationId !== place.locationId || typeof payload.templateVersion !== "number") return
+      applyNotice(payload, payload.html ?? null, payload.contentFingerprint ?? null, payload.summaryId)
+    }).catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  // Load the stored notice status for this location. Queue stays disabled if one already exists.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when the location summary changes
+  }, [previewScope, item.subscriptionId, item.subscriptionVersion, place.locationId])
   return (
     <section>
       <h4>Customer test notice</h4>

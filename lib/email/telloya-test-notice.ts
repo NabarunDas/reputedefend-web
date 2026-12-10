@@ -16,6 +16,7 @@ export type TelloyaTestNoticeFields = {
   customerName: string | null
   receptionistName: string
   summary: string
+  /** Stored captured fields stay on the record. The notice renders the labelled summary once. */
   callerName?: string | null
   callbackNumber?: string | null
   serviceRequested?: string | null
@@ -29,6 +30,38 @@ function present(value: string | null | undefined): string | null {
   const trimmed = value.trim()
   if (trimmed.length === 0 || trimmed.length > 600) return null
   return trimmed
+}
+
+/** Exact stored summary for the SQL html/text substring checks. Do not trim. */
+function storedSummary(value: string | null | undefined): string | null {
+  if (typeof value !== "string" || value.length === 0 || value.length > 600) return null
+  if (value.trim().length === 0) return null
+  return value
+}
+
+/** Mirrors admin_private.telloya_test_notice_html_ok_v1 without a new migration. */
+export function telloyaTestNoticeHtmlOk(html: string, text: string, link: string, summary: string): boolean {
+  const escape = (value: string) => value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+  return html.length >= 400 && html.length <= 30000
+    && text.length >= 40 && text.length <= 8000
+    && !html.toLowerCase().includes("<script")
+    && !html.toLowerCase().includes("javascript:")
+    && !html.toLowerCase().includes("<iframe")
+    && html.includes(escape(link))
+    && html.includes("View your test summary")
+    && html.includes("This was a controlled test.")
+    && html.includes(escape(summary))
+    && text.includes(link)
+    && text.includes(summary)
+    && text.includes("View your test summary")
+    && text.includes("This was a controlled test. Your receptionist is not yet answering live business calls.")
+    && !link.includes("?")
+    && !link.includes("#")
 }
 
 /** Version 1 stores this paragraph. The escape matches admin_private.escape_html_v1. */
@@ -74,17 +107,9 @@ export function telloyaTestNoticeLink(origin: string, reference: string): string
  */
 export function renderTelloyaControlledTestNotice(fields: TelloyaTestNoticeFields): { html: string; text: string; subject: string } | null {
   const receptionistName = present(fields.receptionistName)
-  const summary = present(fields.summary)
+  const summary = storedSummary(fields.summary)
   if (!receptionistName || !summary || !CONNECTION_LINK.test(fields.link)) return null
   const customerName = present(fields.customerName)
-  const rows = [
-    fields.callerName ? { label: "Caller", value: fields.callerName } : null,
-    fields.callbackNumber ? { label: "Confirmed callback number", value: fields.callbackNumber } : null,
-    fields.serviceRequested ? { label: "Request", value: fields.serviceRequested } : null,
-    fields.jobLocation ? { label: "Job location", value: fields.jobLocation } : null,
-    fields.callbackWindow ? { label: "Callback preference", value: fields.callbackWindow } : null,
-  ].filter((row): row is { label: string; value: string } => row != null && present(row.value) != null)
-    .map(row => ({ label: row.label, value: present(row.value) as string }))
   const rendered = renderCustomerEmail({
     title: TELLOYA_TEST_SUCCESS_SUBJECT,
     caseRef: null,
@@ -120,7 +145,7 @@ export function renderTelloyaControlledTestNotice(fields: TelloyaTestNoticeField
         type: "paragraph",
         text: `We've successfully tested your AI receptionist, ${receptionistName}. Here's an example of the information captured during the test call.`,
       },
-      { type: "summary", title: "Captured during the test", rows: [{ label: "Summary", value: summary }, ...rows] },
+      { type: "preformatted", title: "Captured during the test", text: summary },
       { type: "button", label: TELLOYA_TEST_NOTICE_CTA, url: fields.link },
       { type: "paragraph", text: TELLOYA_TEST_NOTICE_CLOSING },
       { type: "paragraph", text: "Kind regards," },

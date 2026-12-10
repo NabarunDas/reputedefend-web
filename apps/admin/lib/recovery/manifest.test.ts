@@ -24,12 +24,16 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261209140000_telloya_customer_experience_v1.sql")
-    expect(migrationHead.version).toBe("20261209140000")
+    expect(migrationHead.filename).toBe("20261209160000_telloya_voice_operations_v1.sql")
+    expect(migrationHead.version).toBe("20261209160000")
     const headSql = readFileSync(new URL(migrationHead.filename, directory), "utf8")
-    expect(Buffer.byteLength(headSql)).toBe(102826)
-    expect(createHash("md5").update(headSql).digest("hex")).toBe("09f88c82cd1b8da441b393ca44710567")
-    expect(createHash("sha256").update(headSql).digest("hex")).toBe("b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf")
+    expect(Buffer.byteLength(headSql)).toBe(193218)
+    expect(createHash("md5").update(headSql).digest("hex")).toBe("e8d9115460eda429f3e51f6e5d74099b")
+    expect(createHash("sha256").update(headSql).digest("hex")).toBe("4786d57935f174a3664d765667bea389fb09240db2e34b929efe6bb78998c130")
+    const experienceSql = readFileSync(new URL("20261209140000_telloya_customer_experience_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(experienceSql)).toBe(102826)
+    expect(createHash("md5").update(experienceSql).digest("hex")).toBe("09f88c82cd1b8da441b393ca44710567")
+    expect(createHash("sha256").update(experienceSql).digest("hex")).toBe("b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf")
     const appliedSql = readFileSync(new URL(appliedMigrationHead.filename, directory), "utf8")
     expect(Buffer.byteLength(appliedSql)).toBe(72590)
     expect(createHash("md5").update(appliedSql).digest("hex")).toBe("2a0a28ea16d9980aa1582ecbf26dbddc")
@@ -57,7 +61,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261209140000_telloya_customer_experience_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261209140000_telloya_customer_experience_v1.sql", "20261209160000_telloya_voice_operations_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -212,6 +216,10 @@ describe("the migration chain manifest", () => {
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya voice operations",
+      probe: "public.admin_commercial_open_telephone_test_v1",
+    })
+    expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",
       probe: "public.customer_portal_forwarding_confirmation_v1",
     })

@@ -21,9 +21,12 @@ export default async function CommercialReceiptPage({
   const selector = typeof query.selector === "string" ? query.selector : ""
   const productValue = typeof query.product === "string" ? query.product : null
   const product = parseProductContext(productValue)
+  const returnTo = typeof query.return === "string" ? query.return : null
   const keys = Object.keys(query)
-  if (!SELECTOR.test(selector) || keys.some(key => key !== "selector" && key !== "product")) notFound()
+  if (!SELECTOR.test(selector) || keys.some(key => key !== "selector" && key !== "product" && key !== "return")) notFound()
   if (productValue != null && !product) notFound()
+  if (returnTo != null && returnTo !== "setup") notFound()
+  if (returnTo === "setup" && product !== "telloya") notFound()
   const loaded = await loadCommercialReceipt(selector)
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "not_found") notFound()
@@ -32,11 +35,13 @@ export default async function CommercialReceiptPage({
   }
   const document = documentFromCommercialReceipt(loaded.document)
   if (!document) notFound()
+  const back = returnTo === "setup"
+    ? { href: "/portal/onboarding/setup", label: "Back to Setup Centre" }
+    : { href: withProductContext("/portal/payments", product), label: "Back to billing" }
   return (
     <div className={`billing-page ${styles.page}`}>
       <p className={`billing-page-tools ${styles.tools}`}>
-        <a className="portal-button secondary" href={withProductContext("/portal/payments", product)}>Back to billing</a>
-        <a className="portal-button secondary" href="/portal/onboarding/setup">Back to Setup Centre</a>
+        <a className="portal-button secondary" href={back.href}>{back.label}</a>
         <a className="portal-button" href={`/api/portal/payments/commercial-receipt?selector=${selector}`}>
           Download PDF
         </a>

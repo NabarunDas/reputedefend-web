@@ -16,9 +16,11 @@ const ADMISSION_REF = /^adm_[0-9a-f]{32}$/
  * An approved response is available only when the caller passes VERIFIED, and
  * then it carries override_agent_id so a default inbound agent is not required.
  *
- * call_id is optional. This code does not treat a preallocated call id as
- * guaranteed provider behaviour. A well-formed value, when present, is stored
- * for correlation. The caller number is not an identity.
+ * The initial call_inbound used for this pilot does not supply a call id.
+ * A well-formed call_id, when a payload includes one, is not the admission
+ * identity and is not stored. The server admission reference is returned in
+ * metadata.admission_id. A later signed call event binds one real call id
+ * only when it echoes that reference. The caller number is not an identity.
  *
  * Response metadata and an in-progress provider stop are unverified against a
  * live Retell call. A later event that matches neither a stored provider call
@@ -54,7 +56,11 @@ export type InboundReservationPayload = {
   providerCallRef: string | null
   callScope: InboundCallScope
   toNumber: string | null
+  /** Allowlist input for a controlled test. It is not a tenant identity. */
+  approvedCallerE164: string | null
   now: string
+  /** Documented top-level event_timestamp. Retries of the same value share one admission. */
+  eventTimestamp: number | null
   bodySha256: string
   assertedSubscriptionId: string | null
   assertedBusinessId: string | null
@@ -66,6 +72,8 @@ export type InboundReservationResult = {
   status: string
   reason?: string
   billable?: boolean
+  controlledTest?: boolean
+  agentVersion?: number
   reserveSeconds?: number
   decision?: string
   admissionRef?: string
@@ -97,6 +105,7 @@ export type InboundAdmissionOutcome =
 export type InboundApprovalBody = {
   call_inbound: {
     override_agent_id: string
+    override_agent_version?: number
     metadata: { admission_id: string }
   }
 }
@@ -143,18 +152,24 @@ function reject(outcome: InboundAdmissionOutcome, reason: string | null, launchB
 
 function approval(result: InboundReservationResult, outcome: "admitted" | "replay"): InboundAdmissionResult | null {
   if (!result.agentRef || !result.admissionRef || !ADMISSION_REF.test(result.admissionRef)) return null
+  const version = typeof result.agentVersion === "number"
+    && Number.isInteger(result.agentVersion)
+    && result.agentVersion >= 0
+    ? result.agentVersion
+    : null
   return {
     httpStatus: 200,
     body: {
       call_inbound: {
         override_agent_id: result.agentRef,
+        ...(version != null ? { override_agent_version: version } : {}),
         metadata: { admission_id: result.admissionRef },
       },
     },
     outcome,
     reason: result.reason ?? null,
     admissionRef: result.admissionRef,
-    reservationBillable: true,
+    reservationBillable: result.billable === true,
     launchBlocked: inboundFailClosedProviderConfiguration === "UNVERIFIED",
     persistedCallerContent: false,
   }
@@ -189,16 +204,26 @@ export function inboundReservationPayload(input: {
   const scope: InboundCallScope = callType === "web_call" ? "admin_web_qa" : "customer_phone"
   const toNumber = typeof call.to_number === "string" ? call.to_number : ""
   if (scope === "customer_phone" && !PHONE.test(toNumber)) return { error: "rejected_payload" }
+  const fromNumber = typeof call.from_number === "string" && PHONE.test(call.from_number) ? call.from_number : null
   const metadata = isRecord(call.metadata) ? call.metadata : {}
   const quoted = suppliedId(metadata, "admission_id")
   if (quoted != null && !ADMISSION_REF.test(quoted)) return { error: "rejected_payload" }
+  let eventTimestamp: number | null = null
+  if (parsed.event_timestamp != null) {
+    if (typeof parsed.event_timestamp !== "number" || !Number.isSafeInteger(parsed.event_timestamp) || parsed.event_timestamp <= 0) {
+      return { error: "rejected_payload" }
+    }
+    eventTimestamp = parsed.event_timestamp
+  }
   return {
     payload: {
       environment: input.environment,
       providerCallRef,
       callScope: scope,
       toNumber: scope === "customer_phone" ? toNumber : null,
+      approvedCallerE164: fromNumber,
       now: new Date(input.nowMs).toISOString(),
+      eventTimestamp,
       bodySha256: hashBody(input.rawBody),
       assertedSubscriptionId: suppliedId(metadata, "subscription_id"),
       assertedBusinessId: suppliedId(metadata, "business_id"),
@@ -281,7 +306,8 @@ export async function admitInboundCall(input: {
     return reject("database_unavailable", "database_unavailable", launchBlocked)
   }
 
-  const openApproval = reserved.billable === true && (reserved.status === "admitted" || (reserved.status === "replay" && reserved.decision === "admitted"))
+  const connectable = reserved.billable === true || reserved.controlledTest === true
+  const openApproval = connectable && (reserved.status === "admitted" || (reserved.status === "replay" && reserved.decision === "admitted"))
   if (openApproval) {
     const approved = approval(reserved, reserved.status === "replay" ? "replay" : "admitted")
     if (approved) return { ...approved, launchBlocked }

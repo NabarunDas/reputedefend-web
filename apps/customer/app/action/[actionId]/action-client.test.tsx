@@ -824,7 +824,7 @@ describe("secure action OTP entry", () => {
       expect(held).toBeDisabled()
       fireEvent.click(held)
       expect(fetchMock.mock.calls.filter(call => call[0] === "/api/action/otp")).toHaveLength(1)
-      expect(ticks.length).toBeGreaterThan(0)
+      await waitFor(() => expect(ticks.length).toBeGreaterThan(0))
       await act(async () => {
         for (let step = 0; step < 60; step += 1) ticks[0]()
       })

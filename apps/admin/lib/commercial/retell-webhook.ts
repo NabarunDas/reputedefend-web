@@ -2,7 +2,7 @@ import "server-only"
 import { createHash } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 
-import { INBOUND_RETELL_REJECT, admitInboundCall, inboundFailClosedProviderConfiguration } from "./inbound-admission"
+import { INBOUND_RETELL_REJECT, admitInboundCall, inboundFailClosedProviderConfiguration, type InboundReservationResult } from "./inbound-admission"
 import { commercialProviderLane } from "./provider-lane"
 import { retellVoiceWebhookEnabled } from "./retell-webhook-flag"
 import { privateResponseHeaders } from "../access"
@@ -22,6 +22,17 @@ export type { OperationalIngestResult }
 
 const MAX_BODY = 65536
 const FALLBACK = "No caller details were collected."
+const INBOUND_PHONE = /^\+[1-9][0-9]{7,14}$/
+
+function inboundToNumber(raw: string): string | null {
+  try {
+    const parsed = JSON.parse(raw) as { call_inbound?: { to_number?: unknown } }
+    const value = parsed.call_inbound?.to_number
+    return typeof value === "string" && INBOUND_PHONE.test(value) ? value : null
+  } catch {
+    return null
+  }
+}
 
 async function queueAndDispatchEnquiryNotification(
   result: OperationalIngestResult | null | undefined,
@@ -104,6 +115,10 @@ function ingestPayload(input: {
     callId: input.call.callId,
     bodySha256: input.hash,
     toNumber: input.call.toNumber,
+    fromNumber: input.call.fromNumber ?? null,
+    forwardedFrom: input.call.forwardingSource === "provider_call_field" ? input.call.forwardedFrom ?? null : null,
+    forwardingSource: input.call.forwardingSource ?? null,
+    startedAt: input.call.startedAt ?? null,
     agentId: input.call.agentId,
     callScope: input.call.callType === "web_call" ? "admin_web_qa" : "customer_phone",
     durationSeconds: input.call.durationSeconds,
@@ -126,6 +141,7 @@ function ingestPayload(input: {
     captureComplete: analysis?.captureComplete ?? null,
     capturedAnswers: capturedAnswersObject(input.call),
     analysisPending: input.call.event !== "call_analyzed",
+    admissionRef: input.call.admissionRef ?? null,
   }
 }
 
@@ -157,6 +173,16 @@ export async function handleRetellWebhook(
   const hash = createHash("sha256").update(raw, "utf8").digest("hex")
 
   if (inboundEvent(raw)) {
+    const toNumber = inboundToNumber(raw)
+    let providerConfiguration: "UNVERIFIED" | "VERIFIED" = inboundFailClosedProviderConfiguration
+    if (lane === "dev" && env.TELLOYA_INBOUND_ADMISSION_ENABLED === "true" && toNumber) {
+      try {
+        const decision = await backend().rpc<{ verified?: boolean }>("commercial_telephone_admission_decision_v1", { p_e164: toNumber })
+        if (decision?.verified === true) providerConfiguration = "VERIFIED"
+      } catch {
+        providerConfiguration = inboundFailClosedProviderConfiguration
+      }
+    }
     const admitted = await admitInboundCall({
       enabledFlag: env.TELLOYA_INBOUND_ADMISSION_ENABLED,
       environment: lane,
@@ -164,8 +190,12 @@ export async function handleRetellWebhook(
       nowMs,
       rawBody: raw,
       signatureHeader: signature,
-      providerConfiguration: inboundFailClosedProviderConfiguration,
-      reserve: async () => ({ status: "denied", reason: "launch_blocked" }),
+      providerConfiguration,
+      reserve: async payload => {
+        if (lane !== "dev") return { status: "denied", reason: "wrong_lane" }
+        const reserved = await backend().rpc<InboundReservationResult>("commercial_telephone_reserve_inbound_v1", { p_payload: payload })
+        return reserved ?? { status: "denied", reason: "database_unavailable" }
+      },
     })
     try {
       await backend().rpc("telloya_operational_diagnostic_v1", {

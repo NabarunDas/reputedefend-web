@@ -2,20 +2,23 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import type { ConnectionLocation } from "@/lib/portal/onboarding/connection"
+import type { ConnectionLocation, TestSummary } from "@/lib/portal/onboarding/connection"
 
 export function ConnectionForm({
   reference,
   businessName,
   locations,
+  summaries = [],
 }: {
   reference: string
   businessName: string
   locations: readonly ConnectionLocation[]
+  summaries?: readonly TestSummary[]
 }) {
   const actionable = locations.filter(location => location.stage === "ready" || location.stage === "failed" || location.stage === "confirmed")
   const [locationId, setLocationId] = useState(actionable[0]?.locationId ?? locations[0]?.locationId ?? "")
   const place = locations.find(location => location.locationId === locationId) ?? locations[0]
+  const summary = summaries.find(item => item.locationId === place?.locationId && item.label === "controlled_test")
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -81,7 +84,7 @@ export function ConnectionForm({
           <p className="ty-eyebrow">{place.e164 ? "Next step · Your action" : "Next step"}</p>
           <h2>{place.e164 ? "Your answering number is ready." : "We\u2019re preparing your connection."}</h2>
           <p>{place.e164
-            ? "Configure forwarding with your own telephone provider, then tell us. That confirmation is not a technical check, and the receptionist is not answering live calls."
+            ? "Configure forwarding with your own telephone provider, then tell us. A confirmation you record is not verification by Telloya, and the receptionist is not answering live calls."
             : "We\u2019ll let you know when it\u2019s time to connect your business phone. No action is needed from you right now. The receptionist is not answering live calls."}</p>
         </div>
       </div>
@@ -143,6 +146,13 @@ export function ConnectionForm({
         <p className="cx-later"><a href="/portal/onboarding/setup">I haven&apos;t configured it yet</a></p>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
+      {summary ? (
+        <section className="ty-card">
+          <h2>Controlled test summary</h2>
+          <p>{summary.summary}</p>
+          <p className="ty-sub">This is the labelled summary of a controlled test for this location. It is not a live call and it is not a bill.</p>
+        </section>
+      ) : null}
       <section className="ty-card">
         <h2>Need help connecting?</h2>
         <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding.</p>

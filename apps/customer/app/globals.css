@@ -1740,6 +1740,11 @@ main.customer-main > section .document-list a {
 @media print {
   .customer-header,
   .portal-nav,
+  .billing-page-tools,
+  .telloya-app-bar,
+  .telloya-sidebar,
+  .telloya-nav-backdrop,
+  .telloya-nav-toggle,
   .quotation-actions,
   .service-confirm,
   .agreement-document button,

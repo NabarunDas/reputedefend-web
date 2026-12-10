@@ -93,9 +93,11 @@ describe("inbound call admission", () => {
     const other = inboundReservationPayload({ environment: "dev", rawBody: second, nowMs: NOW_MS })
     if (!("payload" in built) || !("payload" in other)) throw new Error("payload")
     expect(built.payload.providerCallRef).toBeNull()
+    expect(built.payload.eventTimestamp).toBe(NOW_MS)
     expect(built.payload.toNumber).toBe("+441111111111")
     expect(built.payload.callScope).toBe("customer_phone")
-    expect(JSON.stringify(built.payload)).not.toContain("+447700900123")
+    expect(built.payload.approvedCallerE164).toBe("+447700900123")
+    expect(built.payload.assertedSubscriptionId).toBeNull()
     expect(JSON.stringify(built.payload)).not.toContain("agent_from_caller")
     expect(built.payload.bodySha256).not.toBe(other.payload.bodySha256)
     expect(built.payload.providerCallRef).toBe(other.payload.providerCallRef)
@@ -170,6 +172,22 @@ describe("inbound call admission", () => {
       body: first.body,
     })
     expect(JSON.stringify(retry.body)).not.toContain("agent_from_caller")
+    const controlled = vi.fn(async (_payload: InboundReservationPayload): Promise<InboundReservationResult> => ({
+      status: "admitted",
+      reason: "direct_test",
+      billable: false,
+      controlledTest: true,
+      admissionRef: ADMISSION,
+      agentRef: AGENT,
+      agentVersion: 0,
+    }))
+    const direct = await admit(raw({ call_id: "call_direct_1" }), { providerConfiguration: "VERIFIED", reserve: controlled })
+    expect(direct.reservationBillable).toBe(false)
+    expect(direct.body).toEqual({
+      call_inbound: { override_agent_id: AGENT, override_agent_version: 0, metadata: { admission_id: ADMISSION } },
+    })
+    expect(controlled.mock.calls[0][0].approvedCallerE164).toBe("+447700900123")
+    expect(controlled.mock.calls[0][0].assertedSubscriptionId).toBeNull()
   })
 
   it("rejects a correctly signed call while the provider configuration is unverified", async () => {

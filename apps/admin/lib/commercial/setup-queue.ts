@@ -249,6 +249,26 @@ export type ConnectionLocation = {
   releaseId?: string | null
   releaseReady?: boolean | null
   releaseBlockers?: string[]
+  telephoneTest?: {
+    sessionId: string | null
+    status: string
+    expiresAt: string | null
+    outcome: string | null
+    approvedCaller: string | null
+  } | null
+  testSummary?: {
+    summary: string
+    label: "controlled_test"
+    customerRead: boolean
+  } | null
+  directTest?: {
+    sessionId: string | null
+    status: string
+    expiresAt: string | null
+    approvedCaller: string | null
+    agentVersion: number | null
+    intent: "DIRECT_REACHABILITY"
+  } | null
 }
 
 export type ConnectionProgress = {
@@ -682,7 +702,7 @@ function publishedSnapshot(value: unknown): PublishedSnapshot | null {
   }
 }
 
-const releaseBlockerCodes = ["payment", "provision", "allocation", "instruction", "mismatch", "acceptance", "internal_test"]
+const releaseBlockerCodes = ["payment", "provision", "allocation", "instruction", "mismatch", "acceptance", "internal_test", "business_number", "unsafe_instruction", "revert_plan", "provider_line", "owner_binding", "provider_admission"]
 
 function releaseBlockers(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -748,6 +768,44 @@ function reviewNotice(value: unknown): ReviewNotice | null | undefined {
   }
 }
 
+function testSummary(value: unknown): ConnectionLocation["testSummary"] {
+  if (value == null) return null
+  if (typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (typeof row.summary !== "string" || row.summary.length === 0 || row.label !== "controlled_test" || typeof row.customerRead !== "boolean") return null
+  return { summary: row.summary, label: "controlled_test", customerRead: row.customerRead }
+}
+
+function directTest(value: unknown): ConnectionLocation["directTest"] {
+  if (value == null) return null
+  if (typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (row.intent !== "DIRECT_REACHABILITY" || typeof row.status !== "string") return null
+  return {
+    sessionId: typeof row.id === "string" && uuid.test(row.id) ? row.id : null,
+    status: row.status,
+    expiresAt: typeof row.expiresAt === "string" ? row.expiresAt : null,
+    approvedCaller: typeof row.approvedCaller === "string" ? row.approvedCaller : null,
+    agentVersion: typeof row.agentVersion === "number" ? row.agentVersion : null,
+    intent: "DIRECT_REACHABILITY",
+  }
+}
+
+function telephoneTest(value: unknown): ConnectionLocation["telephoneTest"] {
+  if (value == null) return null
+  if (typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (typeof row.status !== "string") return null
+  const sessionId = typeof row.id === "string" && uuid.test(row.id) ? row.id : null
+  return {
+    sessionId,
+    status: row.status,
+    expiresAt: typeof row.expiresAt === "string" ? row.expiresAt : null,
+    outcome: typeof row.outcome === "string" ? row.outcome : null,
+    approvedCaller: typeof row.approvedCaller === "string" ? row.approvedCaller : null,
+  }
+}
+
 function connectionProgress(value: unknown): ConnectionProgress | null | undefined {
   if (value === undefined || value === null) return null
   if (!value || typeof value !== "object") return undefined
@@ -787,6 +845,9 @@ function connectionProgress(value: unknown): ConnectionProgress | null | undefin
       releaseId: typeof location.releaseId === "string" && uuid.test(location.releaseId) ? location.releaseId : null,
       releaseReady: typeof location.releaseReady === "boolean" ? location.releaseReady : null,
       releaseBlockers: releaseBlockers(location.releaseBlockers),
+      telephoneTest: telephoneTest(location.telephoneTest),
+      testSummary: testSummary(location.testSummary),
+      directTest: directTest(location.directTest),
     })
   }
   return {

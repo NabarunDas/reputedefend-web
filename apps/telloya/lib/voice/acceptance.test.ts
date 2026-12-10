@@ -453,6 +453,37 @@ describe("acceptance scenarios", () => {
     expect(projectRetellEvent(raw).ok).toBe(true)
   })
 
+  it("reads forwarding only from the provider call field", () => {
+    const carrier = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward",
+      forwarded_from: "+441242555010",
+      start_timestamp: NOW_MS,
+      metadata: { forwarded_from: "+441111111111" },
+      retell_llm_dynamic_variables: { forwarded_from: "+442222222222" },
+    })))
+    expect(carrier.ok).toBe(true)
+    if (!carrier.ok) return
+    expect(carrier.projected.forwardedFrom).toBe("+441242555010")
+    expect(carrier.projected.forwardingSource).toBe("provider_call_field")
+    expect(carrier.projected.startedAt).toBe(new Date(NOW_MS).toISOString())
+    const claimed = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward_claimed",
+      metadata: { forwarded_from: "+441242555010" },
+      retell_llm_dynamic_variables: { forwarded_from: "+441242555010" },
+    })))
+    expect(claimed.ok).toBe(true)
+    if (!claimed.ok) return
+    expect(claimed.projected.forwardedFrom).toBeNull()
+    expect(claimed.projected.forwardingSource).toBeNull()
+    const echoed = projectRetellEvent(callBody("call_started", baseCall({
+      call_id: "call_test_admission",
+      metadata: { admission_id: "adm_" + "a".repeat(32), subscription_id: "44444444-4444-4444-8444-444444444441" },
+    })))
+    expect(echoed.ok).toBe(true)
+    if (!echoed.ok) return
+    expect(echoed.projected.admissionRef).toBe("adm_" + "a".repeat(32))
+  })
+
   it("scenario 19 refuses charges for unknown usage, concurrency, and enquiry preferences", () => {
     const decision = reconcileUsage({
       leadCallIds: ["call_test_019a", "call_test_019b"],

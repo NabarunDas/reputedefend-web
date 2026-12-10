@@ -86,7 +86,7 @@ describe("premium Setup Centre", () => {
     expect(screen.getByText("CM-26-ABCDEF")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View receipt" })).toHaveAttribute(
       "href",
-      `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`,
+      `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}&return=setup&product=telloya`,
     )
     expect(screen.getByRole("heading", { name: "Personalise your AI receptionist" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Start personalising" })).toHaveAttribute(

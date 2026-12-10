@@ -233,6 +233,69 @@ describe("Retell operational webhook", () => {
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("+447700900123")
   })
 
+  it("rejects a signed inbound call when the DEV number has no current configuration read", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "commercial_telephone_admission_decision_v1") return { verified: false }
+      if (name === "commercial_telephone_reserve_inbound_v1") return { status: "admitted", controlledTest: true, billable: false }
+      return {}
+    })
+    const inbound = JSON.stringify({
+      event: "call_inbound",
+      call_inbound: { call_id: "call_direct_closed", from_number: "+447700900123", to_number: "+447380328705" },
+    })
+    const response = await handleRetellWebhook(
+      req(inbound, signRetellSignature(inbound, KEY, String(NOW_MS))),
+      { ...enabledEnv, TELLOYA_INBOUND_ADMISSION_ENABLED: "true" },
+    )
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ call_inbound: { reject: true } })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("commercial_telephone_reserve_inbound_v1")
+  })
+
+  it("returns the owner agent for one admitted DEV direct test and does not bill it", async () => {
+    const admission = "adm_" + "ab".repeat(16)
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "commercial_telephone_admission_decision_v1") return { verified: true, agentVersion: 0 }
+      if (name === "commercial_telephone_reserve_inbound_v1") {
+        return {
+          status: "admitted",
+          controlledTest: true,
+          billable: false,
+          admissionRef: admission,
+          agentRef: "agent_suzzane_1",
+          agentVersion: 0,
+        }
+      }
+      return {}
+    })
+    const inbound = JSON.stringify({
+      event: "call_inbound",
+      event_timestamp: 1780012672105,
+      call_inbound: {
+        from_number: "+447700900123",
+        to_number: "+447380328705",
+      },
+    })
+    const response = await handleRetellWebhook(
+      req(inbound, signRetellSignature(inbound, KEY, String(NOW_MS))),
+      { ...enabledEnv, TELLOYA_INBOUND_ADMISSION_ENABLED: "true" },
+    )
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({
+      call_inbound: {
+        override_agent_id: "agent_suzzane_1",
+        override_agent_version: 0,
+        metadata: { admission_id: admission },
+      },
+    })
+    const reserve = mocks.rpc.mock.calls.find(call => call[0] === "commercial_telephone_reserve_inbound_v1")
+    const payload = (reserve?.[1] as { p_payload: { approvedCallerE164: string; assertedSubscriptionId: string | null; providerCallRef: string | null; eventTimestamp: number | null } }).p_payload
+    expect(payload.approvedCallerE164).toBe("+447700900123")
+    expect(payload.providerCallRef).toBeNull()
+    expect(payload.eventTimestamp).toBe(1780012672105)
+    expect(payload.assertedSubscriptionId).toBeNull()
+  })
+
   it("returns 413 for an oversized body without verifying a signature", async () => {
     const huge = "x".repeat(70_000)
     const response = await handleRetellWebhook(req(huge, "v=1,d=ab"), enabledEnv)

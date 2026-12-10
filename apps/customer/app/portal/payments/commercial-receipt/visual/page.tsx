@@ -29,16 +29,26 @@ const fixture: CommercialReceiptDocument = {
   paymentScope: "initial_settlement",
 }
 
-export default function CommercialReceiptVisualPage() {
+export default async function CommercialReceiptVisualPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   if (process.env.NODE_ENV === "production") notFound()
+  const query = await searchParams
+  const from = typeof query.from === "string" ? query.from : "setup"
   const document = documentFromCommercialReceipt(fixture)
   if (!document) notFound()
+  const back = from === "billing"
+    ? { href: "/portal/payments?product=telloya", label: "Back to billing" }
+    : from === "neutral"
+      ? { href: "/portal/payments", label: "Back to billing" }
+      : { href: "/portal/onboarding/setup", label: "Back to Setup Centre" }
   return (
     <div className={`billing-page ${styles.page}`}>
       <p className={`billing-page-tools ${styles.tools}`}>
         <p className="ty-fine">Sample for layout review. Not a customer record.</p>
-        <a className="portal-button secondary" href="/portal/payments?product=telloya">Back to billing</a>
-        <a className="portal-button secondary" href="/portal/onboarding/setup">Back to Setup Centre</a>
+        <a className="portal-button secondary" href={back.href}>{back.label}</a>
         <a className="portal-button" href={`/api/portal/payments/commercial-receipt?selector=${selector}`}>
           Download PDF
         </a>

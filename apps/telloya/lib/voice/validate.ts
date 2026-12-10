@@ -94,6 +94,12 @@ function capturedAnswersFrom(custom: Record<string, unknown>): CapturedAnswer[] 
   return answers
 }
 
+function admissionRefFrom(call: Record<string, unknown>): string | null {
+  if (!isRecord(call.metadata)) return null
+  const value = call.metadata.admission_id
+  return typeof value === "string" && /^adm_[0-9a-f]{32}$/.test(value) ? value : null
+}
+
 function analysisFrom(call: Record<string, unknown>, event: RetellEventName): ProjectedAnalysis | null {
   if (event !== "call_analyzed") return null
   const raw = call.call_analysis
@@ -150,12 +156,19 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       callId,
       agentId: call.agent_id,
       toNumber,
+      fromNumber: normaliseTelephone(call.from_number),
+      forwardedFrom: normaliseTelephone(call.forwarded_from),
+      forwardingSource: normaliseTelephone(call.forwarded_from) ? "provider_call_field" : null,
+      startedAt: typeof call.start_timestamp === "number" && Number.isFinite(call.start_timestamp)
+        ? new Date(call.start_timestamp).toISOString()
+        : null,
       callType: isWeb ? "web_call" : "phone_call",
       disconnectionReason: disconnectionFrom(call),
       durationSeconds: duration.seconds,
       endedAtMs: duration.endedAtMs,
       providerError: call.call_status === "error",
       analysis: analysisFrom(call, namedEvent),
+      admissionRef: admissionRefFrom(call),
     },
   }
 }

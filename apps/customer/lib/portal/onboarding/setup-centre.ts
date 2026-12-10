@@ -1,4 +1,5 @@
 import type { CommercialPaymentConfirmation } from "../payments/commercial-confirmation"
+import { withProductContext } from "../product-context"
 import type { HandoverSubscription } from "./handover"
 import type { OfferTier } from "./offer-types"
 import {
@@ -546,7 +547,10 @@ export function presentSetupCentre(
   const finalMilestones = normalised
   const next = firstOpen(finalMilestones)
   const receiptHref = confirmation?.status === "verified" && confirmation.receiptSelector
-    ? `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}`
+    ? withProductContext(
+      `/portal/payments/commercial-receipt?selector=${confirmation.receiptSelector}&return=setup`,
+      "telloya",
+    )
     : null
 
   const showReceptionistNext = receptionistReview?.state === "approval_requested"

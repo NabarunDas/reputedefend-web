@@ -24,6 +24,12 @@ export type ConnectionLocation = {
   withdrawn: boolean
 }
 
+export type TestSummary = {
+  locationId: string
+  summary: string
+  label: "controlled_test"
+}
+
 export type ConnectionView =
   | { status: "unauthenticated" }
   | { status: "unavailable" }
@@ -32,6 +38,7 @@ export type ConnectionView =
       reference: string
       businessName: string
       locations: ConnectionLocation[]
+      summaries: TestSummary[]
     }
 
 const SIGN_IN = "Sign in again to continue."
@@ -90,9 +97,30 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       locations: locations as ConnectionLocation[],
+      summaries: await loadTestSummaries(token),
     }
   } catch {
     return { status: "unavailable" }
+  }
+}
+
+async function loadTestSummaries(token: string): Promise<TestSummary[]> {
+  try {
+    const row = await backend().rpc<{ label?: unknown; summaries?: unknown } | null>("customer_portal_telloya_test_summary_v1", {
+      p_token_hash: tokenHash(token),
+    })
+    if (!row || row.label !== "controlled_test" || !Array.isArray(row.summaries)) return []
+    const summaries: TestSummary[] = []
+    for (const entry of row.summaries) {
+      if (!entry || typeof entry !== "object") continue
+      const item = entry as Record<string, unknown>
+      if (typeof item.locationId !== "string" || !isUuid(item.locationId)) continue
+      if (typeof item.summary !== "string" || item.summary.length === 0 || item.label !== "controlled_test") continue
+      summaries.push({ locationId: item.locationId, summary: item.summary, label: "controlled_test" })
+    }
+    return summaries
+  } catch {
+    return []
   }
 }
 

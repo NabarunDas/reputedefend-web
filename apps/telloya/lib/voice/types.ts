@@ -87,12 +87,18 @@ export type ProjectedCall = {
   callId: string
   agentId: string
   toNumber: string | null
+  fromNumber?: string | null
+  forwardedFrom?: string | null
+  forwardingSource?: "provider_call_field" | null
+  startedAt?: string | null
   callType: ProjectedCallType
   disconnectionReason: string | null
   durationSeconds: number | null
   endedAtMs: number | null
   providerError: boolean
   analysis: ProjectedAnalysis | null
+  /** Echoed call_inbound.metadata.admission_id. Absent until a later event carries it. */
+  admissionRef?: string | null
 }
 
 export type ValidationIssueCode =

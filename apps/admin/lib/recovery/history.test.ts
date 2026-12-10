@@ -36,6 +36,7 @@ describe("the migration history validator", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
     expect(pending.map(entry => entry.filename)).toEqual([
       "20261209140000_telloya_customer_experience_v1.sql",
+      "20261209160000_telloya_voice_operations_v1.sql",
     ])
     expect(healthyRemote.slice(-35).map(entry => entry.version)).toEqual([
       "20261106003939",

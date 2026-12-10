@@ -205,14 +205,58 @@ describe("Retell operational webhook", () => {
     )).status).toBe(204)
   })
 
-  it("returns 503 when ingest persistence is unavailable", async () => {
-    mocks.rpc.mockRejectedValue(new Error("storage"))
+  it("returns 503 when ingest persistence is unavailable and logs only the safe code", async () => {
+    const failure = new Error("provider said +447700900123 and stored the transcript") as Error & { code: string }
+    failure.code = "PGRST202"
+    mocks.rpc.mockRejectedValue(failure)
+    const logs: string[] = []
+    vi.spyOn(console, "info").mockImplementation(line => { logs.push(String(line)) })
     const body = raw("call_started")
     const response = await handleRetellWebhook(
       req(body, signRetellSignature(body, KEY, String(NOW_MS))),
       enabledEnv,
     )
     expect(response.status).toBe(503)
+    const text = logs.join("\n")
+    expect(text).toContain("\"rpcCode\":\"PGRST202\"")
+    expect(text).toContain("\"httpStatus\":503")
+    expect(text).not.toContain("+447700900123")
+    expect(text).not.toContain("transcript")
+    expect(text).not.toContain("recordings.example")
+  })
+
+  it("records an unsupported event separately from a malformed lifecycle event", async () => {
+    const logs: string[] = []
+    vi.spyOn(console, "info").mockImplementation(line => { logs.push(String(line)) })
+    const unsupported = JSON.stringify({
+      event: "call_recording",
+      call: { call_id: "call_ops_001", to_number: "+441632960010", transcript: "do not store" },
+    })
+    expect((await handleRetellWebhook(
+      req(unsupported, signRetellSignature(unsupported, KEY, String(NOW_MS))),
+      enabledEnv,
+    )).status).toBe(204)
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_operational_diagnostic_v1", expect.objectContaining({
+      p_event_type: "unsupported",
+      p_call_ref: "call_ops_001",
+      p_reason: "unsupported_event",
+    }))
+    const malformed = raw("call_ended", { call_id: "" })
+    expect((await handleRetellWebhook(
+      req(malformed, signRetellSignature(malformed, KEY, String(NOW_MS))),
+      enabledEnv,
+    )).status).toBe(204)
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_operational_diagnostic_v1", expect.objectContaining({
+      p_event_type: "call_ended",
+      p_reason: "missing_call_id",
+      p_call_ref: "invalid",
+    }))
+    const text = logs.join("\n")
+    expect(text).toContain("\"reason\":\"unsupported_event\"")
+    expect(text).toContain("\"reason\":\"missing_call_id\"")
+    expect(text).not.toContain("+441632960010")
+    expect(text).not.toContain("do not store")
+    expect(text).not.toContain("recordings.example")
   })
 
   it("rejects inbound admission while unverified and still returns HTTP 200", async () => {

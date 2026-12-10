@@ -1353,4 +1353,28 @@ describe("Telloya operational ingest", () => {
     ))[0].n).toBe(reservationsBefore)
     await db.query("update admin_private.commercial_telephone_test_sessions set status = 'revoked' where id = $1", [opened.id])
   })
+
+  it("exposes the webhook argument names PostgREST matches", async () => {
+    expect(await rows<{ args: string }>(
+      `select pg_get_function_identity_arguments(p.oid) as args
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname = 'telloya_operational_ingest_event_v1'`,
+    )).toEqual([{ args: "p_event jsonb" }])
+    expect(await rows<{ args: string }>(
+      `select pg_get_function_identity_arguments(p.oid) as args
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname = 'telloya_operational_diagnostic_v1'`,
+    )).toEqual([{ args: "p_environment text, p_event_type text, p_call_ref text, p_hash text, p_reason text" }])
+    const recorded = await rows<{ result: { outcome: string; reason: string } }>(
+      `select public.telloya_operational_diagnostic_v1('dev', 'unsupported', 'invalid', $1, 'unsupported_event') as result`,
+      ["a".repeat(64)],
+    )
+    expect(recorded[0]?.result).toMatchObject({ outcome: "recorded", reason: "unsupported_event" })
+    expect(await rows<{ event_type: string; reason: string }>(
+      `select event_type, reason from admin_private.telloya_operational_event_diagnostics
+       where event_type = 'unsupported' and reason = 'unsupported_event'`,
+    )).toEqual([{ event_type: "unsupported", reason: "unsupported_event" }])
+  })
 })

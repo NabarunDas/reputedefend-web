@@ -39,6 +39,7 @@ describe("Telloya commercial migration chain", () => {
     expect(pending.map(entry => entry.filename)).toEqual([
       "20261209140000_telloya_customer_experience_v1.sql",
       "20261209160000_telloya_voice_operations_v1.sql",
+      "20261210120000_telloya_operational_rpc_names_v1.sql",
     ])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({

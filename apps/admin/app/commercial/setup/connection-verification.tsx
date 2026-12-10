@@ -543,7 +543,7 @@ function TestNoticePanel({
       const text = typeof payload?.message === "string" ? payload.message : "The test notice could not be prepared. Nothing was sent."
       if (response.ok && operation === "preview_test_notice" && payload?.summaryId && payload.locationId === place.locationId && typeof payload.templateVersion === "number") {
         applyNotice(payload, payload.html ?? null, payload.contentFingerprint ?? null, payload.summaryId)
-      } else if (response.ok && operation !== "preview_test_notice" && shown) {
+      } else if (response.ok && operation !== "preview_test_notice" && shown && payload) {
         applyNotice({
           ...payload,
           recipient: payload.recipient ?? shown.recipient,

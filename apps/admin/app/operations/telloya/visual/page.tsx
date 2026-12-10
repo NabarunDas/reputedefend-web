@@ -2,7 +2,9 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import type { TelloyaOperationRow } from "@/lib/commercial/telloya-operational-monitor"
 import { PageHeader } from "../../../ui"
+import type { VoiceHealth } from "@/lib/commercial/voice-health"
 import { TelloyaOperationsView } from "../telloya-operations-view"
+import { VoiceIntegrationHealth } from "../voice-health"
 
 export const metadata = { title: "Telloya operations visual" }
 
@@ -34,6 +36,71 @@ const fixture: TelloyaOperationRow[] = [
   },
 ]
 
+const health: VoiceHealth = {
+  note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt. It does not mean Retell did not send the event.",
+  counts: {
+    receipts: 4,
+    accepted: 3,
+    conflicts: 1,
+    diagnostics: 1,
+    admissionsWithoutRecordedLifecycle: 1,
+  },
+  calls: [
+    {
+      kind: "call",
+      callRef: "call_visual_recorded",
+      admissionId: "11111111-1111-4111-8111-111111111111",
+      environment: "dev",
+      businessLabel: "Harbour Bakery",
+      locationLabel: "High Street",
+      receipts: [
+        { event: "call_started", status: "accepted" },
+        { event: "call_ended", status: "accepted" },
+        { event: "call_analyzed", status: "accepted" },
+      ],
+      diagnosticReasons: [],
+      lastObservedAt: "2026-12-10T09:14:00.000Z",
+      durationSeconds: 94,
+      summaryStored: true,
+      scope: "controlled_telephone_test",
+      noticeStatus: "draft",
+      lifecycle: "Processed",
+    },
+    {
+      kind: "call",
+      callRef: "call_visual_ended",
+      admissionId: null,
+      environment: "dev",
+      businessLabel: "Harbour Bakery",
+      locationLabel: "High Street",
+      receipts: [{ event: "call_ended", status: "accepted" }],
+      diagnosticReasons: [],
+      lastObservedAt: "2026-12-10T08:40:00.000Z",
+      durationSeconds: 30,
+      summaryStored: false,
+      scope: "controlled_telephone_test",
+      noticeStatus: null,
+      lifecycle: "Awaiting analysis",
+    },
+    {
+      kind: "admission",
+      callRef: null,
+      admissionId: "22222222-2222-4222-8222-222222222222",
+      environment: "dev",
+      businessLabel: "Harbour Bakery",
+      locationLabel: "High Street",
+      receipts: [],
+      diagnosticReasons: ["admitted"],
+      lastObservedAt: "2026-12-10T08:02:00.000Z",
+      durationSeconds: null,
+      summaryStored: false,
+      scope: null,
+      noticeStatus: null,
+      lifecycle: "Observed admission",
+    },
+  ],
+}
+
 export default function TelloyaOperationsVisualPage() {
   if (process.env.NODE_ENV === "production") notFound()
   return <section className="page">
@@ -43,5 +110,6 @@ export default function TelloyaOperationsVisualPage() {
       description="Service status for allocated Telloya numbers. Caller names, transcripts and recordings are not shown. Live admission and activation stay closed."
     />
     <TelloyaOperationsView items={fixture} />
+    <VoiceIntegrationHealth health={health} />
   </section>
 }

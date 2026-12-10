@@ -2437,6 +2437,25 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.telloya_operational_ingest_event_v1",
     },
   },
+  {
+    // Source-only. Branded controlled-test notice version 2 stays DRAFT.
+    // Customer summary reads are scoped to the summary on screen.
+    // Do not apply to hosted DEV until reviewed, and do not apply to Production.
+    // Do not replay 20261210120000.
+    // Repository file: 37021 bytes. MD5 bcb6d69342909a0212bce6d4b098848c.
+    // SHA-256 912e6ec75bfa93c42e5a9af5d1454193cfbc73266e86b42ad0093a4c96ee9347.
+    version: "20261210140000",
+    filename: "20261210140000_telloya_test_notice_presentation_v1.sql",
+    step: "Telloya test notice presentation",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya test notice presentation",
+      probe: "public.admin_commercial_preview_test_notice_v1",
+    },
+  },
 ]
 
 /**
@@ -2449,10 +2468,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261208210000` (entry 149). Repository migration head is
- * `20261210120000` (source-only, pending — operational RPC argument names).
- * `20261209160000` and `20261209140000` are also source-only in this manifest
- * and must not be replayed. Hosted application of `20261210120000` waits for
- * review. Do not apply it to Production.
+ * `20261210140000` (source-only, pending — branded test notice and scoped read).
+ * `20261210120000`, `20261209160000`, and `20261209140000` are also source-only
+ * in this manifest and must not be replayed. Hosted application of
+ * `20261210140000` waits for review. Do not apply it to Production.
  * `20261207180000` is applied exactly once and must not be replayed.
  * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.

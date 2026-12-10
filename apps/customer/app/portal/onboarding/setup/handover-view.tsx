@@ -314,6 +314,7 @@ function SubscriptionSetup({
   preferenceReview,
   receptionistReview,
   connectionReleased,
+  testSummary,
   contact,
 }: {
   subscription: HandoverSubscription
@@ -324,6 +325,7 @@ function SubscriptionSetup({
   preferenceReview: SetupPreferenceReviewInput | null
   receptionistReview: SetupReceptionistReviewInput | null
   connectionReleased: boolean
+  testSummary: boolean
   contact: {
     contactName: string | null
     contactEmail: string | null
@@ -331,7 +333,7 @@ function SubscriptionSetup({
     timezoneHint: string | null
   }
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview, connectionReleased)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview, connectionReleased, testSummary)
   const welcomeName = contact.contactName
   return (
     <article className="setup-centre-subscription">
@@ -351,6 +353,7 @@ function SubscriptionSetup({
             {model.primaryAction.label === "Waiting for Telloya" ? (
               <p className="ty-fine">
                 <a className="ty-on-dark" href={`/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`}>View your approved receptionist</a>
+                {model.testSummaryHref ? <> · <a className="ty-on-dark" href={model.testSummaryHref}>View test summary</a></> : null}
               </p>
             ) : null}
           </div>
@@ -404,6 +407,7 @@ export function HandoverView({
   receptionistReviews = {},
   connectionReleased = {},
   contacts = {},
+  testSummaryReferences = [],
 }: {
   subscriptions: readonly HandoverSubscription[]
   confirmations?: Readonly<Record<string, CommercialPaymentConfirmation | null>>
@@ -422,6 +426,7 @@ export function HandoverView({
     contactPhone: string | null
     timezoneHint: string | null
   }>>
+  testSummaryReferences?: readonly string[]
 }) {
   return (
     <div className="setup-centre">
@@ -448,6 +453,7 @@ export function HandoverView({
             preferenceReview={preferenceReviews[subscription.reference] ?? null}
             receptionistReview={receptionistReviews[subscription.reference] ?? null}
             connectionReleased={connectionReleased[subscription.reference] === true}
+            testSummary={testSummaryReferences.includes(subscription.reference)}
             contact={contacts[subscription.reference] ?? {
               contactName: null,
               contactEmail: null,

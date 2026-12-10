@@ -88,6 +88,7 @@ export type SetupCentreModel = {
   payment: SetupPaymentSummary
   milestones: SetupMilestone[]
   primaryAction: SetupPrimaryAction | null
+  testSummaryHref: string | null
   helpAction: {
     label: string
     /** In-portal panel target. External contact is secondary fallback only. */
@@ -339,6 +340,7 @@ export function presentSetupCentre(
   preferenceReview: SetupPreferenceReviewInput | null = null,
   receptionistReview: SetupReceptionistReviewInput | null = null,
   connectionReleased = false,
+  testSummaryAvailable = false,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
@@ -735,6 +737,9 @@ export function presentSetupCentre(
     },
     milestones: finalMilestones,
     primaryAction,
+    testSummaryHref: testSummaryAvailable
+      ? `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`
+      : null,
     helpAction,
     consultationAppointment,
     assistanceOpen: helpRequested,

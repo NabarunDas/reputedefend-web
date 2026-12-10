@@ -12,6 +12,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { NextRequest } from "next/server"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -19,7 +21,10 @@ import { signRetellSignature } from "../../../telloya/lib/voice/signature"
 import { migrationChain } from "../recovery/manifest"
 import { platformPrelude } from "../recovery/harness"
 import { unavailableStorageError } from "../auth/backend"
+import { renderTelloyaControlledTestNotice, telloyaTestNoticeFingerprint } from "../../../../lib/email/telloya-test-notice"
 import { handleRetellWebhook, type VoiceRpc } from "./retell-webhook"
+import { VoiceIntegrationHealth } from "../../app/operations/telloya/voice-health"
+import type { VoiceHealth, VoiceHealthCall } from "./voice-health"
 
 const execFile = promisify(execFileCb)
 const pgRoot = "/usr/lib/postgresql"
@@ -414,5 +419,365 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     expect(text).not.toContain(admissionRef)
     expect(text).not.toContain("recordings.example")
     expect(text).not.toContain(KEY)
+  })
+
+  it("calls the test notice, scoped summary, and voice health functions by name", async () => {
+    const health = await client().rpc("admin_telloya_voice_health_v1", {
+      p_token: "a".repeat(64),
+      p_limit: 5,
+    })
+    expect(health.error).toBeNull()
+    expect(health.data).toMatchObject({ status: "unauthorized" })
+    const healthMiss = await client().rpc("admin_telloya_voice_health_v1", { token: "a".repeat(64) })
+    expect(healthMiss.error?.code).toBe("PGRST202")
+
+    const preview = await client().rpc("admin_commercial_preview_test_notice_v1", {
+      p_token: "a".repeat(64),
+      p_subscription: SUB_A,
+      p_payload: { locationId: LOCATION },
+    })
+    expect(preview.error).toBeNull()
+    expect(preview.data).toMatchObject({ status: "unauthorized" })
+    const previewMiss = await client().rpc("admin_commercial_preview_test_notice_v1", {
+      token: "a".repeat(64),
+      subscription: SUB_A,
+    })
+    expect(previewMiss.error?.code).toBe("PGRST202")
+
+    const summary = await client().rpc("customer_portal_telloya_test_summary_v1", {
+      p_token_hash: "b".repeat(64),
+      p_reference: "VC-26-NPRPCX",
+      p_location: LOCATION,
+      p_record: false,
+    })
+    expect(summary.error).toBeNull()
+    expect(summary.data).toBeNull()
+    const summaryMiss = await client().rpc("customer_portal_telloya_test_summary_v1", {
+      token: "b".repeat(64),
+    })
+    expect(summaryMiss.error?.code).toBe("PGRST202")
+
+    const anon = await client("anon").rpc("admin_telloya_voice_health_v1", {
+      p_token: "a".repeat(64),
+      p_limit: 5,
+    })
+    expect(anon.data).toBeNull()
+    expect(anon.error).not.toBeNull()
+    expect(JSON.stringify(health.data)).not.toContain(CALLER)
+    expect(JSON.stringify(health.data)).not.toContain("transcript")
+  })
+
+  it("queues the branded summary that was previewed, then claims the exact callback", async () => {
+    const admin = "c01c0000-0000-4000-8000-00000000ac79"
+    const adminToken = "d".repeat(64)
+    const origin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
+    const summaryText = "Leak & \"pipe\"\nLine two at the yard."
+    await psql(`
+      insert into auth.users(id, email, email_confirmed_at) values ('${admin}', 'admin@profilerelaunch.com', now());
+      update public.admin_identity set auth_user_id = '${admin}', enabled = true where singleton;
+      insert into public.admin_sessions(token_hash, auth_user_id, created_at, last_seen_at) values ('${adminToken}', '${admin}', now(), now());
+      update admin_private.communication_templates
+        set status = 'APPROVED', approval_source = 'ADMIN', approved_by = '${admin}', approved_at = now(), record_version = record_version + 1
+        where template_key = 'TELLOYA_TEST_SUMMARY' and version = 2;
+      update admin_private.commercial_telephone_test_sessions
+        set status = 'recorded', recorded_outcome = 'passed', recorded_at = now()
+        where subscription_id = '${SUB_A}' and intent = 'DIRECT_REACHABILITY';
+    `)
+    const sessionId = await psql(`select id from admin_private.commercial_telephone_test_sessions where subscription_id = '${SUB_A}' and intent = 'DIRECT_REACHABILITY'`)
+    const leadId = await psql(`
+      insert into public.telloya_voice_leads(
+        environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status,
+        finalised, finalised_by, duration_seconds, disconnection_reason, provider_error, created_at, call_scope
+      ) values (
+        'dev', '${BUSINESS}', '${LOCATION}', 'call_rest_branded', '${summaryText.replaceAll("'", "''")}', false, 'completed',
+        true, 'analysis', 94, 'user_hangup', false, now(), 'controlled_telephone_test'
+      ) returning id
+    `)
+    const existingSummary = await psql(`select id from admin_private.commercial_telephone_test_summaries where session_id = '${sessionId}'`)
+    const summaryId = existingSummary || await psql(`
+      insert into admin_private.commercial_telephone_test_summaries(
+        session_id, lead_id, customer_id, business_id, location_id, summary, label
+      ) values ('${sessionId}', '${leadId}', '${CUSTOMER}', '${BUSINESS}', '${LOCATION}', '${summaryText.replaceAll("'", "''")}', 'controlled_test')
+      returning id
+    `)
+    if (existingSummary) {
+      await psql(`update admin_private.commercial_telephone_test_summaries set lead_id = '${leadId}', summary = '${summaryText.replaceAll("'", "''")}' where id = '${summaryId}'`)
+    }
+    await psql(`insert into admin_private.commercial_telephone_test_summary_reads(summary_id, customer_id) values ('${summaryId}', '${CUSTOMER}') on conflict do nothing`)
+    await psql(`insert into admin_private.telloya_enquiry_notification_test_recipients(environment, email_normalized, enabled) values ('dev', admin_private.normalize_email_v1('ada.ops@example.com'), true)`)
+    const preview = await client().rpc("admin_commercial_preview_test_notice_v1", {
+      p_token: adminToken,
+      p_subscription: SUB_A,
+      p_payload: { locationId: LOCATION, summaryId, customerOrigin: origin },
+    })
+    expect(preview.error).toBeNull()
+    const fields = preview.data as Record<string, unknown>
+    expect(fields).toMatchObject({
+      status: "ready",
+      summaryId,
+      templateStatus: "APPROVED",
+      templateVersion: 2,
+      successfulDirect: true,
+      recipientAllowlisted: true,
+      dispatchReady: false,
+      customerRead: true,
+    })
+    expect(fields.recipient).toBe("ada.ops@example.com")
+    const rendered = renderTelloyaControlledTestNotice({
+      customerName: String(fields.customerName),
+      receptionistName: String(fields.receptionistName),
+      summary: String(fields.summary),
+      link: String(fields.link),
+    })
+    expect(rendered?.text).toContain(summaryText)
+    expect(rendered?.text).toContain(`${origin}/portal/onboarding/setup/VC-26-NPRPCX/connection`)
+    expect(rendered?.html).not.toContain("<script")
+    expect(rendered?.html).toContain("&amp;")
+    expect(rendered?.html).toContain("&quot;")
+    const contentFingerprint = telloyaTestNoticeFingerprint({
+      templateVersion: 2,
+      summaryId,
+      locationId: LOCATION,
+      subscriptionId: SUB_A,
+      recipient: String(fields.recipient),
+      html: rendered!.html,
+      text: rendered!.text,
+    })
+    const stale = await client().rpc("admin_commercial_prepare_test_notice_v1", {
+      p_token: adminToken,
+      p_request: "99999999-9999-4999-8999-999999999991",
+      p_subscription: SUB_A,
+      p_payload: {
+        authorizeTestDelivery: true,
+        summaryId,
+        locationId: LOCATION,
+        customerOrigin: origin,
+        templateVersion: 2,
+        contentFingerprint: "a".repeat(64),
+        renderedHtml: rendered!.html,
+        renderedText: rendered!.text,
+        recipient: "evil@example.com",
+      },
+    })
+    expect(stale.error).toBeNull()
+    expect(stale.data).toMatchObject({ status: "denied", reason: "preview_stale", queued: false })
+    const inactive = await client().rpc("admin_commercial_prepare_test_notice_v1", {
+      p_token: adminToken,
+      p_request: "99999999-9999-4999-8999-999999999992",
+      p_subscription: SUB_A,
+      p_payload: {
+        authorizeTestDelivery: true,
+        summaryId,
+        locationId: LOCATION,
+        customerOrigin: origin,
+        templateVersion: 1,
+        contentFingerprint,
+        renderedHtml: rendered!.html,
+        renderedText: rendered!.text,
+      },
+    })
+    expect(inactive.data).toMatchObject({ status: "denied", reason: "preview_stale", queued: false })
+    const blocked = await client().rpc("admin_commercial_prepare_test_notice_v1", {
+      p_token: adminToken,
+      p_request: "99999999-9999-4999-8999-999999999995",
+      p_subscription: SUB_A,
+      p_payload: {
+        authorizeTestDelivery: true,
+        summaryId,
+        locationId: LOCATION,
+        customerOrigin: origin,
+        templateVersion: 2,
+        contentFingerprint,
+        renderedHtml: rendered!.html,
+        renderedText: rendered!.text,
+      },
+    })
+    expect(blocked.data).toMatchObject({ status: "denied", reason: "dispatch_inactive", queued: false })
+    await psql(`insert into admin_private.dev_mail_dispatch_activation(id, active_from, note) values (1, now() - interval '1 day', 'Disposable notice dispatch')`)
+    const queued = await client().rpc("admin_commercial_prepare_test_notice_v1", {
+      p_token: adminToken,
+      p_request: "99999999-9999-4999-8999-999999999993",
+      p_subscription: SUB_A,
+      p_payload: {
+        authorizeTestDelivery: true,
+        summaryId,
+        locationId: LOCATION,
+        customerOrigin: origin,
+        templateVersion: 2,
+        contentFingerprint,
+        renderedHtml: rendered!.html,
+        renderedText: rendered!.text,
+        recipient: "evil@example.com",
+      },
+    })
+    expect(queued.error).toBeNull()
+    expect(queued.data).toMatchObject({ status: "queued", queued: true, delivered: false, templateVersion: 2 })
+    const communicationId = String((queued.data as { communicationId?: string }).communicationId)
+    expect(await psql(`select recipient from public.communications where id = '${communicationId}'`)).toBe("ada.ops@example.com")
+    expect(await psql(`select body_text from public.communications where id = '${communicationId}'`)).toContain(summaryText)
+    expect(await psql(`select body_html from public.communications where id = '${communicationId}'`)).toContain(`${origin}/portal/onboarding/setup/VC-26-NPRPCX/connection`)
+    const duplicate = await client().rpc("admin_commercial_prepare_test_notice_v1", {
+      p_token: adminToken,
+      p_request: "99999999-9999-4999-8999-999999999994",
+      p_subscription: SUB_A,
+      p_payload: {
+        authorizeTestDelivery: true,
+        summaryId,
+        locationId: LOCATION,
+        customerOrigin: origin,
+        templateVersion: 2,
+        contentFingerprint,
+        renderedHtml: rendered!.html,
+        renderedText: rendered!.text,
+      },
+    })
+    expect(duplicate.data).toMatchObject({ status: "replay", communicationId })
+    const claimed = await client().rpc("dev_mail_dispatch_claim_v1", {
+      p_communication: communicationId,
+      p_customer_origin: origin,
+    })
+    expect(claimed.error).toBeNull()
+    expect(claimed.data).toMatchObject({ status: "success" })
+    const accepted = await client().rpc("communication_mark_provider_accepted_v1", {
+      p_communication: communicationId,
+      p_provider: "resend",
+      p_provider_message_id: "msg_rest_branded_summary",
+      p_idempotency_key: `send-email:${communicationId}:v1`,
+    })
+    expect(accepted.data).toMatchObject({ status: "success", deliveryStatus: "PROVIDER_ACCEPTED" })
+    const delivered = await client().rpc("communication_apply_provider_event_v1", {
+      p_provider: "resend",
+      p_provider_event_id: "evt_rest_branded_delivered",
+      p_event_type: "email.delivered",
+      p_provider_message_id: "msg_rest_branded_summary",
+      p_occurred_at: "2026-12-10T12:00:00.000Z",
+    })
+    expect(delivered.data).toMatchObject({ status: "success", applied: true, duplicate: false })
+    const mismatch = await client().rpc("communication_apply_provider_event_v1", {
+      p_provider: "resend",
+      p_provider_event_id: "evt_rest_branded_other",
+      p_event_type: "email.delivered",
+      p_provider_message_id: "msg_not_this_notice",
+      p_occurred_at: "2026-12-10T12:05:00.000Z",
+    })
+    expect(JSON.stringify(mismatch.data)).not.toContain(communicationId)
+    expect(await psql(`select delivery_status from public.communications where id = '${communicationId}'`)).toBe("DELIVERED")
+    const boundSession = await psql(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${SUB_A}', '${CUSTOMER}', '${BUSINESS}', '${LOCATION}', 1, '${NUMBER}', '${AGENT}', 0, '${CALLER}',
+        'DIRECT_REACHABILITY', 'dev', 'revoked', now() + interval '30 minutes', '88888888-8888-4888-8888-888888888881'
+      ) returning id
+    `)
+    const unboundSession = await psql(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${SUB_A}', '${CUSTOMER}', '${BUSINESS}', '${LOCATION}', 1, '${NUMBER}', '${AGENT}', 0, '${CALLER}',
+        'DIRECT_REACHABILITY', 'dev', 'revoked', now() + interval '30 minutes', '88888888-8888-4888-8888-888888888882'
+      ) returning id
+    `)
+    const boundToken = `adm_${"ab".repeat(16)}`
+    const unboundToken = `adm_${"cd".repeat(16)}`
+    const boundAdmission = await psql(`
+      insert into admin_private.commercial_telephone_admissions(
+        admission_ref, session_id, environment, provider_call_id, inbound_event_ms, inbound_fingerprint,
+        from_number, to_number, agent_ref, agent_version, bound_at
+      ) values (
+        '${boundToken}', '${boundSession}', 'dev', 'call_health_ended', 1780011111111, '${"12".repeat(16)}',
+        '${CALLER}', '${NUMBER}', '${AGENT}', 0, now()
+      ) returning id
+    `)
+    const unboundAdmission = await psql(`
+      insert into admin_private.commercial_telephone_admissions(
+        admission_ref, session_id, environment, provider_call_id, inbound_event_ms, inbound_fingerprint,
+        from_number, to_number, agent_ref, agent_version
+      ) values (
+        '${unboundToken}', '${unboundSession}', 'dev', null, 1780011111112, '${"34".repeat(16)}',
+        '${CALLER}', '${NUMBER}', '${AGENT}', 0
+      ) returning id
+    `)
+    await psql(`
+      insert into public.telloya_voice_event_receipts(environment, provider_call_ref, event_type, body_sha256, processing_status)
+      values ('dev', 'call_health_ended', 'call_ended', '${"ab".repeat(32)}', 'accepted');
+      insert into admin_private.telloya_operational_event_diagnostics(environment, event_type, provider_call_ref, body_sha256, reason)
+      values ('dev', 'call_inbound', 'inbound', '${"cd".repeat(32)}', 'admitted');
+    `)
+    const observed = await client().rpc("admin_telloya_voice_health_v1", { p_token: adminToken, p_limit: 20 })
+    expect(observed.error).toBeNull()
+    const healthBody = JSON.stringify(observed.data)
+    expect(healthBody).toContain("Awaiting analysis")
+    expect(healthBody).toContain("Observed admission")
+    expect(healthBody).toContain(boundAdmission)
+    expect(healthBody).toContain(unboundAdmission)
+    expect(healthBody).not.toMatch(/adm_[0-9a-f]{32}/i)
+    expect(healthBody).not.toContain(boundToken)
+    expect(healthBody).not.toContain(unboundToken)
+    expect(healthBody).not.toContain("\"callRef\":\"inbound\"")
+    expect(healthBody).not.toContain(NUMBER)
+    expect(healthBody).not.toContain(CALLER)
+    const calls = (observed.data as { calls?: { kind?: string; callRef?: string | null; admissionId?: string | null; lifecycle?: string }[] }).calls ?? []
+    expect(calls.some(call => call.callRef === "inbound")).toBe(false)
+    expect(calls.find(call => call.callRef === "call_health_ended")).toMatchObject({ admissionId: boundAdmission, lifecycle: "Awaiting analysis" })
+    expect(calls.find(call => call.kind === "admission" && call.admissionId === unboundAdmission)).toMatchObject({ callRef: null, lifecycle: "Observed admission" })
+    const healthMarkup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, {
+      health: {
+        note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt.",
+        counts: { receipts: 1, accepted: 1, conflicts: 0, diagnostics: 1, admissionsWithoutRecordedLifecycle: 2 },
+        calls: calls.map((call): VoiceHealthCall => ({
+          kind: call.kind === "admission" ? "admission" : "call",
+          callRef: call.callRef ?? null,
+          admissionId: call.admissionId ?? null,
+          environment: "dev",
+          businessLabel: "Harbour Bakery",
+          locationLabel: "High Street",
+          receipts: [],
+          diagnosticReasons: [],
+          lastObservedAt: "2026-12-10T12:00:00.000Z",
+          durationSeconds: null,
+          summaryStored: false,
+          scope: null,
+          noticeStatus: null,
+          lifecycle: call.lifecycle ?? "Not recorded / awaiting reconciliation",
+        })),
+      } satisfies VoiceHealth,
+    }))
+    expect(healthMarkup).toContain(unboundAdmission)
+    expect(healthMarkup).toContain("call_health_ended")
+    expect(healthMarkup).toContain("Observed admission")
+    expect(healthMarkup).toContain("Awaiting analysis")
+    expect(healthMarkup).not.toMatch(/adm_[0-9a-f]{32}/i)
+    expect(healthMarkup).not.toContain(boundToken)
+    expect(healthMarkup).not.toContain(unboundToken)
+    const hiddenTokenMarkup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, {
+      health: {
+        note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt.",
+        counts: { receipts: 0, accepted: 0, conflicts: 0, diagnostics: 0, admissionsWithoutRecordedLifecycle: 1 },
+        calls: [{
+          kind: "admission",
+          callRef: null,
+          admissionId: boundToken,
+          environment: "dev",
+          businessLabel: "Harbour Bakery",
+          locationLabel: "High Street",
+          receipts: [],
+          diagnosticReasons: ["admitted"],
+          lastObservedAt: "2026-12-10T12:00:00.000Z",
+          durationSeconds: null,
+          summaryStored: false,
+          scope: null,
+          noticeStatus: null,
+          lifecycle: "Observed admission",
+        }],
+      } satisfies VoiceHealth,
+    }))
+    expect(hiddenTokenMarkup).toContain("Observed admission")
+    expect(hiddenTokenMarkup).not.toContain(boundToken)
+    expect(hiddenTokenMarkup).not.toMatch(/adm_[0-9a-f]{32}/i)
   })
 })

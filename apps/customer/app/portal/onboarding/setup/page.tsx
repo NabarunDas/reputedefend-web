@@ -5,7 +5,7 @@ import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
 import { loadQuestionnaireSummaries } from "@/lib/portal/onboarding/questionnaire-load"
 import { loadPreferenceReviewSummaries } from "@/lib/portal/onboarding/preference-review-load"
-import { loadConnection } from "@/lib/portal/onboarding/connection"
+import { loadConnection, loadOwnedTestSummaryLocations } from "@/lib/portal/onboarding/connection"
 import { loadReceptionistReview, receptionistReviewState } from "@/lib/portal/onboarding/receptionist-review"
 import type { SetupReceptionistReviewInput } from "@/lib/portal/onboarding/setup-centre"
 import type { SetupCentrePlanInput, SetupQuestionnaireInput } from "@/lib/portal/onboarding/setup-centre"
@@ -122,6 +122,11 @@ export default async function SetupHandoverPage() {
       receptionistReviews={receptionistReviews}
       connectionReleased={connectionReleased}
       contacts={contacts}
+      testSummaryReferences={(await loadOwnedTestSummaryLocations() ?? []).flatMap(locationId =>
+        loaded.subscriptions
+          .filter(subscription => subscription.locations.some(location => location.locationId === locationId))
+          .map(subscription => subscription.reference),
+      )}
     />
   )
 }

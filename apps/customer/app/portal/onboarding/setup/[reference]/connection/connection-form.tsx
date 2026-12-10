@@ -1,29 +1,39 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
-import type { ConnectionLocation, TestSummary } from "@/lib/portal/onboarding/connection"
+import { useEffect, useState } from "react"
+import type { ConnectionLocation } from "@/lib/portal/onboarding/connection"
+import { currentTestSummary, testSummaryRows, type TestSummary } from "@/lib/portal/onboarding/test-summary"
+import { markTestSummaryViewed } from "./mark-summary-viewed"
 
 export function ConnectionForm({
   reference,
   businessName,
   locations,
   summaries = [],
+  recordView = false,
 }: {
   reference: string
   businessName: string
   locations: readonly ConnectionLocation[]
   summaries?: readonly TestSummary[]
+  recordView?: boolean
 }) {
   const actionable = locations.filter(location => location.stage === "ready" || location.stage === "failed" || location.stage === "confirmed")
   const [locationId, setLocationId] = useState(actionable[0]?.locationId ?? locations[0]?.locationId ?? "")
   const place = locations.find(location => location.locationId === locationId) ?? locations[0]
-  const summary = summaries.find(item => item.locationId === place?.locationId && item.label === "controlled_test")
+  const summary = place ? currentTestSummary(summaries, place.locationId) : null
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [key, setKey] = useState(() => crypto.randomUUID())
+  const shownLocation = place?.locationId
+  const shownSummary = summary?.summaryId
+  useEffect(() => {
+    if (!recordView || !shownLocation || !shownSummary) return
+    void markTestSummaryViewed(reference, shownLocation, shownSummary)
+  }, [recordView, reference, shownLocation, shownSummary])
   if (!place) return null
 
   async function submit(operation: "confirm" | "withdraw") {
@@ -149,8 +159,15 @@ export function ConnectionForm({
       {summary ? (
         <section className="ty-card">
           <h2>Controlled test summary</h2>
-          <p>{summary.summary}</p>
-          <p className="ty-sub">This is the labelled summary of a controlled test for this location. It is not a live call and it is not a bill.</p>
+          <dl className="ty-summary">
+            {testSummaryRows(summary).map(row => (
+              <div key={row.label}>
+                <dt>{row.label}</dt>
+                <dd>{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="ty-sub">This is a controlled test for this location. It is not a live call and it is not a bill. Opening it records that you viewed the summary. It is not an approval.</p>
         </section>
       ) : null}
       <section className="ty-card">

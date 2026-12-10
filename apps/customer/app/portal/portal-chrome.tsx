@@ -9,7 +9,8 @@ import { ProductSwitch } from "./product-switch"
 import { isSharedPortalPath, parseProductContext } from "@/lib/portal/product-context"
 import { selectPortalShell, workspaceHeading } from "./portal-shell"
 import { SignOutButton } from "./sign-out-button"
-import { loadTelloyaNavPhaseAction } from "./telloya/telloya-phase-action"
+import { loadTelloyaNavPhaseAction, type TelloyaNavState } from "./telloya/telloya-phase-action"
+import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/telloya-nav"
 
 function telloyaVisualDestination(surface: string | null): string {
@@ -65,8 +66,9 @@ export function PortalChrome({
   useEffect(() => {
     if (telloyaDecision !== null) return
     let live = true
-    loadTelloyaNavPhaseAction().then(phase => {
+    loadTelloyaNavPhaseAction().then((next: TelloyaNavState | TelloyaNavPhase) => {
       if (!live) return
+      const phase = typeof next === "string" ? next : next.phase
       setTelloyaRead({
         path: pathname,
         allowed: phase === "setup" || phase === "operational" || phase === "history",

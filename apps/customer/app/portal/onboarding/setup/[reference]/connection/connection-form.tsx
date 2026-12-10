@@ -6,6 +6,7 @@ import type { ConnectionLocation } from "@/lib/portal/onboarding/connection"
 import { currentTestSummary, testSummaryRows, type TestSummary } from "@/lib/portal/onboarding/test-summary"
 import { markTestSummaryViewed } from "./mark-summary-viewed"
 import { PortalLink } from "@/components/portal-link"
+import { withProductContext } from "@/lib/portal/product-context"
 
 export function ConnectionForm({
   reference,
@@ -144,13 +145,13 @@ export function ConnectionForm({
       {place.e164 && place.releaseId && place.stage !== "confirmed" ? (
         <div className="cx-actions">
           <button type="button" className="cx-primary" disabled={pending} onClick={() => void submit("confirm")}>I&apos;ve configured call forwarding</button>
-          <PortalLink href="/portal/messages">I need help with this</PortalLink>
+          <PortalLink href={withProductContext("/portal/messages", "telloya")}>I need help with this</PortalLink>
         </div>
       ) : null}
       {place.e164 && place.releaseId && place.stage === "confirmed" ? (
         <div className="cx-actions">
           <button type="button" className="cx-secondary" disabled={pending} onClick={() => void submit("withdraw")}>I&apos;ve switched forwarding off</button>
-          <PortalLink href="/portal/messages">I need help with this</PortalLink>
+          <PortalLink href={withProductContext("/portal/messages", "telloya")}>I need help with this</PortalLink>
         </div>
       ) : null}
       {place.e164 && place.stage !== "confirmed" ? (
@@ -174,7 +175,7 @@ export function ConnectionForm({
       <section className="ty-card">
         <h2>Need help connecting?</h2>
         <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding.</p>
-        <p><PortalLink href="/portal/messages">Contact Telloya support</PortalLink></p>
+        <p><PortalLink href={withProductContext("/portal/messages", "telloya")}>Contact Telloya support</PortalLink></p>
       </section>
       </div>
       <section className="ty-card">

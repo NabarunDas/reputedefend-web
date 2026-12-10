@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { SignOutButton } from "@/app/portal/sign-out-button"
 import { PortalLink } from "@/components/portal-link"
+import { sharedLinkProduct } from "@/lib/portal/chrome-presentation"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 
 /**
@@ -14,8 +15,14 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
   const [open, setOpen] = useState(false)
   const menuId = useId()
   const root = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+  const search = useSearchParams()
   const label = accountName && accountName !== "My account" ? accountName : "Account"
-  const accountHref = withProductContext("/portal/account", parseProductContext(useSearchParams().get("product")))
+  const accountHref = withProductContext("/portal/account", sharedLinkProduct(
+    pathname,
+    parseProductContext(search.get("product")),
+    search.has("product"),
+  ))
 
   useEffect(() => {
     if (!open) return

@@ -25,21 +25,23 @@ describe("portal chrome presentation", () => {
   })
 
   it("paints an entitled shared URL as Telloya and a denial as the account shell", () => {
+    const granted = decision({ pathname: "/portal/account", requestedProduct: "telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational" })
     const entitled = presentPortalChrome({
       pathname: "/portal/account",
       requested: "telloya",
-      decision: decision({ pathname: "/portal/account", requestedProduct: "telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational" }),
-      held: decision(),
+      decision: granted,
+      held: granted,
     })
     expect(entitled.product).toBe("telloya")
     expect(entitled.phase).toBe("operational")
     expect(entitled.pendingVerification).toBe(false)
 
+    const refusal = decision({ pathname: "/portal/account", requestedProduct: "telloya", telloyaResolved: true })
     const denied = presentPortalChrome({
       pathname: "/portal/account",
       requested: "telloya",
-      decision: decision({ pathname: "/portal/account", requestedProduct: "telloya", telloyaResolved: true }),
-      held: decision({ telloyaEntitled: true, phase: "operational" }),
+      decision: refusal,
+      held: refusal,
     })
     expect(denied.product).toBeNull()
     expect(denied.pendingVerification).toBe(false)
@@ -56,7 +58,7 @@ describe("portal chrome presentation", () => {
     expect(presented.product).toBe("telloya")
     expect(presented.phase).toBe("setup")
     expect(presented.setupReferences).toEqual(["VC-26-W6WUPJ"])
-    expect(presented.pendingVerification).toBe(false)
+    expect(presented.pendingVerification).toBe(true)
   })
 
   it("holds the previous shell while an unverified Telloya query is checked", () => {
@@ -94,5 +96,63 @@ describe("portal chrome presentation", () => {
       decision({ pathname: "/portal/messages", requestedProduct: "telloya", telloyaResolved: true }),
     )
     expect(denied.telloyaEntitled).toBe(false)
+  })
+
+  it("does not inherit Telloya on a neutral shared URL", () => {
+    const granted = decision({ pathname: "/portal/telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational" })
+    const presented = presentPortalChrome({
+      pathname: "/portal/messages",
+      requested: null,
+      decision: granted,
+      held: granted,
+    })
+    expect(presented.product).toBeNull()
+    expect(presented.shellPath).toBe("/portal/messages")
+    expect(presented.pendingVerification).toBe(false)
+  })
+
+  it("revalidates a native Telloya URL instead of reusing the layout's first decision", () => {
+    const original = decision({ pathname: "/portal/telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational" })
+    const newer = decision({
+      pathname: "/portal/onboarding/setup",
+      telloyaResolved: true,
+      telloyaEntitled: true,
+      phase: "setup",
+      setupReferences: ["VC-26-W6WUPJ"],
+    })
+    const presented = presentPortalChrome({
+      pathname: "/portal/telloya",
+      requested: null,
+      decision: original,
+      held: newer,
+    })
+    expect(presented.phase).toBe("setup")
+    expect(presented.setupReferences).toEqual(["VC-26-W6WUPJ"])
+    expect(presented.pendingVerification).toBe(true)
+    expect(presented.shellPath).toBe("/portal/telloya")
+  })
+
+  it("asks for a phase when Recovery opens native Telloya without a grant", () => {
+    const cases = decision({ pathname: "/portal/cases" })
+    const presented = presentPortalChrome({
+      pathname: "/portal/telloya",
+      requested: null,
+      decision: cases,
+      held: cases,
+    })
+    expect(presented.pendingVerification).toBe(true)
+    expect(presented.shellPath).toBe("/portal/cases")
+  })
+
+  it("clears Telloya chrome when the fresh read denies it", () => {
+    const denied = presentPortalChrome({
+      pathname: "/portal/telloya",
+      requested: null,
+      decision: decision({ pathname: "/portal/cases" }),
+      held: decision({ pathname: "/portal/telloya", telloyaResolved: true, telloyaEntitled: false }),
+    })
+    expect(denied.product).toBeNull()
+    expect(denied.shellPath).toBe("/portal/account")
+    expect(denied.pendingVerification).toBe(false)
   })
 })

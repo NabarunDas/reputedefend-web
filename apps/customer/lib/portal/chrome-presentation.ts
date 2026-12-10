@@ -81,12 +81,64 @@ function entitledSharedProduct(
   return requested
 }
 
+function sameUrl(snapshot: PortalChromeDecision, pathname: string, requested: PortalProductContext | null) {
+  return snapshot.pathname === pathname && snapshot.requestedProduct === requested
+}
+
+/**
+ * Recovery, Guard, the launcher, and a shared URL without Telloya are an
+ * explicit product boundary. A missing or invalid product query is neutral.
+ */
+export function isExplicitNonTelloya(pathname: string, requested: PortalProductContext | null) {
+  if (isTelloyaAppPath(pathname)) return false
+  if (isSharedPortalPath(pathname)) return requested !== "telloya"
+  return true
+}
+
+function needsFreshTelloyaRead(pathname: string, requested: PortalProductContext | null) {
+  if (pathname.includes("/visual")) return false
+  if (isTelloyaAppPath(pathname)) return true
+  return isSharedPortalPath(pathname) && requested === "telloya"
+}
+
+/** Product carried by Telloya's own pages onto Messages, Account, and payments. */
+export function sharedLinkProduct(
+  pathname: string | null,
+  requested: PortalProductContext | null,
+  explicitQuery: boolean,
+): PortalProductContext | null {
+  if (explicitQuery) return requested
+  if (pathname && isTelloyaAppPath(pathname)) return "telloya"
+  return null
+}
+
+function fromResolved(pathname: string, snapshot: PortalChromeDecision): PortalChromePresentation {
+  const denied = snapshot.telloyaResolved && !snapshot.telloyaEntitled
+    && (isTelloyaAppPath(pathname) || (isSharedPortalPath(pathname) && snapshot.requestedProduct === "telloya"))
+  if (denied) {
+    return {
+      shellPath: isSharedPortalPath(pathname) ? pathname : "/portal/account",
+      product: null,
+      phase: "unknown",
+      setupReferences: [],
+      pendingVerification: false,
+    }
+  }
+  return {
+    shellPath: pathname,
+    product: entitledSharedProduct(pathname, snapshot.requestedProduct, snapshot.telloyaEntitled),
+    phase: snapshot.phase,
+    setupReferences: snapshot.setupReferences,
+    pendingVerification: false,
+  }
+}
+
 /**
  * Chooses the shell for this URL.
- * A server decision for the current path wins, including an explicit denial.
- * An already verified Telloya session keeps that shell across Telloya and
- * shared Telloya URLs. Entering Telloya without a verification keeps the
- * previous shell until one check returns.
+ * Layouts keep the first server decision, so a newer held resolution wins
+ * when the customer returns to that first URL. An explicit other product
+ * leaves Telloya immediately. Entering Telloya without a resolution for
+ * this URL keeps the last coherent shell until one check returns.
  */
 export function presentPortalChrome(input: {
   pathname: string
@@ -109,49 +161,42 @@ export function presentPortalChrome(input: {
     }
   }
 
-  if (decision.pathname === pathname && requested === decision.requestedProduct) {
+  if (isExplicitNonTelloya(pathname, requested)) {
     return {
       shellPath: pathname,
-      product: entitledSharedProduct(pathname, decision.requestedProduct, decision.telloyaEntitled),
-      phase: decision.phase,
-      setupReferences: decision.setupReferences,
+      product: isSharedPortalPath(pathname) ? requested : null,
+      phase: "unknown",
+      setupReferences: [],
       pendingVerification: false,
     }
   }
 
-  if (held.pathname === pathname && held.requestedProduct === requested) {
-    return {
-      shellPath: pathname,
-      product: entitledSharedProduct(pathname, held.requestedProduct, held.telloyaEntitled),
-      phase: held.phase,
-      setupReferences: held.setupReferences,
-      pendingVerification: false,
-    }
-  }
+  const layoutUnchanged = chromeDecisionKey(held) === chromeDecisionKey(decision)
+  if (sameUrl(held, pathname, requested) && held.telloyaResolved) return fromResolved(pathname, held)
+  if (sameUrl(decision, pathname, requested) && decision.telloyaResolved && layoutUnchanged) return fromResolved(pathname, decision)
 
-  const continuingTelloya = held.telloyaEntitled && (
-    isTelloyaAppPath(pathname)
-    || (isSharedPortalPath(pathname) && (requested === "telloya" || (requested === null && held.requestedProduct === "telloya")))
-  )
-  if (continuingTelloya) {
-    return {
-      shellPath: pathname,
-      product: isSharedPortalPath(pathname) ? "telloya" : requested,
-      phase: held.phase,
-      setupReferences: held.setupReferences,
-      pendingVerification: false,
+  if (needsFreshTelloyaRead(pathname, requested)) {
+    if (held.telloyaEntitled) {
+      return {
+        shellPath: pathname,
+        product: isSharedPortalPath(pathname) ? "telloya" : requested,
+        phase: held.phase,
+        setupReferences: held.setupReferences,
+        pendingVerification: true,
+      }
     }
-  }
-
-  if (isSharedPortalPath(pathname) && requested === "telloya" && held.pathname) {
+    const previous = held.pathname || pathname
     return {
-      shellPath: held.pathname,
-      product: entitledSharedProduct(held.pathname, held.requestedProduct, held.telloyaEntitled),
+      shellPath: previous,
+      product: entitledSharedProduct(previous, held.requestedProduct, held.telloyaEntitled),
       phase: held.phase,
       setupReferences: held.setupReferences,
       pendingVerification: true,
     }
   }
+
+  if (sameUrl(decision, pathname, requested)) return fromResolved(pathname, decision)
+  if (sameUrl(held, pathname, requested)) return fromResolved(pathname, held)
 
   return {
     shellPath: pathname,

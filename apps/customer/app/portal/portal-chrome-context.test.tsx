@@ -128,7 +128,7 @@ describe("shared portal product context", () => {
     expect(document.querySelector(".telloya-sidebar")).toBeNull()
   })
 
-  it("keeps the Telloya sidebar mounted when moving from Usage to Messages before the next server render", () => {
+  it("keeps the Telloya sidebar mounted when moving from Usage to Messages before the next server render", async () => {
     nav.pathname = "/portal/telloya/usage"
     nav.search = ""
     const usage = decision({
@@ -141,6 +141,7 @@ describe("shared portal product context", () => {
     expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
     expect(document.querySelector(".portal-bar")).toBeNull()
 
+    phase.mockResolvedValue({ phase: "operational", setupReferences: [] })
     nav.pathname = "/portal/messages"
     nav.search = "product=telloya"
     rerender(
@@ -151,7 +152,9 @@ describe("shared portal product context", () => {
     expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
     expect(document.querySelector(".portal-bar")).toBeNull()
     expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page")
-    expect(phase).not.toHaveBeenCalled()
+    expect(document.querySelector(".portal-bar")).toBeNull()
+    await waitFor(() => expect(phase).toHaveBeenCalledTimes(1))
+    expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
   })
 
   it("keeps the previous shell until one verification when Telloya is opened without a prior grant", async () => {
@@ -174,5 +177,89 @@ describe("shared portal product context", () => {
     await waitFor(() => expect(screen.getAllByRole("link", { name: "Calls" }).length).toBeGreaterThan(0))
     expect(document.querySelector(".portal-bar")).toBeNull()
     expect(phase).toHaveBeenCalledTimes(1)
+  })
+
+  it("loads setup navigation when a persistent layout enters native Telloya", async () => {
+    nav.pathname = "/portal/products"
+    nav.search = ""
+    const products = decision({ pathname: "/portal/products" })
+    const { rerender } = renderChrome(products, <p>Products</p>)
+    expect(document.querySelector(".telloya-sidebar")).toBeNull()
+    expect(document.querySelector(".portal-bar")).toBeNull()
+
+    phase.mockResolvedValue({ phase: "setup", setupReferences: ["VC-26-W6WUPJ"] })
+    nav.pathname = "/portal/onboarding/setup"
+    rerender(
+      <PortalChromeProvider decision={products}>
+        <PortalChrome hub decision={products}><p>Setup</p></PortalChrome>
+      </PortalChromeProvider>,
+    )
+    expect(document.querySelector(".telloya-sidebar")).toBeNull()
+    await waitFor(() => expect(screen.getByRole("link", { name: "Setup Centre" })).toBeTruthy())
+    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=telloya")
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(document.querySelector(".portal-bar")).toBeNull()
+    expect(phase).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the newer phase when the customer returns to the layout's original URL", async () => {
+    nav.pathname = "/portal/telloya"
+    nav.search = ""
+    const original = decision({
+      pathname: "/portal/telloya",
+      entitled: true,
+      resolved: true,
+      phase: "operational",
+    })
+    const { rerender } = renderChrome(original, <p>Overview</p>)
+    expect(screen.getAllByRole("link", { name: "Calls" }).length).toBeGreaterThan(0)
+
+    phase.mockResolvedValue({ phase: "setup", setupReferences: ["VC-26-W6WUPJ"] })
+    nav.pathname = "/portal/onboarding/setup"
+    rerender(
+      <PortalChromeProvider decision={original}>
+        <PortalChrome hub decision={original}><p>Setup</p></PortalChrome>
+      </PortalChromeProvider>,
+    )
+    await waitFor(() => expect(screen.getByRole("link", { name: "Setup Centre" })).toBeTruthy())
+
+    let release: (value: { phase: TelloyaNavPhase; setupReferences: string[] }) => void = () => {}
+    phase.mockReturnValue(new Promise(resolve => { release = resolve }))
+    nav.pathname = "/portal/telloya"
+    rerender(
+      <PortalChromeProvider decision={original}>
+        <PortalChrome hub decision={original}><p>Overview</p></PortalChrome>
+      </PortalChromeProvider>,
+    )
+    expect(screen.getByRole("link", { name: "Setup Centre" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Calls" })).toBeNull()
+    expect(document.querySelector(".portal-bar")).toBeNull()
+    release({ phase: "operational", setupReferences: [] })
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Calls" }).length).toBeGreaterThan(0))
+    expect(document.querySelector(".portal-bar")).toBeNull()
+  })
+
+  it("leaves Telloya when a shared URL drops the product query", () => {
+    nav.pathname = "/portal/telloya"
+    nav.search = ""
+    const telloya = decision({
+      pathname: "/portal/telloya",
+      entitled: true,
+      resolved: true,
+      phase: "operational",
+    })
+    const { rerender } = renderChrome(telloya, <p>Overview</p>)
+    nav.pathname = "/portal/messages"
+    nav.search = ""
+    rerender(
+      <PortalChromeProvider decision={telloya}>
+        <PortalChrome hub decision={telloya}><p>Messages</p></PortalChrome>
+      </PortalChromeProvider>,
+    )
+    expect(document.querySelector(".telloya-sidebar")).toBeNull()
+    expect(document.querySelector(".portal-bar")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
+    expect(phase).not.toHaveBeenCalled()
   })
 })

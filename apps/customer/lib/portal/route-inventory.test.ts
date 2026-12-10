@@ -96,7 +96,9 @@ describe("customer portal route inventory", () => {
 
   it("lists every portal page and API, and no other portal route", () => {
     const root = customerRoot.pathname
-    const pages = files(new URL("app/portal/", customerRoot), "page.tsx").map(file => routePath(file, root))
+    const pages = files(new URL("app/portal/", customerRoot), "page.tsx")
+      .filter(file => !file.includes("/@"))
+      .map(file => routePath(file, root))
     const apis = files(new URL("app/api/portal/", customerRoot), "route.ts").map(file => routePath(file, root))
     const loginPages = files(new URL("app/login/", customerRoot), "page.tsx").map(file => routePath(file, root))
     expect(pages).not.toContain("/portal/relaunch-guard")

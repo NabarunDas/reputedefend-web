@@ -60,10 +60,14 @@ export function useTelloyaWorkspaceChrome(initial: {
   const path = usePathname() ?? initial.pathname
   const search = useSearchParams()
   const memory = usePortalChromeMemory()
-  const onInitialDocument = path === initial.pathname
-  const hasProduct = search.has("product")
+  const explicit = search.has("product")
   const queryProduct = parseProductContext(search.get("product"))
-  const product = hasProduct ? queryProduct : onInitialDocument ? initial.product ?? memory.requestedProduct : null
-  const entitled = memory.telloyaEntitled || (onInitialDocument && initial.entitled)
+  const resolvedHere = memory.telloyaResolved
+    && memory.pathname === path
+    && memory.requestedProduct === (explicit ? queryProduct : null)
+  const entitled = resolvedHere
+    ? memory.telloyaEntitled
+    : memory.telloyaEntitled || (path === initial.pathname && initial.entitled && !memory.telloyaResolved)
+  const product = explicit ? queryProduct : null
   return { pathname: path, telloya: telloyaWorkspaceChrome(path, product, entitled) }
 }

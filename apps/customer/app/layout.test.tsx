@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import React from "react"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { customerHeaderLogoSizes } from "@/lib/brand"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
@@ -191,6 +191,62 @@ describe("customer layout", () => {
     expect(document.querySelector("header a.customer-logo-link")).toHaveAttribute("href", "https://profilerelaunch.com")
     expect(document.querySelector(".customer-footer")).not.toHaveClass("is-portal-compact")
     expect(screen.getByText("Restore visibility. Protect your reputation.")).toBeTruthy()
+  })
+
+  it("keeps Telloya on the header Account link and a denial or a removed query clears it", () => {
+    nav.pathname = "/portal/telloya"
+    nav.search = ""
+    render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/telloya",
+        requestedProduct: null,
+        telloyaResolved: true,
+        telloyaEntitled: true,
+        phase: "operational",
+        setupReferences: [],
+      }}>
+        <CustomerHeader initialPathname="/portal/telloya" initialEntitled />
+      </PortalChromeProvider>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
+    expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=telloya")
+    cleanup()
+
+    nav.pathname = "/portal/messages"
+    nav.search = "product=telloya"
+    render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/messages",
+        requestedProduct: "telloya",
+        telloyaResolved: true,
+        telloyaEntitled: false,
+        phase: "unknown",
+        setupReferences: [],
+      }}>
+        <CustomerHeader initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
+        <CustomerFooter initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
+      </PortalChromeProvider>,
+    )
+    expect(document.querySelector("header")).not.toHaveClass("is-telloya-app")
+    expect(document.querySelector(".customer-footer")).not.toHaveClass("is-portal-compact")
+    cleanup()
+
+    nav.search = ""
+    render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/telloya",
+        requestedProduct: null,
+        telloyaResolved: true,
+        telloyaEntitled: true,
+        phase: "operational",
+        setupReferences: [],
+      }}>
+        <CustomerHeader initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
+      </PortalChromeProvider>,
+    )
+    expect(document.querySelector("header")).not.toHaveClass("is-telloya-app")
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
+    expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
   })
 
   it("hides the marketing header and uses a compact footer on login routes", () => {

@@ -750,7 +750,7 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
           <p>Additional minutes are not included on this plan.</p>
         )}
         <p className="telloya-shared-links">
-          <PortalLink href="/portal/payments">Open billing</PortalLink>
+          <PortalLink href={withProductContext("/portal/payments", "telloya")}>Open billing</PortalLink>
         </p>
       </section>
 

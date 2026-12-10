@@ -39,10 +39,10 @@ export function TelloyaOperationsView({ items }: { items: TelloyaOperationRow[] 
     ) : (
       <>
         <div className="kpi-grid">
-          <div className="kpi-card"><span className="kpi-label">Calls received</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.callsReceived, 0)}</strong><span className="kpi-hint">Recorded on these allocated numbers</span></div>
-          <div className="kpi-card"><span className="kpi-label">Enquiries captured</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.enquiriesCaptured, 0)}</strong><span className="kpi-hint">Recorded on these allocated numbers</span></div>
-          <div className="kpi-card"><span className="kpi-label">Missing analysis</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.missingAnalysis, 0)}</strong><span className="kpi-hint">Not a live-service count</span></div>
-          <div className="kpi-card"><span className="kpi-label">Needs attention</span><strong className="kpi-value">{items.filter(item => item.attention).length}</strong><span className="kpi-hint">Rows with an operational flag</span></div>
+          <div className="kpi-card"><span className="kpi-label">Calls received</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.callsReceived, 0)}</strong><span className="kpi-hint">Operational customer-phone calls. Controlled tests are not counted; zero is expected.</span></div>
+          <div className="kpi-card"><span className="kpi-label">Enquiries captured</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.enquiriesCaptured, 0)}</strong><span className="kpi-hint">Operational customer-phone enquiries. Controlled tests are not counted; zero is expected.</span></div>
+          <div className="kpi-card"><span className="kpi-label">Missing analysis</span><strong className="kpi-value">{items.reduce((sum, item) => sum + item.missingAnalysis, 0)}</strong><span className="kpi-hint">Operational customer-phone analysis gaps. Not a test or live-service count.</span></div>
+          <div className="kpi-card"><span className="kpi-label">Needs attention</span><strong className="kpi-value">{items.filter(item => item.attention).length}</strong><span className="kpi-hint">Operational flags. Controlled tests are in Voice integration health.</span></div>
         </div>
         <div className="table-scroll" role="region" aria-label="Telloya operations" tabIndex={0}>
           <table>

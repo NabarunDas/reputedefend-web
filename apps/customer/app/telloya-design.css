@@ -159,6 +159,11 @@ body:has(.telloya-app) {
   align-items: start;
 }
 
+.cx-connection .ty-stack {
+  display: grid;
+  gap: 16px;
+}
+
 .cx-connection .ty-steps li {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);

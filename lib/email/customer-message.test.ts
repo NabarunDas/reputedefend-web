@@ -84,4 +84,23 @@ describe("shared customer email", () => {
     expect(rendered?.html).toContain(`alt="${brandName}"`)
     expect(rendered?.html).not.toContain('bgcolor="#10261F"')
   })
+
+  it("keeps a preformatted summary block additive without changing default enquiry chrome", () => {
+    const summary = "Caller: Sam Rivera\nFollow-up requested.\nLeak & \"pipe\""
+    const rendered = renderCustomerEmail({
+      title: "Your Telloya receptionist test was successful",
+      blocks: [{ type: "preformatted", title: "Captured during the test", text: summary }],
+    })
+    expect(rendered?.text).toContain(summary)
+    expect(rendered?.html).toContain("white-space:pre-line")
+    expect(rendered?.html).toContain("Caller: Sam Rivera")
+    expect(rendered?.html).toContain("Follow-up requested.")
+    expect(rendered?.html).toContain("Leak &amp; &quot;pipe&quot;")
+    expect(rendered?.html).toContain(customerEmailLogoUrl)
+    const enquiry = renderCustomerEmail({
+      title: "Your quotation",
+      blocks: [{ type: "paragraph", text: "Hello," }],
+    })
+    expect(enquiry?.html).not.toContain("white-space:pre-line")
+  })
 })

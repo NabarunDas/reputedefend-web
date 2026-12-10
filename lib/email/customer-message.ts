@@ -22,6 +22,7 @@ export type CustomerEmailBlock =
   | { type: "heading"; text: string }
   | { type: "list"; title?: string; items: string[] }
   | { type: "summary"; title?: string; rows: { label: string; value: string; emphasize?: boolean }[] }
+  | { type: "preformatted"; title?: string; text: string }
   | { type: "button"; label: string; url: string }
 
 export type CustomerEmailBrandColors = {
@@ -128,6 +129,12 @@ function blockText(block: CustomerEmailBlock): string | null {
     const lines = block.rows.map(row => `${row.label.trim()}: ${row.value.trim()}`)
     return title ? `${title}\n${lines.join("\n")}` : lines.join("\n")
   }
+  if (block.type === "preformatted") {
+    if (!safeText(block.text)) return null
+    if (block.title && !safeText(block.title)) return null
+    const title = block.title?.trim()
+    return title ? `${title}\n${block.text}` : block.text
+  }
   if (!safeText(block.label) || !trustedCustomerLink(block.url)) return null
   return `${block.label.trim()}\n${block.url}`
 }
@@ -174,6 +181,16 @@ function blockHtml(block: CustomerEmailBlock, colors: CustomerEmailBrandColors):
   <tr><td style="padding:16px 18px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${rows}</table>
   </td></tr>
+</table>`
+  }
+  if (block.type === "preformatted") {
+    if (!safeText(block.text)) return null
+    if (block.title && !safeText(block.title)) return null
+    const title = block.title
+      ? `<h2 style="margin:0 0 12px 0;font-family:${FONT};font-size:16px;line-height:1.4;font-weight:700;color:${forest};">${escapeHtml(block.title.trim())}</h2>`
+      : ""
+    return `${title}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 20px 0;border-collapse:collapse;background-color:${paper};border:1px solid ${mist};">
+  <tr><td style="padding:16px 18px;font-family:${FONT};font-size:15px;line-height:1.6;color:${forest};white-space:pre-line;">${escapeHtml(block.text)}</td></tr>
 </table>`
   }
   if (!safeText(block.label) || !trustedCustomerLink(block.url)) return null

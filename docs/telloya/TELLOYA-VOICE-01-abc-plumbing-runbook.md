@@ -15,15 +15,16 @@ Reuse the existing Twilio SIP trunk `profilerelaunch-retell-test`, the imported 
 
 ## Migration
 
-`supabase/migrations/20261209160000_telloya_voice_operations_v1.sql`
+`supabase/migrations/20261210120000_telloya_operational_rpc_names_v1.sql`
 
-- 193218 bytes
-- MD5 `e8d9115460eda429f3e51f6e5d74099b`
-- SHA-256 `4786d57935f174a3664d765667bea389fb09240db2e34b929efe6bb78998c130`
+- 12873 bytes
+- MD5 `ea7866786e8339e8887e8c080fdf5b67`
+- SHA-256 `2f45869a8516b7e8316f2a07c603ebd316fb91e6e4051b6bfb8b2d54241722f4`
 - `containsDataChange` false. `appliedToDev` false. Not safe to replay.
-- `20261209140000_telloya_customer_experience_v1.sql` is unchanged: 102826 bytes, MD5 `09f88c82cd1b8da441b393ca44710567`, SHA-256 `b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf`.
 
-The repository manifest still lists both files as not applied. Hosted DEV was reported at ledger entry 150 ending `20261209140000`. Do not replay that file. Apply `20261209160000` once, on DEV only, after review. Do not apply it to Production.
+This file only names the public ingest and diagnostic arguments and lets a diagnostic row record `unsupported` or `unparsed`. It does not change the ingest body. `20261209160000_telloya_voice_operations_v1.sql` is unchanged: 193218 bytes, MD5 `e8d9115460eda429f3e51f6e5d74099b`, SHA-256 `4786d57935f174a3664d765667bea389fb09240db2e34b929efe6bb78998c130`. `20261209140000_telloya_customer_experience_v1.sql` is unchanged: 102826 bytes, MD5 `09f88c82cd1b8da441b393ca44710567`, SHA-256 `b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf`.
+
+The repository manifest still lists `20261209140000`, `20261209160000`, and `20261210120000` as not applied. Hosted DEV was reported at ledger entry 151 ending `20261209160000`. Do not replay `20261209140000` or `20261209160000`. Apply `20261210120000` once, on DEV only, after review, and only when the hosted head is already `20261209160000`. Do not apply it to Production.
 
 The DEV mail link checker in this file is the current function from `20261205010000_telloya_operational_call_integration_v1.sql`, plus one `TELLOYA_TEST_SUMMARY` rule. Offer and enquiry mail keep their existing link rules. The test-summary claim is an extra branch on the existing claim, candidate, and provider-attempt functions. It is not a general template bypass.
 
@@ -48,7 +49,7 @@ Forwarded connection is a separate later test. It still requires the real busine
 
 Stop at the first failed check. Do not open the window until step 4 is true.
 
-1. Deploy this revision and apply `20261209160000` once on DEV. Confirm the byte count and both checksums above. Leave Production untouched.
+1. Deploy this revision and apply `20261210120000` once on DEV. Confirm the byte count and both checksums above. Leave Production untouched. Do not replay `20261209160000`.
 2. Read the provider configuration. Do not change it in this step.
    - Retell, Test ProfileRelaunch workspace: `GET https://api.retellai.com/get-phone-number/+447380328705` with the DEV key. The number must be custom telephony. `inbound_agent_id` and `outbound_agent_id` must be absent. `inbound_webhook_url` must be `https://dev-hooks.profilerelaunch.com/api/webhooks/retell`.
    - `GET https://api.retellai.com/get-agent/{agent_id}?version={version}` must return the agent id and integer version already stored on the commercial owner row for this location. Record that integer. Do not use configuration version 1 as the agent version, and do not assume version 0.

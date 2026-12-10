@@ -93,7 +93,7 @@ describe("upgrading a database that is already running", () => {
     // stay before the commercial foundation and must not be replayed on the live database. Payment
     // request 20261030200000 is applied on DEV and must not be replayed. This
     // disposable rebuild is not a live apply. Production remains at SEC-08.
-    expect(pending.at(-1)?.filename).toBe("20261209160000_telloya_voice_operations_v1.sql")
+    expect(pending.at(-1)?.filename).toBe("20261210120000_telloya_operational_rpc_names_v1.sql")
     expect(pending.at(-1)?.appliedToDev).toBe(false)
     expect(pending.at(-1)?.containsDataChange).toBe(false)
     expect(pending.at(-1)?.safeToReplay).toBe(false)

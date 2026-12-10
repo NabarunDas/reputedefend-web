@@ -7,6 +7,15 @@ import { commercialProviderLane } from "./provider-lane"
 import { retellVoiceWebhookEnabled } from "./retell-webhook-flag"
 import { privateResponseHeaders } from "../access"
 import { backend } from "../auth/backend"
+import {
+  safeCallRef,
+  safeDiagnosticReason,
+  safeOutcome,
+  safeRpcCode,
+  safeVoiceEventType,
+  traceVoiceWebhook,
+  type VoiceWebhookEventType,
+} from "./voice-webhook-diagnostic"
 import { dispatchQueuedTelloyaEnquiryMail } from "../communications/central-dispatch"
 import { devCustomerPortalOrigin } from "../communications/dev-lane"
 import { classifyEnquiry, composeSummary, leadIsIncomplete, statusForAnalysis } from "../../../telloya/lib/voice/lead"
@@ -145,21 +154,47 @@ function ingestPayload(input: {
   }
 }
 
+export type VoiceRpc = {
+  rpc<T>(name: string, args: Record<string, unknown>): Promise<T>
+}
+
+function finish(
+  response: NextResponse,
+  trace: { eventType: VoiceWebhookEventType; bytes: number; reason: string; outcome?: string },
+) {
+  traceVoiceWebhook({
+    stage: "response",
+    eventType: trace.eventType,
+    bytes: trace.bytes,
+    httpStatus: response.status,
+    reason: trace.reason,
+    outcome: trace.outcome ?? (response.status === 503 ? "unavailable" : safeOutcome(trace.reason)),
+  })
+  return response
+}
+
 export async function handleRetellWebhook(
   request: NextRequest,
   env: Record<string, string | undefined> = process.env,
+  database?: VoiceRpc,
 ): Promise<NextResponse> {
+  const store = () => database ?? backend()
   if (!retellVoiceWebhookEnabled(env.TELLOYA_VOICE_WEBHOOK_ENABLED)) {
-    return json({ status: "closed" }, 404)
+    return finish(json({ status: "closed" }, 404), { eventType: "unparsed", bytes: 0, reason: "closed", outcome: "closed" })
   }
   const lane = commercialProviderLane()
-  if (!lane) return json({ status: "closed" }, 404)
+  if (!lane) return finish(json({ status: "closed" }, 404), { eventType: "unparsed", bytes: 0, reason: "closed", outcome: "closed" })
   const apiKey = lane === "production" ? env.TELLOYA_RETELL_PRODUCTION_API_KEY : env.TELLOYA_RETELL_DEV_API_KEY
-  if (!apiKey) return json({ status: "closed" }, 404)
+  if (!apiKey) return finish(json({ status: "closed" }, 404), { eventType: "unparsed", bytes: 0, reason: "closed", outcome: "closed" })
 
   const body = await readRawBody(request)
-  if ("tooLarge" in body) return json({ status: "invalid" }, 413)
+  if ("tooLarge" in body) {
+    return finish(json({ status: "invalid" }, 413), { eventType: "unparsed", bytes: MAX_BODY + 1, reason: "body_too_large", outcome: "invalid" })
+  }
   const raw = body.raw
+  const bytes = Buffer.byteLength(raw, "utf8")
+  const eventType = safeVoiceEventType(raw)
+  traceVoiceWebhook({ stage: "arrival", eventType, bytes, httpStatus: 0, reason: "received" })
   const nowMs = Date.now()
   const signature = request.headers.get(RETELL_SIGNATURE_HEADER)
   const verified = verifyRetellSignature({
@@ -168,7 +203,10 @@ export async function handleRetellWebhook(
     signature,
     nowMs,
   })
-  if (!verified) return json({ status: "unauthorized" }, 401)
+  if (!verified) {
+    traceVoiceWebhook({ stage: "signature", eventType, bytes, httpStatus: 401, reason: "signature_rejected" })
+    return finish(json({ status: "unauthorized" }, 401), { eventType, bytes, reason: "signature_rejected", outcome: "unauthorized" })
+  }
 
   const hash = createHash("sha256").update(raw, "utf8").digest("hex")
 
@@ -177,9 +215,18 @@ export async function handleRetellWebhook(
     let providerConfiguration: "UNVERIFIED" | "VERIFIED" = inboundFailClosedProviderConfiguration
     if (lane === "dev" && env.TELLOYA_INBOUND_ADMISSION_ENABLED === "true" && toNumber) {
       try {
-        const decision = await backend().rpc<{ verified?: boolean }>("commercial_telephone_admission_decision_v1", { p_e164: toNumber })
+        const decision = await store().rpc<{ verified?: boolean }>("commercial_telephone_admission_decision_v1", { p_e164: toNumber })
         if (decision?.verified === true) providerConfiguration = "VERIFIED"
-      } catch {
+      } catch (error) {
+        traceVoiceWebhook({
+          stage: "rpc",
+          eventType: "call_inbound",
+          bytes,
+          httpStatus: 200,
+          reason: "admission_unverified",
+          rpc: "commercial_telephone_admission_decision_v1",
+          rpcCode: safeRpcCode(error),
+        })
         providerConfiguration = inboundFailClosedProviderConfiguration
       }
     }
@@ -193,41 +240,82 @@ export async function handleRetellWebhook(
       providerConfiguration,
       reserve: async payload => {
         if (lane !== "dev") return { status: "denied", reason: "wrong_lane" }
-        const reserved = await backend().rpc<InboundReservationResult>("commercial_telephone_reserve_inbound_v1", { p_payload: payload })
-        return reserved ?? { status: "denied", reason: "database_unavailable" }
+        try {
+          const reserved = await store().rpc<InboundReservationResult>("commercial_telephone_reserve_inbound_v1", { p_payload: payload })
+          return reserved ?? { status: "denied", reason: "database_unavailable" }
+        } catch (error) {
+          traceVoiceWebhook({
+            stage: "rpc",
+            eventType: "call_inbound",
+            bytes,
+            httpStatus: 503,
+            reason: "reserve_unavailable",
+            rpc: "commercial_telephone_reserve_inbound_v1",
+            rpcCode: safeRpcCode(error),
+            outcome: "unavailable",
+          })
+          throw error
+        }
       },
     })
+    const inboundReason = safeDiagnosticReason(admitted.outcome.replace(/[^a-z0-9_]/g, "_").slice(0, 64) || "inbound_rejected")
     try {
-      await backend().rpc("telloya_operational_diagnostic_v1", {
+      await store().rpc("telloya_operational_diagnostic_v1", {
         p_environment: lane,
         p_event_type: "call_inbound",
         p_call_ref: "inbound",
         p_hash: hash,
-        p_reason: admitted.outcome.replace(/[^a-z0-9_]/g, "_").slice(0, 64) || "inbound_rejected",
+        p_reason: inboundReason,
       })
-    } catch {
-      // Diagnostics are best-effort. The reject response is the durable contract.
+    } catch (error) {
+      traceVoiceWebhook({
+        stage: "rpc",
+        eventType: "call_inbound",
+        bytes,
+        httpStatus: 200,
+        reason: inboundReason,
+        rpc: "telloya_operational_diagnostic_v1",
+        rpcCode: safeRpcCode(error),
+      })
     }
-    return NextResponse.json(admitted.body ?? INBOUND_RETELL_REJECT, {
+    return finish(NextResponse.json(admitted.body ?? INBOUND_RETELL_REJECT, {
       status: 200,
       headers: privateResponseHeaders,
-    })
+    }), { eventType: "call_inbound", bytes, reason: inboundReason, outcome: admitted.outcome === "admitted" ? "accepted" : "rejected" })
   }
 
   const projected = projectRetellEvent(raw)
   if (!projected.ok) {
+    const issue = projected.issues[0]?.code ?? "rejected_schema"
+    const schemaEvent: VoiceWebhookEventType = issue === "unsupported_event"
+      ? "unsupported"
+      : issue === "invalid_json"
+        ? "unparsed"
+        : eventType === "unsupported" || eventType === "unparsed"
+          ? "unparsed"
+          : eventType
+    const schemaReason = safeDiagnosticReason(issue)
+    traceVoiceWebhook({ stage: "schema", eventType: schemaEvent, bytes, httpStatus: 204, reason: schemaReason })
     try {
-      await backend().rpc("telloya_operational_diagnostic_v1", {
+      await store().rpc("telloya_operational_diagnostic_v1", {
         p_environment: lane,
-        p_event_type: "call_ended",
-        p_call_ref: projected.callId ?? "invalid",
+        p_event_type: schemaEvent,
+        p_call_ref: safeCallRef(projected.callId),
         p_hash: hash,
-        p_reason: "rejected_schema",
+        p_reason: schemaReason,
       })
-    } catch {
-      // Durable invalid payloads are not retried.
+    } catch (error) {
+      traceVoiceWebhook({
+        stage: "rpc",
+        eventType: schemaEvent,
+        bytes,
+        httpStatus: 204,
+        reason: schemaReason,
+        rpc: "telloya_operational_diagnostic_v1",
+        rpcCode: safeRpcCode(error),
+      })
     }
-    return empty(204)
+    return finish(empty(204), { eventType: schemaEvent, bytes, reason: schemaReason, outcome: "rejected" })
   }
 
   const payload = ingestPayload({
@@ -239,18 +327,28 @@ export async function handleRetellWebhook(
 
   let result: OperationalIngestResult
   try {
-    result = await backend().rpc<OperationalIngestResult>("telloya_operational_ingest_event_v1", {
+    result = await store().rpc<OperationalIngestResult>("telloya_operational_ingest_event_v1", {
       p_event: payload,
     })
-  } catch {
-    return json({ status: "unavailable" }, 503)
+  } catch (error) {
+    traceVoiceWebhook({
+      stage: "rpc",
+      eventType,
+      bytes,
+      httpStatus: 503,
+      reason: "ingest_unavailable",
+      rpc: "telloya_operational_ingest_event_v1",
+      rpcCode: safeRpcCode(error),
+      outcome: "unavailable",
+    })
+    return finish(json({ status: "unavailable" }, 503), { eventType, bytes, reason: "ingest_unavailable", outcome: "unavailable" })
   }
 
-  const outcome = result?.outcome
-  if (outcome === "rejected") return empty(204)
+  const outcome = safeOutcome(result?.outcome)
+  if (outcome === "rejected") return finish(empty(204), { eventType, bytes, reason: "rejected", outcome })
   if (outcome === "unknown_binding" || outcome === "conflict" || outcome === "duplicate" || outcome === "accepted") {
     await queueAndDispatchEnquiryNotification(result, devCustomerPortalOrigin(env))
-    return empty(204)
+    return finish(empty(204), { eventType, bytes, reason: outcome, outcome })
   }
-  return json({ status: "unavailable" }, 503)
+  return finish(json({ status: "unavailable" }, 503), { eventType, bytes, reason: "ingest_unavailable", outcome: "unavailable" })
 }

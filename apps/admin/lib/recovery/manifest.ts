@@ -2419,6 +2419,24 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.admin_commercial_open_telephone_test_v1",
     },
   },
+  {
+    // Source-only. Names the public ingest and diagnostic arguments PostgREST
+    // matches. Does not change the ingest body. Do not apply to hosted DEV
+    // until reviewed, and do not apply to Production.
+    // Repository file: 12873 bytes. MD5 ea7866786e8339e8887e8c080fdf5b67.
+    // SHA-256 2f45869a8516b7e8316f2a07c603ebd316fb91e6e4051b6bfb8b2d54241722f4.
+    version: "20261210120000",
+    filename: "20261210120000_telloya_operational_rpc_names_v1.sql",
+    step: "Telloya operational RPC names",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya operational RPC names",
+      probe: "public.telloya_operational_ingest_event_v1",
+    },
+  },
 ]
 
 /**
@@ -2429,10 +2447,12 @@ export const migrationChain: readonly MigrationEntry[] = [
 export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
- * Newest DEV-applied migration is the verified DEV ledger head
- * `20261208210000` (entry 149). Repository migration head is `20261209160000`
- * (source-only, pending — voice operations). `20261209140000` is also
- * source-only in this manifest and must not be replayed.
+ * Newest DEV-applied migration recorded in this manifest is the verified DEV
+ * ledger head `20261208210000` (entry 149). Repository migration head is
+ * `20261210120000` (source-only, pending — operational RPC argument names).
+ * `20261209160000` and `20261209140000` are also source-only in this manifest
+ * and must not be replayed. Hosted application of `20261210120000` waits for
+ * review. Do not apply it to Production.
  * `20261207180000` is applied exactly once and must not be replayed.
  * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.

@@ -53,8 +53,8 @@ const emptyDashboard = {
   recentCases: [],
 }
 
-function renderPortal() {
-  return render(<PortalLayout><PortalHome dashboard={emptyDashboard} /></PortalLayout>)
+async function renderPortal() {
+  return render(await PortalLayout({ children: <PortalHome dashboard={emptyDashboard} /> }))
 }
 
 beforeEach(() => {
@@ -75,8 +75,8 @@ afterEach(() => {
 })
 
 describe("portal shell", () => {
-  it("renders the quiet welcome shell and the fixed navigation", () => {
-    renderPortal()
+  it("renders the quiet welcome shell and the fixed navigation", async () => {
+    await renderPortal()
     expect(screen.getByText("My ProfileRelaunch").tagName).not.toBe("H1")
     expect(screen.queryByText("Secure customer area")).toBeNull()
     expect(screen.getByRole("heading", { level: 1, name: "Welcome back" })).toBeTruthy()
@@ -138,7 +138,7 @@ describe("portal shell", () => {
   })
 
   it("opens the remaining destinations from More and restores focus", async () => {
-    renderPortal()
+    await renderPortal()
     const more = screen.getByRole("button", { name: "More" })
     fireEvent.click(more)
     expect(more).toHaveAttribute("aria-expanded", "true")
@@ -155,9 +155,9 @@ describe("portal shell", () => {
     expect(more).toHaveAttribute("aria-expanded", "false")
   })
 
-  it("keeps the current destination visible when it lives in More", () => {
+  it("keeps the current destination visible when it lives in More", async () => {
     nav.pathname = "/portal/messages"
-    renderPortal()
+    await renderPortal()
     expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page")
     const more = screen.getByRole("button", { name: "More, Messages" })
     expect(more).toHaveAttribute("aria-current", "true")
@@ -166,7 +166,7 @@ describe("portal shell", () => {
   })
 
   it("signs out through the portal endpoint and returns to login", async () => {
-    renderPortal()
+    await renderPortal()
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("login"))
     expect(router.push).not.toHaveBeenCalled()
@@ -180,7 +180,7 @@ describe("portal shell", () => {
       if (url === "/api/portal/auth/sign-out") return new Promise(resolve => { resolveSignOut = resolve })
       return Promise.resolve(jsonResult(sessionPayload()))
     })
-    renderPortal()
+    await renderPortal()
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
     expect(await screen.findByRole("button", { name: "Signing out…" })).toBeDisabled()
     expect(router.push).not.toHaveBeenCalled()
@@ -212,10 +212,10 @@ describe("portal shell", () => {
     expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/portal/payments?product=recovery")
   })
 
-  it("uses a launcher shell on My Products and a Guard shell without Recovery tabs", () => {
+  it("uses a launcher shell on My Products and a Guard shell without Recovery tabs", async () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/products"
-    const products = renderPortal()
+    const products = await renderPortal()
     expect(screen.queryByText("My ProfileRelaunch")).toBeNull()
     expect(screen.queryByRole("navigation", { name: "Customer portal" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull()
@@ -224,12 +224,12 @@ describe("portal shell", () => {
     products.unmount()
 
     nav.pathname = "/portal"
-    const entry = renderPortal()
+    const entry = await renderPortal()
     expect(screen.queryByRole("navigation", { name: "Customer portal" })).toBeNull()
     entry.unmount()
 
     nav.pathname = "/portal/guard"
-    renderPortal()
+    await renderPortal()
     expect(screen.queryByRole("heading", { level: 1, name: "Relaunch Guard" })).toBeNull()
     const labels = [...screen.getByRole("navigation", { name: "Customer portal" }).querySelectorAll("a")].map(item => item.textContent?.trim())
     expect(labels).toEqual(["Relaunch Guard", "Account"])
@@ -247,9 +247,9 @@ describe("portal shell", () => {
     vi.unstubAllEnvs()
   })
 
-  it("keeps Account on the original navigation while the hub is off", () => {
+  it("keeps Account on the original navigation while the hub is off", async () => {
     nav.pathname = "/portal/account"
-    render(<PortalLayout><AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} /></PortalLayout>)
+    render(await PortalLayout({ children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} /> }))
     expect(screen.getByText("My ProfileRelaunch").tagName).not.toBe("H1")
     const labels = [...screen.getByRole("navigation", { name: "Customer portal" }).querySelectorAll("a")].map(item => item.textContent?.trim())
     expect(labels).toEqual(["Dashboard", "Cases", "Documents", "Messages", "Payments", "Relaunch Guard", "Account"])
@@ -260,10 +260,10 @@ describe("portal shell", () => {
     expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
   })
 
-  it("uses a neutral Account shell when the hub is on", () => {
+  it("uses a neutral Account shell when the hub is on", async () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/account"
-    render(<PortalLayout><AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} /></PortalLayout>)
+    render(await PortalLayout({ children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} /> }))
     expect(document.querySelector(".portal-context-title")).toHaveTextContent("Account")
     expect(document.querySelector(".portal-context-title")?.tagName).not.toBe("H1")
     const labels = [...screen.getByRole("navigation", { name: "Customer portal" }).querySelectorAll("a")].map(item => item.textContent?.trim())
@@ -303,10 +303,10 @@ describe("portal shell", () => {
     nav.pathname = "/portal/products"
     render(<>
       <CustomerHeader />
-      <PortalLayout><ProductsView products={presentProducts({
+      {await PortalLayout({ children: <ProductsView products={presentProducts({
         recovery: { status: "unavailable" },
         guard: { status: "unavailable" },
-      })} /></PortalLayout>
+      })} /> })}
     </>)
     expect(screen.queryByRole("navigation", { name: "Customer portal" })).toBeNull()
     expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()

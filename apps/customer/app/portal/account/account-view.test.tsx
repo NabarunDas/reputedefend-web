@@ -26,8 +26,8 @@ afterEach(() => {
 })
 
 describe("account page", () => {
-  it("shows the signed-in customer's contact details and a keyboard sign-out control", () => {
-    render(<PortalLayout><AccountView account={account} /></PortalLayout>)
+  it("shows the signed-in customer's contact details and a keyboard sign-out control", async () => {
+    render(await PortalLayout({ children: <AccountView account={account} />}))
     expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeTruthy()
     expect(screen.getByText("Alex Customer")).toBeTruthy()
     expect(screen.getByText("alex@example.com")).toBeTruthy()
@@ -44,14 +44,14 @@ describe("account page", () => {
     expect(document.body.textContent).not.toMatch(/customer id|auth user|record version|portal actor|verification row/i)
   })
 
-  it("omits phone when the customer has none", () => {
+  it("omits phone when the customer has none", async () => {
     render(<AccountView account={{ ...account, phone: null, phoneVerified: false }} />)
     expect(screen.queryByText("Phone")).toBeNull()
     expect(screen.queryByText("Phone verification")).toBeNull()
     expect(screen.getByText("Verified")).toBeTruthy()
   })
 
-  it("shows a load failure without inventing an empty profile", () => {
+  it("shows a load failure without inventing an empty profile", async () => {
     render(<AccountUnavailable />)
     expect(screen.getByRole("heading", { name: "We couldn't load your account" })).toBeTruthy()
     expect(screen.queryByText("Alex Customer")).toBeNull()

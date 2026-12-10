@@ -14,6 +14,7 @@ import type { CommercialPaymentNotice } from "@/lib/portal/onboarding/payment-no
 import type { CommercialReceiptSummary } from "@/lib/portal/payments/commercial-confirmation"
 import type { PaymentAction, PaymentCase, PaymentObligation, PaymentOrder } from "@/lib/portal/payments/parse"
 import { formatPortalDate } from "@/lib/portal/cases/model"
+import { PortalLink } from "@/components/portal-link"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { assignTrustedStripeCheckout } from "../../../../../lib/payments/stripe-url"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
@@ -79,7 +80,7 @@ export function PaymentsUnavailable() {
     <div className="payments-page state-panel portal-state-panel">
       <h1>We couldn&apos;t load payments</h1>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
-      <p className="case-back"><a className="portal-button secondary" href="/portal">Back to your dashboard</a></p>
+      <p className="case-back"><PortalLink className="portal-button secondary" href="/portal">Back to your dashboard</PortalLink></p>
     </div>
   )
 }
@@ -178,8 +179,8 @@ export function PaymentsView({
       {focused && cases[0] ? (
         <nav className="case-breadcrumb" aria-label="Breadcrumb">
           <ol>
-            <li><a href="/portal/cases">Cases</a></li>
-            <li><a href={`/portal/cases/${cases[0].reference}`}>{cases[0].reference}</a></li>
+            <li><PortalLink href="/portal/cases">Cases</PortalLink></li>
+            <li><PortalLink href={`/portal/cases/${cases[0].reference}`}>{cases[0].reference}</PortalLink></li>
             <li aria-current="page">Payments</li>
           </ol>
         </nav>
@@ -203,7 +204,7 @@ export function PaymentsView({
                 <p>Contractual charge {moneyLabel(item.totalMinor, "GBP")}. {cadenceLabel(item.cadence)}.</p>
                 {item.guardChargeMinor != null ? <p>Included Relaunch Guard {moneyLabel(item.guardChargeMinor, "GBP")}.</p> : null}
                 <p>{commercialNext(item)}</p>
-                <p><a href={`/portal/onboarding/offer/${item.offerRef}`}>Review this offer</a></p>
+                <p><PortalLink href={`/portal/onboarding/offer/${item.offerRef}`}>Review this offer</PortalLink></p>
               </li>
             ))}
           </ul>
@@ -221,9 +222,9 @@ export function PaymentsView({
                   Recorded {moneyLabel(item.amountMinor, item.currency)} · {formatPortalDate(item.recordedAt)}
                 </p>
                 <p className="portal-actions payments-actions">
-                  <a className="portal-button" href={withProductContext(`/portal/payments/commercial-receipt?selector=${item.selector}`, product)}>
+                  <PortalLink className="portal-button" href={withProductContext(`/portal/payments/commercial-receipt?selector=${item.selector}`, product)}>
                     View receipt
-                  </a>
+                  </PortalLink>
                   <a
                     className="portal-button secondary"
                     href={`/api/portal/payments/commercial-receipt?selector=${item.selector}`}
@@ -415,7 +416,7 @@ function ReceiptActions({
   const which = total > 1 ? ` ${index + 1}` : ""
   return (
     <p className="portal-actions payments-actions">
-      <a className="portal-button" href={`/portal/payments/receipt?selector=${receipt.selector}`} aria-label={`View receipt${which} for ${orderRef}`}>View receipt</a>
+      <PortalLink className="portal-button" href={`/portal/payments/receipt?selector=${receipt.selector}`} aria-label={`View receipt${which} for ${orderRef}`}>View receipt</PortalLink>
       <a className="portal-button secondary" href={`/api/portal/payments/receipt?selector=${receipt.selector}`} aria-label={`Download PDF${which} for ${orderRef}`}>Download PDF</a>
     </p>
   )
@@ -493,9 +494,9 @@ function ObligationBlock({
           <p>{invoiceSentence(obligation.invoice.status, obligation.invoice.hostedAvailable)}</p>
           {obligation.invoice.status === "ISSUED" && invoiceAction ? (
             <p className="portal-actions payments-actions">
-              <a className="portal-button" href={`/portal/payments/invoice?reference=${item.reference}&selector=${invoiceAction.selector}`} aria-label={`View payment request for ${order.orderRef}`}>
+              <PortalLink className="portal-button" href={`/portal/payments/invoice?reference=${item.reference}&selector=${invoiceAction.selector}`} aria-label={`View payment request for ${order.orderRef}`}>
                 View payment request
-              </a>
+              </PortalLink>
               <a className="portal-button secondary" href={`/api/portal/payments/invoice-document?reference=${item.reference}&selector=${invoiceAction.selector}`} aria-label={`Download invoice for ${order.orderRef}`}>
                 Download invoice
               </a>

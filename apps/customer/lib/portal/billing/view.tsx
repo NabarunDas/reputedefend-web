@@ -1,5 +1,6 @@
 import type { BillingDocument } from "../../../../../lib/billing/document"
 import styles from "./document.module.css"
+import { PortalLink } from "@/components/portal-link"
 
 export function BillingUnavailable({ title }: { title: string }) {
   return (
@@ -7,7 +8,7 @@ export function BillingUnavailable({ title }: { title: string }) {
       <p className="eyebrow">CUSTOMER PORTAL</p>
       <h1>{title}</h1>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
-      <p className={styles.tools}><a className="portal-button secondary" href="/portal/payments">Back to payments</a></p>
+      <p className={styles.tools}><PortalLink className="portal-button secondary" href="/portal/payments">Back to payments</PortalLink></p>
     </div>
   )
 }

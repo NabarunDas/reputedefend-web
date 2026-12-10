@@ -5268,6 +5268,10 @@ button.login-text-action:disabled {
   min-width: 0;
 }
 
+.portal-content-pending {
+  min-height: 40vh;
+}
+
 .telloya-app-main > .telloya-page,
 .portal-private > .telloya-page {
   width: 100%;

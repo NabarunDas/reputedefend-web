@@ -76,8 +76,8 @@ afterEach(() => {
 })
 
 describe("guard screens", () => {
-  it("shows the owned location in customer language and marks Guard in the navigation", () => {
-    render(<PortalLayout><GuardView locations={[location()]} focused={false} /></PortalLayout>)
+  it("shows the owned location in customer language and marks Guard in the navigation", async () => {
+    render(await PortalLayout({ children: <GuardView locations={[location()]} focused={false} />}))
     expect(screen.getByRole("heading", { level: 1, name: "Relaunch Guard" })).toBeTruthy()
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.getAllByText("Permission required").length).toBeGreaterThan(0)
@@ -92,7 +92,7 @@ describe("guard screens", () => {
     expect(document.body.textContent).not.toMatch(/customerId|coverageId|sub_|cus_|REQUESTED|AWAITING_AUTHORIZATION/)
   })
 
-  it("shows an empty state without inventing coverage", () => {
+  it("shows an empty state without inventing coverage", async () => {
     render(<GuardView locations={[]} focused={false} />)
     expect(screen.getByRole("heading", { name: "Protect your Google Business Profile with Relaunch Guard" })).toBeTruthy()
     expect(screen.getByText("£9.99")).toBeTruthy()
@@ -127,7 +127,7 @@ describe("guard screens", () => {
     })
   })
 
-  it("does not describe an unknown check as an unavailable profile", () => {
+  it("does not describe an unknown check as an unavailable profile", async () => {
     render(<GuardView locations={[location({
       profileAvailable: null,
       monitoring: "Check incomplete",
@@ -139,7 +139,7 @@ describe("guard screens", () => {
     expect(screen.queryByText("The profile appeared available.")).toBeNull()
   })
 
-  it("hides checkout once the subscription is no longer in setup", () => {
+  it("hides checkout once the subscription is no longer in setup", async () => {
     const billing = {
       selector: action,
       kind: "subscription" as const,
@@ -203,7 +203,7 @@ describe("guard screens", () => {
     await waitFor(() => expect(navigation.urls).toEqual(["https://checkout.stripe.com/c/pay_guard"]))
   })
 
-  it("offers price acceptance and decline as separate responses", () => {
+  it("offers price acceptance and decline as separate responses", async () => {
     render(<GuardView locations={[location({
       actions: [{
         selector: action,

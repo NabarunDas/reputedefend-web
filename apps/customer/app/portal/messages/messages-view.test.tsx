@@ -48,7 +48,7 @@ afterEach(() => {
 })
 
 describe("messages page", () => {
-  it("gives the case accordion a neutral hover without restyling primary buttons", () => {
+  it("gives the case accordion a neutral hover without restyling primary buttons", async () => {
     const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
     expect(css).toMatch(/button:hover:not\(:disabled\) \{\s*background: var\(--green-dark\);\s*transform: translateY\(-1px\);\s*box-shadow: var\(--shadow-button\);\s*\}/)
     const rest = css.match(/button\.message-group-toggle \{[^}]+\}/)?.[0] ?? ""
@@ -69,8 +69,8 @@ describe("messages page", () => {
     expect(css).toContain("button.message-group-toggle .message-group-meta")
   })
 
-  it("lists one expanded case without repeating the case on the message row", () => {
-    render(<PortalLayout><MessagesView portalContext={portalContext} page={page([thread()])} earlier={false} /></PortalLayout>)
+  it("lists one expanded case without repeating the case on the message row", async () => {
+    render(await PortalLayout({ children: <MessagesView portalContext={portalContext} page={page([thread()])} earlier={false} />}))
     expect(screen.getByRole("heading", { level: 1, name: "Messages" })).toBeTruthy()
     const group = screen.getByRole("button", { name: /Case PR-26-ABCDEF/ })
     expect(group).toHaveAttribute("aria-expanded", "true")
@@ -105,7 +105,7 @@ describe("messages page", () => {
     expect(screen.getByRole("link", { name: new RegExp(longSubject) })).toBeTruthy()
   })
 
-  it("opens the latest case and keeps another case collapsed until it is chosen", () => {
+  it("opens the latest case and keeps another case collapsed until it is chosen", async () => {
     render(<MessagesView portalContext={portalContext} page={page([
       thread({ activityAt: "2026-09-06T12:00:00Z", caseReference: "PR-26-ABCDEF", subject: "Latest update" }),
       thread({
@@ -136,7 +136,7 @@ describe("messages page", () => {
     expect(olderRow).not.toHaveTextContent("RV-26-ZYXWVU")
   })
 
-  it("opens the case named in the return hash and leaves the latest case collapsed", () => {
+  it("opens the case named in the return hash and leaves the latest case collapsed", async () => {
     window.location.hash = "#case-RV-26-ZYXWVU"
     render(<MessagesView portalContext={portalContext} page={page([
       thread({ activityAt: "2026-09-06T12:00:00Z", subject: "Latest update" }),
@@ -154,7 +154,7 @@ describe("messages page", () => {
     expect(screen.queryByRole("link", { name: /Latest update/ })).toBeNull()
   })
 
-  it("keeps messages without a case in a separate group and omits a missing business name", () => {
+  it("keeps messages without a case in a separate group and omits a missing business name", async () => {
     render(<MessagesView portalContext={portalContext} page={page([
       thread({
         selector: `mm-${"ef".repeat(32)}`,
@@ -173,13 +173,13 @@ describe("messages page", () => {
     expect(screen.getByRole("link", { name: /Account note/ })).not.toHaveTextContent("ProfileRelaunch")
   })
 
-  it("uses the empty state only when the read succeeded and there is nothing to show", () => {
+  it("uses the empty state only when the read succeeded and there is nothing to show", async () => {
     render(<MessagesView portalContext={portalContext} page={page([])} earlier={false} />)
     expect(screen.getByText("You don't have any messages yet.")).toBeTruthy()
     expect(screen.queryByText("We couldn't load your messages")).toBeNull()
   })
 
-  it("says when an earlier page is empty and when the current page is not the whole history", () => {
+  it("says when an earlier page is empty and when the current page is not the whole history", async () => {
     const { rerender } = render(<MessagesView portalContext={portalContext} page={page([])} earlier />)
     expect(screen.getByText("No earlier messages.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Back to messages" })).toHaveAttribute("href", "/portal/messages")
@@ -191,13 +191,13 @@ describe("messages page", () => {
     expect(screen.getByRole("link", { name: "Earlier messages" }).getAttribute("href")).toContain(`selector=${selector}`)
   })
 
-  it("shows a read failure instead of an empty inbox", () => {
+  it("shows a read failure instead of an empty inbox", async () => {
     render(<MessagesUnavailable />)
     expect(screen.getByRole("heading", { name: "We couldn't load your messages" })).toBeTruthy()
     expect(screen.queryByText("You don't have any messages yet.")).toBeNull()
   })
 
-  it("remembers the list page when a message row is opened", () => {
+  it("remembers the list page when a message row is opened", async () => {
     render(<MessagesView portalContext={portalContext} page={page([thread()])} earlier={false} />)
     const row = screen.getByRole("link", { name: new RegExp(longSubject) })
     row.addEventListener("click", event => event.preventDefault())
@@ -208,7 +208,7 @@ describe("messages page", () => {
     expect(sessionStorage.getItem("pr-messages-return")).toBeNull()
   })
 
-  it("renders message text as text, including markup, and does not claim the thread was read", () => {
+  it("renders message text as text, including markup, and does not claim the thread was read", async () => {
     const detail: CustomerMessageDetail = {
       ...thread({ state: "Previous conversation" }),
       complete: false,
@@ -246,7 +246,7 @@ describe("messages page", () => {
     expect(document.body.textContent).not.toMatch(/\b(read|seen|opened)\b/i)
   })
 
-  it("keeps the stored subject and body on the message page", () => {
+  it("keeps the stored subject and body on the message page", async () => {
     const stored = "Payment received for your ProfileRelaunch Guided Relaunch — PR-26-GHNLB9 — SO-26-GHHRGY"
     const requested = "Payment requested for your ProfileRelaunch Guided Relaunch — PR-26-GHNLB9 — SO-26-GHHRGY"
     const payments = "https://customer.profilerelaunch.com/portal/cases/PR-26-GHNLB9/payments"
@@ -282,7 +282,7 @@ describe("messages page", () => {
     expect(screen.queryByRole("textbox")).toBeNull()
   })
 
-  it("returns to the list page that opened the message", () => {
+  it("returns to the list page that opened the message", async () => {
     const stored = `/portal/messages?before=${at}&selector=${selector}#case-PR-26-ABCDEF`
     const key = messagesReturnStorageKey(portalContext, selector)
     sessionStorage.setItem(key!, stored)
@@ -294,7 +294,7 @@ describe("messages page", () => {
     expect(screen.getByRole("link", { name: "Back to messages" })).toHaveAttribute("href", stored)
   })
 
-  it("keeps page two and the opened case, and does not reuse that destination for another message", () => {
+  it("keeps page two and the opened case, and does not reuse that destination for another message", async () => {
     window.history.replaceState(null, "", `/portal/messages?before=${at}&selector=${selector}`)
     render(<MessagesView portalContext={portalContext} page={page([
       thread({ activityAt: "2026-09-06T12:00:00Z", subject: "Latest update" }),
@@ -329,7 +329,7 @@ describe("messages page", () => {
     expect(screen.getByRole("link", { name: "Back to messages" })).toHaveAttribute("href", "/portal/messages#case-PR-26-ABCDEF")
   })
 
-  it("does not restore another account's list page or a destination saved before the session ended", () => {
+  it("does not restore another account's list page or a destination saved before the session ended", async () => {
     const stored = `/portal/messages?before=${at}&selector=${selector}#case-RV-26-ZYXWVU`
     sessionStorage.setItem(messagesReturnStorageKey(otherContext, selector)!, stored)
     sessionStorage.setItem("pr-messages-return", stored)
@@ -360,7 +360,7 @@ describe("messages page", () => {
     }
   }
 
-  it("keeps a short message fully visible, including markup-like text", () => {
+  it("keeps a short message fully visible, including markup-like text", async () => {
     render(<MessageView portalContext={portalContext} thread={messageThread("Hello <strong>there</strong><script>alert(1)</script>")} />)
     expect(screen.getByText("Hello <strong>there</strong><script>alert(1)</script>")).toBeTruthy()
     expect(document.querySelector(".messages-page strong, .messages-page script")).toBeNull()
@@ -368,7 +368,7 @@ describe("messages page", () => {
     expect(document.body.innerHTML).not.toContain("dangerouslySetInnerHTML")
   })
 
-  it("shows a long message in full, including every paragraph and line break", () => {
+  it("shows a long message in full, including every paragraph and line break", async () => {
     const first = `Alpha ${"word ".repeat(90)}`.trim()
     const second = `Beta ${"word ".repeat(90)}end.`.trim()
     const body = `${first}\n\n${second}\nStill in the second.`
@@ -382,7 +382,7 @@ describe("messages page", () => {
     expect(screen.getByText("To reply, use the email ProfileRelaunch sent you.")).toBeTruthy()
   })
 
-  it("shows one long entry and a short neighbour together, and keeps hostile text as text", () => {
+  it("shows one long entry and a short neighbour together, and keeps hostile text as text", async () => {
     const hostile = `<script>alert("xss")</script> ${"paragraph ".repeat(80)} <img src=x onerror=alert(1)>`
     const shortReply = "Thanks, this is my reply."
     const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"

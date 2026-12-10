@@ -83,6 +83,17 @@ describe("customer portal route inventory", () => {
     expect(inviteFiles).not.toMatch(/console\.|googletagmanager|gtag\(|posthog|sentry/i)
   })
 
+  it("forwards only an allowlisted product query and drops an injected product header", async () => {
+    const telloya = await ask("/login?product=telloya&selector=secret-receipt")
+    expect(telloya.headers.get("x-middleware-request-x-customer-product")).toBe("telloya")
+    expect(telloya.headers.get("x-middleware-request-x-customer-pathname")).toBe("/login")
+    expect([...telloya.headers.keys()].join(" ")).not.toMatch(/selector|secret-receipt/)
+    const invalid = await ask("/login?product=nope")
+    expect(invalid.headers.get("x-middleware-request-x-customer-product")).toBeNull()
+    const injected = await proxy(new NextRequest(`${origin}/login`, { headers: { "x-customer-product": "telloya" } }))
+    expect(injected.headers.get("x-middleware-request-x-customer-product")).toBeNull()
+  })
+
   it("lists every portal page and API, and no other portal route", () => {
     const root = customerRoot.pathname
     const pages = files(new URL("app/portal/", customerRoot), "page.tsx").map(file => routePath(file, root))

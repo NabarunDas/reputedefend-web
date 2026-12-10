@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { SignOutButton } from "@/app/portal/sign-out-button"
+import { PortalLink } from "@/components/portal-link"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 
 /**
@@ -49,7 +50,7 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
       </button>
       {open ? (
         <div className="products-account-menu" id={menuId} role="menu">
-          <a className="products-account-item" role="menuitem" href={accountHref} onClick={() => setOpen(false)}>Account</a>
+          <PortalLink className="products-account-item" role="menuitem" href={accountHref} onClick={() => setOpen(false)}>Account</PortalLink>
           <a className="products-account-item" role="menuitem" href="mailto:contact@profilerelaunch.com" onClick={() => setOpen(false)}>Help</a>
           <div className="products-account-item products-account-signout" role="none">
             <SignOutButton />

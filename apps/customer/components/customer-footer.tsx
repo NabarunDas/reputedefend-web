@@ -1,8 +1,9 @@
 "use client"
 
 import Image from "next/image"
-import { usePathname } from "next/navigation"
 import { brandLogoLight, brandName, brandTagline, logoSize, marketingHomeLabel, marketingOrigin } from "@/lib/brand"
+import type { PortalProductContext } from "@/lib/portal/product-context"
+import { useTelloyaWorkspaceChrome } from "@/app/portal/portal-chrome-provider"
 
 const links = [
   { label: marketingHomeLabel, href: `${marketingOrigin}/` },
@@ -16,21 +17,23 @@ const compactLinks = [
   { label: "Terms", href: `${marketingOrigin}/terms` },
 ] as const
 
-function isTelloyaWorkspacePath(pathname: string | null) {
-  return pathname === "/portal/telloya"
-    || !!pathname?.startsWith("/portal/telloya/")
-    || pathname === "/portal/onboarding/setup"
-    || !!pathname?.startsWith("/portal/onboarding/setup/")
-}
-
 function isLoginGatewayPath(pathname: string | null) {
   return pathname === "/login" || !!pathname?.startsWith("/login/")
 }
 
-export function CustomerFooter({ initialPathname = null }: { initialPathname?: string | null } = {}) {
-  const pathname = usePathname() ?? initialPathname
+export function CustomerFooter({
+  initialPathname = null,
+  initialProduct = null,
+  initialEntitled = false,
+}: {
+  initialPathname?: string | null
+  initialProduct?: PortalProductContext | null
+  initialEntitled?: boolean
+} = {}) {
+  const chrome = useTelloyaWorkspaceChrome({ pathname: initialPathname, product: initialProduct, entitled: initialEntitled })
+  const pathname = chrome.pathname
   const loginGateway = isLoginGatewayPath(pathname)
-  const compact = loginGateway || isTelloyaWorkspacePath(pathname)
+  const compact = loginGateway || chrome.telloya
   const year = new Date().getFullYear()
 
   if (loginGateway) {

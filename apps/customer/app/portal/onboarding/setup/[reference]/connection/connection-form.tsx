@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import type { ConnectionLocation } from "@/lib/portal/onboarding/connection"
 import { currentTestSummary, testSummaryRows, type TestSummary } from "@/lib/portal/onboarding/test-summary"
 import { markTestSummaryViewed } from "./mark-summary-viewed"
+import { PortalLink } from "@/components/portal-link"
 
 export function ConnectionForm({
   reference,
@@ -80,7 +81,7 @@ export function ConnectionForm({
 
   return (
     <section className="cx-connection" aria-labelledby="cx-heading">
-      <p className="ty-crumb"><a href="/portal/onboarding/setup">Setup Centre</a> / Telephone</p>
+      <p className="ty-crumb"><PortalLink href="/portal/onboarding/setup">Setup Centre</PortalLink> / Telephone</p>
       <header className="ty-pagehead">
         <div>
           <p className="ty-eyebrow">{businessName} · Connection</p>
@@ -143,17 +144,17 @@ export function ConnectionForm({
       {place.e164 && place.releaseId && place.stage !== "confirmed" ? (
         <div className="cx-actions">
           <button type="button" className="cx-primary" disabled={pending} onClick={() => void submit("confirm")}>I&apos;ve configured call forwarding</button>
-          <a href="/portal/messages">I need help with this</a>
+          <PortalLink href="/portal/messages">I need help with this</PortalLink>
         </div>
       ) : null}
       {place.e164 && place.releaseId && place.stage === "confirmed" ? (
         <div className="cx-actions">
           <button type="button" className="cx-secondary" disabled={pending} onClick={() => void submit("withdraw")}>I&apos;ve switched forwarding off</button>
-          <a href="/portal/messages">I need help with this</a>
+          <PortalLink href="/portal/messages">I need help with this</PortalLink>
         </div>
       ) : null}
       {place.e164 && place.stage !== "confirmed" ? (
-        <p className="cx-later"><a href="/portal/onboarding/setup">I haven&apos;t configured it yet</a></p>
+        <p className="cx-later"><PortalLink href="/portal/onboarding/setup">I haven&apos;t configured it yet</PortalLink></p>
       ) : null}
       {message ? <p role="status">{message}</p> : null}
       {summary ? (
@@ -173,7 +174,7 @@ export function ConnectionForm({
       <section className="ty-card">
         <h2>Need help connecting?</h2>
         <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding.</p>
-        <p><a href="/portal/messages">Contact Telloya support</a></p>
+        <p><PortalLink href="/portal/messages">Contact Telloya support</PortalLink></p>
       </section>
       </div>
       <section className="ty-card">

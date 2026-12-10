@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest"
+import { mergePortalChromeDecision, presentPortalChrome, telloyaWorkspaceChrome, type PortalChromeDecision } from "./chrome-presentation"
+
+function decision(patch: Partial<PortalChromeDecision> = {}): PortalChromeDecision {
+  return {
+    pathname: "/portal/messages",
+    requestedProduct: null,
+    telloyaResolved: false,
+    telloyaEntitled: false,
+    phase: "unknown",
+    setupReferences: [],
+    ...patch,
+  }
+}
+
+describe("portal chrome presentation", () => {
+  it("uses one predicate for the Telloya header and compact footer", () => {
+    expect(telloyaWorkspaceChrome("/portal/telloya/usage", null, false)).toBe(true)
+    expect(telloyaWorkspaceChrome("/portal/messages", "telloya", true)).toBe(true)
+    expect(telloyaWorkspaceChrome("/portal/messages", "telloya", false)).toBe(false)
+    expect(telloyaWorkspaceChrome("/portal/account/visual", "telloya", false)).toBe(true)
+    expect(telloyaWorkspaceChrome("/portal/payments", "recovery", true)).toBe(false)
+    expect(telloyaWorkspaceChrome("/portal/cases", null, true)).toBe(false)
+    expect(telloyaWorkspaceChrome("/portal/onboarding/setup", null, false)).toBe(true)
+  })
+
+  it("paints an entitled shared URL as Telloya and a denial as the account shell", () => {
+    const entitled = presentPortalChrome({
+      pathname: "/portal/account",
+      requested: "telloya",
+      decision: decision({ pathname: "/portal/account", requestedProduct: "telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational" }),
+      held: decision(),
+    })
+    expect(entitled.product).toBe("telloya")
+    expect(entitled.phase).toBe("operational")
+    expect(entitled.pendingVerification).toBe(false)
+
+    const denied = presentPortalChrome({
+      pathname: "/portal/account",
+      requested: "telloya",
+      decision: decision({ pathname: "/portal/account", requestedProduct: "telloya", telloyaResolved: true }),
+      held: decision({ telloyaEntitled: true, phase: "operational" }),
+    })
+    expect(denied.product).toBeNull()
+    expect(denied.pendingVerification).toBe(false)
+  })
+
+  it("keeps a verified Telloya phase across a shared URL before the next server decision", () => {
+    const presented = presentPortalChrome({
+      pathname: "/portal/messages",
+      requested: "telloya",
+      decision: decision({ pathname: "/portal/telloya/usage", telloyaResolved: true, telloyaEntitled: true, phase: "setup", setupReferences: ["VC-26-W6WUPJ"] }),
+      held: decision({ pathname: "/portal/telloya/usage", telloyaResolved: true, telloyaEntitled: true, phase: "setup", setupReferences: ["VC-26-W6WUPJ"] }),
+    })
+    expect(presented.shellPath).toBe("/portal/messages")
+    expect(presented.product).toBe("telloya")
+    expect(presented.phase).toBe("setup")
+    expect(presented.setupReferences).toEqual(["VC-26-W6WUPJ"])
+    expect(presented.pendingVerification).toBe(false)
+  })
+
+  it("holds the previous shell while an unverified Telloya query is checked", () => {
+    const presented = presentPortalChrome({
+      pathname: "/portal/messages",
+      requested: "telloya",
+      decision: decision({ pathname: "/portal/cases" }),
+      held: decision({ pathname: "/portal/cases" }),
+    })
+    expect(presented.pendingVerification).toBe(true)
+    expect(presented.shellPath).toBe("/portal/cases")
+    expect(presented.product).toBeNull()
+  })
+
+  it("leaves Telloya immediately for Recovery and does not let an unchecked page erase a grant", () => {
+    const left = presentPortalChrome({
+      pathname: "/portal/cases",
+      requested: null,
+      decision: decision({ pathname: "/portal/telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational" }),
+      held: decision({ pathname: "/portal/telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational" }),
+    })
+    expect(left.shellPath).toBe("/portal/cases")
+    expect(left.product).toBeNull()
+
+    const merged = mergePortalChromeDecision(
+      decision({ pathname: "/portal/telloya", telloyaResolved: true, telloyaEntitled: true, phase: "operational", setupReferences: ["VC-26-W6WUPJ"] }),
+      decision({ pathname: "/portal/cases" }),
+    )
+    expect(merged.telloyaEntitled).toBe(true)
+    expect(merged.phase).toBe("operational")
+    expect(merged.pathname).toBe("/portal/cases")
+
+    const denied = mergePortalChromeDecision(
+      merged,
+      decision({ pathname: "/portal/messages", requestedProduct: "telloya", telloyaResolved: true }),
+    )
+    expect(denied.telloyaEntitled).toBe(false)
+  })
+})

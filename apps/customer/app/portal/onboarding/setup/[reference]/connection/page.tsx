@@ -5,6 +5,7 @@ import { commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag
 import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
 import { ConnectionForm } from "./connection-form"
+import { PortalLink } from "@/components/portal-link"
 
 export const metadata = { title: "Telephone connection" }
 
@@ -27,7 +28,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ ref
         summaries={loaded.summaries}
         recordView
       />
-      <p className="setup-centre-back"><a href="/portal/onboarding/setup">Back to setup</a></p>
+      <p className="setup-centre-back"><PortalLink href="/portal/onboarding/setup">Back to setup</PortalLink></p>
     </div>
   )
 }

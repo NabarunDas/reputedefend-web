@@ -7,7 +7,7 @@ import { customerHeaderLogoSizes } from "@/lib/brand"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 
-const nav = vi.hoisted(() => ({ pathname: "/" }))
+const nav = vi.hoisted(() => ({ pathname: "/", search: "" }))
 const headerPath = vi.hoisted(() => ({ value: "" }))
 
 vi.mock("next/font/google", () => ({
@@ -17,7 +17,7 @@ vi.mock("next/font/google", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useRouter: () => ({ push: vi.fn() }),
 }))
 
@@ -36,11 +36,13 @@ vi.mock("next/image", () => ({
 
 import { CustomerFooter } from "@/components/customer-footer"
 import { CustomerHeader } from "@/components/customer-header"
+import { PortalChromeProvider } from "@/app/portal/portal-chrome-provider"
 import RootLayout, { metadata } from "./layout"
 
 afterEach(() => {
   cleanup()
   nav.pathname = "/"
+  nav.search = ""
   headerPath.value = ""
 })
 
@@ -154,6 +156,41 @@ describe("customer layout", () => {
     expect(screen.getByRole("navigation", { name: "Legal" })).toBeTruthy()
     expect(screen.queryByText("Restore visibility. Protect your reputation.")).toBeNull()
     expect(document.body.textContent).toMatch(/© \d{4} ProfileRelaunch\. Independent of Google\./)
+  })
+
+  it("uses Telloya chrome for an entitled shared page and keeps a query from granting it", () => {
+    nav.pathname = "/portal/messages"
+    nav.search = "product=telloya"
+    render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/messages",
+        requestedProduct: "telloya",
+        telloyaResolved: true,
+        telloyaEntitled: true,
+        phase: "operational",
+        setupReferences: [],
+      }}>
+        <CustomerHeader initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
+        <CustomerFooter initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
+      </PortalChromeProvider>,
+    )
+    expect(document.querySelector("header")).toHaveClass("is-telloya-app")
+    expect(document.querySelector(".customer-footer")).toHaveClass("is-portal-compact")
+    expect(screen.queryByText("Restore visibility. Protect your reputation.")).toBeNull()
+    cleanup()
+
+    nav.pathname = "/portal/account"
+    render(
+      <>
+        <CustomerHeader initialPathname="/portal/account" initialProduct="telloya" initialEntitled={false} />
+        <CustomerFooter initialPathname="/portal/account" initialProduct="telloya" initialEntitled={false} />
+      </>,
+    )
+    expect(document.querySelector("header")).not.toHaveClass("is-telloya-app")
+    expect(document.querySelector("header")).toBeTruthy()
+    expect(document.querySelector("header a.customer-logo-link")).toHaveAttribute("href", "https://profilerelaunch.com")
+    expect(document.querySelector(".customer-footer")).not.toHaveClass("is-portal-compact")
+    expect(screen.getByText("Restore visibility. Protect your reputation.")).toBeTruthy()
   })
 
   it("hides the marketing header and uses a compact footer on login routes", () => {

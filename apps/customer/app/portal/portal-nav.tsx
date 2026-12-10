@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
+import { PortalLink } from "@/components/portal-link"
 import { withProductContext, type PortalProductContext } from "@/lib/portal/product-context"
 
 const dashboard = { label: "Dashboard", href: "/portal" } as const
@@ -104,9 +105,9 @@ export function PortalNav({ defaultOpen = false, mode = "legacy" }: { defaultOpe
           const active = current(pathname, item.href)
           return (
             <li key={item.href}>
-              <a className="portal-nav-link" href={item.href} {...(active ? { "aria-current": "page" as const } : {})}>
+              <PortalLink className="portal-nav-link" href={item.href} {...(active ? { "aria-current": "page" as const } : {})}>
                 {item.label}
-              </a>
+              </PortalLink>
             </li>
           )
         })}
@@ -134,9 +135,9 @@ export function PortalNav({ defaultOpen = false, mode = "legacy" }: { defaultOpe
                 const active = current(pathname, item.href)
                 return (
                   <li key={item.href}>
-                    <a className="portal-nav-link" href={item.href} {...(active ? { "aria-current": "page" as const } : {})}>
+                    <PortalLink className="portal-nav-link" href={item.href} {...(active ? { "aria-current": "page" as const } : {})}>
                       {item.label}
-                    </a>
+                    </PortalLink>
                   </li>
                 )
               })}

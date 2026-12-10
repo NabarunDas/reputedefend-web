@@ -2,26 +2,13 @@
 
 import Image from "next/image"
 import { useEffect, useState } from "react"
-import { usePathname, useSearchParams } from "next/navigation"
-import { isSharedPortalPath, parseProductContext } from "@/lib/portal/product-context"
+import type { PortalProductContext } from "@/lib/portal/product-context"
 import { brandLogoDark, customerHeaderLogoSizes, logoSize, marketingHomeLabel, marketingOrigin } from "@/lib/brand"
 import { reloadAuthenticatedDocument } from "@/lib/portal/account/document"
 import { PortalAccountMenu } from "@/components/portal-account-menu"
+import { PortalLink } from "@/components/portal-link"
+import { useTelloyaWorkspaceChrome } from "@/app/portal/portal-chrome-provider"
 import { ProductSwitch } from "@/app/portal/product-switch"
-
-function isTelloyaJourneyPath(pathname: string | null) {
-  return pathname === "/portal/onboarding"
-    || pathname === "/portal/onboarding/visual"
-    || !!pathname?.startsWith("/portal/onboarding/offer/")
-}
-
-function isTelloyaAppPath(pathname: string | null) {
-  return pathname === "/portal/telloya"
-    || !!pathname?.startsWith("/portal/telloya/")
-    || pathname === "/portal/onboarding/setup"
-    || !!pathname?.startsWith("/portal/onboarding/setup/")
-    || isTelloyaJourneyPath(pathname)
-}
 
 function isTelloyaVisualPath(pathname: string | null) {
   return pathname === "/portal/telloya/visual" || !!pathname?.startsWith("/portal/telloya/visual/")
@@ -34,15 +21,18 @@ function isLoginGatewayPath(pathname: string | null) {
 export function CustomerHeader({
   accountName = null,
   initialPathname = null,
+  initialProduct = null,
+  initialEntitled = false,
 }: {
   accountName?: string | null
   initialPathname?: string | null
+  initialProduct?: PortalProductContext | null
+  initialEntitled?: boolean
 }) {
-  const pathname = usePathname() ?? initialPathname
-  const search = useSearchParams()
+  const chrome = useTelloyaWorkspaceChrome({ pathname: initialPathname, product: initialProduct, entitled: initialEntitled })
+  const pathname = chrome.pathname
   const portal = pathname === "/portal" || !!pathname?.startsWith("/portal/")
-  const telloyaShared = !!pathname && isSharedPortalPath(pathname) && parseProductContext(search.get("product")) === "telloya"
-  const telloyaApp = isTelloyaAppPath(pathname) || telloyaShared
+  const telloyaApp = chrome.telloya
   const telloyaVisual = isTelloyaVisualPath(pathname)
   const loginGateway = isLoginGatewayPath(pathname)
   const [stuck, setStuck] = useState(false)
@@ -74,7 +64,7 @@ export function CustomerHeader({
     <header className={headerClass}>
       <div className="customer-container customer-header-inner">
         {telloyaApp ? (
-          <a className="customer-logo-link telloya-app-mark ty-brand" href="/portal/telloya" aria-label="Telloya home">
+          <PortalLink className="customer-logo-link telloya-app-mark ty-brand" href="/portal/telloya" aria-label="Telloya home">
             <Image
               src="/brand/telloya-connected-t-lockup.webp"
               alt=""
@@ -85,7 +75,7 @@ export function CustomerHeader({
               priority
             />
             <small>by ProfileRelaunch</small>
-          </a>
+          </PortalLink>
         ) : (
           <a className="customer-logo-link" href={marketingOrigin} aria-label={marketingHomeLabel}>
             <Image

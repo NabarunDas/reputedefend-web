@@ -6,12 +6,14 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { PortalIdleGuard } from "./idle-guard"
 import { PortalNav } from "./portal-nav"
 import { ProductSwitch } from "./product-switch"
-import { isSharedPortalPath, parseProductContext } from "@/lib/portal/product-context"
+import { isSharedPortalPath, parseProductContext, type PortalProductContext } from "@/lib/portal/product-context"
+import { presentPortalChrome, chromeDecisionKey, type PortalChromeDecision } from "@/lib/portal/chrome-presentation"
 import { selectPortalShell, workspaceHeading } from "./portal-shell"
 import { SignOutButton } from "./sign-out-button"
 import { loadTelloyaNavPhaseAction, type TelloyaNavState } from "./telloya/telloya-phase-action"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/telloya-nav"
+import { useAdoptPortalChrome, usePortalChromeMemory } from "./portal-chrome-provider"
 
 function telloyaVisualDestination(surface: string | null): string {
   if (surface === "calls") return "Calls"
@@ -38,75 +40,72 @@ function useNarrowDrawer() {
   return narrow
 }
 
+function asNavState(value: TelloyaNavState | TelloyaNavPhase): TelloyaNavState {
+  if (typeof value === "string") return { phase: value, setupReferences: [] }
+  return value
+}
+
 /**
  * Route-aware portal chrome. Session checks stay in each page. This only
- * chooses which navigation the customer sees, using the path already known
- * on the server so the Recovery tabs do not appear on My Products.
+ * chooses which navigation the customer sees.
  *
- * Telloya product workspaces keep Switch product and rely on the header
- * account menu for Account / Sign out — no duplicate chrome.
+ * The server decision is painted first. A verified Telloya shell stays
+ * mounted across Telloya and shared Telloya URLs. Loading stays in the
+ * content area.
  */
 export function PortalChrome({
   hub,
+  decision,
   children,
 }: {
   hub: boolean
+  decision: PortalChromeDecision
   children: ReactNode
 }) {
-  const pathname = usePathname() ?? ""
+  const pathname = usePathname() ?? decision.pathname
   const search = useSearchParams()
-  const requestedProduct = parseProductContext(search.get("product"))
-  const visualShared = pathname.includes("/visual") && requestedProduct === "telloya" && isSharedPortalPath(pathname)
-  const telloyaDecision = requestedProduct !== "telloya" || !isSharedPortalPath(pathname)
-    ? false
-    : visualShared
-      ? true
-      : null
-  const [telloyaRead, setTelloyaRead] = useState<{ path: string; allowed: boolean } | null>(null)
+  const requested = parseProductContext(search.get("product"))
+  return (
+    <PortalChromeFrame pathname={pathname} requested={requested} surface={search.get("surface")} decision={decision} hub={hub}>
+      {children}
+    </PortalChromeFrame>
+  )
+}
+
+function PortalChromeFrame({
+  pathname,
+  requested,
+  surface,
+  decision,
+  hub,
+  children,
+}: {
+  pathname: string
+  requested: PortalProductContext | null
+  surface: string | null
+  decision: PortalChromeDecision
+  hub: boolean
+  children: ReactNode
+}) {
+  const held = usePortalChromeMemory()
+  const adopt = useAdoptPortalChrome()
+  const decisionKey = chromeDecisionKey(decision)
+  const seenDecision = useRef(decisionKey)
   useEffect(() => {
-    if (telloyaDecision !== null) return
-    let live = true
-    loadTelloyaNavPhaseAction().then((next: TelloyaNavState | TelloyaNavPhase) => {
-      if (!live) return
-      const phase = typeof next === "string" ? next : next.phase
-      setTelloyaRead({
-        path: pathname,
-        allowed: phase === "setup" || phase === "operational" || phase === "history",
-      })
-    }).catch(() => {
-      if (live) setTelloyaRead({ path: pathname, allowed: false })
-    })
-    return () => { live = false }
-  }, [pathname, telloyaDecision])
-  const telloyaAllowed = telloyaDecision !== null
-    ? telloyaDecision
-    : telloyaRead?.path === pathname && telloyaRead.allowed
-  const effectiveProduct = requestedProduct === "telloya"
-    ? telloyaAllowed || visualShared ? "telloya" : null
-    : requestedProduct
-  // Dev visual fixtures mirror the hub-on product chrome even when the hub
-  // flag is off locally, so offer/product QA does not inherit Recovery tabs.
-  const visualFixture = process.env.NODE_ENV !== "production"
-    && (
-      pathname === "/portal/products/visual"
-      || pathname === "/portal/account/visual"
-      || pathname === "/portal/messages/visual"
-      || pathname === "/portal/payments/commercial-receipt/visual"
-      || pathname === "/portal/onboarding/offer/visual"
-      || pathname === "/portal/onboarding/visual"
-      ||       pathname === "/portal/onboarding/setup/visual"
-      || pathname === "/portal/onboarding/setup/questionnaire/visual"
-      || pathname === "/portal/onboarding/setup/preferences/visual"
-      || pathname === "/portal/onboarding/setup/receptionist/visual"
-      || pathname === "/portal/onboarding/setup/connection/visual"
-      || pathname === "/portal/telloya/visual"
-      || pathname.startsWith("/portal/telloya/visual/")
-    )
-  const shell = selectPortalShell(pathname, hub || visualFixture, effectiveProduct)
-  const heading = workspaceHeading(pathname, shell)
+    if (seenDecision.current === decisionKey) return
+    seenDecision.current = decisionKey
+    adopt(decision)
+  }, [adopt, decision, decisionKey])
+  const presentation = presentPortalChrome({ pathname, requested, decision, held })
+  const shell = selectPortalShell(
+    presentation.shellPath,
+    hub || visualFixturePath(pathname),
+    presentation.product,
+  )
+  const heading = workspaceHeading(presentation.shellPath, shell)
   const telloyaVisual = pathname === "/portal/telloya/visual" || pathname.startsWith("/portal/telloya/visual/")
   const contextTitle = telloyaVisual
-    ? telloyaVisualDestination(search.get("surface"))
+    ? telloyaVisualDestination(surface)
     : heading.destination
   const navMode = shell === "guard" || shell === "recovery" || shell === "account"
     ? shell
@@ -115,10 +114,41 @@ export function PortalChrome({
       : "legacy"
   const workspace = shell === "recovery" || shell === "guard" || shell === "account" || shell === "onboarding" || shell === "telloya"
   const telloyaShell = shell === "telloya"
-  const telloyaSetup = pathname.startsWith("/portal/onboarding/setup")
-  const telloyaShared = telloyaShell && isSharedPortalPath(pathname)
-  const telloyaApp = telloyaShell && (isTelloyaOperationalPath(pathname) || telloyaSetup || telloyaShared)
+  const telloyaSetup = presentation.shellPath.startsWith("/portal/onboarding/setup")
+  const telloyaShared = telloyaShell && isSharedPortalPath(presentation.shellPath)
+  const telloyaApp = telloyaShell && (isTelloyaOperationalPath(presentation.shellPath) || telloyaSetup || telloyaShared)
   const launcher = shell === "launcher"
+  const visualFixture = visualFixturePath(pathname)
+  const navState: TelloyaNavState = { phase: presentation.phase, setupReferences: presentation.setupReferences }
+
+  useEffect(() => {
+    if (!presentation.pendingVerification) return
+    let live = true
+    loadTelloyaNavPhaseAction().then(next => {
+      if (!live) return
+      const state = asNavState(next)
+      const allowed = state.phase === "setup" || state.phase === "operational" || state.phase === "history"
+      adopt({
+        pathname,
+        requestedProduct: requested,
+        telloyaResolved: true,
+        telloyaEntitled: allowed,
+        phase: state.phase,
+        setupReferences: state.setupReferences,
+      })
+    }).catch(() => {
+      if (!live) return
+      adopt({
+        pathname,
+        requestedProduct: requested,
+        telloyaResolved: true,
+        telloyaEntitled: false,
+        phase: "unknown",
+        setupReferences: [],
+      })
+    })
+    return () => { live = false }
+  }, [presentation.pendingVerification, adopt, pathname, requested])
 
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const open = telloyaApp && menuPath === pathname
@@ -195,7 +225,7 @@ export function PortalChrome({
   if (telloyaApp) {
     const backgroundInert = narrow && open ? true : undefined
     return (
-      <TelloyaPhaseProvider>
+      <TelloyaPhaseProvider initial={navState}>
         <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
         <div className="telloya-app-bar" inert={backgroundInert}>
           <Image className="telloya-app-logo" src="/brand/telloya-connected-t-lockup.webp" alt="Telloya" width={132} height={36} priority />
@@ -261,4 +291,23 @@ export function PortalChrome({
       <div className="portal-private">{children}</div>
     </div>
   )
+}
+
+function visualFixturePath(pathname: string) {
+  return process.env.NODE_ENV !== "production"
+    && (
+      pathname === "/portal/products/visual"
+      || pathname === "/portal/account/visual"
+      || pathname === "/portal/messages/visual"
+      || pathname === "/portal/payments/commercial-receipt/visual"
+      || pathname === "/portal/onboarding/offer/visual"
+      || pathname === "/portal/onboarding/visual"
+      || pathname === "/portal/onboarding/setup/visual"
+      || pathname === "/portal/onboarding/setup/questionnaire/visual"
+      || pathname === "/portal/onboarding/setup/preferences/visual"
+      || pathname === "/portal/onboarding/setup/receptionist/visual"
+      || pathname === "/portal/onboarding/setup/connection/visual"
+      || pathname === "/portal/telloya/visual"
+      || pathname.startsWith("/portal/telloya/visual/")
+    )
 }

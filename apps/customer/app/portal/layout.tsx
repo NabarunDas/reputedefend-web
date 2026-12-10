@@ -1,16 +1,14 @@
-import { Suspense } from "react"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
+import { resolvePortalChromeDecision } from "@/lib/portal/chrome-decision"
 import { PortalChrome } from "./portal-chrome"
 
 /**
  * Visual shell for /portal. Later data pages must still check the portal
  * session and their own authorisation. This layout is not that boundary.
- * My Products does not inherit Recovery or Guard navigation.
+ * The product shell is resolved before paint and stays mounted. Page loading
+ * is the content-area state in loading.tsx.
  */
-export default function PortalLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <Suspense fallback={<div className="portal-shell"><div className="portal-private">{children}</div></div>}>
-      <PortalChrome hub={productsHubEnabled()}>{children}</PortalChrome>
-    </Suspense>
-  )
+export default async function PortalLayout({ children }: { children: React.ReactNode }) {
+  const decision = await resolvePortalChromeDecision()
+  return <PortalChrome hub={productsHubEnabled()} decision={decision}>{children}</PortalChrome>
 }

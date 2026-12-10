@@ -1,33 +1,19 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { createContext, useContext, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { PortalLink } from "@/components/portal-link"
 import { withProductContext } from "@/lib/portal/product-context"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
-import { loadTelloyaNavPhaseAction, type TelloyaNavState } from "./telloya-phase-action"
+import type { TelloyaNavState } from "./telloya-phase-action"
 
 const EMPTY_NAV: TelloyaNavState = { phase: "unknown", setupReferences: [] }
 const TelloyaPhaseContext = createContext<TelloyaNavState>(EMPTY_NAV)
 const SETUP_REFERENCE = /^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
 
-function asNavState(value: TelloyaNavState | TelloyaNavPhase): TelloyaNavState {
-  if (typeof value === "string") return { phase: value, setupReferences: [] }
-  return value
-}
-
-/** One entitlement read for the sidebar and the mobile tab bar. */
-export function TelloyaPhaseProvider({ children }: { children: ReactNode }) {
-  const pathname = usePathname() ?? ""
-  const [phase, setPhase] = useState<TelloyaNavState>(EMPTY_NAV)
-  useEffect(() => {
-    if (pathname.includes("/visual")) return
-    let live = true
-    loadTelloyaNavPhaseAction().then(next => {
-      if (live) setPhase(asNavState(next))
-    }).catch(() => {})
-    return () => { live = false }
-  }, [pathname])
-  return <TelloyaPhaseContext.Provider value={phase}>{children}</TelloyaPhaseContext.Provider>
+/** One entitlement read, supplied by the portal shell, for the sidebar and the tab bar. */
+export function TelloyaPhaseProvider({ initial, children }: { initial: TelloyaNavState; children: ReactNode }) {
+  return <TelloyaPhaseContext.Provider value={initial}>{children}</TelloyaPhaseContext.Provider>
 }
 
 const overview = { label: "Overview", href: "/portal/telloya", surface: "overview", icon: "home" } as const
@@ -246,7 +232,7 @@ export function TelloyaNav({
       <ul className="telloya-nav-list">
         {primary.map(item => (
           <li key={item.surface}>
-            <a
+            <PortalLink
               className="telloya-nav-link"
               href={item.href}
               onClick={onNavigate}
@@ -254,7 +240,7 @@ export function TelloyaNav({
             >
               <span className="telloya-nav-icon"><NavIcon name={item.icon} /></span>
               <span className="telloya-nav-label">{item.label}</span>
-            </a>
+            </PortalLink>
           </li>
         ))}
       </ul>
@@ -263,7 +249,7 @@ export function TelloyaNav({
         <ul className="telloya-nav-shared-list">
           {account.map(item => (
             <li key={item.href}>
-              <a
+              <PortalLink
                 className="telloya-nav-shared-link"
                 href={visual && item.surface === "usage" ? visualHref("usage") : withProductContext(item.href, "telloya")}
                 onClick={onNavigate}
@@ -271,7 +257,7 @@ export function TelloyaNav({
               >
                 <span className="telloya-nav-icon"><NavIcon name={item.icon} /></span>
                 <span className="telloya-nav-label">{item.label}</span>
-              </a>
+              </PortalLink>
             </li>
           ))}
         </ul>
@@ -281,7 +267,7 @@ export function TelloyaNav({
         <p>{operational
           ? "Questions about calls or your receptionist can go to the team from here."
           : "We\u2019re here to help you get set up."}</p>
-        <a href={withProductContext("/portal/messages", "telloya")}>Contact Telloya support</a>
+        <PortalLink href={withProductContext("/portal/messages", "telloya")}>Contact Telloya support</PortalLink>
       </div>
     </nav>
   )
@@ -309,13 +295,13 @@ export function TelloyaTabBar({
   return (
     <nav className="telloya-tabbar" aria-label="Telloya sections">
       {tabs.map(item => (
-        <a
+        <PortalLink
           key={item.surface}
           href={item.href}
           {...(active === item.surface ? { "aria-current": "page" as const } : {})}
         >
           {item.label === "Telephone connection" ? "Connection" : item.label === "Review receptionist" ? "Review" : item.label === "Setup Centre" ? "Setup" : item.label}
-        </a>
+        </PortalLink>
       ))}
       <button
         type="button"

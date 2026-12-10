@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { PortalLink } from "@/components/portal-link"
 import { currentProductKey, type ProductSwitchChoice } from "@/lib/portal/products/switch"
 
 const productsHome = { label: "My Products", href: "/portal/products" } as const
@@ -111,9 +112,9 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
               if (choice.kind === "open" && choice.href) {
                 return (
                   <li key={choice.key}>
-                    <a role="menuitem" href={choice.href} {...(active ? { "aria-current": "true" as const } : {})}>
+                    <PortalLink role="menuitem" href={choice.href} {...(active ? { "aria-current": "true" as const } : {})}>
                       {choice.name}
-                    </a>
+                    </PortalLink>
                   </li>
                 )
               }
@@ -122,19 +123,19 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
                   <p className="portal-switch-name">{choice.name}</p>
                   {choice.note ? <p className="portal-switch-note">{choice.note}</p> : null}
                   {choice.action ? (
-                    <a
+                    <PortalLink
                       role="menuitem"
                       href={choice.action.href}
                       {...(external(choice.action.href) ? { rel: "noopener noreferrer" } : {})}
                     >
                       {choice.action.label}
-                    </a>
+                    </PortalLink>
                   ) : null}
                 </li>
               )
             })}
             <li>
-              <a role="menuitem" href={productsHome.href}>{productsHome.label}</a>
+              <PortalLink role="menuitem" href={productsHome.href}>{productsHome.label}</PortalLink>
             </li>
           </ul>
         </div>

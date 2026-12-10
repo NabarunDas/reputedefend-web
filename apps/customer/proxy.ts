@@ -3,6 +3,7 @@ import { ACTION_UNAVAILABLE, isPublicRead, privateResponseHeaders } from "./lib/
 import { actionSessionFromToken } from "./lib/backend"
 import { sessionCookie } from "./lib/config"
 import { invitedLoginAvailable, portalAvailable, portalSessionCookieName } from "./lib/portal/config"
+import { parseProductContext } from "./lib/portal/product-context"
 import { portalSessionFromToken } from "./lib/portal/session"
 
 function withPrivate(response: NextResponse) {
@@ -18,6 +19,9 @@ export function customerFacingPath(pathname: string) {
 function proceed(request: NextRequest) {
   const headers = new Headers(request.headers)
   headers.set("x-customer-pathname", customerFacingPath(request.nextUrl.pathname))
+  const product = parseProductContext(request.nextUrl.searchParams.get("product"))
+  if (product) headers.set("x-customer-product", product)
+  else headers.delete("x-customer-product")
   return NextResponse.next({ request: { headers } })
 }
 

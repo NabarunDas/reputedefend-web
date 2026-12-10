@@ -5,6 +5,12 @@ import {
   telloyaTestNoticeFingerprint,
 } from "../../../../lib/email/telloya-test-notice"
 import { backend, tokenHash } from "../auth/backend"
+import {
+  dispatchQueuedTelloyaTestNoticeMail,
+  type CentralDispatchStatus,
+} from "../communications/central-dispatch"
+import type { OutgoingMailProvider } from "../communications/mail"
+import { isUuid } from "../records/model"
 
 /** The verified DEV customer origin. The browser cannot choose another. */
 export const DEV_TEST_NOTICE_ORIGIN = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
@@ -114,5 +120,134 @@ export async function prepareTestNotice(
       renderedHtml: preview.rendered.html,
       renderedText: preview.rendered.text,
     },
+  })
+}
+
+export type TestNoticeLifecycle = "not_queued" | "queued" | "submitted" | "delivered" | "failed" | "unknown"
+
+const FAILED_DELIVERY = new Set([
+  "FAILED",
+  "BOUNCED",
+  "COMPLAINED",
+  "SUPPRESSED",
+  "TRANSIENT_BOUNCE",
+  "UNDETERMINED_BOUNCE",
+])
+
+export function testNoticeLifecycle(deliveryStatus: unknown): TestNoticeLifecycle {
+  if (typeof deliveryStatus !== "string" || deliveryStatus.length === 0) return "not_queued"
+  if (deliveryStatus === "NONE") return "queued"
+  if (deliveryStatus === "PROVIDER_ACCEPTED") return "submitted"
+  if (deliveryStatus === "DELIVERED") return "delivered"
+  if (deliveryStatus === "ACCEPTANCE_UNKNOWN") return "unknown"
+  if (FAILED_DELIVERY.has(deliveryStatus)) return "failed"
+  return "queued"
+}
+
+export function testNoticeLifecycleLabel(lifecycle: TestNoticeLifecycle): string {
+  if (lifecycle === "not_queued") return "Not queued"
+  if (lifecycle === "queued") return "Queued"
+  if (lifecycle === "submitted") return "Submitted"
+  if (lifecycle === "delivered") return "Delivered"
+  if (lifecycle === "unknown") return "Submitted — acceptance unknown. Do not send again."
+  return "Failed"
+}
+
+export function lifecycleAfterDispatch(
+  current: TestNoticeLifecycle,
+  dispatch: CentralDispatchStatus,
+): TestNoticeLifecycle {
+  if (current === "delivered" || current === "submitted" || current === "failed" || current === "unknown") return current
+  if (dispatch === "accepted") return "submitted"
+  if (dispatch === "unknown") return "unknown"
+  if (dispatch === "dead") return "failed"
+  return current === "not_queued" ? "queued" : current
+}
+
+async function dispatchStoredNotice(
+  communicationId: unknown,
+  provider?: OutgoingMailProvider,
+): Promise<{ dispatch: CentralDispatchStatus; noticeLifecycle: TestNoticeLifecycle }> {
+  if (!isUuid(communicationId)) {
+    return { dispatch: "unavailable", noticeLifecycle: "queued" }
+  }
+  const dispatch = await dispatchQueuedTelloyaTestNoticeMail(communicationId, provider)
+  return { dispatch, noticeLifecycle: lifecycleAfterDispatch("queued", dispatch) }
+}
+
+function withLifecycle(row: NoticeRow, extra: Record<string, unknown> = {}): NoticeRow {
+  const lifecycle = typeof extra.noticeLifecycle === "string"
+    ? extra.noticeLifecycle
+    : testNoticeLifecycle(row.deliveryStatus ?? row.noticeStatus)
+  return {
+    ...row,
+    ...extra,
+    noticeLifecycle: lifecycle,
+    delivered: lifecycle === "delivered",
+  }
+}
+
+/** New queue only. Replay of an existing notice is not sent again. */
+export async function queueAndDispatchTestNotice(
+  token: string,
+  requestId: string,
+  subscriptionId: string,
+  expected: PreparedNoticeExpectation,
+  provider?: OutgoingMailProvider,
+) {
+  const row = await prepareTestNotice(token, requestId, subscriptionId, expected)
+  if (row.status === "queued") {
+    const sent = await dispatchStoredNotice(row.communicationId, provider)
+    return withLifecycle(row, {
+      dispatch: sent.dispatch,
+      noticeLifecycle: sent.noticeLifecycle,
+      deliveryStatus: sent.noticeLifecycle === "submitted" ? "PROVIDER_ACCEPTED" : row.deliveryStatus,
+      noticeStatus: sent.noticeLifecycle === "submitted" ? "PROVIDER_ACCEPTED" : row.deliveryStatus,
+    })
+  }
+  return withLifecycle(row, { dispatch: "skipped" })
+}
+
+/**
+ * Sends one already queued, unattempted notice. Does not insert another
+ * communication. Refuses when acceptance is unknown.
+ */
+export async function resumeQueuedTestNotice(
+  token: string,
+  requestId: string,
+  subscriptionId: string,
+  expected: PreparedNoticeExpectation,
+  provider?: OutgoingMailProvider,
+) {
+  const preview = await previewTestNotice(token, subscriptionId, expected.locationId, expected.summaryId)
+  const existing = testNoticeLifecycle(preview.row.noticeStatus)
+  if (preview.row.status !== "ready") return withLifecycle(preview.row, { dispatch: "skipped" })
+  if (existing === "not_queued") return denied("not_queued")
+  if (existing === "unknown") return denied("acceptance_unknown")
+  if (existing !== "queued") {
+    return withLifecycle({
+      status: "replay",
+      communicationId: preview.row.communicationId ?? null,
+      deliveryStatus: preview.row.noticeStatus,
+      noticeStatus: preview.row.noticeStatus,
+      queued: true,
+      delivered: existing === "delivered",
+      live: false,
+    }, { dispatch: "skipped", noticeLifecycle: existing })
+  }
+  const row = await prepareTestNotice(token, requestId, subscriptionId, expected)
+  if (row.status !== "replay") {
+    if (row.status === "queued") return denied("not_queued")
+    return withLifecycle(row, { dispatch: "skipped" })
+  }
+  const delivery = testNoticeLifecycle(row.deliveryStatus)
+  if (delivery === "unknown") return denied("acceptance_unknown")
+  if (delivery !== "queued") return withLifecycle(row, { dispatch: "skipped", noticeLifecycle: delivery })
+  const sent = await dispatchStoredNotice(row.communicationId, provider)
+  return withLifecycle(row, {
+    dispatch: sent.dispatch,
+    noticeLifecycle: sent.noticeLifecycle,
+    deliveryStatus: sent.noticeLifecycle === "submitted" ? "PROVIDER_ACCEPTED" : row.deliveryStatus,
+    noticeStatus: sent.noticeLifecycle === "submitted" ? "PROVIDER_ACCEPTED" : row.deliveryStatus,
   })
 }

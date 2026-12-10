@@ -148,6 +148,22 @@ export function dispatchQueuedTelloyaEnquiryMail(
   )
 }
 
+/**
+ * Exact queued TELLOYA_TEST_SUMMARY communication. Uses the existing
+ * test-summary claim gate, activation watermark, lease, and SEND_EMAIL
+ * handler. The sweep worker stays closed.
+ */
+export function dispatchQueuedTelloyaTestNoticeMail(
+  communicationId: string,
+  provider?: OutgoingMailProvider,
+): Promise<CentralDispatchStatus> {
+  return dispatchCentralClaim(
+    "dev_mail_dispatch_claim_v1",
+    { p_communication: communicationId },
+    provider,
+  )
+}
+
 function requestIdFrom(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null
   const record = body as Record<string, unknown>

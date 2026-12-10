@@ -26,7 +26,7 @@ This file only names the public ingest and diagnostic arguments and lets a diagn
 
 Hosted DEV already has 152 migrations ending `20261210120000`. Do not replay `20261209140000`, `20261209160000`, or `20261210120000`.
 
-`supabase/migrations/20261210140000_telloya_test_notice_presentation_v1.sql` is the only new file. Apply that file once, on DEV only, after review, and only when the hosted head is already `20261210120000`. Do not apply it to Production. It inserts `TELLOYA_TEST_SUMMARY` version 2 as DRAFT, scopes a customer summary view to the summary on screen, and adds a read-only notice preview plus a bounded voice-health read. It does not approve the template, activate dispatch, or send mail.
+`supabase/migrations/20261210140000_telloya_test_notice_presentation_v1.sql` is the only new file. Apply that file once, on DEV only, after review, and only when the hosted head is already `20261210120000`. Do not apply it to Production. It inserts `TELLOYA_TEST_SUMMARY` version 2 as DRAFT, scopes a customer summary view to the summary on screen, and adds a notice preview plus a bounded voice-health read. Both functions are VOLATILE because they call `admin_session_v1`, which updates `last_seen_at`. PostgREST would reject that update inside a STABLE function. It does not approve the template, activate dispatch, or send mail.
 
 - 31237 bytes
 - MD5 `55f6ab13aa0f31c88a8a484e457fbe0a`

@@ -11,20 +11,17 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 
-vi.mock("./telloya-phase-action", () => ({
-  loadTelloyaNavPhaseAction: vi.fn(async () => ({
-    phase: "setup",
-    setupReferences: ["VC-26-W6WUPJ"],
-  })),
-}))
-
 afterEach(() => cleanup())
 
 describe("Telloya setup navigation", () => {
-  it("links telephone connection to the entitled subscription instead of reloading Setup Centre", async () => {
+  it("links telephone connection to the entitled subscription instead of reloading Setup Centre", () => {
     nav.pathname = "/portal/onboarding/setup"
-    render(<TelloyaPhaseProvider><TelloyaNav /></TelloyaPhaseProvider>)
-    const link = await screen.findByRole("link", { name: "Telephone connection" })
+    render(
+      <TelloyaPhaseProvider initial={{ phase: "setup", setupReferences: ["VC-26-W6WUPJ"] }}>
+        <TelloyaNav />
+      </TelloyaPhaseProvider>,
+    )
+    const link = screen.getByRole("link", { name: "Telephone connection" })
     expect(link).toHaveAttribute("href", "/portal/onboarding/setup/VC-26-W6WUPJ/connection")
     expect(screen.getByRole("link", { name: "Setup Centre" })).toHaveAttribute("href", "/portal/onboarding/setup")
   })

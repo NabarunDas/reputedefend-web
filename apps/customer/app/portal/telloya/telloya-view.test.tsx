@@ -154,6 +154,7 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText("25p per minute")).toBeTruthy()
     expect(screen.getByText("£10.00")).toBeTruthy()
     expect(screen.getAllByText(/charged only for additional minutes actually used/i).length).toBeGreaterThan(0)
+    expect(screen.getByRole("link", { name: "Open billing" })).toHaveAttribute("href", "/portal/payments?product=telloya")
 
     rerender(<TelloyaSettingsViewPanel data={telloyaSettingsFixture("active")} />)
     expect(screen.getByRole("heading", { name: "Subscription" })).toBeTruthy()

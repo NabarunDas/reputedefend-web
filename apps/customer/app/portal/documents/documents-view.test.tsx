@@ -107,8 +107,8 @@ describe("documents pages", () => {
     nav.pathname = "/portal/documents"
   })
 
-  it("shows needs, submissions, published documents and the documents navigation state", () => {
-    render(<PortalLayout><DocumentsView documents={documents} /></PortalLayout>)
+  it("shows needs, submissions, published documents and the documents navigation state", async () => {
+    render(await PortalLayout({ children: <DocumentsView documents={documents} />}))
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Action needed" })).toBeTruthy()
@@ -156,14 +156,14 @@ describe("documents pages", () => {
     expect(document.body.innerHTML).not.toMatch(/[?&](caseId|requestId|documentId|versionId)=/)
   })
 
-  it("uses empty states when nothing is waiting", () => {
+  it("uses empty states when nothing is waiting", async () => {
     render(<DocumentsView documents={{ needs: [], submissions: [], documents: [] }} />)
     expect(screen.getByText("Nothing is waiting for you to upload.")).toBeTruthy()
     expect(screen.getByText("You haven't submitted any evidence yet.")).toBeTruthy()
     expect(screen.getByText("ProfileRelaunch hasn't published any documents for you yet.")).toBeTruthy()
   })
 
-  it("keeps submitted evidence collapsed until the customer opens it", () => {
+  it("keeps submitted evidence collapsed until the customer opens it", async () => {
     const sharedTitle = "Google suspension or rejection notice; Address details; Council address details"
     const submitted = ["notice.pdf", "address.png", "council.docx"].map(filename => ({
       ...context,
@@ -187,7 +187,7 @@ describe("documents pages", () => {
     expect(screen.queryByRole("heading", { name: sharedTitle })).toBeNull()
   })
 
-  it("does not describe a managed publication as a Guided pack the customer must submit", () => {
+  it("does not describe a managed publication as a Guided pack the customer must submit", async () => {
     render(<DocumentsView documents={{
       needs: [],
       submissions: [],
@@ -198,7 +198,7 @@ describe("documents pages", () => {
     expect(screen.getByRole("link", { name: "Download Prepared letter" })).toBeTruthy()
   })
 
-  it("does not call published Guided files a submission pack unless the case read includes one", () => {
+  it("does not call published Guided files a submission pack unless the case read includes one", async () => {
     render(<CaseDocuments documents={caseDocuments} />)
     expect(screen.queryByText("Your submission pack is ready")).toBeNull()
     expect(screen.queryByText("You submit this pack to Google yourself. ProfileRelaunch does not submit Guided work and does not sign in to Google for you.")).toBeNull()
@@ -206,7 +206,7 @@ describe("documents pages", () => {
     expect(screen.getByRole("link", { name: "Download Prepared letter" })).toBeTruthy()
   })
 
-  it("uses the same download controls on a case page and keeps a closed case readable", () => {
+  it("uses the same download controls on a case page and keeps a closed case readable", async () => {
     const withPack: CustomerCaseDocuments = {
       ...caseDocuments,
       pack: {
@@ -240,7 +240,7 @@ describe("documents pages", () => {
     expect(ready.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it("keeps download rows compact on a narrow screen and focus visible", () => {
+  it("keeps download rows compact on a narrow screen and focus visible", async () => {
     const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
     expect(css).toMatch(/@media \(max-width: 640px\) \{[^}]*\.document-file \{ grid-template-columns: minmax\(0, 1fr\);/)
     expect(css).toContain(".documents-page summary:focus-visible")
@@ -248,15 +248,15 @@ describe("documents pages", () => {
     expect(css).toContain(".document-download { min-width: 7.5rem; }")
   })
 
-  it("keeps a service failure distinct from an empty page", () => {
+  it("keeps a service failure distinct from an empty page", async () => {
     render(<DocumentsUnavailable />)
     expect(screen.getByRole("heading", { name: "We couldn't load your documents" })).toBeTruthy()
     expect(screen.queryByText("Nothing is waiting for you to upload.")).toBeNull()
   })
 
-  it("shows a case workspace for evidence, including a closed case without a new upload", () => {
+  it("shows a case workspace for evidence, including a closed case without a new upload", async () => {
     nav.pathname = "/portal/cases/PR-26-ABCDEF/documents"
-    const { unmount } = render(<PortalLayout><CaseDocuments documents={caseDocuments} /></PortalLayout>)
+    const { unmount } = render(await PortalLayout({ children: <CaseDocuments documents={caseDocuments} />}))
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     expect(screen.getByRole("heading", { level: 1, name: "Documents and evidence" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Back to this case" })).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF")
@@ -281,7 +281,7 @@ describe("documents pages", () => {
     expect(screen.getByRole("link", { name: "Download all 1 file" })).toBeTruthy()
   })
 
-  it("offers one archive only when the published pack fits the shared limits", () => {
+  it("offers one archive only when the published pack fits the shared limits", async () => {
     const published = documents.documents[0]
     const below = Array.from({ length: 2 }, (_, index) => ({
       ...published,
@@ -330,7 +330,7 @@ describe("documents pages", () => {
     tooLarge.unmount()
   })
 
-  it("keeps a case documents failure distinct from a missing case", () => {
+  it("keeps a case documents failure distinct from a missing case", async () => {
     render(<CaseDocumentsUnavailable />)
     expect(screen.getByRole("heading", { name: "We couldn't load documents for this case" })).toBeTruthy()
     expect(screen.queryByText(/not found|does not exist/i)).toBeNull()

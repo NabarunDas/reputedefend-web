@@ -50,7 +50,7 @@ function oneHeading(name: string | RegExp) {
 }
 
 describe("assembled portal accessibility", () => {
-  it("gives login one heading, a labelled email field, and an alert on failure", () => {
+  it("gives login one heading, a labelled email field, and an alert on failure", async () => {
     render(<LoginClient />)
     oneHeading("Welcome back.")
     expect(screen.getByLabelText("Email address")).toBeTruthy()
@@ -59,10 +59,10 @@ describe("assembled portal accessibility", () => {
     expect(screen.getByRole("button", { name: "Send sign-in code" })).toBeEnabled()
   })
 
-  it("marks the current portal destination and gives each surface one heading", () => {
-    function check(pathname: string, heading: string, view: React.ReactElement) {
+  it("marks the current portal destination and gives each surface one heading", async () => {
+    async function check(pathname: string, heading: string, view: React.ReactElement) {
       nav.pathname = pathname
-      const { unmount } = render(<PortalLayout>{view}</PortalLayout>)
+      const { unmount } = render(await PortalLayout({ children: view }))
       oneHeading(heading)
       const current = screen.getByRole("navigation", { name: "Customer portal" }).querySelector("[aria-current='page']")
       expect(current).toBeTruthy()
@@ -71,34 +71,34 @@ describe("assembled portal accessibility", () => {
       unmount()
     }
     const emptyDashboard = { summary: { activeCases: 0, attentionCases: 0, previousCases: 0 }, attentionCases: [], recentCases: [] }
-    check("/portal", "Welcome back", <PortalHome dashboard={emptyDashboard} />)
-    check("/portal", "We couldn't load your customer space", <PortalUnavailable />)
-    check("/portal/cases", "Cases", <CasesView view="active" page={{ cases: [], nextCursor: null }} />)
-    check("/portal/cases", "Cases", <CasesUnavailable />)
-    check("/portal/documents", "Documents", <DocumentsView documents={{ needs: [], submissions: [], documents: [] }} />)
-    check("/portal/documents", "We couldn't load your documents", <DocumentsUnavailable />)
-    check("/portal/cases/PR-26-AAAAAA", "We couldn't load this case", <CaseUnavailable />)
-    check("/portal/cases/PR-26-AAAAAA/documents", "We couldn't load documents for this case", <CaseDocumentsUnavailable />)
-    check("/portal/cases/PR-26-AAAAAA/service", "We couldn't load service details", <ServiceUnavailable />)
-    check("/portal/payments", "Payments", <PaymentsView cases={[]} focused={false} />)
-    check("/portal/payments", "We couldn't load payments", <PaymentsUnavailable />)
-    check("/portal/guard", "Relaunch Guard", <GuardView locations={[]} focused={false} />)
-    check("/portal/guard", "We couldn't load Relaunch Guard", <GuardUnavailable />)
-    check("/portal/messages", "Messages", <MessagesView portalContext={"a".repeat(32)} page={{ threads: [], complete: true, nextCursor: null }} earlier={false} />)
-    check("/portal/messages", "Messages", <MessagesUnavailable />)
-    check("/portal/account", "Account", <AccountView account={{ name: "Alex Customer", email: `${"a".repeat(80)}@example.com`, phone: null, emailVerified: true, phoneVerified: false }} />)
-    check("/portal/account", "Account", <AccountUnavailable />)
+    await check("/portal", "Welcome back", <PortalHome dashboard={emptyDashboard} />)
+    await check("/portal", "We couldn't load your customer space", <PortalUnavailable />)
+    await check("/portal/cases", "Cases", <CasesView view="active" page={{ cases: [], nextCursor: null }} />)
+    await check("/portal/cases", "Cases", <CasesUnavailable />)
+    await check("/portal/documents", "Documents", <DocumentsView documents={{ needs: [], submissions: [], documents: [] }} />)
+    await check("/portal/documents", "We couldn't load your documents", <DocumentsUnavailable />)
+    await check("/portal/cases/PR-26-AAAAAA", "We couldn't load this case", <CaseUnavailable />)
+    await check("/portal/cases/PR-26-AAAAAA/documents", "We couldn't load documents for this case", <CaseDocumentsUnavailable />)
+    await check("/portal/cases/PR-26-AAAAAA/service", "We couldn't load service details", <ServiceUnavailable />)
+    await check("/portal/payments", "Payments", <PaymentsView cases={[]} focused={false} />)
+    await check("/portal/payments", "We couldn't load payments", <PaymentsUnavailable />)
+    await check("/portal/guard", "Relaunch Guard", <GuardView locations={[]} focused={false} />)
+    await check("/portal/guard", "We couldn't load Relaunch Guard", <GuardUnavailable />)
+    await check("/portal/messages", "Messages", <MessagesView portalContext={"a".repeat(32)} page={{ threads: [], complete: true, nextCursor: null }} earlier={false} />)
+    await check("/portal/messages", "Messages", <MessagesUnavailable />)
+    await check("/portal/account", "Account", <AccountView account={{ name: "Alex Customer", email: `${"a".repeat(80)}@example.com`, phone: null, emailVerified: true, phoneVerified: false }} />)
+    await check("/portal/account", "Account", <AccountUnavailable />)
   })
 
-  it("keeps one My Products heading and hides workspace navigation on the launcher", () => {
+  it("keeps one My Products heading and hides workspace navigation on the launcher", async () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/products"
     render(<>
       <CustomerHeader />
-      <PortalLayout><ProductsView products={presentProducts({
+      {await PortalLayout({ children: <ProductsView products={presentProducts({
         recovery: { status: "unavailable" },
         guard: { status: "unavailable" },
-      })} /></PortalLayout>
+      })} /> })}
     </>)
     oneHeading("My Products")
     expect(screen.queryByRole("navigation", { name: "Customer portal" })).toBeNull()
@@ -111,16 +111,16 @@ describe("assembled portal accessibility", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()
     cleanup()
     nav.pathname = "/portal/products"
-    render(<PortalLayout><ProductsLoading /></PortalLayout>)
+    render(await PortalLayout({ children: <ProductsLoading />}))
     oneHeading("My Products")
     expect(screen.queryByRole("navigation", { name: "Customer portal" })).toBeNull()
     vi.unstubAllEnvs()
   })
 
-  it("marks the current workspace when the hub is open", () => {
+  it("marks the current workspace when the hub is open", async () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/recovery"
-    const recovery = render(<PortalLayout><PortalHome dashboard={{ summary: { activeCases: 0, attentionCases: 0, previousCases: 0 }, attentionCases: [], recentCases: [] }} context="Recovery & Review Support / Dashboard" /></PortalLayout>)
+    const recovery = render(await PortalLayout({ children: <PortalHome dashboard={{ summary: { activeCases: 0, attentionCases: 0, previousCases: 0 }, attentionCases: [], recentCases: [] }} context="Recovery & Review Support / Dashboard" />}))
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/portal/recovery")
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
@@ -131,12 +131,12 @@ describe("assembled portal accessibility", () => {
     expect(document.querySelector(".portal-context-title")).toHaveTextContent("Dashboard")
     recovery.unmount()
     nav.pathname = "/portal/guard"
-    const guard = render(<PortalLayout><GuardView locations={[]} focused={false} /></PortalLayout>)
+    const guard = render(await PortalLayout({ children: <GuardView locations={[]} focused={false} />}))
     expect(screen.getByRole("link", { name: "Relaunch Guard" })).toHaveAttribute("aria-current", "page")
     expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
     guard.unmount()
     nav.pathname = "/portal/account"
-    render(<PortalLayout><AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} /></PortalLayout>)
+    render(await PortalLayout({ children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} />}))
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
     expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()

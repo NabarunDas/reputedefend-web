@@ -3,8 +3,10 @@ import { headers } from "next/headers"
 import { Inter, Manrope } from "next/font/google"
 import { CustomerFooter } from "@/components/customer-footer"
 import { CustomerHeader } from "@/components/customer-header"
+import { PortalChromeProvider } from "@/app/portal/portal-chrome-provider"
 import { brandAppleIcon, brandIcon, brandName } from "@/lib/brand"
 import { loadPortalHeaderName } from "@/lib/portal/account/header"
+import { resolvePortalChromeDecision } from "@/lib/portal/chrome-decision"
 import "./globals.css"
 import "./telloya-design.css"
 
@@ -25,15 +27,26 @@ export const metadata: Metadata = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const accountName = await loadPortalHeaderName()
-  const pathname = (await headers()).get("x-customer-pathname")
+  const [accountName, decision] = await Promise.all([loadPortalHeaderName(), resolvePortalChromeDecision()])
+  const pathname = decision.pathname || (await headers()).get("x-customer-pathname")
   return (
     <html lang="en-GB">
       <body className={`${bodyFont.variable} ${displayFont.variable}`}>
         <a className="skip-link" href="#main-content">Skip to content</a>
-        <CustomerHeader accountName={accountName} initialPathname={pathname} />
-        <main id="main-content" className="customer-main">{children}</main>
-        <CustomerFooter initialPathname={pathname} />
+        <PortalChromeProvider decision={decision}>
+          <CustomerHeader
+            accountName={accountName}
+            initialPathname={pathname}
+            initialProduct={decision.requestedProduct}
+            initialEntitled={decision.telloyaEntitled}
+          />
+          <main id="main-content" className="customer-main">{children}</main>
+          <CustomerFooter
+            initialPathname={pathname}
+            initialProduct={decision.requestedProduct}
+            initialEntitled={decision.telloyaEntitled}
+          />
+        </PortalChromeProvider>
       </body>
     </html>
   )

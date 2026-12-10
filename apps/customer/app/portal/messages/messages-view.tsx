@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useSearchParams } from "next/navigation"
 import { formatPortalDateTime } from "@/lib/portal/cases/model"
+import { PortalLink } from "@/components/portal-link"
 import {
   groupCustomerMessages,
   isMessagesReturnHref,
@@ -143,7 +144,7 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
         earlier ? (
           <div className="state-panel messages-empty">
             <p>No earlier messages.</p>
-            <p><a href={withProductContext("/portal/messages", product)}>Back to messages</a></p>
+            <p><PortalLink href={withProductContext("/portal/messages", product)}>Back to messages</PortalLink></p>
           </div>
         ) : <p className="state-panel messages-empty">You don&apos;t have any messages yet.</p>
       ) : (
@@ -181,7 +182,7 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
                     const title = messageTitle(thread.subject)
                     return (
                       <li key={thread.selector}>
-                        <a
+                        <PortalLink
                           className="message-row"
                           href={withProductContext(`/portal/messages/${thread.selector}`, product)}
                           onClick={() => rememberReturn(portalContext, thread.selector, window.location.search, group.id)}
@@ -192,7 +193,7 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
                             View message
                             <span className="message-chevron" aria-hidden="true">›</span>
                           </span>
-                        </a>
+                        </PortalLink>
                       </li>
                     )
                   })}
@@ -203,12 +204,12 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
         </ul>
       )}
       {earlier && groups.length > 0 ? (
-        <p className="case-pagination"><a href={withProductContext("/portal/messages", product)}>Back to latest messages</a></p>
+        <p className="case-pagination"><PortalLink href={withProductContext("/portal/messages", product)}>Back to latest messages</PortalLink></p>
       ) : null}
       {!page.complete && nextHref ? (
         <>
           <p>Older messages are not shown on this page.</p>
-          <p className="case-pagination"><a href={nextHref}>Earlier messages</a></p>
+          <p className="case-pagination"><PortalLink href={nextHref}>Earlier messages</PortalLink></p>
         </>
       ) : null}
       {partial && groups.length > 0 ? (
@@ -230,7 +231,7 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
   )
   return (
     <div className="messages-page">
-      <p><a href={back}>Back to messages</a></p>
+      <p><PortalLink href={back}>Back to messages</PortalLink></p>
       <h1>{title}</h1>
       <p className="message-state">{thread.state}</p>
       {where ? <p>{where}</p> : null}

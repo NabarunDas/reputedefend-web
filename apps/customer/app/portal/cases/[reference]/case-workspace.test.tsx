@@ -49,13 +49,13 @@ afterEach(() => {
   nav.pathname = "/portal/cases/PR-26-ABCDEF"
 })
 
-function renderWorkspace(value: CustomerCaseDetail = detail()) {
-  return render(<PortalLayout><CaseWorkspace detail={value} /></PortalLayout>)
+async function renderWorkspace(value: CustomerCaseDetail = detail()) {
+  return render(await PortalLayout({ children: <CaseWorkspace detail={value} /> }))
 }
 
 describe("customer case workspace", () => {
-  it("shows the case, the next step, progress, updates and details", () => {
-    renderWorkspace()
+  it("shows the case, the next step, progress, updates and details", async () => {
+    await renderWorkspace()
     const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" })
     expect(breadcrumb.querySelector("a")).toHaveAttribute("href", "/portal/cases")
     expect(breadcrumb).toHaveTextContent("Cases")
@@ -114,8 +114,8 @@ describe("customer case workspace", () => {
     expect(headings.indexOf("Progress")).toBeLessThan(headings.indexOf("Case updates"))
   })
 
-  it("hides the tracker for a cancelled case and shows a closed outcome", () => {
-    const { rerender } = renderWorkspace(detail({
+  it("hides the tracker for a cancelled case and shows a closed outcome", async () => {
+    const { rerender } = await renderWorkspace(detail({
       status: "CANCELLED",
       workStage: "FINISHED",
       closedAt,
@@ -195,7 +195,7 @@ describe("customer case workspace", () => {
     expect(screen.queryByText(/No Google result/)).toBeNull()
   })
 
-  it("does not show a terminal decision when the parser rejects the payload", () => {
+  it("does not show a terminal decision when the parser rejects the payload", async () => {
     const malformed = {
       found: true,
       case: {
@@ -228,19 +228,19 @@ describe("customer case workspace", () => {
     expect(screen.getByRole("heading", { name: "We couldn't load this case" })).toBeTruthy()
   })
 
-  it("says when the timeline is only the latest 20 updates", () => {
+  it("says when the timeline is only the latest 20 updates", async () => {
     const timeline = Array.from({ length: 20 }, (_, index) => ({
       code: "PAYMENT_RECEIVED" as const,
       occurredAt: `2026-09-${String(index + 1).padStart(2, "0")}T12:00:00.000Z`,
     }))
-    renderWorkspace(detail({ attentionItems: [], status: "UNDER_REVIEW", workStage: "PREPARATION" }, { timeline, timelineTruncated: true }))
+    await renderWorkspace(detail({ attentionItems: [], status: "UNDER_REVIEW", workStage: "PREPARATION" }, { timeline, timelineTruncated: true }))
     expect(screen.getByText("Showing the latest 20 case updates.")).toBeTruthy()
     expect(screen.getAllByRole("list") .length).toBeGreaterThan(0)
     expect(document.querySelectorAll(".case-timeline time")).toHaveLength(20)
     expect(screen.queryByText("Complete history")).toBeNull()
   })
 
-  it("shows a recorded paid Guided service beside the case status", () => {
+  it("shows a recorded paid Guided service beside the case status", async () => {
     render(<CaseWorkspace
       detail={detail({ attentionItems: [], status: "AWAITING_CUSTOMER", workStage: "PAYMENT_REQUIRED" })}
       commerce={{ purchasedService: "Guided Relaunch", payment: "Paid £99.00" }}
@@ -253,7 +253,7 @@ describe("customer case workspace", () => {
     expect(screen.queryByText("Decision")).toBeNull()
   })
 
-  it("shows a published Guided pack as ready to download, and preparation when that pack is withdrawn", () => {
+  it("shows a published Guided pack as ready to download, and preparation when that pack is withdrawn", async () => {
     const published = detail({
       attentionItems: [],
       status: "UNDER_REVIEW",
@@ -294,7 +294,7 @@ describe("customer case workspace", () => {
     expect(screen.getByRole("heading", { name: "Progress" }).parentElement?.querySelector("[aria-current='step']")).toHaveTextContent("Preparing your pack")
   })
 
-  it("shows a completed Guided preparation, and the pack only while it is still available", () => {
+  it("shows a completed Guided preparation, and the pack only while it is still available", async () => {
     const closed = detail({
       attentionItems: [],
       status: "CLOSED",
@@ -342,7 +342,7 @@ describe("customer case workspace", () => {
     expect(screen.queryByText("Submitted to Google")).toBeNull()
   })
 
-  it("keeps the pack actions on the case page and does not treat a customer outcome as a verified decision", () => {
+  it("keeps the pack actions on the case page and does not treat a customer outcome as a verified decision", async () => {
     const closed = detail({
       attentionItems: [],
       status: "CLOSED",
@@ -394,7 +394,7 @@ describe("customer case workspace", () => {
     expect(screen.queryByText("Your profile was restored")).toBeNull()
   })
 
-  it("shows a recorded customer submission and a recorded Google decision", () => {
+  it("shows a recorded customer submission and a recorded Google decision", async () => {
     const { rerender } = render(<CaseWorkspace detail={detail({
       attentionItems: [],
       status: "UNDER_REVIEW",
@@ -451,8 +451,8 @@ describe("customer case workspace", () => {
     expect(screen.getByRole("heading", { name: "Progress" }).parentElement?.querySelector("[aria-current='step']")).toHaveTextContent("Decision")
   })
 
-  it("keeps two updates from the same day without an extra note", () => {
-    renderWorkspace(detail({ attentionItems: [], status: "UNDER_REVIEW", workStage: "PREPARATION" }, {
+  it("keeps two updates from the same day without an extra note", async () => {
+    await renderWorkspace(detail({ attentionItems: [], status: "UNDER_REVIEW", workStage: "PREPARATION" }, {
       timeline: [
         { code: "PAYMENT_RECEIVED", occurredAt: "2026-10-04T15:00:00.000Z" },
         { code: "PAYMENT_RECEIVED", occurredAt: "2026-10-04T12:00:00.000Z" },
@@ -467,7 +467,7 @@ describe("customer case workspace", () => {
     expect(screen.queryByText(/Separate event/)).toBeNull()
   })
 
-  it("shows a load failure that is not a missing case", () => {
+  it("shows a load failure that is not a missing case", async () => {
     render(<CaseUnavailable />)
     expect(screen.getByRole("heading", { level: 1, name: "We couldn't load this case" })).toBeTruthy()
     expect(screen.getByText("Refresh the page and try again. If the problem continues, contact ProfileRelaunch.")).toBeTruthy()

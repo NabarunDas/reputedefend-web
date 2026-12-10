@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { readFileSync } from "node:fs"
+
+const state = vi.hoisted(() => vi.fn())
+const headerBag = vi.hoisted(() => ({ pathname: "", product: null as string | null }))
+
+vi.mock("next/headers", () => ({
+  headers: async () => ({
+    get: (name: string) => name === "x-customer-pathname" ? headerBag.pathname : name === "x-customer-product" ? headerBag.product : null,
+  }),
+}))
+vi.mock("@/app/portal/telloya/telloya-nav-state", () => ({
+  loadTelloyaNavState: state,
+}))
+
+import { resolvePortalChromeDecision } from "./chrome-decision"
+
+beforeEach(() => {
+  headerBag.pathname = ""
+  headerBag.product = null
+  state.mockReset()
+})
+
+describe("portal chrome decision", () => {
+  it("does not read entitlement for a neutral shared URL or a visual fixture", async () => {
+    headerBag.pathname = "/portal/messages"
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ telloyaEntitled: false, telloyaResolved: false, requestedProduct: null })
+    headerBag.pathname = "/portal/account/visual"
+    headerBag.product = "telloya"
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ telloyaEntitled: false, telloyaResolved: false, requestedProduct: "telloya" })
+    headerBag.pathname = "/portal/messages"
+    headerBag.product = "nope"
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ requestedProduct: null, telloyaResolved: false })
+    expect(state).not.toHaveBeenCalled()
+  })
+
+  it("resolves a Telloya shared URL before paint and shares one read in the request", async () => {
+    headerBag.pathname = "/portal/account"
+    headerBag.product = "telloya"
+    state.mockResolvedValue({ phase: "operational", setupReferences: ["VC-26-W6WUPJ"] })
+    const [first, second] = await Promise.all([resolvePortalChromeDecision(), resolvePortalChromeDecision()])
+    expect(first).toMatchObject({
+      pathname: "/portal/account",
+      requestedProduct: "telloya",
+      telloyaResolved: true,
+      telloyaEntitled: true,
+      phase: "operational",
+      setupReferences: ["VC-26-W6WUPJ"],
+    })
+    expect(second).toEqual(first)
+    expect(state).toHaveBeenCalled()
+    const source = readFileSync(new URL("./chrome-decision.ts", import.meta.url), "utf8")
+    const reader = readFileSync(new URL("../../app/portal/telloya/telloya-nav-state.ts", import.meta.url), "utf8")
+    expect(source).toContain("cache(async")
+    expect(reader).toContain("cache(async")
+  })
+
+  it("denies a Telloya query when the commercial phase is unknown", async () => {
+    headerBag.pathname = "/portal/payments"
+    headerBag.product = "telloya"
+    state.mockResolvedValue({ phase: "unknown", setupReferences: [] })
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ telloyaResolved: true, telloyaEntitled: false })
+  })
+})

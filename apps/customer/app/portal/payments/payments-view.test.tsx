@@ -82,7 +82,7 @@ afterEach(() => {
 })
 
 describe("payments screens", () => {
-  it("renders each supported payment state with the matching next action", () => {
+  it("renders each supported payment state with the matching next action", async () => {
     const states = [
       ["DUE", "Payment required", "Pay £99.00 securely"],
       ["COLLECTING", "Payment pending", "Continue secure checkout"],
@@ -104,8 +104,8 @@ describe("payments screens", () => {
     }
   })
 
-  it("asks for authentication on a recovery obligation and does not invent an invoice number", () => {
-    render(<PortalLayout><PaymentsView focused cases={[item({
+  it("asks for authentication on a recovery obligation and does not invent an invoice number", async () => {
+    render(await PortalLayout({ children: <PaymentsView focused cases={[item({
       orders: [order({
         obligations: [{
           ...order().obligations[0],
@@ -114,7 +114,7 @@ describe("payments screens", () => {
         }],
       })],
       actions: [{ selector, kind: "recovery", orderRef: "SO-26-ABCDEF" }],
-    })]} /></PortalLayout>)
+    })]} />}))
     expect(screen.getByRole("heading", { name: "Authentication required" })).toBeTruthy()
     expect(screen.getByText("Your bank needs you to confirm this payment. This is not paid yet.")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Continue authentication" })).toBeTruthy()
@@ -128,7 +128,7 @@ describe("payments screens", () => {
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
   })
 
-  it("labels the stored Guided amount, including a discounted total", () => {
+  it("labels the stored Guided amount, including a discounted total", async () => {
     render(<PaymentsView focused cases={[item({
       orders: [order({ serviceName: "Guided Review", amountMinor: 5900, obligations: [{ ...order().obligations[0], amountMinor: 5900 }] })],
     })]} />)
@@ -141,7 +141,7 @@ describe("payments screens", () => {
     expect(screen.getByRole("button", { name: "Pay £79.20 securely" })).toBeTruthy()
   })
 
-  it("does not offer Managed off-session card setup", () => {
+  it("does not offer Managed off-session card setup", async () => {
     render(<PaymentsView focused cases={[item({
       serviceTrack: "MANAGED",
       orders: [order({
@@ -204,7 +204,7 @@ describe("payments screens", () => {
     await waitFor(() => expect(navigation.urls).toEqual(["https://checkout.stripe.com/c/pay_test"]))
   })
 
-  it("links a receipt download without a storage path", () => {
+  it("links a receipt download without a storage path", async () => {
     render(<PaymentsView cases={[item({
       orders: [order({
         obligations: [{ ...order().obligations[0], state: "PAID" }],
@@ -308,7 +308,7 @@ function orderTotal(): HTMLElement {
 }
 
 describe("payment amount headings", () => {
-  it("keeps an unpaid upfront order total separate from the recorded amount due", () => {
+  it("keeps an unpaid upfront order total separate from the recorded amount due", async () => {
     render(<PaymentsView focused cases={[item()]} />)
     expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£99.00")
     expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due")
@@ -320,7 +320,7 @@ describe("payment amount headings", () => {
     expect(screen.queryByRole("link", { name: /View payments for/ })).toBeNull()
   })
 
-  it("shows one paid amount and the receipt date, not an outstanding balance", () => {
+  it("shows one paid amount and the receipt date, not an outstanding balance", async () => {
     render(<PaymentsView focused cases={[item({
       orders: [order({
         obligations: [obligation({ state: "PAID" })],
@@ -340,7 +340,7 @@ describe("payment amount headings", () => {
     expect(screen.getByText("Order total £99.00")).toBeTruthy()
   })
 
-  it("uses the stored due obligation for a mixed order and does not subtract receipts", () => {
+  it("uses the stored due obligation for a mixed order and does not subtract receipts", async () => {
     render(<PaymentsView focused cases={[item({
       orders: [order({
         obligations: [
@@ -374,7 +374,7 @@ describe("payment amount headings", () => {
     expect(document.body.textContent).not.toContain("£19.00")
   })
 
-  it("does not turn a failed or unconfirmed payment into an outstanding balance", () => {
+  it("does not turn a failed or unconfirmed payment into an outstanding balance", async () => {
     render(<PaymentsView focused cases={[item({
       orders: [order({ obligations: [obligation({ state: "FAILED" })] })],
     })]} />)
@@ -399,7 +399,7 @@ describe("payment amount headings", () => {
     expect(document.body.textContent).not.toMatch(/payment has been received/i)
   })
 
-  it("labels a void obligation as void and leaves the order total unchanged", () => {
+  it("labels a void obligation as void and leaves the order total unchanged", async () => {
     render(<PaymentsView focused cases={[item({
       orders: [order({ obligations: [obligation({ state: "VOID" })] })],
       actions: [],
@@ -413,7 +413,7 @@ describe("payment amount headings", () => {
     expect(screen.getByText("No payment was recorded.")).toBeTruthy()
   })
 
-  it("does not show an outstanding balance for a Managed success fee that has not been earned", () => {
+  it("does not show an outstanding balance for a Managed success fee that has not been earned", async () => {
     render(<PaymentsView focused cases={[item({
       serviceTrack: "MANAGED",
       orders: [order({
@@ -433,7 +433,7 @@ describe("payment amount headings", () => {
     expect(screen.getByText(/invoiced only after documented success/)).toBeTruthy()
   })
 
-  it("lists every receipt and does not replace them with one inferred balance", () => {
+  it("lists every receipt and does not replace them with one inferred balance", async () => {
     render(<PaymentsView focused cases={[item({
       orders: [order({
         obligations: [obligation({ state: "PAID" })],
@@ -453,7 +453,7 @@ describe("payment amount headings", () => {
     expect(document.body.textContent).not.toContain("£1.00")
   })
 
-  it("shows no outstanding figure when nothing is payable and nothing has been paid", () => {
+  it("shows no outstanding figure when nothing is payable and nothing has been paid", async () => {
     render(<PaymentsView focused cases={[item({
       orders: [order({ obligations: [], receipts: [] })],
       actions: [],
@@ -465,7 +465,7 @@ describe("payment amount headings", () => {
     expect(screen.getByText("No payment was recorded.")).toBeTruthy()
   })
 
-  it("does not treat one receipt as proof the order is paid", () => {
+  it("does not treat one receipt as proof the order is paid", async () => {
     render(<PaymentsView cases={[item({
       orders: [order({
         obligations: [obligation({ state: "DUE" })],
@@ -480,7 +480,7 @@ describe("payment amount headings", () => {
     expect(screen.queryByText("£0.00")).toBeNull()
   })
 
-  it("groups several orders under one case and keeps separate cards", () => {
+  it("groups several orders under one case and keeps separate cards", async () => {
     render(<PaymentsView cases={[item({
       orders: [
         order({ serviceName: "Guided Relaunch", obligations: [obligation({ state: "PAID" })], receipts: [receipt(9900, "aa")] }),
@@ -506,7 +506,7 @@ describe("payment amount headings", () => {
     expect(screen.queryByRole("link", { name: /View payments for/ })).toBeNull()
   })
 
-  it("gives each case its own card without repeating a case heading", () => {
+  it("gives each case its own card without repeating a case heading", async () => {
     render(<PaymentsView cases={[
       item({
         reference: "PR-26-AAAAAA",
@@ -537,14 +537,14 @@ describe("payment amount headings", () => {
     expect(document.querySelectorAll(".payments-case-identity")).toHaveLength(0)
   })
 
-  it("does not draw a card when a case has no order", () => {
+  it("does not draw a card when a case has no order", async () => {
     render(<PaymentsView cases={[item({ orders: [], actions: [] })]} focused={false} />)
     expect(screen.getByText("There isn't a payment for Harbour Bakery (PR-26-ABCDEF) yet.")).toBeTruthy()
     expect(document.querySelector(".payments-order")).toBeNull()
     expect(document.querySelector(".payments-case-identity")).toBeNull()
   })
 
-  it("keeps commercial offer notices distinct for preparing vs verification-pending", () => {
+  it("keeps commercial offer notices distinct for preparing vs verification-pending", async () => {
     const notice = {
       offerRef: "VC-26-AB2347",
       product: "Telloya" as const,
@@ -567,7 +567,7 @@ describe("payment amount headings", () => {
     expect(screen.queryByRole("button", { name: /Continue to secure payment|Pay|Try/i })).toBeNull()
   })
 
-  it("lists commercial settlement receipts with view and download actions without breaking guided receipts", () => {
+  it("lists commercial settlement receipts with view and download actions without breaking guided receipts", async () => {
     const commercialSelector = `cm-${"ef".repeat(32)}`
     render(<PaymentsView
       cases={[item({

@@ -39,8 +39,8 @@ afterEach(() => {
 })
 
 describe("cases page", () => {
-  it("renders the heading, the active filter, and a case card without raw fields", () => {
-    render(<PortalLayout><CasesView view="active" page={page([row()])} /></PortalLayout>)
+  it("renders the heading, the active filter, and a case card without raw fields", async () => {
+    render(await PortalLayout({ children: <CasesView view="active" page={page([row()])} />}))
     expect(screen.getByRole("heading", { level: 1, name: "Cases" })).toBeTruthy()
     expect(screen.getByText("See your active and previous ProfileRelaunch cases.")).toBeTruthy()
     const filters = screen.getByRole("navigation", { name: "Case filters" })
@@ -67,7 +67,7 @@ describe("cases page", () => {
     expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current")
   })
 
-  it("marks Previous and All and uses the public reference in the next-page link", () => {
+  it("marks Previous and All and uses the public reference in the next-page link", async () => {
     const { rerender } = render(<CasesView view="previous" page={page([])} />)
     expect(screen.getByRole("navigation", { name: "Case filters" }).querySelector("[aria-current='page']")).toHaveTextContent("Previous")
     expect(screen.getByText("You don't have any previous cases.")).toBeTruthy()
@@ -78,7 +78,7 @@ describe("cases page", () => {
     expect(next.getAttribute("href")).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/)
   })
 
-  it("distinguishes active, completed and cancelled cards without changing the view-case control", () => {
+  it("distinguishes active, completed and cancelled cards without changing the view-case control", async () => {
     render(<CasesView view="all" page={page([
       row(),
       row({ reference: "PR-26-CLOSED", status: "CLOSED", workStage: "FINISHED", attentionItems: [], closedAt: submittedAt }),
@@ -92,7 +92,7 @@ describe("cases page", () => {
     expect(screen.getAllByRole("link", { name: /^View case / })).toHaveLength(3)
   })
 
-  it("uses the empty copy for each filter and a distinct failure", () => {
+  it("uses the empty copy for each filter and a distinct failure", async () => {
     const { rerender } = render(<CasesView view="active" page={page([])} />)
     expect(screen.getByText("You don't have any active cases.")).toBeTruthy()
     rerender(<CasesView view="all" page={page([])} />)
@@ -105,9 +105,9 @@ describe("cases page", () => {
     expect(screen.queryByText("No ProfileRelaunch cases are available.")).toBeNull()
   })
 
-  it("keeps Cases current on a future case descendant and Dashboard only on the exact dashboard path", () => {
+  it("keeps Cases current on a future case descendant and Dashboard only on the exact dashboard path", async () => {
     nav.pathname = "/portal/cases/later"
-    render(<PortalLayout><CasesView view="active" page={page([])} /></PortalLayout>)
+    render(await PortalLayout({ children: <CasesView view="active" page={page([])} />}))
     expect(screen.getByRole("navigation", { name: "Customer portal" }).querySelector("[aria-current='page']")).toHaveTextContent("Cases")
   })
 })

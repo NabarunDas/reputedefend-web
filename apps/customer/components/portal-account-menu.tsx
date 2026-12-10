@@ -1,8 +1,10 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { SignOutButton } from "@/app/portal/sign-out-button"
+import { PortalLink } from "@/components/portal-link"
+import { sharedLinkProduct } from "@/lib/portal/chrome-presentation"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 
 /**
@@ -13,8 +15,14 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
   const [open, setOpen] = useState(false)
   const menuId = useId()
   const root = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+  const search = useSearchParams()
   const label = accountName && accountName !== "My account" ? accountName : "Account"
-  const accountHref = withProductContext("/portal/account", parseProductContext(useSearchParams().get("product")))
+  const accountHref = withProductContext("/portal/account", sharedLinkProduct(
+    pathname,
+    parseProductContext(search.get("product")),
+    search.has("product"),
+  ))
 
   useEffect(() => {
     if (!open) return
@@ -49,7 +57,7 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
       </button>
       {open ? (
         <div className="products-account-menu" id={menuId} role="menu">
-          <a className="products-account-item" role="menuitem" href={accountHref} onClick={() => setOpen(false)}>Account</a>
+          <PortalLink className="products-account-item" role="menuitem" href={accountHref} onClick={() => setOpen(false)}>Account</PortalLink>
           <a className="products-account-item" role="menuitem" href="mailto:contact@profilerelaunch.com" onClick={() => setOpen(false)}>Help</a>
           <div className="products-account-item products-account-signout" role="none">
             <SignOutButton />

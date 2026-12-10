@@ -8,6 +8,7 @@ import type {
   TelloyaUsageView,
 } from "@/lib/portal/telloya/types"
 import { withProductContext } from "@/lib/portal/product-context"
+import { PortalLink } from "@/components/portal-link"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
@@ -148,12 +149,12 @@ function Pagination({
       {canPaginate ? (
         <div className="telloya-pagination-actions">
           {page.offset > 0 ? (
-            <a className="portal-button secondary" href={pageHref(basePath, selected, prevOffset, extra)}>Previous</a>
+            <PortalLink className="portal-button secondary" href={pageHref(basePath, selected, prevOffset, extra)}>Previous</PortalLink>
           ) : (
             <span className="telloya-pagination-disabled" aria-disabled="true">Previous</span>
           )}
           {page.hasMore ? (
-            <a className="portal-button secondary" href={pageHref(basePath, selected, nextOffset, extra)}>Next</a>
+            <PortalLink className="portal-button secondary" href={pageHref(basePath, selected, nextOffset, extra)}>Next</PortalLink>
           ) : (
             <span className="telloya-pagination-disabled" aria-disabled="true">Next</span>
           )}
@@ -169,7 +170,7 @@ export function TelloyaUnavailable({ title = "We couldn’t load Telloya" }: { t
       <div className="telloya-state-panel portal-state-panel">
         <h1>{title}</h1>
         <p>Refresh the page and try again. If the problem continues, contact support.</p>
-        <p className="case-back"><a className="portal-button secondary" href="/portal/products">Back to My Products</a></p>
+        <p className="case-back"><PortalLink className="portal-button secondary" href="/portal/products">Back to My Products</PortalLink></p>
       </div>
     </div>
   )
@@ -181,7 +182,7 @@ export function TelloyaClosed() {
       <div className="telloya-state-panel portal-state-panel">
         <h1>Telloya is not available yet</h1>
         <p>Your products and setup progress remain available from My Products.</p>
-        <p className="case-back"><a className="portal-button secondary" href="/portal/products">Back to My Products</a></p>
+        <p className="case-back"><PortalLink className="portal-button secondary" href="/portal/products">Back to My Products</PortalLink></p>
       </div>
     </div>
   )
@@ -244,7 +245,7 @@ export function TelloyaOverviewView({
             <h2 id="telloya-receptionist-heading">{data.receptionistName} is answering calls</h2>
             <p>{[data.planLabel, "Business hours and call handling as agreed"].filter(Boolean).join(" · ")}</p>
           </div>
-          <a className="ty-primary" href={`/portal/telloya/settings${locationQuery(location)}`}>View receptionist</a>
+          <PortalLink className="ty-primary" href={`/portal/telloya/settings${locationQuery(location)}`}>View receptionist</PortalLink>
         </section>
       ) : null}
 
@@ -253,7 +254,7 @@ export function TelloyaOverviewView({
           <h2 id="telloya-next-heading">Next step</h2>
           <p>{data.nextAction ?? "Setup continues before Telloya can answer live calls."}</p>
           <p className="telloya-next-links">
-            <a href="/portal/onboarding/setup">Continue setup</a>
+            <PortalLink href="/portal/onboarding/setup">Continue setup</PortalLink>
           </p>
         </section>
       ) : null}
@@ -267,22 +268,22 @@ export function TelloyaOverviewView({
 
       <h2 className="telloya-glance">At a glance</h2>
       <section className="telloya-metric-grid" aria-label="Service metrics">
-        <a className="telloya-metric" href={`/portal/telloya/calls${locationQuery(location)}`} data-state={data.callsHandled.state}>
+        <PortalLink className="telloya-metric" href={`/portal/telloya/calls${locationQuery(location)}`} data-state={data.callsHandled.state}>
           <span>Calls answered</span>
           <strong>{metricDisplay(data.callsHandled.value, data.callsHandled.state)}</strong>
           <small>{data.callsHandled.label}</small>
-        </a>
-        <a className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={data.enquiriesCaptured.state}>
+        </PortalLink>
+        <PortalLink className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={data.enquiriesCaptured.state}>
           <span>Enquiries</span>
           <strong>{metricDisplay(data.enquiriesCaptured.value, data.enquiriesCaptured.state)}</strong>
           <small>{data.enquiriesCaptured.label}</small>
-        </a>
-        <a className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
+        </PortalLink>
+        <PortalLink className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
           <span>Needs attention</span>
           <strong>{attentionKnown ? attentionCount : "—"}</strong>
           <small>{attentionKnown ? "Latest enquiries shown" : "Unavailable"}</small>
-        </a>
-        <a className="telloya-metric" href={`/portal/telloya/usage${locationQuery(location)}`} data-state={usage?.metricState ?? data.minutesRemaining.state}>
+        </PortalLink>
+        <PortalLink className="telloya-metric" href={`/portal/telloya/usage${locationQuery(location)}`} data-state={usage?.metricState ?? data.minutesRemaining.state}>
           <span>{usedMinutes != null ? "Minutes used" : "Minutes remaining"}</span>
           <strong>{usedMinutes != null ? usedMinutes : remainingMinutes != null ? remainingMinutes : "—"}</strong>
           <small>
@@ -292,7 +293,7 @@ export function TelloyaOverviewView({
                 ? `${remainingMinutes} remaining`
                 : data.minutesRemaining.label}
           </small>
-        </a>
+        </PortalLink>
       </section>
 
       <div className="telloya-home-split">
@@ -324,7 +325,7 @@ export function TelloyaOverviewView({
           <h2 id="telloya-activity-heading">Call activity</h2>
           <p>{activityCopy}</p>
           {callsCount != null && callsCount > 0 ? (
-            <p><a href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</a></p>
+            <p><PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</PortalLink></p>
           ) : null}
         </section>
       )}
@@ -332,7 +333,7 @@ export function TelloyaOverviewView({
       <section className="telloya-panel-card" aria-labelledby="telloya-recent-heading">
         <div className="telloya-section-head">
           <h2 id="telloya-recent-heading">Recent enquiries</h2>
-          <a href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</a>
+          <PortalLink href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</PortalLink>
         </div>
         {data.recentEnquiries.length === 0 ? (
           <p>{data.enquiriesCaptured.state === "unavailable" || data.enquiriesCaptured.state === "pending"
@@ -342,7 +343,7 @@ export function TelloyaOverviewView({
           <ul className="telloya-list">
             {data.recentEnquiries.map(item => (
               <li key={item.selector}>
-                <a href={enquiryHref(item.selector, location)}>
+                <PortalLink href={enquiryHref(item.selector, location)}>
                   <span>{item.serviceRequested ?? item.callerName ?? "Enquiry"}</span>
                   <span>{item.callerName ?? "Name not captured"} · {when(item.createdAt)}</span>
                   {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
@@ -353,7 +354,7 @@ export function TelloyaOverviewView({
                       : item.reviewStatus === "new"
                         ? <span className="telloya-status-pill">New</span>
                         : null}
-                </a>
+                </PortalLink>
               </li>
             ))}
           </ul>
@@ -373,7 +374,7 @@ export function TelloyaOverviewView({
           ) : (
             <p>{data.minutesRemaining.label}</p>
           )}
-          <p><a href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</a></p>
+          <p><PortalLink href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</PortalLink></p>
         </section>
         <section className="telloya-panel-card" aria-labelledby="telloya-calls-side">
           <h2 id="telloya-calls-side">Recent calls</h2>
@@ -381,10 +382,10 @@ export function TelloyaOverviewView({
             <ul className="telloya-list">
               {recentCalls.map(call => (
                 <li key={call.selector}>
-                  <a href={`/portal/telloya/calls${locationQuery(location)}`}>
+                  <PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>
                     <span>{when(call.occurredAt)}</span>
                     <span>{call.locationName} · {call.statusLabel}</span>
-                  </a>
+                  </PortalLink>
                 </li>
               ))}
             </ul>
@@ -395,7 +396,7 @@ export function TelloyaOverviewView({
           ) : (
             <p>Call history is not available for this view.</p>
           )}
-          <p><a href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</a></p>
+          <p><PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</PortalLink></p>
         </section>
       </aside>
       </div>
@@ -513,7 +514,7 @@ export function TelloyaEnquiriesView({
           <ul className="telloya-list telloya-enquiry-list">
             {enquiries.map(item => (
               <li key={item.selector}>
-                <a href={enquiryHref(item.selector, selected)}>
+                <PortalLink href={enquiryHref(item.selector, selected)}>
                   <span className="telloya-enquiry-primary">
                     <span>{item.callerName ?? "Name not captured"}</span>
                     {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
@@ -528,7 +529,7 @@ export function TelloyaEnquiriesView({
                   <span>{item.serviceRequested ?? "Service not captured"}</span>
                   <span>{item.summaryPreview ?? "No summary yet"}</span>
                   <span>{when(item.createdAt)} · {item.locationName}</span>
-                </a>
+                </PortalLink>
               </li>
             ))}
           </ul>
@@ -548,9 +549,9 @@ export function TelloyaEnquiriesView({
                 {enquiries.map(item => (
                   <tr key={`row-${item.selector}`}>
                     <td>
-                      <a href={enquiryHref(item.selector, selected)}>
+                      <PortalLink href={enquiryHref(item.selector, selected)}>
                         {item.callerName ?? "Name not captured"}
-                      </a>
+                      </PortalLink>
                     </td>
                     <td>{item.serviceRequested ?? "Service not captured"}</td>
                     <td>{when(item.createdAt)}</td>
@@ -587,7 +588,7 @@ export function TelloyaEnquiryDetailView({
   return (
     <div className="telloya-page">
       <p className="telloya-breadcrumb">
-        <a href={`/portal/telloya/enquiries${locationQuery(locationSelected ?? null)}`}>All enquiries</a>
+        <PortalLink href={`/portal/telloya/enquiries${locationQuery(locationSelected ?? null)}`}>All enquiries</PortalLink>
         <span aria-hidden="true"> / </span>
         <span>{enquiry.callerName ?? "Enquiry"}</span>
       </p>
@@ -614,7 +615,7 @@ export function TelloyaEnquiryDetailView({
           </dl>
           {callbackHref ? (
             <p className="portal-actions">
-              <a className="portal-button" href={callbackHref}>Call back</a>
+              <PortalLink className="portal-button" href={callbackHref}>Call back</PortalLink>
             </p>
           ) : null}
         </section>
@@ -749,7 +750,7 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
           <p>Additional minutes are not included on this plan.</p>
         )}
         <p className="telloya-shared-links">
-          <a href="/portal/payments">Open billing</a>
+          <PortalLink href={withProductContext("/portal/payments", "telloya")}>Open billing</PortalLink>
         </p>
       </section>
 
@@ -841,11 +842,11 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
       ) : null}
 
         <p className="telloya-shared-links">
-          <a href="/portal/onboarding/setup">Setup and connection history</a>
-          <a href={withProductContext("/portal/messages", "telloya")}>Request changes</a>
-          <a href={withProductContext(data.billingHref, "telloya")}>Billing and receipts</a>
-          <a href={withProductContext(data.supportHref, "telloya")}>Contact support</a>
-          <a href={withProductContext("/portal/account", "telloya")}>Account</a>
+          <PortalLink href="/portal/onboarding/setup">Setup and connection history</PortalLink>
+          <PortalLink href={withProductContext("/portal/messages", "telloya")}>Request changes</PortalLink>
+          <PortalLink href={withProductContext(data.billingHref, "telloya")}>Billing and receipts</PortalLink>
+          <PortalLink href={withProductContext(data.supportHref, "telloya")}>Contact support</PortalLink>
+          <PortalLink href={withProductContext("/portal/account", "telloya")}>Account</PortalLink>
         </p>
       <p className="telloya-asof">Updated {when(data.asOf)}</p>
     </div>

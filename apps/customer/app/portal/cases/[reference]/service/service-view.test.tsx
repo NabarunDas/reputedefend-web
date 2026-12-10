@@ -109,8 +109,8 @@ afterEach(() => {
 })
 
 describe("service and permissions", () => {
-  it("shows an offered quote, the agreement text, and no payment or revoke control", () => {
-    render(<PortalLayout><ServiceView service={view()} /></PortalLayout>)
+  it("shows an offered quote, the agreement text, and no payment or revoke control", async () => {
+    render(await PortalLayout({ children: <ServiceView service={view()} />}))
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     expect(screen.getByRole("heading", { level: 1, name: "Service and permissions" })).toBeTruthy()
     expect(screen.getAllByText("PR-26-ABCDEF").length).toBeGreaterThan(0)
@@ -142,7 +142,7 @@ describe("service and permissions", () => {
     expect(html).not.toMatch(/secure-link|token_hash|stripe_/i)
   })
 
-  it("renders a discounted exclusive quote without raw tax enums", () => {
+  it("renders a discounted exclusive quote without raw tax enums", async () => {
     render(<ServiceView service={view({
       quote: quote({
         standardAmountMinor: 29900,
@@ -166,7 +166,7 @@ describe("service and permissions", () => {
     expect(document.body.textContent).not.toMatch(/EXCLUSIVE|UNCONFIRMED|tax_behaviour/)
   })
 
-  it("shows an accepted quote and the email payment step without an accept button", () => {
+  it("shows an accepted quote and the email payment step without an accept button", async () => {
     render(<ServiceView service={view({
       quote: quote({
         status: "accepted",
@@ -184,7 +184,7 @@ describe("service and permissions", () => {
     expect(screen.queryByRole("button", { name: "Accept this quote" })).toBeNull()
   })
 
-  it("shows declined and expired quotes without an accept control", () => {
+  it("shows declined and expired quotes without an accept control", async () => {
     const { rerender } = render(<ServiceView service={view({
       quote: quote({ status: "declined", canAccept: false }),
       actions: [],
@@ -199,7 +199,7 @@ describe("service and permissions", () => {
     expect(screen.queryByRole("button", { name: "Accept this quote" })).toBeNull()
   })
 
-  it("hides quote acceptance when tax is unconfirmed", () => {
+  it("hides quote acceptance when tax is unconfirmed", async () => {
     render(<ServiceView service={view({
       quote: quote({ taxBehaviour: "UNCONFIRMED", canAccept: false }),
       actions: [action("quote", selector)],
@@ -209,7 +209,7 @@ describe("service and permissions", () => {
     expect(screen.getByRole("button", { name: "Decline this quote" })).toBeTruthy()
   })
 
-  it("shows stored scope without the trailing wording version line", () => {
+  it("shows stored scope without the trailing wording version line", async () => {
     render(<ServiceView service={view({
       serviceAgreement: null,
       casePermission: null,
@@ -245,13 +245,13 @@ describe("service and permissions", () => {
     expect(refresh).toHaveBeenCalled()
   })
 
-  it("states the effect of declining an agreement and does not cancel an order in the copy", () => {
+  it("states the effect of declining an agreement and does not cancel an order in the copy", async () => {
     render(<ServiceView service={view()} />)
     fireEvent.click(screen.getByRole("button", { name: /^Decline$/ }))
     expect(screen.getByText("Declining this Service Agreement means you do not agree to it. It does not cancel a service order.")).toBeTruthy()
   })
 
-  it("shows an accepted permission and a withdrawal only when a revocation action exists", () => {
+  it("shows an accepted permission and a withdrawal only when a revocation action exists", async () => {
     const { rerender } = render(<ServiceView service={view({
       casePermission: agreement({
         title: "Case management permission",
@@ -361,7 +361,7 @@ describe("service and permissions", () => {
     })
   })
 
-  it("fails closed when the bound agreement is not available", () => {
+  it("fails closed when the bound agreement is not available", async () => {
     render(<ServiceView service={view({
       serviceAgreement: null,
       casePermission: null,
@@ -380,7 +380,7 @@ describe("service and permissions", () => {
     expect(document.body.innerHTML).not.toContain('href="/terms"')
   })
 
-  it("keeps a Guided summary on the purchased service and still shows the full bound agreement", () => {
+  it("keeps a Guided summary on the purchased service and still shows the full bound agreement", async () => {
     render(<ServiceView service={view({
       serviceAgreement: null,
       casePermission: null,
@@ -422,7 +422,7 @@ describe("service and permissions", () => {
     expect(screen.getByRole("heading", { name: "13. Relaunch Guard" })).toBeTruthy()
   })
 
-  it("shows a negotiated scope and exclusion, including amounts", () => {
+  it("shows a negotiated scope and exclusion, including amounts", async () => {
     const scope = "Includes specialist preparation budget capped at £50. Ask Mr. Smith — clause 4(a)."
     const exclusions = "Does not include related appeal work charged at £75."
     render(<ServiceView service={view({
@@ -511,7 +511,7 @@ describe("service and permissions", () => {
     })
   })
 
-  it("uses a calm unavailable state", () => {
+  it("uses a calm unavailable state", async () => {
     render(<ServiceUnavailable />)
     expect(screen.getByRole("heading", { level: 1, name: "We couldn't load service details" })).toBeTruthy()
   })

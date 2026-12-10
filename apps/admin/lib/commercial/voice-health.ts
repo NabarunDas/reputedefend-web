@@ -4,10 +4,16 @@ import { backend, tokenHash, validToken } from "../auth/backend"
 import { sessionCookie } from "../auth/config"
 import { requireStaff } from "../require-staff"
 
+export type VoiceHealthReceipt = { event: string; status: string }
+
 export type VoiceHealthCall = {
-  callRef: string
+  kind: "call" | "admission"
+  callRef: string | null
+  admissionRef: string | null
   environment: string
-  receipts: string[]
+  businessLabel: string | null
+  locationLabel: string | null
+  receipts: VoiceHealthReceipt[]
   diagnosticReasons: string[]
   lastObservedAt: string | null
   durationSeconds: number | null
@@ -37,6 +43,20 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
 }
 
+function receipts(value: unknown): VoiceHealthReceipt[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(entry => {
+    if (!entry || typeof entry !== "object") return []
+    const item = entry as Record<string, unknown>
+    if (typeof item.event !== "string" || typeof item.status !== "string") return []
+    return [{ event: item.event, status: item.status }]
+  })
+}
+
+function label(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null
+}
+
 export async function loadTelloyaVoiceHealth(): Promise<VoiceHealth | null> {
   await requireStaff()
   const token = (await cookies()).get(sessionCookie)?.value
@@ -51,11 +71,17 @@ export async function loadTelloyaVoiceHealth(): Promise<VoiceHealth | null> {
     const calls = Array.isArray(row.calls) ? row.calls.flatMap((entry): VoiceHealthCall[] => {
       if (!entry || typeof entry !== "object") return []
       const item = entry as Record<string, unknown>
-      if (typeof item.callRef !== "string") return []
+      const kind = item.kind === "admission" ? "admission" : "call"
+      if (kind === "call" && typeof item.callRef !== "string") return []
+      if (kind === "admission" && typeof item.admissionRef !== "string") return []
       return [{
-        callRef: item.callRef,
+        kind,
+        callRef: typeof item.callRef === "string" ? item.callRef : null,
+        admissionRef: typeof item.admissionRef === "string" ? item.admissionRef : null,
         environment: typeof item.environment === "string" ? item.environment : "unknown",
-        receipts: strings(item.receipts),
+        businessLabel: label(item.businessLabel),
+        locationLabel: label(item.locationLabel),
+        receipts: receipts(item.receipts),
         diagnosticReasons: strings(item.diagnosticReasons),
         lastObservedAt: typeof item.lastObservedAt === "string" ? item.lastObservedAt : null,
         durationSeconds: typeof item.durationSeconds === "number" ? item.durationSeconds : null,

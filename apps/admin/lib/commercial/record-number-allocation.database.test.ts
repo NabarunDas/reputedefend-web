@@ -73,6 +73,14 @@ function hash(value: string) {
   return createHash("sha256").update(value).digest("hex")
 }
 
+function renderVersionOne(summary: string, link: string) {
+  const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+  return {
+    html: `<p>${escape(summary)}</p><p><a href="${escape(link)}">Open the controlled test record</a></p>`,
+    text: `${summary}\n${link}`,
+  }
+}
+
 async function portalSession(email: string, authUser: string) {
   const pending = hash(randomBytes(32).toString("hex"))
   const started = await rpc<{ status: string }>("customer_portal_begin_login_v1", [email, pending])
@@ -3332,15 +3340,19 @@ describe("customer demonstration and receptionist acceptance", () => {
       [otherSession.id, otherLead.id, blake, high],
     )
     const beforeReads = await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")
-    const ownSummary = await rpc<Row>("customer_portal_telloya_test_summary_v1", [session])
+    const ownSummary = await rpc<Row>("customer_portal_telloya_test_summary_v1", [session, null, null, false])
     expect(ownSummary.label).toBe("controlled_test")
     expect(ownSummary.summaries).toEqual([expect.objectContaining({ summary: "ABC Plumbing test summary for the authorised customer.", label: "controlled_test" })])
     expect(JSON.stringify(ownSummary)).not.toContain("Other customer summary.")
-    expect(await rpc<Row>("customer_portal_telloya_test_summary_v1", [session])).toEqual(ownSummary)
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual(beforeReads)
+    const shownSummaryId = String((ownSummary.summaries as Row[])[0].summaryId)
+    await rpc<Row>("customer_portal_telloya_test_summary_v1", [session, null, high, true, shownSummaryId])
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual([{ count: beforeReads[0].count + 1 }])
+    await rpc<Row>("customer_portal_telloya_test_summary_v1", [session, null, high, true, shownSummaryId])
     expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual([{ count: beforeReads[0].count + 1 }])
     expect((await rows<{ args: string }>(
       "select pg_get_function_identity_arguments(oid) as args from pg_proc where proname = 'customer_portal_telloya_test_summary_v1'",
-    ))[0].args).toBe("p_token_hash text, p_reference text, p_location uuid, p_record boolean")
+    ))[0].args).toBe("p_token_hash text, p_reference text, p_location uuid, p_record boolean, p_summary uuid")
     expect((await rows<{ status: string }>(
       "select status from admin_private.communication_templates where template_key = 'TELLOYA_TEST_SUMMARY' and version = 2",
     ))[0].status).toBe("DRAFT")
@@ -3377,11 +3389,18 @@ describe("customer demonstration and receptionist acceptance", () => {
       [secondSummarySession.id, secondLead.id],
     )
     const readsWithTwo = await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")
-    const bothSummaries = await rpc<Row>("customer_portal_telloya_test_summary_v1", [session])
+    const bothSummaries = await rpc<Row>("customer_portal_telloya_test_summary_v1", [session, null, null, false])
     expect(bothSummaries.summaries).toHaveLength(2)
     expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual(readsWithTwo)
     await rpc<Row>("customer_portal_telloya_test_summary_v1", [session, null, high, true])
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual(readsWithTwo)
+    const secondShownId = String((bothSummaries.summaries as Row[]).find(row => row.summary === "Second location summary for the same customer.")?.summaryId)
+    await rpc<Row>("customer_portal_telloya_test_summary_v1", [session, null, high, true, secondShownId])
     expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads")).toEqual([{ count: readsWithTwo[0].count + 1 }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_telephone_test_summary_reads where summary_id = $1",
+      [shownSummaryId],
+    )).toEqual([{ count: 1 }])
     const health = await rpc<Row>("admin_telloya_voice_health_v1", [adminToken, 5])
     expect(health.status).toBe("ready")
     expect(String(health.note)).toContain("Not recorded / awaiting reconciliation")
@@ -3455,17 +3474,39 @@ describe("customer demonstration and receptionist acceptance", () => {
       `insert into admin_private.telloya_enquiry_notification_test_recipients(environment, email_normalized, enabled)
        values ('dev', admin_private.normalize_email_v1('alex.begin@example.com'), true)`,
     )
+    const noticeReference = (await rows<{ public_ref: string }>(
+      "select public_ref from public.commercial_subscriptions where id = $1",
+      [armed.prepared.subscription],
+    ))[0].public_ref
+    const noticeOrigin = "https://profilerelaunch-customer-git-develop-abc.vercel.app"
+    const noticeLink = `${noticeOrigin}/portal/onboarding/setup/${noticeReference}/connection`
+    const noticeSummary = "ABC Plumbing test summary for the authorised customer."
+    const versionOne = renderVersionOne(noticeSummary, noticeLink)
+    const noticeFingerprint = (await rows<{ value: string }>(
+      "select admin_private.telloya_test_notice_fingerprint_v1(1, $1, $2, $3, admin_private.normalize_email_v1('alex.begin@example.com'), $4, $5) as value",
+      [summaryId, high, armed.prepared.subscription, versionOne.html, versionOne.text],
+    ))[0].value
+    const boundPayload = { ...noticePayload, templateVersion: 1, contentFingerprint: noticeFingerprint }
+    expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify(boundPayload),
+    ])).toMatchObject({ status: "denied", reason: "dispatch_inactive", queued: false })
+    expect(await rows<{ count: number }>("select count(*)::int as count from public.communications")).toEqual(communicationsBefore)
+    await db.query(
+      `insert into admin_private.dev_mail_dispatch_activation(id, active_from, note)
+       values (1, now() - interval '1 day', 'Disposable Telloya dispatch activation')
+       on conflict (id) do update set active_from = excluded.active_from`,
+    )
     const noticeRequest = randomUUID()
     const queuedNotice = await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify(noticePayload),
+      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify(boundPayload),
     ])
     expect(queuedNotice).toMatchObject({ status: "queued", deliveryStatus: "NONE", queued: true, delivered: false, live: false })
     const noticeId = String(queuedNotice.communicationId)
     expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify(noticePayload),
+      adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify(boundPayload),
     ])).toEqual(queuedNotice)
     expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify(noticePayload),
+      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify(boundPayload),
     ])).toMatchObject({ status: "replay", communicationId: noticeId })
     expect(await rows<{ count: number }>(
       "select count(*)::int as count from public.communications where template_key = 'TELLOYA_TEST_SUMMARY'",
@@ -3486,11 +3527,6 @@ describe("customer demonstration and receptionist acceptance", () => {
     const html = (await rows<{ body_html: string }>("select body_html from public.communications where id = $1", [noticeId]))[0].body_html
     expect(html).toContain("Open the controlled test record")
     expect(html).not.toContain("<script")
-    await db.query(
-      `insert into admin_private.dev_mail_dispatch_activation(id, active_from, note)
-       values (1, now() - interval '1 day', 'Disposable Telloya dispatch activation')
-       on conflict (id) do nothing`,
-    )
     const claimed = await rpc<Row>("dev_mail_dispatch_claim_v1", [
       noticeId, "https://profilerelaunch-customer-git-develop-abc.vercel.app",
     ])

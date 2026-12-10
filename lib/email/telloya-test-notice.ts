@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { renderCustomerEmail } from "./customer-message"
 import { telloyaEmailLogoDisplay, telloyaEmailLogoUrl } from "../../apps/telloya/lib/brand"
 
@@ -28,6 +29,37 @@ function present(value: string | null | undefined): string | null {
   const trimmed = value.trim()
   if (trimmed.length === 0 || trimmed.length > 600) return null
   return trimmed
+}
+
+/** Version 1 stores this paragraph. The escape matches admin_private.escape_html_v1. */
+export function renderTelloyaVersionOneNotice(summary: string, link: string): { html: string; text: string } {
+  const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+  return {
+    html: `<p>${escape(summary)}</p><p><a href="${escape(link)}">Open the controlled test record</a></p>`,
+    text: `${summary}\n${link}`,
+  }
+}
+
+/** Binds a preview to the body prepare will store. The browser does not choose this value. */
+export function telloyaTestNoticeFingerprint(input: {
+  templateVersion: number
+  summaryId: string
+  locationId: string
+  subscriptionId: string
+  recipient: string
+  html: string
+  text: string
+}): string {
+  const canonical = [
+    String(input.templateVersion),
+    input.summaryId,
+    input.locationId,
+    input.subscriptionId,
+    input.recipient,
+    input.html,
+    input.text,
+  ].join("\n")
+  return createHash("sha256").update(canonical, "utf8").digest("hex")
 }
 
 export function telloyaTestNoticeLink(origin: string, reference: string): string | null {

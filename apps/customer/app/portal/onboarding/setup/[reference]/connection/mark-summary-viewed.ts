@@ -7,8 +7,8 @@ import { OFFER_REF } from "@/lib/portal/onboarding/offer-types"
 import { isUuid } from "@/lib/uuid"
 
 /** Records that this connection page loaded one summary. It does not approve the test. */
-export async function markTestSummaryViewed(reference: string, locationId: string): Promise<void> {
-  if (!OFFER_REF.test(reference) || !isUuid(locationId)) return
+export async function markTestSummaryViewed(reference: string, locationId: string, summaryId: string): Promise<void> {
+  if (!OFFER_REF.test(reference) || !isUuid(locationId) || !isUuid(summaryId)) return
   const token = (await cookies()).get(portalSessionCookieName())?.value
   if (!token || !validToken(token)) return
   try {
@@ -17,6 +17,7 @@ export async function markTestSummaryViewed(reference: string, locationId: strin
       p_reference: reference,
       p_location: locationId,
       p_record: true,
+      p_summary: summaryId,
     })
   } catch {
     // The summary remains visible. A missed view is not a live-service change.

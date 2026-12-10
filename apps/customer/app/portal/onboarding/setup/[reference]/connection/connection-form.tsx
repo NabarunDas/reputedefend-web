@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import type { ConnectionLocation } from "@/lib/portal/onboarding/connection"
-import { testSummaryRows, type TestSummary } from "@/lib/portal/onboarding/test-summary"
+import { currentTestSummary, testSummaryRows, type TestSummary } from "@/lib/portal/onboarding/test-summary"
 import { markTestSummaryViewed } from "./mark-summary-viewed"
 
 export function ConnectionForm({
@@ -22,17 +22,17 @@ export function ConnectionForm({
   const actionable = locations.filter(location => location.stage === "ready" || location.stage === "failed" || location.stage === "confirmed")
   const [locationId, setLocationId] = useState(actionable[0]?.locationId ?? locations[0]?.locationId ?? "")
   const place = locations.find(location => location.locationId === locationId) ?? locations[0]
-  const summary = summaries.find(item => item.locationId === place?.locationId && item.label === "controlled_test")
+  const summary = place ? currentTestSummary(summaries, place.locationId) : null
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [key, setKey] = useState(() => crypto.randomUUID())
   const shownLocation = place?.locationId
-  const shownSummary = summary?.locationId
+  const shownSummary = summary?.summaryId
   useEffect(() => {
     if (!recordView || !shownLocation || !shownSummary) return
-    void markTestSummaryViewed(reference, shownLocation)
+    void markTestSummaryViewed(reference, shownLocation, shownSummary)
   }, [recordView, reference, shownLocation, shownSummary])
   if (!place) return null
 

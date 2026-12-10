@@ -36,7 +36,7 @@ AS $fn$
     AND position(admin_private.escape_html_v1(p_link) IN p_html) > 0
     AND position('View your test summary' IN p_html) > 0
     AND position('This was a controlled test.' IN p_html) > 0
-    AND position(admin_private.escape_html_v1(p_summary) IN p_html) > 0
+    AND position(replace(replace(admin_private.escape_html_v1(p_summary), '"', '&quot;'), '''', '&#39;') IN p_html) > 0
     AND position(p_link IN p_text) > 0
     AND position(p_summary IN p_text) > 0
     AND position('View your test summary' IN p_text) > 0
@@ -54,7 +54,8 @@ CREATE FUNCTION public.customer_portal_telloya_test_summary_v1(
   p_token_hash text,
   p_reference text DEFAULT NULL,
   p_location uuid DEFAULT NULL,
-  p_record boolean DEFAULT true
+  p_record boolean DEFAULT true,
+  p_summary uuid DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -64,7 +65,6 @@ AS $fn$
 DECLARE
   sess jsonb;
   customer uuid;
-  owned integer;
 BEGIN
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
@@ -74,32 +74,12 @@ BEGIN
   IF p_reference IS NOT NULL AND p_reference !~ '^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
     RETURN pg_catalog.jsonb_build_object('label', 'controlled_test', 'summaries', '[]'::jsonb);
   END IF;
-  SELECT count(*)::integer INTO owned
-  FROM admin_private.commercial_telephone_test_summaries summary
-  WHERE summary.customer_id = customer
-    AND summary.label = 'controlled_test'
-    AND (
-      p_reference IS NULL
-      OR EXISTS (
-        SELECT 1
-        FROM admin_private.commercial_telephone_test_sessions session
-        JOIN public.commercial_subscriptions sub
-          ON sub.id = session.subscription_id
-         AND sub.customer_id = summary.customer_id
-         AND sub.business_id = summary.business_id
-        WHERE session.id = summary.session_id
-          AND session.location_id = summary.location_id
-          AND sub.public_ref = p_reference
-      )
-    );
-  IF p_record IS TRUE AND (
-    (p_location IS NOT NULL)
-    OR (p_location IS NULL AND owned = 1)
-  ) THEN
+  IF p_record IS TRUE AND p_summary IS NOT NULL THEN
     INSERT INTO admin_private.commercial_telephone_test_summary_reads (summary_id, customer_id)
     SELECT summary.id, customer
     FROM admin_private.commercial_telephone_test_summaries summary
-    WHERE summary.customer_id = customer
+    WHERE summary.id = p_summary
+      AND summary.customer_id = customer
       AND summary.label = 'controlled_test'
       AND (p_location IS NULL OR summary.location_id = p_location)
       AND (
@@ -128,6 +108,7 @@ BEGIN
       SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
         'summaryId', summary.id,
         'locationId', summary.location_id,
+        'createdAt', summary.created_at,
         'summary', summary.summary,
         'label', summary.label,
         'viewed', EXISTS (
@@ -166,13 +147,35 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION public.customer_portal_telloya_test_summary_v1(text, text, uuid, boolean)
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_test_summary_v1(text, text, uuid, boolean, uuid)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_test_summary_v1(text, text, uuid, boolean)
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_test_summary_v1(text, text, uuid, boolean, uuid)
   TO service_role;
 
-COMMENT ON FUNCTION public.customer_portal_telloya_test_summary_v1(text, text, uuid, boolean) IS
-  'Returns labelled controlled-test summaries for the signed-in customer. A read is stored for the location on screen, or for the only owned summary when no location is named. viewed means the page loaded the summary, not that the customer approved it. Another customer''s rows are not returned.';
+COMMENT ON FUNCTION public.customer_portal_telloya_test_summary_v1(text, text, uuid, boolean, uuid) IS
+  'Returns labelled controlled-test summaries for the signed-in customer. A read is stored only for the summary id on screen, and only when that summary belongs to this customer. viewed means that page loaded that summary, not that the customer approved it. Another summary at the same location is not marked.';
+
+CREATE FUNCTION admin_private.telloya_test_notice_fingerprint_v1(
+  p_version integer,
+  p_summary uuid,
+  p_location uuid,
+  p_subscription uuid,
+  p_recipient text,
+  p_html text,
+  p_text text
+) RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $fn$
+  SELECT encode(extensions.digest(convert_to(
+    p_version::text || E'\n' || p_summary::text || E'\n' || p_location::text || E'\n'
+      || p_subscription::text || E'\n' || p_recipient || E'\n' || p_html || E'\n' || p_text,
+    'UTF8'), 'sha256'), 'hex');
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_test_notice_fingerprint_v1(integer, uuid, uuid, uuid, text, text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.admin_commercial_prepare_test_notice_v1(
   p_token text,
@@ -344,6 +347,27 @@ BEGIN
     body_html := rendered_html;
     body_text := rendered_text;
   END IF;
+  IF coalesce(p_payload ->> 'contentFingerprint', '') !~ '^[0-9a-f]{64}$'
+    OR coalesce(p_payload ->> 'templateVersion', '') !~ '^[0-9]+$'
+    OR (p_payload ->> 'templateVersion')::integer IS DISTINCT FROM template_version
+    OR admin_private.telloya_test_notice_fingerprint_v1(
+      template_version, summary_row.id, chosen_location, p_subscription, recipient, body_html, body_text
+    ) IS DISTINCT FROM (p_payload ->> 'contentFingerprint')
+  THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'preview_stale',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.dev_mail_dispatch_activation gate
+    WHERE pg_catalog.now() >= gate.active_from
+  ) THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'dispatch_inactive',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
   fingerprint := md5(pg_catalog.jsonb_build_object(
     'operation', 'prepare_test_notice',
     'subscription', p_subscription,
@@ -351,6 +375,7 @@ BEGIN
     'location', chosen_location,
     'origin', customer_origin,
     'templateVersion', template_version,
+    'contentFingerprint', p_payload ->> 'contentFingerprint',
     'authorizeTestDelivery', true
   )::text);
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
@@ -541,6 +566,14 @@ BEGIN
     INTO template_status, template_version, template_subject
   FROM admin_private.communication_templates template
   WHERE template.template_key = 'TELLOYA_TEST_SUMMARY'
+    AND (
+      template.status = 'APPROVED'
+      OR NOT EXISTS (
+        SELECT 1 FROM admin_private.communication_templates approved
+        WHERE approved.template_key = 'TELLOYA_TEST_SUMMARY'
+          AND approved.status = 'APPROVED'
+      )
+    )
   ORDER BY template.version DESC
   LIMIT 1;
   SELECT sub.public_ref INTO public_ref
@@ -555,6 +588,13 @@ BEGIN
     'live', false,
     'templateStatus', template_status,
     'templateVersion', template_version,
+    'newerDraftVersion', (
+      SELECT max(draft.version)
+      FROM admin_private.communication_templates draft
+      WHERE draft.template_key = 'TELLOYA_TEST_SUMMARY'
+        AND draft.status = 'DRAFT'
+        AND draft.version > template_version
+    ),
     'subject', template_subject,
     'recipient', recipient,
     'customerName', customer_name,
@@ -566,6 +606,19 @@ BEGIN
     'jobLocation', job_location,
     'callbackWindow', callback_window,
     'link', record_link,
+    'locationId', summary_row.location_id,
+    'subscriptionId', p_subscription,
+    'recipientAllowlisted', EXISTS (
+      SELECT 1
+      FROM admin_private.telloya_enquiry_notification_test_recipients allowed
+      WHERE allowed.environment = 'dev'
+        AND allowed.enabled IS TRUE
+        AND allowed.email_normalized = recipient
+    ),
+    'dispatchReady', EXISTS (
+      SELECT 1 FROM admin_private.dev_mail_dispatch_activation gate
+      WHERE pg_catalog.now() >= gate.active_from
+    ),
     'successfulDirect', session_intent = 'DIRECT_REACHABILITY'
       AND lead_status = 'completed'
       AND lead_finalised
@@ -616,7 +669,7 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object(
     'status', 'ready',
     'window', '7 days',
-    'note', 'Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt. It does not mean the provider sent nothing. Arrivals rejected before a database write are in the runtime log telloya_voice_webhook.',
+    'note', 'Not recorded / awaiting reconciliation means this database has no matching receipt for that stage. It does not mean the provider sent nothing. A conflict means a receipt was already stored. A diagnostic can record an admission as well as a rejection. Arrivals rejected before a database write are in the runtime log telloya_voice_webhook.',
     'counts', pg_catalog.jsonb_build_object(
       'receipts', (
         SELECT count(*) FROM public.telloya_voice_event_receipts receipt
@@ -640,35 +693,42 @@ BEGIN
         SELECT count(*)
         FROM admin_private.commercial_telephone_admissions admission
         WHERE admission.created_at >= pg_catalog.now() - interval '7 days'
-          AND NOT EXISTS (
-            SELECT 1 FROM public.telloya_voice_event_receipts receipt
-            WHERE receipt.environment = admission.environment
-              AND receipt.provider_call_ref = admission.provider_call_id
-              AND receipt.event_type IN ('call_ended', 'call_analyzed')
-              AND receipt.processing_status = 'accepted'
+          AND (
+            admission.provider_call_id IS NULL
+            OR NOT EXISTS (
+              SELECT 1 FROM public.telloya_voice_event_receipts ended
+              WHERE ended.environment = admission.environment
+                AND ended.provider_call_ref = admission.provider_call_id
+                AND ended.event_type = 'call_ended'
+                AND ended.processing_status = 'accepted'
+            )
+            OR NOT EXISTS (
+              SELECT 1 FROM public.telloya_voice_event_receipts analyzed
+              WHERE analyzed.environment = admission.environment
+                AND analyzed.provider_call_ref = admission.provider_call_id
+                AND analyzed.event_type = 'call_analyzed'
+                AND analyzed.processing_status = 'accepted'
+            )
           )
       )
     ),
     'calls', coalesce((
-      SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(item))
+      SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(item) ORDER BY item."lastObservedAt" DESC)
       FROM (
-        SELECT
-          call_ref AS "callRef",
-          environment,
-          receipts,
-          diagnostics AS "diagnosticReasons",
-          last_at AS "lastObservedAt",
-          duration_seconds AS "durationSeconds",
-          summary_stored AS "summaryStored",
-          call_scope AS "scope",
-          notice_status AS "noticeStatus",
-          lifecycle
+        SELECT *
         FROM (
           SELECT
-            ref.provider_call_ref AS call_ref,
+            'call'::text AS kind,
+            ref.provider_call_ref AS "callRef",
+            admission.admission_ref AS "admissionRef",
             ref.environment,
+            business.display_name AS "businessLabel",
+            location.location_name AS "locationLabel",
             coalesce((
-              SELECT pg_catalog.jsonb_agg(receipt.event_type ORDER BY receipt.created_at)
+              SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                'event', receipt.event_type,
+                'status', receipt.processing_status
+              ) ORDER BY receipt.created_at)
               FROM public.telloya_voice_event_receipts receipt
               WHERE receipt.environment = ref.environment
                 AND receipt.provider_call_ref = ref.provider_call_ref
@@ -679,21 +739,35 @@ BEGIN
               FROM admin_private.telloya_operational_event_diagnostics diagnostic
               WHERE diagnostic.environment = ref.environment
                 AND diagnostic.provider_call_ref = ref.provider_call_ref
+                AND diagnostic.provider_call_ref <> 'inbound'
                 AND diagnostic.created_at >= pg_catalog.now() - interval '7 days'
-            ), '[]'::jsonb) AS diagnostics,
-            ref.last_at,
-            lead.duration_seconds,
-            (summary.id IS NOT NULL) AS summary_stored,
-            lead.call_scope,
-            communication.delivery_status AS notice_status,
+            ), '[]'::jsonb) AS "diagnosticReasons",
+            ref.last_at AS "lastObservedAt",
+            lead.duration_seconds AS "durationSeconds",
+            (summary.id IS NOT NULL) AS "summaryStored",
+            lead.call_scope AS scope,
+            communication.delivery_status AS "noticeStatus",
             CASE
               WHEN EXISTS (
                 SELECT 1 FROM public.telloya_voice_event_receipts receipt
                 WHERE receipt.environment = ref.environment
                   AND receipt.provider_call_ref = ref.provider_call_ref
-                  AND receipt.event_type IN ('call_ended', 'call_analyzed')
+                  AND receipt.event_type = 'call_ended'
                   AND receipt.processing_status = 'accepted'
-              ) THEN 'processed'
+              ) AND EXISTS (
+                SELECT 1 FROM public.telloya_voice_event_receipts receipt
+                WHERE receipt.environment = ref.environment
+                  AND receipt.provider_call_ref = ref.provider_call_ref
+                  AND receipt.event_type = 'call_analyzed'
+                  AND receipt.processing_status = 'accepted'
+              ) AND summary.id IS NOT NULL THEN 'Processed'
+              WHEN EXISTS (
+                SELECT 1 FROM public.telloya_voice_event_receipts receipt
+                WHERE receipt.environment = ref.environment
+                  AND receipt.provider_call_ref = ref.provider_call_ref
+                  AND receipt.event_type = 'call_ended'
+                  AND receipt.processing_status = 'accepted'
+              ) THEN 'Awaiting analysis'
               ELSE 'Not recorded / awaiting reconciliation'
             END AS lifecycle
           FROM (
@@ -702,27 +776,71 @@ BEGIN
               SELECT environment, provider_call_ref, created_at
               FROM public.telloya_voice_event_receipts
               WHERE created_at >= pg_catalog.now() - interval '7 days'
+                AND provider_call_ref <> 'inbound'
               UNION ALL
               SELECT environment, provider_call_ref, created_at
               FROM admin_private.telloya_operational_event_diagnostics
               WHERE created_at >= pg_catalog.now() - interval '7 days'
+                AND provider_call_ref <> 'inbound'
+              UNION ALL
+              SELECT environment, provider_call_id, created_at
+              FROM admin_private.commercial_telephone_admissions
+              WHERE created_at >= pg_catalog.now() - interval '7 days'
+                AND provider_call_id IS NOT NULL
             ) observed
             GROUP BY environment, provider_call_ref
-            ORDER BY max(created_at) DESC
-            LIMIT bounded
           ) ref
           LEFT JOIN public.telloya_voice_leads lead
             ON lead.environment = ref.environment
            AND lead.provider_call_ref = ref.provider_call_ref
-          LEFT JOIN admin_private.commercial_telephone_test_summaries summary
-            ON summary.lead_id = lead.id
-           AND summary.location_id = lead.location_id
-           AND summary.business_id = lead.business_id
+          LEFT JOIN public.businesses business ON business.id = lead.business_id
+          LEFT JOIN public.locations location
+            ON location.id = lead.location_id
+           AND location.business_id = lead.business_id
+          LEFT JOIN admin_private.commercial_telephone_admissions admission
+            ON admission.environment = ref.environment
+           AND admission.provider_call_id = ref.provider_call_ref
+          LEFT JOIN LATERAL (
+            SELECT summary.id
+            FROM admin_private.commercial_telephone_test_summaries summary
+            WHERE summary.lead_id = lead.id
+              AND summary.location_id = lead.location_id
+              AND summary.business_id = lead.business_id
+            ORDER BY summary.created_at DESC
+            LIMIT 1
+          ) summary ON true
           LEFT JOIN admin_private.commercial_telephone_test_notices notice
             ON notice.summary_id = summary.id
           LEFT JOIN public.communications communication
             ON communication.id = notice.communication_id
-        ) shaped
+          UNION ALL
+          SELECT
+            'admission'::text,
+            NULL::text,
+            admission.admission_ref,
+            admission.environment,
+            business.display_name,
+            location.location_name,
+            '[]'::jsonb,
+            '[]'::jsonb,
+            admission.created_at,
+            NULL::integer,
+            false,
+            NULL::text,
+            NULL::text,
+            'Observed admission'
+          FROM admin_private.commercial_telephone_admissions admission
+          JOIN admin_private.commercial_telephone_test_sessions session
+            ON session.id = admission.session_id
+          JOIN public.businesses business ON business.id = session.business_id
+          JOIN public.locations location
+            ON location.id = session.location_id
+           AND location.business_id = session.business_id
+          WHERE admission.created_at >= pg_catalog.now() - interval '7 days'
+            AND admission.provider_call_id IS NULL
+        ) combined
+        ORDER BY "lastObservedAt" DESC
+        LIMIT bounded
       ) item
     ), '[]'::jsonb)
   );
@@ -735,6 +853,6 @@ GRANT EXECUTE ON FUNCTION public.admin_telloya_voice_health_v1(text, integer)
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_telloya_voice_health_v1(text, integer) IS
-  'Bounded read of voice receipts and diagnostics for the last 7 days. Missing lifecycle is not recorded here. It does not store raw payloads, caller numbers, or credentials.';
+  'Bounded read of voice receipts, diagnostics, and admissions for the last 7 days. Processed requires an accepted ended receipt, an accepted analyzed receipt, and a stored summary. Ended without analysis is awaiting analysis. An unbound admission is not a call. The literal diagnostic ref inbound is not shown as a call. It does not store raw payloads, caller numbers, or credentials.';
 
 NOTIFY pgrst, 'reload schema';

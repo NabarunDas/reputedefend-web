@@ -95,7 +95,7 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       locations: locations as ConnectionLocation[],
-      summaries: await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[])),
+      summaries: await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[]), false),
     }
   } catch {
     return { status: "unavailable" }
@@ -136,7 +136,9 @@ async function loadTestSummaries(
       if (typeof item.summary !== "string" || item.summary.length === 0 || item.label !== "controlled_test") continue
       const optional = (key: string) => typeof item[key] === "string" && (item[key] as string).trim().length > 0 ? (item[key] as string).trim() : null
       summaries.push({
+        summaryId: typeof item.summaryId === "string" && isUuid(item.summaryId) ? item.summaryId : undefined,
         locationId: item.locationId,
+        createdAt: typeof item.createdAt === "string" ? item.createdAt : null,
         summary: item.summary,
         label: "controlled_test",
         viewed: item.viewed === true,

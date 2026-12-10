@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { ActivationReadiness, ConnectionLocation, SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { Notice } from "../../ui"
 
@@ -430,7 +430,22 @@ function TestNoticePanel({
 }) {
   const [busy, setBusy] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
-  const [preview, setPreview] = useState<{ html: string; recipient: string; templateStatus: string; noticeStatus: string } | null>(null)
+  const [preview, setPreview] = useState<{
+    html: string
+    recipient: string
+    recipientAllowlisted: boolean
+    dispatchReady: boolean
+    templateStatus: string
+    templateVersion: number
+    noticeStatus: string
+    summaryId: string
+    locationId: string
+    contentFingerprint: string
+    successfulDirect: boolean
+  } | null>(null)
+  useEffect(() => {
+    setPreview(null)
+  }, [place.locationId, place.testSummary?.summary, place.testSummary?.customerRead])
   async function post(operation: "preview_test_notice" | "prepare_test_notice") {
     setBusy(true)
     try {
@@ -442,22 +457,49 @@ function TestNoticePanel({
           subscriptionId: item.subscriptionId,
           subscriptionVersion: item.subscriptionVersion,
           locationId: place.locationId,
+          ...(operation === "prepare_test_notice" && preview ? {
+            summaryId: preview.summaryId,
+            templateVersion: preview.templateVersion,
+            contentFingerprint: preview.contentFingerprint,
+          } : {}),
         }),
       })
       const payload = await response.json().catch(() => null) as {
         message?: string
         html?: string | null
         recipient?: string | null
+        recipientAllowlisted?: boolean
+        dispatchReady?: boolean
         templateStatus?: string | null
+        templateVersion?: number | null
         noticeStatus?: string | null
+        summaryId?: string | null
+        locationId?: string | null
+        contentFingerprint?: string | null
+        successfulDirect?: boolean
       } | null
       const text = typeof payload?.message === "string" ? payload.message : "The test notice could not be prepared. Nothing was sent."
-      if (operation === "preview_test_notice" && response.ok && payload?.html) {
+      if (
+        operation === "preview_test_notice"
+        && response.ok
+        && payload?.html
+        && payload.summaryId
+        && payload.locationId === place.locationId
+        && typeof payload.templateVersion === "number"
+        && payload.contentFingerprint
+      ) {
         setPreview({
           html: payload.html,
           recipient: payload.recipient ?? "not recorded",
+          recipientAllowlisted: payload.recipientAllowlisted === true,
+          dispatchReady: payload.dispatchReady === true,
           templateStatus: payload.templateStatus ?? "DRAFT",
+          templateVersion: payload.templateVersion,
           noticeStatus: payload.noticeStatus ?? "not queued",
+          summaryId: payload.summaryId,
+          locationId: payload.locationId,
+          contentFingerprint: payload.contentFingerprint,
+          successfulDirect: payload.successfulDirect === true,
         })
       }
       onDone(text, response.ok ? "success" : "danger")
@@ -471,12 +513,17 @@ function TestNoticePanel({
   return (
     <section>
       <h4>Customer test notice</h4>
-      <p className="muted">Preview uses the same renderer as the queued snapshot. Viewing this page does not send mail. The template stays draft until it is approved, and the recipient must already be an enabled DEV test address.</p>
+      <p className="muted">Preview uses the same renderer as the queued snapshot. Viewing this page does not send mail. Queue stays closed unless this exact preview is approved, the recipient is allowlisted, and DEV dispatch is already active.</p>
       <button type="button" disabled={pending || busy || !place.testSummary} onClick={() => void post("preview_test_notice")}>Preview the test notice</button>
-      <button type="button" disabled={pending || busy || !preview || preview.templateStatus !== "APPROVED"} onClick={() => void post("prepare_test_notice")}>Queue the approved notice</button>
-      {preview ? (
+      <button type="button" disabled={pending || busy || !preview || preview.locationId !== place.locationId || preview.templateStatus !== "APPROVED" || !preview.recipientAllowlisted || !preview.dispatchReady || !preview.successfulDirect} onClick={() => void post("prepare_test_notice")}>Queue the approved notice</button>
+      {preview && preview.locationId === place.locationId ? (
         <div>
-          <p>Recipient {preview.recipient}. Template {preview.templateStatus}. Notice {preview.noticeStatus}.</p>
+          <dl className="commercial-review">
+            <div><dt>Recipient</dt><dd>{preview.recipient}</dd></div>
+            <div><dt>Allowlist</dt><dd>{preview.recipientAllowlisted ? "Enabled DEV test address" : "Not an enabled DEV test address"}</dd></div>
+            <div><dt>Dispatch</dt><dd>{preview.dispatchReady ? "Active" : "Inactive. This notice is not send-ready."}</dd></div>
+            <div><dt>Template</dt><dd>{preview.templateStatus} version {preview.templateVersion}. Notice {preview.noticeStatus}.</dd></div>
+          </dl>
           <iframe title="Test notice preview" sandbox="" srcDoc={preview.html} style={{ width: "100%", minHeight: 420, border: "1px solid #dfe6df", background: "#fff" }} />
         </div>
       ) : null}

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import type { ActivationReadiness, ConnectionLocation, SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { Notice } from "../../ui"
 
@@ -442,10 +442,10 @@ function TestNoticePanel({
     locationId: string
     contentFingerprint: string
     successfulDirect: boolean
+    scope: string
   } | null>(null)
-  useEffect(() => {
-    setPreview(null)
-  }, [place.locationId, place.testSummary?.summary, place.testSummary?.customerRead])
+  const previewScope = `${place.locationId}\n${place.testSummary?.summary ?? ""}\n${place.testSummary?.customerRead === true}`
+  const shown = preview?.scope === previewScope ? preview : null
   async function post(operation: "preview_test_notice" | "prepare_test_notice") {
     setBusy(true)
     try {
@@ -457,10 +457,10 @@ function TestNoticePanel({
           subscriptionId: item.subscriptionId,
           subscriptionVersion: item.subscriptionVersion,
           locationId: place.locationId,
-          ...(operation === "prepare_test_notice" && preview ? {
-            summaryId: preview.summaryId,
-            templateVersion: preview.templateVersion,
-            contentFingerprint: preview.contentFingerprint,
+          ...(operation === "prepare_test_notice" && shown ? {
+            summaryId: shown.summaryId,
+            templateVersion: shown.templateVersion,
+            contentFingerprint: shown.contentFingerprint,
           } : {}),
         }),
       })
@@ -500,6 +500,7 @@ function TestNoticePanel({
           locationId: payload.locationId,
           contentFingerprint: payload.contentFingerprint,
           successfulDirect: payload.successfulDirect === true,
+          scope: previewScope,
         })
       }
       onDone(text, response.ok ? "success" : "danger")
@@ -515,16 +516,16 @@ function TestNoticePanel({
       <h4>Customer test notice</h4>
       <p className="muted">Preview uses the same renderer as the queued snapshot. Viewing this page does not send mail. Queue stays closed unless this exact preview is approved, the recipient is allowlisted, and DEV dispatch is already active.</p>
       <button type="button" disabled={pending || busy || !place.testSummary} onClick={() => void post("preview_test_notice")}>Preview the test notice</button>
-      <button type="button" disabled={pending || busy || !preview || preview.locationId !== place.locationId || preview.templateStatus !== "APPROVED" || !preview.recipientAllowlisted || !preview.dispatchReady || !preview.successfulDirect} onClick={() => void post("prepare_test_notice")}>Queue the approved notice</button>
-      {preview && preview.locationId === place.locationId ? (
+      <button type="button" disabled={pending || busy || !shown || shown.templateStatus !== "APPROVED" || !shown.recipientAllowlisted || !shown.dispatchReady || !shown.successfulDirect} onClick={() => void post("prepare_test_notice")}>Queue the approved notice</button>
+      {shown ? (
         <div>
           <dl className="commercial-review">
-            <div><dt>Recipient</dt><dd>{preview.recipient}</dd></div>
-            <div><dt>Allowlist</dt><dd>{preview.recipientAllowlisted ? "Enabled DEV test address" : "Not an enabled DEV test address"}</dd></div>
-            <div><dt>Dispatch</dt><dd>{preview.dispatchReady ? "Active" : "Inactive. This notice is not send-ready."}</dd></div>
-            <div><dt>Template</dt><dd>{preview.templateStatus} version {preview.templateVersion}. Notice {preview.noticeStatus}.</dd></div>
+            <div><dt>Recipient</dt><dd>{shown.recipient}</dd></div>
+            <div><dt>Allowlist</dt><dd>{shown.recipientAllowlisted ? "Enabled DEV test address" : "Not an enabled DEV test address"}</dd></div>
+            <div><dt>Dispatch</dt><dd>{shown.dispatchReady ? "Active" : "Inactive. This notice is not send-ready."}</dd></div>
+            <div><dt>Template</dt><dd>{shown.templateStatus} version {shown.templateVersion}. Notice {shown.noticeStatus}.</dd></div>
           </dl>
-          <iframe title="Test notice preview" sandbox="" srcDoc={preview.html} style={{ width: "100%", minHeight: 420, border: "1px solid #dfe6df", background: "#fff" }} />
+          <iframe title="Test notice preview" sandbox="" srcDoc={shown.html} style={{ width: "100%", minHeight: 420, border: "1px solid #dfe6df", background: "#fff" }} />
         </div>
       ) : null}
     </section>

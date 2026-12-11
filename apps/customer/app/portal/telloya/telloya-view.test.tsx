@@ -168,10 +168,25 @@ describe("Telloya workspace views", () => {
         }}
       />,
     )
-    expect(screen.getByText(/124 minutes recorded/i)).toBeTruthy()
-    expect(screen.getByText(/4 above the included allowance/i)).toBeTruthy()
-    expect(screen.getByText(/no charge is taken here/i)).toBeTruthy()
+    expect(screen.getByText(/124 minutes recorded, 4 above the included allowance/i)).toBeTruthy()
+    expect(screen.getByText(/Another call waits for a new allowance/i)).toBeTruthy()
+    expect(screen.getByText(/A call already connected can finish/i)).toBeTruthy()
+    expect(screen.getByText(/No charge is taken here/i)).toBeTruthy()
     expect(screen.getByText(/Additional minutes are not accepted on this plan/i)).toBeTruthy()
+
+    rerender(
+      <TelloyaUsageViewPanel
+        data={{
+          ...telloyaUsageFixture("active"),
+          usedMinutes: 121,
+          remainingMinutes: 0,
+        }}
+      />,
+    )
+    expect(screen.getByText(/still inside the accepted additional minutes/i)).toBeTruthy()
+    expect(screen.getByText(/Another call can start/i)).toBeTruthy()
+    expect(screen.queryByText(/waits for a new allowance/i)).toBeNull()
+    expect(screen.getByText(/review of recorded minutes/i)).toBeTruthy()
 
     rerender(<TelloyaSettingsViewPanel data={telloyaSettingsFixture("active")} />)
     expect(screen.getByRole("heading", { name: "Subscription" })).toBeTruthy()

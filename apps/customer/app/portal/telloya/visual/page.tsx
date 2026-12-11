@@ -127,7 +127,17 @@ export default async function TelloyaVisualPage({
           "Minutes recorded above the allowance are not charged from this page.",
         ],
       }
-    : telloyaUsageFixture(fixture)
+    : params.meter === "extra"
+      ? {
+          ...telloyaUsageFixture("active"),
+          usedMinutes: 121,
+          remainingMinutes: 0,
+          notes: [
+            "Used minutes reflect eligible customer calls after recorded corrections.",
+            "Accepted additional minutes may still allow another call. This page does not take a payment.",
+          ],
+        }
+      : telloyaUsageFixture(fixture)
   if (view === "usage") return <>{banner}<TelloyaUsageViewPanel data={usage} /></>
   if (view === "settings") return <>{banner}<TelloyaSettingsViewPanel data={telloyaSettingsFixture(fixture)} /></>
   const recentCalls = state === "showcase" || fixture === "active" || fixture === "multi"

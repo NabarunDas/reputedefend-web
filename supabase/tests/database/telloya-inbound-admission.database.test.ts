@@ -1126,6 +1126,7 @@ describe("operational call admission", () => {
       toNumber: seat("A")[6],
       fromNumber: "+447700900123",
       agentId: "agent_seat_a",
+      agentVersion: 0,
       admissionRef: opened.admissionRef,
       callScope: "customer_phone",
       durationSeconds: 300,
@@ -1152,6 +1153,7 @@ describe("operational call admission", () => {
       toNumber: seat("A")[6],
       fromNumber: "+447700900123",
       agentId: "agent_seat_a",
+      agentVersion: 0,
       admissionRef: opened.admissionRef,
       durationSeconds: 300,
       disconnectionReason: "user_hangup",
@@ -1196,6 +1198,7 @@ describe("operational call admission", () => {
       toNumber: seat("B")[6],
       fromNumber: "+447700900123",
       agentId: "agent_other_1",
+      agentVersion: 0,
       admissionRef: late.admissionRef,
       durationSeconds: 30,
       disconnectionReason: "user_hangup",
@@ -1212,6 +1215,7 @@ describe("operational call admission", () => {
       toNumber: seat("B")[6],
       fromNumber: "+447700900123",
       agentId: "agent_seat_b",
+      agentVersion: 0,
       admissionRef: late.admissionRef,
       summary: "Caller asked about a boiler repair.",
       incomplete: false,
@@ -1238,6 +1242,7 @@ describe("operational call admission", () => {
       toNumber: seat("B")[6],
       fromNumber: "+447700900123",
       agentId: "agent_seat_b",
+      agentVersion: 0,
       admissionRef: late.admissionRef,
       durationSeconds: 60,
       disconnectionReason: "user_hangup",
@@ -1318,6 +1323,7 @@ describe("operational call admission", () => {
     const token = String(opened.admissionRef)
     const wrongAgent = await settled("C", "call_ops_identity", token, "call_started", {
       agentId: "agent_other_1",
+      agentVersion: 0,
       bodyLabel: "wrong-agent",
     })
     expect(wrongAgent).toMatchObject({ outcome: "unknown_binding" })
@@ -1365,7 +1371,7 @@ describe("operational call admission", () => {
     const opened = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_settle" }))
     expect(opened.status).toBe("admitted")
     const token = String(opened.admissionRef)
-    expect(await settled("C", "call_ops_settle", token, "call_started", { bodyLabel: "start" })).toMatchObject({ outcome: "accepted" })
+    expect(await settled("C", "call_ops_settle", token, "call_started", { agentVersion: 0, bodyLabel: "start" })).toMatchObject({ outcome: "accepted" })
     await db.exec(`
       update admin_private.commercial_operational_releases
       set revoked_at = now()
@@ -1392,14 +1398,14 @@ describe("operational call admission", () => {
       set agent_ref = 'agent_other_1'
       where e164 = '${seat("C")[6]}' and environment = 'dev'
     `)
-    const stale = await settled("C", "call_ops_stale", token, "call_ended", { bodyLabel: "stale", callId: "call_ops_settle" })
+    const stale = await settled("C", "call_ops_stale", token, "call_ended", { agentVersion: 0, bodyLabel: "stale", callId: "call_ops_settle" })
     expect(stale).toMatchObject({ outcome: "unknown_binding" })
     await db.exec(`
       update admin_private.commercial_provider_number_owners
       set agent_ref = 'agent_seat_c'
       where e164 = '${seat("C")[6]}' and environment = 'dev'
     `)
-    const ended = await settled("C", "call_ops_settle", token, "call_ended", { bodyLabel: "end" })
+    const ended = await settled("C", "call_ops_settle", token, "call_ended", { agentVersion: 0, bodyLabel: "end" })
     expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted" })
     expect(await rows<{ same: boolean; n: number }>(
       `select (period_start = $1::timestamptz) as same, count(*)::int as n
@@ -1423,6 +1429,156 @@ describe("operational call admission", () => {
       set revoked_at = null
       where environment = 'dev' and purpose = 'customer_phone'
     `)
+  })
+
+  it("settles the pinned version through an unrelated test window and a later configuration", async () => {
+    await db.exec(`
+      update admin_private.commercial_telephone_provider_configurations
+      set status = 'revoked', revoked_at = now()
+      where e164 = '${seat("C")[6]}' and revoked_at is null
+    `)
+    await db.exec(`
+      insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+        backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+        telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+        source, status, approved_by, request_id
+      ) values (
+        'dev', '${seat("C")[6]}', 'agent_seat_c', 2, true, true, true, true,
+        'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+        'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+      )
+    `)
+    const opened = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_pinned" }))
+    expect(opened).toMatchObject({ status: "admitted", billable: true, controlledTest: false, agentVersion: 2 })
+    const token = String(opened.admissionRef)
+    expect(await rows<{ agent_version: number }>(
+      "select agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ agent_version: 2 }])
+    expect(await settled("C", "call_ops_pinned", token, "call_started", { agentVersion: 2, bodyLabel: "start" })).toMatchObject({
+      outcome: "accepted",
+      callScope: "customer_phone",
+    })
+    await db.exec(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${seat("C")[3]}', '${CUSTOMER}', '${seat("C")[1]}', '${seat("C")[2]}', 1,
+        '${seat("C")[6]}', 'agent_seat_c', 2, '+447700900444', 'DIRECT_REACHABILITY', 'dev',
+        'open', now() + interval '30 minutes', gen_random_uuid()
+      )
+    `)
+    const missing = await settled("C", "call_ops_pinned", null, "call_ended", { bodyLabel: "missing-token" })
+    expect(missing).toMatchObject({ outcome: "unknown_binding" })
+    const wrongToken = await settled("C", "call_ops_pinned", "adm_" + "cd".repeat(16), "call_analyzed", { bodyLabel: "wrong-token" })
+    expect(wrongToken).toMatchObject({ outcome: "unknown_binding" })
+    const webCall = await settled("C", "call_ops_pinned", token, "call_ended", {
+      toNumber: null,
+      callScope: "admin_web_qa",
+      agentVersion: 2,
+      bodyLabel: "web-switch",
+    })
+    expect(webCall).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ call_scope: string }>(
+      "select call_scope from public.telloya_voice_leads where provider_call_ref = 'call_ops_pinned'",
+    )).toEqual([{ call_scope: "customer_phone" }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_pinned'",
+    )).toEqual([{ n: 0 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_telephone_test_call_refs where provider_call_id = 'call_ops_pinned'",
+    )).toEqual([{ n: 0 }])
+    await db.exec(`
+      update admin_private.commercial_telephone_provider_configurations
+      set status = 'revoked', revoked_at = now()
+      where e164 = '${seat("C")[6]}' and revoked_at is null
+    `)
+    await db.exec(`
+      insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+        backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+        telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+        source, status, approved_by, request_id
+      ) values (
+        'dev', '${seat("C")[6]}', 'agent_seat_c', 3, true, true, true, true,
+        'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+        'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+      )
+    `)
+    const rotated = await settled("C", "call_ops_pinned", token, "call_ended", { agentVersion: 3, bodyLabel: "rotated" })
+    expect(rotated).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ agent_version: number }>(
+      "select agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ agent_version: 2 }])
+    await db.exec(`
+      update admin_private.commercial_telephone_provider_configurations
+      set status = 'revoked', revoked_at = now()
+      where e164 = '${seat("C")[6]}' and agent_version = 3 and revoked_at is null
+    `)
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_other_1'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const stale = await settled("C", "call_ops_pinned", token, "call_ended", { agentVersion: 2, bodyLabel: "stale-owner" })
+    expect(stale).toMatchObject({ outcome: "unknown_binding" })
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_seat_c'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const ended = await settled("C", "call_ops_pinned", token, "call_ended", { agentVersion: 2, bodyLabel: "end" })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted", callScope: "customer_phone" })
+    await db.exec(`
+      update admin_private.commercial_telephone_test_sessions
+      set status = 'expired'
+      where allocated_e164 = '${seat("C")[6]}' and status = 'open'
+    `)
+    await db.exec(`
+      insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+        backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+        telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+        source, status, approved_by, request_id
+      ) values (
+        'dev', '${seat("C")[6]}', 'agent_seat_c', 3, true, true, true, true,
+        'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+        'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+      )
+    `)
+    const replay = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_pinned" }))
+    expect(replay).toMatchObject({ status: "replay", agentVersion: 2, billable: true })
+    expect(await rows<{ n: number; same: boolean }>(
+      `select count(*)::int as n, bool_and(period_start = $1::timestamptz) as same
+       from admin_private.commercial_usage_events
+       where provider_call_ref = 'call_ops_pinned'`,
+      [PERIOD_START],
+    )).toEqual([{ n: 1, same: true }])
+    const legacyRef = "adm_" + "ef".repeat(16)
+    await db.query(
+      `insert into admin_private.commercial_usage_admissions(
+        admission_ref, environment, call_scope, provider_call_ref, body_sha256, to_number, agent_ref,
+        subscription_id, business_id, location_id, customer_id, period_start, period_end,
+        decision, state, reason, included_minutes_snapshot, minutes_rollover_snapshot,
+        overage_opt_in_snapshot, expires_at
+      ) values (
+        $1, 'dev', 'customer_phone', 'call_ops_unpinned', $2, $3, 'agent_seat_c',
+        $4, $5, $6, $7, $8, $9,
+        'admitted', 'reserved', 'allow_included', 120, false,
+        false, now() + interval '30 minutes'
+      )`,
+      [legacyRef, hashFor("unpinned-body"), seat("C")[6], seat("C")[3], seat("C")[1], seat("C")[2], CUSTOMER, PERIOD_START, PERIOD_END],
+    )
+    const unpinned = await settled("C", "call_ops_unpinned", legacyRef, "call_started", { agentVersion: 2, bodyLabel: "unpinned" })
+    expect(unpinned).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ state: string; agent_version: number | null }>(
+      "select state, agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [legacyRef],
+    )).toEqual([{ state: "reserved", agent_version: null }])
   })
 })
 

@@ -2484,8 +2484,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     // entries ending at 20261211160000. That file is applied and must not be
     // replayed. This file is the only pending repository migration.
     // No release row, no LIVE change, no forwarding verification, and no charge.
-    // Repository file: 33876 bytes. MD5 251e697e7e5aef276271a567d3a11905.
-    // SHA-256 927998d7fe7bb42030a039fc5cae24f61e5e53c8c9fef19719a2f5892bbbd750.
+    // Repository file: 37442 bytes. MD5 5d52078b38059487bdf1b91a77336936.
+    // SHA-256 0c8d6c58890777854b330a0fa53d755571b58db2c08a09e086e26ad30ba5a8a4.
     version: "20261211210000",
     filename: "20261211210000_telloya_operational_admission_v1.sql",
     step: "Telloya operational call admission",

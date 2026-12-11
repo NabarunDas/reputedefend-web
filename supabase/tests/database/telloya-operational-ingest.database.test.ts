@@ -1003,7 +1003,7 @@ describe("Telloya operational ingest", () => {
     })
   })
 
-  it("classifies an open telephone-test window as non-billable and leaves other calls as customer usage", async () => {
+  it("does not classify a loose test window as this call and leaves an exact other number as customer usage", async () => {
     const release = (await rows<{ id: string }>(
       `insert into admin_private.commercial_connection_test_releases(
         subscription_id, customer_id, business_id, location_id, configuration_version,
@@ -1046,8 +1046,11 @@ describe("Telloya operational ingest", () => {
       capturedAnswers: {},
       summary: "Awaiting analysis.",
     }))
-    expect(correlated).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    expect(correlated).toMatchObject({ outcome: "unknown_binding" })
     expect(await billedCustomerPhone("call_ops_window")).toBe(0)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_window'",
+    )).toEqual([{ n: 0 }])
     const wrongCaller = await ingest(event({
       event: "call_ended",
       callId: "call_ops_wrong_caller",
@@ -1136,7 +1139,7 @@ describe("Telloya operational ingest", () => {
       capturedAnswers: {},
       summary: "Awaiting analysis.",
     }))
-    expect(claimedWeb).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    expect(claimedWeb).toMatchObject({ outcome: "unknown_binding" })
     expect(await billedCustomerPhone("call_ops_claimed_web")).toBe(0)
     const conflict = await ingest(event({
       callId: "call_ops_window",
@@ -1146,38 +1149,44 @@ describe("Telloya operational ingest", () => {
       forwardingSource: "provider_call_field",
       startedAt,
     }))
-    expect(conflict.outcome).toBe("conflict")
-    expect(await rows<{ forwarded_from: string }>(
-      "select forwarded_from from admin_private.commercial_telephone_test_call_refs where provider_call_id = 'call_ops_window'",
-    )).toEqual([{ forwarded_from: "+441242555010" }])
+    expect(conflict.outcome).toBe("unknown_binding")
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_telephone_test_call_refs where provider_call_id = 'call_ops_window'",
+    )).toEqual([{ n: 0 }])
     const rejected = await ingest(event({
       callId: "call_ops_rejected_shape",
       bodySha256: "not-a-hash",
       fromNumber: "+447700900111",
       startedAt,
     }))
-    expect(rejected.outcome).toBe("rejected")
+    expect(rejected.outcome).toBe("unknown_binding")
     expect(await rows<{ n: number }>(
-      "select count(*)::int as n from admin_private.commercial_telephone_test_call_refs where provider_call_id in ('call_ops_wrong_caller', 'call_ops_wrong_agent', 'call_ops_window_web', 'call_ops_late_start', 'call_ops_rejected_shape')",
+      "select count(*)::int as n from admin_private.commercial_telephone_test_call_refs where provider_call_id in ('call_ops_window', 'call_ops_claimed_web', 'call_ops_wrong_caller', 'call_ops_wrong_agent', 'call_ops_window_web', 'call_ops_late_start', 'call_ops_rejected_shape')",
     )).toEqual([{ n: 0 }])
     await db.query(
       "update admin_private.commercial_telephone_test_sessions set status = 'expired', expires_at = now() - interval '1 minute' where allocated_e164 = $1 and status = 'open'",
       [NUMBER_A],
     )
-    const delayed = await ingest(event({
-      callId: "call_ops_window",
-      bodySha256: digest("call_ops_window-analyzed"),
-      fromNumber: "+447700900111",
-      forwardedFrom: "+441242555010",
-      forwardingSource: "provider_call_field",
-      startedAt,
-    }))
-    expect(delayed).toMatchObject({ outcome: "accepted", callScope: "controlled_telephone_test" })
+    const delayed = (await rows<{ result: Ingest }>(
+      "select public.telloya_operational_ingest_event_v1($1::jsonb) as result",
+      [JSON.stringify(event({
+        callId: "call_ops_window",
+        bodySha256: digest("call_ops_window-analyzed"),
+        fromNumber: "+447700900111",
+        forwardedFrom: "+441242555010",
+        forwardingSource: "provider_call_field",
+        startedAt,
+      }))],
+    ))[0]?.result
+    expect(delayed?.outcome).toBe("unknown_binding")
     expect(await billedCustomerPhone("call_ops_window")).toBe(0)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_window'",
+    )).toEqual([{ n: 0 }])
     const summaries = await rows<{ label: string; summary: string }>(
       "select label, summary from admin_private.commercial_telephone_test_summaries",
     )
-    expect(summaries).toEqual([{ label: "controlled_test", summary: "Caller asked about a birthday cake." }])
+    expect(summaries).toEqual([])
   })
 
   it("classifies one admitted direct call as non-billable and quarantines every other call on that DEV number", async () => {

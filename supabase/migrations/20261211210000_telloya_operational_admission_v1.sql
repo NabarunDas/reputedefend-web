@@ -13,9 +13,15 @@
 -- An open test window stays on the direct-test reserve. A forwarded connection
 -- window is not admitted there, and this file does not treat it as verified.
 -- Customer-phone settlement requires the echoed admission reference on every
--- lifecycle event. The release gates a new admission. It does not reopen an
--- unbound customer call after it is closed or revoked. A wrong agent is
--- rejected before the admission row is bound.
+-- lifecycle event for that call. Another open test window on the same number
+-- does not exempt it. Only an exact test binding, an exact test call ref, or
+-- a web call that is not already a customer-phone call stays off that check.
+-- A missing destination cannot turn a known phone call into a web call.
+-- The release gates a new admission. It does not reopen an unbound customer
+-- call after it is closed or revoked. The agent and the agent version approved
+-- at admission are stored on the admission row. Later events match that
+-- snapshot. A later configuration change does not rewrite it. A wrong agent
+-- is rejected before the admission row is bound.
 
 
 CREATE TABLE admin_private.commercial_operational_releases (
@@ -61,6 +67,18 @@ REVOKE ALL ON FUNCTION admin_private.commercial_operational_release_open_v1(text
 COMMENT ON FUNCTION admin_private.commercial_operational_release_open_v1(text) IS
   'True only when a later release has opened customer-phone admission for that environment. This migration inserts no row.';
 
+-- Nullable on purpose. Rows created before this column have no pinned version.
+-- They are not backfilled from the current configuration.
+ALTER TABLE admin_private.commercial_usage_admissions
+  ADD COLUMN agent_version integer;
+
+ALTER TABLE admin_private.commercial_usage_admissions
+  ADD CONSTRAINT commercial_usage_admissions_agent_version_range
+  CHECK (agent_version IS NULL OR (agent_version >= 0 AND agent_version <= 999999999));
+
+COMMENT ON COLUMN admin_private.commercial_usage_admissions.agent_version IS
+  'Agent version approved when this admission was opened. Null on older rows. Settlement matches this snapshot and does not read a later configuration.';
+
 CREATE FUNCTION public.commercial_operational_reserve_inbound_v1(p_payload jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -75,6 +93,7 @@ DECLARE
   decided jsonb;
   config admin_private.commercial_telephone_provider_configurations%ROWTYPE;
   owner admin_private.commercial_provider_number_owners%ROWTYPE;
+  pinned integer;
 BEGIN
   IF p_payload IS NULL OR pg_catalog.jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN
     RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'rejected_payload', 'billable', false, 'controlledTest', false);
@@ -134,7 +153,23 @@ BEGIN
   decided := public.commercial_usage_reserve_inbound_v1(p_payload);
   decided := decided || pg_catalog.jsonb_build_object('controlledTest', false);
   IF decided ->> 'status' IN ('admitted', 'replay') AND coalesce(decided ->> 'billable', 'false') = 'true' THEN
-    decided := decided || pg_catalog.jsonb_build_object('agentVersion', config.agent_version);
+    -- Pin the version that approved this call. A replay does not copy a later configuration.
+    IF decided ->> 'status' = 'admitted' THEN
+      UPDATE admin_private.commercial_usage_admissions AS admission
+      SET agent_version = config.agent_version
+      WHERE admission.admission_ref = decided ->> 'admissionRef'
+        AND admission.environment = env
+        AND admission.call_scope = 'customer_phone'
+        AND admission.decision = 'admitted'
+        AND admission.agent_version IS NULL;
+    END IF;
+    SELECT admission.agent_version INTO pinned
+    FROM admin_private.commercial_usage_admissions AS admission
+    WHERE admission.admission_ref = decided ->> 'admissionRef'
+      AND admission.environment = env;
+    IF pinned IS NOT NULL THEN
+      decided := decided || pg_catalog.jsonb_build_object('agentVersion', pinned);
+    END IF;
   END IF;
   RETURN decided;
 END;
@@ -160,7 +195,6 @@ DECLARE
   v_number text;
   v_quoted text;
   v_event_agent text;
-  v_agent_version integer;
   v_now timestamptz;
   v_owner admin_private.commercial_provider_number_owners%ROWTYPE;
   v_row admin_private.commercial_usage_admissions%ROWTYPE;
@@ -216,28 +250,26 @@ BEGIN
   FOR UPDATE;
 
   -- Identity is checked before any reservation, expiry, or bind update.
+  -- The version is the one stored on this admission, not the current configuration.
   IF v_event_agent IS NOT NULL AND v_event_agent IS DISTINCT FROM v_row.agent_ref THEN
     RETURN pg_catalog.jsonb_build_object(
       'status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'admissionRef', v_row.admission_ref
     );
   END IF;
-  IF p_event ? 'agentVersion' AND pg_catalog.jsonb_typeof(p_event->'agentVersion') IS DISTINCT FROM 'null' THEN
-    IF (p_event->>'agentVersion') !~ '^[0-9]+$' THEN
-      RETURN pg_catalog.jsonb_build_object('status', 'rejected', 'reason', 'rejected_payload', 'billable', false, 'admissionRef', v_row.admission_ref);
-    END IF;
-    SELECT config.agent_version INTO v_agent_version
-    FROM admin_private.commercial_telephone_provider_configurations config
-    WHERE config.e164 = v_row.to_number
-      AND config.environment = v_row.environment
-      AND config.revoked_at IS NULL
-      AND config.status = 'current'
-    ORDER BY config.approved_at DESC
-    LIMIT 1;
-    IF NOT FOUND OR v_agent_version IS DISTINCT FROM (p_event->>'agentVersion')::integer THEN
+  IF v_row.agent_version IS NULL THEN
+    IF p_event ? 'agentVersion' AND pg_catalog.jsonb_typeof(p_event -> 'agentVersion') IS DISTINCT FROM 'null' THEN
       RETURN pg_catalog.jsonb_build_object(
         'status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'admissionRef', v_row.admission_ref
       );
     END IF;
+  ELSIF NOT (p_event ? 'agentVersion')
+    OR pg_catalog.jsonb_typeof(p_event -> 'agentVersion') IS DISTINCT FROM 'number'
+    OR (p_event ->> 'agentVersion') !~ '^[0-9]+$'
+    OR (p_event ->> 'agentVersion')::integer IS DISTINCT FROM v_row.agent_version
+  THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'admissionRef', v_row.admission_ref
+    );
   END IF;
 
   IF v_row.decision IS DISTINCT FROM 'admitted' OR v_row.to_number IS DISTINCT FROM v_number THEN
@@ -375,6 +407,8 @@ DECLARE
   v_result jsonb;
   v_token text;
   v_bind jsonb;
+  v_exact_test boolean := false;
+  v_customer_call boolean := false;
 BEGIN
   PERFORM pg_catalog.set_config('telloya.telephone_test_session', '', true);
   PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '', true);
@@ -549,30 +583,64 @@ BEGIN
       END IF;
     END IF;
   END IF;
-  -- Release state gates a new reservation only. Settlement of an owned number
-  -- still requires the echoed admission, including after the release is revoked.
-  -- An open test window and an agent-test binding stay on their own paths.
-  IF v_session IS NULL
+  -- Classify this call from its own rows. Another open session on the number
+  -- is not a binding for this call.
+  IF v_env IN ('dev', 'production') AND v_call ~ '^[A-Za-z0-9_-]{1,128}$' THEN
+    v_exact_test := v_existing.provider_call_id IS NOT NULL
+      OR EXISTS (
+        SELECT 1 FROM admin_private.commercial_agent_test_bindings binding
+        WHERE binding.provider_call_id = v_call
+      )
+      OR EXISTS (
+        SELECT 1 FROM admin_private.commercial_telephone_admissions admission
+        WHERE admission.environment = v_env
+          AND admission.provider_call_id = v_call
+      );
+    v_customer_call := EXISTS (
+      SELECT 1 FROM admin_private.commercial_usage_admissions admission
+      WHERE admission.environment = v_env
+        AND admission.provider_call_ref = v_call
+        AND admission.call_scope = 'customer_phone'
+        AND admission.decision = 'admitted'
+    ) OR EXISTS (
+      SELECT 1 FROM public.telloya_voice_leads lead
+      WHERE lead.environment = v_env
+        AND lead.provider_call_ref = v_call
+        AND lead.call_scope = 'customer_phone'
+    );
+  END IF;
+  -- A known phone call cannot be reclassified by dropping its destination.
+  IF v_customer_call AND NOT v_exact_test AND (
+    v_to IS NULL OR v_to !~ '^\+[1-9][0-9]{7,14}$'
+  ) THEN
+    IF $1 ->> 'event' IN ('call_started', 'call_ended', 'call_analyzed', 'call_inbound')
+      AND coalesce($1 ->> 'bodySha256', '') ~ '^[0-9a-f]{64}$'
+    THEN
+      PERFORM admin_private.telloya_operational_diagnostic_v1(
+        v_env, $1 ->> 'event', v_call, $1 ->> 'bodySha256', 'admission_unbound'
+      );
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('outcome', 'unknown_binding');
+  END IF;
+  -- Release state gates a new reservation only. Settlement of this call still
+  -- requires its own echoed admission, including when another test window is
+  -- open and after the release is revoked. An exact test binding or test ref
+  -- for this call stays on its own path. A loose match to some other session
+  -- does not.
+  IF NOT v_exact_test
     AND v_env IN ('dev', 'production')
     AND v_call ~ '^[A-Za-z0-9_-]{1,128}$'
-    AND v_to ~ '^\+[1-9][0-9]{7,14}$'
-    AND v_existing.provider_call_id IS NULL
-    AND NOT EXISTS (
-      SELECT 1 FROM admin_private.commercial_agent_test_bindings binding
-      WHERE binding.provider_call_id = v_call
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM admin_private.commercial_telephone_test_sessions session
-      WHERE session.environment = v_env
-        AND session.allocated_e164 = v_to
-        AND session.status = 'open'
-        AND session.expires_at > pg_catalog.now()
-    )
-    AND EXISTS (
-      SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
-      WHERE owner_row.provider = 'telloya_voice'
-        AND owner_row.environment = v_env
-        AND owner_row.e164 = v_to
+    AND (
+      v_customer_call
+      OR (
+        v_to ~ '^\+[1-9][0-9]{7,14}$'
+        AND EXISTS (
+          SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
+          WHERE owner_row.provider = 'telloya_voice'
+            AND owner_row.environment = v_env
+            AND owner_row.e164 = v_to
+        )
+      )
     )
   THEN
     IF EXISTS (
@@ -584,6 +652,8 @@ BEGIN
         AND receipt.processing_status = 'accepted'
     ) THEN
       PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '', true);
+      PERFORM pg_catalog.set_config('telloya.telephone_test_session', '', true);
+      v_session := NULL;
     ELSIF $1 ->> 'event' NOT IN ('call_started', 'call_ended', 'call_analyzed')
       OR coalesce($1 ->> 'bodySha256', '') !~ '^[0-9a-f]{64}$'
       OR v_agent !~ '^[A-Za-z0-9_-]{8,128}$'
@@ -620,6 +690,8 @@ BEGIN
         AND v_bind ->> 'agentRef' = v_agent
       THEN
         PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '', true);
+        PERFORM pg_catalog.set_config('telloya.telephone_test_session', '', true);
+        v_session := NULL;
       ELSE
         IF coalesce($1 ->> 'bodySha256', '') ~ '^[0-9a-f]{64}$' THEN
           PERFORM admin_private.telloya_operational_diagnostic_v1(
@@ -678,7 +750,7 @@ REVOKE ALL ON FUNCTION public.telloya_operational_ingest_event_v1(p_event jsonb)
 GRANT EXECUTE ON FUNCTION public.telloya_operational_ingest_event_v1(p_event jsonb) TO service_role;
 
 COMMENT ON FUNCTION public.telloya_operational_ingest_event_v1(jsonb) IS
-  'Same named p_event contract. An owned customer number is metered only when the echoed admission reference binds the admitted owner, number, and agent before any lead, usage, or notification row. A closed or revoked release does not restore unbound customer scope, and it does not stop a call that was already admitted. A direct or agent test stays on its own path. A forwarded test is not marked verified. No mail is sent from this function.';
+  'Same named p_event contract. An owned customer number is metered only when the echoed admission reference binds the admitted owner, number, agent, and pinned agent version before any lead, usage, or notification row. Another open test window does not exempt that call. A closed or revoked release does not restore unbound customer scope, and it does not stop a call that was already admitted. An exact direct or agent-test binding stays on its own path. A forwarded test is not marked verified. No mail is sent from this function.';
 
 CREATE OR REPLACE FUNCTION public.admin_commercial_activation_preflight_v1(
   p_token text,

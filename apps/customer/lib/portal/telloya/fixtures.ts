@@ -114,7 +114,7 @@ function filterEnquiries(locationName: string) {
 function forwardingFor(state: TelloyaFixtureState) {
   if (state === "pending") return "Call forwarding is not active yet."
   if (state === "suspended") return "Call forwarding is paused while this service is suspended."
-  return "Call forwarding is active for this service."
+  return "Forwarding from your own number is still outstanding and is not verified. A direct test and a delivered test notice do not verify it."
 }
 
 export function telloyaOverviewFixture(
@@ -320,7 +320,7 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
     notes: [
       "Usage minutes are counted across your subscription.",
       "Call and enquiry totals on the dashboard follow the selected location.",
-      "You are charged only for additional minutes actually used, up to your monthly limit.",
+      "Additional minutes are recorded only up to the accepted monthly limit. No payment is taken on this page.",
     ],
   }
 }

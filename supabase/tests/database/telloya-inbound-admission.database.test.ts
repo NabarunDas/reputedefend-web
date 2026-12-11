@@ -292,7 +292,7 @@ describe("inbound admission reservation", () => {
     expect(first).toMatchObject({
       status: "admitted",
       reason: "allow_included",
-      reserveSeconds: 60,
+      reserveSeconds: 0,
       billable: true,
       agentRef: "agent_seat_a",
       providerCallRef: "call_basic",
@@ -366,6 +366,57 @@ describe("inbound admission reservation", () => {
     expect(period?.period_start.startsWith("2026-11-01")).toBe(true)
   })
 
+  it("meters a five-minute call that starts at 119 minutes and then blocks the next call", async () => {
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.commercial_usage_events(
+        environment, provider_call_ref, call_scope, subscription_id, business_id, location_id,
+        period_start, period_end, duration_seconds, duration_quality, body_sha256, plan_version_id,
+        included_minutes_snapshot, minutes_rollover_snapshot, overage_opt_in_snapshot
+      ) values (
+        'dev', 'seed_a_119', 'customer_phone', $1, $2, $3,
+        $4, $5, 7140, 'confirmed', $6, $7,
+        120, false, false
+      )`,
+      [seat("A")[3], seat("A")[1], seat("A")[2], PERIOD_START, PERIOD_END, hashFor("seed-a-119"), PLAN],
+    )
+    await db.exec("set session_replication_role = origin")
+    expect(await reserve(command("A", { providerCallRef: "call_119" }))).toMatchObject({
+      status: "admitted",
+      reason: "allow_included",
+      reserveSeconds: 0,
+      billable: true,
+    })
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.commercial_usage_events(
+        environment, provider_call_ref, call_scope, subscription_id, business_id, location_id,
+        period_start, period_end, duration_seconds, duration_quality, body_sha256, plan_version_id,
+        included_minutes_snapshot, minutes_rollover_snapshot, overage_opt_in_snapshot
+      ) values (
+        'dev', 'seed_a_five', 'customer_phone', $1, $2, $3,
+        $4, $5, 300, 'confirmed', $6, $7,
+        120, false, false
+      )`,
+      [seat("A")[3], seat("A")[1], seat("A")[2], PERIOD_START, PERIOD_END, hashFor("seed-a-five"), PLAN],
+    )
+    await db.exec("set session_replication_role = origin")
+    expect(await reserve(command("A", { providerCallRef: "call_after_124" }))).toMatchObject({
+      status: "denied",
+      reason: "allowance_exhausted",
+      billable: false,
+    })
+    const seconds = Number((await rows<{ seconds: number }>(
+      "select coalesce(sum(duration_seconds), 0)::int as seconds from admin_private.commercial_usage_events where subscription_id = $1::uuid and call_scope = 'customer_phone'",
+      [seat("A")[3]],
+    ))[0]?.seconds)
+    expect(seconds).toBe(7440)
+    expect(await reservations("call_after_124")).toBe(0)
+    await db.exec("set session_replication_role = replica")
+    await db.query("delete from admin_private.commercial_usage_events where provider_call_ref in ('seed_a_119', 'seed_a_five')")
+    await db.exec("set session_replication_role = origin")
+  })
+
   it("denies a further minute when the included allowance is exhausted and overage is off", async () => {
     expect(await reserve(command("X", { providerCallRef: "call_exhausted" }))).toMatchObject({
       status: "denied",
@@ -375,19 +426,44 @@ describe("inbound admission reservation", () => {
     expect(await reservations("call_exhausted")).toBe(0)
   })
 
-  it("allows one overage minute inside the accepted cap and denies the minute that would pass it", async () => {
+  it("allows another call inside the accepted extra minute and blocks once that minute is completed", async () => {
     expect(await reserve(command("B", { providerCallRef: "call_overage" }))).toMatchObject({
       status: "admitted",
       reason: "allow_overage",
+      reserveSeconds: 0,
       billable: true,
     })
-    expect(await reserve(command("B", { providerCallRef: "call_overage_cap", bodySha256: HASH_B }))).toMatchObject({
+    expect(await reserve(command("B", { providerCallRef: "call_overage_open", bodySha256: HASH_B }))).toMatchObject({
+      status: "admitted",
+      reason: "allow_overage",
+      reserveSeconds: 0,
+      billable: true,
+    })
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.commercial_usage_events(
+        environment, provider_call_ref, call_scope, subscription_id, business_id, location_id,
+        period_start, period_end, duration_seconds, duration_quality, body_sha256, plan_version_id,
+        included_minutes_snapshot, minutes_rollover_snapshot, overage_opt_in_snapshot,
+        overage_rate_minor_snapshot, overage_cap_minor_snapshot, overage_consent_at
+      ) values (
+        'dev', 'seed_b_completed_extra', 'customer_phone', $1, $2, $3,
+        $4, $5, 60, 'confirmed', $6, $7,
+        120, false, true, 25, 25, $8
+      )`,
+      [seat("B")[3], seat("B")[1], seat("B")[2], PERIOD_START, PERIOD_END, hashFor("seed-b-extra"), PLAN, CONSENT_AT],
+    )
+    await db.exec("set session_replication_role = origin")
+    expect(await reserve(command("B", { providerCallRef: "call_overage_cap", bodySha256: hashFor("over-cap") }))).toMatchObject({
       status: "denied",
       reason: "spending_cap_exhausted",
       billable: false,
     })
     expect(await reservations("call_overage")).toBe(1)
     expect(await reservations("call_overage_cap")).toBe(0)
+    await db.exec("set session_replication_role = replica")
+    await db.query("delete from admin_private.commercial_usage_events where provider_call_ref = 'seed_b_completed_extra'")
+    await db.exec("set session_replication_role = origin")
   })
 
   it("keeps an in-progress admission on the original period when the subscription renews", async () => {
@@ -586,7 +662,7 @@ describe("inbound admission reservation", () => {
       status: "accepted",
       billable: true,
       admissionRef: held.admissionRef,
-      reserveSeconds: 60,
+      reserveSeconds: 0,
     })
     expect(await ingest(started)).toMatchObject({ status: "replay", billable: false, reason: "duplicate_delivery", admissionRef: held.admissionRef })
     const ended = ingestCommand("A", "call_ended", "call_ingest_hold", held.admissionRef ?? null)
@@ -995,7 +1071,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
     if (root) await rm(root, { recursive: true, force: true })
   })
 
-  it("lets only one of two simultaneous calls take the last included minute", async () => {
+  it("admits two simultaneous calls that both see completed usage below the allowance", async () => {
     const first = heldSession()
     const second = heldSession()
     try {
@@ -1007,9 +1083,10 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
       const waiting = Number(await psql("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = 'inboundadmit'"))
       expect(waiting).toBeGreaterThan(0)
       await first.query("COMMIT;")
-      const denied = await pending
-      expect(denied.stderr + denied.stdout).toContain("allowance_exhausted")
-      expect(await psql("select count(*) from admin_private.commercial_usage_admissions where state = 'reserved' and subscription_id = '" + seat("A")[3] + "'")).toBe("1")
+      const alsoAdmitted = await pending
+      expect(alsoAdmitted.stderr + alsoAdmitted.stdout).toContain("admitted")
+      expect(alsoAdmitted.stderr + alsoAdmitted.stdout).not.toContain("allowance_exhausted")
+      expect(await psql("select count(*) from admin_private.commercial_usage_admissions where state = 'reserved' and subscription_id = '" + seat("A")[3] + "'")).toBe("2")
       expect(await psql("select count(*) from admin_private.commercial_usage_reservations where provider_call_ref in ('call_race_1', 'call_race_2')")).toBe("0")
       const winner = (admitted.stdout.match(/adm_[0-9a-f]{32}/) ?? [])[0]
       expect(winner).toBeTruthy()
@@ -1048,7 +1125,10 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
       expect(loser).toContain("unmatched_admission")
       expect(loser).toContain("\"billable\": false")
       expect(await psql("select count(*) from admin_private.commercial_usage_reservations where provider_call_ref = 'call_race_winner'")).toBe("1")
+      expect(await psql("select reserved_seconds from admin_private.commercial_usage_reservations where provider_call_ref = 'call_race_winner'")).toBe("0")
       expect(await psql("select count(*) from admin_private.commercial_usage_events where provider_call_ref in ('call_race_winner', 'call_race_loser')")).toBe("1")
+      const stillInside = await psql(reserveSql("call_race_after_completion"))
+      expect(stillInside).toContain("admitted")
     } finally {
       first.end()
       second.end()
@@ -1105,7 +1185,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
     }
   })
 
-  it("blocks a second overage call until a hold has become one reservation", async () => {
+  it("admits a second call while the authorised extra minute is still open, then blocks after that minute is completed", async () => {
     const opened = JSON.parse(await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("B", { bodyLabel: "hold-race" })))) as ReserveResult
     expect(opened.status).toBe("admitted")
     const binder = heldSession()
@@ -1125,10 +1205,26 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
       const waiting = Number(await psql("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = 'inboundadmit'"))
       expect(waiting).toBeGreaterThan(0)
       await binder.query("COMMIT;")
-      const denied = await pending
-      expect(denied.stderr + denied.stdout).toContain("spending_cap_exhausted")
-      expect(await psql("select count(*) from admin_private.commercial_usage_reservations where provider_call_ref = 'call_hold_race' and state = 'open'")).toBe("1")
-      expect(await psql("select count(*) from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("B:second-overage") + "'")).toBe("0")
+      const alsoAdmitted = await pending
+      expect(alsoAdmitted.stderr + alsoAdmitted.stdout).toContain("admitted")
+      expect(alsoAdmitted.stderr + alsoAdmitted.stdout).not.toContain("spending_cap_exhausted")
+      expect(await psql("select reserved_seconds from admin_private.commercial_usage_reservations where provider_call_ref = 'call_hold_race' and state = 'open'")).toBe("0")
+      expect(await psql("select count(*) from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("B:second-overage") + "'")).toBe("1")
+      await psql(`set session_replication_role = replica;
+        insert into admin_private.commercial_usage_events(
+          environment, provider_call_ref, call_scope, subscription_id, business_id, location_id,
+          period_start, period_end, duration_seconds, duration_quality, body_sha256, plan_version_id,
+          included_minutes_snapshot, minutes_rollover_snapshot, overage_opt_in_snapshot,
+          overage_rate_minor_snapshot, overage_cap_minor_snapshot, overage_consent_at
+        ) values (
+          'dev', 'seed_b_race_completed', 'customer_phone', '${seat("B")[3]}', '${seat("B")[1]}', '${seat("B")[2]}',
+          '${PERIOD_START}', '${PERIOD_END}', 60, 'confirmed', '${hashFor("seed-b-race-extra")}', '${PLAN}',
+          120, false, true, 25, 25, '${CONSENT_AT}'
+        );
+        set session_replication_role = origin;`)
+      const blocked = await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("B", { bodyLabel: "after-extra-minute" })))
+      expect(blocked).toContain("spending_cap_exhausted")
+      expect(await psql("select count(*) from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("B:after-extra-minute") + "'")).toBe("0")
     } finally {
       binder.end()
       caller.end()

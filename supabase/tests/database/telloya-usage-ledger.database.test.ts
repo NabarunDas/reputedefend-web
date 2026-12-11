@@ -368,15 +368,18 @@ describe("subscription usage ledger", () => {
       durationQuality: "missing",
       bodySha256: HASH_A,
     }))).status).toBe("accepted")
-    expect(await reserved(SUB_A, PERIOD_START, PERIOD_END)).toBe(60)
+    expect(await reserved(SUB_A, PERIOD_START, PERIOD_END)).toBe(0)
     expect(await reserved(SUB_A, PERIOD_END, NEXT_END)).toBe(0)
     expect(await reserved(SUB_B, PERIOD_END, NEXT_END)).toBe(0)
+    expect(await rows<{ reserved_seconds: number; period_start: string }>(
+      "select reserved_seconds, period_start::text from admin_private.commercial_usage_reservations where provider_call_ref = 'call_customer_1'",
+    )).toEqual([expect.objectContaining({ reserved_seconds: 0, period_start: expect.stringContaining("2026-11-01") })])
 
     await db.query(
       "update public.commercial_subscriptions set current_period_start = $2::timestamptz, current_period_end = $3::timestamptz where id = $1::uuid",
       [SUB_A, PERIOD_END, NEXT_END],
     )
-    expect(await reserved(SUB_A, PERIOD_START, PERIOD_END)).toBe(60)
+    expect(await reserved(SUB_A, PERIOD_START, PERIOD_END)).toBe(0)
     expect(await reserved(SUB_A, PERIOD_END, NEXT_END)).toBe(0)
 
     const ended = await apply(payload({
@@ -592,9 +595,15 @@ describe("subscription usage ledger", () => {
       period: periodB,
       nowMs: periodB.startMs + 1,
     })).outcome).toBe("allow_included")
-    expect(denyReason(evaluateUsage(position({
+    expect(evaluateUsage(position({
       confirmedCustomerSeconds: secondsA,
       openReservationSeconds: 60,
+      period: periodA,
+      nowMs: periodA.startMs + 1,
+      snapshot: { tier: "BASIC", includedMinutes: 120, minutesRollover: false, overageOptIn: true, overageRateMinor: 25, overageCapMinor: 25 },
+    }))).toMatchObject({ outcome: "allow_overage", reserveSeconds: 0, chargeCreated: false })
+    expect(denyReason(evaluateUsage(position({
+      confirmedCustomerSeconds: secondsA + 60,
       period: periodA,
       nowMs: periodA.startMs + 1,
       snapshot: { tier: "BASIC", includedMinutes: 120, minutesRollover: false, overageOptIn: true, overageRateMinor: 25, overageCapMinor: 25 },

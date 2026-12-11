@@ -2456,6 +2456,24 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.admin_commercial_preview_test_notice_v1",
     },
   },
+  {
+    // Completed-call metering. Source only. The canonical source ledger before
+    // this file is 153 entries ending at 20261210140000. The verified DEV
+    // ledger stays 149 entries at 20261208210000. Historical 60-second
+    // reservation rows are not deleted. New bindings store 0 seconds.
+    // No charge, message, LIVE change, or forwarding verification.
+    version: "20261211160000",
+    filename: "20261211160000_telloya_completed_call_metering_v1.sql",
+    step: "Telloya completed-call metering",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya completed-call metering",
+      probe: "admin_private.commercial_usage_reserve_inbound_v1",
+    },
+  },
 ]
 
 /**
@@ -2468,7 +2486,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261208210000` (entry 149). Repository migration head is
- * `20261210140000` (source-only, pending — branded test notice and scoped read).
+ * `20261211160000` (source-only, pending — completed-call metering).
+ * `20261210140000` remains source-only.
  * `20261210120000`, `20261209160000`, and `20261209140000` are also source-only
  * in this manifest and must not be replayed. Hosted application of
  * `20261210140000` waits for review. Do not apply it to Production.

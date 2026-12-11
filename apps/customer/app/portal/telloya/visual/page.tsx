@@ -46,7 +46,7 @@ function locationSelector(value: string | undefined) {
 export default async function TelloyaVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ state?: string; surface?: string; selector?: string; location?: string }>
+  searchParams?: Promise<{ state?: string; surface?: string; selector?: string; location?: string; meter?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
@@ -115,10 +115,23 @@ export default async function TelloyaVisualPage({
       </>
     )
   }
-  if (view === "usage") return <>{banner}<TelloyaUsageViewPanel data={telloyaUsageFixture(fixture)} /></>
+  const usage = params.meter === "exhausted"
+    ? {
+        ...telloyaUsageFixture("active"),
+        usedMinutes: 124,
+        remainingMinutes: 0,
+        overageOptIn: false,
+        overageCapMinor: null,
+        notes: [
+          "Used minutes reflect eligible customer calls after recorded corrections.",
+          "Minutes recorded above the allowance are not charged from this page.",
+        ],
+      }
+    : telloyaUsageFixture(fixture)
+  if (view === "usage") return <>{banner}<TelloyaUsageViewPanel data={usage} /></>
   if (view === "settings") return <>{banner}<TelloyaSettingsViewPanel data={telloyaSettingsFixture(fixture)} /></>
   const recentCalls = state === "showcase" || fixture === "active" || fixture === "multi"
     ? telloyaCallsFixture(fixture === "multi" ? "active" : fixture, overview.selectedLocationSelector).slice(0, 3)
     : telloyaCallsFixture(fixture, overview.selectedLocationSelector)
-  return <>{banner}<TelloyaOverviewView data={overview} recentCalls={recentCalls} usage={telloyaUsageFixture(fixture)} /></>
+  return <>{banner}<TelloyaOverviewView data={overview} recentCalls={recentCalls} usage={usage} /></>
 }

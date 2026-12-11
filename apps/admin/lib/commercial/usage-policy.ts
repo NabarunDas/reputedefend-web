@@ -9,7 +9,14 @@
  */
 
 export const TELLOYA_OVERAGE_RATE_MINOR = 25
-export const USAGE_RESERVATION_SECONDS = 60
+/**
+ * Historical reservation rows stored 60 seconds. New admissions do not hold
+ * minutes. Concurrency, abuse, rate and maximum duration are separate from
+ * this allowance and are not implemented as a minute reservation or a mid-call
+ * cutoff. Two calls that both see completed usage below the allowance can both
+ * be admitted and are each metered once when they finish.
+ */
+export const HISTORICAL_RESERVATION_SECONDS = 60
 export const PARTIAL_MINUTE_REVIEW = "REVIEW_BEFORE_CHARGE" as const
 
 export const ownerApprovedIncludedMinutes = {
@@ -44,7 +51,10 @@ export type UsagePosition = {
   period: UsagePeriod
   /** Confirmed customer-phone seconds already in this period. Internal QA is excluded. */
   confirmedCustomerSeconds: number
-  /** Seconds reserved for customer calls that have not ended. */
+  /**
+   * Historical open reservation seconds. They do not change admission.
+   * A call is admitted from completed usage only.
+   */
   openReservationSeconds: number
   /** Customer seconds from the previous period. They must not increase this period. */
   previousPeriodCustomerSeconds: number
@@ -55,7 +65,9 @@ export type UsageDecision =
   | {
       outcome: "allow_included" | "allow_overage"
       billable: true
-      reserveSeconds: number
+      /** Always 0. Admission does not reserve minutes. */
+      reserveSeconds: 0
+      /** Reviewed amount for completed usage only. No charge is created. */
       projectedOverageMinor: number
       chargeCreated: false
     }
@@ -74,6 +86,18 @@ export function proposedBillableMinutes(durationSeconds: number): number {
   }
   if (durationSeconds === 0) return 0
   return Math.ceil(durationSeconds / 60)
+}
+
+/**
+ * Whole extra minutes the accepted cap can pay for at the accepted rate.
+ * Catalogue rounding of a finished call is a later review, not this count.
+ */
+export function authorisedExtraMinutes(snapshot: UsageSnapshot): number {
+  if (!snapshot.overageOptIn) return 0
+  if (snapshot.overageRateMinor !== TELLOYA_OVERAGE_RATE_MINOR) return 0
+  const cap = snapshot.overageCapMinor
+  if (cap == null || !Number.isInteger(cap) || cap < 1) return 0
+  return Math.floor(cap / TELLOYA_OVERAGE_RATE_MINOR)
 }
 
 export function acceptedIncludedMinutes(snapshot: UsageSnapshot): number | null {
@@ -168,13 +192,12 @@ export function evaluateUsage(position: UsagePosition): UsageDecision {
   const includedMinutes = acceptedIncludedMinutes(position.snapshot)
   if (includedMinutes == null) return deny("custom_allowance_not_accepted")
   const includedSeconds = includedMinutes * 60
-  const committedSeconds = position.confirmedCustomerSeconds + position.openReservationSeconds
-  const remainingIncluded = Math.max(0, includedSeconds - committedSeconds)
-  if (remainingIncluded >= USAGE_RESERVATION_SECONDS) {
+  const completed = position.confirmedCustomerSeconds
+  if (completed < includedSeconds) {
     return {
       outcome: "allow_included",
       billable: true,
-      reserveSeconds: USAGE_RESERVATION_SECONDS,
+      reserveSeconds: 0,
       projectedOverageMinor: 0,
       chargeCreated: false,
     }
@@ -183,17 +206,18 @@ export function evaluateUsage(position: UsagePosition): UsageDecision {
   if (position.snapshot.overageRateMinor !== TELLOYA_OVERAGE_RATE_MINOR) return deny("overage_rate_not_accepted")
   const cap = position.snapshot.overageCapMinor
   if (cap == null || !Number.isInteger(cap) || cap < 1) return deny("spending_cap_missing")
+  const authorisedSeconds = includedSeconds + authorisedExtraMinutes(position.snapshot) * 60
+  if (completed >= authorisedSeconds) return deny("spending_cap_exhausted")
   const projected = reviewedOverageMinor({
-    customerSeconds: committedSeconds + USAGE_RESERVATION_SECONDS,
+    customerSeconds: completed,
     includedMinutes,
     rateMinor: TELLOYA_OVERAGE_RATE_MINOR,
     capMinor: cap,
   })
-  if (projected.exceedsCap) return deny("spending_cap_exhausted")
   return {
     outcome: "allow_overage",
     billable: true,
-    reserveSeconds: USAGE_RESERVATION_SECONDS,
+    reserveSeconds: 0,
     projectedOverageMinor: projected.minor,
     chargeCreated: false,
   }

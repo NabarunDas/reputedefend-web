@@ -2461,21 +2461,41 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Completed-call metering. Source only. The verified DEV ledger is 153
-    // entries ending at 20261210140000. Those four files are applied and must
-    // not be replayed. This file is the only pending repository migration.
+    // Completed-call metering. Applied once on DEV as ledger entry 154.
+    // Head 20261211160000. Do not replay this file. Do not apply it to Production.
+    // Earlier notes that called it source-only describe the status before this ledger read.
     // Historical 60-second reservation rows are not deleted. New bindings store
     // 0 seconds. No charge, message, LIVE change, or forwarding verification.
     version: "20261211160000",
     filename: "20261211160000_telloya_completed_call_metering_v1.sql",
     step: "Telloya completed-call metering",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Telloya completed-call metering",
       probe: "admin_private.commercial_usage_reserve_inbound_v1",
+    },
+  },
+
+  {
+    // Operational call admission. Source only. The verified DEV ledger is 154
+    // entries ending at 20261211160000. That file is applied and must not be
+    // replayed. This file is the only pending repository migration.
+    // No release row, no LIVE change, no forwarding verification, and no charge.
+    // Repository file: 21543 bytes. MD5 564276804e64cc3f6df32b224341aa49.
+    // SHA-256 7fd04f6afc0acd83e817c11b3511c74b74a6df362dfcd36b90e47498efd9b8b7.
+    version: "20261211210000",
+    filename: "20261211210000_telloya_operational_admission_v1.sql",
+    step: "Telloya operational call admission",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya operational call admission",
+      probe: "public.commercial_operational_reserve_inbound_v1",
     },
   },
 ]
@@ -2489,14 +2509,17 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
- * ledger head `20261210140000` (entry 153). Repository migration head is
- * `20261211160000` (source-only, pending — completed-call metering).
- * `20261210140000`, `20261210120000`, `20261209160000`, and `20261209140000`
- * are applied on DEV and must not be replayed. Do not apply them to Production.
- * `20261211160000` is the only pending file. Do not apply it to hosted DEV or
- * Production. Earlier notes that called those four files source-only describe
- * the status before this ledger read. The previous verified DEV ledger
- * contained 149 entries and ended at `20261208210000`.
+ * ledger head `20261211160000` (entry 154). Repository migration head is
+ * `20261211210000` (source-only, pending — operational call admission).
+ * `20261211160000` was applied once to DEV and must not be replayed. Do not
+ * apply it to Production. `20261211210000` is the only pending file. Do not
+ * apply it to hosted DEV or Production. `20261210140000`, `20261210120000`,
+ * `20261209160000`, and `20261209140000` are applied on DEV and must not be
+ * replayed. Do not apply them to Production. Earlier notes that called
+ * `20261211160000` source-only describe the status before this ledger read.
+ * The previous verified DEV ledger contained 153 entries and ended at
+ * `20261210140000`. The previous verified DEV ledger contained 149 entries
+ * and ended at `20261208210000`.
  * `20261207180000` is applied exactly once and must not be replayed.
  * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.

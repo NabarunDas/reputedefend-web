@@ -139,7 +139,8 @@ describe("inbound call admission", () => {
     expect(inboundMetadataPropagation).toBe("UNVERIFIED")
     expect(inboundLaunchBlockers()).toContain("default_inbound_agent_fallback_unverified")
     expect(inboundLaunchBlockers()).toContain("inbound_metadata_propagation_not_live_verified")
-    expect(inboundLaunchBlockers()).toContain("completed_call_webhook_cannot_enforce_precall_spend")
+    expect(inboundLaunchBlockers()).toContain("operational_release_closed")
+    expect(inboundLaunchBlockers()).toContain("forwarding_verification_deferred")
     expect(inboundLaunchBlockers()).toContain("retell_inbound_fail_open_if_webhook_unavailable")
     expect(inboundLaunchBlockers()).toContain("voice_webhook_flag_off")
     const reserve = vi.fn(async (_payload: InboundReservationPayload): Promise<InboundReservationResult> => ({

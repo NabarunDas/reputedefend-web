@@ -210,6 +210,7 @@ function item(view: "demonstration" | "connection"): SetupQueueItem {
         { id: "usage", label: "Usage reconciliation", status: "outstanding", explanation: "No accepted controlled test has been reconciled, or a test call was recorded as customer usage." },
         { id: "notification", label: "Notification delivery", status: "outstanding", explanation: "No call notification is recorded as delivered. No email is sent from this setup step." },
         { id: "controls", label: "Privacy and operational controls", status: "outstanding", explanation: "The live-activation constraint stops the receptionist answering live calls. It is not evidence that privacy or operational controls are ready." },
+        { id: "operational_admission", label: "Operational call admission", status: "outstanding", explanation: "Completed-call allowance is installed. Customer admission stays closed until a later operational release. Forwarding is not verified, and the live-activation constraint remains. A direct test does not count as a customer minute." },
       ],
     },
     reviewNotice: accepted ? { status: "delivered", portalPath: "/portal/onboarding/setup/VC-26-W6WUPJ/receptionist", duplicatePrevented: true } : { status: "template_approval_required", portalPath: "/portal/onboarding/setup/VC-26-W6WUPJ/receptionist", duplicatePrevented: false },

@@ -3565,6 +3565,7 @@ describe("customer demonstration and receptionist acceptance", () => {
       live: false,
     })
     expect(String(preflight.rollback)).toContain("nothing to roll back")
+    expect((preflight.requirements as Row[]).find(row => row.id === "operational_admission")).toMatchObject({ status: "outstanding" })
     expect(await rpc<Row>("admin_commercial_activation_preflight_v1", [
       adminToken, preflightRequest, armed.prepared.subscription, (await versions(armed.prepared.subscription)).subscription_version,
     ])).toEqual(preflight)

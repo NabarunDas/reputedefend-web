@@ -29,7 +29,7 @@ const commercialTail = [
 
 describe("Telloya commercial migration chain", () => {
   it("records the commercial tail as applied through payment confirmation", () => {
-    expect(appliedMigrationHead.filename).toBe("20261210140000_telloya_test_notice_presentation_v1.sql")
+    expect(appliedMigrationHead.filename).toBe("20261211160000_telloya_completed_call_metering_v1.sql")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)

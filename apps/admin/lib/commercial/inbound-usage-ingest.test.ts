@@ -48,10 +48,10 @@ describe("inbound usage ingest", () => {
       ingest,
     })).toEqual({ status: 404, outcome: "closed" })
     expect(ingest).not.toHaveBeenCalled()
-    expect(inboundLaunchBlockers()).toContain("admission_usage_ingest_not_applied")
+    expect(inboundLaunchBlockers()).toContain("operational_release_closed")
     expect(inboundLaunchBlockers()).toContain("usage_events_flag_off")
     expect(inboundLaunchBlockers()).toContain("inbound_admission_flag_off")
-    expect(inboundLaunchBlockers()).toContain("completed_call_webhook_cannot_enforce_precall_spend")
+    expect(inboundLaunchBlockers()).toContain("forwarding_verification_deferred")
     expect(inboundLaunchBlockers()).toContain("voice_webhook_flag_off")
   })
 

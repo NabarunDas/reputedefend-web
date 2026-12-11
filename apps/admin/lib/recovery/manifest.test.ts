@@ -19,21 +19,26 @@ describe("the migration chain manifest", () => {
   })
 
   it("records the observed DEV ledger head, with Production/AWS still at SEC-08", () => {
-    expect(appliedMigrationHead.filename).toBe("20261210140000_telloya_test_notice_presentation_v1.sql")
-    expect(appliedMigrationHead.version).toBe("20261210140000")
+    expect(appliedMigrationHead.filename).toBe("20261211160000_telloya_completed_call_metering_v1.sql")
+    expect(appliedMigrationHead.version).toBe("20261211160000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261211160000_telloya_completed_call_metering_v1.sql")
-    expect(migrationHead.version).toBe("20261211160000")
+    expect(migrationHead.filename).toBe("20261211210000_telloya_operational_admission_v1.sql")
+    expect(migrationHead.version).toBe("20261211210000")
     const noticeSql = readFileSync(new URL("20261210140000_telloya_test_notice_presentation_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(noticeSql)).toBe(37021)
     expect(createHash("md5").update(noticeSql).digest("hex")).toBe("bcb6d69342909a0212bce6d4b098848c")
     expect(createHash("sha256").update(noticeSql).digest("hex")).toBe("912e6ec75bfa93c42e5a9af5d1454193cfbc73266e86b42ad0093a4c96ee9347")
+    const meteringSql = readFileSync(new URL("20261211160000_telloya_completed_call_metering_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(meteringSql)).toBe(59373)
+    expect(createHash("md5").update(meteringSql).digest("hex")).toBe("26c646aa2b92f3910779c006db99640a")
+    expect(createHash("sha256").update(meteringSql).digest("hex")).toBe("cd3cc37454b1bd5d05c109371a151bdd2f0ec3bb5184aa27931a1f4c0486f822")
     const headSql = readFileSync(new URL(migrationHead.filename, directory), "utf8")
-    expect(Buffer.byteLength(headSql)).toBe(59373)
-    expect(createHash("md5").update(headSql).digest("hex")).toBe("26c646aa2b92f3910779c006db99640a")
-    expect(createHash("sha256").update(headSql).digest("hex")).toBe("cd3cc37454b1bd5d05c109371a151bdd2f0ec3bb5184aa27931a1f4c0486f822")
+    expect(Buffer.byteLength(headSql)).toBe(21543)
+    expect(createHash("md5").update(headSql).digest("hex")).toBe("564276804e64cc3f6df32b224341aa49")
+    expect(createHash("sha256").update(headSql).digest("hex")).toBe("7fd04f6afc0acd83e817c11b3511c74b74a6df362dfcd36b90e47498efd9b8b7")
+    expect(findMigration("20261211160000_telloya_completed_call_metering_v1.sql")?.appliedToDev).toBe(true)
     const rpcSql = readFileSync(new URL("20261210120000_telloya_operational_rpc_names_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(rpcSql)).toBe(12873)
     expect(createHash("md5").update(rpcSql).digest("hex")).toBe("ea7866786e8339e8887e8c080fdf5b67")
@@ -73,7 +78,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261211160000_telloya_completed_call_metering_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261211210000_telloya_operational_admission_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -145,7 +150,7 @@ describe("the migration chain manifest", () => {
       "20260916000000_relaunch_guard_data_foundation_v1.sql",
     ]
     expect(ledgerGap.every(filename => findMigration(filename)?.appliedToDev === true)).toBe(true)
-    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(150)
+    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(151)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration("20261028120000_guided_postpayment_handover_v1.sql")?.appliedToDev).toBe(true)
@@ -225,8 +230,8 @@ describe("the migration chain manifest", () => {
       probe: "public.admin_commercial_connection_verification_v1",
     })
     expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
-      category: "Telloya test notice presentation",
-      probe: "public.admin_commercial_preview_test_notice_v1",
+      category: "Telloya completed-call metering",
+      probe: "admin_private.commercial_usage_reserve_inbound_v1",
     })
     expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
@@ -244,8 +249,8 @@ describe("the migration chain manifest", () => {
       probe: "public.admin_commercial_preview_test_notice_v1",
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Telloya completed-call metering",
-      probe: "admin_private.commercial_usage_reserve_inbound_v1",
+      category: "Telloya operational call admission",
+      probe: "public.commercial_operational_reserve_inbound_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

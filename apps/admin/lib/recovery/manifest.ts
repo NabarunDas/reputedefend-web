@@ -2382,9 +2382,10 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Customer forwarding confirmation and the published
-    // receptionist snapshot. Confirmation is not verification, and live
-    // activation stays closed. Do not apply to hosted DEV or Production.
+    // Applied to DEV as ledger entry 150. Do not replay. Do not apply to Production.
+    // Earlier source-only notes describe the status before this ledger read.
+    // Customer forwarding confirmation and the published receptionist snapshot.
+    // Confirmation is not verification, and live activation stays closed.
     // Do not replay 20261208210000.
     // Repository file: 102826 bytes. MD5 09f88c82cd1b8da441b393ca44710567.
     // SHA-256 b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf.
@@ -2392,7 +2393,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261209140000_telloya_customer_experience_v1.sql",
     step: "Telloya customer experience",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2401,17 +2402,18 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Telephone preparation, controlled test sessions, and
-    // correlation of an open test window onto the existing Retell ingest.
-    // Does not drop service_provisions_live_closed. Do not apply to hosted
-    // DEV or Production. Do not replay 20261209140000.
+    // Applied to DEV as ledger entry 151. Do not replay. Do not apply to Production.
+    // Earlier source-only notes describe the status before this ledger read.
+    // Telephone preparation, controlled test sessions, and correlation of an
+    // open test window onto the existing Retell ingest.
+    // Does not drop service_provisions_live_closed. Do not replay 20261209140000.
     // Repository file: 193218 bytes. MD5 e8d9115460eda429f3e51f6e5d74099b.
     // SHA-256 4786d57935f174a3664d765667bea389fb09240db2e34b929efe6bb78998c130.
     version: "20261209160000",
     filename: "20261209160000_telloya_voice_operations_v1.sql",
     step: "Telloya voice operations",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2420,16 +2422,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Names the public ingest and diagnostic arguments PostgREST
-    // matches. Does not change the ingest body. Do not apply to hosted DEV
-    // until reviewed, and do not apply to Production.
+    // Applied to DEV as ledger entry 152. Do not replay. Do not apply to Production.
+    // Earlier source-only notes describe the status before this ledger read.
+    // Names the public ingest and diagnostic arguments PostgREST matches.
+    // Does not change the ingest body.
     // Repository file: 12873 bytes. MD5 ea7866786e8339e8887e8c080fdf5b67.
     // SHA-256 2f45869a8516b7e8316f2a07c603ebd316fb91e6e4051b6bfb8b2d54241722f4.
     version: "20261210120000",
     filename: "20261210120000_telloya_operational_rpc_names_v1.sql",
     step: "Telloya operational RPC names",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2438,9 +2441,10 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Branded controlled-test notice version 2 stays DRAFT.
+    // Applied to DEV as ledger entry 153. Do not replay. Do not apply to Production.
+    // Earlier source-only notes describe the status before this ledger read.
+    // Branded controlled-test notice version 2 stays DRAFT.
     // Customer summary reads are scoped to the summary on screen.
-    // Do not apply to hosted DEV until reviewed, and do not apply to Production.
     // Do not replay 20261210120000.
     // Repository file: 37021 bytes. MD5 bcb6d69342909a0212bce6d4b098848c.
     // SHA-256 912e6ec75bfa93c42e5a9af5d1454193cfbc73266e86b42ad0093a4c96ee9347.
@@ -2448,12 +2452,30 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261210140000_telloya_test_notice_presentation_v1.sql",
     step: "Telloya test notice presentation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
       category: "Telloya test notice presentation",
       probe: "public.admin_commercial_preview_test_notice_v1",
+    },
+  },
+  {
+    // Completed-call metering. Source only. The verified DEV ledger is 153
+    // entries ending at 20261210140000. Those four files are applied and must
+    // not be replayed. This file is the only pending repository migration.
+    // Historical 60-second reservation rows are not deleted. New bindings store
+    // 0 seconds. No charge, message, LIVE change, or forwarding verification.
+    version: "20261211160000",
+    filename: "20261211160000_telloya_completed_call_metering_v1.sql",
+    step: "Telloya completed-call metering",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya completed-call metering",
+      probe: "admin_private.commercial_usage_reserve_inbound_v1",
     },
   },
 ]
@@ -2467,11 +2489,14 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
- * ledger head `20261208210000` (entry 149). Repository migration head is
- * `20261210140000` (source-only, pending — branded test notice and scoped read).
- * `20261210120000`, `20261209160000`, and `20261209140000` are also source-only
- * in this manifest and must not be replayed. Hosted application of
- * `20261210140000` waits for review. Do not apply it to Production.
+ * ledger head `20261210140000` (entry 153). Repository migration head is
+ * `20261211160000` (source-only, pending — completed-call metering).
+ * `20261210140000`, `20261210120000`, `20261209160000`, and `20261209140000`
+ * are applied on DEV and must not be replayed. Do not apply them to Production.
+ * `20261211160000` is the only pending file. Do not apply it to hosted DEV or
+ * Production. Earlier notes that called those four files source-only describe
+ * the status before this ledger read. The previous verified DEV ledger
+ * contained 149 entries and ended at `20261208210000`.
  * `20261207180000` is applied exactly once and must not be replayed.
  * `20261207120000` is applied exactly once and must not be replayed.
  * `20261207010000` is applied exactly once and must not be replayed.
@@ -2633,9 +2658,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261105172055`, `20261105180000`, `20261105190000`, `20261105200000`
  * and `20261106003939` are already applied on DEV and must not be replayed.
  * Do not replay them. Do not apply them to Production.
- * Applied DEV head is `20261208180000` (148 ledger entries). Repository
- * migration head is `20261208210000`. `pendingMigrations()` contains
- * source-only `20261208210000_telloya_connection_readiness_v1.sql`.
+ * The DEV head at that point was `20261208180000` (148 ledger entries). The
+ * repository migration head at that point was `20261208210000`.
+ * `pendingMigrations()` then contained source-only
+ * `20261208210000_telloya_connection_readiness_v1.sql`.
  * `20261208180000` was applied once to DEV and must not be replayed.
  * `20261208150000` was applied once to DEV and must not be replayed.
  * `20261207180000_telloya_allocation_projection_lifecycle_v1.sql` was applied

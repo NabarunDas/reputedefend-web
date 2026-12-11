@@ -233,6 +233,11 @@ function ForwardingSection({ model }: { model: SetupCentreModel }) {
         Instructions ready — service testing pending. These notes prepare a later connection.
         They are not proof that forwarding is switched on or that your telephone is connected.
       </p>
+      <ul>
+        <li>A completed direct test of the Telloya number is recorded separately. It does not verify forwarding.</li>
+        <li>A delivered test notice does not verify forwarding.</li>
+        <li>Forwarding from your own number is outstanding. It is not marked verified.</li>
+      </ul>
       {model.forwardingShared.map(location => (
         <article key={location.locationId} className="setup-centre-forwarding-card">
           <h3>{location.locationName}</h3>

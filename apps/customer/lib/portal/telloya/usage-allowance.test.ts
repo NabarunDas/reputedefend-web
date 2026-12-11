@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest"
+import { telloyaUsageFixture } from "./fixtures"
+import { authorisedExtraMinutes, usageAllowanceNote } from "./usage-allowance"
+
+const base = telloyaUsageFixture("active")
+
+describe("usage allowance wording", () => {
+  it("keeps an accepted extra allowance open when the included minutes are shown as used", () => {
+    const note = usageAllowanceNote({ ...base, usedMinutes: 120, remainingMinutes: 0 })
+    expect(authorisedExtraMinutes(base)).toBe(40)
+    expect(note).toMatch(/Accepted additional minutes may still be available, up to 40 extra minutes/i)
+    expect(note).toMatch(/does not decide whether the next call can start/i)
+    expect(note).toMatch(/A call already connected can finish/i)
+    expect(note).toMatch(/No charge is taken here/i)
+    expect(note).toMatch(/proposed figure/i)
+    expect(note).not.toMatch(/waits for a new allowance/i)
+  })
+
+  it("says another call can start while completed use is inside the accepted extra minutes", () => {
+    const note = usageAllowanceNote({ ...base, usedMinutes: 121, remainingMinutes: 0 })
+    expect(note).toMatch(/still inside the accepted additional minutes/i)
+    expect(note).toMatch(/Another call can start/i)
+    expect(note).toMatch(/No charge is taken here/i)
+    expect(note).not.toMatch(/waits/i)
+  })
+
+  it("withholds a decision on the extra-minute boundary", () => {
+    const note = usageAllowanceNote({
+      ...base,
+      usedMinutes: 121,
+      remainingMinutes: 0,
+      overageCapMinor: 25,
+    })
+    expect(authorisedExtraMinutes({ ...base, overageCapMinor: 25 })).toBe(1)
+    expect(note).toMatch(/shown at the accepted additional limit/i)
+    expect(note).toMatch(/cannot tell whether the next call can start/i)
+    expect(note).toMatch(/proposed figure/i)
+    expect(note).not.toMatch(/waits/i)
+  })
+
+  it("blocks the next call once recorded use is past the accepted limit", () => {
+    const note = usageAllowanceNote({
+      ...base,
+      usedMinutes: 122,
+      remainingMinutes: 0,
+      overageCapMinor: 25,
+    })
+    expect(note).toMatch(/above the accepted additional limit/i)
+    expect(note).toMatch(/waits until a new allowance or an accepted limit is available/i)
+    expect(note).toMatch(/A call already connected can finish/i)
+    expect(note).toMatch(/No charge is taken here/i)
+  })
+
+  it("waits for a new allowance when additional minutes were not accepted", () => {
+    const note = usageAllowanceNote({
+      ...base,
+      usedMinutes: 124,
+      remainingMinutes: 0,
+      overageOptIn: false,
+      overageCapMinor: null,
+    })
+    expect(note).toMatch(/above the included allowance/i)
+    expect(note).toMatch(/Another call waits for a new allowance/i)
+    expect(note).toMatch(/No charge is taken here/i)
+    expect(note).not.toMatch(/proposed figure/i)
+  })
+
+  it("withholds a decision when the included boundary may still hold unused seconds", () => {
+    const note = usageAllowanceNote({
+      ...base,
+      usedMinutes: 120,
+      remainingMinutes: 0,
+      overageOptIn: false,
+      overageCapMinor: null,
+    })
+    expect(note).toMatch(/cannot tell whether a few unused seconds remain/i)
+    expect(note).toMatch(/A call already connected can finish/i)
+    expect(note).not.toMatch(/waits for a new allowance/i)
+  })
+
+  it("withholds a decision when additional usage settings are unknown", () => {
+    const note = usageAllowanceNote({
+      ...base,
+      usedMinutes: 120,
+      remainingMinutes: 0,
+      overageOptIn: null,
+      overageRateMinor: null,
+      overageCapMinor: null,
+    })
+    expect(note).toMatch(/cannot tell whether another call can start/i)
+    expect(note).not.toMatch(/waits/i)
+    expect(note).not.toMatch(/can start while/i)
+  })
+})

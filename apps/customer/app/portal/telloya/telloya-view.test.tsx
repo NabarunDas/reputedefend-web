@@ -153,14 +153,47 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("heading", { name: "Additional usage" })).toBeTruthy()
     expect(screen.getByText("25p per minute")).toBeTruthy()
     expect(screen.getByText("£10.00")).toBeTruthy()
-    expect(screen.getAllByText(/charged only for additional minutes actually used/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/No payment is taken on this page/i).length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "Open billing" })).toHaveAttribute("href", "/portal/payments?product=telloya")
+
+    rerender(
+      <TelloyaUsageViewPanel
+        data={{
+          ...telloyaUsageFixture("active"),
+          usedMinutes: 124,
+          remainingMinutes: 0,
+          overageOptIn: false,
+          overageCapMinor: null,
+          notes: ["Minutes recorded above the allowance are not charged."],
+        }}
+      />,
+    )
+    expect(screen.getByText(/124 minutes recorded, 4 above the included allowance/i)).toBeTruthy()
+    expect(screen.getByText(/Another call waits for a new allowance/i)).toBeTruthy()
+    expect(screen.getByText(/A call already connected can finish/i)).toBeTruthy()
+    expect(screen.getByText(/No charge is taken here/i)).toBeTruthy()
+    expect(screen.getByText(/Additional minutes are not accepted on this plan/i)).toBeTruthy()
+
+    rerender(
+      <TelloyaUsageViewPanel
+        data={{
+          ...telloyaUsageFixture("active"),
+          usedMinutes: 121,
+          remainingMinutes: 0,
+        }}
+      />,
+    )
+    expect(screen.getByText(/still inside the accepted additional minutes/i)).toBeTruthy()
+    expect(screen.getByText(/Another call can start/i)).toBeTruthy()
+    expect(screen.queryByText(/waits for a new allowance/i)).toBeNull()
+    expect(screen.getByText(/review of recorded minutes/i)).toBeTruthy()
 
     rerender(<TelloyaSettingsViewPanel data={telloyaSettingsFixture("active")} />)
     expect(screen.getByRole("heading", { name: "Subscription" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Business locations" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Telephone setup" })).toBeTruthy()
-    expect(screen.getByText(/Call forwarding is active/i)).toBeTruthy()
+    expect(screen.getByText(/not marked verified here/i)).toBeTruthy()
+    expect(screen.getByText(/Forwarding from your own number is still outstanding/i)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Approved setup" })).toBeTruthy()
     expect(screen.getByText(/Suzzane speaking/)).toBeTruthy()
     expect(screen.getByRole("heading", { name: "AI receptionist" })).toBeTruthy()

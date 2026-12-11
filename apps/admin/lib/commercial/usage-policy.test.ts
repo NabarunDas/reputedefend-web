@@ -106,9 +106,9 @@ describe("monthly boundaries and no rollover", () => {
     expect(lateWithoutReservation).toEqual({ period: null, source: "unattributed" })
   })
 
-  it("keeps an in-progress reservation on its own period and leaves the next period's allowance intact", () => {
+  it("keeps a finished overrun on its own period and leaves the next period's allowance intact", () => {
     const original = evaluateUsage(position({
-      confirmedCustomerSeconds: 119 * 60,
+      confirmedCustomerSeconds: 124 * 60,
       openReservationSeconds: 60,
     }))
     expect(reason(original)).toBe("allowance_exhausted")
@@ -117,7 +117,7 @@ describe("monthly boundaries and no rollover", () => {
       nowMs: NEXT.startMs,
       confirmedCustomerSeconds: 0,
       openReservationSeconds: 0,
-      previousPeriodCustomerSeconds: 119 * 60 + 60,
+      previousPeriodCustomerSeconds: 124 * 60,
     }))
     expect(renewed.outcome).toBe("allow_included")
   })
@@ -135,7 +135,7 @@ describe("monthly boundaries and no rollover", () => {
     }))
     expect(other.outcome).toBe("allow_included")
     const capped = evaluateUsage(position({
-      confirmedCustomerSeconds: 120 * 60,
+      confirmedCustomerSeconds: 121 * 60,
       openReservationSeconds: 60,
       snapshot: { ...position().snapshot, overageOptIn: true, overageRateMinor: 25, overageCapMinor: 25 },
     }))
@@ -162,17 +162,17 @@ describe("overage and the spending cap", () => {
     expect(exhausted).toMatchObject({ outcome: "deny", reason: "allowance_exhausted", billable: false, chargeCreated: false })
   })
 
-  it("allows one more minute inside the accepted cap at 25 minor units", () => {
+  it("allows a call while completed usage is inside the accepted extra minute", () => {
     const decision = evaluateUsage(position({
       confirmedCustomerSeconds: 120 * 60,
       snapshot: { ...position().snapshot, overageOptIn: true, overageRateMinor: 25, overageCapMinor: 25 },
     }))
-    expect(decision).toMatchObject({ outcome: "allow_overage", projectedOverageMinor: 25, chargeCreated: false })
+    expect(decision).toMatchObject({ outcome: "allow_overage", reserveSeconds: 0, projectedOverageMinor: 0, chargeCreated: false })
   })
 
-  it("stops when the next minute would exceed the cap", () => {
+  it("stops once completed usage has used the accepted extra minute", () => {
     expect(reason(evaluateUsage(position({
-      confirmedCustomerSeconds: 120 * 60,
+      confirmedCustomerSeconds: 121 * 60,
       openReservationSeconds: 60,
       snapshot: { ...position().snapshot, overageOptIn: true, overageRateMinor: 25, overageCapMinor: 25 },
     })))).toBe("spending_cap_exhausted")
@@ -190,12 +190,17 @@ describe("overage and the spending cap", () => {
   })
 })
 
-describe("reservations, partial minutes and inactive subscriptions", () => {
-  it("counts an open reservation before authorising another call", () => {
-    const first = evaluateUsage(position({ confirmedCustomerSeconds: 119 * 60 }))
-    expect(first.outcome).toBe("allow_included")
+describe("completed usage, partial minutes and inactive subscriptions", () => {
+  it("admits at 119 of 120, meters a five-minute call to 124, and blocks the next call without a charge", () => {
+    const before = evaluateUsage(position({ confirmedCustomerSeconds: 119 * 60, openReservationSeconds: 60 }))
+    expect(before).toMatchObject({ outcome: "allow_included", reserveSeconds: 0, chargeCreated: false })
+    const after = evaluateUsage(position({ confirmedCustomerSeconds: 124 * 60 }))
+    expect(after).toMatchObject({ outcome: "deny", reason: "allowance_exhausted", billable: false, chargeCreated: false })
+  })
+
+  it("does not let an open minute reservation block a call that completed usage still allows", () => {
     const second = evaluateUsage(position({ confirmedCustomerSeconds: 119 * 60, openReservationSeconds: 60 }))
-    expect(reason(second)).toBe("allowance_exhausted")
+    expect(second).toMatchObject({ outcome: "allow_included", reserveSeconds: 0, chargeCreated: false })
   })
 
   it("documents partial minutes without creating a charge", () => {

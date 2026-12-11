@@ -10,6 +10,7 @@ import type {
 import { withProductContext } from "@/lib/portal/product-context"
 import { PortalLink } from "@/components/portal-link"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
+import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
 
@@ -685,6 +686,8 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
   const hasProgress = included != null && included > 0 && used != null
   const percent = hasProgress ? Math.min(100, Math.max(0, Math.round((used / included) * 100))) : null
   const cap = moneyFromMinor(data.overageCapMinor)
+  const overrun = included != null && used != null && used > included ? used - included : null
+  const allowanceNote = usageAllowanceNote(data)
 
   return (
     <div className="telloya-page">
@@ -712,7 +715,11 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
           }
           caption={
             percent != null
-              ? `${used} of ${included} included minutes used`
+              ? overrun != null && overrun > 0
+                ? `${used} minutes recorded, ${overrun} above the included allowance.`
+                : used != null && included != null && used === included
+                  ? `${used} minutes recorded. The included allowance is shown as used.`
+                  : `${used} of ${included} included minutes used`
               : data.metricState === "pending"
                 ? "Progress appears once the service is live"
                 : "Progress unavailable for this period"
@@ -743,12 +750,13 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
               </div>
             </dl>
             <p className="telloya-overage-note">
-              You are charged only for additional minutes actually used, up to this monthly limit.
+              Additional minutes are recorded only when this rate and limit were accepted. Any amount above the included allowance stays a review of recorded minutes. No payment is taken on this page.
             </p>
           </>
         ) : (
-          <p>Additional minutes are not included on this plan.</p>
+          <p>Additional minutes are not accepted on this plan. Minutes recorded above the allowance are not charged.</p>
         )}
+        {allowanceNote ? <p>{allowanceNote}</p> : null}
         <p className="telloya-shared-links">
           <PortalLink href={withProductContext("/portal/payments", "telloya")}>Open billing</PortalLink>
         </p>
@@ -822,6 +830,11 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
         <section className="telloya-panel-card" aria-labelledby="telloya-telephone-heading">
           <h2 id="telloya-telephone-heading">Telephone setup</h2>
           <p>{data.forwardingStatus ?? "Telephone setup details are unavailable right now."}</p>
+          <ul className="telloya-plain-list">
+            <li>A completed direct test of the Telloya number is not forwarding verification.</li>
+            <li>A delivered test notice is not forwarding verification.</li>
+            <li>Forwarding from your own number stays outstanding until that forwarded call is verified. It is not marked verified here.</li>
+          </ul>
         </section>
 
         <section className="telloya-panel-card" aria-labelledby="telloya-receptionist-heading">

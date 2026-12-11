@@ -30,7 +30,7 @@ describe("telloya workspace fixtures", () => {
     expect(telloyaEnquiriesFixture("active", "loc-workshop")[0]?.selector).toBe("enq-1001")
     expect(telloyaEnquiryDetailFixture("enq-1001")?.callbackNumber).toMatch(/^\+44/)
     expect(telloyaUsageFixture("active").overageOptIn).toBe(true)
-    expect(telloyaSettingsFixture("active").forwardingStatus).toMatch(/active/i)
+    expect(telloyaSettingsFixture("active").forwardingStatus).toMatch(/not verified/i)
     expect(telloyaSettingsFixture("pending").forwardingStatus).toMatch(/not active/i)
   })
 

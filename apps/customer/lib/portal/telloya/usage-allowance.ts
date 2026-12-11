@@ -2,13 +2,8 @@ import type { TelloyaUsageView } from "./types"
 
 const ACCEPTED_OVERAGE_RATE_MINOR = 25
 
-type AllowanceFields = Pick<
-  TelloyaUsageView,
-  "includedMinutes" | "usedMinutes" | "overageOptIn" | "overageRateMinor" | "overageCapMinor"
->
-
 /** Whole extra minutes the accepted cap can authorise at the catalogue rate. */
-export function authorisedExtraMinutes(data: AllowanceFields): number | null {
+export function authorisedExtraMinutes(data: TelloyaUsageView): number | null {
   if (data.overageOptIn == null) return null
   if (!data.overageOptIn) return 0
   const cap = data.overageCapMinor
@@ -21,7 +16,7 @@ export function authorisedExtraMinutes(data: AllowanceFields): number | null {
  * The portal read returns whole minutes, so a displayed total that sits on
  * an allowance boundary does not decide admission.
  */
-export function usageAllowanceNote(data: AllowanceFields): string | null {
+export function usageAllowanceNote(data: TelloyaUsageView): string | null {
   const included = data.includedMinutes
   const used = data.usedMinutes
   if (included == null || used == null || data.overageOptIn == null) {

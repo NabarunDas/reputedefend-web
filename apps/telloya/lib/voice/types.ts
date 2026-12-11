@@ -99,6 +99,8 @@ export type ProjectedCall = {
   analysis: ProjectedAnalysis | null
   /** Echoed call_inbound.metadata.admission_id. Absent until a later event carries it. */
   admissionRef?: string | null
+  /** Provider agent_version when the call object carries one. "unverified" is present but not an integer. */
+  agentVersion?: number | "unverified"
 }
 
 export type ValidationIssueCode =

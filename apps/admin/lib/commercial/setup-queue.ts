@@ -882,7 +882,7 @@ function activationReadiness(value: unknown): ActivationReadiness | null | undef
       id: "operational_admission",
       label: "Operational call admission",
       status: "outstanding",
-      explanation: "Completed-call allowance is installed. Customer admission stays closed until a later operational release. Forwarding is not verified, and the live-activation constraint remains. A direct test does not count as a customer minute.",
+      explanation: "Completed-call allowance is installed. Customer admission stays closed until a later operational release. Forwarding is not verified. A forwarded connection test is not an operational admission. The live-activation constraint remains. A direct test does not count as a customer minute.",
     })
   }
   return { activationPermitted: false, blocker: "live_activation_closed", requirements }

@@ -1256,6 +1256,174 @@ describe("operational call admission", () => {
     expect(await rows<{ n: number }>("select count(*)::int as n from public.communications where status = 'SENT'")).toEqual([{ n: 0 }])
     expect(await rows<{ n: number }>("select count(*)::int as n from public.telloya_voice_notification_outbox where delivery_status = 'sent'")).toEqual([{ n: 0 }])
   })
+
+  function settled(seatKey: string, callId: string, admissionRef: string | null, event: string, extra: Record<string, unknown> = {}) {
+    return callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event,
+      callId,
+      bodySha256: hashFor(`${callId}-${event}-${extra.bodyLabel ?? "body"}`),
+      toNumber: seat(seatKey)[6],
+      fromNumber: "+447700900123",
+      agentId: `agent_seat_${seatKey.toLowerCase()}`,
+      admissionRef,
+      callScope: "customer_phone",
+      durationSeconds: event === "call_ended" ? 60 : null,
+      disconnectionReason: event === "call_started" ? null : "user_hangup",
+      providerError: false,
+      summary: event === "call_analyzed" ? "Caller asked about a repair." : "Awaiting analysis.",
+      incomplete: event !== "call_analyzed",
+      callStatus: event === "call_analyzed" ? "completed" : "incomplete",
+      finalised: event === "call_analyzed",
+      finalisedBy: event === "call_analyzed" ? "analysis" : null,
+      enquiryKind: event === "call_analyzed" ? "actionable_enquiry" : null,
+      createdAt: NOW,
+      startedAt: NOW,
+      endedAt: event === "call_started" ? null : NOW,
+      analysisPending: event !== "call_analyzed",
+      ...extra,
+    })
+  }
+
+  it("rejects a wrong agent before binding, then settles only the echoed admission", async () => {
+    await db.query(
+      `insert into public.commercial_offer_acceptances(
+        request_id, subscription_id, customer_id, business_id, product_code, plan_version_id,
+        agreement_version_id, agreement_version_ref, agreement_content_hash, agreement_title,
+        agreement_body, cancellation_text, terms_snapshot, amount_minor, currency, tax_behaviour,
+        cadence, subscription_record_version, recurring_consent_at,
+        plan_tier, included_minutes, minutes_rollover, base_amount_minor,
+        guard_included, guard_quantity, overage_permitted, overage_rate_minor, overage_opt_in,
+        overage_cap_minor, overage_consent_at, conditions_id, conditions_record_version,
+        confirmations, email_snapshot, actor_customer_id, auth_user_id
+      )
+      select
+        $1::uuid, sub.id, sub.customer_id, sub.business_id, 'TELLOYA', sub.plan_version_id,
+        '${AGREEMENT}', agreement.version_ref, agreement.content_hash, agreement.title,
+        agreement.body_text, agreement.cancellation_text, '{}'::jsonb, sub.amount_minor, sub.currency, sub.tax_behaviour,
+        sub.cadence_snapshot, sub.record_version, now(),
+        'Basic', 120, false, 4900,
+        false, 0, true, 25, false,
+        null, null, '${CONDITIONS}', conditions.record_version,
+        '{"business_authority":true}'::jsonb, 'ada.admission@example.com', sub.customer_id, '${CUSTOMER}'
+      from public.commercial_subscriptions sub
+      join public.commercial_agreement_versions agreement on agreement.id = '${AGREEMENT}'
+      join public.commercial_plan_conditions conditions on conditions.id = '${CONDITIONS}'
+      where sub.id = $2::uuid`,
+      [seat("C")[4], seat("C")[3]],
+    )
+    await db.exec(configSql(seat("C"), "agent_seat_c"))
+    const opened = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_identity" }))
+    expect(opened).toMatchObject({ status: "admitted", billable: true, controlledTest: false, agentVersion: 0 })
+    const token = String(opened.admissionRef)
+    const wrongAgent = await settled("C", "call_ops_identity", token, "call_started", {
+      agentId: "agent_other_1",
+      bodyLabel: "wrong-agent",
+    })
+    expect(wrongAgent).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ state: string; bound_at: string | null }>(
+      "select state, bound_at::text from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ state: "reserved", bound_at: null }])
+    const wrongVersion = await settled("C", "call_ops_identity", token, "call_started", {
+      agentVersion: 9,
+      bodyLabel: "wrong-version",
+    })
+    expect(wrongVersion).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ state: string }>(
+      "select state from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ state: "reserved" }])
+    const started = await settled("C", "call_ops_identity", token, "call_started", { agentVersion: 0, bodyLabel: "start" })
+    expect(started).toMatchObject({ outcome: "accepted", callScope: "customer_phone" })
+    const leadsAfterStart = await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_identity'",
+    )
+    const missing = await settled("C", "call_ops_identity", null, "call_ended", { bodyLabel: "missing-token" })
+    expect(missing).toMatchObject({ outcome: "unknown_binding" })
+    const wrongToken = await settled("C", "call_ops_identity", "adm_" + "ab".repeat(16), "call_analyzed", { bodyLabel: "wrong-token" })
+    expect(wrongToken).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_identity'",
+    )).toEqual(leadsAfterStart)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_identity'",
+    )).toEqual([{ n: 0 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_enquiry_notification_intents intent join public.telloya_voice_leads lead on lead.id = intent.lead_id where lead.provider_call_ref = 'call_ops_identity'",
+    )).toEqual([{ n: 0 }])
+    const ended = await settled("C", "call_ops_identity", token, "call_ended", { agentVersion: 0, bodyLabel: "end" })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted", callScope: "customer_phone" })
+    const replay = await settled("C", "call_ops_identity", token, "call_ended", { agentVersion: 0, bodyLabel: "end" })
+    expect(replay.outcome).toBe("duplicate")
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_identity'",
+    )).toEqual([{ n: 1 }])
+  })
+
+  it("settles an admitted call after the release is revoked and the subscription changes", async () => {
+    const opened = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_settle" }))
+    expect(opened.status).toBe("admitted")
+    const token = String(opened.admissionRef)
+    expect(await settled("C", "call_ops_settle", token, "call_started", { bodyLabel: "start" })).toMatchObject({ outcome: "accepted" })
+    await db.exec(`
+      update admin_private.commercial_operational_releases
+      set revoked_at = now()
+      where environment = 'dev' and purpose = 'customer_phone' and revoked_at is null
+    `)
+    const unbound = await settled("C", "call_ops_unbound", null, "call_ended", { bodyLabel: "closed" })
+    expect(unbound).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_unbound'",
+    )).toEqual([{ n: 0 }])
+    await db.exec(`
+      update public.commercial_subscriptions
+      set state = 'CANCELED', canceled_at = now()
+      where id = '${seat("C")[3]}';
+      set session_replication_role = replica;
+      update public.commercial_subscriptions
+      set current_period_start = '2027-03-01T00:00:00.000Z',
+          current_period_end = '2027-04-01T00:00:00.000Z'
+      where id = '${seat("C")[3]}';
+      set session_replication_role = origin;
+    `)
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_other_1'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const stale = await settled("C", "call_ops_stale", token, "call_ended", { bodyLabel: "stale", callId: "call_ops_settle" })
+    expect(stale).toMatchObject({ outcome: "unknown_binding" })
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_seat_c'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const ended = await settled("C", "call_ops_settle", token, "call_ended", { bodyLabel: "end" })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted" })
+    expect(await rows<{ same: boolean; n: number }>(
+      `select (period_start = $1::timestamptz) as same, count(*)::int as n
+       from admin_private.commercial_usage_events
+       where provider_call_ref = 'call_ops_settle'
+       group by period_start`,
+      [PERIOD_START],
+    )).toEqual([{ same: true, n: 1 }])
+    await db.exec(`
+      set session_replication_role = replica;
+      update public.commercial_subscriptions
+      set state = 'ACTIVE',
+          canceled_at = null,
+          current_period_start = '${PERIOD_START}',
+          current_period_end = '${PERIOD_END}'
+      where id = '${seat("C")[3]}';
+      set session_replication_role = origin;
+    `)
+    await db.exec(`
+      update admin_private.commercial_operational_releases
+      set revoked_at = null
+      where environment = 'dev' and purpose = 'customer_phone'
+    `)
+  })
 })
 
 const pgBin = ["/usr/lib/postgresql/16/bin", "/usr/lib/postgresql/17/bin"].find(dir => existsSync(join(dir, "initdb")))

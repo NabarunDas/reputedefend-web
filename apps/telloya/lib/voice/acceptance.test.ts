@@ -482,6 +482,21 @@ describe("acceptance scenarios", () => {
     expect(echoed.ok).toBe(true)
     if (!echoed.ok) return
     expect(echoed.projected.admissionRef).toBe("adm_" + "a".repeat(32))
+    expect(echoed.projected.agentVersion).toBeUndefined()
+    const versioned = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_agent_version",
+      agent_version: 3,
+    })))
+    expect(versioned.ok).toBe(true)
+    if (!versioned.ok) return
+    expect(versioned.projected.agentVersion).toBe(3)
+    const malformed = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_agent_version_text",
+      agent_version: "3",
+    })))
+    expect(malformed.ok).toBe(true)
+    if (!malformed.ok) return
+    expect(malformed.projected.agentVersion).toBe("unverified")
   })
 
   it("scenario 19 refuses charges for unknown usage, concurrency, and enquiry preferences", () => {

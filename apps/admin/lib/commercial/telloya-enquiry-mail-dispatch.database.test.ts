@@ -108,8 +108,65 @@ function event(overrides: Record<string, unknown> = {}): Record<string, unknown>
   }
 }
 
+async function attachAdmittedCall(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (typeof payload.admissionRef === "string" && payload.admissionRef.length > 0) return payload
+  const environment = payload.environment
+  const toNumber = payload.toNumber
+  const agentId = payload.agentId
+  const callId = payload.callId
+  if (typeof environment !== "string" || typeof toNumber !== "string" || typeof agentId !== "string" || typeof callId !== "string") {
+    return payload
+  }
+  const existing = await rows<{ admission_ref: string }>(
+    `select admission_ref from admin_private.commercial_usage_admissions
+     where environment = $1 and provider_call_ref = $2`,
+    [environment, callId],
+  )
+  if (existing[0]?.admission_ref) return { ...payload, admissionRef: existing[0].admission_ref }
+  const owner = await rows<{
+    subscription_id: string
+    business_id: string
+    location_id: string
+    customer_id: string
+    period_start: string | null
+    period_end: string | null
+  }>(
+    `select owner.subscription_id::text, owner.business_id::text, owner.location_id::text, owner.customer_id::text,
+            sub.current_period_start::text as period_start, sub.current_period_end::text as period_end
+     from admin_private.commercial_provider_number_owners owner
+     join public.commercial_subscriptions sub on sub.id = owner.subscription_id
+     where owner.provider = 'telloya_voice'
+       and owner.environment = $1
+       and owner.e164 = $2
+       and owner.agent_ref = $3`,
+    [environment, toNumber, agentId],
+  )
+  if (owner.length !== 1 || !owner[0].period_start || !owner[0].period_end) return payload
+  const admissionRef = `adm_${digest(`admit:${environment}:${callId}`).slice(0, 32)}`
+  await db.query(
+    `insert into admin_private.commercial_usage_admissions(
+      admission_ref, environment, call_scope, provider_call_ref, body_sha256, to_number, agent_ref,
+      subscription_id, business_id, location_id, customer_id, period_start, period_end,
+      decision, state, reason, included_minutes_snapshot, minutes_rollover_snapshot,
+      overage_opt_in_snapshot, expires_at
+    ) values (
+      $1, $2, 'customer_phone', $3, $4, $5, $6,
+      $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::timestamptz, $12::timestamptz,
+      'admitted', 'reserved', 'allow_included', 120, false,
+      false, now() + interval '30 minutes'
+    )`,
+    [
+      admissionRef, environment, callId, digest(`body:${environment}:${callId}`), toNumber, agentId,
+      owner[0].subscription_id, owner[0].business_id, owner[0].location_id, owner[0].customer_id,
+      owner[0].period_start, owner[0].period_end,
+    ],
+  )
+  return { ...payload, admissionRef }
+}
+
 async function ingest(payload: Record<string, unknown>): Promise<Json> {
-  return rpc<Json>("telloya_operational_ingest_event_v1", [JSON.stringify(payload)])
+  const admitted = await attachAdmittedCall(payload)
+  return rpc<Json>("telloya_operational_ingest_event_v1", [JSON.stringify(admitted)])
 }
 
 async function approveEnquiryTemplate() {

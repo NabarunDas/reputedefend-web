@@ -10,9 +10,12 @@
 -- exists, the provider configuration for that environment is current, and the
 -- existing completed-call allowance accepts it. No release row is inserted.
 -- Hosted activation, the live constraint, and forwarding verification stay closed.
--- While the release is closed, operational ingest keeps its current behaviour.
--- While the release is open, a customer event is metered only after the echoed
--- admission reference binds the same owner, number, and agent.
+-- An open test window stays on the direct-test reserve. A forwarded connection
+-- window is not admitted there, and this file does not treat it as verified.
+-- Customer-phone settlement requires the echoed admission reference on every
+-- lifecycle event. The release gates a new admission. It does not reopen an
+-- unbound customer call after it is closed or revoked. A wrong agent is
+-- rejected before the admission row is bound.
 
 
 CREATE TABLE admin_private.commercial_operational_releases (
@@ -86,8 +89,9 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'rejected_payload', 'billable', false, 'controlledTest', false);
   END IF;
 
-  -- An open test window owns this number. A failed direct or forwarded test
-  -- does not continue into customer admission.
+  -- An open test window owns this number. The direct-test reserve admits only
+  -- DIRECT_REACHABILITY. A forwarded window stays denied here and does not
+  -- continue into a customer minute.
   IF EXISTS (
     SELECT 1
     FROM admin_private.commercial_telephone_test_sessions session_row
@@ -142,8 +146,214 @@ GRANT EXECUTE ON FUNCTION public.commercial_operational_reserve_inbound_v1(jsonb
   TO service_role;
 
 COMMENT ON FUNCTION public.commercial_operational_reserve_inbound_v1(jsonb) IS
-  'Named PostgREST argument p_payload. An open test window uses the direct-test reserve and does not count a customer minute. Otherwise customer admission stays closed until a later operational release, a current provider configuration, and the completed-call allowance all agree. This function does not set LIVE, verify forwarding, or create a charge.';
+  'Named PostgREST argument p_payload. An open test window uses the direct-only reserve. A forwarded connection test is not admitted and is not verified. Otherwise customer admission stays closed until a later operational release, a current provider configuration for that environment and number, and the completed-call allowance all agree. Production has no provider-configuration row. This function does not set LIVE, verify forwarding, or create a charge.';
 
+
+CREATE OR REPLACE FUNCTION admin_private.commercial_usage_bind_inbound_admission_v1(p_event jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_environment text;
+  v_call_ref text;
+  v_number text;
+  v_quoted text;
+  v_event_agent text;
+  v_agent_version integer;
+  v_now timestamptz;
+  v_owner admin_private.commercial_provider_number_owners%ROWTYPE;
+  v_row admin_private.commercial_usage_admissions%ROWTYPE;
+  v_reservation admin_private.commercial_usage_reservations%ROWTYPE;
+  v_reservation_id uuid;
+BEGIN
+  IF p_event IS NULL OR pg_catalog.jsonb_typeof(p_event) <> 'object' THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'rejected', 'reason', 'rejected_payload', 'billable', false);
+  END IF;
+  BEGIN
+    v_environment := p_event->>'environment';
+    v_call_ref := NULLIF(p_event->>'providerCallRef', '');
+    v_number := NULLIF(p_event->>'toNumber', '');
+    v_quoted := NULLIF(p_event->>'admissionRef', '');
+    v_event_agent := NULLIF(p_event->>'agentRef', '');
+    IF NULLIF(p_event->>'now', '') IS NOT NULL THEN
+      v_now := (p_event->>'now')::timestamptz;
+    END IF;
+  EXCEPTION
+    WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow THEN
+      RETURN pg_catalog.jsonb_build_object('status', 'rejected', 'reason', 'rejected_payload', 'billable', false);
+  END;
+  IF v_environment NOT IN ('dev', 'production')
+    OR v_call_ref IS NULL
+    OR v_call_ref !~ '^[A-Za-z0-9_-]{1,128}$'
+    OR v_number IS NULL
+    OR v_number !~ '^\+[1-9][0-9]{7,14}$'
+    OR v_now IS NULL
+    OR (v_quoted IS NOT NULL AND v_quoted !~ '^adm_[0-9a-f]{32}$')
+    OR (v_event_agent IS NOT NULL AND v_event_agent !~ '^[A-Za-z0-9_-]{8,128}$')
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'rejected', 'reason', 'rejected_payload', 'billable', false);
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('commercial-usage:' || v_environment || ':' || v_call_ref)::bigint);
+
+  IF v_quoted IS NOT NULL THEN
+    SELECT * INTO v_row
+    FROM admin_private.commercial_usage_admissions
+    WHERE admission_ref = v_quoted AND environment = v_environment;
+  ELSE
+    SELECT * INTO v_row
+    FROM admin_private.commercial_usage_admissions
+    WHERE environment = v_environment AND provider_call_ref = v_call_ref;
+  END IF;
+  IF NOT FOUND THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'unbound', 'reason', 'correlation_unverified', 'billable', false);
+  END IF;
+  PERFORM admin_private.commercial_usage_lock_period_v1(v_row.subscription_id, v_row.period_start);
+  SELECT * INTO v_row
+  FROM admin_private.commercial_usage_admissions
+  WHERE id = v_row.id
+  FOR UPDATE;
+
+  -- Identity is checked before any reservation, expiry, or bind update.
+  IF v_event_agent IS NOT NULL AND v_event_agent IS DISTINCT FROM v_row.agent_ref THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'admissionRef', v_row.admission_ref
+    );
+  END IF;
+  IF p_event ? 'agentVersion' AND pg_catalog.jsonb_typeof(p_event->'agentVersion') IS DISTINCT FROM 'null' THEN
+    IF (p_event->>'agentVersion') !~ '^[0-9]+$' THEN
+      RETURN pg_catalog.jsonb_build_object('status', 'rejected', 'reason', 'rejected_payload', 'billable', false, 'admissionRef', v_row.admission_ref);
+    END IF;
+    SELECT config.agent_version INTO v_agent_version
+    FROM admin_private.commercial_telephone_provider_configurations config
+    WHERE config.e164 = v_row.to_number
+      AND config.environment = v_row.environment
+      AND config.revoked_at IS NULL
+      AND config.status = 'current'
+    ORDER BY config.approved_at DESC
+    LIMIT 1;
+    IF NOT FOUND OR v_agent_version IS DISTINCT FROM (p_event->>'agentVersion')::integer THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'admissionRef', v_row.admission_ref
+      );
+    END IF;
+  END IF;
+
+  IF v_row.decision IS DISTINCT FROM 'admitted' OR v_row.to_number IS DISTINCT FROM v_number THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'cross_tenant', 'billable', false, 'admissionRef', v_row.admission_ref);
+  END IF;
+  IF v_row.provider_call_ref IS NOT NULL AND v_row.provider_call_ref IS DISTINCT FROM v_call_ref THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'conflict', 'billable', false, 'admissionRef', v_row.admission_ref);
+  END IF;
+  IF v_row.state = 'reserved'
+    AND v_row.bound_at IS NULL
+    AND v_row.expires_at <= pg_catalog.clock_timestamp()
+  THEN
+    IF v_row.provider_call_ref IS NOT NULL AND EXISTS (
+      SELECT 1 FROM admin_private.commercial_usage_events AS event
+      WHERE event.environment = v_row.environment AND event.provider_call_ref = v_row.provider_call_ref
+    ) THEN
+      UPDATE admin_private.commercial_usage_admissions
+      SET state = 'bound', bound_at = pg_catalog.clock_timestamp()
+      WHERE id = v_row.id AND state = 'reserved';
+    ELSE
+      IF v_row.reservation_id IS NOT NULL THEN
+        UPDATE admin_private.commercial_usage_reservations
+        SET state = 'released'
+        WHERE id = v_row.reservation_id AND state = 'open';
+      END IF;
+      UPDATE admin_private.commercial_usage_admissions
+      SET state = 'expired', released_at = pg_catalog.clock_timestamp()
+      WHERE id = v_row.id AND state = 'reserved';
+    END IF;
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'admission_expired', 'billable', false, 'admissionRef', v_row.admission_ref
+    );
+  END IF;
+  IF v_row.state NOT IN ('reserved', 'bound') THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'admission_closed', 'billable', false, 'admissionRef', v_row.admission_ref);
+  END IF;
+
+  SELECT * INTO v_owner
+  FROM admin_private.commercial_provider_number_owners
+  WHERE provider = 'telloya_voice' AND e164 = v_number AND environment = v_environment;
+  IF NOT FOUND
+    OR v_owner.subscription_id IS DISTINCT FROM v_row.subscription_id
+    OR v_owner.business_id IS DISTINCT FROM v_row.business_id
+    OR v_owner.location_id IS DISTINCT FROM v_row.location_id
+    OR v_owner.customer_id IS DISTINCT FROM v_row.customer_id
+    OR v_owner.agent_ref IS DISTINCT FROM v_row.agent_ref
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'cross_tenant', 'billable', false, 'admissionRef', v_row.admission_ref);
+  END IF;
+
+  IF v_row.state = 'bound' AND v_row.provider_call_ref = v_call_ref THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'replay',
+      'decision', 'bound',
+      'billable', true,
+      'admissionRef', v_row.admission_ref,
+      'agentRef', v_row.agent_ref,
+      'providerCallRef', v_call_ref
+    );
+  END IF;
+
+  v_reservation_id := v_row.reservation_id;
+  IF v_reservation_id IS NULL THEN
+    BEGIN
+      INSERT INTO admin_private.commercial_usage_reservations(
+        environment, provider_call_ref, subscription_id, location_id, business_id,
+        period_start, period_end, reserved_seconds, state, plan_version_id,
+        included_minutes_snapshot, minutes_rollover_snapshot, overage_opt_in_snapshot,
+        overage_rate_minor_snapshot, overage_cap_minor_snapshot, overage_consent_at
+      )
+      SELECT
+        v_row.environment, v_call_ref, v_row.subscription_id, v_row.location_id, v_row.business_id,
+        v_row.period_start, v_row.period_end, 0, 'open', acceptance.plan_version_id,
+        v_row.included_minutes_snapshot, false, v_row.overage_opt_in_snapshot,
+        v_row.overage_rate_minor_snapshot, v_row.overage_cap_minor_snapshot, v_row.overage_consent_at
+      FROM public.commercial_offer_acceptances AS acceptance
+      WHERE acceptance.subscription_id = v_row.subscription_id
+      RETURNING id INTO v_reservation_id;
+    EXCEPTION
+      WHEN unique_violation THEN
+        SELECT * INTO v_reservation
+        FROM admin_private.commercial_usage_reservations
+        WHERE environment = v_environment AND provider_call_ref = v_call_ref;
+        IF NOT FOUND
+          OR v_reservation.subscription_id IS DISTINCT FROM v_row.subscription_id
+          OR v_reservation.business_id IS DISTINCT FROM v_row.business_id
+          OR v_reservation.location_id IS DISTINCT FROM v_row.location_id
+          OR v_reservation.period_start IS DISTINCT FROM v_row.period_start
+          OR v_reservation.period_end IS DISTINCT FROM v_row.period_end
+        THEN
+          RETURN pg_catalog.jsonb_build_object('status', 'conflict', 'billable', false, 'admissionRef', v_row.admission_ref);
+        END IF;
+        v_reservation_id := v_reservation.id;
+    END;
+  END IF;
+  IF v_reservation_id IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'acceptance_absent', 'billable', false, 'admissionRef', v_row.admission_ref);
+  END IF;
+
+  UPDATE admin_private.commercial_usage_admissions
+  SET provider_call_ref = v_call_ref,
+      reservation_id = v_reservation_id,
+      state = 'bound',
+      bound_at = pg_catalog.clock_timestamp()
+  WHERE id = v_row.id AND state = 'reserved';
+
+  RETURN pg_catalog.jsonb_build_object(
+    'status', 'bound',
+    'billable', true,
+    'admissionRef', v_row.admission_ref,
+    'agentRef', v_row.agent_ref,
+    'providerCallRef', v_call_ref,
+    'reserveSeconds', 0
+  );
+END;
+$fn$;
 
 CREATE OR REPLACE FUNCTION public.telloya_operational_ingest_event_v1(p_event jsonb)
 RETURNS jsonb
@@ -339,29 +549,85 @@ BEGIN
       END IF;
     END IF;
   END IF;
-  IF admin_private.commercial_operational_release_open_v1(v_env)
-    AND v_session IS NULL
+  -- Release state gates a new reservation only. Settlement of an owned number
+  -- still requires the echoed admission, including after the release is revoked.
+  -- An open test window and an agent-test binding stay on their own paths.
+  IF v_session IS NULL
+    AND v_env IN ('dev', 'production')
     AND v_call ~ '^[A-Za-z0-9_-]{1,128}$'
     AND v_to ~ '^\+[1-9][0-9]{7,14}$'
-    AND v_agent ~ '^[A-Za-z0-9_-]{8,128}$'
+    AND v_existing.provider_call_id IS NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_agent_test_bindings binding
+      WHERE binding.provider_call_id = v_call
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_telephone_test_sessions session
+      WHERE session.environment = v_env
+        AND session.allocated_e164 = v_to
+        AND session.status = 'open'
+        AND session.expires_at > pg_catalog.now()
+    )
+    AND EXISTS (
+      SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
+      WHERE owner_row.provider = 'telloya_voice'
+        AND owner_row.environment = v_env
+        AND owner_row.e164 = v_to
+    )
   THEN
-    IF v_token ~ '^adm_[0-9a-f]{32}$' THEN
-      v_bind := public.commercial_usage_bind_inbound_admission_v1(pg_catalog.jsonb_build_object(
+    IF EXISTS (
+      SELECT 1 FROM public.telloya_voice_event_receipts receipt
+      WHERE receipt.environment = v_env
+        AND receipt.provider_call_ref = v_call
+        AND receipt.event_type = $1 ->> 'event'
+        AND receipt.body_sha256 = $1 ->> 'bodySha256'
+        AND receipt.processing_status = 'accepted'
+    ) THEN
+      PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '', true);
+    ELSIF $1 ->> 'event' NOT IN ('call_started', 'call_ended', 'call_analyzed')
+      OR coalesce($1 ->> 'bodySha256', '') !~ '^[0-9a-f]{64}$'
+      OR v_agent !~ '^[A-Za-z0-9_-]{8,128}$'
+      OR v_token IS NULL
+      OR v_token !~ '^adm_[0-9a-f]{32}$'
+      OR (
+        $1 ? 'agentVersion'
+        AND pg_catalog.jsonb_typeof($1 -> 'agentVersion') IS DISTINCT FROM 'null'
+        AND pg_catalog.jsonb_typeof($1 -> 'agentVersion') IS DISTINCT FROM 'number'
+      )
+    THEN
+      IF $1 ->> 'event' IN ('call_started', 'call_ended', 'call_analyzed', 'call_inbound')
+        AND coalesce($1 ->> 'bodySha256', '') ~ '^[0-9a-f]{64}$'
+      THEN
+        PERFORM admin_private.telloya_operational_diagnostic_v1(
+          v_env, $1 ->> 'event', v_call, $1 ->> 'bodySha256', 'admission_unbound'
+        );
+      END IF;
+      RETURN pg_catalog.jsonb_build_object('outcome', 'unknown_binding');
+    ELSE
+      v_bind := public.commercial_usage_bind_inbound_admission_v1(pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object(
         'environment', v_env,
         'providerCallRef', v_call,
         'toNumber', v_to,
         'admissionRef', v_token,
+        'agentRef', v_agent,
+        'agentVersion', CASE
+          WHEN pg_catalog.jsonb_typeof($1 -> 'agentVersion') = 'number' THEN $1 -> 'agentVersion'
+          ELSE NULL
+        END,
         'now', coalesce(nullif($1 ->> 'createdAt', ''), pg_catalog.now()::text)
-      ));
+      )));
       IF coalesce(v_bind ->> 'status', '') IN ('bound', 'replay')
         AND v_bind ->> 'agentRef' = v_agent
       THEN
         PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '', true);
       ELSE
-        PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '1', true);
+        IF coalesce($1 ->> 'bodySha256', '') ~ '^[0-9a-f]{64}$' THEN
+          PERFORM admin_private.telloya_operational_diagnostic_v1(
+            v_env, $1 ->> 'event', v_call, $1 ->> 'bodySha256', 'admission_unbound'
+          );
+        END IF;
+        RETURN pg_catalog.jsonb_build_object('outcome', 'unknown_binding');
       END IF;
-    ELSE
-      PERFORM pg_catalog.set_config('telloya.telephone_test_quarantine', '1', true);
     END IF;
   END IF;
   v_result := admin_private.telloya_operational_ingest_event_v1($1);
@@ -412,7 +678,7 @@ REVOKE ALL ON FUNCTION public.telloya_operational_ingest_event_v1(p_event jsonb)
 GRANT EXECUTE ON FUNCTION public.telloya_operational_ingest_event_v1(p_event jsonb) TO service_role;
 
 COMMENT ON FUNCTION public.telloya_operational_ingest_event_v1(jsonb) IS
-  'Same named p_event contract. While the operational release is closed, correlation is unchanged. While it is open, a customer event is metered only when the echoed admission reference binds the admitted owner, number, and agent. A direct test still does not count a customer minute. No mail is sent from this function.';
+  'Same named p_event contract. An owned customer number is metered only when the echoed admission reference binds the admitted owner, number, and agent before any lead, usage, or notification row. A closed or revoked release does not restore unbound customer scope, and it does not stop a call that was already admitted. A direct or agent test stays on its own path. A forwarded test is not marked verified. No mail is sent from this function.';
 
 CREATE OR REPLACE FUNCTION public.admin_commercial_activation_preflight_v1(
   p_token text,
@@ -461,7 +727,7 @@ BEGIN
       'id', 'operational_admission',
       'label', 'Operational call admission',
       'status', 'outstanding',
-      'explanation', 'Completed-call allowance is installed. Customer admission stays closed until a later operational release. Forwarding is not verified, and the live-activation constraint remains. A direct test does not count as a customer minute.'
+      'explanation', 'Completed-call allowance is installed. Customer admission stays closed until a later operational release. Forwarding is not verified. A forwarded connection test is not an operational admission. The live-activation constraint remains. A direct test does not count as a customer minute.'
     )
   );
   outcome := pg_catalog.jsonb_build_object(

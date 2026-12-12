@@ -90,6 +90,11 @@ export default function HowItWorks() {
             ))}
           </div>
           <p className={styles.setupNote}>{setup.note}</p>
+          <p className={styles.setupNote}>
+            <Link className={styles.exampleLink} href={setup.helpCentre.href}>
+              {setup.helpCentre.label} <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </p>
         </section>
 
         {/* Limitations */}

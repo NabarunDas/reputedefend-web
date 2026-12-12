@@ -10,6 +10,7 @@ import { metadata as cookiesMetadata } from "@/app/cookies/page"
 import { metadata as demoMetadata } from "@/app/demo/page"
 import { metadata as guardMetadata } from "@/app/relaunch-guard/page"
 import { metadata as notFoundMetadata } from "@/app/not-found"
+import { metadata as callForwardingMetadata } from "@/app/call-forwarding/page"
 
 function documentTitle(title: unknown, template = titleTemplate) {
   if (typeof title === "string") return template.replace("%s", title)
@@ -31,6 +32,7 @@ describe("Telloya document titles", () => {
       cookiesMetadata.title,
       demoMetadata.title,
       guardMetadata.title,
+      callForwardingMetadata.title,
       notFoundMetadata.title,
     ].map((title) => documentTitle(title))
 
@@ -51,7 +53,7 @@ describe("Telloya document titles", () => {
   })
 
   it("keeps the approved share image on pages that set their own social title", () => {
-    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata]
+    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata, callForwardingMetadata]
     for (const metadata of pages) {
       const twitter = metadata.twitter
       expect(metadata.openGraph?.images).toEqual([socialShareImage])
@@ -61,7 +63,7 @@ describe("Telloya document titles", () => {
   })
 
   it("gives every public page a unique title, description and canonical path", () => {
-    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata]
+    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata, callForwardingMetadata]
     const titles = pages.map((metadata) => documentTitle(metadata.title))
     const descriptions = pages.map((metadata) => metadata.description)
     expect(new Set(titles).size).toBe(pages.length)
@@ -79,5 +81,6 @@ describe("Telloya document titles", () => {
     expect(cookiesMetadata.alternates).toEqual({ canonical: "/cookies" })
     expect(demoMetadata.alternates).toEqual({ canonical: "/demo" })
     expect(guardMetadata.alternates).toEqual({ canonical: "/relaunch-guard" })
+    expect(callForwardingMetadata.alternates).toEqual({ canonical: "/call-forwarding" })
   })
 })

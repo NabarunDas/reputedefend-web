@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next"
 import { brandSiteUrl } from "@/lib/brand"
+import { listSitemapPaths } from "@/lib/call-forwarding"
 
 function trimEnv(value: string | undefined) {
   return value?.trim() ?? ""
@@ -27,6 +28,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/cookies",
     "/privacy",
     "/terms",
+    ...listSitemapPaths(),
   ]
 
   return routes.map((route) => ({

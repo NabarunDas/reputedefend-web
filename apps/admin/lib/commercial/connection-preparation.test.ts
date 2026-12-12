@@ -63,5 +63,7 @@ describe("connection preparation validation", () => {
     expect(sql).toContain("ENABLE ROW LEVEL SECURITY")
     expect(sql).toContain("REVOKE ALL ON TABLE admin_private.commercial_connection_preparation_drafts")
     expect(sql).toContain("true, carrier, telephone")
+    expect(sql).not.toMatch(/\nSTABLE\n/)
+    expect(sql).toContain("public.admin_session_v1(p_token)")
   })
 })

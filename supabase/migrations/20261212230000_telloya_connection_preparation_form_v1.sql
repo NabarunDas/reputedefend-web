@@ -57,6 +57,7 @@ ALTER TABLE admin_private.commercial_connection_preparation_drafts ENABLE ROW LE
 REVOKE ALL ON TABLE admin_private.commercial_connection_preparation_drafts
   FROM PUBLIC, anon, authenticated, service_role;
 
+-- VOLATILE because the read refreshes the staff session through admin_session_v1.
 CREATE FUNCTION public.admin_commercial_read_connection_preparation_draft_v1(
   p_token text,
   p_subscription uuid,
@@ -64,7 +65,7 @@ CREATE FUNCTION public.admin_commercial_read_connection_preparation_draft_v1(
   p_configuration integer
 ) RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $fn$

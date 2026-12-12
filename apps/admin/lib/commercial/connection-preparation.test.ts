@@ -56,6 +56,12 @@ describe("connection preparation validation", () => {
   it("does not release the number or mark forwarding verified", () => {
     expect(sql).toContain("'forwardingVerified', false")
     expect(sql).toContain("Do not apply it to DEV or Production")
+    expect(sql).not.toContain("To turn forwarding off:")
+    expect(sql).toContain("providerConfirmed")
+    expect(sql).toContain("restorationConfirmed")
+    expect(sql).toContain("planStanding")
+    expect(sql).toContain("'found', false")
+    expect(sql).not.toMatch(/\nSTABLE\n/)
     expect(sql).not.toContain("commercial_connection_test_releases")
     expect(sql).not.toContain("state = 'LIVE'")
     expect(sql).not.toContain("char_length(activation_text) < 160")

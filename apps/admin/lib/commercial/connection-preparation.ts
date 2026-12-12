@@ -30,7 +30,9 @@ export const preparationMessages = {
   restorationTextPreliminary: "The restoration still says not to enable forwarding. Write how the customer turns forwarding off.",
   instructionLength: "Shorten the forwarding and restoration steps so the saved instruction stays within 2000 characters.",
   providerConfirmed: "Confirm that this name is the customer's telephone provider.",
-  restorationConfirmed: "Confirm that these steps turn forwarding off.",
+  restorationConfirmed: "Confirm that these steps restore the previous setting.",
+  planUnconfirmed: "This provider is assistance or draft only until the plan is confirmed for this account. Save a draft, or name a confirmed provider. Nothing was released, and forwarding is not verified.",
+  draftConflict: "This draft was saved somewhere else. Reload it before saving again. Nothing was released, and forwarding is not verified.",
 } as const
 
 function text(value: unknown): string {
@@ -42,7 +44,7 @@ function presentLineType(value: unknown): value is PreparationLineType {
 }
 
 export function connectionInstruction(activation: string, restoration: string, allocatedNumber: string): string {
-  return `${activation}\n\nTo turn forwarding off:\n${restoration}\n\nForward unanswered calls to ${allocatedNumber}.`
+  return `${activation}\n\n${restoration}\n\nForward unanswered calls to ${allocatedNumber}.`
 }
 
 export function preparationFieldErrors(input: PreparationFields, mode: "record" | "draft"): Record<string, string> {

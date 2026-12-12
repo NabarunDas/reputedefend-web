@@ -304,6 +304,8 @@ function PreparationPanel({
   const [lineType, setLineType] = useState("")
   const [providerConfirmed, setProviderConfirmed] = useState(false)
   const [revertNoted, setRevertNoted] = useState(false)
+  const [draftVersion, setDraftVersion] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [caller, setCaller] = useState("")
   const [evidenceRef, setEvidenceRef] = useState("")
@@ -337,9 +339,11 @@ function PreparationPanel({
           ...body,
         }),
       })
-      const payload = await response.json().catch(() => null) as { message?: string; error?: string; fields?: Record<string, string> } | null
+      const payload = await response.json().catch(() => null) as { message?: string; error?: string; fields?: Record<string, string>; draftVersion?: number; mode?: string } | null
       if (payload?.fields && typeof payload.fields === "object") setErrors(payload.fields)
       else if (response.ok) setErrors({})
+      if (response.ok && payload?.mode === "draft" && typeof payload.draftVersion === "number") setDraftVersion(payload.draftVersion)
+      if (response.ok && payload?.mode === "record") setDraftVersion(null)
       const serverText = typeof payload?.message === "string" ? payload.message : typeof payload?.error === "string" ? payload.error : null
       const fallback = body.operation === "save_preparation_draft"
         ? "The draft could not be saved."
@@ -376,16 +380,25 @@ function PreparationPanel({
           }),
           signal: controller.signal,
         })
-        const payload = await response.json().catch(() => null) as { draft?: Record<string, unknown> } | null
-        const draft = payload?.draft
-        if (!response.ok || !draft || dirty.current) return
-        if (typeof draft.carrierName === "string") setCarrier(draft.carrierName)
-        if (typeof draft.businessNumber === "string") setTelephone(draft.businessNumber)
-        if (draft.lineType === "landline" || draft.lineType === "mobile" || draft.lineType === "voip") setLineType(draft.lineType)
-        if (typeof draft.activationText === "string") setActivation(draft.activationText)
-        if (typeof draft.restorationText === "string") setRestoration(draft.restorationText)
+        const payload = await response.json().catch(() => null) as { found?: boolean; draftVersion?: number | null; draft?: Record<string, unknown> | null; message?: string; error?: string } | null
+        if (!response.ok) {
+          if (!controller.signal.aborted && !dirty.current) {
+            const serverText = typeof payload?.message === "string" ? payload.message : typeof payload?.error === "string" ? payload.error : null
+            setLoadError(serverText ?? "The draft could not be loaded. Nothing was released, and forwarding is not verified.")
+          }
+          return
+        }
+        if (!dirty.current) setLoadError(null)
+        if (payload?.found !== true || dirty.current) return
+        const draft = payload.draft ?? {}
+        setDraftVersion(typeof payload.draftVersion === "number" ? payload.draftVersion : null)
+        setCarrier(typeof draft.carrierName === "string" ? draft.carrierName : "")
+        setTelephone(typeof draft.businessNumber === "string" ? draft.businessNumber : "")
+        setLineType(draft.lineType === "landline" || draft.lineType === "mobile" || draft.lineType === "voip" ? draft.lineType : "")
+        setActivation(typeof draft.activationText === "string" ? draft.activationText : "")
+        setRestoration(typeof draft.restorationText === "string" ? draft.restorationText : "")
       } catch {
-        // A missing draft leaves the stored provider in the form. Nothing is released.
+        if (!controller.signal.aborted && !dirty.current) setLoadError("The draft could not be loaded. Nothing was released, and forwarding is not verified.")
       }
     })()
     return () => controller.abort()
@@ -395,6 +408,7 @@ function PreparationPanel({
     return errors[field] ? <p className="field-error" id={`${field}-error`}>{errors[field]}</p> : null
   }
   if (mode === "primary") {
+    const typedAssistance = providerConnectionAssistance(carrier)
     const described = (field: string) => errors[field] ? `${field}-error` : undefined
     function saveDraft() {
       const next = preparationFieldErrors({
@@ -417,6 +431,7 @@ function PreparationPanel({
         activationText: activation.trim(),
         restorationText: restoration.trim(),
         lineType,
+        draftVersion,
       })
     }
     function record() {
@@ -432,6 +447,9 @@ function PreparationPanel({
       }, "record")
       if (place.acceptanceStatus !== "accepted") {
         next.acceptance = "The customer has not accepted this receptionist yet."
+      }
+      if (providerConnectionAssistance(carrier).needsAssistance) {
+        next.carrierName = "This provider is assistance or draft only until the plan is confirmed for this account. Save a draft, or name a confirmed provider."
       }
       setErrors(next)
       if (Object.keys(next).length > 0) {
@@ -454,7 +472,8 @@ function PreparationPanel({
     return (
       <section id="connection-record" className="connection-record">
         <h4>Prepare the telephone connection</h4>
-        <p>{assistance.needsAssistance ? assistance.message : "Record the customer’s telephone provider, how forwarding is turned on, and how it is turned off."} Saving a draft or recording these steps does not release the answering number, mark forwarding as verified, or turn answering on.</p>
+        {loadError ? <p className="field-error" role="alert">{loadError}</p> : null}
+        <p>{typedAssistance.needsAssistance ? `${typedAssistance.message} This plan is assistance or draft only until the provider is confirmed for this account. Correct the provider or save a draft. Recording stays closed for an unconfirmed plan.` : "Record the customer’s telephone provider, how forwarding is turned on, and how it is turned off."} Saving a draft or recording these steps does not release the answering number, mark forwarding as verified, or turn answering on. Correcting the provider is not proof that forwarding works.</p>
         <p><a href={assistance.guide.href} target="_blank" rel="noopener noreferrer">{assistance.guide.linkLabel} (new tab)</a></p>
         <label htmlFor="connection-carrier">Telephone provider</label>
         <input id="connection-carrier" value={carrier} aria-invalid={errors.carrierName ? true : undefined} aria-describedby={described("carrierName")} onChange={event => changeField("carrierName", setCarrier, event.target.value)} autoComplete="off" placeholder="EE" />
@@ -483,7 +502,7 @@ function PreparationPanel({
         <textarea id="connection-restoration" value={restoration} aria-invalid={errors.restorationText ? true : undefined} aria-describedby={described("restorationText")} onChange={event => changeField("restorationText", setRestoration, event.target.value)} rows={4} />
         <p className="field-example">Example: In the same EE setting, switch forwarding off so calls ring the handset again.</p>
         {fieldError("restorationText")}
-        <label className="checkbox"><input type="checkbox" checked={revertNoted} aria-invalid={errors.restorationConfirmed ? true : undefined} aria-describedby={described("restorationConfirmed")} onChange={event => { dirty.current = true; setRevertNoted(event.target.checked); setErrors(current => { if (!current.restorationConfirmed) return current; const next = { ...current }; delete next.restorationConfirmed; return next }) }} /> These steps turn forwarding off and restore the previous setting</label>
+        <label className="checkbox"><input type="checkbox" checked={revertNoted} aria-invalid={errors.restorationConfirmed ? true : undefined} aria-describedby={described("restorationConfirmed")} onChange={event => { dirty.current = true; setRevertNoted(event.target.checked); setErrors(current => { if (!current.restorationConfirmed) return current; const next = { ...current }; delete next.restorationConfirmed; return next }) }} /> These steps turn forwarding off and restore the previous setting exactly</label>
         {fieldError("restorationConfirmed")}
         {errors.acceptance ? <p className="field-error">{errors.acceptance}</p> : null}
         <div className="button-row">

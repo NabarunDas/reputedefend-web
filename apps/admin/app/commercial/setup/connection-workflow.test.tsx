@@ -128,13 +128,15 @@ describe("connection workflow corrections", () => {
     fireEvent.change(screen.getByLabelText("Location"), { target: { value: dock } })
     expect(screen.getByLabelText("Telephone provider")).toHaveValue("EE")
     expect(screen.getByLabelText("Business number")).toHaveValue("")
+    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT" } })
     fireEvent.click(screen.getByRole("button", { name: "Record the connection instruction" }))
     expect(screen.getByText("Enter the customer's business number, including the country code.")).toBeInTheDocument()
     expect(screen.getByText("Choose landline, mobile, or business telephone system.")).toBeInTheDocument()
     expect(screen.getByText("Describe how the customer turns forwarding on.")).toBeInTheDocument()
     expect(screen.getByText("Describe how the customer turns forwarding off and restores the previous setting.")).toBeInTheDocument()
     expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "record_preparation")).toBe(false)
-    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT" } })
+    expect(screen.getAllByText(/assistance or draft only/).length).toBeGreaterThan(0)
+    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT Business" } })
     fireEvent.click(screen.getByRole("checkbox", { name: /customer’s telephone provider/ }))
     fireEvent.change(screen.getByLabelText("Business number"), { target: { value: "+441242555010" } })
     fireEvent.change(screen.getByLabelText("Service type"), { target: { value: "mobile" } })
@@ -146,7 +148,7 @@ describe("connection workflow corrections", () => {
     const preparation = fetchMock.mock.calls.map(posted).find(body => body.operation === "record_preparation")
     expect(preparation).toMatchObject({
       locationId: dock,
-      carrierName: "BT",
+      carrierName: "BT Business",
       customerTelephone: "+441242555010",
       activationText: "In the BT app, turn unanswered-call forwarding on.",
       restorationText: "Switch it off in the BT app.",
@@ -176,7 +178,7 @@ describe("connection workflow corrections", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: "Staff sign-in is required." }), { status: 401, headers: { "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetchMock)
     render(<ConnectionVerification item={queue([place()])} />)
-    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT" } })
+    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "EE" } })
     fireEvent.click(screen.getByRole("checkbox", { name: /customer’s telephone provider/ }))
     fireEvent.change(screen.getByLabelText("Business number"), { target: { value: "+441242555010" } })
     fireEvent.change(screen.getByLabelText("Service type"), { target: { value: "mobile" } })

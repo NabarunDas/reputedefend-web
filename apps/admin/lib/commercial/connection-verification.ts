@@ -9,6 +9,7 @@ import { isUuid } from "../records/model"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 import { readDevImportedNumber } from "./direct-number-configuration"
 import { preparationFieldErrors, preparationMessages } from "./connection-preparation"
+import { providerConnectionAssistance } from "../../../customer/lib/portal/telloya/call-forwarding-help"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import {
   previewTestNotice,
@@ -409,17 +410,28 @@ export async function adminTelephoneTest(request: NextRequest) {
     if (mode === "record" && body.revertRecorded !== true) {
       errors.restorationConfirmed = preparationMessages.restorationConfirmed
     }
+    const carrierName = typeof body.carrierName === "string" ? body.carrierName.trim() : ""
+    if (mode === "record" && providerConnectionAssistance(carrierName).standing !== "confirmed") {
+      errors.carrierName = preparationMessages.planUnconfirmed
+    }
+    if (body.draftVersion != null && (typeof body.draftVersion !== "number" || !Number.isInteger(body.draftVersion) || body.draftVersion < 1)) {
+      errors.draftVersion = preparationMessages.draftConflict
+    }
     if (Object.keys(errors).length > 0) return fieldsReply(errors)
     payload.mode = mode
     payload.configurationVersion = body.configurationVersion
-    payload.carrierName = typeof body.carrierName === "string" ? body.carrierName.trim() : ""
+    payload.carrierName = carrierName
     payload.customerTelephone = typeof body.customerTelephone === "string" ? body.customerTelephone.trim() : ""
     payload.activationText = typeof body.activationText === "string" ? body.activationText.trim() : ""
     payload.restorationText = typeof body.restorationText === "string" ? body.restorationText.trim() : ""
     payload.lineType = body.lineType ?? ""
+    if (mode === "draft") payload.draftVersion = typeof body.draftVersion === "number" ? body.draftVersion : null
     if (mode === "record") {
       payload.provider = "twilio"
-      payload.revertRecorded = true
+      payload.planStanding = "confirmed"
+      payload.providerConfirmed = body.providerConfirmed === true
+      payload.restorationConfirmed = body.restorationConfirmed === true
+      payload.revertRecorded = body.revertRecorded === true
     }
   }
   if (operation === "open_session") payload.approvedCaller = body.approvedCaller
@@ -482,6 +494,7 @@ export async function adminTelephoneTest(request: NextRequest) {
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
     if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+    if (result.status === "conflict" && result.reason === "draft") return reply(preparationMessages.draftConflict, 409)
     if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
     if (result.reason === "routing_only") {
       return reply("That call reached the answering number only. It does not show the business number forwarded it.", 403)

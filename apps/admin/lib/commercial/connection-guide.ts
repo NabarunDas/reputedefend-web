@@ -1,5 +1,5 @@
 import type { ActivationRequirement, ConnectionLocation, ForwardingLocationProgress, SetupQueueItem } from "./setup-queue"
-import type { SetupStageId } from "./setup-journey"
+import { setupJourney, type SetupStageId } from "./setup-journey"
 import { providerConnectionAssistance } from "../../../customer/lib/portal/telloya/call-forwarding-help"
 
 export type GuideOwner = "admin" | "customer" | "telloya"
@@ -45,16 +45,20 @@ const BLOCKER_STAGE: Record<string, { label: string; stage: SetupStageId }> = {
   payment: { label: "Payment", stage: "payment" },
   provision: { label: "Service provision", stage: "number" },
   allocation: { label: "Assigned number", stage: "number" },
-  instruction: { label: "Forwarding instructions", stage: "forwarding" },
   mismatch: { label: "Receptionist acceptance", stage: "demonstration" },
   acceptance: { label: "Customer acceptance", stage: "demonstration" },
   internal_test: { label: "Conversation test", stage: "testing" },
-  business_number: { label: "Business number", stage: "connection" },
-  unsafe_instruction: { label: "Forwarding instructions", stage: "forwarding" },
-  revert_plan: { label: "Restoration steps", stage: "forwarding" },
-  provider_line: { label: "Service type", stage: "connection" },
-  owner_binding: { label: "Number owner", stage: "number" },
-  provider_admission: { label: "Provider read", stage: "connection" },
+}
+
+/** These blockers are cleared on the connection page. A completed earlier stage has no editable command. */
+const CONNECTION_ACTION: Record<string, { label: string; hash: string }> = {
+  business_number: { label: "Business number", hash: "#connection-record" },
+  instruction: { label: "Connection instruction", hash: "#connection-record" },
+  unsafe_instruction: { label: "Restoration instruction", hash: "#connection-record" },
+  revert_plan: { label: "Restoration steps", hash: "#connection-record" },
+  provider_line: { label: "Service type", hash: "#connection-record" },
+  provider_admission: { label: "Provider read", hash: "#provider-read" },
+  owner_binding: { label: "Number binding", hash: "#binding" },
 }
 
 const ADMIN_REQUIREMENTS = new Set([
@@ -88,7 +92,7 @@ export function requirementStage(id: string): SetupStageId | null {
       return "number"
     case "business_number":
     case "safe_instruction":
-      return id === "safe_instruction" ? "forwarding" : "connection"
+      return "connection"
     case "internal_qa":
       return "testing"
     case "acceptance":
@@ -102,10 +106,18 @@ export function stageHref(reference: string, stage: SetupStageId): string {
   return `/telloya/setup/${encodeURIComponent(reference)}?stage=${stage}`
 }
 
-export function blockerLink(reference: string, blocker: string): { label: string; href: string } {
+export function blockerLink(item: SetupQueueItem, blocker: string): { label: string; href: string | null } {
+  const onPage = CONNECTION_ACTION[blocker]
+  if (onPage) return { label: onPage.label, href: `${stageHref(item.reference, "connection")}${onPage.hash}` }
   const known = BLOCKER_STAGE[blocker]
-  if (!known) return { label: blocker, href: stageHref(reference, "connection") }
-  return { label: known.label, href: stageHref(reference, known.stage) }
+  if (!known) return { label: blocker, href: null }
+  if (completedStage(item, known.stage)) return { label: known.label, href: null }
+  return { label: known.label, href: stageHref(item.reference, known.stage) }
+}
+
+function completedStage(item: SetupQueueItem, stage: SetupStageId): boolean {
+  if (!Array.isArray(item.checklist) || typeof item.nextAction !== "string") return false
+  return setupJourney(item).stages.find(entry => entry.id === stage)?.state === "complete"
 }
 
 function restorationRecorded(text: string | null | undefined): boolean {
@@ -123,12 +135,6 @@ function directTestRetained(place: ConnectionLocation | undefined): boolean {
   return status === "recorded" || status === "consumed"
 }
 
-/** Physical forwarding stays unverified while the server reports no correlated evidence. */
-function evidenceVerified(progress: SetupQueueItem["connectionProgress"]): boolean {
-  const evidence: string | undefined = progress?.forwardingEvidence
-  return evidence != null && evidence !== "unavailable"
-}
-
 function step(partial: Omit<GuideStep, "state"> & { complete: boolean }): Omit<GuideStep, "state"> & { complete: boolean } {
   return partial
 }
@@ -141,30 +147,17 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
   const forwarding = item.forwardingProgress?.locations.find(location => location.locationId === place.locationId)
   const assistance = providerConnectionAssistance(forwarding?.carrierName ?? null)
   const businessNumber = place.businessNumber ?? forwarding?.customerTelephone ?? null
-  const carrierReady = forwarding?.carrierKnown === true && !!forwarding.carrierName?.trim()
-  const lineReady = !!businessNumber && carrierReady
+  const lineReady = !!businessNumber && assistance.standing === "confirmed"
   const sharedFinal = !preliminaryInstruction(place.instructionText ?? forwarding?.instructionText, place.forwardingStatus === "shared" ? "shared" : forwarding?.status)
   const released = !!place.releaseId
   const confirmed = place.verificationStatus === "forwarding_confirmed"
-  const verified = evidenceVerified(progress)
   const blockers = place.releaseBlockers ?? []
   const blockerText = blockers.length
-    ? `Still needed: ${blockers.map(blocker => blockerLink(item.reference, blocker).label).join(", ")}.`
+    ? `Still needed: ${blockers.map(blocker => blockerLink(item, blocker).label).join(", ")}.`
     : "The answering number can be released for the customer to see. Releasing it does not prove forwarding."
 
   const drafts: Array<Omit<GuideStep, "state"> & { complete: boolean }> = []
-  drafts.push(step({
-    id: "line",
-    title: "Business number, provider and service type",
-    owner: "admin",
-    complete: lineReady,
-    detail: lineReady
-      ? `${businessNumber} · ${assistance.guide.providerLabel}${assistance.serviceType ? ` · ${assistance.serviceType}` : ""}.`
-      : "Confirm the customer's own business number and telephone provider. The service type is the landline, mobile or business system used for forwarding.",
-    href: lineReady ? null : stageHref(item.reference, carrierReady ? "connection" : "forwarding"),
-    hrefLabel: lineReady ? null : carrierReady ? "Record the business number" : "Record the telephone provider",
-  }))
-  if (assistance.unsupported) {
+  if (assistance.needsAssistance) {
     drafts.push(step({
       id: "assistance",
       title: "Connection assistance",
@@ -176,15 +169,26 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
     }))
   } else {
     drafts.push(step({
+      id: "line",
+      title: "Business number, provider and service type",
+      owner: "admin",
+      complete: lineReady,
+      detail: lineReady
+        ? `${businessNumber} · ${assistance.guide.providerLabel}${assistance.serviceType ? ` · ${assistance.serviceType}` : ""}. The recorded provider is the customer's telephone provider.`
+        : "Record the customer's own business number, confirm the recorded telephone provider, and choose the service type on this page.",
+      href: null,
+      hrefLabel: null,
+    }))
+    drafts.push(step({
       id: "instructions",
       title: sharedFinal ? "Forwarding instructions shared" : "Prepare forwarding instructions",
       owner: "admin",
       complete: sharedFinal,
       detail: sharedFinal
         ? "These are the shared forwarding instructions, including how to turn forwarding off. They are not a verified connection."
-        : "The current note is preliminary guidance. Prepare the provider instructions and the exact restoration step, then record them. Sharing guidance does not verify forwarding.",
-      href: sharedFinal ? assistance.guide.href : stageHref(item.reference, "forwarding"),
-      hrefLabel: sharedFinal ? assistance.guide.linkLabel : "Open the forwarding step",
+        : "The current note is preliminary guidance. Record the confirmed plan and the exact restoration step on this page. A generic note is not a confirmed restoration.",
+      href: sharedFinal ? assistance.guide.href : null,
+      hrefLabel: sharedFinal ? assistance.guide.linkLabel : null,
     }))
     drafts.push(step({
       id: "share",
@@ -194,8 +198,8 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
       detail: released
         ? "The customer can see the answering number in the portal. That release is not a verified forwarded call."
         : blockerText,
-      href: released ? null : stageHref(item.reference, "connection"),
-      hrefLabel: released ? null : "Connection step",
+      href: null,
+      hrefLabel: null,
     }))
     drafts.push(step({
       id: "customer",
@@ -215,8 +219,8 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
     id: "evidence",
     title: "Forwarded-call verification",
     owner: "telloya",
-    complete: verified,
-    detail: "Controlled forwarded-call verification needs correlated provider evidence. Physical forwarding is not verified. This page does not place the call or invent a result.",
+    complete: false,
+    detail: "Telloya cannot verify a forwarded call yet. The physical test stays deferred. This is a system check, and nothing on this page marks forwarding as verified.",
     href: null,
     hrefLabel: null,
   }))
@@ -272,10 +276,11 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
   }
 }
 
-function buildLocationOutstanding(item: SetupQueueItem, place: ConnectionLocation, forwarding: ForwardingLocationProgress | undefined): boolean {
-  const guide = providerConnectionAssistance(forwarding?.carrierName ?? null)
-  if (guide.unsupported) return true
-  if (item.connectionProgress?.forwardingEvidence === "unavailable") return true
+function buildLocationOutstanding(_item: SetupQueueItem, place: ConnectionLocation, forwarding: ForwardingLocationProgress | undefined): boolean {
+  const assistance = providerConnectionAssistance(forwarding?.carrierName ?? null)
+  if (assistance.needsAssistance) return true
+  if (!(place.businessNumber ?? forwarding?.customerTelephone)) return true
+  if (!place.releaseId) return true
   return place.verificationStatus !== "forwarding_confirmed"
 }
 

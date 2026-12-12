@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ConnectionLocation, SetupQueueItem } from "./setup-queue"
-import { buildConnectionGuide } from "./connection-guide"
+import { blockerLink, buildConnectionGuide } from "./connection-guide"
 
 const high = "d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1"
 const dock = "d2d2d2d2-d2d2-42d2-82d2-d2d2d2d2d2d2"
@@ -78,13 +78,31 @@ const sharedInstruction = "Forward unanswered calls from +441242555010 to +44163
 
 describe("the connection guide", () => {
   it("keeps an outstanding location on the first admin action", () => {
-    const guide = buildConnectionGuide(item([location()]), high)
+    const guide = buildConnectionGuide(item([location()], [{ locationId: high, carrierName: "EE", status: "shared" }]), high)
     expect(guide?.next.id).toBe("line")
     expect(guide?.next.owner).toBe("admin")
+    expect(guide?.next.href).toBeNull()
+    expect(guide?.steps.every(step => step.href == null || !step.href.includes("stage=forwarding"))).toBe(true)
     expect(guide?.completedCount).toBe(0)
     expect(guide?.outstandingCount).toBeGreaterThan(1)
     expect(guide?.groups.find(group => group.owner === "admin")?.steps.map(step => step.id)).toContain("line")
     expect(guide?.steps.find(step => step.id === "evidence")?.state).not.toBe("complete")
+  })
+
+  it("does not treat a subscription-wide evidence flag as a verified forwarded call", () => {
+    const fixture = item([
+      location({
+        businessNumber: "+441242555010",
+        forwardingStatus: "shared",
+        instructionText: sharedInstruction,
+        releaseId: "a033a000-0000-4000-8000-000000000044",
+        verificationStatus: "forwarding_confirmed",
+      }),
+    ], [{ locationId: high, carrierName: "EE", status: "shared" }])
+    if (fixture.connectionProgress) fixture.connectionProgress.forwardingEvidence = "recorded" as "unavailable"
+    const guide = buildConnectionGuide(fixture, high)
+    expect(guide?.steps.find(step => step.id === "evidence")?.state).not.toBe("complete")
+    expect(guide?.next.id).toBe("evidence")
   })
 
   it("keeps verified forwarding outstanding after the customer confirms", () => {
@@ -114,7 +132,8 @@ describe("the connection guide", () => {
     expect(guide?.customerConfirmed).toBe(true)
     expect(guide?.directTestRetained).toBe(true)
     expect(guide?.next.id).toBe("evidence")
-    expect(guide?.next.detail).toMatch(/Physical forwarding is not verified/)
+    expect(guide?.next.detail).toMatch(/physical test stays deferred/)
+    expect(guide?.next.detail).toMatch(/marks forwarding as verified/)
     expect(guide?.steps.find(step => step.id === "readiness")?.state).toBe("upcoming")
   })
 
@@ -128,6 +147,41 @@ describe("the connection guide", () => {
     expect(guide?.next.detail).toMatch(/does not offer managed telephony/)
     expect(guide?.helpHref).toMatch(/\/call-forwarding\/giffgaff$/)
     expect(guide?.steps.some(step => step.id === "share")).toBe(false)
+  })
+
+  it("routes an unverified provider and a handset guide to assistance", () => {
+    const o2 = buildConnectionGuide(item([
+      location({ businessNumber: "+441242555010" }),
+    ], [{ locationId: high, carrierName: "O2", status: "shared" }]), high)
+    expect(o2?.next.id).toBe("assistance")
+    expect(o2?.next.detail).toMatch(/not verified/)
+    expect(o2?.steps.some(step => step.id === "share")).toBe(false)
+    const handset = buildConnectionGuide(item([
+      location({ businessNumber: "+441242555010" }),
+    ], [{ locationId: high, carrierName: "iPhone", status: "shared" }]), high)
+    expect(handset?.next.id).toBe("assistance")
+    expect(handset?.next.detail).toMatch(/handset guide/)
+    expect(handset?.next.detail).not.toMatch(/VoIP|voip/)
+    const unknown = buildConnectionGuide(item([
+      location(),
+    ], [{ locationId: high, carrierName: "constructor", status: "shared" }]), high)
+    expect(unknown?.next.id).toBe("assistance")
+    expect(unknown?.next.detail).toMatch(/not a published telephone provider/)
+  })
+
+  it("links restoration to the connection record and leaves a completed payment step unlinked", () => {
+    const fixture = item([location({ releaseBlockers: ["unsafe_instruction", "payment"] })], [{ locationId: high, carrierName: "EE", status: "shared" }])
+    Object.assign(fixture, {
+      checklist: [],
+      nextAction: "Telephone connection verification",
+      financialStatus: "verified",
+      operationalStatus: "setup_started",
+      setupFilter: "ready",
+    })
+    expect(blockerLink(fixture, "unsafe_instruction").href).toContain("#connection-record")
+    expect(blockerLink(fixture, "unsafe_instruction").href).not.toContain("stage=forwarding")
+    expect(blockerLink(fixture, "provider_admission").href).toContain("#provider-read")
+    expect(blockerLink(fixture, "payment").href).toBeNull()
   })
 
   it("names the other outstanding location", () => {

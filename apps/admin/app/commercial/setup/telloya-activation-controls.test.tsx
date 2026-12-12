@@ -44,7 +44,7 @@ describe("Telloya activation controls", () => {
     })
     vi.stubGlobal("fetch", fetchMock)
     render(<TelloyaActivationControls item={item} />)
-    fireEvent.click(screen.getByRole("button", { name: "Check readiness" }))
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Production" })).toBeInTheDocument())
     expect(screen.getByRole("heading", { name: "Development" })).toBeInTheDocument()
     expect(screen.getAllByText(/Production provider configuration is unverified/).length).toBeGreaterThan(0)
@@ -76,10 +76,12 @@ describe("Telloya activation controls", () => {
     })
     vi.stubGlobal("fetch", fetchMock)
     render(<TelloyaActivationControls item={item} />)
-    expect(screen.queryByRole("button", { name: "Suspend this location" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Check readiness" }))
-    await waitFor(() => expect(screen.getByRole("button", { name: "Suspend this location" })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole("button", { name: "Suspend this location" }))
+    expect(screen.queryByRole("button", { name: "Suspend High Street" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Suspend High Street" })).toBeInTheDocument())
+    expect(screen.getByRole("button", { name: "Suspend High Street" })).toBeDisabled()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Confirm suspend for High Street/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Suspend High Street" }))
     await waitFor(() => expect(screen.getByText(/A new customer call is not admitted/)).toBeInTheDocument())
     const suspendCall = fetchMock.mock.calls.find(call => posted(call).operation === "suspend")
     expect(posted(suspendCall)).toMatchObject({
@@ -102,7 +104,7 @@ describe("Telloya activation controls", () => {
     }), { status: 503, headers: { "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetchMock)
     render(<TelloyaActivationControls item={item} />)
-    fireEvent.click(screen.getByRole("button", { name: "Check readiness" }))
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not an empty successful report/))
     expect(screen.queryByRole("heading", { name: "Development" })).toBeNull()
   })
@@ -117,11 +119,60 @@ describe("Telloya activation controls", () => {
     }), { status: 200, headers: { "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetchMock)
     render(<TelloyaActivationControls item={item} />)
-    fireEvent.click(screen.getByRole("button", { name: "Preview the activation note" }))
-    await waitFor(() => expect(screen.getByTitle("Activation note preview")).toBeInTheDocument())
+    fireEvent.click(screen.getByRole("button", { name: "Preview the activation note for High Street" }))
+    await waitFor(() => expect(screen.getByTitle("Activation note preview for High Street")).toBeInTheDocument())
     expect(posted(fetchMock.mock.calls[0])).toMatchObject({ operation: "welcome" })
     expect(screen.getByText(/was not queued and it was not sent/)).toBeInTheDocument()
     expect(screen.getByText(/Draft/)).toBeInTheDocument()
     expect(screen.getByText(/Not sent/)).toBeInTheDocument()
+  })
+
+  it("clears a location hold when a later readiness check fails", async () => {
+    let fail = false
+    const fetchMock = vi.fn(async () => fail
+      ? new Response(JSON.stringify({ message: "Activation stays closed." }), { status: 503, headers: { "content-type": "application/json" } })
+      : new Response(JSON.stringify({
+        message: "Live activation stays closed.",
+        status: "closed",
+        requirements: [{ id: "controls", label: "Controls", status: "outstanding", explanation: "Live activation stays closed." }],
+      }), { status: 200, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Suspend High Street" })).toBeInTheDocument())
+    fail = true
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not an empty successful report/))
+    expect(screen.queryByRole("button", { name: "Suspend High Street" })).toBeNull()
+  })
+
+  it("does not expose one location's hold on another location", async () => {
+    const dock = "d2d2d2d2-d2d2-42d2-82d2-d2d2d2d2d2d2"
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { locationId?: string }
+      if (body.locationId === dock) {
+        return new Response(JSON.stringify({ message: "Activation stays closed." }), { status: 503, headers: { "content-type": "application/json" } })
+      }
+      return new Response(JSON.stringify({
+        message: "Live activation stays closed.",
+        status: "closed",
+        requirements: [{ id: "controls", label: "Controls", status: "outstanding", explanation: "Live activation stays closed." }],
+      }), { status: 200, headers: { "content-type": "application/json" } })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={{
+      ...item,
+      locations: [
+        { locationId, locationName: "High Street" },
+        { locationId: dock, locationName: "Dock" },
+      ],
+    } as SetupQueueItem} />)
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Suspend High Street" })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for Dock" }))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not an empty successful report/))
+    expect(screen.getByRole("button", { name: "Suspend High Street" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Suspend Dock" })).toBeNull()
+    expect(fetchMock.mock.calls.map(posted).some(body => body.locationId === dock && body.operation === "suspend")).toBe(false)
   })
 })

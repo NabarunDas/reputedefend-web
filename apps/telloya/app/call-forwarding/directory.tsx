@@ -74,12 +74,12 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
       </form>
 
       <p className={styles.resultCount} role="status" aria-live="polite">
-        {results.length === 1 ? "1 provider" : `${results.length} providers`}
+        {results.length === 1 ? "1 provider" : `${results.length} guides`}
       </p>
 
       {results.length === 0 ? (
         <p className={styles.emptyResults}>
-          No provider matches that search. If your network is missing, it may not support forwarding — speak to Telloya rather than guessing a similar brand&apos;s codes.
+          No provider matches that search. Try another name or speak to our team.
         </p>
       ) : (
         <>
@@ -123,7 +123,6 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
                     </div>
                   </div>
                   <p>{provider.summary}</p>
-                  {provider.hostNetwork ? <p className={styles.hostNote}>Host network: {provider.hostNetwork}. Codes are not copied automatically.</p> : null}
                   <Link className={styles.cardLink} href={`/call-forwarding/${provider.slug}`}>
                     Open {provider.name} guide
                   </Link>

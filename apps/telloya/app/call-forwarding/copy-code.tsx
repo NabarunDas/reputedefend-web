@@ -29,7 +29,7 @@ export function CopyCode({ value, label }: { value: string; label: string }) {
         Copy code
       </button>
       <p className={styles.copyStatus} role="status" aria-live="polite">
-        {copied ? `Copied. Replace ${placeholder} before you dial. This page does not start the call.` : ""}
+        {copied ? `Copied. Replace ${placeholder} with your assigned number before dialling.` : ""}
       </p>
     </div>
   )

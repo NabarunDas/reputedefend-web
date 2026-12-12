@@ -1,126 +1,62 @@
 export const callForwardingLanding = {
   seo: {
     title: "UK Call Forwarding Help Centre",
-    description:
-      "Check whether a UK mobile, landline or business telephone provider can forward unanswered calls to Telloya, how to set it up, how to check it and how to reverse it.",
+    description: "Find your UK telephone provider, check call forwarding options and learn how to connect your business number to Telloya.",
   },
   hero: {
     eyebrow: "UK Call Forwarding Help Centre",
-    title: "Know whether your line can send missed calls to Telloya.",
-    lead:
-      "Use this guide before you change any telephone settings. Wait until Telloya confirms a connection test is ready. Then set unanswered-call forwarding to your allocated Telloya number — never an internal demonstration number.",
+    title: "Connect your existing number to Telloya.",
+    lead: "Find your telephone provider to check whether your plan supports missed-call forwarding and how to set it up. Our team can help if your service needs a different connection.",
   },
   safety: {
-    title: "Before you change anything",
+    title: "Before you set up call forwarding",
     points: [
-      "Wait until Telloya confirms your connection test is ready. Activating forwarding earlier can send live callers to a number that is not yet answering.",
-      "Before you change anything, check and write down the current divert status (*#21#, *#61#, *#67#, *#62# where the provider publishes them) and how voicemail currently behaves. That record is what you restore later.",
-      "Use the labelled placeholder YOUR TELLOYA NUMBER until Telloya has allocated your number. Do not publish or dial an internal demonstration number.",
-      "Copy a code, replace the placeholder, then dial it yourself from the line you want to divert. This website never executes a dial code.",
-      "Unanswered-call forwarding is conditional: your phone rings first. All-call forwarding is unconditional: every call leaves immediately. They are not interchangeable.",
-      "Reverse only the condition you set, for example ##61# for unanswered forwarding. ##002# cancels every GSM divert and can remove unrelated business routing. Use that blanket reset only as an exceptional last resort.",
-      "Putting voicemail back with a single code does not restore a previous mix of diverts. Re-apply the settings you recorded.",
-      "Handset menus are not a guaranteed workaround if your provider blocks forwarding. Do not assume an MVNO uses the same codes as its host network.",
+      "Confirm your plan supports forwarding for your business and check any charges.",
+      "Record your current forwarding destinations, ring time and voicemail settings.",
+      "Wait until Telloya confirms your assigned number is ready for a connection test.",
+      "Follow your provider’s guide and test with our team. If the test fails, restore your original settings. Avoid clearing all forwarding rules.",
     ],
   },
   categories: [
-    {
-      id: "mobile",
-      title: "Mobile",
-      lead: "UK consumer and MVNO SIMs. Compatibility and codes vary even when two brands share a host network.",
-    },
-    {
-      id: "landline",
-      title: "Home landline",
-      lead: "Digital Voice and cable home phones often use a single-star landline code, not the mobile GSM form.",
-    },
-    {
-      id: "business",
-      title: "Business telephone",
-      lead: "Hosted voice and business landlines are usually configured in an admin portal. Confirm with the provider before changing a live hunt group.",
-    },
-    {
-      id: "device",
-      title: "Handset guides",
-      lead: "iPhone and Android menus can display forwarding controls. They do not override a carrier that has blocked the feature.",
-    },
+    { id: "mobile", title: "Mobile", lead: "Check your network and plan." },
+    { id: "landline", title: "Home landline", lead: "Find instructions for your home telephone service." },
+    { id: "business", title: "Business telephone", lead: "Use the forwarding settings for your business telephone system." },
+    { id: "device", title: "Handset guides", lead: "Find the forwarding options on iPhone and Android." },
   ],
   methods: {
-    title: "Conditional and unconditional forwarding",
-    lead: "Telloya is built around missed calls, not a permanent divert of every inbound ring.",
+    title: "How call forwarding works",
+    lead: "Keep your existing number and continue answering calls yourself wherever possible.",
     items: [
-      {
-        title: "Unanswered, busy and unreachable",
-        kind: "Conditional",
-        body: "The call tries your line first. It moves only if you do not answer, the line is busy, or the handset cannot be reached. Unanswered forwarding is the Telloya default when a provider supports it.",
-      },
-      {
-        title: "All-call forwarding",
-        kind: "Unconditional",
-        body: "Every inbound call is sent on at once. Your phone does not ring. Use this only if Telloya and your provider have agreed it. Turning it on by mistake will hide ordinary calls from you.",
-      },
+      { title: "Forward missed calls", kind: "Conditional", body: "Your phone rings first. If you cannot answer, the call can be redirected to Telloya. Some providers also let you forward calls when busy or unavailable." },
+      { title: "Forward all calls", kind: "Unconditional", body: "Every incoming call goes directly to another number without ringing your phone. This is not our standard setup; only use it if agreed with our team." },
     ],
   },
   unsupported: {
-    title: "If your provider cannot forward calls",
-    lead: "A blocked or unavailable divert does not mean Telloya can be forced through a handset setting.",
+    title: "What if my provider does not support forwarding?",
+    lead: "You may still have other connection options. Our team will help you understand what is possible for your business.",
     points: [
-      "Do not treat iPhone or Android call-forwarding screens as a way around a carrier restriction. If the network refuses the feature, the handset cannot guarantee delivery to Telloya.",
-      "Ask whether a different tariff, a business voice product, or a second number can forward unanswered calls. Compatibility is confirmed before a Telloya service starts.",
-      "If forwarding cannot be arranged, Telloya may not be suitable for that line. Enquire and we will say so clearly rather than ask you to experiment with live callers.",
+      "Keep your existing number and settings unchanged while we explore options.",
+      "Your provider can confirm whether another plan or business telephone service would support the connection you need.",
     ],
   },
   faq: [
-    {
-      q: "Should I turn forwarding on as soon as I enquire?",
-      a: "No. Wait until Telloya confirms that a connection test is ready. An enquiry, a demonstration or a queued test notice is not permission to divert live calls.",
-    },
-    {
-      q: "Which forwarding type should I use?",
-      a: "Use unanswered-call forwarding when your provider supports it, so your phone still rings. All-call forwarding sends every call away immediately and is not the standard Telloya setup.",
-    },
-    {
-      q: "Can I use the same codes as my host network?",
-      a: "Not automatically. An MVNO can restrict or hide forwarding even when it rides on EE, O2, Vodafone or Three. Follow that brand's own help, or treat the codes as confirmation-required.",
-    },
-    {
-      q: "What if the official page does not list a code?",
-      a: "This help centre leaves those fields empty and labels them confirmation-required. We do not invent keypad sequences.",
-    },
-    {
-      q: "Will forwarding replace my voicemail?",
-      a: "Often yes, for the conditions you divert. Record the current status codes first. Cancel only that condition afterwards. Putting voicemail back with a single code does not restore a previous mix of diverts.",
-    },
-    {
-      q: "Does Telloya charge for the diverted leg?",
-      a: "Your telephone provider may charge for the forwarded call as if you had dialled the Telloya number. Check the provider notes. Telloya plan minutes are separate and are agreed before a service starts.",
-    },
-    {
-      q: "What if search cannot find my provider?",
-      a: "Use the unsupported guidance on this page, then enquire. We confirm compatibility rather than asking you to guess codes from a similar brand.",
-    },
+    { q: "When should I enable call forwarding?", a: "Only when Telloya confirms your assigned number is ready for a connection test." },
+    { q: "Which type of forwarding should I use?", a: "For the standard Telloya setup, use missed-call forwarding so your phone rings first. Other options depend on your provider and agreed setup." },
+    { q: "Will my current plan support Telloya?", a: "It depends on your provider, plan and permitted business use. Check your provider's guide and ask our team if you are unsure." },
+    { q: "What if I cannot find the right setting?", a: "Contact your telephone provider or our team. A forwarding setting on your phone may not be available on your plan." },
+    { q: "Will forwarding replace my voicemail?", a: "It can replace voicemail for the calls you forward. Record the original settings and ask your provider how to restore them before changing anything." },
+    { q: "Will I be charged for forwarded calls?", a: "Your telephone provider may charge for the call to your Telloya number or deduct it from your allowance. Telloya's plan minutes are separate." },
+    { q: "What if my provider is not listed?", a: "Talk to our team. We can help you check your service and explore suitable connection options." },
   ],
   troubleshooting: [
-    {
-      title: "The code does nothing",
-      body: "Dial from the line you want to divert, not from another handset. Turn off Wi-Fi calling if the provider's help says the network needs a mobile connection to accept the code. If the official page never listed that code, stop and confirm with the provider.",
-    },
-    {
-      title: "Calls still reach voicemail",
-      body: "A provider voicemail divert can outrank or replace a Telloya divert. Check status with the published enquiry code, cancel the voicemail-only divert, then set unanswered forwarding to your allocated Telloya number after Telloya says the test is ready.",
-    },
-    {
-      title: "Every call disappears",
-      body: "You may have set all-call forwarding. Cancel it with the published all-call cancel code, then restore unanswered forwarding only if that is what Telloya asked for.",
-    },
-    {
-      title: "I need to undo a change",
-      body: "Cancel only the condition you set, then confirm status. ##002# cancels every GSM divert and can remove unrelated business routing — use it only as an exceptional last resort. If you cannot restore voicemail, use the provider support link rather than a second experimental code.",
-    },
+    { title: "My forwarding setting is not working", body: "Check that you are using the correct telephone line and the method agreed with your provider. Contact our team if you need help." },
+    { title: "Calls still go to voicemail", body: "Ask your provider to check the missed-call destination. Do not remove voicemail until you know how to restore it." },
+    { title: "My phone no longer rings", body: "You may have enabled forwarding for all calls. Restore your previous setting and confirm that normal incoming calls ring again." },
+    { title: "I need to undo a change", body: "Restore the original forwarding rule and voicemail settings you recorded. Contact your provider if you cannot restore your usual service." },
   ],
   cta: {
-    title: "Need Telloya to confirm your line?",
-    description: "Enquire and we will check compatibility before anyone is asked to divert live calls. You can also request a personalised demonstration.",
+    title: "Let's find the right connection for your business.",
+    description: "Speak to our team about your telephone setup or request a personalised demonstration of Telloya.",
     primary: { label: "Enquire about Telloya", href: "/enquire" },
     secondary: { label: "Request a personalised demo", href: "/enquire?intent=personalised-demo" },
   },

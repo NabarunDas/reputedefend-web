@@ -12,12 +12,12 @@ import {
   relatedGuides,
   showSupportCtaProminently,
   sourceKindLabels,
-  TELLOYA_NUMBER_PLACEHOLDER,
 } from "@/lib/call-forwarding"
 import { CopyCode } from "../copy-code"
 import { ProviderMark } from "../provider-mark"
 import { CallForwardingSupportCta } from "../support-cta"
 import styles from "../call-forwarding.module.css"
+import type { ForwardingAction } from "@/lib/call-forwarding/types"
 
 type Params = { provider: string }
 
@@ -46,6 +46,9 @@ export default async function CallForwardingProviderPage({ params }: { params: P
   const related = relatedGuides(guide)
   const prominent = showSupportCtaProminently(guide)
   const successor = guide.successorSlug ? getProviderGuide(guide.successorSlug) : undefined
+  const availableActions = guide.actions.filter(action => action.activate && !action.confirmationRequired)
+  const missedCalls = availableActions.filter(action => action.kind === "unanswered")
+  const otherActions = availableActions.filter(action => action.kind !== "unanswered")
 
   return (
     <div className={styles.page}>
@@ -80,27 +83,23 @@ export default async function CallForwardingProviderPage({ params }: { params: P
                 {compatibilityLabels[guide.compatibility]}
               </span>
               {guide.directoryStatus === "legacy" ? <span className={styles.legacyMark}>Discontinued brand</span> : null}
-              {guide.hostNetwork ? <span>Host network: {guide.hostNetwork}</span> : null}
             </div>
             <h2 id="compat-title">Compatibility</h2>
-            <p>{guide.summary}</p>
+            {guide.summary !== guide.intro ? <p>{guide.summary}</p> : null}
             <p>{guide.recommendedForTelloya}</p>
             {successor ? (
               <p>
                 Current instructions: <Link className={styles.textLink} href={`/call-forwarding/${successor.slug}`}>{successor.name} guide</Link>
               </p>
             ) : null}
-            <p>
-              Use the labelled placeholder <span className={styles.placeholder}>{TELLOYA_NUMBER_PLACEHOLDER}</span> until Telloya allocates your number.
-              Wait until Telloya confirms a connection test is ready before activating forwarding.
-            </p>
+            {guide.compatibility !== "unsupported" && guide.directoryStatus !== "legacy" ? <p>Only change your forwarding settings after Telloya confirms your number is ready for a connection test.</p> : null}
           </div>
           {prominent ? <CallForwardingSupportCta prominence="prominent" headingId="provider-support-cta" /> : null}
         </section>
 
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="tariffs-title">
           <div className={styles.sectionHeader}>
-            <h2 id="tariffs-title" className={styles.sectionTitle}>Plans and <em>restrictions.</em></h2>
+            <h2 id="tariffs-title" className={styles.sectionTitle}>Will it work with <em>my plan?</em></h2>
           </div>
           <ul className={styles.cardGrid}>
             {guide.tariffs.map((tariff) => (
@@ -117,61 +116,52 @@ export default async function CallForwardingProviderPage({ params }: { params: P
           </ul>
         </section>
 
-        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="actions-title">
-          <div className={styles.sectionHeader}>
-            <h2 id="actions-title" className={styles.sectionTitle}>Forwarding <em>types.</em></h2>
-            <p className={styles.sectionLead}>Unanswered, busy and unreachable are conditional. All-call forwarding is unconditional and is not Telloya&apos;s standard missed-call setup.</p>
-          </div>
-          <div className={styles.actionGrid}>
-            {guide.actions.map((action) => (
-              <article key={action.kind} className={`${styles.glassCard} ${styles.actionCard} ${action.kind === "all" ? styles.unconditional : ""}`}>
-                <p className={styles.kindMark}>{action.kind === "all" ? "Unconditional" : "Conditional"}</p>
-                <h3>{action.title}</h3>
-                <p>{action.summary}</p>
-                {action.confirmationRequired ? <p className={styles.confirmNote}>Confirmation required — do not treat unpublished or guessed codes as official.</p> : null}
-                {action.appliesTo ? (
-                  <p className={styles.appliesTo}>
-                    <strong>Applies to:</strong> {action.appliesTo}
-                  </p>
-                ) : null}
-                {action.activate && !action.confirmationRequired ? (
-                  <CopyCode value={action.activate} label={`${action.title} activation code`} />
-                ) : action.activate ? (
-                  <div className={styles.codeExample}>
-                    <p className={styles.codeExampleCaption}>Official example — not a copyable Telloya destination</p>
-                    <pre className={styles.codeValue}><code>{action.activate}</code></pre>
-                  </div>
-                ) : (
-                  <p>No verified activation code is published here.</p>
-                )}
-                {action.check ? <p>Check status: <strong>{action.check}</strong></p> : null}
-                {action.cancel ? <p>Cancel: <strong>{action.cancel}</strong></p> : null}
-                {action.notes ? <p>{action.notes}</p> : null}
-              </article>
-            ))}
-          </div>
-        </section>
-
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="setup-title">
           <div className={styles.sectionHeader}>
-            <h2 id="setup-title" className={styles.sectionTitle}>Activation, checks and <em>reversal.</em></h2>
+            <h2 id="setup-title" className={styles.sectionTitle}>{availableActions.length || guide.compatibility === "supported" ? "How to get connected" : "What to do next"}</h2>
           </div>
           <ol className={styles.plainList}>
             {guide.setupSteps.map((step) => <li key={step}>{step}</li>)}
           </ol>
-          <article className={styles.glassCard}>
-            <h3>Voicemail and restoration</h3>
-            <p>{guide.voicemail}</p>
-            <p>{guide.restoration}</p>
-          </article>
         </section>
 
-        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="charges-title">
+        {availableActions.length > 0 ? (
+          <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="actions-title">
+            <div className={styles.sectionHeader}>
+              <h2 id="actions-title" className={styles.sectionTitle}>Forwarding codes</h2>
+              <p className={styles.sectionLead}>Use your assigned Telloya number in place of the placeholder. Check the plan restrictions above before dialling.</p>
+            </div>
+            <div className={styles.actionGrid}>
+              {missedCalls.map(action => <ForwardingCodeCard key={action.kind} action={action} />)}
+            </div>
+            {otherActions.length > 0 ? (
+              <details className={styles.glassCard}>
+                <summary>Other forwarding options</summary>
+                <p>Only use these options if agreed with Telloya. Forwarding all calls means your phone will not ring.</p>
+                <div className={styles.actionGrid}>
+                  {otherActions.map(action => <ForwardingCodeCard key={action.kind} action={action} />)}
+                </div>
+              </details>
+            ) : null}
+          </section>
+        ) : null}
+
+        {guide.compatibility !== "unsupported" ? (
+          <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="restore-title">
+            <article className={styles.glassCard}>
+              <h2 id="restore-title">How to restore your original settings</h2>
+              <p>{guide.voicemail}</p>
+              <p>{guide.restoration}</p>
+            </article>
+          </section>
+        ) : null}
+
+        {guide.directoryStatus !== "legacy" ? <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="charges-title">
           <div className={styles.sectionHeader}>
-            <h2 id="charges-title" className={styles.sectionTitle}>Potential <em>provider charges.</em></h2>
+            <h2 id="charges-title" className={styles.sectionTitle}>Will forwarding <em>cost extra?</em></h2>
           </div>
           <p className={styles.sectionLead}>{guide.charges}</p>
-        </section>
+        </section> : null}
 
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="trouble-title">
           <div className={styles.sectionHeader}>
@@ -185,13 +175,12 @@ export default async function CallForwardingProviderPage({ params }: { params: P
               </article>
             ))}
           </div>
-          {guide.unsupportedGuidance ? <p className={styles.sectionLead}>{guide.unsupportedGuidance}</p> : null}
         </section>
 
-        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="support-title">
+        {guide.support.length || guide.sources.length ? <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="support-title">
           <div className={styles.sectionHeader}>
-            <h2 id="support-title" className={styles.sectionTitle}>Provider support and <em>sources.</em></h2>
-            <p className={styles.reviewed}>Last reviewed {formatReviewedDate(guide.lastReviewed)}. Dates are the day these official pages were checked, not a promise that the provider will never change a code.</p>
+            <h2 id="support-title" className={styles.sectionTitle}>Provider help and <em>sources</em></h2>
+            <p className={styles.reviewed}>Guide reviewed {formatReviewedDate(guide.lastReviewed)}. Check your provider’s current terms and settings before making changes.</p>
           </div>
           <ul className={styles.plainList}>
             {guide.support.map((item) => (
@@ -213,12 +202,12 @@ export default async function CallForwardingProviderPage({ params }: { params: P
               </article>
             ))}
           </div>
-        </section>
+        </section> : null}
 
         {related.length > 0 ? (
           <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="related-title">
             <div className={styles.sectionHeader}>
-              <h2 id="related-title" className={styles.sectionTitle}>Related <em>guides.</em></h2>
+              <h2 id="related-title" className={styles.sectionTitle}>Related <em>guides</em></h2>
             </div>
             <ul className={styles.relatedList}>
               {related.map((item) => (
@@ -233,6 +222,21 @@ export default async function CallForwardingProviderPage({ params }: { params: P
         </div>
       </div>
     </div>
+  )
+}
+
+function ForwardingCodeCard({ action }: { action: ForwardingAction }) {
+  if (!action.activate || action.confirmationRequired) return null
+  return (
+    <article className={`${styles.glassCard} ${styles.actionCard}`}>
+      <h3>{action.title}</h3>
+      <p>{action.summary}</p>
+      {action.appliesTo ? <p className={styles.appliesTo}><strong>Applies to:</strong> {action.appliesTo}</p> : null}
+      <CopyCode value={action.activate} label={`${action.title} activation code`} />
+      {action.check ? <p>Check forwarding: <strong>{action.check}</strong></p> : null}
+      {action.cancel ? <p>Switch off this rule: <strong>{action.cancel}</strong></p> : null}
+      {action.notes ? <p>{action.notes}</p> : null}
+    </article>
   )
 }
 

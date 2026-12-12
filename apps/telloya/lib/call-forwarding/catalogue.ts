@@ -2,10 +2,10 @@ import { providerGuides } from "./providers"
 import type { CompatibilityStatus, DirectoryCard, ProviderCategory, ProviderGuide } from "./types"
 
 export const compatibilityLabels: Record<CompatibilityStatus, string> = {
-  supported: "Supported",
-  restricted: "Restricted",
-  unsupported: "Unsupported",
-  unverified: "Confirmation required",
+  supported: "Setup available",
+  restricted: "Check your plan",
+  unsupported: "Not suitable for standard setup",
+  unverified: "Contact your provider",
 }
 
 export const categoryLabels: Record<ProviderCategory, string> = {
@@ -76,5 +76,5 @@ export function filterDirectoryCards(
 }
 
 export function showSupportCtaProminently(guide: Pick<ProviderGuide, "compatibility">): boolean {
-  return guide.compatibility === "restricted" || guide.compatibility === "unsupported"
+  return guide.compatibility !== "supported"
 }

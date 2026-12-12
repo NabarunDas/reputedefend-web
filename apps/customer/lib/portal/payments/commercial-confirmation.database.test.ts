@@ -34,8 +34,8 @@ async function rpc<T>(name: string, args: unknown[] = []): Promise<T> {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261211160000_telloya_completed_call_metering_v1.sql"])
-  expect(appliedMigrationHead.filename).toBe("20261210140000_telloya_test_notice_presentation_v1.sql")
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261211210000_telloya_operational_admission_v1.sql"])
+  expect(appliedMigrationHead.filename).toBe("20261211160000_telloya_completed_call_metering_v1.sql")
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

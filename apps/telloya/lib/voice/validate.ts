@@ -94,6 +94,13 @@ function capturedAnswersFrom(custom: Record<string, unknown>): CapturedAnswer[] 
   return answers
 }
 
+function agentVersionFrom(call: Record<string, unknown>): number | "unverified" | undefined {
+  if (!Object.prototype.hasOwnProperty.call(call, "agent_version")) return undefined
+  const value = call.agent_version
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 999_999_999) return value
+  return "unverified"
+}
+
 function admissionRefFrom(call: Record<string, unknown>): string | null {
   if (!isRecord(call.metadata)) return null
   const value = call.metadata.admission_id
@@ -148,6 +155,7 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
   }
   const namedEvent = event as RetellEventName
   const duration = durationFrom(call)
+  const agentVersion = agentVersionFrom(call)
   return {
     ok: true,
     callId,
@@ -169,6 +177,7 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       providerError: call.call_status === "error",
       analysis: analysisFrom(call, namedEvent),
       admissionRef: admissionRefFrom(call),
+      ...(agentVersion === undefined ? {} : { agentVersion }),
     },
   }
 }

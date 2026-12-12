@@ -408,7 +408,20 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     expect(rejected.status).toBe(204)
     expect(await psql(`select provider_call_id from admin_private.commercial_telephone_admissions where admission_ref = '${admissionRef}'`)).toBe("call_rest_bound")
     expect(await psql("select count(*) from admin_private.commercial_telephone_admissions where provider_call_id = 'call_rest_wrong'")).toBe("0")
+    const blocked = await client().rpc("commercial_operational_reserve_inbound_v1", {
+      p_payload: {
+        environment: "dev",
+        toNumber: NUMBER,
+        approvedCallerE164: CALLER,
+        eventTimestamp: Date.now(),
+        providerCallRef: "call_ops_router_fallback",
+        callScope: "customer_phone",
+      },
+    })
+    expect(blocked.error).toBeNull()
+    expect(blocked.data).toMatchObject({ status: "denied", billable: false })
     expect(await psql("select count(*) from admin_private.commercial_usage_reservations")).toBe("0")
+    expect(await psql("select count(*) from admin_private.commercial_usage_admissions")).toBe("0")
     expect(await psql("select count(*) from public.telloya_voice_leads where call_scope = 'customer_phone'")).toBe("0")
     expect(await psql("select count(*) from public.telloya_voice_leads where provider_call_ref = 'call_rest_bound' and call_scope = 'controlled_telephone_test'")).toBe("1")
     const text = logs.join("\n")

@@ -65,6 +65,13 @@ type ReserveResult = {
   providerCallRef?: string | null
   released?: number
   periodStart?: string
+  controlledTest?: boolean
+  agentVersion?: number
+  notificationStatus?: string
+  communicationId?: string | null
+  outcome?: string
+  usageStatus?: string
+  callScope?: string
 }
 
 function hashFor(label: string): string {
@@ -950,6 +957,631 @@ describe("inbound admission reservation", () => {
   })
 })
 
+describe("operational call admission", () => {
+  const configSql = (item: Seat, agent: string) => `
+    insert into admin_private.commercial_telephone_provider_configurations(
+      environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+      backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+      telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+      source, status, approved_by, request_id
+    ) values (
+      'dev', '${item[6]}', '${agent}', 0, true, true, true, true,
+      'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+      'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+    )`
+
+  async function usageSeconds(seatKey: string): Promise<number> {
+    return Number((await rows<{ n: number }>(
+      `select coalesce(sum(duration_seconds), 0)::int as n
+       from admin_private.commercial_usage_events
+       where subscription_id = $1 and call_scope = 'customer_phone' and duration_quality = 'confirmed'`,
+      [seat(seatKey)[3]],
+    ))[0]?.n ?? 0)
+  }
+
+  it("keeps customer admission closed until a later release and a current provider configuration", async () => {
+    const before = await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_admissions")
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_closed" }))).toMatchObject({
+      status: "denied",
+      reason: "operational_release_closed",
+      billable: false,
+      controlledTest: false,
+    })
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_production", environment: "production" }))).toMatchObject({
+      status: "denied",
+      reason: "operational_release_closed",
+      billable: false,
+    })
+    await db.exec(`
+      insert into admin_private.commercial_operational_releases(environment, purpose, note)
+      values ('dev', 'customer_phone', 'Disposable local release. Hosted environments stay empty.')
+    `)
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_unverified" }))).toMatchObject({
+      status: "denied",
+      reason: "provider_admission_unverified",
+      billable: false,
+      controlledTest: false,
+    })
+    await db.exec(configSql(seat("A"), "agent_other_1"))
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_agent" }))).toMatchObject({
+      status: "denied",
+      reason: "agent_unverified",
+      billable: false,
+    })
+    await db.exec(`
+      update admin_private.commercial_telephone_provider_configurations
+      set agent_ref = 'agent_seat_a'
+      where e164 = '${seat("A")[6]}' and revoked_at is null
+    `)
+    await db.exec(configSql(seat("B"), "agent_seat_b"))
+    await db.exec(configSql(seat("E"), "agent_seat_e"))
+    await db.exec(configSql(seat("F"), "agent_seat_f"))
+    const included = await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_included" }))
+    expect(included).toMatchObject({
+      status: "admitted",
+      reason: "allow_included",
+      reserveSeconds: 0,
+      billable: true,
+      controlledTest: false,
+      agentRef: "agent_seat_a",
+      agentVersion: 0,
+    })
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("B", { providerCallRef: "call_ops_extra" }))).toMatchObject({
+      status: "admitted",
+      reason: "allow_overage",
+      reserveSeconds: 0,
+      billable: true,
+      controlledTest: false,
+      agentRef: "agent_seat_b",
+    })
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_cross", assertedSubscriptionId: seat("B")[3] }))).toMatchObject({
+      status: "denied",
+      reason: "cross_tenant",
+      billable: false,
+    })
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("E", { providerCallRef: "call_ops_canceled" }))).toMatchObject({
+      status: "denied",
+      reason: "subscription_inactive",
+      billable: false,
+    })
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("F", { providerCallRef: "call_ops_not_live" }))).toMatchObject({
+      status: "denied",
+      reason: "provision_inactive",
+      billable: false,
+    })
+    expect(before[0]?.n).toBeGreaterThanOrEqual(0)
+    await db.exec("SET ROLE anon")
+    try {
+      await expect(db.query("select public.commercial_operational_reserve_inbound_v1('{}'::jsonb)")).rejects.toThrow(/permission denied/i)
+    } finally {
+      await db.exec("RESET ROLE")
+    }
+  })
+
+  it("does not fall through from an open direct test into a customer minute", async () => {
+    const admissions = Number((await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_admissions"))[0]?.n ?? 0)
+    await db.exec(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${seat("A")[3]}', '${CUSTOMER}', '${seat("A")[1]}', '${seat("A")[2]}', 1,
+        '${seat("A")[6]}', 'agent_seat_a', 0, '+447700900222', 'DIRECT_REACHABILITY', 'dev',
+        'open', now() + interval '30 minutes', gen_random_uuid()
+      )
+    `)
+    const blocked = await callSql("commercial_operational_reserve_inbound_v1", command("A", {
+      providerCallRef: "call_ops_fallback",
+      approvedCallerE164: "+447700900333",
+      eventTimestamp: Date.parse(NOW),
+    }))
+    expect(blocked).toMatchObject({ status: "denied", reason: "unexpected_caller", billable: false, controlledTest: false })
+    expect(await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_admissions")).toEqual([{ n: admissions }])
+    const direct = await callSql("commercial_operational_reserve_inbound_v1", command("A", {
+      providerCallRef: "call_ops_direct",
+      approvedCallerE164: "+447700900222",
+      eventTimestamp: Date.parse(NOW) + 5,
+    }))
+    expect(direct).toMatchObject({
+      status: "admitted",
+      reason: "direct_test",
+      billable: false,
+      controlledTest: true,
+      agentRef: "agent_seat_a",
+    })
+    expect(await reservations("call_ops_direct")).toBe(0)
+    expect(await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_direct'")).toEqual([{ n: 0 }])
+    await db.exec(`
+      update admin_private.commercial_telephone_test_sessions
+      set status = 'expired'
+      where allocated_e164 = '${seat("A")[6]}' and status = 'open'
+    `)
+  })
+
+  it("meters one completed five-minute call after 119 minutes and then denies the next call", async () => {
+    const used = await usageSeconds("A")
+    const gap = (119 * 60) - used
+    expect(gap).toBeGreaterThan(0)
+    await db.query(
+      `insert into admin_private.commercial_usage_events(
+        environment, provider_call_ref, call_scope, subscription_id, business_id, location_id,
+        period_start, period_end, duration_seconds, duration_quality, body_sha256, plan_version_id,
+        included_minutes_snapshot, minutes_rollover_snapshot, overage_opt_in_snapshot,
+        overage_rate_minor_snapshot, overage_cap_minor_snapshot, overage_consent_at
+      ) values (
+        'dev', 'seed_ops_119', 'customer_phone', $1, $2, $3,
+        $4, $5, $6, 'confirmed', $7, $8,
+        120, false, false, 25, null, null
+      )`,
+      [seat("A")[3], seat("A")[1], seat("A")[2], PERIOD_START, PERIOD_END, gap, hashFor("seed-ops-119"), PLAN],
+    )
+    const opened = await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_119" }))
+    expect(opened).toMatchObject({ status: "admitted", reason: "allow_included", reserveSeconds: 0, billable: true, controlledTest: false })
+    const ended = await callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event: "call_ended",
+      callId: "call_ops_119",
+      bodySha256: hashFor("ops-119-ended"),
+      toNumber: seat("A")[6],
+      fromNumber: "+447700900123",
+      agentId: "agent_seat_a",
+      agentVersion: 0,
+      admissionRef: opened.admissionRef,
+      callScope: "customer_phone",
+      durationSeconds: 300,
+      disconnectionReason: "user_hangup",
+      providerError: false,
+      summary: "Awaiting analysis.",
+      incomplete: true,
+      callStatus: "incomplete",
+      finalised: false,
+      createdAt: NOW,
+      startedAt: NOW,
+      endedAt: NOW,
+      analysisPending: true,
+    })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted", callScope: "customer_phone" })
+    expect(await rows<{ n: number }>(
+      "select duration_seconds::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_119'",
+    )).toEqual([{ n: 300 }])
+    const replay = await callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event: "call_ended",
+      callId: "call_ops_119",
+      bodySha256: hashFor("ops-119-ended"),
+      toNumber: seat("A")[6],
+      fromNumber: "+447700900123",
+      agentId: "agent_seat_a",
+      agentVersion: 0,
+      admissionRef: opened.admissionRef,
+      durationSeconds: 300,
+      disconnectionReason: "user_hangup",
+      providerError: false,
+      createdAt: NOW,
+      endedAt: NOW,
+    })
+    expect(replay.outcome === "accepted" || replay.outcome === "duplicate").toBe(true)
+    expect(await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_119'")).toEqual([{ n: 1 }])
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_after_119" }))).toMatchObject({
+      status: "denied",
+      reason: "allowance_exhausted",
+      billable: false,
+      controlledTest: false,
+    })
+    expect(await usageSeconds("A")).toBe(119 * 60 + 300)
+  })
+
+  it("quarantines a missing, late, or wrong-agent event and does not send a notification", async () => {
+    const late = await callSql("commercial_operational_reserve_inbound_v1", command("B", { providerCallRef: "call_ops_notice", bodyLabel: "notice" }))
+    expect(late.status).toBe("admitted")
+    const missing = await callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event: "call_ended",
+      callId: "call_ops_missing_ref",
+      bodySha256: hashFor("ops-missing-ref"),
+      toNumber: seat("B")[6],
+      fromNumber: "+447700900123",
+      agentId: "agent_seat_b",
+      durationSeconds: 30,
+      disconnectionReason: "user_hangup",
+      providerError: false,
+      createdAt: NOW,
+      endedAt: NOW,
+    })
+    expect(missing).toMatchObject({ outcome: "unknown_binding" })
+    const wrongAgent = await callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event: "call_ended",
+      callId: "call_ops_wrong_agent",
+      bodySha256: hashFor("ops-wrong-agent"),
+      toNumber: seat("B")[6],
+      fromNumber: "+447700900123",
+      agentId: "agent_other_1",
+      agentVersion: 0,
+      admissionRef: late.admissionRef,
+      durationSeconds: 30,
+      disconnectionReason: "user_hangup",
+      providerError: false,
+      createdAt: NOW,
+      endedAt: NOW,
+    })
+    expect(wrongAgent).toMatchObject({ outcome: "unknown_binding" })
+    const analyzed = await callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event: "call_analyzed",
+      callId: "call_ops_notice",
+      bodySha256: hashFor("ops-notice-analyzed"),
+      toNumber: seat("B")[6],
+      fromNumber: "+447700900123",
+      agentId: "agent_seat_b",
+      agentVersion: 0,
+      admissionRef: late.admissionRef,
+      summary: "Caller asked about a boiler repair.",
+      incomplete: false,
+      callStatus: "completed",
+      finalised: true,
+      finalisedBy: "analysis",
+      enquiryKind: "actionable_enquiry",
+      followUpRequested: true,
+      captureComplete: true,
+      capturedAnswers: {},
+      createdAt: NOW,
+      startedAt: NOW,
+      analysisPending: false,
+    })
+    expect(analyzed.outcome).toBe("accepted")
+    expect(analyzed.notificationStatus).not.toBe("delivered")
+    expect(analyzed.communicationId ?? null).toBeNull()
+    expect(await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref in ('call_ops_missing_ref', 'call_ops_wrong_agent', 'call_ops_notice')")).toEqual([{ n: 0 }])
+    const ended = await callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event: "call_ended",
+      callId: "call_ops_notice",
+      bodySha256: hashFor("ops-notice-ended"),
+      toNumber: seat("B")[6],
+      fromNumber: "+447700900123",
+      agentId: "agent_seat_b",
+      agentVersion: 0,
+      admissionRef: late.admissionRef,
+      durationSeconds: 60,
+      disconnectionReason: "user_hangup",
+      providerError: false,
+      createdAt: NOW,
+      startedAt: NOW,
+      endedAt: NOW,
+    })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted" })
+    expect(await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_notice'")).toEqual([{ n: 1 }])
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("B", { providerCallRef: "call_ops_cap", bodyLabel: "cap" }))).toMatchObject({
+      status: "denied",
+      reason: "spending_cap_exhausted",
+      billable: false,
+    })
+    expect(await rows<{ n: number }>("select count(*)::int as n from public.communications where status = 'SENT'")).toEqual([{ n: 0 }])
+    expect(await rows<{ n: number }>("select count(*)::int as n from public.telloya_voice_notification_outbox where delivery_status = 'sent'")).toEqual([{ n: 0 }])
+  })
+
+  function settled(seatKey: string, callId: string, admissionRef: string | null, event: string, extra: Record<string, unknown> = {}) {
+    return callSql("telloya_operational_ingest_event_v1", {
+      environment: "dev",
+      event,
+      callId,
+      bodySha256: hashFor(`${callId}-${event}-${extra.bodyLabel ?? "body"}`),
+      toNumber: seat(seatKey)[6],
+      fromNumber: "+447700900123",
+      agentId: `agent_seat_${seatKey.toLowerCase()}`,
+      admissionRef,
+      callScope: "customer_phone",
+      durationSeconds: event === "call_ended" ? 60 : null,
+      disconnectionReason: event === "call_started" ? null : "user_hangup",
+      providerError: false,
+      summary: event === "call_analyzed" ? "Caller asked about a repair." : "Awaiting analysis.",
+      incomplete: event !== "call_analyzed",
+      callStatus: event === "call_analyzed" ? "completed" : "incomplete",
+      finalised: event === "call_analyzed",
+      finalisedBy: event === "call_analyzed" ? "analysis" : null,
+      enquiryKind: event === "call_analyzed" ? "actionable_enquiry" : null,
+      createdAt: NOW,
+      startedAt: NOW,
+      endedAt: event === "call_started" ? null : NOW,
+      analysisPending: event !== "call_analyzed",
+      ...extra,
+    })
+  }
+
+  it("rejects a wrong agent before binding, then settles only the echoed admission", async () => {
+    await db.query(
+      `insert into public.commercial_offer_acceptances(
+        request_id, subscription_id, customer_id, business_id, product_code, plan_version_id,
+        agreement_version_id, agreement_version_ref, agreement_content_hash, agreement_title,
+        agreement_body, cancellation_text, terms_snapshot, amount_minor, currency, tax_behaviour,
+        cadence, subscription_record_version, recurring_consent_at,
+        plan_tier, included_minutes, minutes_rollover, base_amount_minor,
+        guard_included, guard_quantity, overage_permitted, overage_rate_minor, overage_opt_in,
+        overage_cap_minor, overage_consent_at, conditions_id, conditions_record_version,
+        confirmations, email_snapshot, actor_customer_id, auth_user_id
+      )
+      select
+        $1::uuid, sub.id, sub.customer_id, sub.business_id, 'TELLOYA', sub.plan_version_id,
+        '${AGREEMENT}', agreement.version_ref, agreement.content_hash, agreement.title,
+        agreement.body_text, agreement.cancellation_text, '{}'::jsonb, sub.amount_minor, sub.currency, sub.tax_behaviour,
+        sub.cadence_snapshot, sub.record_version, now(),
+        'Basic', 120, false, 4900,
+        false, 0, true, 25, false,
+        null, null, '${CONDITIONS}', conditions.record_version,
+        '{"business_authority":true}'::jsonb, 'ada.admission@example.com', sub.customer_id, '${CUSTOMER}'
+      from public.commercial_subscriptions sub
+      join public.commercial_agreement_versions agreement on agreement.id = '${AGREEMENT}'
+      join public.commercial_plan_conditions conditions on conditions.id = '${CONDITIONS}'
+      where sub.id = $2::uuid`,
+      [seat("C")[4], seat("C")[3]],
+    )
+    await db.exec(configSql(seat("C"), "agent_seat_c"))
+    const opened = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_identity" }))
+    expect(opened).toMatchObject({ status: "admitted", billable: true, controlledTest: false, agentVersion: 0 })
+    const token = String(opened.admissionRef)
+    const wrongAgent = await settled("C", "call_ops_identity", token, "call_started", {
+      agentId: "agent_other_1",
+      agentVersion: 0,
+      bodyLabel: "wrong-agent",
+    })
+    expect(wrongAgent).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ state: string; bound_at: string | null }>(
+      "select state, bound_at::text from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ state: "reserved", bound_at: null }])
+    const wrongVersion = await settled("C", "call_ops_identity", token, "call_started", {
+      agentVersion: 9,
+      bodyLabel: "wrong-version",
+    })
+    expect(wrongVersion).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ state: string }>(
+      "select state from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ state: "reserved" }])
+    const started = await settled("C", "call_ops_identity", token, "call_started", { agentVersion: 0, bodyLabel: "start" })
+    expect(started).toMatchObject({ outcome: "accepted", callScope: "customer_phone" })
+    const leadsAfterStart = await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_identity'",
+    )
+    const missing = await settled("C", "call_ops_identity", null, "call_ended", { bodyLabel: "missing-token" })
+    expect(missing).toMatchObject({ outcome: "unknown_binding" })
+    const wrongToken = await settled("C", "call_ops_identity", "adm_" + "ab".repeat(16), "call_analyzed", { bodyLabel: "wrong-token" })
+    expect(wrongToken).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_identity'",
+    )).toEqual(leadsAfterStart)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_identity'",
+    )).toEqual([{ n: 0 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_enquiry_notification_intents intent join public.telloya_voice_leads lead on lead.id = intent.lead_id where lead.provider_call_ref = 'call_ops_identity'",
+    )).toEqual([{ n: 0 }])
+    const ended = await settled("C", "call_ops_identity", token, "call_ended", { agentVersion: 0, bodyLabel: "end" })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted", callScope: "customer_phone" })
+    const replay = await settled("C", "call_ops_identity", token, "call_ended", { agentVersion: 0, bodyLabel: "end" })
+    expect(replay.outcome).toBe("duplicate")
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_identity'",
+    )).toEqual([{ n: 1 }])
+  })
+
+  it("settles an admitted call after the release is revoked and the subscription changes", async () => {
+    const opened = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_settle" }))
+    expect(opened.status).toBe("admitted")
+    const token = String(opened.admissionRef)
+    expect(await settled("C", "call_ops_settle", token, "call_started", { agentVersion: 0, bodyLabel: "start" })).toMatchObject({ outcome: "accepted" })
+    await db.exec(`
+      update admin_private.commercial_operational_releases
+      set revoked_at = now()
+      where environment = 'dev' and purpose = 'customer_phone' and revoked_at is null
+    `)
+    const unbound = await settled("C", "call_ops_unbound", null, "call_ended", { bodyLabel: "closed" })
+    expect(unbound).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where provider_call_ref = 'call_ops_unbound'",
+    )).toEqual([{ n: 0 }])
+    await db.exec(`
+      update public.commercial_subscriptions
+      set state = 'CANCELED', canceled_at = now()
+      where id = '${seat("C")[3]}';
+      set session_replication_role = replica;
+      update public.commercial_subscriptions
+      set current_period_start = '2027-03-01T00:00:00.000Z',
+          current_period_end = '2027-04-01T00:00:00.000Z'
+      where id = '${seat("C")[3]}';
+      set session_replication_role = origin;
+    `)
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_other_1'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const stale = await settled("C", "call_ops_stale", token, "call_ended", { agentVersion: 0, bodyLabel: "stale", callId: "call_ops_settle" })
+    expect(stale).toMatchObject({ outcome: "unknown_binding" })
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_seat_c'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const ended = await settled("C", "call_ops_settle", token, "call_ended", { agentVersion: 0, bodyLabel: "end" })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted" })
+    expect(await rows<{ same: boolean; n: number }>(
+      `select (period_start = $1::timestamptz) as same, count(*)::int as n
+       from admin_private.commercial_usage_events
+       where provider_call_ref = 'call_ops_settle'
+       group by period_start`,
+      [PERIOD_START],
+    )).toEqual([{ same: true, n: 1 }])
+    await db.exec(`
+      set session_replication_role = replica;
+      update public.commercial_subscriptions
+      set state = 'ACTIVE',
+          canceled_at = null,
+          current_period_start = '${PERIOD_START}',
+          current_period_end = '${PERIOD_END}'
+      where id = '${seat("C")[3]}';
+      set session_replication_role = origin;
+    `)
+    await db.exec(`
+      update admin_private.commercial_operational_releases
+      set revoked_at = null
+      where environment = 'dev' and purpose = 'customer_phone'
+    `)
+  })
+
+  it("settles the pinned version through an unrelated test window and a later configuration", async () => {
+    await db.exec(`
+      update admin_private.commercial_telephone_provider_configurations
+      set status = 'revoked', revoked_at = now()
+      where e164 = '${seat("C")[6]}' and revoked_at is null
+    `)
+    await db.exec(`
+      insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+        backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+        telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+        source, status, approved_by, request_id
+      ) values (
+        'dev', '${seat("C")[6]}', 'agent_seat_c', 2, true, true, true, true,
+        'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+        'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+      )
+    `)
+    const opened = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_pinned" }))
+    expect(opened).toMatchObject({ status: "admitted", billable: true, controlledTest: false, agentVersion: 2 })
+    const token = String(opened.admissionRef)
+    expect(await rows<{ agent_version: number }>(
+      "select agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ agent_version: 2 }])
+    expect(await settled("C", "call_ops_pinned", token, "call_started", { agentVersion: 2, bodyLabel: "start" })).toMatchObject({
+      outcome: "accepted",
+      callScope: "customer_phone",
+    })
+    await db.exec(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${seat("C")[3]}', '${CUSTOMER}', '${seat("C")[1]}', '${seat("C")[2]}', 1,
+        '${seat("C")[6]}', 'agent_seat_c', 2, '+447700900444', 'DIRECT_REACHABILITY', 'dev',
+        'open', now() + interval '30 minutes', gen_random_uuid()
+      )
+    `)
+    const missing = await settled("C", "call_ops_pinned", null, "call_ended", { bodyLabel: "missing-token" })
+    expect(missing).toMatchObject({ outcome: "unknown_binding" })
+    const wrongToken = await settled("C", "call_ops_pinned", "adm_" + "cd".repeat(16), "call_analyzed", { bodyLabel: "wrong-token" })
+    expect(wrongToken).toMatchObject({ outcome: "unknown_binding" })
+    const webCall = await settled("C", "call_ops_pinned", token, "call_ended", {
+      toNumber: null,
+      callScope: "admin_web_qa",
+      agentVersion: 2,
+      bodyLabel: "web-switch",
+    })
+    expect(webCall).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ call_scope: string }>(
+      "select call_scope from public.telloya_voice_leads where provider_call_ref = 'call_ops_pinned'",
+    )).toEqual([{ call_scope: "customer_phone" }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_pinned'",
+    )).toEqual([{ n: 0 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_telephone_test_call_refs where provider_call_id = 'call_ops_pinned'",
+    )).toEqual([{ n: 0 }])
+    await db.exec(`
+      update admin_private.commercial_telephone_provider_configurations
+      set status = 'revoked', revoked_at = now()
+      where e164 = '${seat("C")[6]}' and revoked_at is null
+    `)
+    await db.exec(`
+      insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+        backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+        telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+        source, status, approved_by, request_id
+      ) values (
+        'dev', '${seat("C")[6]}', 'agent_seat_c', 3, true, true, true, true,
+        'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+        'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+      )
+    `)
+    const rotated = await settled("C", "call_ops_pinned", token, "call_ended", { agentVersion: 3, bodyLabel: "rotated" })
+    expect(rotated).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ agent_version: number }>(
+      "select agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [token],
+    )).toEqual([{ agent_version: 2 }])
+    await db.exec(`
+      update admin_private.commercial_telephone_provider_configurations
+      set status = 'revoked', revoked_at = now()
+      where e164 = '${seat("C")[6]}' and agent_version = 3 and revoked_at is null
+    `)
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_other_1'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const stale = await settled("C", "call_ops_pinned", token, "call_ended", { agentVersion: 2, bodyLabel: "stale-owner" })
+    expect(stale).toMatchObject({ outcome: "unknown_binding" })
+    await db.exec(`
+      update admin_private.commercial_provider_number_owners
+      set agent_ref = 'agent_seat_c'
+      where e164 = '${seat("C")[6]}' and environment = 'dev'
+    `)
+    const ended = await settled("C", "call_ops_pinned", token, "call_ended", { agentVersion: 2, bodyLabel: "end" })
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted", callScope: "customer_phone" })
+    await db.exec(`
+      update admin_private.commercial_telephone_test_sessions
+      set status = 'expired'
+      where allocated_e164 = '${seat("C")[6]}' and status = 'open'
+    `)
+    await db.exec(`
+      insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+        backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+        telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+        source, status, approved_by, request_id
+      ) values (
+        'dev', '${seat("C")[6]}', 'agent_seat_c', 3, true, true, true, true,
+        'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+        'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+      )
+    `)
+    const replay = await callSql("commercial_operational_reserve_inbound_v1", command("C", { providerCallRef: "call_ops_pinned" }))
+    expect(replay).toMatchObject({ status: "replay", agentVersion: 2, billable: true })
+    expect(await rows<{ n: number; same: boolean }>(
+      `select count(*)::int as n, bool_and(period_start = $1::timestamptz) as same
+       from admin_private.commercial_usage_events
+       where provider_call_ref = 'call_ops_pinned'`,
+      [PERIOD_START],
+    )).toEqual([{ n: 1, same: true }])
+    const legacyRef = "adm_" + "ef".repeat(16)
+    await db.query(
+      `insert into admin_private.commercial_usage_admissions(
+        admission_ref, environment, call_scope, provider_call_ref, body_sha256, to_number, agent_ref,
+        subscription_id, business_id, location_id, customer_id, period_start, period_end,
+        decision, state, reason, included_minutes_snapshot, minutes_rollover_snapshot,
+        overage_opt_in_snapshot, expires_at
+      ) values (
+        $1, 'dev', 'customer_phone', 'call_ops_unpinned', $2, $3, 'agent_seat_c',
+        $4, $5, $6, $7, $8, $9,
+        'admitted', 'reserved', 'allow_included', 120, false,
+        false, now() + interval '30 minutes'
+      )`,
+      [legacyRef, hashFor("unpinned-body"), seat("C")[6], seat("C")[3], seat("C")[1], seat("C")[2], CUSTOMER, PERIOD_START, PERIOD_END],
+    )
+    const unpinned = await settled("C", "call_ops_unpinned", legacyRef, "call_started", { agentVersion: 2, bodyLabel: "unpinned" })
+    expect(unpinned).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ state: string; agent_version: number | null }>(
+      "select state, agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [legacyRef],
+    )).toEqual([{ state: "reserved", agent_version: null }])
+  })
+})
+
 const pgBin = ["/usr/lib/postgresql/16/bin", "/usr/lib/postgresql/17/bin"].find(dir => existsSync(join(dir, "initdb")))
 const concurrencyPort = "55498"
 const pgcryptoStatement = "CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;"
@@ -1440,5 +2072,42 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
     const refused = await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "after-cancel-race", now: "2027-01-15T12:00:00.000Z" })))
     expect(refused).toContain("subscription_inactive")
     expect(await psql("select count(*) from admin_private.commercial_usage_admissions where body_sha256 = '" + hashFor("R:after-cancel-race") + "'")).toBe("0")
+  })
+
+  it("admits two simultaneous operational calls that both see completed usage below the allowance", async () => {
+    await psql(`
+      insert into admin_private.commercial_operational_releases(environment, purpose, note)
+      values ('dev', 'customer_phone', 'Disposable local release. Hosted environments stay empty.');
+      insert into admin_private.commercial_telephone_provider_configurations(
+        environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+        backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+        telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+        source, status, approved_by, request_id
+      ) values (
+        'dev', '${seat("A")[6]}', 'agent_seat_a', 0, true, true, true, true,
+        'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+        'provider_api_read', 'current', '${CUSTOMER}', gen_random_uuid()
+      );
+    `)
+    const first = heldSession()
+    const second = heldSession()
+    try {
+      await first.query("BEGIN;")
+      const admitted = await first.query(jsonCall("commercial_operational_reserve_inbound_v1", command("A", { bodyLabel: "ops-race-1" })))
+      expect(admitted.stderr + admitted.stdout).toContain("allow_included")
+      const pending = second.query(jsonCall("commercial_operational_reserve_inbound_v1", command("A", { bodyLabel: "ops-race-2" })))
+      await new Promise(resolve => setTimeout(resolve, 400))
+      const waiting = Number(await psql("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = 'inboundadmit'"))
+      expect(waiting).toBeGreaterThan(0)
+      await first.query("COMMIT;")
+      const alsoAdmitted = await pending
+      expect(alsoAdmitted.stderr + alsoAdmitted.stdout).toContain("allow_included")
+      expect(alsoAdmitted.stderr + alsoAdmitted.stdout).not.toContain("allowance_exhausted")
+      expect(await psql("select count(*) from admin_private.commercial_usage_admissions where body_sha256 in ('" + hashFor("A:ops-race-1") + "', '" + hashFor("A:ops-race-2") + "') and reservation_id is null")).toBe("2")
+    } finally {
+      await first.query("ROLLBACK;").catch(() => undefined)
+      first.end()
+      second.end()
+    }
   })
 })

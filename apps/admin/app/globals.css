@@ -1166,7 +1166,7 @@ summary { cursor: pointer; }
   }
   .admin-main { padding: 1rem .9rem 2rem; }
   .comparison { grid-template-columns: 1fr; }
-  dl { grid-template-columns: 1fr; }
+  dl, .evidence-dl { grid-template-columns: 1fr; }
   .cockpit-split { grid-template-columns: minmax(0, 1fr); }
   /* Identity, then status, then the action: the order an operator reads a
      case in, which is also the DOM order, so nothing is reordered visually
@@ -1389,6 +1389,7 @@ a.kpi-card:hover, .lob-card a:hover { color: var(--green-dark); }
 .entity-header { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
 .entity-header h1 { margin-bottom: .2rem; }
 .entity-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin: 1rem 0; }
+.evidence-dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .entity-meta div, .evidence-dl div { background: white; border: 1px solid var(--line); border-radius: .8rem; padding: .75rem .85rem; }
 .entity-meta dt, .evidence-dl dt { color: var(--muted); font-size: .78rem; }
 .entity-meta dd, .evidence-dl dd { margin: .2rem 0 0; font-weight: 700; overflow-wrap: break-word; }

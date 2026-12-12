@@ -151,6 +151,7 @@ function ingestPayload(input: {
     capturedAnswers: capturedAnswersObject(input.call),
     analysisPending: input.call.event !== "call_analyzed",
     admissionRef: input.call.admissionRef ?? null,
+    ...(input.call.agentVersion === undefined ? {} : { agentVersion: input.call.agentVersion }),
   }
 }
 
@@ -239,9 +240,8 @@ export async function handleRetellWebhook(
       signatureHeader: signature,
       providerConfiguration,
       reserve: async payload => {
-        if (lane !== "dev") return { status: "denied", reason: "wrong_lane" }
         try {
-          const reserved = await store().rpc<InboundReservationResult>("commercial_telephone_reserve_inbound_v1", { p_payload: payload })
+          const reserved = await store().rpc<InboundReservationResult>("commercial_operational_reserve_inbound_v1", { p_payload: payload })
           return reserved ?? { status: "denied", reason: "database_unavailable" }
         } catch (error) {
           traceVoiceWebhook({
@@ -250,7 +250,7 @@ export async function handleRetellWebhook(
             bytes,
             httpStatus: 503,
             reason: "reserve_unavailable",
-            rpc: "commercial_telephone_reserve_inbound_v1",
+            rpc: "commercial_operational_reserve_inbound_v1",
             rpcCode: safeRpcCode(error),
             outcome: "unavailable",
           })

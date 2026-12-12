@@ -36,7 +36,7 @@ export type VoiceWebhookTrace = {
   bytes: number
   httpStatus: number
   reason: string
-  rpc?: "telloya_operational_ingest_event_v1" | "telloya_operational_diagnostic_v1" | "commercial_telephone_admission_decision_v1" | "commercial_telephone_reserve_inbound_v1"
+  rpc?: "telloya_operational_ingest_event_v1" | "telloya_operational_diagnostic_v1" | "commercial_telephone_admission_decision_v1" | "commercial_operational_reserve_inbound_v1"
   rpcCode?: string
   outcome?: string
 }

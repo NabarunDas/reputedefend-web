@@ -6,7 +6,6 @@ import {
   categoryLabels,
   compatibilityLabels,
   filterDirectoryCards,
-  getProviderIdentity,
   trademarkDisclaimer,
   type DirectoryCard,
   type ProviderCategory,
@@ -19,7 +18,6 @@ const categories: Array<{ id: "all" | ProviderCategory; label: string }> = [
   { id: "mobile", label: categoryLabels.mobile },
   { id: "landline", label: categoryLabels.landline },
   { id: "business", label: categoryLabels.business },
-  { id: "device", label: categoryLabels.device },
 ]
 
 export function ProviderDirectory({ providers }: { providers: DirectoryCard[] }) {
@@ -28,9 +26,11 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
   const [includeLegacy, setIncludeLegacy] = useState(false)
 
   const results = useMemo(
-    () => filterDirectoryCards(providers, { query, category, includeLegacy }),
+    () => filterDirectoryCards(providers.filter(provider => provider.category !== "device"), { query, category, includeLegacy }),
     [providers, query, category, includeLegacy],
   )
+
+  const devices = providers.filter(provider => provider.category === "device")
 
   return (
     <div className={styles.directory}>
@@ -42,7 +42,7 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="EE, BT, iPhone, giffgaff…"
+            placeholder="EE, BT, Vodafone, giffgaff…"
             autoComplete="off"
             enterKeyHint="search"
           />
@@ -74,7 +74,7 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
       </form>
 
       <p className={styles.resultCount} role="status" aria-live="polite">
-        {results.length === 1 ? "1 provider" : `${results.length} guides`}
+        {results.length === 1 ? "1 provider" : `${results.length} providers`}
       </p>
 
       {results.length === 0 ? (
@@ -86,16 +86,15 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
           <nav className={styles.logoChooser} aria-label="Choose a provider">
             <ul className={styles.logoMosaic}>
               {results.map((provider) => {
-                const identity = getProviderIdentity(provider.slug)
                 return (
                   <li key={`mark-${provider.slug}`}>
                     <Link
-                      className={`${styles.logoTile} ${identity.kind === "name-card" ? styles.logoTileName : ""}`}
+                      className={styles.logoTile}
                       href={`/call-forwarding/${provider.slug}`}
                       aria-label={provider.name}
                     >
                       <ProviderMark slug={provider.slug} name={provider.name} />
-                      {identity.kind === "logo" ? <span>{provider.name}</span> : null}
+                      <span className={styles.tileLabel}>{provider.name}</span>
                     </Link>
                   </li>
                 )
@@ -132,6 +131,22 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
           </ul>
         </>
       )}
+      <section className={styles.deviceGuides} aria-labelledby="device-guides-title">
+        <h3 id="device-guides-title">Using an iPhone or Android phone?</h3>
+        <p>These guides explain your phone’s settings. Your telephone provider and plan still determine whether forwarding is available.</p>
+        <nav aria-label="Phone setup guides">
+          <ul className={styles.deviceGrid}>
+            {devices.map(device => (
+              <li key={device.slug}>
+                <Link className={styles.deviceLink} href={`/call-forwarding/${device.slug}`}>
+                  <ProviderMark slug={device.slug} name={device.name} />
+                  <span><strong>{device.name}</strong><small>View phone settings</small></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </section>
     </div>
   )
 }

@@ -18,7 +18,7 @@ function location(name: string, id: string, current: ConnectionStage): Connectio
     stage: current,
     e164: released ? "+441632960441" : null,
     forwardingLabel: released ? "Unanswered calls" : null,
-    carrierName: released ? null : null,
+    carrierName: released ? "EE" : null,
     existingNumberMasked: released ? "ending 4410" : null,
     customerConfirmed: current === "confirmed",
     releaseId: released ? "a033a000-0000-4000-8000-000000000044" : null,

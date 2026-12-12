@@ -112,7 +112,26 @@ function fixture(state: State): readonly HandoverSubscription[] {
     serviceConfiguration: null,
     serviceAllocation: null,
     serviceTest: null,
-    serviceForwarding: null,
+    serviceForwarding: state === "active" || state === "pending"
+      ? null
+      : {
+          state: "needed",
+          sharedCount: 0,
+          locationCount: 1,
+          locations: [{
+            locationId: "a033a000-0000-4000-8000-000000000024",
+            locationName: multi ? "Main depot" : "ABC Plumbing",
+            status: "needed",
+            e164: null,
+            forwardingMode: null,
+            forwardingLabel: null,
+            carrierKnown: true,
+            carrierName: "EE",
+            instruction: null,
+            instructionVersion: null,
+            notice: "Do not enable call forwarding yet.",
+          }],
+        },
     checklist: [
       { key: "payment", label: "Payment confirmed", state: state === "pending" ? "planned" : "complete" },
       { key: "preferences", label: "Business and service preferences", state: state === "active" ? "complete" : "planned" },

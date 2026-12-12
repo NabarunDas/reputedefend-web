@@ -329,6 +329,24 @@ body:has(.telloya-app) {
 .telloya-panel-card h2,
 .telloya-activity h2 { margin: 0; font-size: 1.15rem; font-weight: 650; }
 
+.ty-forwarding-help p { margin: 8px 0 0; color: #5b6d64; max-width: 62ch; }
+.ty-forwarding-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  margin-top: 12px;
+}
+.ty-forwarding-help-actions a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: #086846;
+  font-weight: 650;
+  text-decoration: none;
+}
+.ty-forwarding-help-compact { padding: 16px 18px; }
+
 .ty-card-title,
 .telloya-section-head {
   display: flex;

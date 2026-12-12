@@ -11,6 +11,7 @@ import { withProductContext } from "@/lib/portal/product-context"
 import { PortalLink } from "@/components/portal-link"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
+import { CallForwardingHelpCard } from "./call-forwarding-help-card"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
 
@@ -258,6 +259,13 @@ export function TelloyaOverviewView({
             <PortalLink href="/portal/onboarding/setup">Continue setup</PortalLink>
           </p>
         </section>
+      ) : null}
+      {!active ? (
+        <CallForwardingHelpCard
+          carrierName={null}
+          headingId="telloya-dashboard-forwarding-help"
+          compact
+        />
       ) : null}
 
       <TelloyaLocationFilter

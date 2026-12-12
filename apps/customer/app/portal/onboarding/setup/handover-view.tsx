@@ -12,6 +12,7 @@ import {
   type SetupReceptionistReviewInput,
 } from "@/lib/portal/onboarding/setup-centre"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
+import { CallForwardingHelpCard } from "../../telloya/call-forwarding-help-card"
 import { CopyForwardingNumber } from "./copy-number"
 import { QuestionnaireIntro } from "./questionnaire-intro"
 
@@ -253,9 +254,27 @@ function ForwardingSection({ model }: { model: SetupCentreModel }) {
           )}
           <p>{location.instruction}</p>
           <p>{location.notice}</p>
+          <CallForwardingHelpCard
+            carrierName={location.carrierName}
+            headingId={`setup-forwarding-help-${location.locationId}`}
+            compact
+          />
         </article>
       ))}
     </section>
+  )
+}
+
+function TelephoneSetupHelp({ model }: { model: SetupCentreModel }) {
+  if (!model.telephoneHelp) return null
+  return (
+    <div className="setup-centre-span">
+      <CallForwardingHelpCard
+        carrierName={model.telephoneHelp.carrierName}
+        headingId="setup-telephone-help-heading"
+        compact
+      />
+    </div>
   )
 }
 
@@ -397,6 +416,7 @@ function SubscriptionSetup({
           <p>{model.guardNote}</p>
         </section>
       ) : null}
+      <TelephoneSetupHelp model={model} />
       <ForwardingSection model={model} />
     </article>
   )

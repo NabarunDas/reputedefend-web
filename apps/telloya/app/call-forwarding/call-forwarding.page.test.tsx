@@ -62,7 +62,11 @@ describe("Call Forwarding Help Centre pages", () => {
     expect(screen.getByRole("heading", { name: "Pay as you go" })).toBeInTheDocument()
     expect(screen.getAllByText("Unsupported").length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Pay monthly and EE Business only. Not PAYG./).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: "Copy code" })).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Official example — not a copyable Telloya destination/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Provider staff forum/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/published 13 February 2024/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/reviewed 12 December 2026/).length).toBeGreaterThan(0)
     expect(screen.getByText(/does not restore any other recorded settings/i)).toBeInTheDocument()
   })
 

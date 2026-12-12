@@ -51,6 +51,7 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("link", { name: "Usage & billing" })).toHaveAttribute("href", "/portal/telloya/usage")
     expect(screen.getByRole("link", { name: "Calls" })).toBeTruthy()
     expect(screen.queryByRole("link", { name: "Setup Centre" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
     expect(screen.getByText("Your account")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
@@ -199,6 +200,16 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("heading", { name: "AI receptionist" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Billing and receipts" })).toHaveAttribute("href", "/portal/payments?product=telloya")
     expect(screen.getByRole("link", { name: "Setup and connection history" })).toHaveAttribute("href", "/portal/onboarding/setup")
+  })
+
+  it("shows compact forwarding help on the dashboard only while telephone setup is outstanding", () => {
+    render(<TelloyaOverviewView data={telloyaOverviewFixture("pending")} />)
+    expect(screen.getByRole("heading", { name: "Telephone setup help" })).toBeTruthy()
+    const guide = screen.getByRole("link", { name: "Open the Call Forwarding Help Centre" })
+    expect(guide.getAttribute("href")).toMatch(/\/call-forwarding$/)
+    expect(guide).toHaveAttribute("target", "_blank")
+    expect(screen.getByRole("link", { name: "Message Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
   })
 
   it("shows the closed state without fake live controls", () => {

@@ -91,9 +91,9 @@ export const providerGuides: readonly ProviderGuide[] = [
     ],
     actions: gsmActionSet(
       {
-        unanswered: `${placeholderNote} Official device-guide examples use **61*222*20# for voicemail. Substituting a Telloya number is confirmation-required. Seconds in the 222 example must be divisible by 5. Do not use this on PAYG.`,
-        busy: `${placeholderNote} Official device-guide examples use **67*222# for voicemail. Substituting a Telloya number is confirmation-required. Not for PAYG.`,
-        unreachable: `${placeholderNote} Official device-guide examples use **62*222# for voicemail. Substituting a Telloya number is confirmation-required. Not for PAYG.`,
+        unanswered: `Official device-guide examples use **61*222*20# for voicemail. Substituting a Telloya number is confirmation-required. Seconds in the 222 example must be divisible by 5. Do not use this on PAYG. This page does not offer a copyable Telloya destination.`,
+        busy: `Official device-guide examples use **67*222# for voicemail. Substituting a Telloya number is confirmation-required. Not for PAYG. This page does not offer a copyable Telloya destination.`,
+        unreachable: `Official device-guide examples use **62*222# for voicemail. Substituting a Telloya number is confirmation-required. Not for PAYG. This page does not offer a copyable Telloya destination.`,
         all: "Official device-guide examples use **21*222# for voicemail. All-call forwarding sends every call away immediately. Not Telloya's missed-call setup. Not for PAYG.",
       },
       {
@@ -120,8 +120,8 @@ export const providerGuides: readonly ProviderGuide[] = [
       { label: "EE Business — How do I set up and manage call diverts?", url: "https://business.ee.co.uk/help/ee-getting-started/manage-call-diverts/", publisher: "EE", reviewed, kind: "official-help" },
       { label: "EE device guide — Diverting calls to voicemail", url: "https://deviceguides.ee.co.uk/apple/iphone-16-ios-27/calls-contacts-messaging/diverting-calls-to-voicemail/", publisher: "EE", reviewed, kind: "official-help" },
       { label: "EE pay-monthly plan price guide (call divert)", url: "https://ee.co.uk/content/dam/help/terms-and-conditions/price-plans/mobile/_ee-pay-monthly-standard-and-non-standard-price-guide-4th_November_2026.pdf", publisher: "EE", reviewed, kind: "official-help" },
-      { label: "EE Community Support Team — Call forwarding (PAYG, 13 February 2024)", url: "https://community.ee.co.uk/t5/Pay-as-you-go/Call-forwarding/td-p/1356584", publisher: "EE Community Support Team", reviewed: "2024-02-13", kind: "staff-forum" },
-      { label: "EE Community Support Team — Call Forwarding on Pay as You Go Sim", url: "https://community.ee.co.uk/t5/Pay-as-you-go/Call-Forwarding-on-Pay-as-You-Go-Sim/td-p/1370117", publisher: "EE Community Support Team", reviewed: "2024-02-13", kind: "staff-forum" },
+      { label: "EE Community Support Team — Call forwarding (PAYG, 13 February 2024)", url: "https://community.ee.co.uk/t5/Pay-as-you-go/Call-forwarding/td-p/1356584", publisher: "EE Community Support Team", reviewed, published: "2024-02-13", kind: "staff-forum" },
+      { label: "EE Community Support Team — Call Forwarding on Pay as You Go Sim", url: "https://community.ee.co.uk/t5/Pay-as-you-go/Call-Forwarding-on-Pay-as-You-Go-Sim/td-p/1370117", publisher: "EE Community Support Team", reviewed, published: "2024-02-13", kind: "staff-forum" },
     ],
     relatedSlugs: ["iphone", "android", "bt-digital-voice", "lyca-mobile", "utility-warehouse"],
     lastReviewed: reviewed,

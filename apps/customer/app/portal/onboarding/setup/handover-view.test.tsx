@@ -374,6 +374,45 @@ describe("premium Setup Centre", () => {
     expect(screen.getByText("Tell us about your business").closest("li")?.textContent).toContain("Complete")
     expect(screen.getByText("Setup consultation").closest("li")?.textContent).toMatch(/when that record is available/i)
     expect(screen.getByText("Preview and approve").closest("li")?.textContent).toMatch(/when that record is available/i)
+    expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
+  })
+
+  it("links the outstanding telephone help card to the provider guide without showing the answering number", () => {
+    render(
+      <HandoverView
+        subscriptions={[{
+          ...paid,
+          operationalStatus: "setup_started",
+          serviceForwarding: {
+            state: "shared",
+            sharedCount: 1,
+            locationCount: 1,
+            locations: [{
+              locationId: paid.locations[0].locationId,
+              locationName: "Main depot",
+              status: "shared",
+              e164: "+441632960441",
+              forwardingMode: "UNANSWERED",
+              forwardingLabel: "Unanswered calls",
+              carrierKnown: true,
+              carrierName: "EE",
+              instruction: "Keep the number for later.",
+              instructionVersion: 1,
+              notice: "Do not enable call forwarding yet.",
+            }],
+          },
+        }]}
+        confirmations={{ [paid.reference]: confirmation }}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Telephone setup help" })).toBeTruthy()
+    const guide = screen.getByRole("link", { name: "Open the EE guide" })
+    expect(guide.getAttribute("href")).toMatch(/\/call-forwarding\/ee$/)
+    expect(guide).toHaveAttribute("target", "_blank")
+    expect(guide).toHaveAttribute("rel", expect.stringContaining("noopener"))
+    expect(screen.getByRole("link", { name: "Message Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.queryByText("+441632960441")).toBeNull()
+    expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
   })
 
   it("shows an empty state without inventing subscriptions", () => {

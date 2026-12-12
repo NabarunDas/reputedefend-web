@@ -123,6 +123,8 @@ export type SetupCentreModel = {
     instruction: string
     notice: string
   }[]
+  /** Shown while telephone setup is outstanding. Never includes the answering number. */
+  telephoneHelp: { carrierName: string | null } | null
   message: string | null
 }
 
@@ -688,6 +690,9 @@ export function presentSetupCentre(
   // not a release. The connection page shows the number only after Telloya
   // records a current controlled-test release.
   const forwardingShared = [] as SetupCentreModel["forwardingShared"]
+  const telephoneHelp = subscription.product === "Telloya" && subscription.operationalStatus !== "active"
+    ? { carrierName: knownForwardingCarrier(subscription) }
+    : null
 
   return {
     product: subscription.product,
@@ -748,6 +753,17 @@ export function presentSetupCentre(
     guardNote: guardNote(subscription),
     locationCards,
     forwardingShared,
+    telephoneHelp,
     message: subscription.message,
   }
+}
+
+function knownForwardingCarrier(subscription: HandoverSubscription): string | null {
+  for (const location of subscription.serviceForwarding?.locations ?? []) {
+    if (location.carrierKnown === true && typeof location.carrierName === "string") {
+      const name = location.carrierName.trim()
+      if (name.length >= 2) return name
+    }
+  }
+  return null
 }

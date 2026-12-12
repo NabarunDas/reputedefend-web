@@ -426,6 +426,7 @@ describe("presentSetupCentre", () => {
       href: null,
     })
     expect(model.forwardingShared).toEqual([])
+    expect(model.telephoneHelp).toEqual({ carrierName: null })
     expect(model.milestones.find(step => step.key === "telephone")?.detail).toMatch(/no number to copy/i)
     expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/\+44/)
     expect(model.primaryAction?.note).toMatch(/not answering live calls/i)
@@ -444,5 +445,33 @@ describe("presentSetupCentre", () => {
     expect(released.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/\+44/)
     expect(model.milestones.find(step => step.key === "activation")?.state).not.toBe("complete")
     expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/not ready for activation/i)
+  })
+
+  it("exposes carrier help without the answering number, and hides it after activation", () => {
+    const outstanding = presentSetupCentre({
+      ...base,
+      operationalStatus: "setup_started",
+      serviceForwarding: {
+        state: "shared",
+        sharedCount: 1,
+        locationCount: 1,
+        locations: [{
+          locationId: base.locations[0].locationId,
+          locationName: "Main depot",
+          status: "shared",
+          e164: "+441632960441",
+          forwardingMode: "UNANSWERED",
+          forwardingLabel: "Unanswered calls",
+          carrierKnown: true,
+          carrierName: "EE",
+          instruction: "Keep the number for later.",
+          instructionVersion: 1,
+          notice: "Do not enable call forwarding yet.",
+        }],
+      },
+    }, confirmation)
+    expect(outstanding.telephoneHelp).toEqual({ carrierName: "EE" })
+    expect(outstanding.forwardingShared).toEqual([])
+    expect(presentSetupCentre({ ...base, operationalStatus: "active" }, confirmation).telephoneHelp).toBeNull()
   })
 })

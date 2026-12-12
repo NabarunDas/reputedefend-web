@@ -50,8 +50,8 @@ export default function CallForwardingHelpCentre() {
 
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="categories-title">
           <div className={styles.sectionHeader}>
-            <h2 id="categories-title" className={styles.sectionTitle}>Mobile, landline, business and <em>handsets.</em></h2>
-            <p className={styles.sectionLead}>Choose the kind of line you use, then search the directory. An MVNO is not automatically the same as its host network.</p>
+            <h2 id="categories-title" className={styles.sectionTitle}>Find your type of <em>telephone</em></h2>
+            <p className={styles.sectionLead}>Select your telephone service or device to find the right guide.</p>
           </div>
           <div className={styles.categoryGrid}>
             {categories.map((category) => (
@@ -65,7 +65,7 @@ export default function CallForwardingHelpCentre() {
 
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="directory-title">
           <div className={styles.sectionHeader}>
-            <h2 id="directory-title" className={styles.sectionTitle}>Search the <em>provider directory.</em></h2>
+            <h2 id="directory-title" className={styles.sectionTitle}>Find your <em>provider</em></h2>
             <p className={styles.sectionLead}>Choose a provider, then open the guide. Restricted and unsupported brands are labelled so they are not mistaken for a guaranteed setup. Discontinued brands stay hidden until you choose to include them.</p>
           </div>
           <ProviderDirectory providers={providers} />

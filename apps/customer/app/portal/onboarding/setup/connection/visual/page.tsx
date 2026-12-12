@@ -9,7 +9,7 @@ function stage(value: string | undefined): ConnectionStage {
   return "ready"
 }
 
-function location(name: string, id: string, current: ConnectionStage): ConnectionLocation {
+function location(name: string, id: string, current: ConnectionStage, carrierName: string | null): ConnectionLocation {
   const released = current === "ready" || current === "confirmed" || current === "failed"
   return {
     locationId: id,
@@ -17,8 +17,8 @@ function location(name: string, id: string, current: ConnectionStage): Connectio
     configurationVersion: 1,
     stage: current,
     e164: released ? "+441632960441" : null,
-    forwardingLabel: released ? "Unanswered calls" : null,
-    carrierName: released ? "EE" : null,
+    forwardingLabel: released && carrierName !== "giffgaff" ? "Unanswered calls" : null,
+    carrierName,
     existingNumberMasked: released ? "ending 4410" : null,
     customerConfirmed: current === "confirmed",
     releaseId: released ? "a033a000-0000-4000-8000-000000000044" : null,
@@ -29,19 +29,24 @@ function location(name: string, id: string, current: ConnectionStage): Connectio
 export default async function ConnectionVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ stage?: string; summary?: string }>
+  searchParams?: Promise<{ stage?: string; summary?: string; carrier?: string; locations?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const current = stage(params.stage)
   const locationId = "a033a000-0000-4000-8000-000000000024"
+  const carrier = params.carrier ?? (current === "waiting_for_telloya" || current === "before_acceptance" ? null : "EE")
+  const locations = [location("ABC Plumbing", locationId, current, carrier)]
+  if (params.locations === "2") {
+    locations.push(location("Dock", "a033a000-0000-4000-8000-000000000025", "waiting_for_telloya", "EE"))
+  }
   return (
     <div className="setup-centre setup-centre-wide">
       <p className="telloya-synthetic-banner">Synthetic preview. This is not a customer telephone connection.</p>
       <ConnectionForm
         reference="VC-26-W6WUPJ"
         businessName="ABC Plumbing"
-        locations={[location("ABC Plumbing", locationId, current)]}
+        locations={locations}
         summaries={params.summary === "1" ? [{
           locationId,
           summary: "Controlled test. The caller asked about a leak. This summary is for ABC Plumbing only.",

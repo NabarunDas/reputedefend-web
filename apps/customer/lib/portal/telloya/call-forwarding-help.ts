@@ -3,6 +3,8 @@
  * Destinations are a closed set of published slugs. Unknown carriers open the directory.
  */
 
+import { getProviderGuide } from "../../../../telloya/lib/call-forwarding/catalogue"
+
 export const PRODUCTION_TELLOYA_MARKETING_ORIGIN = "https://telloya.com"
 export const DEV_TELLOYA_MARKETING_ORIGIN = "https://telloya-marketing-git-develop-clientcove.vercel.app"
 export const LOCAL_TELLOYA_MARKETING_ORIGIN = "http://localhost:3003"
@@ -161,8 +163,7 @@ export function mapCarrierNameToGuideSlug(carrierName: string | null | undefined
   if (!carrierName) return null
   const normalized = normalizeCarrierName(carrierName)
   if (!normalized) return null
-  const aliased = CARRIER_ALIASES[normalized]
-  if (aliased) return aliased
+  if (Object.hasOwn(CARRIER_ALIASES, normalized)) return CARRIER_ALIASES[normalized]
   if ((PUBLISHED_FORWARDING_GUIDE_SLUGS as readonly string[]).includes(normalized)) {
     return normalized as PublishedForwardingGuideSlug
   }
@@ -188,5 +189,62 @@ export function resolveCallForwardingGuide(
     slug,
     providerLabel,
     linkLabel: `Open the ${providerLabel} guide`,
+  }
+}
+
+export type CarrierStanding = "confirmed" | "unknown" | "unverified" | "unsupported" | "handset"
+
+export type ProviderConnectionAssistance = {
+  unsupported: boolean
+  standing: CarrierStanding
+  needsAssistance: boolean
+  serviceType: string | null
+  suggestedLineType: "landline" | "mobile" | "voip" | null
+  guide: CallForwardingGuideLink
+  message: string
+}
+
+/** A handset guide, an unknown name, or an unverified or unsupported provider is not a confirmed telephone provider. */
+export function providerConnectionAssistance(carrierName: string | null | undefined): ProviderConnectionAssistance {
+  const guide = resolveCallForwardingGuide(carrierName)
+  const published = guide.slug ? getProviderGuide(guide.slug) : undefined
+  const standing: CarrierStanding = !published
+    ? "unknown"
+    : published.category === "device"
+      ? "handset"
+      : published.compatibility === "unsupported"
+        ? "unsupported"
+        : published.compatibility === "unverified"
+          ? "unverified"
+          : "confirmed"
+  const name = published?.name ?? "This provider"
+  const message = standing === "unsupported"
+    ? `${name} is not suitable for standard call forwarding. Telloya can help you look at another connection. This page does not offer managed telephony.`
+    : standing === "unverified"
+      ? `${name} is not verified for standard call forwarding. Confirm the plan with the provider before preparing a connection. This page does not offer managed telephony.`
+      : standing === "handset"
+        ? `${name} is a handset guide, not the telephone provider. Record the customer's telephone provider. This page does not treat the handset as a business telephone system.`
+        : standing === "unknown"
+          ? carrierName?.trim()
+            ? "This name is not a published telephone provider. Confirm the provider before preparing forwarding. This page does not offer managed telephony."
+            : "The telephone provider is not recorded. Confirm the customer's provider before preparing forwarding. This page does not offer managed telephony."
+          : ""
+  const suggestedLineType = standing === "confirmed"
+    ? published?.category === "mobile"
+      ? "mobile"
+      : published?.category === "landline"
+        ? "landline"
+        : published?.category === "business"
+          ? "voip"
+          : null
+    : null
+  return {
+    unsupported: standing === "unsupported",
+    standing,
+    needsAssistance: standing !== "confirmed",
+    serviceType: standing === "confirmed" ? published?.serviceType ?? null : null,
+    suggestedLineType,
+    guide,
+    message,
   }
 }

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import { ConnectionForm } from "./connection-form"
@@ -39,5 +39,106 @@ describe("Telephone connection help", () => {
     expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
     expect(screen.getByText(/\+441632960441/)).toBeTruthy()
     expect(screen.getByRole("button", { name: "I've configured call forwarding" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "You need to configure your telephone." })).toBeTruthy()
+  })
+
+  it("asks the customer to wait for verification after they confirm", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "ABC Plumbing",
+          configurationVersion: 1,
+          releaseId: "a033a000-0000-4000-8000-000000000044",
+          stage: "confirmed",
+          e164: "+441632960441",
+          forwardingLabel: "Unanswered calls",
+          carrierName: "EE",
+          existingNumberMasked: "ending 4410",
+          customerConfirmed: true,
+          withdrawn: false,
+        }]}
+      />,
+    )
+    expect(screen.getAllByText("Awaiting verification").length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "Awaiting Telloya verification." })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "I've configured call forwarding" })).toBeNull()
+  })
+
+  it("shows connection assistance for an unsupported provider and does not offer standard forwarding", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "High Street",
+          configurationVersion: 1,
+          releaseId: "a033a000-0000-4000-8000-000000000044",
+          stage: "ready",
+          e164: "+441632960441",
+          forwardingLabel: null,
+          carrierName: "giffgaff",
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+        }, {
+          locationId: "a033a000-0000-4000-8000-000000000025",
+          locationName: "Dock",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "waiting_for_telloya",
+          e164: null,
+          forwardingLabel: null,
+          carrierName: "EE",
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+        }]}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Connection assistance" })).toBeTruthy()
+    expect(screen.getAllByText(/does not offer managed telephony/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: "I've configured call forwarding" })).toBeNull()
+    expect(screen.getByRole("option", { name: "Dock" })).toBeTruthy()
+  })
+
+  it("switches the visible location when more than one is on the subscription", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "High Street",
+          configurationVersion: 1,
+          releaseId: "a033a000-0000-4000-8000-000000000044",
+          stage: "ready",
+          e164: "+441632960441",
+          forwardingLabel: "Unanswered calls",
+          carrierName: "EE",
+          existingNumberMasked: "ending 4410",
+          customerConfirmed: false,
+          withdrawn: false,
+        }, {
+          locationId: "a033a000-0000-4000-8000-000000000025",
+          locationName: "Dock",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "waiting_for_telloya",
+          e164: null,
+          forwardingLabel: null,
+          carrierName: "EE",
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+        }]}
+      />,
+    )
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "a033a000-0000-4000-8000-000000000025" } })
+    expect(screen.getByRole("heading", { name: "Waiting for Telloya." })).toBeTruthy()
+    expect(screen.queryByText("+441632960441")).toBeNull()
   })
 })

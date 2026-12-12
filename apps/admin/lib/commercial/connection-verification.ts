@@ -363,10 +363,28 @@ export async function adminTelephoneTest(request: NextRequest) {
           : "admin_commercial_record_telephone_test_v1"
   const payload: Record<string, unknown> = { locationId: body.locationId }
   if (operation === "record_preparation") {
+    const lineType = body.lineType
+    const plan = typeof body.confirmedPlan === "string" ? body.confirmedPlan.trim() : ""
+    const instruction = typeof body.instructionText === "string" ? body.instructionText : ""
+    const attestation = `The operator confirmed the setting “${plan}” for this location and recorded how to turn forwarding off. This does not verify forwarding.`
+    if (
+      body.provider !== "twilio"
+      || (lineType !== "landline" && lineType !== "mobile" && lineType !== "voip")
+      || body.revertRecorded !== true
+      || plan.length < 8
+      || plan.length > 80
+      || !instruction.includes(plan)
+      || attestation.length > 500
+    ) {
+      return reply("Record the confirmed plan, the business number, the service type, and the restoration step. A generic note is not a confirmed restoration. This does not change the customer's telephone provider.", 400)
+    }
     payload.configurationVersion = body.configurationVersion
     payload.customerTelephone = body.customerTelephone
     payload.instructionText = body.instructionText
-    payload.attestation = "The operator recorded the business number and the revert instruction for this location."
+    payload.provider = "twilio"
+    payload.lineType = lineType
+    payload.revertRecorded = true
+    payload.attestation = attestation
   }
   if (operation === "open_session") payload.approvedCaller = body.approvedCaller
   if (operation === "open_direct_session") {

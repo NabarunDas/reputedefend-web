@@ -290,6 +290,8 @@ function consultationMilestone(
   }
 }
 
+export type ConnectionPosture = "waiting_telloya" | "configure" | "awaiting_verification" | "assistance"
+
 function nextActionLabelFor(
   activationComplete: boolean,
   helpRequested: boolean,
@@ -300,11 +302,16 @@ function nextActionLabelFor(
   receptionist: SetupReceptionistReviewInput | null,
   next: SetupMilestone | null,
   connectionReleased = false,
+  connectionPosture: ConnectionPosture | null = null,
 ): string {
   if (activationComplete) return "Service active"
   if (receptionist?.state === "approval_requested") return "Review your receptionist"
   if (receptionist?.state === "changes_requested") return "Changes in progress"
-  if (receptionist?.state === "accepted") return connectionReleased ? "Telephone connection" : "Waiting for Telloya"
+  if (receptionist?.state === "accepted") {
+    if (connectionPosture === "assistance") return "Connection assistance"
+    if (connectionPosture === "awaiting_verification") return "Awaiting verification"
+    return connectionReleased || connectionPosture === "configure" ? "Telephone connection" : "Waiting for Telloya"
+  }
   if (receptionist?.state === "preparing") return "Receptionist being prepared"
   if (preference?.customerState === "preparing_receptionist") return "Preparing your receptionist"
   if (preference?.customerState === "confirmed") return "Preferences confirmed"
@@ -343,6 +350,7 @@ export function presentSetupCentre(
   receptionistReview: SetupReceptionistReviewInput | null = null,
   connectionReleased = false,
   testSummaryAvailable = false,
+  connectionPosture: ConnectionPosture | null = null,
 ): SetupCentreModel {
   const financialVerified = subscription.financialStatus === "verified"
   const prefs = subscription.servicePreferences
@@ -497,7 +505,7 @@ export function presentSetupCentre(
       state: activationComplete
         ? "complete"
         : receptionistReview?.state === "accepted"
-          ? (connectionReleased ? "waiting_customer" : "waiting_telloya")
+          ? ((connectionPosture ?? (connectionReleased ? "configure" : "waiting_telloya")) === "configure" ? "waiting_customer" : "waiting_telloya")
           : phoneInstructionsReady || phonePartial
             ? "waiting_telloya"
             : configRecorded
@@ -505,11 +513,15 @@ export function presentSetupCentre(
               : "upcoming",
       detail: activationComplete
         ? "Your telephone connection is part of the active service."
-        : receptionistReview?.state === "accepted" && connectionReleased
-          ? "Telloya has released the answering number. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
-          : receptionistReview?.state === "accepted"
-            ? "Telloya will let you know when the connection is ready. There is no number to copy yet."
-            : "Your telephone connection is next. Nothing to do yet.",
+        : receptionistReview?.state === "accepted" && (connectionPosture === "assistance")
+          ? "This provider is not suitable for standard call forwarding. Message Telloya support. Managed telephony is not offered, and the receptionist is not answering live calls."
+          : receptionistReview?.state === "accepted" && connectionPosture === "awaiting_verification"
+            ? "You have confirmed the configuration. Telloya still has to verify the forwarded call. The receptionist is not answering live calls."
+            : receptionistReview?.state === "accepted" && (connectionReleased || connectionPosture === "configure")
+              ? "You need to configure your telephone. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
+              : receptionistReview?.state === "accepted"
+                ? "Waiting for Telloya. There is no number to copy yet, and the receptionist is not answering live calls."
+                : "Your telephone connection is next. Nothing to do yet.",
     },
     {
       key: "activation",
@@ -585,12 +597,26 @@ export function presentSetupCentre(
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
           note: "Your feedback is with the setup team. The receptionist is not answering calls.",
         }
-    : receptionistReview?.state === "accepted" && connectionReleased
+    : receptionistReview?.state === "accepted" && connectionPosture === "assistance"
+      ? {
+          label: "Connection assistance",
+          kind: "connection",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
+          note: "This provider is not suitable for standard call forwarding. Message Telloya support. Managed telephony is not offered, and the receptionist is not answering live calls.",
+        }
+    : receptionistReview?.state === "accepted" && connectionPosture === "awaiting_verification"
+      ? {
+          label: "Awaiting verification",
+          kind: "deferred",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
+          note: "You have confirmed the configuration. Telloya still has to verify the forwarded call. The receptionist is not answering live calls.",
+        }
+    : receptionistReview?.state === "accepted" && (connectionReleased || connectionPosture === "configure")
       ? {
           label: "Telephone connection",
           kind: "connection",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "The answering number is ready. Saying you have configured forwarding is not a technical check, and the receptionist is not answering live calls.",
+          note: "You need to configure your telephone. Saying you have configured forwarding is not a technical check, and the receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted"
       ? {
@@ -715,6 +741,7 @@ export function presentSetupCentre(
       receptionistReview,
       next,
       connectionReleased,
+      connectionPosture,
     ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,

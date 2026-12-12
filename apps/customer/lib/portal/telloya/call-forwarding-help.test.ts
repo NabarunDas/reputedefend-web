@@ -4,6 +4,7 @@ import {
   LOCAL_TELLOYA_MARKETING_ORIGIN,
   PRODUCTION_TELLOYA_MARKETING_ORIGIN,
   mapCarrierNameToGuideSlug,
+  providerConnectionAssistance,
   resolveCallForwardingGuide,
   telloyaMarketingOrigin,
 } from "./call-forwarding-help"
@@ -18,6 +19,8 @@ describe("Call forwarding help destinations", () => {
     expect(mapCarrierNameToGuideSlug("Tesco Mobile")).toBe("tesco-mobile")
     expect(mapCarrierNameToGuideSlug("BT Business")).toBe("bt-business")
     expect(mapCarrierNameToGuideSlug("Example Telecom")).toBeNull()
+    expect(mapCarrierNameToGuideSlug("constructor")).toBeNull()
+    expect(mapCarrierNameToGuideSlug("toString")).toBeNull()
     expect(mapCarrierNameToGuideSlug(null)).toBeNull()
   })
 
@@ -51,5 +54,15 @@ describe("Call forwarding help destinations", () => {
     expect(directory.href).toBe("https://telloya.com/call-forwarding")
     expect(directory.linkLabel).toMatch(/Help Centre/)
     expect(`${ee.href} ${directory.href}`).not.toMatch(/enquire/)
+  })
+
+  it("does not treat a handset guide or an inherited property name as a telephone provider", () => {
+    expect(providerConnectionAssistance("iPhone").standing).toBe("handset")
+    expect(providerConnectionAssistance("iPhone").suggestedLineType).toBeNull()
+    expect(providerConnectionAssistance("Android").standing).toBe("handset")
+    expect(providerConnectionAssistance("constructor").standing).toBe("unknown")
+    expect(providerConnectionAssistance("O2").standing).toBe("unverified")
+    expect(providerConnectionAssistance("EE").standing).toBe("confirmed")
+    expect(providerConnectionAssistance("EE").suggestedLineType).toBe("mobile")
   })
 })

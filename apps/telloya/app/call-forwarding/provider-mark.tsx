@@ -1,4 +1,4 @@
-import { getProviderMark } from "@/lib/call-forwarding"
+import { getProviderIdentity } from "@/lib/call-forwarding"
 import styles from "./call-forwarding.module.css"
 
 export function ProviderMark({
@@ -10,17 +10,23 @@ export function ProviderMark({
   name: string
   size?: "sm" | "md" | "lg"
 }) {
-  const mark = getProviderMark(slug)
-  const sizeClass = size === "lg" ? styles.markLg : size === "sm" ? styles.markSm : styles.markMd
+  const identity = getProviderIdentity(slug)
+  const sizeClass = size === "lg" ? styles.identityLg : size === "sm" ? styles.identitySm : styles.identityMd
+  const kindClass = identity.kind === "logo" ? styles.identityLogo : styles.identityName
+
   return (
     <span
-      className={`${styles.mark} ${sizeClass}`}
-      style={{ background: mark.background, color: mark.color, ["--mark-accent" as string]: mark.accent ?? "transparent" }}
+      className={`${styles.identity} ${kindClass} ${sizeClass}`}
       data-provider-mark={slug}
+      data-identity-kind={identity.kind}
       aria-hidden="true"
-      title={`${name} directory mark`}
+      title={identity.kind === "logo" ? `${name} logo` : name}
     >
-      <span className={styles.markWord}>{mark.initials}</span>
+      {identity.kind === "logo" && identity.src ? (
+        <img className={styles.identityImage} src={identity.src} alt="" />
+      ) : (
+        <span className={styles.identityNameText}>{name}</span>
+      )}
     </span>
   )
 }

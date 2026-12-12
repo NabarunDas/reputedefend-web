@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { callForwardingLanding } from "./landing"
@@ -13,7 +13,7 @@ import {
   listSitemapPaths,
   showSupportCtaProminently,
 } from "./catalogue"
-import { providerMarks } from "./marks"
+import { getProviderIdentity, providerIdentities } from "./identity"
 
 describe("Call forwarding catalogue", () => {
   it("keeps unique slugs, titles and descriptions", () => {
@@ -133,18 +133,31 @@ describe("Call forwarding catalogue", () => {
     expect(filterDirectoryCards(cards, { query: "bt", category: "landline" }).map((item) => item.slug)).toContain("bt-digital-voice")
     expect(filterDirectoryCards(cards, { query: "ee" }).map((item) => item.slug)).toContain("ee")
     expect(filterDirectoryCards(cards, { query: "ee" }).map((item) => item.slug)).not.toContain("three")
+    expect(filterDirectoryCards(cards, { query: "orange" })).toEqual([])
     expect(filterDirectoryCards(cards, { query: "orange", includeLegacy: false })).toEqual([])
     expect(filterDirectoryCards(cards, { query: "orange", includeLegacy: true }).map((item) => item.slug)).toEqual(["orange"])
     expect(listSitemapPaths()).toContain("/call-forwarding/ee")
     expect(listSitemapPaths()[0]).toBe("/call-forwarding")
   })
 
-  it("gives every published provider an original directory mark", () => {
+  it("gives every published provider a documented logo or a name-card", () => {
+    const slugs = providerGuides.map((guide) => guide.slug)
+    expect(providerIdentities.map((item) => item.slug)).toEqual(slugs)
+    const publicRoot = resolve(process.cwd(), "public")
     for (const guide of providerGuides) {
-      expect(providerMarks[guide.slug]).toBeDefined()
-      expect(providerMarks[guide.slug].initials.length).toBeGreaterThan(0)
-      expect(providerMarks[guide.slug].background).toMatch(/^#/)
+      const identity = getProviderIdentity(guide.slug)
+      if (identity.kind === "logo") {
+        expect(identity.src).toMatch(/^\/call-forwarding\/providers\/.+\.svg$/)
+        expect(identity.provenance?.sourceUrl).toMatch(/^https:\/\//)
+        expect(identity.provenance?.copyright.length).toBeGreaterThan(8)
+        expect(existsSync(resolve(publicRoot, identity.src!.slice(1)))).toBe(true)
+      } else {
+        expect(identity.src).toBeUndefined()
+      }
     }
+    expect(getProviderIdentity("iphone").kind).toBe("name-card")
+    expect(getProviderIdentity("ee").kind).toBe("logo")
+    expect(getProviderIdentity("constructor").kind).toBe("name-card")
   })
 
   it("marks restricted and unsupported guides for a prominent support CTA", () => {

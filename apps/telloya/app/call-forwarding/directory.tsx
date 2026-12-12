@@ -6,6 +6,8 @@ import {
   categoryLabels,
   compatibilityLabels,
   filterDirectoryCards,
+  getProviderIdentity,
+  trademarkDisclaimer,
   type DirectoryCard,
   type ProviderCategory,
 } from "@/lib/call-forwarding"
@@ -23,7 +25,7 @@ const categories: Array<{ id: "all" | ProviderCategory; label: string }> = [
 export function ProviderDirectory({ providers }: { providers: DirectoryCard[] }) {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<"all" | ProviderCategory>("all")
-  const [includeLegacy, setIncludeLegacy] = useState(true)
+  const [includeLegacy, setIncludeLegacy] = useState(false)
 
   const results = useMemo(
     () => filterDirectoryCards(providers, { query, category, includeLegacy }),
@@ -83,18 +85,23 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
         <>
           <nav className={styles.logoChooser} aria-label="Choose a provider">
             <ul className={styles.logoMosaic}>
-              {results.map((provider) => (
-                <li key={`mark-${provider.slug}`}>
-                  <Link className={styles.logoTile} href={`/call-forwarding/${provider.slug}`}>
-                    <ProviderMark slug={provider.slug} name={provider.name} />
-                    <span>{provider.name}</span>
-                  </Link>
-                </li>
-              ))}
+              {results.map((provider) => {
+                const identity = getProviderIdentity(provider.slug)
+                return (
+                  <li key={`mark-${provider.slug}`}>
+                    <Link
+                      className={`${styles.logoTile} ${identity.kind === "name-card" ? styles.logoTileName : ""}`}
+                      href={`/call-forwarding/${provider.slug}`}
+                      aria-label={provider.name}
+                    >
+                      <ProviderMark slug={provider.slug} name={provider.name} />
+                      {identity.kind === "logo" ? <span>{provider.name}</span> : null}
+                    </Link>
+                  </li>
+                )
+              })}
             </ul>
-            <p className={styles.logoNote}>
-              Colour tiles identify each operator in this directory. They are Telloya marks, not downloaded official logo files.
-            </p>
+            <p className={styles.logoNote}>{trademarkDisclaimer}</p>
           </nav>
           <ul className={styles.cardGrid}>
             {results.map((provider) => (

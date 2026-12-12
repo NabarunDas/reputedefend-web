@@ -60,6 +60,12 @@ export default async function CallForwardingProviderPage({ params }: { params: P
           <div className={styles.heroBrand}>
             <ProviderMark slug={guide.slug} name={guide.name} size="lg" />
             <p className={styles.eyebrow}>{categoryLabels[guide.category]} · {guide.serviceType}</p>
+            <p className={styles.brandNote}>
+              {guide.name} and related marks are trademarks of their owner. Telloya is independent and is not affiliated with, endorsed by or sponsored by this operator.
+              {guide.slug === "android"
+                ? " The Android robot is reproduced from work created and shared by Google and used according to the Creative Commons 3.0 Attribution License. Android is a trademark of Google LLC."
+                : ""}
+            </p>
           </div>
           <h1 id="provider-title" className={styles.heroTitle}>{guide.name} call forwarding</h1>
           <p className={styles.heroLead}>{guide.intro}</p>

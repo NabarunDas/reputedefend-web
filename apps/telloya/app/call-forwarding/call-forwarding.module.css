@@ -193,11 +193,12 @@
 
 .logoMosaic {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 14px;
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   padding: 0;
+  align-items: stretch;
 }
 
 .logoTile {
@@ -205,10 +206,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
-  min-height: 116px;
-  padding: 12px 8px 10px;
-  border-radius: 18px;
+  gap: 10px;
+  height: 100%;
+  min-height: 148px;
+  padding: 14px 10px 12px;
+  border-radius: 20px;
   border: 1px solid var(--glass-line);
   background: linear-gradient(145deg, rgba(11,82,54,.42), rgba(4,36,28,.78));
   color: #eaf9e7;
@@ -217,56 +219,94 @@
   font-weight: 750;
   line-height: 1.25;
   text-align: center;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
 
 .logoTile:hover {
-  border-color: rgba(208,255,177,.42);
-  transform: translateY(-2px);
+  border-color: rgba(208,255,177,.5);
+  transform: translateY(-3px);
+  box-shadow: 0 16px 32px rgba(0,0,0,.28), 0 0 0 1px rgba(216,255,175,.12);
+}
+
+.logoTileName .identityMd {
+  height: 88px;
+  max-width: 100%;
+}
+
+.logoTileName .identityNameText {
+  font-size: .82rem;
+  letter-spacing: -.03em;
 }
 
 .logoNote {
   margin: 0;
-  color: #9bb8a3;
+  color: #c3d9c8;
   font-size: .8rem;
-  line-height: 1.5;
+  line-height: 1.55;
+  max-width: 72rem;
 }
 
-.mark {
+.identity {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+  background: #f4f1ea;
+  box-shadow: inset 0 1px rgba(255,255,255,.7), 0 10px 22px rgba(0,0,0,.2);
+}
+
+.identityLogo, .identityName {
   border-radius: 16px;
-  box-shadow: inset 0 1px rgba(255,255,255,.28), 0 10px 22px rgba(0,0,0,.28);
-  position: relative;
+}
+
+.identityImage {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  padding: 10px;
+  background: #f4f1ea;
+}
+
+.identityName {
+  padding: 8px 10px;
+}
+
+.identityNameText {
+  color: #1b241c;
+  font-weight: 780;
+  letter-spacing: -.04em;
+  line-height: 1.15;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  line-clamp: 3;
   overflow: hidden;
 }
 
-.mark::after {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  bottom: 9px;
-  height: 3px;
-  border-radius: 99px;
-  background: var(--mark-accent);
+.identitySm { width: 48px; height: 48px; border-radius: 12px; }
+.identitySm .identityImage { padding: 6px; }
+.identitySm .identityNameText { font-size: .58rem; }
+.identityMd { width: 72px; height: 72px; }
+.identityMd .identityNameText { font-size: .68rem; }
+.logoTile .identityMd {
+  width: 100%;
+  max-width: 104px;
+  height: 64px;
 }
+.identityLg { width: 104px; height: 104px; border-radius: 24px; }
+.identityLg .identityImage { padding: 14px; }
+.identityLg .identityNameText { font-size: .92rem; }
 
-.markWord {
-  font-weight: 830;
-  letter-spacing: -.06em;
-  line-height: 1;
-  padding: 0 4px;
-  text-align: center;
+.brandNote {
+  margin: 0 auto;
+  max-width: 46rem;
+  color: #8fa898;
+  font-size: .78rem;
+  line-height: 1.5;
 }
-
-.markSm { width: 44px; height: 44px; border-radius: 12px; }
-.markSm .markWord { font-size: .7rem; }
-.markMd { width: 64px; height: 64px; }
-.markMd .markWord { font-size: .7rem; }
-.markLg { width: 88px; height: 88px; border-radius: 22px; }
-.markLg .markWord { font-size: .95rem; }
 
 .cardHead {
   display: grid;
@@ -666,7 +706,7 @@
 
 @media (max-width: 1024px) {
   .categoryGrid, .cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .logoMosaic { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .logoMosaic { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
 }
 
 @media (max-width: 760px) {

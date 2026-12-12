@@ -22,6 +22,18 @@ describe("Call Forwarding Help Centre pages", () => {
     expect(screen.getByRole("link", { name: "Open EE guide" })).toHaveAttribute("href", "/call-forwarding/ee")
     expect(screen.getByRole("navigation", { name: "Choose a provider" })).toBeInTheDocument()
     expect(document.querySelectorAll("[data-provider-mark]").length).toBeGreaterThan(20)
+    expect(screen.getByText(/Telloya is independent/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Telloya marks, not downloaded official logo files/i)).not.toBeInTheDocument()
+    expect(document.querySelector('[data-provider-mark="ee"]')?.getAttribute("data-identity-kind")).toBe("logo")
+    expect(document.querySelector('[data-provider-mark="iphone"]')?.getAttribute("data-identity-kind")).toBe("name-card")
+    expect(screen.queryByRole("link", { name: "Open Orange UK guide" })).not.toBeInTheDocument()
+  })
+
+  it("keeps discontinued brands hidden until the directory toggle is selected", () => {
+    render(<CallForwardingHelpCentre />)
+    expect(screen.queryByRole("link", { name: "Open Orange UK guide" })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText("Include discontinued brands"))
+    expect(screen.getByRole("link", { name: "Open Orange UK guide" })).toHaveAttribute("href", "/call-forwarding/orange")
   })
 
   it("filters the searchable directory from the keyboard", () => {

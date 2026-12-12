@@ -24,3 +24,4 @@ export {
 } from "./catalogue"
 export { CANCEL_ALL_GSM } from "./codes"
 export { landingJsonLd, providerJsonLd } from "./json-ld"
+export { getProviderMark, providerMarks } from "./marks"

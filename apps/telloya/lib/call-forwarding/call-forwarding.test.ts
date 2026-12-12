@@ -12,6 +12,7 @@ import {
   listSitemapPaths,
   showSupportCtaProminently,
 } from "./catalogue"
+import { providerMarks } from "./marks"
 
 describe("Call forwarding catalogue", () => {
   it("keeps unique slugs, titles and descriptions", () => {
@@ -79,6 +80,14 @@ describe("Call forwarding catalogue", () => {
     expect(filterDirectoryCards(cards, { query: "orange", includeLegacy: true }).map((item) => item.slug)).toEqual(["orange"])
     expect(listSitemapPaths()).toContain("/call-forwarding/ee")
     expect(listSitemapPaths()[0]).toBe("/call-forwarding")
+  })
+
+  it("gives every published provider an original directory mark", () => {
+    for (const guide of providerGuides) {
+      expect(providerMarks[guide.slug]).toBeDefined()
+      expect(providerMarks[guide.slug].initials.length).toBeGreaterThan(0)
+      expect(providerMarks[guide.slug].background).toMatch(/^#/)
+    }
   })
 
   it("marks restricted and unsupported guides for a prominent support CTA", () => {

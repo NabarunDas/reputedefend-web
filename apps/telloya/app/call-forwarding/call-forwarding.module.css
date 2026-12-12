@@ -189,6 +189,103 @@
 .methodGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cardGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
+.logoChooser { margin-bottom: 28px; }
+
+.logoMosaic {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.logoTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 116px;
+  padding: 12px 8px 10px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-line);
+  background: linear-gradient(145deg, rgba(11,82,54,.42), rgba(4,36,28,.78));
+  color: #eaf9e7;
+  text-decoration: none;
+  font-size: .75rem;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.logoTile:hover {
+  border-color: rgba(208,255,177,.42);
+  transform: translateY(-2px);
+}
+
+.logoNote {
+  margin: 0;
+  color: #9bb8a3;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 16px;
+  box-shadow: inset 0 1px rgba(255,255,255,.28), 0 10px 22px rgba(0,0,0,.28);
+  position: relative;
+  overflow: hidden;
+}
+
+.mark::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 9px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--mark-accent);
+}
+
+.markWord {
+  font-weight: 830;
+  letter-spacing: -.06em;
+  line-height: 1;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.markSm { width: 44px; height: 44px; border-radius: 12px; }
+.markSm .markWord { font-size: .7rem; }
+.markMd { width: 64px; height: 64px; }
+.markMd .markWord { font-size: .7rem; }
+.markLg { width: 88px; height: 88px; border-radius: 22px; }
+.markLg .markWord { font-size: .95rem; }
+
+.cardHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+
+.cardHead h3 { margin-bottom: 0; }
+
+.heroBrand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
 .glassCard, .providerCard, .methodCard, .faqItem, .sourceCard {
   border: 1px solid var(--glass-line);
   border-radius: 22px;
@@ -538,6 +635,7 @@
 
 @media (max-width: 1024px) {
   .categoryGrid, .cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .logoMosaic { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 }
 
 @media (max-width: 760px) {

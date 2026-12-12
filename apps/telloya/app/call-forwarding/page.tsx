@@ -66,7 +66,7 @@ export default function CallForwardingHelpCentre() {
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="directory-title">
           <div className={styles.sectionHeader}>
             <h2 id="directory-title" className={styles.sectionTitle}>Search the <em>provider directory.</em></h2>
-            <p className={styles.sectionLead}>Each card links to a crawlable guide. Restricted and unsupported brands are labelled so they are not mistaken for a guaranteed setup.</p>
+            <p className={styles.sectionLead}>Choose a provider mark, then open the guide. Restricted and unsupported brands are labelled so they are not mistaken for a guaranteed setup.</p>
           </div>
           <ProviderDirectory providers={providers} />
         </section>

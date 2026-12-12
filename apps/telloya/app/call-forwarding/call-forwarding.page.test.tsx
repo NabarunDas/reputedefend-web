@@ -20,6 +20,8 @@ describe("Call Forwarding Help Centre pages", () => {
     expect(screen.getByRole("link", { name: /Talk to our team/i })).toHaveAttribute("href", "/enquire")
     expect(screen.getByText(callForwardingLanding.supportCta.note)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Open EE guide" })).toHaveAttribute("href", "/call-forwarding/ee")
+    expect(screen.getByRole("navigation", { name: "Choose a provider" })).toBeInTheDocument()
+    expect(document.querySelectorAll("[data-provider-mark]").length).toBeGreaterThan(20)
   })
 
   it("filters the searchable directory from the keyboard", () => {
@@ -47,6 +49,7 @@ describe("Call Forwarding Help Centre pages", () => {
     expect(screen.queryByText(/asterisk/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/\bsip\b/i)).not.toBeInTheDocument()
     expect(screen.getAllByText(/YOUR TELLOYA NUMBER/).length).toBeGreaterThan(0)
+    expect(document.querySelector('[data-provider-mark="ee"]')).toBeInTheDocument()
   })
 
   it("gives provider pages distinct metadata and canonical URLs", async () => {

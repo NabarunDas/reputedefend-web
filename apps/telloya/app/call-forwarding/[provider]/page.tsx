@@ -14,6 +14,7 @@ import {
   TELLOYA_NUMBER_PLACEHOLDER,
 } from "@/lib/call-forwarding"
 import { CopyCode } from "../copy-code"
+import { ProviderMark } from "../provider-mark"
 import { CallForwardingSupportCta } from "../support-cta"
 import styles from "../call-forwarding.module.css"
 
@@ -55,7 +56,10 @@ export default async function CallForwardingProviderPage({ params }: { params: P
             <li><Link href="/call-forwarding">Call forwarding</Link></li>
             <li aria-current="page">{guide.name}</li>
           </ol>
-          <p className={styles.eyebrow}>{categoryLabels[guide.category]} · {guide.serviceType}</p>
+          <div className={styles.heroBrand}>
+            <ProviderMark slug={guide.slug} name={guide.name} size="lg" />
+            <p className={styles.eyebrow}>{categoryLabels[guide.category]} · {guide.serviceType}</p>
+          </div>
           <h1 id="provider-title" className={styles.heroTitle}>{guide.name} call forwarding</h1>
           <p className={styles.heroLead}>{guide.intro}</p>
         </div>

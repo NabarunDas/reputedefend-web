@@ -9,6 +9,7 @@ import {
   type DirectoryCard,
   type ProviderCategory,
 } from "@/lib/call-forwarding"
+import { ProviderMark } from "./provider-mark"
 import styles from "./call-forwarding.module.css"
 
 const categories: Array<{ id: "all" | ProviderCategory; label: string }> = [
@@ -79,29 +80,51 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
           No provider matches that search. If your network is missing, it may not support forwarding — speak to Telloya rather than guessing a similar brand&apos;s codes.
         </p>
       ) : (
-        <ul className={styles.cardGrid}>
-          {results.map((provider) => (
-            <li key={provider.slug}>
-              <article className={styles.providerCard}>
-                <p className={styles.cardMeta}>
-                  <span>{categoryLabels[provider.category]}</span>
-                  <span className={`${styles.status} ${styles[`status_${provider.compatibility}`]}`}>
-                    {compatibilityLabels[provider.compatibility]}
-                  </span>
-                  {provider.directoryStatus === "legacy" ? <span className={styles.legacyMark}>Discontinued</span> : null}
-                </p>
-                <h3>
-                  <Link href={`/call-forwarding/${provider.slug}`}>{provider.name}</Link>
-                </h3>
-                <p>{provider.summary}</p>
-                {provider.hostNetwork ? <p className={styles.hostNote}>Host network: {provider.hostNetwork}. Codes are not copied automatically.</p> : null}
-                <Link className={styles.cardLink} href={`/call-forwarding/${provider.slug}`}>
-                  Open {provider.name} guide
-                </Link>
-              </article>
-            </li>
-          ))}
-        </ul>
+        <>
+          <nav className={styles.logoChooser} aria-label="Choose a provider">
+            <ul className={styles.logoMosaic}>
+              {results.map((provider) => (
+                <li key={`mark-${provider.slug}`}>
+                  <Link className={styles.logoTile} href={`/call-forwarding/${provider.slug}`}>
+                    <ProviderMark slug={provider.slug} name={provider.name} />
+                    <span>{provider.name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.logoNote}>
+              Colour tiles identify each operator in this directory. They are Telloya marks, not downloaded official logo files.
+            </p>
+          </nav>
+          <ul className={styles.cardGrid}>
+            {results.map((provider) => (
+              <li key={provider.slug}>
+                <article className={styles.providerCard}>
+                  <div className={styles.cardHead}>
+                    <ProviderMark slug={provider.slug} name={provider.name} />
+                    <div>
+                      <p className={styles.cardMeta}>
+                        <span>{categoryLabels[provider.category]}</span>
+                        <span className={`${styles.status} ${styles[`status_${provider.compatibility}`]}`}>
+                          {compatibilityLabels[provider.compatibility]}
+                        </span>
+                        {provider.directoryStatus === "legacy" ? <span className={styles.legacyMark}>Discontinued</span> : null}
+                      </p>
+                      <h3>
+                        <Link href={`/call-forwarding/${provider.slug}`}>{provider.name}</Link>
+                      </h3>
+                    </div>
+                  </div>
+                  <p>{provider.summary}</p>
+                  {provider.hostNetwork ? <p className={styles.hostNote}>Host network: {provider.hostNetwork}. Codes are not copied automatically.</p> : null}
+                  <Link className={styles.cardLink} href={`/call-forwarding/${provider.slug}`}>
+                    Open {provider.name} guide
+                  </Link>
+                </article>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   )

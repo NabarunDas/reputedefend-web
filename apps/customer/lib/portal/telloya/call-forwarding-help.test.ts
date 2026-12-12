@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   DEV_TELLOYA_MARKETING_ORIGIN,
   LOCAL_TELLOYA_MARKETING_ORIGIN,
@@ -7,6 +7,8 @@ import {
   resolveCallForwardingGuide,
   telloyaMarketingOrigin,
 } from "./call-forwarding-help"
+
+afterEach(() => vi.unstubAllEnvs())
 
 describe("Call forwarding help destinations", () => {
   it("maps known carrier names to published guides and unknown names to the directory", () => {
@@ -20,17 +22,32 @@ describe("Call forwarding help destinations", () => {
   })
 
   it("uses environment-appropriate marketing origins", () => {
-    expect(telloyaMarketingOrigin({ VERCEL_ENV: "production", NODE_ENV: "production" })).toBe(PRODUCTION_TELLOYA_MARKETING_ORIGIN)
-    expect(telloyaMarketingOrigin({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "develop" })).toBe(DEV_TELLOYA_MARKETING_ORIGIN)
-    expect(telloyaMarketingOrigin({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "cursor/feature" })).toBe(PRODUCTION_TELLOYA_MARKETING_ORIGIN)
-    expect(telloyaMarketingOrigin({ NODE_ENV: "development" })).toBe(LOCAL_TELLOYA_MARKETING_ORIGIN)
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "main")
+    vi.stubEnv("NODE_ENV", "production")
+    expect(telloyaMarketingOrigin()).toBe(PRODUCTION_TELLOYA_MARKETING_ORIGIN)
+
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+    expect(telloyaMarketingOrigin()).toBe(DEV_TELLOYA_MARKETING_ORIGIN)
+
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "cursor/feature")
+    expect(telloyaMarketingOrigin()).toBe(PRODUCTION_TELLOYA_MARKETING_ORIGIN)
+
+    vi.stubEnv("VERCEL_ENV", "")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "")
+    vi.stubEnv("NODE_ENV", "development")
+    expect(telloyaMarketingOrigin()).toBe(LOCAL_TELLOYA_MARKETING_ORIGIN)
   })
 
   it("builds provider and directory hrefs without a sales enquiry path", () => {
-    const ee = resolveCallForwardingGuide("EE", { VERCEL_ENV: "production" })
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("NODE_ENV", "production")
+    const ee = resolveCallForwardingGuide("EE")
     expect(ee.href).toBe("https://telloya.com/call-forwarding/ee")
     expect(ee.linkLabel).toBe("Open the EE guide")
-    const directory = resolveCallForwardingGuide(null, { VERCEL_ENV: "production" })
+    const directory = resolveCallForwardingGuide(null)
     expect(directory.href).toBe("https://telloya.com/call-forwarding")
     expect(directory.linkLabel).toMatch(/Help Centre/)
     expect(`${ee.href} ${directory.href}`).not.toMatch(/enquire/)

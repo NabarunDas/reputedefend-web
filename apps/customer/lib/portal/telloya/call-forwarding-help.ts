@@ -134,22 +134,16 @@ export type CallForwardingGuideLink = {
   linkLabel: string
 }
 
-type OriginEnv = {
-  VERCEL_ENV?: string
-  VERCEL_GIT_COMMIT_REF?: string
-  NODE_ENV?: string
-}
-
 function trimEnv(value: string | undefined) {
   return value?.trim() ?? ""
 }
 
 /** Closed-set marketing origins. Preview develop uses the approved Telloya marketing DEV host. */
-export function telloyaMarketingOrigin(env: OriginEnv = process.env): string {
-  const vercel = trimEnv(env.VERCEL_ENV)
-  const gitRef = trimEnv(env.VERCEL_GIT_COMMIT_REF)
+export function telloyaMarketingOrigin(): string {
+  const vercel = trimEnv(process.env.VERCEL_ENV)
+  const gitRef = trimEnv(process.env.VERCEL_GIT_COMMIT_REF)
   if (vercel === "preview" && gitRef === "develop") return DEV_TELLOYA_MARKETING_ORIGIN
-  if (vercel === "" && trimEnv(env.NODE_ENV) !== "production") return LOCAL_TELLOYA_MARKETING_ORIGIN
+  if (vercel === "" && trimEnv(process.env.NODE_ENV) !== "production") return LOCAL_TELLOYA_MARKETING_ORIGIN
   return PRODUCTION_TELLOYA_MARKETING_ORIGIN
 }
 
@@ -177,9 +171,8 @@ export function mapCarrierNameToGuideSlug(carrierName: string | null | undefined
 
 export function resolveCallForwardingGuide(
   carrierName: string | null | undefined,
-  env: OriginEnv = process.env,
 ): CallForwardingGuideLink {
-  const origin = telloyaMarketingOrigin(env)
+  const origin = telloyaMarketingOrigin()
   const slug = mapCarrierNameToGuideSlug(carrierName)
   if (!slug) {
     return {

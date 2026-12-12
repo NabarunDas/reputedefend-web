@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import "@testing-library/jest-dom/vitest"
+import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import { TelloyaActivationControls } from "./connection-verification"
+
+const subscriptionId = "e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1"
+const locationId = "d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1"
+
+const item = {
+  subscriptionId,
+  subscriptionVersion: 1,
+  locations: [{ locationId, locationName: "High Street" }],
+} as SetupQueueItem
+
+function posted(call: unknown): { operation?: string; environment?: string; locationId?: string } {
+  if (!Array.isArray(call) || call[1] == null || typeof call[1] !== "object") throw new Error("missing request")
+  return JSON.parse(String((call[1] as RequestInit).body)) as { operation?: string; environment?: string; locationId?: string }
+}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe("Telloya activation controls", () => {
+  it("checks development and production readiness and does not release either", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
+      const body = JSON.parse(String(_init?.body)) as { environment?: string }
+      const production = body.environment === "production"
+      return new Response(JSON.stringify({
+        message: "Live activation stays closed.",
+        requirements: [{
+          id: "provider_configuration",
+          label: "Provider configuration",
+          status: production ? "outstanding" : "met",
+          explanation: production
+            ? "Production provider configuration is unverified."
+            : "A current dev configuration matches this location.",
+        }],
+      }), { status: 200, headers: { "content-type": "application/json" } })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness" }))
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Production" })).toBeInTheDocument())
+    expect(screen.getByRole("heading", { name: "Development" })).toBeInTheDocument()
+    expect(screen.getByText(/Production provider configuration is unverified/)).toBeInTheDocument()
+    expect(screen.getByText(/Neither check turns live answering on/)).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls.map(posted).map(body => body.environment).sort()).toEqual(["dev", "production"])
+    expect(posted(fetchMock.mock.calls[0])).toMatchObject({ operation: "evaluate", locationId })
+  })
+
+  it("suspends one location through the activation route", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
+      message: "This location is suspended. A new customer call is not admitted. An admitted call can still finish. Live answering stays off.",
+      status: "suspended",
+      live: false,
+      activationPermitted: false,
+    }), { status: 200, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Suspend this location" }))
+    await waitFor(() => expect(screen.getByText(/A new customer call is not admitted/)).toBeInTheDocument())
+    expect(posted(fetchMock.mock.calls[0])).toMatchObject({
+      operation: "suspend",
+      environment: "dev",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+    })
+    const headers = fetchMock.mock.calls[0]?.[1]?.headers
+    const key = headers && typeof headers === "object" && "idempotency-key" in headers
+      ? String(headers["idempotency-key"])
+      : ""
+    expect(key).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it("shows that a customer release stays closed", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
+      message: "A customer release cannot be opened while live activation is constrained. Nothing was released.",
+      reason: "live_constraint_present",
+      live: false,
+    }), { status: 403, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Customer release stays closed" }))
+    await waitFor(() => expect(screen.getByText(/Nothing was released/)).toBeInTheDocument())
+    expect(posted(fetchMock.mock.calls[0])).toMatchObject({ operation: "release" })
+  })
+
+  it("previews the activation note and does not queue it", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
+      message: "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
+      html: "<p>TELLOYA_ACTIVATION_CONFIRMATION</p>",
+      queued: false,
+      delivered: false,
+    }), { status: 200, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Preview the activation note" }))
+    await waitFor(() => expect(screen.getByTitle("Activation note preview")).toBeInTheDocument())
+    expect(posted(fetchMock.mock.calls[0])).toMatchObject({ operation: "welcome" })
+    expect(screen.getByText(/was not queued and it was not sent/)).toBeInTheDocument()
+  })
+})

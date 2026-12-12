@@ -9,14 +9,12 @@ export const callForwardingLanding = {
     lead: "Find your telephone provider to check whether your plan supports missed-call forwarding and how to set it up. Our team can help if your service needs a different connection.",
   },
   safety: {
-    title: "Before changing your settings",
+    title: "Before you set up call forwarding",
     points: [
-      "Confirm your plan allows forwarding for your intended business use, and check any call charges.",
-      "Record your current forwarding destinations, ring time and voicemail settings so you can restore them later.",
+      "Confirm your plan supports forwarding for your business and check any charges.",
+      "Record your current forwarding destinations, ring time and voicemail settings.",
       "Wait until Telloya confirms your assigned number is ready for a connection test.",
-      "Follow your own provider's instructions. Only change the forwarding rule agreed with Telloya.",
-      "If you use a forwarding code, replace the placeholder with your assigned Telloya number before dialling.",
-      "Test the connection with our team and restore your original settings if the test does not work. Avoid clearing all forwarding rules, as this can remove unrelated business routing.",
+      "Follow your provider’s guide and test with our team. If the test fails, restore your original settings. Avoid clearing all forwarding rules.",
     ],
   },
   categories: [

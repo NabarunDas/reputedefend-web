@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest"
 import { callForwardingLanding } from "./landing"
 import { providerGuides } from "./providers"
 import { TELLOYA_NUMBER_PLACEHOLDER, VODAFONE_NATIONAL_PLACEHOLDER } from "./types"
-import { CANCEL_ALL_GSM } from "./codes"
 import {
   compatibilityLabels,
   filterDirectoryCards,
@@ -60,40 +59,47 @@ describe("Call forwarding catalogue", () => {
     const vodafone = getProviderGuide("vodafone")
     expect(vodafone?.compatibility).toBe("restricted")
     expect(vodafone?.tariffs.find((item) => item.name === "Pay as you go")?.compatibility).toBe("unsupported")
-    expect(vodafone?.unsupportedGuidance).toMatch(/iPhone or Android forwarding menus/i)
+    expect(vodafone?.unsupportedGuidance).toMatch(/Phone settings do not override/i)
     const unanswered = vodafone?.actions.find((action) => action.kind === "unanswered")
     expect(unanswered?.activate).toBe(`**61*+44${VODAFONE_NATIONAL_PLACEHOLDER}#`)
     expect(unanswered?.activate).not.toBe(`**61*+44${TELLOYA_NUMBER_PLACEHOLDER}#`)
-    expect(unanswered?.appliesTo).toMatch(/Pay monthly only/i)
+    expect(unanswered?.appliesTo).toMatch(/pay-monthly plans only/i)
   })
 
-  it("treats EE PAYG as unsupported and does not promote voicemail 222 as Telloya proof", () => {
+  it("keeps EE and O2 uncertain destination instructions off the page", () => {
     const ee = getProviderGuide("ee")
     expect(ee?.compatibility).toBe("restricted")
-    expect(ee?.tariffs.find((item) => item.name === "Pay as you go")?.compatibility).toBe("unsupported")
-    expect(ee?.tariffs.find((item) => item.name === "Pay monthly")?.compatibility).toBe("supported")
-    expect(ee?.actions.every((action) => action.confirmationRequired)).toBe(true)
-    expect(ee?.actions[0]?.appliesTo).toMatch(/Not PAYG/i)
-    expect(ee?.sources.some((source) => source.kind === "staff-forum" && source.url.includes("td-p/1356584") && source.published === "2024-02-13" && source.reviewed === "2026-12-12")).toBe(true)
-    expect(ee?.restoration).toMatch(/##61#/)
-    expect(ee?.restoration).toMatch(/exceptional|last resort|unless you intend/i)
-    expect(ee?.restoration).not.toMatch(new RegExp(`^${CANCEL_ALL_GSM}`))
-  })
-
-  it("does not treat O2 voicemail 901 device-guide codes as verified Telloya destination support", () => {
+    expect(ee?.tariffs.find(item => item.name === "Pay as you go")?.compatibility).toBe("unsupported")
+    expect(ee?.tariffs.find(item => item.name === "EE Business")?.compatibility).toBe("supported")
+    expect(ee?.actions.every(action => action.confirmationRequired && !action.activate)).toBe(true)
+    expect(ee?.sources.some(source => source.kind === "staff-forum" && source.published === "2024-02-13")).toBe(true)
     const o2 = getProviderGuide("o2")
     expect(o2?.compatibility).toBe("unverified")
-    expect(o2?.tariffs.every((tariff) => tariff.compatibility === "unverified")).toBe(true)
-    expect(o2?.actions.every((action) => action.activate === null && action.confirmationRequired)).toBe(true)
-    expect(o2?.intro).toMatch(/voicemail 901/)
-    expect(JSON.stringify(o2?.actions)).not.toMatch(/\*\*61\*YOUR TELLOYA NUMBER#/)
+    expect(o2?.actions.every(action => action.confirmationRequired && !action.activate)).toBe(true)
   })
 
-  it("keeps SMARTY on its official single-star forms", () => {
-    const smarty = getProviderGuide("smarty")
-    expect(smarty?.compatibility).toBe("supported")
-    expect(smarty?.actions.find((action) => action.kind === "unanswered")?.activate).toBe(`*61*${TELLOYA_NUMBER_PLACEHOLDER}*20#`)
-    expect(smarty?.actions.find((action) => action.kind === "unanswered")?.activate).not.toMatch(/^\*\*61/)
+  it("distinguishes forwarding capability from permitted business use", () => {
+    for (const slug of ["smarty", "giffgaff", "voxi", "talkmobile", "lebara"]) {
+      const guide = getProviderGuide(slug)
+      expect(guide?.compatibility).toBe("unsupported")
+      expect(guide?.actions.every(action => !action.activate && !action.check && !action.cancel)).toBe(true)
+      expect(guide?.sources.length).toBeGreaterThan(0)
+    }
+    expect(getProviderGuide("smarty")?.sources.some(source => source.url.includes("business-plans-with-smarty"))).toBe(true)
+    expect(getProviderGuide("lebara")?.summary).toMatch(/unavailable/i)
+    expect(getProviderGuide("sky-mobile")?.sources.every(source => !source.url.includes("making-a-call"))).toBe(true)
+    expect(getProviderGuide("virgin-media")?.restoration).toMatch(/#70 in Red areas/)
+    expect(getProviderGuide("virgin-media")?.restoration).not.toContain("#70#")
+  })
+
+  it("provides actionable menu-based guidance without imaginary keypad codes", () => {
+    for (const slug of ["eight-x-eight", "gamma", "3cx"]) {
+      const guide = getProviderGuide(slug)
+      expect(guide?.compatibility).toBe("supported")
+      expect(guide?.actions.every(action => !action.activate)).toBe(true)
+      expect(guide?.setupSteps.join(" ")).toMatch(/ready for a connection test/)
+      expect(guide?.sources.length).toBeGreaterThan(0)
+    }
   })
 
   it("shows tariff applicability beside every copyable code on restricted guides", () => {
@@ -107,16 +113,21 @@ describe("Call forwarding catalogue", () => {
     }
   })
 
-  it("treats blanket GSM reset as exceptional and does not treat one voicemail code as a full restore", () => {
+  it("requires safe preparation, condition-specific restoration and a supervised test", () => {
     const safety = callForwardingLanding.safety.points.join(" ")
-    expect(safety).toMatch(/write down the current divert status/i)
-    expect(safety).toMatch(/exceptional last resort/i)
-    expect(safety).toMatch(/does not restore a previous mix/i)
+    expect(safety).toMatch(/Record your current forwarding destinations/i)
+    expect(safety).toMatch(/ready for a connection test/i)
+    expect(safety).toMatch(/Avoid clearing all forwarding rules/i)
     const vodafone = getProviderGuide("vodafone")
     expect(vodafone?.restoration).toMatch(/##61#/)
-    expect(vodafone?.restoration).toMatch(/exceptional last resort/)
-    expect(vodafone?.restoration).toMatch(/does not restore a previous mix/i)
-    expect(vodafone?.setupSteps.join(" ")).not.toMatch(/Cancel all diverts with ##002#/)
+    expect(vodafone?.restoration).toMatch(/only if you intend to reset every forwarding rule/)
+    expect(vodafone?.setupSteps.join(" ")).toMatch(/Confirm your plan allows external forwarding for your business/)
+    for (const guide of providerGuides) {
+      expect(guide.actions.filter(action => action.activate).every(action => !!action.appliesTo && !action.confirmationRequired)).toBe(true)
+      if (guide.compatibility === "unverified" || guide.compatibility === "unsupported") {
+        expect(guide.actions.every(action => !action.activate)).toBe(true)
+      }
+    }
   })
 
   it("never publishes internal demonstration numbers", () => {
@@ -164,7 +175,7 @@ describe("Call forwarding catalogue", () => {
     expect(showSupportCtaProminently({ compatibility: "restricted" })).toBe(true)
     expect(showSupportCtaProminently({ compatibility: "unsupported" })).toBe(true)
     expect(showSupportCtaProminently({ compatibility: "supported" })).toBe(false)
-    expect(showSupportCtaProminently({ compatibility: "unverified" })).toBe(false)
+    expect(showSupportCtaProminently({ compatibility: "unverified" })).toBe(true)
   })
 })
 
@@ -194,6 +205,6 @@ describe("Call forwarding pages", () => {
     expect(landing).toContain('prominence="prominent"')
     expect(provider).toContain("CallForwardingSupportCta")
     expect(provider).toContain("showSupportCtaProminently")
-    expect(compatibilityLabels.unverified).toBe("Confirmation required")
+    expect(compatibilityLabels.unverified).toBe("Contact your provider")
   })
 })

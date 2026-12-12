@@ -4372,3 +4372,227 @@ describe("customer demonstration and receptionist acceptance", () => {
     expect(await rpc<Row>("admin_commercial_activation_v1", [adminToken, randomUUID(), unpaid.prepared.subscription, unpaidVersion.subscription_version])).toMatchObject({ status: "denied", live: false })
   })
 })
+
+describe("connection preparation draft and record", () => {
+  const allocated = "+441632960811"
+  const business = "+441242555010"
+
+  async function save(subscription: string, payload: Record<string, unknown>, request = randomUUID()) {
+    const current = await versions(subscription)
+    return rpc<Row>("admin_commercial_save_connection_preparation_v1", [
+      adminToken,
+      request,
+      subscription,
+      current.subscription_version,
+      JSON.stringify(payload),
+    ])
+  }
+
+  async function readDraft(subscription: string) {
+    return rpc<Row>("admin_commercial_read_connection_preparation_draft_v1", [adminToken, subscription, high, 1])
+  }
+
+  function draftPayload(extra: Record<string, unknown> = {}) {
+    return {
+      mode: "draft",
+      locationId: high,
+      configurationVersion: 1,
+      draftVersion: null,
+      carrierName: "EE",
+      customerTelephone: business,
+      lineType: "mobile",
+      activationText: "Turn it on.",
+      restorationText: "Switch it off.",
+      ...extra,
+    }
+  }
+
+  function recordPayload(extra: Record<string, unknown> = {}) {
+    return {
+      mode: "record",
+      locationId: high,
+      configurationVersion: 1,
+      carrierName: "EE",
+      customerTelephone: business,
+      lineType: "mobile",
+      activationText: "Turn it on.",
+      restorationText: "Switch it off.",
+      provider: "twilio",
+      planStanding: "confirmed",
+      providerConfirmed: true,
+      restorationConfirmed: true,
+      revertRecorded: true,
+      ...extra,
+    }
+  }
+
+  async function readyToRecord(subscription: string) {
+    await db.query(
+      `update public.service_provisions
+       set state = 'READY_FOR_PROVIDER_VERIFICATION', live_at = null
+       where location_id = $1`,
+      [high],
+    )
+    await db.query(
+      `insert into admin_private.commercial_receptionist_acceptances(
+         subscription_id, customer_id, business_id, location_id, configuration_version, decision, request_id
+       )
+       select id, customer_id, business_id, $2, 1, 'accepted', gen_random_uuid()
+       from public.commercial_subscriptions
+       where id = $1
+       on conflict (subscription_id, location_id, configuration_version) do nothing`,
+      [subscription, high],
+    )
+  }
+
+  it("saves, updates, reads and clears a draft without releasing the number", async () => {
+    const armed = await shared(high, allocated)
+    const subscription = armed.prepared.subscription
+    const request = randomUUID()
+    const created = await save(subscription, draftPayload(), request)
+    expect(created).toMatchObject({ status: "ok", mode: "draft", found: true, draftVersion: 1, live: false, forwardingVerified: false })
+    expect(await save(subscription, draftPayload(), request)).toEqual(created)
+    const changed = await save(subscription, draftPayload({ customerTelephone: "+441242555011" }), randomUUID())
+    expect(changed).toMatchObject({ status: "conflict", reason: "draft", live: false, forwardingVerified: false })
+    const updated = await save(subscription, draftPayload({ draftVersion: 1, customerTelephone: "+441242555011" }))
+    expect(updated).toMatchObject({ status: "ok", draftVersion: 2, live: false, forwardingVerified: false })
+    const cleared = await save(subscription, draftPayload({
+      draftVersion: 2,
+      carrierName: "",
+      customerTelephone: "",
+      lineType: "",
+      activationText: "",
+      restorationText: "",
+    }))
+    expect(cleared).toMatchObject({
+      status: "ok",
+      found: true,
+      draftVersion: 3,
+      draft: { carrierName: null, businessNumber: null, lineType: null, activationText: null, restorationText: null },
+      live: false,
+      forwardingVerified: false,
+    })
+    expect(await readDraft(subscription)).toMatchObject({
+      status: "ok",
+      found: true,
+      draftVersion: 3,
+      draft: { carrierName: null, businessNumber: null },
+      live: false,
+      forwardingVerified: false,
+    })
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_connection_test_releases")).toEqual([{ count: 0 }])
+    expect(await rows<{ count: number }>("select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null")).toEqual([{ count: 0 }])
+  })
+
+  it("rejects a missing mode, a bad type, another location and a stale configuration", async () => {
+    const armed = await shared(high, allocated)
+    const subscription = armed.prepared.subscription
+    const before = await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_connection_preparation_drafts")
+    expect(await save(subscription, draftPayload({ mode: null }))).toMatchObject({ status: "invalid", live: false, forwardingVerified: false })
+    expect(await save(subscription, { ...draftPayload(), mode: undefined, locationId: 12 })).toMatchObject({ status: "invalid", live: false, forwardingVerified: false })
+    expect(await save(subscription, draftPayload({ configurationVersion: true }))).toMatchObject({ status: "invalid", live: false, forwardingVerified: false })
+    expect(await save(subscription, draftPayload({ locationId: dock }))).toMatchObject({ status: "denied", live: false, forwardingVerified: false })
+    expect(await save(subscription, draftPayload({ configurationVersion: 9 }))).toMatchObject({ status: "conflict", reason: "version", live: false, forwardingVerified: false })
+    expect(await rpc<Row>("admin_commercial_save_connection_preparation_v1", [
+      "b".repeat(64),
+      randomUUID(),
+      subscription,
+      (await versions(subscription)).subscription_version,
+      JSON.stringify(draftPayload()),
+    ])).toMatchObject({ status: "unauthorized", live: false, forwardingVerified: false })
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_connection_preparation_drafts")).toEqual(before)
+    expect(await readDraft(subscription)).toMatchObject({ status: "ok", found: false, draftVersion: null, draft: null, forwardingVerified: false })
+  })
+
+  it("records a short restoration for the current instruction and still refuses release", async () => {
+    const armed = await shared(high, allocated)
+    const subscription = armed.prepared.subscription
+    await readyToRecord(subscription)
+    expect(await save(subscription, recordPayload({ providerConfirmed: "true", restorationConfirmed: true, revertRecorded: true }))).toMatchObject({ status: "invalid", live: false, forwardingVerified: false })
+    expect(await save(subscription, recordPayload({ providerConfirmed: true, restorationConfirmed: false, revertRecorded: true }))).toMatchObject({ status: "invalid", live: false, forwardingVerified: false })
+    expect(await save(subscription, recordPayload({ planStanding: "unknown" }))).toMatchObject({ status: "invalid", live: false, forwardingVerified: false })
+    const before = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_forwarding_instructions where subscription_id = $1 and location_id = $2",
+      [subscription, high],
+    )
+    const recorded = await save(subscription, recordPayload())
+    expect(recorded).toMatchObject({ status: "ok", mode: "record", live: false, forwardingVerified: false })
+    const requestId = randomUUID()
+    const again = await save(subscription, recordPayload(), requestId)
+    expect(again).toMatchObject({ status: "ok", live: false, forwardingVerified: false })
+    expect(await save(subscription, recordPayload(), requestId)).toEqual(again)
+    expect(again.instructionVersion).not.toBe(recorded.instructionVersion)
+    const stored = await rows<{ instruction_text: string; configuration_version: number; allocation_id: string; allocation_version: number; carrier_name: string; customer_telephone: string }>(
+      `select instruction_text, configuration_version, allocation_id::text, allocation_version, carrier_name, customer_telephone
+       from admin_private.commercial_forwarding_instructions
+       where subscription_id = $1 and location_id = $2
+       order by version desc
+       limit 1`,
+      [subscription, high],
+    )
+    expect(stored[0].instruction_text).toContain("Switch it off.")
+    expect(stored[0].instruction_text).not.toContain("To turn forwarding off:")
+    expect(stored[0].customer_telephone).toBe(business)
+    expect(stored[0].carrier_name).toBe("EE")
+    expect(stored[0].configuration_version).toBe(1)
+    const currentAllocation = await rows<{ id: string; version: number }>(
+      `select id::text, version
+       from admin_private.commercial_location_allocations
+       where subscription_id = $1 and location_id = $2 and configuration_version = 1
+       order by version desc
+       limit 1`,
+      [subscription, high],
+    )
+    expect(stored[0].allocation_id).toBe(currentAllocation[0].id)
+    expect(stored[0].allocation_version).toBe(currentAllocation[0].version)
+    const preparation = await rows<{ instruction_version: number; business_e164: string }>(
+      `select instruction_version, business_e164
+       from admin_private.commercial_connection_preparations
+       where subscription_id = $1 and location_id = $2
+       order by instruction_version desc
+       limit 1`,
+      [subscription, high],
+    )
+    expect(preparation[0].business_e164).toBe(business)
+    expect(preparation[0].instruction_version).toBe(again.instructionVersion)
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_forwarding_instructions where subscription_id = $1 and location_id = $2",
+      [subscription, high],
+    )).toEqual([{ count: before[0].count + 2 }])
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken,
+      randomUUID(),
+      subscription,
+      (await versions(subscription)).subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])).toMatchObject({ status: "denied", live: false, forwardingVerified: false })
+    expect(await rows<{ count: number }>("select count(*)::int as count from admin_private.commercial_connection_test_releases where subscription_id = $1", [subscription])).toEqual([{ count: 0 }])
+    expect(await rows<{ count: number }>("select count(*)::int as count from public.service_provisions where location_id = $1 and (state = 'LIVE' or live_at is not null)", [high])).toEqual([{ count: 0 }])
+
+    await db.query(
+      `insert into admin_private.commercial_location_allocations(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version, provider, environment,
+         agent_ref, provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version + 1, provider, environment,
+         agent_ref, provider_revision, e164, 'stale-preparation-allocation', verification_basis, attestation,
+         recorded_by, $3
+       from admin_private.commercial_location_allocations
+       where subscription_id = $1 and location_id = $2
+       order by version desc
+       limit 1`,
+      [subscription, high, randomUUID()],
+    )
+    const afterDecoy = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_forwarding_instructions where subscription_id = $1",
+      [subscription],
+    )
+    expect(await save(subscription, recordPayload())).toMatchObject({ status: "denied", reason: "setup", live: false, forwardingVerified: false })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_forwarding_instructions where subscription_id = $1",
+      [subscription],
+    )).toEqual(afterDecoy)
+  })
+})

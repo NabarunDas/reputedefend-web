@@ -2515,6 +2515,23 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.admin_telloya_activation_command_v1",
     },
   },
+
+  {
+    // Connection preparation form. Not applied on DEV. Do not apply it to DEV
+    // or Production. A draft does not release the answering number. A record
+    // does not mark forwarding verified and does not turn answering on.
+    version: "20261212230000",
+    filename: "20261212230000_telloya_connection_preparation_form_v1.sql",
+    step: "Telloya connection preparation form",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya connection preparation form",
+      probe: "public.admin_commercial_save_connection_preparation_v1",
+    },
+  },
 ]
 
 /**
@@ -2527,10 +2544,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261212150000` (entry 156). Repository migration head is
- * `20261212150000`. `20261212150000` was applied once to DEV and must not be
+ * `20261212230000`. `20261212230000` is not applied on DEV. Do not apply it
+ * to DEV or Production. `20261212150000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261211210000` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
- * pendingMigrations() is empty. `20261211160000` was applied once and
+ * pendingMigrations() contains `20261212230000`. `20261211160000` was applied once and
  * must not be replayed. `20261210140000`, `20261210120000`,
  * `20261209160000`, and `20261209140000` are applied on DEV and must not be
  * replayed. Do not apply them to Production. Earlier notes that called

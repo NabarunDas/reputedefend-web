@@ -8,6 +8,8 @@ import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
 import { readDevImportedNumber } from "./direct-number-configuration"
+import { preparationFieldErrors, preparationMessages } from "./connection-preparation"
+import { providerConnectionAssistance } from "../../../customer/lib/portal/telloya/call-forwarding-help"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import {
   previewTestNotice,
@@ -20,6 +22,11 @@ import {
 
 const reply = (message: string, status: number) =>
   NextResponse.json({ message }, { status, headers: privateResponseHeaders })
+
+function fieldsReply(fields: Record<string, string>, status = 400) {
+  const message = Object.values(fields)[0] ?? "Check the connection details and try again."
+  return NextResponse.json({ message, fields }, { status, headers: privateResponseHeaders })
+}
 
 function guard(request: NextRequest, closed: string) {
   if (!commercialSetupQueueEnabled()) return reply(closed, 403)
@@ -225,6 +232,8 @@ export async function adminTelephoneTest(request: NextRequest) {
   const operation = body.operation
   if (
     operation !== "record_preparation"
+    && operation !== "save_preparation_draft"
+    && operation !== "read_preparation_draft"
     && operation !== "open_session"
     && operation !== "open_direct_session"
     && operation !== "record_provider_configuration"
@@ -239,6 +248,27 @@ export async function adminTelephoneTest(request: NextRequest) {
   if (!isUuid(body.subscriptionId) || !isUuid(body.locationId)) return reply("Check the telephone test and try again.", 400)
   const subscriptionId = body.subscriptionId
   const locationId = body.locationId
+  if (operation === "read_preparation_draft") {
+    if (typeof body.configurationVersion !== "number" || !Number.isInteger(body.configurationVersion) || body.configurationVersion < 1) {
+      return reply("Check the connection details and try again.", 400)
+    }
+    try {
+      const result = await backend().rpc<Record<string, unknown>>("admin_commercial_read_connection_preparation_draft_v1", {
+        p_token: tokenHash(gate.token),
+        p_subscription: subscriptionId,
+        p_location: locationId,
+        p_configuration: body.configurationVersion,
+      })
+      if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+      if (result.status !== "ok") return reply("The draft could not be loaded. The answering number was not released, and forwarding is not verified.", 400)
+      return NextResponse.json({
+        message: "The saved draft is shown. The answering number was not released, and forwarding is not verified.",
+        ...result,
+      }, { headers: privateResponseHeaders })
+    } catch {
+      return reply("The draft could not be loaded. The answering number was not released, and forwarding is not verified.", 503)
+    }
+  }
   if (operation === "preview_test_notice" || operation === "prepare_test_notice" || operation === "resume_test_notice") {
     try {
       const expected = (() => {
@@ -352,8 +382,8 @@ export async function adminTelephoneTest(request: NextRequest) {
   if (typeof body.subscriptionVersion !== "number" || !Number.isInteger(body.subscriptionVersion) || body.subscriptionVersion < 1) {
     return reply("Check the telephone test and try again.", 400)
   }
-  const rpcName = operation === "record_preparation"
-    ? "admin_commercial_record_connection_preparation_v1"
+  const rpcName = operation === "record_preparation" || operation === "save_preparation_draft"
+    ? "admin_commercial_save_connection_preparation_v1"
     : operation === "open_session" || operation === "open_direct_session"
       ? "admin_commercial_open_telephone_test_v1"
       : operation === "record_provider_configuration"
@@ -362,29 +392,47 @@ export async function adminTelephoneTest(request: NextRequest) {
           ? "admin_commercial_reconcile_voice_binding_v1"
           : "admin_commercial_record_telephone_test_v1"
   const payload: Record<string, unknown> = { locationId: body.locationId }
-  if (operation === "record_preparation") {
-    const lineType = body.lineType
-    const plan = typeof body.confirmedPlan === "string" ? body.confirmedPlan.trim() : ""
-    const instruction = typeof body.instructionText === "string" ? body.instructionText : ""
-    const attestation = `The operator confirmed the setting “${plan}” for this location and recorded how to turn forwarding off. This does not verify forwarding.`
-    if (
-      body.provider !== "twilio"
-      || (lineType !== "landline" && lineType !== "mobile" && lineType !== "voip")
-      || body.revertRecorded !== true
-      || plan.length < 8
-      || plan.length > 80
-      || !instruction.includes(plan)
-      || attestation.length > 500
-    ) {
-      return reply("Record the confirmed plan, the business number, the service type, and the restoration step. A generic note is not a confirmed restoration. This does not change the customer's telephone provider.", 400)
+  if (operation === "record_preparation" || operation === "save_preparation_draft") {
+    const mode = operation === "record_preparation" ? "record" : "draft"
+    const errors = preparationFieldErrors({
+      carrierName: body.carrierName,
+      customerTelephone: body.customerTelephone,
+      lineType: body.lineType,
+      activationText: body.activationText,
+      restorationText: body.restorationText,
+      providerConfirmed: mode === "draft" ? true : body.providerConfirmed,
+      restorationConfirmed: mode === "draft" ? true : body.restorationConfirmed,
+      allocatedNumber: typeof body.allocatedNumber === "string" ? body.allocatedNumber : null,
+    }, mode)
+    if (mode === "record" && body.provider !== "twilio") {
+      errors.carrierName = preparationMessages.carrierNamePlatform
     }
+    if (mode === "record" && body.revertRecorded !== true) {
+      errors.restorationConfirmed = preparationMessages.restorationConfirmed
+    }
+    const carrierName = typeof body.carrierName === "string" ? body.carrierName.trim() : ""
+    if (mode === "record" && providerConnectionAssistance(carrierName).standing !== "confirmed") {
+      errors.carrierName = preparationMessages.planUnconfirmed
+    }
+    if (body.draftVersion != null && (typeof body.draftVersion !== "number" || !Number.isInteger(body.draftVersion) || body.draftVersion < 1)) {
+      errors.draftVersion = preparationMessages.draftConflict
+    }
+    if (Object.keys(errors).length > 0) return fieldsReply(errors)
+    payload.mode = mode
     payload.configurationVersion = body.configurationVersion
-    payload.customerTelephone = body.customerTelephone
-    payload.instructionText = body.instructionText
-    payload.provider = "twilio"
-    payload.lineType = lineType
-    payload.revertRecorded = true
-    payload.attestation = attestation
+    payload.carrierName = carrierName
+    payload.customerTelephone = typeof body.customerTelephone === "string" ? body.customerTelephone.trim() : ""
+    payload.activationText = typeof body.activationText === "string" ? body.activationText.trim() : ""
+    payload.restorationText = typeof body.restorationText === "string" ? body.restorationText.trim() : ""
+    payload.lineType = body.lineType ?? ""
+    if (mode === "draft") payload.draftVersion = typeof body.draftVersion === "number" ? body.draftVersion : null
+    if (mode === "record") {
+      payload.provider = "twilio"
+      payload.planStanding = "confirmed"
+      payload.providerConfirmed = body.providerConfirmed === true
+      payload.restorationConfirmed = body.restorationConfirmed === true
+      payload.revertRecorded = body.revertRecorded === true
+    }
   }
   if (operation === "open_session") payload.approvedCaller = body.approvedCaller
   if (operation === "open_direct_session") {
@@ -428,7 +476,9 @@ export async function adminTelephoneTest(request: NextRequest) {
     })
     if (result.status === "ok") {
       const message = operation === "record_preparation"
-        ? "The business number and revert instruction are recorded. This does not release the answering number or turn live answering on."
+        ? "The telephone provider, forwarding steps, and restoration steps are recorded. This does not release the answering number, mark forwarding as verified, or turn answering on."
+        : operation === "save_preparation_draft"
+          ? "The draft is saved for this location. The answering number was not released, and forwarding is not verified."
         : operation === "open_session"
           ? "A 30-minute test window is open. No call was placed."
           : operation === "open_direct_session"
@@ -444,6 +494,7 @@ export async function adminTelephoneTest(request: NextRequest) {
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
     if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+    if (result.status === "conflict" && result.reason === "draft") return reply(preparationMessages.draftConflict, 409)
     if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
     if (result.reason === "routing_only") {
       return reply("That call reached the answering number only. It does not show the business number forwarded it.", 403)
@@ -453,6 +504,26 @@ export async function adminTelephoneTest(request: NextRequest) {
     }
     if (result.reason === "forwarding_evidence_unavailable" || result.reason === "expired") {
       return reply("Forwarding from the business number is not shown for this test. The result stays pending.", 403)
+    }
+    if ((operation === "record_preparation" || operation === "save_preparation_draft") && typeof result.field === "string") {
+      const field = result.field
+      const message = result.reason === "length"
+        ? preparationMessages.instructionLength
+        : field === "customerTelephone"
+          ? preparationMessages.customerTelephoneDistinct
+          : field === "carrierName"
+            ? preparationMessages.carrierNamePlatform
+            : field === "lineType"
+              ? preparationMessages.lineType
+              : field === "activationText"
+                ? preparationMessages.activationTextPreliminary
+                : field === "restorationText"
+                  ? preparationMessages.restorationTextPreliminary
+                  : "Check the connection details and try again."
+      return fieldsReply({ [field]: message })
+    }
+    if ((operation === "record_preparation" || operation === "save_preparation_draft") && (result.reason === "setup" || result.status === "denied")) {
+      return reply("These details could not be saved. The answering number was not released, and forwarding is not verified.", 403)
     }
     if (result.reason === "not_ready" || result.reason === "setup") {
       return reply("Record the business number and release the answering number before opening a test. No call was placed.", 403)

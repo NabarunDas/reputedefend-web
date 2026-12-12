@@ -99,12 +99,17 @@ async function attachAdmittedCall(payload: Record<string, unknown>): Promise<Rec
     [callId],
   )
   if ((agentTest[0]?.n ?? 0) > 0) return payload
-  const existing = await rows<{ admission_ref: string }>(
-    `select admission_ref from admin_private.commercial_usage_admissions
+  const existing = await rows<{ admission_ref: string; agent_version: number | null }>(
+    `select admission_ref, agent_version from admin_private.commercial_usage_admissions
      where environment = $1 and provider_call_ref = $2`,
     [environment, callId],
   )
-  if (existing[0]?.admission_ref) return { ...payload, admissionRef: existing[0].admission_ref }
+  if (existing[0]?.admission_ref) {
+    if (typeof existing[0].agent_version === "number" && payload.agentVersion == null) {
+      return { ...payload, admissionRef: existing[0].admission_ref, agentVersion: existing[0].agent_version }
+    }
+    return { ...payload, admissionRef: existing[0].admission_ref }
+  }
   const owner = await rows<{
     subscription_id: string
     business_id: string
@@ -125,25 +130,26 @@ async function attachAdmittedCall(payload: Record<string, unknown>): Promise<Rec
   )
   if (owner.length !== 1 || !owner[0].period_start || !owner[0].period_end) return payload
   const admissionRef = `adm_${digest(`admit:${environment}:${callId}`).slice(0, 32)}`
+  const pinnedVersion = typeof payload.agentVersion === "number" ? payload.agentVersion : 7
   await db.query(
     `insert into admin_private.commercial_usage_admissions(
       admission_ref, environment, call_scope, provider_call_ref, body_sha256, to_number, agent_ref,
       subscription_id, business_id, location_id, customer_id, period_start, period_end,
       decision, state, reason, included_minutes_snapshot, minutes_rollover_snapshot,
-      overage_opt_in_snapshot, expires_at
+      overage_opt_in_snapshot, agent_version, expires_at
     ) values (
       $1, $2, 'customer_phone', $3, $4, $5, $6,
       $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::timestamptz, $12::timestamptz,
       'admitted', 'reserved', 'allow_included', 120, false,
-      false, now() + interval '30 minutes'
+      false, $13, now() + interval '30 minutes'
     )`,
     [
       admissionRef, environment, callId, digest(`body:${environment}:${callId}`), toNumber, agentId,
       owner[0].subscription_id, owner[0].business_id, owner[0].location_id, owner[0].customer_id,
-      owner[0].period_start, owner[0].period_end,
+      owner[0].period_start, owner[0].period_end, pinnedVersion,
     ],
   )
-  return { ...payload, admissionRef }
+  return { ...payload, admissionRef, agentVersion: pinnedVersion }
 }
 
 async function ingest(payload: Record<string, unknown>): Promise<Ingest> {

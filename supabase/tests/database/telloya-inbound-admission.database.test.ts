@@ -336,11 +336,16 @@ describe("inbound admission reservation", () => {
     const first = await reserve(command("A", { bodyLabel: "no-call-id" }))
     expect(first).toMatchObject({ status: "admitted", reason: "allow_included", agentRef: "agent_seat_a", providerCallRef: null, billable: true })
     expect(await reservations("call_bound_later")).toBe(0)
+    await db.query(
+      "update admin_private.commercial_usage_admissions set agent_version = 7 where admission_ref = $1 and agent_version is null",
+      [first.admissionRef],
+    )
     const bound = await callSql("commercial_usage_bind_inbound_admission_v1", {
       environment: "dev",
       providerCallRef: "call_bound_later",
       toNumber: seat("A")[6],
       admissionRef: first.admissionRef,
+      agentVersion: 7,
       now: NOW,
     })
     expect(bound).toMatchObject({ status: "bound", providerCallRef: "call_bound_later", admissionRef: first.admissionRef, agentRef: "agent_seat_a" })
@@ -349,6 +354,7 @@ describe("inbound admission reservation", () => {
       providerCallRef: "call_bound_later",
       toNumber: seat("A")[6],
       admissionRef: first.admissionRef,
+      agentVersion: 7,
       now: NOW,
     })).toMatchObject({ status: "replay", decision: "bound", admissionRef: first.admissionRef })
     expect(await callSql("commercial_usage_bind_inbound_admission_v1", {
@@ -356,6 +362,7 @@ describe("inbound admission reservation", () => {
       providerCallRef: "call_bound_other",
       toNumber: seat("A")[6],
       admissionRef: first.admissionRef,
+      agentVersion: 7,
       now: NOW,
     })).toMatchObject({ status: "conflict", billable: false })
     expect(await callSql("commercial_usage_bind_inbound_admission_v1", {
@@ -562,11 +569,16 @@ describe("inbound admission reservation", () => {
 
   it("keeps a bound call and its reservation after the pre-connect timeout", async () => {
     const held = await reserve(command("A", { bodyLabel: "already-bound" }))
+    await db.query(
+      "update admin_private.commercial_usage_admissions set agent_version = 7 where admission_ref = $1 and agent_version is null",
+      [held.admissionRef],
+    )
     expect(await callSql("commercial_usage_bind_inbound_admission_v1", {
       environment: "dev",
       providerCallRef: "call_already_bound",
       toNumber: seat("A")[6],
       admissionRef: held.admissionRef,
+      agentVersion: 7,
       now: NOW,
     })).toMatchObject({ status: "bound", billable: true })
     await db.exec("set session_replication_role = replica")
@@ -599,11 +611,16 @@ describe("inbound admission reservation", () => {
       [held.admissionRef],
     )
     await db.exec("set session_replication_role = origin")
+    await db.query(
+      "update admin_private.commercial_usage_admissions set agent_version = 7 where admission_ref = $1 and agent_version is null",
+      [held.admissionRef],
+    )
     expect(await callSql("commercial_usage_bind_inbound_admission_v1", {
       environment: "dev",
       providerCallRef: "call_delayed",
       toNumber: seat("A")[6],
       admissionRef: held.admissionRef,
+      agentVersion: 7,
       now: NOW,
     })).toMatchObject({ status: "denied", reason: "admission_expired", billable: false, admissionRef: held.admissionRef })
     expect((await rows<{ state: string }>(
@@ -1575,6 +1592,23 @@ describe("operational call admission", () => {
     )
     const unpinned = await settled("C", "call_ops_unpinned", legacyRef, "call_started", { agentVersion: 2, bodyLabel: "unpinned" })
     expect(unpinned).toMatchObject({ outcome: "unknown_binding" })
+    const omitted = await settled("C", "call_ops_unpinned", legacyRef, "call_started", { bodyLabel: "unpinned-omitted" })
+    expect(omitted).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ state: string; agent_version: number | null }>(
+      "select state, agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
+      [legacyRef],
+    )).toEqual([{ state: "reserved", agent_version: null }])
+    const replayDenied = await callSql("commercial_operational_reserve_inbound_v1", {
+      ...command("C", { providerCallRef: "call_ops_unpinned" }),
+      bodySha256: hashFor("unpinned-body"),
+    })
+    expect(replayDenied).toMatchObject({
+      status: "denied",
+      reason: "agent_version_unpinned",
+      billable: false,
+      controlledTest: false,
+      admissionRef: legacyRef,
+    })
     expect(await rows<{ state: string; agent_version: number | null }>(
       "select state, agent_version from admin_private.commercial_usage_admissions where admission_ref = $1",
       [legacyRef],
@@ -1820,6 +1854,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
   it("admits a second call while the authorised extra minute is still open, then blocks after that minute is completed", async () => {
     const opened = JSON.parse(await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("B", { bodyLabel: "hold-race" })))) as ReserveResult
     expect(opened.status).toBe("admitted")
+    await psql(`update admin_private.commercial_usage_admissions set agent_version = 7 where admission_ref = '${opened.admissionRef}' and agent_version is null`)
     const binder = heldSession()
     const caller = heldSession()
     try {
@@ -1829,6 +1864,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
         providerCallRef: "call_hold_race",
         toNumber: seat("B")[6],
         admissionRef: opened.admissionRef,
+        agentVersion: 7,
         now: NOW,
       }))
       expect(bound.stderr + bound.stdout).toContain("bound")
@@ -1866,6 +1902,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
   it("keeps a call bound when expiry waits on the same period lock", async () => {
     const opened = JSON.parse(await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "expire-race" })))) as ReserveResult
     expect(opened.status).toBe("admitted")
+    await psql(`update admin_private.commercial_usage_admissions set agent_version = 7 where admission_ref = '${opened.admissionRef}' and agent_version is null`)
     const binder = heldSession()
     const expirer = heldSession()
     try {
@@ -1875,6 +1912,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
         providerCallRef: "call_expire_race",
         toNumber: seat("R")[6],
         admissionRef: opened.admissionRef,
+        agentVersion: 7,
         now: NOW,
       }))
       expect(bound.stderr + bound.stdout).toContain("\"status\": \"bound\"")
@@ -1913,6 +1951,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
   it("lets a no-call-id replay and call binding share one reservation without a deadlock", async () => {
     const opened = JSON.parse(await psql(jsonCall("commercial_usage_reserve_inbound_v1", command("R", { bodyLabel: "replay-vs-bind" })))) as ReserveResult
     expect(opened).toMatchObject({ status: "admitted", providerCallRef: null, billable: true })
+    await psql(`update admin_private.commercial_usage_admissions set agent_version = 7 where admission_ref = '${opened.admissionRef}' and agent_version is null`)
     const holder = heldSession()
     const replay = heldSession()
     const binder = heldSession()
@@ -1930,6 +1969,7 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
         providerCallRef: "call_replay_bind",
         toNumber: seat("R")[6],
         admissionRef: opened.admissionRef,
+        agentVersion: 7,
         now: NOW,
       }))
       await new Promise(resolve => setTimeout(resolve, 400))

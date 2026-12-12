@@ -28,7 +28,7 @@ import {
   RecordNumberAllocation,
   VerifyAgentTestCall,
 } from "./setup-queue-view"
-import { ActivationReadinessList, ConnectionVerification } from "./connection-verification"
+import { ActivationReadinessList, ConnectionVerification, TelloyaActivationControls } from "./connection-verification"
 import { ReceptionistDemonstration } from "./receptionist-demonstration"
 
 function money(minor: number): string {
@@ -297,7 +297,10 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
     const progress = item.connectionProgress
     return <p>{progress ? progress.dependency : "Telephone connection progress is not recorded."}</p>
   }
-  if (stage === "activation") return <ActivationReadinessList readiness={item.activationReadiness} />
+  if (stage === "activation") return <>
+    <ActivationReadinessList readiness={item.activationReadiness} />
+    <TelloyaActivationControls item={item} />
+  </>
   return <p>This step has no extra record on this page.</p>
 }
 

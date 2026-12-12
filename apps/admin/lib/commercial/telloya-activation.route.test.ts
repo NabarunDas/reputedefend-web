@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { NextRequest } from "next/server"
+import { sessionCookie } from "@/lib/auth/config"
+
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+}))
+
+vi.mock("@/lib/auth/backend", async original => ({
+  ...await original<typeof import("@/lib/auth/backend")>(),
+  backend: () => ({ rpc: mocks.rpc }),
+}))
+vi.mock("../auth/backend", async original => ({
+  ...await original<typeof import("../auth/backend")>(),
+  backend: () => ({ rpc: mocks.rpc }),
+}))
+
+import { POST } from "@/app/api/commercial/telloya-activation/route"
+
+const origin = "https://admin.profilerelaunch.com"
+const token = "a".repeat(64)
+const key = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+const subscriptionId = "e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1"
+const locationId = "d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1"
+
+const templateBody = "Hello,\n\nThis draft is not sent. Live answering stays off.\n\nTelloya"
+
+function draftPreview() {
+  return {
+    status: "draft",
+    live: false,
+    activationPermitted: false,
+    queued: false,
+    delivered: false,
+    recipientVerified: true,
+    recipient: "ada.activation@example.com",
+    templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
+    templateStatus: "DRAFT",
+    templateVersion: 1,
+    templateSubject: "Telloya activation",
+    templateBody,
+    customerName: "Ada Activation",
+    businessName: "Harbour Bakery",
+    locationName: "High Street",
+    requirements: [
+      { id: "controls", label: "Privacy and operational controls", status: "outstanding", explanation: "The live-activation constraint is not privacy evidence." },
+      { id: "forwarded_test_admission", label: "Forwarded test admission", status: "outstanding", explanation: "A forwarded test is not an operational admission." },
+    ],
+  }
+}
+
+function req(payload: Record<string, unknown>) {
+  return new NextRequest(`${origin}/api/commercial/telloya-activation`, {
+    method: "POST",
+    headers: {
+      origin,
+      "content-type": "application/json",
+      "idempotency-key": key,
+      cookie: `${sessionCookie}=${token}`,
+    },
+    body: JSON.stringify(payload),
+  })
+}
+
+beforeEach(() => {
+  vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
+  vi.stubEnv("ADMIN_ORIGIN", origin)
+  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("SUPABASE_SECRET_KEY", "test")
+  vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
+  vi.stubEnv("ADMIN_COMMERCIAL_SETUP_QUEUE_ENABLED", "true")
+  vi.stubEnv("VERCEL_ENV", "development")
+  mocks.rpc.mockReset()
+})
+afterEach(() => vi.unstubAllEnvs())
+
+describe("Telloya activation controls over HTTP", () => {
+  it("previews the branded draft and does not queue it", async () => {
+    mocks.rpc.mockResolvedValue(draftPreview())
+    const response = await POST(req({
+      operation: "welcome",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      environment: "dev",
+    }))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body).toMatchObject({
+      queued: false,
+      delivered: false,
+      live: false,
+      activationPermitted: false,
+      templateStatus: "DRAFT",
+      recipient: "ada.activation@example.com",
+    })
+    expect(body.html).toContain("TELLOYA_ACTIVATION_CONFIRMATION")
+    expect(body.html).toContain("Harbour Bakery")
+    expect(body.text).toContain(templateBody)
+    expect(body.text).toContain("Live answering stays off.")
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc.mock.calls[0]?.[0]).toBe("admin_telloya_activation_command_v1")
+    expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({ p_operation: "welcome" })
+  })
+
+  it("refuses to queue while the template is a draft", async () => {
+    mocks.rpc.mockResolvedValue(draftPreview())
+    const response = await POST(req({
+      operation: "welcome_queue",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      status: "skipped_draft_template",
+      queued: false,
+      delivered: false,
+    })
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({ p_operation: "welcome" })
+  })
+
+  it("suspends through the command and keeps activation closed", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "suspended",
+      live: false,
+      activationPermitted: false,
+      requirements: draftPreview().requirements,
+    })
+    const response = await POST(req({
+      operation: "suspend",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      status: "suspended",
+      live: false,
+      activationPermitted: false,
+    })
+    expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({ p_operation: "suspend", p_location: locationId })
+  })
+
+  it("reports that a customer release stays closed", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "denied",
+      reason: "live_constraint_present",
+      live: false,
+      activationPermitted: false,
+      requirements: draftPreview().requirements,
+    })
+    const response = await POST(req({
+      operation: "release",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      reason: "live_constraint_present",
+      live: false,
+      activationPermitted: false,
+    })
+  })
+})

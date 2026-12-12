@@ -4,9 +4,11 @@
  * to hosted DEV or Production, send mail, or place a call.
  */
 import { randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 
+import { renderTelloyaActivationConfirmation } from "../../../lib/email/telloya-activation"
 import { applyChain, preparePlatform } from "../../../apps/admin/lib/recovery/harness"
 
 const db = new PGlite()
@@ -40,13 +42,20 @@ async function command(
   environment = "dev",
   version = 1,
   request = randomUUID(),
+  payload: Record<string, unknown> | null = null,
 ): Promise<Result> {
   const result = (await rows<{ result: Result }>(
-    `select public.admin_telloya_activation_command_v1($1, $2, $3, $4, $5, $6, $7) as result`,
-    [adminToken, request, subscription, location, version, environment, operation],
+    `select public.admin_telloya_activation_command_v1($1, $2, $3, $4, $5, $6, $7, $8) as result`,
+    [adminToken, request, subscription, location, version, environment, operation, payload ? JSON.stringify(payload) : null],
   ))[0]?.result
   if (!result) throw new Error("activation command returned no row")
   return result
+}
+
+function requirement(result: Result, id: string): Result | undefined {
+  const requirements = result.requirements
+  if (!Array.isArray(requirements)) return undefined
+  return requirements.find(item => item && typeof item === "object" && (item as Result).id === id) as Result | undefined
 }
 
 beforeAll(async () => {
@@ -151,43 +160,34 @@ describe("closed Telloya activation readiness", () => {
       activationPermitted: false,
       queued: false,
       delivered: false,
-      checks: {
-        payment: "met",
-        entitlement: "met",
-        providerConfiguration: "met",
-        numberOwnership: "met",
-        forwardingVerification: "outstanding",
-        operationalRelease: "closed",
-        liveConstraint: "present",
-        privacyControls: "present",
-      },
     })
+    expect(requirement(evaluated, "payment")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "preferences")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "configuration")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "internal_qa")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "acceptance")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "forwarding_verified")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "routing")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "call_summary")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "usage")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "notification")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "safe_instruction")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "controls")).toMatchObject({ status: "outstanding" })
+    expect(String(requirement(evaluated, "controls")?.explanation)).toMatch(/not evidence that privacy/)
+    expect(requirement(evaluated, "location_release")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "environment_release")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "forwarded_test_admission")?.status).toBe("outstanding")
+    expect(requirement(evaluated, "provider_configuration")?.status).toBe("met")
+    expect(evaluated).not.toHaveProperty("checks")
     const other = await command(blakeSubscription, blakeLocation, "evaluate")
-    expect(other).toMatchObject({
-      status: "closed",
-      live: false,
-      activationPermitted: false,
-      checks: {
-        payment: "outstanding",
-        entitlement: "met",
-        providerConfiguration: "outstanding",
-        numberOwnership: "outstanding",
-        forwardingVerification: "outstanding",
-        operationalRelease: "closed",
-      },
-    })
+    expect(requirement(other, "payment")?.status).toBe("outstanding")
+    expect(requirement(other, "provider_configuration")?.status).toBe("outstanding")
+    expect(requirement(other, "location_release")?.status).toBe("outstanding")
     const production = await command(adaSubscription, adaLocation, "evaluate", "production")
-    expect(production).toMatchObject({
-      status: "closed",
-      live: false,
-      activationPermitted: false,
-      checks: {
-        providerConfiguration: "unverified",
-        numberOwnership: "outstanding",
-        forwardingVerification: "outstanding",
-        operationalRelease: "closed",
-      },
-    })
+    expect(requirement(production, "provider_configuration")).toMatchObject({ status: "outstanding" })
+    expect(String(requirement(production, "provider_configuration")?.explanation)).toMatch(/unverified/)
+    expect(requirement(production, "forwarding_verified")?.status).toBe("outstanding")
+    expect(requirement(production, "environment_release")?.status).toBe("outstanding")
     expect(await command(adaSubscription, blakeLocation, "evaluate")).toMatchObject({
       status: "denied",
       reason: "cross_tenant",
@@ -245,7 +245,14 @@ describe("closed Telloya activation readiness", () => {
       status: "closed",
       live: false,
       activationPermitted: false,
-      checks: { operationalRelease: "closed", forwardingVerification: "outstanding" },
+    })
+    expect(requirement(recovered, "forwarding_verified")?.status).toBe("outstanding")
+    expect(requirement(recovered, "location_release")?.status).toBe("outstanding")
+    expect(await command(adaSubscription, adaLocation, "release")).toMatchObject({
+      status: "denied",
+      reason: "live_constraint_present",
+      live: false,
+      activationPermitted: false,
     })
     expect((await rows<{ service_status: string }>(
       `select service_status from admin_private.customer_portal_telloya_resolve_location_v1($1, null)`,
@@ -268,11 +275,13 @@ describe("closed Telloya activation readiness", () => {
       queued: false,
       delivered: false,
       recipientVerified: true,
+      recipient: "ada.activation@example.com",
       templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
       templateStatus: "DRAFT",
     })
-    expect(preview).not.toHaveProperty("recipient")
-    expect(JSON.stringify(preview)).not.toContain("ada.activation@example.com")
+    expect(String(preview.templateBody)).toContain("Live answering stays off.")
+    expect(String(preview.businessName)).toBe("Harbour Bakery")
+    expect(String(preview.locationName)).toBe("High Street")
     const request = randomUUID()
     expect(await command(adaSubscription, adaLocation, "welcome", "dev", 1, request)).toMatchObject({ status: "draft", queued: false, delivered: false })
     expect(await command(adaSubscription, adaLocation, "welcome", "dev", 1, request)).toMatchObject({ status: "draft", queued: false, delivered: false })
@@ -290,7 +299,226 @@ describe("closed Telloya activation readiness", () => {
        where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION'`,
     )).toEqual([{ status: "DRAFT" }])
     expect(await rows<{ n: number }>(
-      "select count(*)::int as n from public.communications where status = 'SENT' or delivery_status = 'delivered'",
+      "select count(*)::int as n from public.communications where status = 'SENT' or delivery_status = 'DELIVERED'",
     )).toEqual([{ n: 0 }])
+    expect(await command(adaSubscription, adaLocation, "welcome_queue")).toMatchObject({
+      status: "skipped_draft_template",
+      queued: false,
+      delivered: false,
+      templateStatus: "DRAFT",
+    })
+    expect(await rows<{ n: number }>("select count(*)::int as n from public.communications")).toEqual([{ n: beforeMail }])
+
+    const pending = readFileSync("supabase/migrations/20261212150000_telloya_activation_readiness_v1.sql", "utf8")
+    const appliedTemplate = readFileSync("supabase/migrations/20261209160000_telloya_voice_operations_v1.sql", "utf8")
+    expect(pending).not.toMatch(/update\s+admin_private\.communication_templates/i)
+    expect(appliedTemplate).toContain("'TELLOYA_ACTIVATION_CONFIRMATION', 1, 'Activation confirmation'")
+    expect(appliedTemplate).toContain("'DRAFT', 'Source-only draft. Live activation stays closed, and this migration does not send mail.'")
+    await db.exec(`
+      update admin_private.communication_templates
+      set status = 'APPROVED',
+          approval_source = 'ADMIN',
+          approved_by = '${adminUser}',
+          approved_at = now(),
+          record_version = record_version + 1
+      where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION' and status = 'DRAFT';
+    `)
+    const approved = await command(adaSubscription, adaLocation, "welcome")
+    expect(approved).toMatchObject({
+      templateStatus: "APPROVED",
+      recipient: "ada.activation@example.com",
+      queued: false,
+      delivered: false,
+    })
+    const rendered = renderTelloyaActivationConfirmation({
+      customerName: String(approved.customerName),
+      businessName: String(approved.businessName),
+      locationName: String(approved.locationName),
+      recipient: String(approved.recipient),
+      templateSubject: String(approved.templateSubject),
+      templateBody: String(approved.templateBody),
+      templateVersion: Number(approved.templateVersion),
+    })
+    expect(rendered).not.toBeNull()
+    expect(rendered?.html).toContain("TELLOYA_ACTIVATION_CONFIRMATION")
+    expect(rendered?.text).toContain(String(approved.templateBody))
+    const queued = await command(adaSubscription, adaLocation, "welcome_queue", "dev", 1, randomUUID(), {
+      renderedText: rendered?.text,
+      renderedHtml: rendered?.html,
+    })
+    expect(queued).toMatchObject({
+      status: "queued",
+      deliveryStatus: "NONE",
+      queued: true,
+      delivered: false,
+      live: false,
+      activationPermitted: false,
+    })
+    const again = await command(adaSubscription, adaLocation, "welcome_queue", "dev", 1, randomUUID(), {
+      renderedText: rendered?.text,
+      renderedHtml: rendered?.html,
+    })
+    expect(again).toMatchObject({ status: "replay", delivered: false, deliveryStatus: "NONE" })
+    const held = (await rows<{ result: Result }>(
+      "select public.admin_telloya_activation_welcome_claim_v1($1::uuid) as result",
+      [queued.communicationId],
+    ))[0]?.result
+    expect(held).toMatchObject({ status: "held", reason: "activation_send_closed", delivered: false, deliveryStatus: "NONE" })
+    const leased = (await rows<{ result: Result }>(
+      "select admin_private.dev_mail_lease_queued_send_v1($1::uuid, $2, false) as result",
+      [queued.communicationId, "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"],
+    ))[0]?.result
+    expect(leased).toMatchObject({ status: "denied" })
+    expect(leased?.reason).not.toBeUndefined()
+    expect(await rows<{ delivery_status: string; n: number }>(
+      `select delivery_status, count(*)::int as n
+       from public.communications
+       where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION'
+       group by delivery_status`,
+    )).toEqual([{ delivery_status: "NONE", n: 1 }])
+    expect(appliedTemplate).toContain("'DRAFT', 'Source-only draft. Live activation stays closed, and this migration does not send mail.'")
+  })
+
+  it("denies a new call while suspended and still settles the call that was already admitted", async () => {
+    await db.exec(`
+      alter table public.service_provisions drop constraint service_provisions_live_closed;
+      set session_replication_role = replica;
+      update public.service_provisions
+      set state = 'LIVE', live_at = now()
+      where entitlement_id = '${adaEntitlement}';
+      set session_replication_role = origin;
+      insert into admin_private.commercial_operational_releases(environment, purpose, note)
+      values ('dev', 'customer_phone', 'Disposable environment release. The location gate is still closed.');
+    `)
+    const unscoped = await rows<Result>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: "+441632960001",
+        fromNumber: "+447700900123",
+        callScope: "customer_phone",
+        providerCallRef: "call_activation_unscoped",
+        agentId: "agent_ada_01",
+        now: "2026-12-12T15:00:00.000Z",
+        bodySha256: "a".repeat(64),
+      })],
+    )
+    expect(unscoped[0]?.result).toMatchObject({ status: "denied", reason: "location_release_closed", billable: false })
+    await db.exec(`
+      insert into admin_private.telloya_location_operational_releases(
+        environment, subscription_id, location_id, business_id, note
+      ) values (
+        'dev', '${adaSubscription}', '${adaLocation}', 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1',
+        'Disposable location release for the admission gate.'
+      );
+      insert into public.commercial_agreement_versions(
+        id, product_code, version_ref, title, body_text, cancellation_text, content_hash,
+        required_confirmations, status, approved_by, approved_at
+      ) values (
+        '66666666-6666-4666-8666-6666666666a1', 'TELLOYA', 'TELLOYA-ACTIVATION-READINESS', 'Telloya service agreement',
+        'This agreement covers the named Telloya service for the selected locations only.',
+        'Cancel in writing before the next billing date.',
+        admin_private.commercial_agreement_hash_v1(
+          'TELLOYA', 'TELLOYA-ACTIVATION-READINESS', 'Telloya service agreement',
+          'This agreement covers the named Telloya service for the selected locations only.',
+          'Cancel in writing before the next billing date.',
+          '[{"key":"business_authority","label":"I can accept this offer for the business."}]'::jsonb
+        ),
+        '[{"key":"business_authority","label":"I can accept this offer for the business."}]'::jsonb,
+        'APPROVED', '${adminUser}', now()
+      );
+      insert into public.commercial_plan_conditions(
+        id, plan_version_id, tier_code, tier_label, included_minutes, minutes_rollover,
+        base_amount_minor, guard_unit_amount_minor, overage_rate_minor, content_hash,
+        status, approved_by, approved_at
+      ) values (
+        '77777777-7777-4777-8777-7777777777a1', '${plan}', 'BASIC', 'Basic', 120, false, 4900, null, 25,
+        admin_private.commercial_plan_conditions_hash_v1('BASIC', 120, false, 4900, null, 25),
+        'APPROVED', '${adminUser}', now()
+      );
+      insert into public.commercial_offer_acceptances(
+        request_id, subscription_id, customer_id, business_id, product_code, plan_version_id,
+        agreement_version_id, agreement_version_ref, agreement_content_hash, agreement_title,
+        agreement_body, cancellation_text, terms_snapshot, amount_minor, currency, tax_behaviour,
+        cadence, subscription_record_version, recurring_consent_at,
+        plan_tier, included_minutes, minutes_rollover, base_amount_minor,
+        guard_included, guard_quantity, overage_permitted, overage_rate_minor, overage_opt_in,
+        overage_cap_minor, overage_consent_at, conditions_id, conditions_record_version,
+        confirmations, email_snapshot, actor_customer_id, auth_user_id
+      )
+      select
+        '${adaEntitlement}'::uuid, sub.id, sub.customer_id, sub.business_id, 'TELLOYA', sub.plan_version_id,
+        agreement.id, agreement.version_ref, agreement.content_hash, agreement.title,
+        agreement.body_text, agreement.cancellation_text, '{}'::jsonb, sub.amount_minor, sub.currency, sub.tax_behaviour,
+        sub.cadence_snapshot, sub.record_version, now(),
+        'Basic', 120, false, 4900,
+        false, 0, true, 25, false,
+        null, null, conditions.id, conditions.record_version,
+        '{"business_authority":true}'::jsonb, 'ada.activation@example.com', sub.customer_id, '${ada}'
+      from public.commercial_subscriptions sub
+      join public.commercial_agreement_versions agreement on agreement.id = '66666666-6666-4666-8666-6666666666a1'
+      join public.commercial_plan_conditions conditions on conditions.id = '77777777-7777-4777-8777-7777777777a1'
+      where sub.id = '${adaSubscription}';
+    `)
+    const admitted = (await rows<Result>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: "+441632960001",
+        fromNumber: "+447700900123",
+        callScope: "customer_phone",
+        providerCallRef: "call_activation_admitted",
+        agentId: "agent_ada_01",
+        now: "2026-12-12T15:00:00.000Z",
+        bodySha256: "b".repeat(64),
+      })],
+    ))[0]?.result
+    expect(admitted).toMatchObject({ status: "admitted", billable: true, controlledTest: false })
+    expect(await command(adaSubscription, adaLocation, "suspend")).toMatchObject({ status: "suspended", live: false })
+    const held = (await rows<Result>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: "+441632960001",
+        fromNumber: "+447700900123",
+        callScope: "customer_phone",
+        providerCallRef: "call_activation_suspended",
+        agentId: "agent_ada_01",
+        now: "2026-12-12T15:00:00.000Z",
+        bodySha256: "c".repeat(64),
+      })],
+    ))[0]?.result
+    expect(held).toMatchObject({ status: "denied", reason: "location_suspended", billable: false })
+    const bound = (await rows<Result>(
+      `select admin_private.commercial_usage_bind_inbound_admission_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        providerCallRef: "call_activation_admitted",
+        toNumber: "+441632960001",
+        admissionRef: admitted?.admissionRef,
+        agentVersion: 4,
+        now: "2026-12-12T15:00:00.000Z",
+      })],
+    ))[0]?.result
+    expect(bound).toMatchObject({ status: "bound", admissionRef: admitted?.admissionRef })
+    expect(await command(adaSubscription, adaLocation, "recover")).toMatchObject({ status: "closed", live: false })
+    const afterRecover = (await rows<Result>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: "+441632960001",
+        fromNumber: "+447700900123",
+        callScope: "customer_phone",
+        providerCallRef: "call_activation_recovered",
+        agentId: "agent_ada_01",
+        now: "2026-12-12T15:00:00.000Z",
+        bodySha256: "d".repeat(64),
+      })],
+    ))[0]?.result
+    expect(afterRecover).toMatchObject({ status: "denied", reason: "location_release_closed", billable: false })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_location_operational_releases where revoked_at is null",
+    )).toEqual([{ n: 0 }])
+    expect(await rows<{ n: number }>("select count(*)::int as n from public.service_provisions where state = 'LIVE'")).toEqual([{ n: 1 }])
   })
 })

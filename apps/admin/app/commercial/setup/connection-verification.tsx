@@ -612,19 +612,106 @@ function TestNoticePanel({
   )
 }
 
+type Requirement = { id: string; label: string; status: string; explanation: string }
+
+function requirementList(requirements: Requirement[]) {
+  return (
+    <dl className="evidence-dl">
+      {requirements.map(requirement => (
+        <div key={requirement.id}>
+          <dt>{requirement.label}</dt>
+          <dd>{requirement.status === "met" ? "Met" : "Outstanding"}. {requirement.explanation}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+type ActivationPayload = { message?: string; requirements?: Requirement[]; html?: string }
+
+export function TelloyaActivationControls({ item }: { item: SetupQueueItem }) {
+  const [message, setMessage] = useState<string | null>(null)
+  const [requirements, setRequirements] = useState<Requirement[] | null>(null)
+  const [reports, setReports] = useState<{ label: string; requirements: Requirement[] }[] | null>(null)
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const version = item.subscriptionVersion
+  async function call(operation: string, locationId: string, environment: "dev" | "production") {
+    const response = await fetch("/api/commercial/telloya-activation", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify({
+        operation,
+        subscriptionId: item.subscriptionId,
+        subscriptionVersion: version,
+        locationId,
+        environment,
+      }),
+    })
+    const payload = await response.json().catch(() => null) as ActivationPayload | null
+    return { ok: response.ok, payload }
+  }
+  async function post(operation: string, locationId: string) {
+    if (version == null) return
+    setBusy(true)
+    try {
+      if (operation === "evaluate") {
+        const dev = await call("evaluate", locationId, "dev")
+        const production = await call("evaluate", locationId, "production")
+        setMessage("Readiness is shown for development and for production. Neither check turns live answering on.")
+        setRequirements(null)
+        setReports([
+          { label: "Development", requirements: Array.isArray(dev.payload?.requirements) ? dev.payload.requirements : [] },
+          { label: "Production", requirements: Array.isArray(production.payload?.requirements) ? production.payload.requirements : [] },
+        ])
+        setPreviewHtml(null)
+        return
+      }
+      const result = await call(operation, locationId, "dev")
+      setReports(null)
+      setMessage(typeof result.payload?.message === "string" ? result.payload.message : "Activation stays closed.")
+      setRequirements(Array.isArray(result.payload?.requirements) ? result.payload.requirements : null)
+      setPreviewHtml(operation === "welcome" && result.ok && typeof result.payload?.html === "string" ? result.payload.html : null)
+    } catch {
+      setMessage("Activation stays closed. Reload the customer before trying again.")
+      setReports(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section>
+      <h3>Location controls</h3>
+      <p className="muted">Suspend stops a new customer call for that location. Recover clears the suspension and revokes an open customer release. It does not turn live answering on. A customer release stays closed while the live-activation constraint is present. The activation note is a preview unless the template is separately approved, and approval does not send it. Production provider configuration stays unverified.</p>
+      {item.locations.map(location => (
+        <div key={location.locationId}>
+          <p>{location.locationName}</p>
+          <button type="button" disabled={busy || version == null} onClick={() => void post("evaluate", location.locationId)}>Check readiness</button>
+          <button type="button" disabled={busy || version == null} onClick={() => void post("suspend", location.locationId)}>Suspend this location</button>
+          <button type="button" disabled={busy || version == null} onClick={() => void post("recover", location.locationId)}>Recover this location</button>
+          <button type="button" disabled={busy || version == null} onClick={() => void post("release", location.locationId)}>Customer release stays closed</button>
+          <button type="button" disabled={busy || version == null} onClick={() => void post("welcome", location.locationId)}>Preview the activation note</button>
+        </div>
+      ))}
+      {message ? <p>{message}</p> : null}
+      {reports?.map(report => (
+        <div key={report.label}>
+          <h4>{report.label}</h4>
+          {requirementList(report.requirements)}
+        </div>
+      ))}
+      {requirements ? requirementList(requirements) : null}
+      {previewHtml ? <iframe title="Activation note preview" sandbox="" srcDoc={previewHtml} style={{ width: "100%", minHeight: 320, border: "1px solid #dfe6df", background: "#fff" }} /> : null}
+    </section>
+  )
+}
+
 export function ActivationReadinessList({ readiness }: { readiness: ActivationReadiness | null | undefined }) {
   if (!readiness) return <p>Activation readiness is not available, so activation stays closed.</p>
   return (
     <>
       <p>Live activation stays closed. The receptionist is not answering calls.</p>
-      <dl className="evidence-dl">
-        {readiness.requirements.map(requirement => (
-          <div key={requirement.id}>
-            <dt>{requirement.label}</dt>
-            <dd>{requirement.status === "met" ? "Met" : "Outstanding"}. {requirement.explanation}</dd>
-          </div>
-        ))}
-      </dl>
+      {requirementList(readiness.requirements)}
     </>
   )
 }

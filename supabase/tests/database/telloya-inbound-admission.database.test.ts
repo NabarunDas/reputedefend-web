@@ -1030,6 +1030,22 @@ describe("operational call admission", () => {
       set agent_ref = 'agent_seat_a'
       where e164 = '${seat("A")[6]}' and revoked_at is null
     `)
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_unscoped" }))).toMatchObject({
+      status: "denied",
+      reason: "location_release_closed",
+      billable: false,
+      controlledTest: false,
+    })
+    await db.exec(`
+      insert into admin_private.telloya_location_operational_releases(
+        environment, subscription_id, location_id, business_id, note
+      ) values
+        ('dev', '${seat("A")[3]}', '${seat("A")[2]}', '${seat("A")[1]}', 'Disposable location release for seat A.'),
+        ('dev', '${seat("B")[3]}', '${seat("B")[2]}', '${seat("B")[1]}', 'Disposable location release for seat B.'),
+        ('dev', '${seat("C")[3]}', '${seat("C")[2]}', '${seat("C")[1]}', 'Disposable location release for seat C.'),
+        ('dev', '${seat("E")[3]}', '${seat("E")[2]}', '${seat("E")[1]}', 'Disposable location release for seat E.'),
+        ('dev', '${seat("F")[3]}', '${seat("F")[2]}', '${seat("F")[1]}', 'Disposable location release for seat F.')
+    `)
     await db.exec(configSql(seat("B"), "agent_seat_b"))
     await db.exec(configSql(seat("E"), "agent_seat_e"))
     await db.exec(configSql(seat("F"), "agent_seat_f"))
@@ -2118,6 +2134,11 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
     await psql(`
       insert into admin_private.commercial_operational_releases(environment, purpose, note)
       values ('dev', 'customer_phone', 'Disposable local release. Hosted environments stay empty.');
+      insert into admin_private.telloya_location_operational_releases(
+        environment, subscription_id, location_id, business_id, note
+      ) values (
+        'dev', '${seat("A")[3]}', '${seat("A")[2]}', '${seat("A")[1]}', 'Disposable location release for the race.'
+      );
       insert into admin_private.commercial_telephone_provider_configurations(
         environment, e164, agent_ref, agent_version, no_default_inbound_agent,
         backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,

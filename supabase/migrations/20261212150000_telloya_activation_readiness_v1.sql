@@ -9,10 +9,12 @@
 -- version onto an older row.
 --
 -- Activation, suspension and recovery are per subscription and location.
--- They stay closed: no operational release row, no LIVE provision, and the
--- live constraint is left in place. The welcome command previews the existing
--- DRAFT TELLOYA_ACTIVATION_CONFIRMATION template. It does not approve that
--- template, queue mail, or record a delivery.
+-- This file inserts no release row and no LIVE provision, and it leaves the
+-- live constraint in place. welcome previews the existing DRAFT
+-- TELLOYA_ACTIVATION_CONFIRMATION template. welcome_queue inserts a
+-- communication only when that template is already APPROVED. The claim holds
+-- that row without a provider call and without setting DELIVERED. This file
+-- does not approve the template and does not send mail.
 --
 -- No call-duration cap and no numeric abuse limit are added. An exhausted
 -- allowance denies the next reservation only. An admitted call finishes on
@@ -26,11 +28,16 @@
 -- 1. Apply this file in a reviewed change. Do not replay 154 or 155.
 -- 2. Record forwarding from the customer's own number. A direct test is not that evidence.
 -- 3. Record a current production provider configuration. The present table accepts only dev.
--- 4. A later reviewed change may insert one scoped commercial_operational_releases row.
+-- 4. commercial_operational_releases is environment-wide and stays empty here.
+--    A customer release is a row in telloya_location_operational_releases for one
+--    subscription, location, and environment. This command does not insert one
+--    while service_provisions_live_closed exists or a readiness requirement is
+--    outstanding. An environment-wide row does not admit every customer.
 -- 5. Only after that may a later reviewed change consider service_provisions_live_closed.
 -- 6. admin_commercial_activation_v1 stays closed until those gates exist.
--- Rollback sets revoked_at on that release and/or sets this control to suspended.
--- Neither statement writes LIVE.
+-- Suspend denies a new admission for that location. An admitted call still settles
+-- on the period it was admitted on. Recover revokes an open location release and
+-- does not create another. Neither statement writes LIVE.
 
 CREATE OR REPLACE FUNCTION public.commercial_operational_reserve_inbound_v1(p_payload jsonb)
 RETURNS jsonb
@@ -101,6 +108,35 @@ BEGIN
     AND environment = env;
   IF NOT FOUND OR owner.agent_ref IS DISTINCT FROM config.agent_ref THEN
     RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'controlledTest', false);
+  END IF;
+
+  -- Suspension is per subscription and location. It does not depend on a
+  -- later environment-wide release, and it does not rewrite an admitted row.
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_activation_controls hold
+    WHERE hold.subscription_id = owner.subscription_id
+      AND hold.location_id = owner.location_id
+      AND hold.state = 'suspended'
+  ) THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'location_suspended', 'billable', false, 'controlledTest', false
+    );
+  END IF;
+  -- An environment-wide release is not a customer release. The location row
+  -- has to match this call's environment.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_location_operational_releases release
+    WHERE release.environment = env
+      AND release.subscription_id = owner.subscription_id
+      AND release.location_id = owner.location_id
+      AND release.business_id = owner.business_id
+      AND release.revoked_at IS NULL
+  ) THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'location_release_closed', 'billable', false, 'controlledTest', false
+    );
   END IF;
 
   decided := public.commercial_usage_reserve_inbound_v1(p_payload);
@@ -396,6 +432,32 @@ COMMENT ON TABLE admin_private.telloya_activation_controls IS
 COMMENT ON TABLE admin_private.telloya_activation_welcome_previews IS
   'Audit of an activation welcome preview. The recipient address is not stored. queued and delivered stay false. The template is not approved here.';
 
+-- One open release per subscription, location, and environment.
+-- commercial_operational_releases stays environment-wide and is not written here.
+CREATE TABLE admin_private.telloya_location_operational_releases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  environment text NOT NULL CHECK (environment IN ('dev', 'production')),
+  subscription_id uuid NOT NULL REFERENCES public.commercial_subscriptions (id) ON DELETE RESTRICT,
+  location_id uuid NOT NULL,
+  business_id uuid NOT NULL,
+  opened_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  revoked_at timestamptz,
+  note text NOT NULL CHECK (char_length(note) BETWEEN 1 AND 240),
+  CONSTRAINT telloya_location_operational_releases_location_fk
+    FOREIGN KEY (location_id, business_id) REFERENCES public.locations (id, business_id) ON DELETE RESTRICT
+);
+
+CREATE UNIQUE INDEX telloya_location_operational_releases_open_idx
+  ON admin_private.telloya_location_operational_releases (environment, subscription_id, location_id)
+  WHERE revoked_at IS NULL;
+
+ALTER TABLE admin_private.telloya_location_operational_releases ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON admin_private.telloya_location_operational_releases
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON TABLE admin_private.telloya_location_operational_releases IS
+  'Customer release for one subscription, location, and environment. This migration inserts no row. An environment-wide commercial_operational_releases row does not satisfy this gate.';
+
 CREATE FUNCTION public.admin_telloya_activation_command_v1(
   p_token text,
   p_request uuid,
@@ -403,7 +465,8 @@ CREATE FUNCTION public.admin_telloya_activation_command_v1(
   p_location uuid,
   p_version integer,
   p_environment text,
-  p_operation text
+  p_operation text,
+  p_payload jsonb DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -419,22 +482,32 @@ DECLARE
   loc_business uuid;
   outcome jsonb;
   stored text;
-  payment_state text := 'outstanding';
-  entitlement_state text := 'outstanding';
-  provider_state text := 'outstanding';
-  owner_state text := 'outstanding';
-  release_state text := 'closed';
-  constraint_state text := 'absent';
+  readiness jsonb;
+  requirements jsonb;
+  provider_met boolean := false;
+  location_release_open boolean := false;
+  env_release_open boolean := false;
+  constraint_present boolean := false;
   template_status text := 'absent';
+  template_version integer;
+  template_subject text;
+  template_body text;
   recipient_ok boolean := false;
-  checks jsonb;
+  customer_name text;
+  customer_email text;
+  business_name text;
+  location_name text;
+  rendered_text text;
+  rendered_html text;
+  queued public.communications;
+  event_key text;
 BEGIN
   s := public.admin_session_v1(p_token);
   IF s IS NULL THEN
     RETURN pg_catalog.jsonb_build_object('status', 'unauthorized', 'live', false, 'activationPermitted', false);
   END IF;
   actor := (s ->> 'userId')::uuid;
-  IF p_operation IS NULL OR p_operation NOT IN ('evaluate', 'suspend', 'recover', 'welcome')
+  IF p_operation IS NULL OR p_operation NOT IN ('evaluate', 'suspend', 'recover', 'release', 'welcome', 'welcome_queue')
     OR p_environment IS NULL OR p_environment NOT IN ('dev', 'production')
     OR p_request IS NULL OR p_subscription IS NULL OR p_location IS NULL
     OR p_version IS NULL OR p_version < 1
@@ -447,7 +520,8 @@ BEGIN
     'subscription', p_subscription,
     'location', p_location,
     'version', p_version,
-    'environment', p_environment
+    'environment', p_environment,
+    'content', coalesce(p_payload ->> 'contentFingerprint', '')
   )::text);
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
@@ -497,37 +571,23 @@ BEGIN
     RETURN outcome;
   END IF;
 
-  IF sub.state IN ('ACTIVE', 'PAST_DUE', 'CANCEL_AT_PERIOD_END')
-    AND sub.current_period_end IS NOT NULL
-    AND sub.current_period_end > pg_catalog.now()
-    AND EXISTS (
-      SELECT 1
-      FROM public.commercial_payment_evidence evidence
-      WHERE evidence.subscription_id = sub.id
-        AND evidence.period_end = sub.current_period_end
-        AND evidence.period_end > pg_catalog.now()
-    )
-  THEN
-    payment_state := 'met';
-  END IF;
+  readiness := admin_private.commercial_activation_readiness_v1(sub.id);
+  requirements := coalesce(readiness -> 'requirements', '[]'::jsonb);
+  requirements := (
+    SELECT coalesce(pg_catalog.jsonb_agg(
+      CASE
+        WHEN item ->> 'id' = 'payment' AND sub.state IS DISTINCT FROM 'ACTIVE' THEN
+          item || pg_catalog.jsonb_build_object(
+            'status', 'outstanding',
+            'explanation', 'Paid eligibility is the current verified settlement on an active subscription. Past due is not admission eligibility.'
+          )
+        ELSE item
+      END
+    ), '[]'::jsonb)
+    FROM pg_catalog.jsonb_array_elements(requirements) item
+  );
 
-  IF EXISTS (
-    SELECT 1
-    FROM public.product_entitlements entitlement
-    WHERE entitlement.commercial_subscription_id = sub.id
-      AND entitlement.location_id = p_location
-      AND entitlement.business_id = sub.business_id
-      AND entitlement.component_code = 'TELLOYA'
-      AND entitlement.state IN ('PENDING', 'ELIGIBLE')
-  ) THEN
-    entitlement_state := 'met';
-  END IF;
-
-  -- Production configuration cannot be stored: the provider table accepts only dev.
-  -- A dev row is not production evidence.
-  IF p_environment = 'production' THEN
-    provider_state := 'unverified';
-  ELSIF EXISTS (
+  provider_met := p_environment = 'dev' AND EXISTS (
     SELECT 1
     FROM admin_private.commercial_provider_number_owners owner
     JOIN admin_private.commercial_telephone_provider_configurations config
@@ -542,47 +602,55 @@ BEGIN
       AND owner.location_id = p_location
       AND owner.business_id = sub.business_id
       AND owner.customer_id = sub.customer_id
-  ) THEN
-    provider_state := 'met';
-  END IF;
-
-  IF p_environment = 'production' THEN
-    owner_state := 'outstanding';
-  ELSIF EXISTS (
+  );
+  location_release_open := EXISTS (
     SELECT 1
-    FROM admin_private.commercial_provider_number_owners owner
-    WHERE owner.provider = 'telloya_voice'
-      AND owner.environment = p_environment
-      AND owner.subscription_id = sub.id
-      AND owner.location_id = p_location
-      AND owner.business_id = sub.business_id
-      AND owner.customer_id = sub.customer_id
-  ) THEN
-    owner_state := 'met';
-  END IF;
-
-  -- A direct test, a test notice, and forwarding instructions are not
-  -- verification that the customer's own number forwards here.
-  IF admin_private.commercial_operational_release_open_v1(p_environment) THEN
-    release_state := 'open';
-  END IF;
-  IF EXISTS (
-    SELECT 1
-    FROM pg_catalog.pg_constraint
-    WHERE conname = 'service_provisions_live_closed'
-  ) THEN
-    constraint_state := 'present';
-  END IF;
-
-  checks := pg_catalog.jsonb_build_object(
-    'payment', payment_state,
-    'entitlement', entitlement_state,
-    'providerConfiguration', provider_state,
-    'numberOwnership', owner_state,
-    'forwardingVerification', 'outstanding',
-    'operationalRelease', release_state,
-    'liveConstraint', constraint_state,
-    'privacyControls', 'present'
+    FROM admin_private.telloya_location_operational_releases release
+    WHERE release.environment = p_environment
+      AND release.subscription_id = sub.id
+      AND release.location_id = p_location
+      AND release.business_id = sub.business_id
+      AND release.revoked_at IS NULL
+  );
+  env_release_open := admin_private.commercial_operational_release_open_v1(p_environment);
+  constraint_present := EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = 'service_provisions_live_closed'
+  );
+  requirements := requirements || pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object(
+      'id', 'provider_configuration',
+      'label', 'Provider configuration',
+      'status', CASE WHEN p_environment = 'production' OR NOT provider_met THEN 'outstanding' ELSE 'met' END,
+      'explanation', CASE
+        WHEN p_environment = 'production' THEN 'Production provider configuration is unverified. The present table accepts only dev, and a dev row is not production evidence.'
+        WHEN provider_met THEN 'A current dev configuration matches the number owner for this location.'
+        ELSE 'No current dev provider configuration matches this location.'
+      END
+    ),
+    pg_catalog.jsonb_build_object(
+      'id', 'location_release',
+      'label', 'Customer location release',
+      'status', CASE WHEN location_release_open THEN 'met' ELSE 'outstanding' END,
+      'explanation', CASE
+        WHEN location_release_open THEN 'A release is recorded for this subscription, location, and environment. It does not remove the live-activation constraint.'
+        ELSE 'No release is recorded for this subscription, location, and environment. An environment-wide release does not admit this customer.'
+      END
+    ),
+    pg_catalog.jsonb_build_object(
+      'id', 'environment_release',
+      'label', 'Environment operational release',
+      'status', CASE WHEN env_release_open THEN 'met' ELSE 'outstanding' END,
+      'explanation', CASE
+        WHEN env_release_open THEN 'An environment-wide release is open. It does not by itself admit this location.'
+        ELSE 'The environment-wide operational release is closed.'
+      END
+    ),
+    pg_catalog.jsonb_build_object(
+      'id', 'forwarded_test_admission',
+      'label', 'Forwarded test admission',
+      'status', 'outstanding',
+      'explanation', 'A forwarded connection test is not an operational admission and is not verified. A direct test stays on its own path.'
+    )
   );
 
   IF p_operation = 'suspend' THEN
@@ -603,22 +671,150 @@ BEGIN
     WHERE subscription_id = sub.id
       AND location_id = p_location
       AND state = 'suspended';
-  ELSIF p_operation = 'welcome' THEN
-    SELECT template.status INTO template_status
+    UPDATE admin_private.telloya_location_operational_releases
+    SET revoked_at = pg_catalog.now()
+    WHERE subscription_id = sub.id
+      AND location_id = p_location
+      AND revoked_at IS NULL;
+  ELSIF p_operation = 'release' THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'denied',
+      'reason', CASE WHEN constraint_present THEN 'live_constraint_present' ELSE 'prerequisites_outstanding' END,
+      'live', false,
+      'activationPermitted', false,
+      'queued', false,
+      'delivered', false,
+      'requirements', requirements
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  ELSIF p_operation IN ('welcome', 'welcome_queue') THEN
+    SELECT template.status, template.version, template.subject_template, template.body_text_template
+      INTO template_status, template_version, template_subject, template_body
     FROM admin_private.communication_templates template
     WHERE template.template_key = 'TELLOYA_ACTIVATION_CONFIRMATION'
     ORDER BY template.version DESC
     LIMIT 1;
     template_status := coalesce(template_status, 'absent');
-    recipient_ok := EXISTS (
+    SELECT customer.full_name, admin_private.normalize_email_v1(customer.email),
+           business.display_name, location.location_name
+      INTO customer_name, customer_email, business_name, location_name
+    FROM public.customers customer
+    JOIN public.businesses business ON business.id = sub.business_id
+    JOIN public.locations location ON location.id = p_location AND location.business_id = sub.business_id
+    WHERE customer.id = sub.customer_id;
+    recipient_ok := customer_email IS NOT NULL AND EXISTS (
       SELECT 1
       FROM public.customer_contact_verifications verification
       WHERE verification.customer_id = sub.customer_id
         AND verification.channel = 'email'
-        AND verification.verified_value IS NOT NULL
-        AND char_length(btrim(verification.verified_value)) BETWEEN 3 AND 320
+        AND admin_private.normalize_email_v1(verification.verified_value) = customer_email
     );
-    IF NOT recipient_ok THEN
+    IF p_operation = 'welcome_queue' THEN
+      IF template_status IS DISTINCT FROM 'APPROVED' THEN
+        outcome := pg_catalog.jsonb_build_object(
+          'status', 'skipped_draft_template',
+          'live', false,
+          'activationPermitted', false,
+          'queued', false,
+          'delivered', false,
+          'templateKey', 'TELLOYA_ACTIVATION_CONFIRMATION',
+          'templateStatus', template_status,
+          'templateVersion', template_version
+        );
+      ELSIF NOT recipient_ok THEN
+        outcome := pg_catalog.jsonb_build_object(
+          'status', 'denied',
+          'reason', 'recipient_unverified',
+          'live', false,
+          'activationPermitted', false,
+          'queued', false,
+          'delivered', false
+        );
+      ELSE
+        rendered_text := p_payload ->> 'renderedText';
+        rendered_html := p_payload ->> 'renderedHtml';
+        IF rendered_text IS NULL
+          OR rendered_html IS NULL
+          OR char_length(rendered_text) < 40
+          OR char_length(rendered_text) > 8000
+          OR char_length(rendered_html) < 400
+          OR char_length(rendered_html) > 30000
+          OR pg_catalog.strpos(rendered_text, template_body) = 0
+          OR pg_catalog.strpos(rendered_text, 'Live answering stays off.') = 0
+          OR pg_catalog.strpos(rendered_html, 'TELLOYA_ACTIVATION_CONFIRMATION') = 0
+          OR pg_catalog.strpos(lower(rendered_html), '<script') > 0
+        THEN
+          outcome := pg_catalog.jsonb_build_object(
+            'status', 'denied',
+            'reason', 'render_rejected',
+            'live', false,
+            'activationPermitted', false,
+            'queued', false,
+            'delivered', false
+          );
+        ELSE
+          SELECT communication.* INTO queued
+          FROM public.communications communication
+          WHERE communication.commercial_subscription_id = sub.id
+            AND communication.customer_id = sub.customer_id
+            AND communication.template_key = 'TELLOYA_ACTIVATION_CONFIRMATION'
+            AND communication.lifecycle = 'QUEUED'
+          ORDER BY communication.queued_at DESC
+          LIMIT 1;
+          IF queued.id IS NOT NULL THEN
+            outcome := pg_catalog.jsonb_build_object(
+              'status', 'replay',
+              'communicationId', queued.id,
+              'deliveryStatus', queued.delivery_status,
+              'live', false,
+              'activationPermitted', false,
+              'queued', true,
+              'delivered', queued.delivery_status = 'DELIVERED',
+              'templateKey', 'TELLOYA_ACTIVATION_CONFIRMATION',
+              'templateStatus', template_status,
+              'templateVersion', template_version
+            );
+          ELSE
+          INSERT INTO public.communications(
+            case_id, customer_id, business_id, commercial_subscription_id,
+            channel, communication_type, direction, recipient, subject, body_text, body_html,
+            status, lifecycle, delivery_status, template_key, template_version,
+            author_id, queued_at, sender_address, reply_to_address,
+            content_version, record_version, content_locked, link_key_version
+          ) VALUES (
+            NULL, sub.customer_id, sub.business_id, sub.id,
+            'EMAIL', 'TELLOYA_ACTIVATION_CONFIRMATION', 'OUTBOUND', customer_email,
+            template_subject, rendered_text, rendered_html,
+            'PENDING', 'QUEUED', 'NONE', 'TELLOYA_ACTIVATION_CONFIRMATION', template_version,
+            NULL, pg_catalog.now(), 'support@profilerelaunch.com', 'support@profilerelaunch.com',
+            1, 1, true, 1
+          ) RETURNING * INTO queued;
+          event_key := 'send-email:' || queued.id::text || ':v' || queued.content_version::text;
+          PERFORM admin_private.enqueue_outbox_v1(
+            event_key, 'SEND_EMAIL', 'communication', queued.id,
+            pg_catalog.jsonb_build_object('communicationId', queued.id, 'contentVersion', queued.content_version)
+          );
+          PERFORM admin_private.append_delivery_event_v1(
+            queued.id, 'QUEUED', 'Activation confirmation queued from an approved template. Queued is not delivered, and this command does not call a mail provider.'
+          );
+          outcome := pg_catalog.jsonb_build_object(
+            'status', 'queued',
+            'communicationId', queued.id,
+            'deliveryStatus', 'NONE',
+            'live', false,
+            'activationPermitted', false,
+            'queued', true,
+            'delivered', false,
+            'templateKey', 'TELLOYA_ACTIVATION_CONFIRMATION',
+            'templateStatus', template_status,
+            'templateVersion', template_version
+          );
+          END IF;
+        END IF;
+      END IF;
+    ELSIF NOT recipient_ok THEN
       outcome := pg_catalog.jsonb_build_object(
         'status', 'denied',
         'reason', 'recipient_unverified',
@@ -629,7 +825,13 @@ BEGIN
         'recipientVerified', false,
         'templateKey', 'TELLOYA_ACTIVATION_CONFIRMATION',
         'templateStatus', template_status,
-        'checks', checks
+        'templateVersion', template_version,
+        'templateSubject', template_subject,
+        'templateBody', template_body,
+        'customerName', customer_name,
+        'businessName', business_name,
+        'locationName', location_name,
+        'requirements', requirements
       );
     ELSE
       outcome := pg_catalog.jsonb_build_object(
@@ -639,9 +841,16 @@ BEGIN
         'queued', false,
         'delivered', false,
         'recipientVerified', true,
+        'recipient', customer_email,
         'templateKey', 'TELLOYA_ACTIVATION_CONFIRMATION',
         'templateStatus', template_status,
-        'checks', checks
+        'templateVersion', template_version,
+        'templateSubject', template_subject,
+        'templateBody', template_body,
+        'customerName', customer_name,
+        'businessName', business_name,
+        'locationName', location_name,
+        'requirements', requirements
       );
     END IF;
     INSERT INTO admin_private.telloya_activation_welcome_previews (
@@ -666,7 +875,7 @@ BEGIN
     'activationPermitted', false,
     'queued', false,
     'delivered', false,
-    'checks', checks
+    'requirements', requirements
   );
   INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
   VALUES (p_request, actor, fingerprint, outcome);
@@ -674,13 +883,58 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text)
+REVOKE ALL ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text)
+GRANT EXECUTE ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
   TO service_role;
 
-COMMENT ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text) IS
-  'Audited per-subscription activation control. evaluate, suspend and recover stay closed: activationPermitted and live are false, no release row is inserted, and service_provisions is not changed. welcome previews TELLOYA_ACTIVATION_CONFIRMATION for a verified recipient and does not queue or send. The template is not approved. A later controlled release is a separate reviewed change: record forwarding from the customer''s own number, record a production provider configuration, then insert one scoped release. Only after that may a later change consider the live constraint. Rollback revokes that release or sets this control to suspended. Neither writes LIVE. An admitted call keeps the period it was admitted on. No call-duration cap or numeric abuse limit is introduced here. Repeated calls are not held in advance. An exhausted allowance denies the next reservation only. Provider configuration that is missing, or a production environment, stays fail-closed. Diagnostics stay on the existing admission_unbound reason and do not store extra caller detail. Owner decisions that remain open: a maximum call duration, numeric abuse limits, whether forwarding must be verified before payment, when this welcome template may be approved for a real send, production provider verification, and physical forwarding. Actual Retell agent_version propagation on live lifecycle events is unverified.';
+COMMENT ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb) IS
+  'Audited per-subscription activation control. evaluate returns the existing activation readiness checklist and does not invent privacy evidence. suspend denies the next admission for that location. recover revokes an open location release and does not create one. release inserts nothing. welcome renders fields for the draft template. welcome_queue inserts a communication only when that template is already APPROVED, and it does not mark the message delivered. admin_commercial_activation_v1 stays closed. No LIVE change and no environment-wide release row.';
+
+CREATE FUNCTION public.admin_telloya_activation_welcome_claim_v1(p_communication uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  comm public.communications;
+BEGIN
+  IF p_communication IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid', 'delivered', false);
+  END IF;
+  SELECT * INTO comm FROM public.communications WHERE id = p_communication;
+  IF comm.id IS NULL
+    OR comm.template_key IS DISTINCT FROM 'TELLOYA_ACTIVATION_CONFIRMATION'
+    OR comm.lifecycle IS DISTINCT FROM 'QUEUED'
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'not_queued', 'delivered', false);
+  END IF;
+  IF comm.delivery_status IS DISTINCT FROM 'NONE' THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'replay',
+      'delivered', comm.delivery_status = 'DELIVERED',
+      'deliveryStatus', comm.delivery_status
+    );
+  END IF;
+  RETURN pg_catalog.jsonb_build_object(
+    'status', 'held',
+    'reason', 'activation_send_closed',
+    'delivered', false,
+    'deliveryStatus', comm.delivery_status,
+    'communicationId', comm.id
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.admin_telloya_activation_welcome_claim_v1(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_telloya_activation_welcome_claim_v1(uuid)
+  TO service_role;
+
+COMMENT ON FUNCTION public.admin_telloya_activation_welcome_claim_v1(uuid) IS
+  'Reads one queued activation confirmation and holds it. It does not call a mail provider and does not set delivery to DELIVERED.';
 
 -- A suspended control uses the existing suspended customer copy.
 -- A closed control does not invent an answering state.

@@ -1,0 +1,187 @@
+import "server-only"
+import { NextRequest, NextResponse } from "next/server"
+import { privateResponseHeaders } from "../access"
+import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
+import { backend, tokenHash, validToken } from "../auth/backend"
+import { adminCommandOriginError } from "../auth/command-origin"
+import { authConfig, sessionCookie } from "../auth/config"
+import { isUuid } from "../records/model"
+import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+import { renderTelloyaActivationConfirmation, telloyaActivationFingerprint } from "../../../../lib/email/telloya-activation"
+
+const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
+  NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
+
+const operations = new Set(["evaluate", "suspend", "recover", "release", "welcome", "welcome_queue"])
+
+function guard(request: NextRequest) {
+  if (!commercialSetupQueueEnabled()) return reply("Telloya activation controls are not switched on. Live answering stays off.", 403)
+  const config = authConfig()
+  if (!config) return reply("The workspace is unavailable. Please try again shortly.", 503)
+  const originMessage = adminCommandOriginError(
+    request.headers.get("origin"),
+    request.nextUrl.origin,
+    config,
+    "Reload this page and try again.",
+  )
+  if (originMessage) return reply(originMessage, 403)
+  if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return reply("Reload this page and try again.", 415)
+  const token = request.cookies.get(sessionCookie)?.value
+  const key = request.headers.get("idempotency-key")
+  if (!validToken(token)) return reply("Please sign in again.", 401)
+  if (!isUuid(key)) return reply("Reload the form and try again.", 400)
+  return { token, key }
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null
+}
+
+export async function adminTelloyaActivation(request: NextRequest) {
+  const gate = guard(request)
+  if (gate instanceof NextResponse) return gate
+  let body: Record<string, unknown>
+  try {
+    body = await request.json() as Record<string, unknown>
+  } catch {
+    return reply("Activation stays closed.", 400)
+  }
+  if (typeof body.operation !== "string" || !operations.has(body.operation)) return reply("Activation stays closed.", 400)
+  if (!isUuid(body.subscriptionId) || !isUuid(body.locationId)) return reply("Activation stays closed.", 400)
+  if (typeof body.subscriptionVersion !== "number" || !Number.isInteger(body.subscriptionVersion) || body.subscriptionVersion < 1) {
+    return reply("Activation stays closed.", 400)
+  }
+  const environment = body.environment === "production" ? "production" : "dev"
+  const operation = body.operation
+  try {
+    if (operation === "welcome" || operation === "welcome_queue") {
+      const preview = await backend().rpc<Record<string, unknown>>("admin_telloya_activation_command_v1", {
+        p_token: tokenHash(gate.token),
+        p_request: operation === "welcome" ? gate.key : crypto.randomUUID(),
+        p_subscription: body.subscriptionId,
+        p_location: body.locationId,
+        p_version: body.subscriptionVersion,
+        p_environment: environment,
+        p_operation: "welcome",
+        p_payload: {},
+      })
+      if (preview.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+      if (preview.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+      if (preview.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
+      if (preview.status === "denied") {
+        const reason = preview.reason === "recipient_unverified"
+          ? "The activation note was not prepared. This customer has no verified email for the account on the subscription."
+          : "Activation stays closed."
+        return reply(reason, 403, { live: false, activationPermitted: false, queued: false, delivered: false })
+      }
+      const rendered = preview.status === "draft" || preview.templateStatus === "APPROVED"
+        ? renderTelloyaActivationConfirmation({
+          customerName: text(preview.customerName),
+          businessName: text(preview.businessName) ?? "",
+          locationName: text(preview.locationName) ?? "",
+          recipient: text(preview.recipient) ?? "",
+          templateSubject: text(preview.templateSubject) ?? "",
+          templateBody: text(preview.templateBody) ?? "",
+          templateVersion: typeof preview.templateVersion === "number" ? preview.templateVersion : 0,
+        })
+        : null
+      if (operation === "welcome") {
+        if (!rendered) return reply("The activation note could not be prepared. Nothing was sent.", 403, { queued: false, delivered: false, live: false })
+        return NextResponse.json({
+          message: "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
+          ...preview,
+          html: rendered.html,
+          text: rendered.text,
+          subject: rendered.subject,
+          queued: false,
+          delivered: false,
+          live: false,
+          activationPermitted: false,
+        }, { headers: privateResponseHeaders })
+      }
+      if (preview.templateStatus !== "APPROVED" || !rendered) {
+        return reply("The activation template is still a draft, so nothing was queued or sent.", 403, {
+          status: "skipped_draft_template",
+          templateStatus: preview.templateStatus ?? "DRAFT",
+          queued: false,
+          delivered: false,
+          live: false,
+          activationPermitted: false,
+        })
+      }
+      const fingerprint = telloyaActivationFingerprint({
+        templateVersion: typeof preview.templateVersion === "number" ? preview.templateVersion : 0,
+        subscriptionId: String(body.subscriptionId),
+        locationId: String(body.locationId),
+        recipient: text(preview.recipient) ?? "",
+        html: rendered.html,
+        text: rendered.text,
+      })
+      const queued = await backend().rpc<Record<string, unknown>>("admin_telloya_activation_command_v1", {
+        p_token: tokenHash(gate.token),
+        p_request: gate.key,
+        p_subscription: body.subscriptionId,
+        p_location: body.locationId,
+        p_version: body.subscriptionVersion,
+        p_environment: environment,
+        p_operation: "welcome_queue",
+        p_payload: {
+          renderedHtml: rendered.html,
+          renderedText: rendered.text,
+          contentFingerprint: fingerprint,
+        },
+      })
+      if (queued.status === "queued" || queued.status === "replay") {
+        return NextResponse.json({
+          message: "The approved activation note is queued. Queued is not delivered, and no mail provider was called.",
+          ...queued,
+          delivered: false,
+          live: false,
+          activationPermitted: false,
+        }, { headers: privateResponseHeaders })
+      }
+      return reply("The activation note was not queued. Nothing was sent.", 403, { ...queued, delivered: false, live: false })
+    }
+
+    const result = await backend().rpc<Record<string, unknown>>("admin_telloya_activation_command_v1", {
+      p_token: tokenHash(gate.token),
+      p_request: gate.key,
+      p_subscription: body.subscriptionId,
+      p_location: body.locationId,
+      p_version: body.subscriptionVersion,
+      p_environment: environment,
+      p_operation: operation,
+      p_payload: {},
+    })
+    if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+    if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+    if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
+    if (result.status === "denied" && result.reason === "live_constraint_present") {
+      return reply("A customer release cannot be opened while live activation is constrained. Nothing was released.", 403, result)
+    }
+    if (result.status === "denied" && result.reason === "prerequisites_outstanding") {
+      return reply("A customer release cannot be opened while readiness requirements are outstanding. Nothing was released.", 403, result)
+    }
+    if (result.status === "suspended") {
+      return NextResponse.json({
+        message: "This location is suspended. A new customer call is not admitted. An admitted call can still finish. Live answering stays off.",
+        ...result,
+        live: false,
+        activationPermitted: false,
+      }, { headers: privateResponseHeaders })
+    }
+    if (result.status === "closed") {
+      return NextResponse.json({
+        message: operation === "recover"
+          ? "Suspension is cleared and any open customer release for this location is revoked. Live answering stays off."
+          : "Live activation stays closed. The receptionist is not answering calls.",
+        ...result,
+        live: false,
+        activationPermitted: false,
+      }, { headers: privateResponseHeaders })
+    }
+    return reply("Activation stays closed.", 403, { live: false, activationPermitted: false })
+  } catch {
+    return reply("Activation stays closed. Reload the customer before trying again.", 503)
+  }
+}

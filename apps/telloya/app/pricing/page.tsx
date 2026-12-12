@@ -221,6 +221,10 @@ export default function Pricing() {
               </article>
             ))}
           </div>
+          <p className={styles.setupHelp}>
+            <Link href="/call-forwarding">Call Forwarding Help Centre</Link>
+            {" — "}typical UK provider notes. Compatibility is still confirmed before a service starts.
+          </p>
         </section>
 
         {/* International */}

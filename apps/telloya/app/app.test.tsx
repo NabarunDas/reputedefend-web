@@ -15,6 +15,7 @@ import {
   PRODUCTION_CUSTOMER_PORTAL_HREF,
   DEV_CUSTOMER_PORTAL_HREF,
 } from "../../../lib/customer-portal-href"
+import { listSitemapPaths } from "@/lib/call-forwarding"
 
 describe("Telloya Branding", () => {
   it("uses the exact approved 3D Connected T lockup and original wordmark", () => {
@@ -373,7 +374,6 @@ describe("Pre-launch Behavior", () => {
     
     const result = sitemap()
     expect(Array.isArray(result)).toBe(true)
-    expect(result.length).toBe(11)
     expect(result[0].url).toBe("https://telloya.com")
     expect(result.map((entry) => entry.url)).toEqual([
       "https://telloya.com",
@@ -387,6 +387,7 @@ describe("Pre-launch Behavior", () => {
       "https://telloya.com/cookies",
       "https://telloya.com/privacy",
       "https://telloya.com/terms",
+      ...listSitemapPaths().map((path) => `https://telloya.com${path}`),
     ])
     expect(result.every((entry) => !("lastModified" in entry))).toBe(true)
     

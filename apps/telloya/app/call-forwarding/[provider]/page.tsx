@@ -1,0 +1,225 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
+import {
+  CALL_FORWARDING_REVIEWED_ON,
+  categoryLabels,
+  compatibilityLabels,
+  getProviderGuide,
+  listProviderGuides,
+  providerJsonLd,
+  relatedGuides,
+  showSupportCtaProminently,
+  sourceKindLabels,
+  TELLOYA_NUMBER_PLACEHOLDER,
+} from "@/lib/call-forwarding"
+import { CopyCode } from "../copy-code"
+import { ProviderMark } from "../provider-mark"
+import { CallForwardingSupportCta } from "../support-cta"
+import styles from "../call-forwarding.module.css"
+
+type Params = { provider: string }
+
+export function generateStaticParams() {
+  return listProviderGuides().map((guide) => ({ provider: guide.slug }))
+}
+
+export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
+  const { provider } = await params
+  const guide = getProviderGuide(provider)
+  if (!guide) return {}
+  const path = `/call-forwarding/${guide.slug}`
+  return {
+    title: absolutePageTitle(guide.seoTitle),
+    description: guide.seoDescription,
+    alternates: { canonical: path },
+    ...pageSocialMetadata({ title: guide.seoTitle, description: guide.seoDescription, path }),
+  }
+}
+
+export default async function CallForwardingProviderPage({ params }: { params: Promise<Params> }) {
+  const { provider } = await params
+  const guide = getProviderGuide(provider)
+  if (!guide) notFound()
+
+  const related = relatedGuides(guide)
+  const prominent = showSupportCtaProminently(guide)
+  const successor = guide.successorSlug ? getProviderGuide(guide.successorSlug) : undefined
+
+  return (
+    <div className={styles.page}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(providerJsonLd(guide)) }} />
+      <section className={styles.hero} aria-labelledby="provider-title">
+        <div className={styles.heroContent}>
+          <ol className={styles.breadcrumbs}>
+            <li><Link href="/">Home</Link></li>
+            <li><Link href="/call-forwarding">Call forwarding</Link></li>
+            <li aria-current="page">{guide.name}</li>
+          </ol>
+          <div className={styles.heroBrand}>
+            <ProviderMark slug={guide.slug} name={guide.name} size="lg" />
+            <p className={styles.eyebrow}>{categoryLabels[guide.category]} · {guide.serviceType}</p>
+          </div>
+          <h1 id="provider-title" className={styles.heroTitle}>{guide.name} call forwarding</h1>
+          <p className={styles.heroLead}>{guide.intro}</p>
+        </div>
+      </section>
+
+      <div className={styles.body}>
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="compat-title">
+          <div className={styles.guideHeader}>
+            <div className={styles.compatBanner}>
+              <span className={`${styles.status} ${styles[`status_${guide.compatibility}`]}`}>
+                {compatibilityLabels[guide.compatibility]}
+              </span>
+              {guide.directoryStatus === "legacy" ? <span className={styles.legacyMark}>Discontinued brand</span> : null}
+              {guide.hostNetwork ? <span>Host network: {guide.hostNetwork}</span> : null}
+            </div>
+            <h2 id="compat-title">Compatibility</h2>
+            <p>{guide.summary}</p>
+            <p>{guide.recommendedForTelloya}</p>
+            {successor ? (
+              <p>
+                Current instructions: <Link className={styles.textLink} href={`/call-forwarding/${successor.slug}`}>{successor.name} guide</Link>
+              </p>
+            ) : null}
+            <p>
+              Use the labelled placeholder <span className={styles.placeholder}>{TELLOYA_NUMBER_PLACEHOLDER}</span> until Telloya allocates your number.
+              Wait until Telloya confirms a connection test is ready before activating forwarding.
+            </p>
+          </div>
+          {prominent ? <CallForwardingSupportCta prominence="prominent" headingId="provider-support-cta" /> : null}
+        </section>
+
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="tariffs-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="tariffs-title" className={styles.sectionTitle}>Plans and <em>restrictions.</em></h2>
+          </div>
+          <ul className={styles.cardGrid}>
+            {guide.tariffs.map((tariff) => (
+              <li key={tariff.name} className={styles.glassCard}>
+                <p className={styles.cardMeta}>
+                  <span className={`${styles.status} ${styles[`status_${tariff.compatibility}`]}`}>
+                    {compatibilityLabels[tariff.compatibility]}
+                  </span>
+                </p>
+                <h3>{tariff.name}</h3>
+                <p>{tariff.notes}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="actions-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="actions-title" className={styles.sectionTitle}>Forwarding <em>types.</em></h2>
+            <p className={styles.sectionLead}>Unanswered, busy and unreachable are conditional. All-call forwarding is unconditional and is not Telloya&apos;s standard missed-call setup.</p>
+          </div>
+          <div className={styles.actionGrid}>
+            {guide.actions.map((action) => (
+              <article key={action.kind} className={`${styles.glassCard} ${styles.actionCard} ${action.kind === "all" ? styles.unconditional : ""}`}>
+                <p className={styles.kindMark}>{action.kind === "all" ? "Unconditional" : "Conditional"}</p>
+                <h3>{action.title}</h3>
+                <p>{action.summary}</p>
+                {action.confirmationRequired ? <p className={styles.confirmNote}>Confirmation required — do not treat unpublished or guessed codes as official.</p> : null}
+                {action.appliesTo ? (
+                  <p className={styles.appliesTo}>
+                    <strong>Applies to:</strong> {action.appliesTo}
+                  </p>
+                ) : null}
+                {action.activate ? <CopyCode value={action.activate} label={`${action.title} activation code`} /> : <p>No verified activation code is published here.</p>}
+                {action.check ? <p>Check status: <strong>{action.check}</strong></p> : null}
+                {action.cancel ? <p>Cancel: <strong>{action.cancel}</strong></p> : null}
+                {action.notes ? <p>{action.notes}</p> : null}
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="setup-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="setup-title" className={styles.sectionTitle}>Activation, checks and <em>reversal.</em></h2>
+          </div>
+          <ol className={styles.plainList}>
+            {guide.setupSteps.map((step) => <li key={step}>{step}</li>)}
+          </ol>
+          <article className={styles.glassCard}>
+            <h3>Voicemail and restoration</h3>
+            <p>{guide.voicemail}</p>
+            <p>{guide.restoration}</p>
+          </article>
+        </section>
+
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="charges-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="charges-title" className={styles.sectionTitle}>Potential <em>provider charges.</em></h2>
+          </div>
+          <p className={styles.sectionLead}>{guide.charges}</p>
+        </section>
+
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="trouble-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="trouble-title" className={styles.sectionTitle}>Troubleshooting</h2>
+          </div>
+          <div className={styles.methodGrid}>
+            {guide.troubleshooting.map((item) => (
+              <article key={item.title} className={styles.glassCard}>
+                <h3>{item.title}</h3>
+                <p>{item.body}</p>
+              </article>
+            ))}
+          </div>
+          {guide.unsupportedGuidance ? <p className={styles.sectionLead}>{guide.unsupportedGuidance}</p> : null}
+        </section>
+
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="support-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="support-title" className={styles.sectionTitle}>Provider support and <em>sources.</em></h2>
+            <p className={styles.reviewed}>Last reviewed {formatReviewedDate(guide.lastReviewed)}. Dates are the day these official pages were checked, not a promise that the provider will never change a code.</p>
+          </div>
+          <ul className={styles.plainList}>
+            {guide.support.map((item) => (
+              <li key={item.href}>
+                <a href={item.href} rel="noopener noreferrer">{item.label}</a>
+              </li>
+            ))}
+          </ul>
+          <div className={styles.sources}>
+            {guide.sources.map((source) => (
+              <article key={source.url} className={styles.sourceCard}>
+                <p><a href={source.url} rel="noopener noreferrer">{source.label}</a></p>
+                <p>
+                  {sourceKindLabels[source.kind ?? "official-help"]} · {source.publisher} · reviewed {formatReviewedDate(source.reviewed)}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {related.length > 0 ? (
+          <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="related-title">
+            <div className={styles.sectionHeader}>
+              <h2 id="related-title" className={styles.sectionTitle}>Related <em>guides.</em></h2>
+            </div>
+            <ul className={styles.relatedList}>
+              {related.map((item) => (
+                <li key={item.slug}><Link href={`/call-forwarding/${item.slug}`}>{item.name}</Link></li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <div className={styles.sectionWrap}>
+          {prominent ? null : <CallForwardingSupportCta headingId="provider-support-cta" />}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function formatReviewedDate(value: string) {
+  if (value !== CALL_FORWARDING_REVIEWED_ON && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const [year, month, day] = value.split("-").map(Number)
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(new Date(year, month - 1, day))
+}

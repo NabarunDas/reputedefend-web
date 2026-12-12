@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { TelloyaEnquiryForm } from "@/components/telloya-enquiry-form"
 import { getEnquiryCapabilities } from "@/lib/enquiry-contract"
@@ -143,6 +144,10 @@ export default async function EnquirePage({
               <section className={styles.info} aria-labelledby="info-title">
                 <h2 id="info-title">Before you enquire</h2>
                 <p>No payment is needed to enquire. We&apos;ll confirm the advertised price and your telephone setup before you decide.</p>
+                <p>
+                  If you want to read typical UK forwarding steps first, open the{" "}
+                  <Link href="/call-forwarding">Call Forwarding Help Centre</Link>. It is optional and does not change this form.
+                </p>
               </section>
             )}
           </aside>

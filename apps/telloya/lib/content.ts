@@ -303,7 +303,7 @@ export const howItWorksContent = {
       {
         title: "Check provider compatibility",
         description:
-          "Support varies by provider and country. We can help check whether your current provider can forward unanswered calls. This page does not list carriers as supported.",
+          "Support varies by provider and country. We can help check whether your current provider can forward unanswered calls. This page does not list carriers as supported. Provider-by-provider notes live in the Call Forwarding Help Centre, and compatibility is still confirmed before a service starts.",
       },
       {
         title: "Configure forwarding rules",
@@ -318,6 +318,10 @@ export const howItWorksContent = {
     ],
     note:
       "We provide setup guidance, but the forwarding configuration itself depends on your telephone provider. If forwarding isn't supported or doesn't work reliably, Telloya may not be suitable for your setup.",
+    helpCentre: {
+      label: "Open the Call Forwarding Help Centre",
+      href: "/call-forwarding",
+    },
   },
   limitations: {
     eyebrow: "Before you start",
@@ -827,7 +831,7 @@ export const pricingContent = {
       {
         title: "Provider-dependent compatibility",
         description:
-          "Call forwarding, numbers, languages and activation depend on provider and location compatibility.",
+          "Call forwarding, numbers, languages and activation depend on provider and location compatibility. The Call Forwarding Help Centre explains typical UK provider settings. It is not a guarantee, and it is not a required step in the enquiry form.",
       },
     ],
   },
@@ -925,6 +929,7 @@ export const footerContent = {
         { label: "Pricing", href: "/pricing" },
         { label: "Relaunch Guard", href: "/relaunch-guard" },
         { label: "Enquire", href: "/enquire" },
+        { label: "Call forwarding help", href: "/call-forwarding" },
       ],
     },
     {

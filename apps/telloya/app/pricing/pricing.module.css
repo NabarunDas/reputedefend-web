@@ -541,6 +541,20 @@
   margin: 0;
 }
 
+.setupHelp {
+  max-width: 720px;
+  margin: 22px auto 0;
+  text-align: center;
+  color: #bdd0c1;
+  font-size: .9rem;
+  line-height: 1.6;
+}
+
+.setupHelp a {
+  color: #cffd9a;
+  font-weight: 700;
+}
+
 /* International List */
 .internationalList {
   list-style: none;

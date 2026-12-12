@@ -28,3 +28,10 @@ Advisory Help Centre links live in the authenticated customer portal:
 - `carrierName` maps to a published `/call-forwarding/[provider]` slug, or to the directory.
 - Guides open in a new tab. Customers who cannot forward use `/portal/messages?product=telloya`, not a sales enquiry.
 - The answering number stays off Setup Centre until the connection page. Live-activation safeguards are unchanged.
+
+## Directory identity
+
+- Official provider logos are used only where a copyright-clear source is recorded in `apps/telloya/public/call-forwarding/providers/SOURCES.md`.
+- Marks are not recoloured or redrawn. Where permission is not documented, the directory shows a neutral name-card.
+- Discontinued brands are hidden until the visitor chooses to include them.
+- A trademark and independence disclaimer sits under the mosaic. The Android robot uses Google's CC BY 3.0 attribution.

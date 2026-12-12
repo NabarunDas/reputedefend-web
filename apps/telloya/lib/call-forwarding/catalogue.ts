@@ -67,7 +67,7 @@ export function filterDirectoryCards(
   options: { query?: string; category?: ProviderCategory | "all"; includeLegacy?: boolean } = {},
 ): DirectoryCard[] {
   const category = options.category ?? "all"
-  const includeLegacy = options.includeLegacy ?? true
+  const includeLegacy = options.includeLegacy ?? false
   return cards.filter((card) => {
     if (!includeLegacy && card.directoryStatus === "legacy") return false
     if (category !== "all" && card.category !== category) return false

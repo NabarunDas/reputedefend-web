@@ -1,4 +1,57 @@
-// Customer-facing guides. Evidence and decisions are documented separately.\nimport type { ProviderGuide } from "./types"\n\nexport const providerGuides: readonly ProviderGuide[] = [
+// Customer-facing content. Provider evidence and editorial decisions are recorded in docs/telloya/marketing/call-forwarding-content-review.md.
+import type { ProviderGuide, ForwardingAction, ForwardingKind } from "./types"
+
+const baseActions: readonly ForwardingAction[] = [
+  {
+    "kind": "unanswered",
+    "title": "Forward missed calls",
+    "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
+    "activate": null,
+    "check": null,
+    "cancel": null,
+    "confirmationRequired": true,
+    "appliesTo": null,
+    "notes": ""
+  },
+  {
+    "kind": "busy",
+    "title": "Forward calls when busy",
+    "summary": "Calls can be redirected when your line is busy.",
+    "activate": null,
+    "check": null,
+    "cancel": null,
+    "confirmationRequired": true,
+    "appliesTo": null,
+    "notes": ""
+  },
+  {
+    "kind": "unreachable",
+    "title": "Forward calls when unavailable",
+    "summary": "Calls can be redirected when your phone is off or cannot be reached.",
+    "activate": null,
+    "check": null,
+    "cancel": null,
+    "confirmationRequired": true,
+    "appliesTo": null,
+    "notes": ""
+  },
+  {
+    "kind": "all",
+    "title": "Forward all calls",
+    "summary": "Every incoming call is redirected immediately, without ringing your phone.",
+    "activate": null,
+    "check": null,
+    "cancel": null,
+    "confirmationRequired": true,
+    "appliesTo": null,
+    "notes": ""
+  }
+]
+
+type Code = Pick<ForwardingAction, "activate" | "check" | "cancel" | "appliesTo" | "notes">
+type GuideContent = Omit<ProviderGuide, "actions"> & { codes?: Partial<Record<ForwardingKind, Code>> }
+
+const content: readonly GuideContent[] = [
   {
     "slug": "ee",
     "name": "EE",
@@ -15,9 +68,9 @@
     ],
     "summary": "EE Business supports call diversion. On a personal contract, confirm that your intended business use is allowed. EE pay as you go is not suitable for external call forwarding.",
     "seoTitle": "EE call forwarding | Plans and setup",
-    "seoDescription": "EE call forwarding: EE Business supports call diversion. On a personal contract, confirm that your intended business use is allowed. EE pay as you go is not suitable for external call forwarding. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "EE call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Find out which EE plans can redirect missed calls to another telephone number.",
-    "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
+    "recommendedForTelloya": "For eligible contracts, ask EE for the missed-call method and the steps to reverse it.",
     "tariffs": [
       {
         "name": "Pay monthly",
@@ -33,52 +86,6 @@
         "name": "EE Business",
         "compatibility": "supported",
         "notes": "EE Business documents forwarding to another UK number. Set it up on your handset."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "EE's standard voicemail number is 222. Ask EE how to restore your previous settings before changing a diversion.",
@@ -154,7 +161,7 @@
     ],
     "summary": "Check with O2 whether your plan permits missed-call forwarding to another UK number. Voicemail settings alone do not establish that this is available.",
     "seoTitle": "O2 call forwarding | Check your plan",
-    "seoDescription": "O2 call forwarding: Check with O2 whether your plan permits missed-call forwarding to another UK number. Voicemail settings alone do not establish that this is available. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "O2 call forwarding: check your plan and get help connecting your business number.",
     "intro": "Check with O2 whether your plan permits missed-call forwarding to another UK number. Voicemail settings alone do not establish that this is available.",
     "recommendedForTelloya": "Speak to your provider and our team before changing your telephone settings.",
     "tariffs": [
@@ -167,52 +174,6 @@
         "name": "Pay as you go",
         "compatibility": "unverified",
         "notes": "Confirm availability and charges with O2."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "O2 voicemail uses 901. If you change any settings, ask O2 how to restore the original destinations.",
@@ -277,7 +238,7 @@
     ],
     "summary": "Vodafone supports forwarding to other UK numbers on eligible pay-monthly plans. Pay as you go only permits diversion to voicemail.",
     "seoTitle": "Vodafone call forwarding | Plans and setup",
-    "seoDescription": "Vodafone call forwarding: Vodafone supports forwarding to other UK numbers on eligible pay-monthly plans. Pay as you go only permits diversion to voicemail. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Vodafone call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Use Vodafone's missed-call forwarding option on a plan that permits your business use.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -297,54 +258,8 @@
         "notes": "Confirm the forwarding method and charges for your business plan."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": "**61*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
-        "check": "*#61#",
-        "cancel": "##61#",
-        "confirmationRequired": false,
-        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
-        "notes": "Use your assigned Telloya number, not the placeholder."
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": "**67*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
-        "check": "*#67#",
-        "cancel": "##67#",
-        "confirmationRequired": false,
-        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
-        "notes": "Only add this option if agreed with our team."
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": "**62*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
-        "check": "*#62#",
-        "cancel": "##62#",
-        "confirmationRequired": false,
-        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
-        "notes": "Only add this option if agreed with our team."
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": "**21*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
-        "check": "*#21#",
-        "cancel": "##21#",
-        "confirmationRequired": false,
-        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
-        "notes": "Not the standard Telloya setup. Only use if agreed with our team."
-      }
-    ],
     "voicemail": "1211 restores Vodafone's usual voicemail service; it does not restore custom forwarding settings.",
-    "charges": "Ask your provider whether calls forwarded to your assigned Telloya number are included in your plan or charged separately.",
+    "charges": "Check with Vodafone whether calls to your assigned Telloya number use your allowance or incur a separate charge. Telloya usage is billed separately under your agreed plan.",
     "troubleshooting": [
       {
         "title": "Need help connecting?",
@@ -386,11 +301,41 @@
       "Confirm your plan allows external forwarding for your business.",
       "Record your existing forwarding destinations, ring time and voicemail settings before making any changes.",
       "Wait until Telloya confirms your number is ready for a connection test.",
-      "Use the missed-call code below from your Vodafone line. Enter +44 followed by the remaining digits of your Telloya number, without the first 0 or another +44.",
+      "Use the missed-call code in this guide from your Vodafone line. Enter +44 followed by the remaining digits of your Telloya number, without the first 0 or another +44.",
       "Make a test call from another phone with Telloya's guidance. Check that your phone rings first and an unanswered call reaches the agreed destination."
     ],
     "restoration": "Cancel unanswered forwarding with ##61#. Restore the previous destination and ring time. ##002# clears all diversions, so use it only if you intend to reset every forwarding rule.",
-    "unsupportedGuidance": "Pay as you go cannot forward to Telloya. Phone settings do not override this restriction."
+    "unsupportedGuidance": "Pay as you go cannot forward to Telloya. Phone settings do not override this restriction.",
+    "codes": {
+      "unanswered": {
+        "activate": "**61*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
+        "check": "*#61#",
+        "cancel": "##61#",
+        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
+        "notes": "Use your assigned Telloya number, not the placeholder."
+      },
+      "busy": {
+        "activate": "**67*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
+        "check": "*#67#",
+        "cancel": "##67#",
+        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
+        "notes": "Only add this option if agreed with our team."
+      },
+      "unreachable": {
+        "activate": "**62*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
+        "check": "*#62#",
+        "cancel": "##62#",
+        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
+        "notes": "Only add this option if agreed with our team."
+      },
+      "all": {
+        "activate": "**21*+44YOUR TELLOYA NUMBER WITHOUT LEADING 0#",
+        "check": "*#21#",
+        "cancel": "##21#",
+        "appliesTo": "Eligible pay-monthly plans only. Not PAYG. Confirm business use with Vodafone.",
+        "notes": "Not the standard Telloya setup. Only use if agreed with our team."
+      }
+    }
   },
   {
     "slug": "three",
@@ -408,7 +353,7 @@
     ],
     "summary": "Ask Three to confirm whether your particular plan permits missed-call forwarding and business use.",
     "seoTitle": "Three call forwarding | Check your plan",
-    "seoDescription": "Three call forwarding: Ask Three to confirm whether your particular plan permits missed-call forwarding and business use. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Three call forwarding: check your plan and get help connecting your business number.",
     "intro": "Ask Three to confirm whether your particular plan permits missed-call forwarding and business use.",
     "recommendedForTelloya": "Speak to your provider and our team before changing your telephone settings.",
     "tariffs": [
@@ -416,52 +361,6 @@
         "name": "Three service",
         "compatibility": "unverified",
         "notes": "Ask Three to confirm whether your particular plan permits missed-call forwarding and business use."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -510,7 +409,7 @@
     ],
     "summary": "giffgaff offers call forwarding, but its consumer terms limit use to personal, non-commercial purposes. It is not a standard Telloya business connection.",
     "seoTitle": "giffgaff call forwarding | Connection options",
-    "seoDescription": "giffgaff call forwarding: giffgaff offers call forwarding, but its consumer terms limit use to personal, non-commercial purposes. It is not a standard Telloya business connection. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "giffgaff call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "giffgaff offers call forwarding, but its consumer terms limit use to personal, non-commercial purposes. It is not a standard Telloya business connection.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -520,58 +419,12 @@
         "notes": "Technical forwarding is available, but the consumer service is for personal use only."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Keep your existing voicemail settings. giffgaff can help if you need to change them.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "giffgaff includes eligible UK forwarding in its plan allowance. The personal-use restriction still applies.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
     "support": [
@@ -624,7 +477,7 @@
     ],
     "summary": "SMARTY offers call forwarding for personal use. Its service is intended for consumers, not business accounts, so we do not recommend it for a Telloya business connection.",
     "seoTitle": "SMARTY call forwarding | Connection options",
-    "seoDescription": "SMARTY call forwarding: SMARTY offers call forwarding for personal use. Its service is intended for consumers, not business accounts, so we do not recommend it for a Telloya business connection. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "SMARTY call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "SMARTY offers call forwarding for personal use. Its service is intended for consumers, not business accounts, so we do not recommend it for a Telloya business connection.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -634,58 +487,12 @@
         "notes": "Personal-use service; confirm an appropriate business connection with our team."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "Keep your existing plan unchanged. Ask SMARTY about personal-use forwarding charges if needed.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
     "support": [
@@ -738,7 +545,7 @@
     ],
     "summary": "Tesco Mobile's pay-monthly terms say call forwarding is not available. Check with Tesco Mobile if you have a pay-as-you-go plan.",
     "seoTitle": "Tesco Mobile call forwarding | Plans and setup",
-    "seoDescription": "Tesco Mobile call forwarding: Tesco Mobile's pay-monthly terms say call forwarding is not available. Check with Tesco Mobile if you have a pay-as-you-go plan. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Tesco Mobile call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Tesco Mobile's pay-monthly terms say call forwarding is not available. Check with Tesco Mobile if you have a pay-as-you-go plan.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -751,52 +558,6 @@
         "name": "Pay as you go",
         "compatibility": "unverified",
         "notes": "Ask Tesco Mobile about external forwarding and permitted use."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -851,7 +612,7 @@
     ],
     "summary": "Sky Mobile documents charges for forwarded calls, but its consumer plans are intended for personal use. Confirm a suitable business connection before changing settings.",
     "seoTitle": "Sky Mobile call forwarding | Plans and setup",
-    "seoDescription": "Sky Mobile call forwarding: Sky Mobile documents charges for forwarded calls, but its consumer plans are intended for personal use. Confirm a suitable business connection before changing settings. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Sky Mobile call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Sky Mobile and Sky Talk home telephone services are different. This guide is for your mobile SIM.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -859,52 +620,6 @@
         "name": "Sky Mobile service",
         "compatibility": "restricted",
         "notes": "Consumer plans are intended for personal use. Ask Sky whether your intended business use is permitted."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -967,7 +682,7 @@
     ],
     "summary": "iD Mobile lists forwarding to standard UK numbers in its call-charge information. Ask iD to confirm business use and missed-call setup for your plan.",
     "seoTitle": "iD Mobile call forwarding | Plans and setup",
-    "seoDescription": "iD Mobile call forwarding: iD Mobile lists forwarding to standard UK numbers in its call-charge information. Ask iD to confirm business use and missed-call setup for your plan. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "iD Mobile call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "iD Mobile lists forwarding to standard UK numbers in its call-charge information. Ask iD to confirm business use and missed-call setup for your plan.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -975,52 +690,6 @@
         "name": "iD Mobile service",
         "compatibility": "restricted",
         "notes": "iD Mobile lists forwarding to standard UK numbers in its call-charge information. Ask iD to confirm business use and missed-call setup for your plan."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -1073,7 +742,7 @@
     ],
     "summary": "VOXI's acceptable use policy restricts business use and use of call-forwarding services. Speak to us about a different business connection.",
     "seoTitle": "VOXI call forwarding | Connection options",
-    "seoDescription": "VOXI call forwarding: VOXI's acceptable use policy restricts business use and use of call-forwarding services. Speak to us about a different business connection. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "VOXI call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "VOXI's acceptable use policy restricts business use and use of call-forwarding services. Speak to us about a different business connection.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -1083,58 +752,12 @@
         "notes": "The consumer terms are not suitable for a standard Telloya business connection."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "Ask your provider whether calls forwarded to your assigned Telloya number are included in your plan or charged separately.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
     "support": [
@@ -1178,7 +801,7 @@
     ],
     "summary": "Talkmobile excludes call diversion unless separately agreed and restricts its consumer service to personal use.",
     "seoTitle": "Talkmobile call forwarding | Connection options",
-    "seoDescription": "Talkmobile call forwarding: Talkmobile excludes call diversion unless separately agreed and restricts its consumer service to personal use. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Talkmobile call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "Talkmobile excludes call diversion unless separately agreed and restricts its consumer service to personal use.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -1188,58 +811,12 @@
         "notes": "Talkmobile excludes call diversion unless separately agreed and restricts its consumer service to personal use."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "Ask your provider whether calls forwarded to your assigned Telloya number are included in your plan or charged separately.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
     "support": [
@@ -1290,7 +867,7 @@
     ],
     "summary": "Ask Asda Mobile to confirm whether your service supports forwarding missed business calls to another UK number.",
     "seoTitle": "Asda Mobile call forwarding | Check your plan",
-    "seoDescription": "Asda Mobile call forwarding: Ask Asda Mobile to confirm whether your service supports forwarding missed business calls to another UK number. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Asda Mobile call forwarding: check your plan and get help connecting your business number.",
     "intro": "Ask Asda Mobile to confirm whether your service supports forwarding missed business calls to another UK number.",
     "recommendedForTelloya": "Speak to your provider and our team before changing your telephone settings.",
     "tariffs": [
@@ -1298,52 +875,6 @@
         "name": "Asda Mobile service",
         "compatibility": "unverified",
         "notes": "Ask Asda Mobile to confirm whether your service supports forwarding missed business calls to another UK number."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -1387,7 +918,7 @@
     ],
     "summary": "Lebara UK's help centre says call forwarding is currently unavailable. You can keep your existing voicemail while we explore another connection option.",
     "seoTitle": "Lebara call forwarding | Connection options",
-    "seoDescription": "Lebara call forwarding: Lebara UK's help centre says call forwarding is currently unavailable. You can keep your existing voicemail while we explore another connection option. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Lebara call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "Lebara UK's help centre says call forwarding is currently unavailable. You can keep your existing voicemail while we explore another connection option.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -1397,58 +928,12 @@
         "notes": "Lebara UK's help centre says call forwarding is currently unavailable. You can keep your existing voicemail while we explore another connection option."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Lebara voicemail can be accessed through 121. Leave it unchanged unless your provider advises otherwise.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "Ask your provider whether calls forwarded to your assigned Telloya number are included in your plan or charged separately.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
     "support": [
@@ -1493,7 +978,7 @@
     ],
     "summary": "Lyca Mobile's terms restrict use for forwarding services and commercial exploitation. Ask Lyca whether your intended business use is permitted before making any changes.",
     "seoTitle": "Lyca Mobile call forwarding | Plans and setup",
-    "seoDescription": "Lyca Mobile call forwarding: Lyca Mobile's terms restrict use for forwarding services and commercial exploitation. Ask Lyca whether your intended business use is permitted before making any changes. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Lyca Mobile call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Lyca Mobile's terms restrict use for forwarding services and commercial exploitation. Ask Lyca whether your intended business use is permitted before making any changes.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -1501,52 +986,6 @@
         "name": "Lyca Mobile service",
         "compatibility": "restricted",
         "notes": "Lyca Mobile's terms restrict use for forwarding services and commercial exploitation. Ask Lyca whether your intended business use is permitted before making any changes."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -1599,7 +1038,7 @@
     ],
     "summary": "Utility Warehouse has separate mobile and digital home phone services. The correct forwarding method depends on which service you have.",
     "seoTitle": "Utility Warehouse call forwarding | Plans and setup",
-    "seoDescription": "Utility Warehouse call forwarding: Utility Warehouse has separate mobile and digital home phone services. The correct forwarding method depends on which service you have. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Utility Warehouse call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Utility Warehouse has separate mobile and digital home phone services. The correct forwarding method depends on which service you have.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -1612,52 +1051,6 @@
         "name": "Digital home phone",
         "compatibility": "restricted",
         "notes": "UW publishes calling features for digital home phones; confirm your plan and setup with UW."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -1712,7 +1105,7 @@
     ],
     "summary": "BT Digital Voice includes call diversion, including calls you do not answer. Check whether your home phone plan allows your intended business use.",
     "seoTitle": "BT Digital Voice call forwarding | Plans and setup",
-    "seoDescription": "BT Digital Voice call forwarding: BT Digital Voice includes call diversion, including calls you do not answer. Check whether your home phone plan allows your intended business use. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "BT Digital Voice call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "BT Digital Voice includes call diversion, including calls you do not answer. Check whether your home phone plan allows your intended business use.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -1720,52 +1113,6 @@
         "name": "Digital Voice home phone",
         "compatibility": "restricted",
         "notes": "Call diversion is included. Confirm permitted use and destination charges."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": "*61*YOUR TELLOYA NUMBER#",
-        "check": "*#61#",
-        "cancel": "#61#",
-        "confirmationRequired": false,
-        "appliesTo": "BT Digital Voice home telephone, where your plan permits the intended use.",
-        "notes": "Use your assigned Telloya number, not the placeholder."
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": "*67*YOUR TELLOYA NUMBER#",
-        "check": "*#67#",
-        "cancel": "#67#",
-        "confirmationRequired": false,
-        "appliesTo": "BT Digital Voice home telephone, where your plan permits the intended use.",
-        "notes": "Only add this option if agreed with our team."
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": "*21*YOUR TELLOYA NUMBER#",
-        "check": "*#21#",
-        "cancel": "#21#",
-        "confirmationRequired": false,
-        "appliesTo": "BT Digital Voice home telephone, where your plan permits the intended use.",
-        "notes": "Not the standard Telloya setup. Only use if agreed with our team."
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -1800,11 +1147,34 @@
     "setupSteps": [
       "Record your existing forwarding destinations, ring time and voicemail settings before making any changes.",
       "Wait until Telloya confirms your number is ready for a connection test.",
-      "From your Digital Voice handset, use the missed-call code below. BT forwards unanswered calls after 15 seconds.",
+      "From your Digital Voice handset, use the missed-call code in this guide. BT forwards unanswered calls after 15 seconds.",
       "Make a test call from another phone with Telloya's guidance. Check that your phone rings first and an unanswered call reaches the agreed destination."
     ],
     "restoration": "Dial #61# to switch off unanswered forwarding, then restore your original destination and voicemail. Check with *#61#.",
-    "unsupportedGuidance": "Our team can help you explore another connection option. Availability depends on your service."
+    "unsupportedGuidance": "Our team can help you explore another connection option. Availability depends on your service.",
+    "codes": {
+      "unanswered": {
+        "activate": "*61*YOUR TELLOYA NUMBER#",
+        "check": "*#61#",
+        "cancel": "#61#",
+        "appliesTo": "BT Digital Voice home telephone, where your plan permits the intended use.",
+        "notes": "Use your assigned Telloya number, not the placeholder."
+      },
+      "busy": {
+        "activate": "*67*YOUR TELLOYA NUMBER#",
+        "check": "*#67#",
+        "cancel": "#67#",
+        "appliesTo": "BT Digital Voice home telephone, where your plan permits the intended use.",
+        "notes": "Only add this option if agreed with our team."
+      },
+      "all": {
+        "activate": "*21*YOUR TELLOYA NUMBER#",
+        "check": "*#21#",
+        "cancel": "#21#",
+        "appliesTo": "BT Digital Voice home telephone, where your plan permits the intended use.",
+        "notes": "Not the standard Telloya setup. Only use if agreed with our team."
+      }
+    }
   },
   {
     "slug": "bt-business",
@@ -1823,7 +1193,7 @@
     ],
     "summary": "BT Business supports call diversion on eligible phone lines. Digital Voice for Business and other telephone systems have their own controls.",
     "seoTitle": "BT Business call forwarding | Plans and setup",
-    "seoDescription": "BT Business call forwarding: BT Business supports call diversion on eligible phone lines. Digital Voice for Business and other telephone systems have their own controls. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "BT Business call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "BT Business supports call diversion on eligible phone lines. Digital Voice for Business and other telephone systems have their own controls.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -1841,52 +1211,6 @@
         "name": "Other BT Business systems",
         "compatibility": "unverified",
         "notes": "Ask BT which forwarding method applies."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": "*61*YOUR TELLOYA NUMBER#",
-        "check": "*#61#",
-        "cancel": "#61#",
-        "confirmationRequired": false,
-        "appliesTo": "Traditional BT Business phone lines with the Call Diversion feature only.",
-        "notes": "Use your assigned Telloya number, not the placeholder."
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": "*67*YOUR TELLOYA NUMBER#",
-        "check": "*#67#",
-        "cancel": "#67#",
-        "confirmationRequired": false,
-        "appliesTo": "Traditional BT Business phone lines with the Call Diversion feature only.",
-        "notes": "Only add this option if agreed with our team."
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": "*21*YOUR TELLOYA NUMBER#",
-        "check": "*#21#",
-        "cancel": "#21#",
-        "confirmationRequired": false,
-        "appliesTo": "Traditional BT Business phone lines with the Call Diversion feature only.",
-        "notes": "Not the standard Telloya setup. Only use if agreed with our team."
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -1929,11 +1253,34 @@
       "Identify your BT Business telephone product.",
       "Record your existing forwarding destinations, ring time and voicemail settings before making any changes.",
       "Wait until Telloya confirms your number is ready for a connection test.",
-      "For an eligible traditional line, use the missed-call code below. For Digital Voice for Business, ask your administrator to configure Call Director.",
+      "For an eligible traditional line, use the missed-call code in this guide. For Digital Voice for Business, ask your administrator to configure Call Director.",
       "Make a test call from another phone with Telloya's guidance. Check that your phone rings first and an unanswered call reaches the agreed destination."
     ],
     "restoration": "For traditional lines, dial #61# to remove the unanswered rule, then restore its previous destination. For digital services, restore the original rule in the administration portal.",
-    "unsupportedGuidance": "Our team can help you explore another connection option. Availability depends on your service."
+    "unsupportedGuidance": "Our team can help you explore another connection option. Availability depends on your service.",
+    "codes": {
+      "unanswered": {
+        "activate": "*61*YOUR TELLOYA NUMBER#",
+        "check": "*#61#",
+        "cancel": "#61#",
+        "appliesTo": "Traditional BT Business phone lines with the Call Diversion feature only.",
+        "notes": "Use your assigned Telloya number, not the placeholder."
+      },
+      "busy": {
+        "activate": "*67*YOUR TELLOYA NUMBER#",
+        "check": "*#67#",
+        "cancel": "#67#",
+        "appliesTo": "Traditional BT Business phone lines with the Call Diversion feature only.",
+        "notes": "Only add this option if agreed with our team."
+      },
+      "all": {
+        "activate": "*21*YOUR TELLOYA NUMBER#",
+        "check": "*#21#",
+        "cancel": "#21#",
+        "appliesTo": "Traditional BT Business phone lines with the Call Diversion feature only.",
+        "notes": "Not the standard Telloya setup. Only use if agreed with our team."
+      }
+    }
   },
   {
     "slug": "virgin-media",
@@ -1951,7 +1298,7 @@
     ],
     "summary": "Virgin Media's home phone call diversion service redirects all incoming calls. Missed-call-only forwarding is not established in its published instructions.",
     "seoTitle": "Virgin Media call forwarding | Plans and setup",
-    "seoDescription": "Virgin Media call forwarding: Virgin Media's home phone call diversion service redirects all incoming calls. Missed-call-only forwarding is not established in its published instructions. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Virgin Media call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Virgin Media's home phone call diversion service redirects all incoming calls. Missed-call-only forwarding is not established in its published instructions.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -1959,52 +1306,6 @@
         "name": "Virgin Media service",
         "compatibility": "restricted",
         "notes": "Optional all-call diversion; not the standard Telloya setup."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "The standard voicemail service may not be available while all-call diversion is enabled. Ask Virgin Media about restoring it.",
@@ -2060,7 +1361,7 @@
     ],
     "summary": "8x8 Work includes rules for calls that are not answered, subject to your edition and permissions.",
     "seoTitle": "8x8 call forwarding | Setup guide",
-    "seoDescription": "8x8 call forwarding: 8x8 Work includes rules for calls that are not answered, subject to your edition and permissions. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "8x8 call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "8x8 Work includes rules for calls that are not answered, subject to your edition and permissions.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -2068,52 +1369,6 @@
         "name": "8x8 service",
         "compatibility": "supported",
         "notes": "X Series and supported Virtual Office editions have configurable no-answer rules."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -2172,7 +1427,7 @@
     ],
     "summary": "Gamma Horizon offers no-answer forwarding through its call handling settings. Your administrator or provider can confirm the feature on your account.",
     "seoTitle": "Gamma call forwarding | Setup guide",
-    "seoDescription": "Gamma call forwarding: Gamma Horizon offers no-answer forwarding through its call handling settings. Your administrator or provider can confirm the feature on your account. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Gamma call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Gamma Horizon offers no-answer forwarding through its call handling settings. Your administrator or provider can confirm the feature on your account.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -2180,52 +1435,6 @@
         "name": "Gamma service",
         "compatibility": "supported",
         "notes": "Horizon users with access to incoming call handling; other products may differ."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -2283,7 +1492,7 @@
     ],
     "summary": "3CX can route unanswered extension calls to another number using status-based forwarding rules. Your administrator should confirm the external route.",
     "seoTitle": "3CX call forwarding | Setup guide",
-    "seoDescription": "3CX call forwarding: 3CX can route unanswered extension calls to another number using status-based forwarding rules. Your administrator should confirm the external route. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "3CX call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "3CX can route unanswered extension calls to another number using status-based forwarding rules. Your administrator should confirm the external route.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -2291,52 +1500,6 @@
         "name": "3CX service",
         "compatibility": "supported",
         "notes": "3CX extensions with appropriate external calling permissions."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -2396,7 +1559,7 @@
     ],
     "summary": "The iPhone Call Forwarding switch redirects all calls. For missed-call forwarding, follow your telephone provider's instructions.",
     "seoTitle": "iPhone call forwarding | Plans and setup",
-    "seoDescription": "iPhone call forwarding: The iPhone Call Forwarding switch redirects all calls. For missed-call forwarding, follow your telephone provider's instructions. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "iPhone call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "The iPhone Call Forwarding switch redirects all calls. For missed-call forwarding, follow your telephone provider's instructions.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -2404,52 +1567,6 @@
         "name": "iPhone service",
         "compatibility": "restricted",
         "notes": "Availability depends on the SIM, plan and provider."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -2509,7 +1626,7 @@
     ],
     "summary": "Many Android phones have a missed-call forwarding setting. Whether it works depends on your telephone provider and plan.",
     "seoTitle": "Android call forwarding | Plans and setup",
-    "seoDescription": "Android call forwarding: Many Android phones have a missed-call forwarding setting. Whether it works depends on your telephone provider and plan. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Android call forwarding: check your plan, setup options and how to connect your number to Telloya.",
     "intro": "Many Android phones have a missed-call forwarding setting. Whether it works depends on your telephone provider and plan.",
     "recommendedForTelloya": "Use missed-call forwarding, where your plan permits it, so your phone still rings first.",
     "tariffs": [
@@ -2517,52 +1634,6 @@
         "name": "Android service",
         "compatibility": "restricted",
         "notes": "Device settings vary. They cannot override network or plan restrictions."
-      }
-    ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
       }
     ],
     "voicemail": "Forwarding may replace voicemail for the selected calls. Keep your original settings so you can restore them.",
@@ -2623,7 +1694,7 @@
     ],
     "summary": "Orange UK is no longer an active mobile brand. If your service moved to EE, use the EE guide; otherwise check your current provider.",
     "seoTitle": "Orange UK call forwarding | Connection options",
-    "seoDescription": "Orange UK call forwarding: Orange UK is no longer an active mobile brand. If your service moved to EE, use the EE guide; otherwise check your current provider. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Orange UK call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "Orange UK is no longer an active mobile brand. If your service moved to EE, use the EE guide; otherwise check your current provider.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -2633,66 +1704,15 @@
         "notes": "Orange UK is no longer an active mobile brand. If your service moved to EE, use the EE guide; otherwise check your current provider."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Use the voicemail instructions for your current provider.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "Charges depend on your current provider.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
-    "support": [
-      {
-        "label": "Find your current provider",
-        "href": "/call-forwarding"
-      }
-    ],
+    "support": [],
     "sources": [],
     "relatedSlugs": [
       "ee",
@@ -2722,7 +1742,7 @@
     ],
     "summary": "T-Mobile UK is no longer an active mobile brand. Check who currently supplies your mobile service.",
     "seoTitle": "T-Mobile UK call forwarding | Connection options",
-    "seoDescription": "T-Mobile UK call forwarding: T-Mobile UK is no longer an active mobile brand. Check who currently supplies your mobile service. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "T-Mobile UK call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "T-Mobile UK is no longer an active mobile brand. Check who currently supplies your mobile service.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -2732,66 +1752,15 @@
         "notes": "T-Mobile UK is no longer an active mobile brand. Check who currently supplies your mobile service."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Use the voicemail instructions for your current provider.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "Charges depend on your current provider.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
-    "support": [
-      {
-        "label": "Find your current provider",
-        "href": "/call-forwarding"
-      }
-    ],
+    "support": [],
     "sources": [],
     "relatedSlugs": [
       "ee",
@@ -2820,7 +1789,7 @@
     ],
     "summary": "Virgin Mobile's former UK mobile service has closed. Check which provider now supplies your SIM; this is different from Virgin Media landline.",
     "seoTitle": "Virgin Mobile call forwarding | Connection options",
-    "seoDescription": "Virgin Mobile call forwarding: Virgin Mobile's former UK mobile service has closed. Check which provider now supplies your SIM; this is different from Virgin Media landline. Find out how to connect your telephone to Telloya.",
+    "seoDescription": "Virgin Mobile call forwarding: learn about restrictions and alternative connection options for your business.",
     "intro": "Virgin Mobile's former UK mobile service has closed. Check which provider now supplies your SIM; this is different from Virgin Media landline.",
     "recommendedForTelloya": "Our team can help you explore another connection option. Availability depends on your service.",
     "tariffs": [
@@ -2830,66 +1799,15 @@
         "notes": "Virgin Mobile's former UK mobile service has closed. Check which provider now supplies your SIM; this is different from Virgin Media landline."
       }
     ],
-    "actions": [
-      {
-        "kind": "unanswered",
-        "title": "Forward missed calls",
-        "summary": "Your phone rings first. Unanswered calls can then reach Telloya.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "busy",
-        "title": "Forward calls when busy",
-        "summary": "Calls can be redirected when your line is busy.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "unreachable",
-        "title": "Forward calls when unavailable",
-        "summary": "Calls can be redirected when your phone is off or cannot be reached.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      },
-      {
-        "kind": "all",
-        "title": "Forward all calls",
-        "summary": "Every incoming call is redirected immediately, without ringing your phone.",
-        "activate": null,
-        "check": null,
-        "cancel": null,
-        "confirmationRequired": true,
-        "appliesTo": null,
-        "notes": ""
-      }
-    ],
-    "voicemail": "Use the voicemail instructions for your current provider.",
+    "voicemail": "Keep your current voicemail and forwarding settings unchanged.",
     "charges": "Charges depend on your current provider.",
     "troubleshooting": [
       {
-        "title": "Need help connecting?",
-        "body": "Contact our team if you cannot find the right setting or a test does not work."
+        "title": "Can I still use Telloya?",
+        "body": "Speak to our team about alternative connection options for your business."
       }
     ],
-    "support": [
-      {
-        "label": "Find your current provider",
-        "href": "/call-forwarding"
-      }
-    ],
+    "support": [],
     "sources": [],
     "relatedSlugs": [
       "virgin-media",
@@ -2905,4 +1823,12 @@
     "restoration": "Ask your current provider to confirm and restore your existing telephone settings.",
     "unsupportedGuidance": "Our team can help you explore another connection option. Availability depends on your service."
   }
-]\n
+]
+
+export const providerGuides: readonly ProviderGuide[] = content.map(({ codes, ...guide }) => ({
+  ...guide,
+  actions: baseActions.map(action => {
+    const code = codes?.[action.kind]
+    return code ? { ...action, ...code, confirmationRequired: false } : { ...action }
+  }),
+}))

@@ -14,7 +14,7 @@ afterEach(() => {
 describe("Call Forwarding Help Centre pages", () => {
   it("renders the landing directory, safety copy and support CTA into the enquiry journey", () => {
     render(<CallForwardingHelpCentre />)
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Know whether your line can send missed calls to Telloya.")
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Connect your existing number to Telloya.")
     expect(screen.getByLabelText("Search providers")).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: callForwardingLanding.supportCta.heading })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Talk to our team/i })).toHaveAttribute("href", "/enquire")
@@ -54,7 +54,7 @@ describe("Call Forwarding Help Centre pages", () => {
   })
 
   it("still includes the support CTA on supported guides without promising internal telephony products", async () => {
-    render(await CallForwardingProviderPage({ params: Promise.resolve({ provider: "smarty" }) }))
+    render(await CallForwardingProviderPage({ params: Promise.resolve({ provider: "3cx" }) }))
     const compatibility = screen.getByRole("region", { name: /compatibility/i })
     expect(within(compatibility).queryByRole("heading", { name: callForwardingLanding.supportCta.heading })).not.toBeInTheDocument()
     expect(screen.getByRole("heading", { name: callForwardingLanding.supportCta.heading })).toBeInTheDocument()
@@ -62,39 +62,42 @@ describe("Call Forwarding Help Centre pages", () => {
     expect(screen.queryByText(/twilio/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/asterisk/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/\bsip\b/i)).not.toBeInTheDocument()
-    expect(screen.getAllByText(/YOUR TELLOYA NUMBER/).length).toBeGreaterThan(0)
-    expect(document.querySelector('[data-provider-mark="smarty"]')).toBeInTheDocument()
+    expect(screen.getByText(/In the 3CX Web Client/)).toBeInTheDocument()
+    expect(document.querySelector('[data-provider-mark="3cx"]')).toBeInTheDocument()
   })
 
-  it("marks EE PAYG as unsupported and shows tariff limits beside copyable codes", async () => {
+  it("shows EE PAYG restrictions without presenting unverified destination codes", async () => {
     render(await CallForwardingProviderPage({ params: Promise.resolve({ provider: "ee" }) }))
-    const compatibility = screen.getByRole("region", { name: /compatibility/i })
-    expect(within(compatibility).getByText("Restricted")).toBeInTheDocument()
-    expect(within(compatibility).getByRole("heading", { name: callForwardingLanding.supportCta.heading })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Pay as you go" })).toBeInTheDocument()
-    expect(screen.getAllByText("Unsupported").length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Pay monthly and EE Business only. Not PAYG./).length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Not suitable for standard setup").length).toBeGreaterThan(0)
     expect(screen.queryByRole("button", { name: "Copy code" })).not.toBeInTheDocument()
-    expect(screen.getAllByText(/Official example — not a copyable Telloya destination/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Provider staff forum/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/published 13 February 2024/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/reviewed 12 December 2026/).length).toBeGreaterThan(0)
-    expect(screen.getByText(/does not restore any other recorded settings/i)).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Forwarding codes" })).not.toBeInTheDocument()
+    expect(screen.getByText(/Provider staff forum/)).toBeInTheDocument()
+    expect(screen.getByText(/published 13 February 2024/)).toBeInTheDocument()
   })
 
-  it("keeps O2 forwarding to another number confirmation-required", async () => {
+  it("gives uncertain providers a useful next step instead of four empty cards", async () => {
     render(await CallForwardingProviderPage({ params: Promise.resolve({ provider: "o2" }) }))
-    expect(screen.getAllByText("Confirmation required").length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/No verified activation code is published here/).length).toBe(4)
+    expect(screen.getAllByText("Contact your provider").length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "What to do next" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Forwarding codes" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Copy code" })).not.toBeInTheDocument()
-    expect(screen.getAllByText(/voicemail 901/i).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/No verified activation code is published here/)).not.toBeInTheDocument()
   })
 
-  it("keeps Vodafone +44 codes from duplicating the country code and labels PAYG", async () => {
+  it("shows business-use restrictions on SMARTY even though personal forwarding exists", async () => {
+    render(await CallForwardingProviderPage({ params: Promise.resolve({ provider: "smarty" }) }))
+    expect(screen.getAllByText("Not suitable for standard setup").length).toBeGreaterThan(0)
+    expect(screen.getByRole("link", { name: /Talk to our team/i })).toHaveAttribute("href", "/enquire")
+    expect(screen.queryByRole("button", { name: "Copy code" })).not.toBeInTheDocument()
+  })
+
+  it("keeps Vodafone +44 codes from duplicating the country code and labels plan limits", async () => {
     render(await CallForwardingProviderPage({ params: Promise.resolve({ provider: "vodafone" }) }))
-    expect(screen.getAllByText(/Pay monthly only. Not PAYG./).length).toBeGreaterThan(0)
-    expect(screen.getByLabelText(/Unanswered-call forwarding activation code/i)).toHaveTextContent("+44YOUR TELLOYA NUMBER WITHOUT LEADING 0")
-    expect(screen.getByText(/exceptional last resort/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Eligible pay-monthly plans only. Not PAYG./).length).toBeGreaterThan(0)
+    expect(screen.getByLabelText(/Forward missed calls activation code/i)).toHaveTextContent("+44YOUR TELLOYA NUMBER WITHOUT LEADING 0")
+    expect(screen.getByText(/only if you intend to reset every forwarding rule/i)).toBeInTheDocument()
+    expect(screen.getByText("Other forwarding options")).toBeInTheDocument()
   })
 
   it("gives provider pages distinct metadata and canonical URLs", async () => {

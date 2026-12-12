@@ -363,9 +363,16 @@ export async function adminTelephoneTest(request: NextRequest) {
           : "admin_commercial_record_telephone_test_v1"
   const payload: Record<string, unknown> = { locationId: body.locationId }
   if (operation === "record_preparation") {
+    const lineType = body.lineType
+    if (body.provider !== "twilio" || (lineType !== "landline" && lineType !== "mobile" && lineType !== "voip") || body.revertRecorded !== true) {
+      return reply("Record the business number, the service type, and the restoration step. This does not change the customer's telephone provider.", 400)
+    }
     payload.configurationVersion = body.configurationVersion
     payload.customerTelephone = body.customerTelephone
     payload.instructionText = body.instructionText
+    payload.provider = "twilio"
+    payload.lineType = lineType
+    payload.revertRecorded = true
     payload.attestation = "The operator recorded the business number and the revert instruction for this location."
   }
   if (operation === "open_session") payload.approvedCaller = body.approvedCaller

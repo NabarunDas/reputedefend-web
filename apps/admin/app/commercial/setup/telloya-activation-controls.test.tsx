@@ -31,6 +31,7 @@ describe("Telloya activation controls", () => {
       const production = body.environment === "production"
       return new Response(JSON.stringify({
         message: "Live activation stays closed.",
+        status: "closed",
         requirements: [{
           id: "provider_configuration",
           label: "Provider configuration",
@@ -46,49 +47,64 @@ describe("Telloya activation controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check readiness" }))
     await waitFor(() => expect(screen.getByRole("heading", { name: "Production" })).toBeInTheDocument())
     expect(screen.getByRole("heading", { name: "Development" })).toBeInTheDocument()
-    expect(screen.getByText(/Production provider configuration is unverified/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Production provider configuration is unverified/).length).toBeGreaterThan(0)
     expect(screen.getByText(/Neither check turns live answering on/)).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls.map(posted).map(body => body.environment).sort()).toEqual(["dev", "production"])
     expect(posted(fetchMock.mock.calls[0])).toMatchObject({ operation: "evaluate", locationId })
+    expect(screen.queryByRole("button", { name: "Customer release stays closed" })).toBeNull()
+    expect(screen.getByText("A customer release is not available.")).toBeInTheDocument()
+    expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "release")).toBe(false)
   })
 
-  it("suspends one location through the activation route", async () => {
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
-      message: "This location is suspended. A new customer call is not admitted. An admitted call can still finish. Live answering stays off.",
-      status: "suspended",
-      live: false,
-      activationPermitted: false,
-    }), { status: 200, headers: { "content-type": "application/json" } }))
+  it("suspends one location only after readiness shows the hold is closed", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
+      const body = JSON.parse(String(_init?.body)) as { operation?: string }
+      if (body.operation === "suspend") {
+        return new Response(JSON.stringify({
+          message: "This location is suspended. A new customer call is not admitted. An admitted call can still finish. Live answering stays off.",
+          status: "suspended",
+          live: false,
+          activationPermitted: false,
+        }), { status: 200, headers: { "content-type": "application/json" } })
+      }
+      return new Response(JSON.stringify({
+        message: "Live activation stays closed.",
+        status: "closed",
+        requirements: [{ id: "controls", label: "Privacy and operational controls", status: "outstanding", explanation: "Live activation stays closed." }],
+      }), { status: 200, headers: { "content-type": "application/json" } })
+    })
     vi.stubGlobal("fetch", fetchMock)
     render(<TelloyaActivationControls item={item} />)
+    expect(screen.queryByRole("button", { name: "Suspend this location" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Suspend this location" })).toBeInTheDocument())
     fireEvent.click(screen.getByRole("button", { name: "Suspend this location" }))
     await waitFor(() => expect(screen.getByText(/A new customer call is not admitted/)).toBeInTheDocument())
-    expect(posted(fetchMock.mock.calls[0])).toMatchObject({
+    const suspendCall = fetchMock.mock.calls.find(call => posted(call).operation === "suspend")
+    expect(posted(suspendCall)).toMatchObject({
       operation: "suspend",
       environment: "dev",
       subscriptionId,
       locationId,
       subscriptionVersion: 1,
     })
-    const headers = fetchMock.mock.calls[0]?.[1]?.headers
+    const headers = suspendCall?.[1]?.headers
     const key = headers && typeof headers === "object" && "idempotency-key" in headers
       ? String(headers["idempotency-key"])
       : ""
     expect(key).toMatch(/^[0-9a-f-]{36}$/)
   })
 
-  it("shows that a customer release stays closed", async () => {
+  it("shows a failed readiness request instead of an empty report", async () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
-      message: "A customer release cannot be opened while live activation is constrained. Nothing was released.",
-      reason: "live_constraint_present",
-      live: false,
-    }), { status: 403, headers: { "content-type": "application/json" } }))
+      message: "Activation stays closed.",
+    }), { status: 503, headers: { "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetchMock)
     render(<TelloyaActivationControls item={item} />)
-    fireEvent.click(screen.getByRole("button", { name: "Customer release stays closed" }))
-    await waitFor(() => expect(screen.getByText(/Nothing was released/)).toBeInTheDocument())
-    expect(posted(fetchMock.mock.calls[0])).toMatchObject({ operation: "release" })
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness" }))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not an empty successful report/))
+    expect(screen.queryByRole("heading", { name: "Development" })).toBeNull()
   })
 
   it("previews the activation note and does not queue it", async () => {
@@ -97,6 +113,7 @@ describe("Telloya activation controls", () => {
       html: "<p>TELLOYA_ACTIVATION_CONFIRMATION</p>",
       queued: false,
       delivered: false,
+      templateStatus: "DRAFT",
     }), { status: 200, headers: { "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetchMock)
     render(<TelloyaActivationControls item={item} />)
@@ -104,5 +121,7 @@ describe("Telloya activation controls", () => {
     await waitFor(() => expect(screen.getByTitle("Activation note preview")).toBeInTheDocument())
     expect(posted(fetchMock.mock.calls[0])).toMatchObject({ operation: "welcome" })
     expect(screen.getByText(/was not queued and it was not sent/)).toBeInTheDocument()
+    expect(screen.getByText(/Draft/)).toBeInTheDocument()
+    expect(screen.getByText(/Not sent/)).toBeInTheDocument()
   })
 })

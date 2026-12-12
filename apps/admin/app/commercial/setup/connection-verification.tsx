@@ -3,7 +3,9 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import type { ActivationReadiness, ConnectionLocation, SetupQueueItem } from "@/lib/commercial/setup-queue"
+import type { ActivationReadiness, ActivationRequirement, ConnectionLocation, SetupQueueItem } from "@/lib/commercial/setup-queue"
+import { activationGroups, blockerLink, buildConnectionGuide, requirementStage, stageHref } from "@/lib/commercial/connection-guide"
+import { providerConnectionAssistance } from "../../../../customer/lib/portal/telloya/call-forwarding-help"
 import { Notice } from "../../ui"
 
 function uncertain(status: number): boolean {
@@ -89,28 +91,12 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
     verificationVersion: place.verificationVersion,
   }
 
+  const guide = buildConnectionGuide(item, place.locationId)
+  const blockers = place.releaseBlockers ?? []
+
   return (
-    <form className="commercial-command" onSubmit={event => event.preventDefault()}>
-      <h3>Telephone connection</h3>
-      <p><strong>{currentStep(place)}</strong></p>
-      {place.directTest ? (
-        <section>
-          <h4>Direct test</h4>
-          <p>This is reachability on the dedicated DEV number. It is separate from forwarding and from live answering.</p>
-          <dl className="commercial-review">
-            <div><dt>Window</dt><dd>{windowState(place.directTest.status, place.directTest.expiresAt)}</dd></div>
-            <div><dt>Agent version</dt><dd>{place.directTest.agentVersion ?? "Not recorded"}</dd></div>
-            <div><dt>Processing</dt><dd>{place.callProcessing === "completed" ? "Processed" : place.callProcessing === "recorded" ? "Recorded, not completed" : "Not recorded"}</dd></div>
-          </dl>
-          {place.testSummary ? (
-            <div>
-              <p style={{ whiteSpace: "pre-line" }}>{place.testSummary.summary}</p>
-              <p className="muted">{place.testSummary.customerRead ? "The customer has opened this summary." : "The customer has not opened this summary yet."} Controlled test. Not a bill and not a live call.</p>
-            </div>
-          ) : <p className="muted">No controlled-test summary is stored for this location.</p>}
-          <TestNoticePanel item={item} place={place} pending={pending} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
-        </section>
-      ) : <p>No direct window is open.</p>}
+    <form className="commercial-command connection-guide" onSubmit={event => event.preventDefault()}>
+      {guide ? <ConnectionGuideSummary guide={guide} reference={item.reference} blockers={blockers} /> : null}
       {locations.length > 1 ? (
         <label>Location
           <select value={place.locationId} onChange={event => { setSelected(event.target.value); setMessage(null); setCallRef(""); setKey(crypto.randomUUID()) }}>
@@ -118,51 +104,124 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
           </select>
         </label>
       ) : null}
-      <details>
-        <summary>Location, routing, and forwarding details</summary>
-      <dl className="commercial-review">
-        <div><dt>Customer</dt><dd>{item.customerName}</dd></div>
-        <div><dt>Location</dt><dd>{place.locationName}</dd></div>
-        <div><dt>Business number</dt><dd>{place.businessNumber ?? "Not recorded"}</dd></div>
-        <div><dt>Allocated answering number</dt><dd>{place.allocatedNumber ?? "Not recorded"}</dd></div>
-        <div><dt>Provider binding</dt><dd>{place.providerBinding ?? "Not recorded"}</dd></div>
-        <div><dt>Routing</dt><dd>{place.routingVerified ? "A current call matches this customer, location, allocated number, and receptionist." : place.providerBinding ? "A provider binding is recorded. That is not verification that calls reach this customer and location." : "Not verified"}</dd></div>
-        <div><dt>Receptionist</dt><dd>{place.receptionistName ?? "Name not recorded"}</dd></div>
-        <div><dt>Provider reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
-        <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
-        <div><dt>Customer acceptance</dt><dd>{place.acceptanceStatus === "accepted" ? "Accepted for this configuration" : "Not accepted for this configuration"}</dd></div>
-        <div><dt>Forwarding instructions</dt><dd>{forwardingLabel(place.forwardingStatus)}{place.forwardingMode ? ` · ${modeLabel(place.forwardingMode)}` : ""}</dd></div>
-        <div><dt>Telephone test</dt><dd>{place.callProcessing === "completed" ? "A current completed call matches this location" : place.callProcessing === "recorded" ? "A current call matches this location, and it is not completed" : "No current call is recorded for this location"}</dd></div>
-        <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured" : place.verificationStatus === "withdrawn" ? "Customer withdrew the confirmation" : "Pending"}</dd></div>
-      </dl>
-      </details>
-      {!place.directTest && place.testSummary ? (
-        <section>
-          <h4>Controlled test summary</h4>
-          <p>{place.testSummary.summary}</p>
-          <p className="muted">{place.testSummary.customerRead ? "The authorised customer has opened this summary." : "The authorised customer has not opened this summary yet."} It stays separate from operational call history, and it is not a bill.</p>
-        </section>
+      {guide?.next.id === "line" || guide?.next.id === "instructions" ? (
+        <PreparationPanel mode="primary" item={item} place={place} pending={pending} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
       ) : null}
-      {place.instructionText ? <p>{place.instructionText}</p> : null}
-      <p>{progress.dependency}</p>
-      <p className="muted">A passed connection cannot be recorded until a call to the customer’s own number is shown to have been forwarded. This page does not place that call or change the customer’s telephone settings.</p>
-      <ReleasePanel item={item} place={place} pending={pending} onReleased={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
-      <PreparationPanel item={item} place={place} pending={pending} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
+      {guide?.next.id === "share" && place.releaseReady && !place.releaseId ? (
+        <ReleasePanel item={item} place={place} pending={pending} onReleased={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
+      ) : null}
+      {guide?.next.id === "share" && blockers.length > 0 ? (
+        <ul>
+          {blockers.map(blocker => {
+            const link = blockerLink(item.reference, blocker)
+            return <li key={blocker}><Link href={link.href}>{link.label}</Link>. {releaseCopy[blocker] ?? "This release is not ready."}</li>
+          })}
+        </ul>
+      ) : null}
+      {guide?.next.id === "customer" ? <p>{guide.next.detail}</p> : null}
+      {guide?.next.id === "assistance" ? <Notice tone="warning"><span>{guide.next.detail}</span> <a href={guide.helpHref} target="_blank" rel="noopener noreferrer">{guide.helpLabel}</a></Notice> : null}
+      {guide?.next.id === "evidence" ? <p>{guide.next.detail}</p> : null}
+      {guide?.next.id === "readiness" ? <p><Link href={stageHref(item.reference, "activation")}>Review activation readiness</Link></p> : null}
       {place.verificationStatus === "failed" ? <Notice tone="warning"><span role="status">{place.failureReason === "incorrect_routing" ? "The controlled test call did not match this customer, location, number, or receptionist. Correct the forwarding or the provider binding, then record another failed check only against that test." : "The controlled test call did not complete. Ask the customer to check the forwarding condition, then record another check against that test."}</span></Notice> : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
-      <button type="button" disabled={pending || place.acceptanceStatus !== "accepted"} onClick={() => void send({ ...identity, operation: "confirm_forwarding" })}>Customer has configured forwarding</button>
-      <label>Provider call already recorded
-        <input value={callRef} onChange={event => setCallRef(event.target.value)} autoComplete="off" />
-      </label>
-      <p className="muted">A failed connection can be recorded only for the controlled test call for this location. Another customer’s call, or an older call, cannot be attached.</p>
-      <button type="button" disabled={pending || !callRef.trim() || place.acceptanceStatus !== "accepted"} onClick={() => void send({
-        ...identity,
-        operation: "record_outcome",
-        outcome: "failed",
-        providerCallRef: callRef.trim(),
-      })}>Record a failed connection</button>
-      <p><Link href={`/telloya/setup/${encodeURIComponent(item.reference)}?stage=activation`}>Review activation readiness</Link></p>
+      {guide && guide.completed.length > 0 ? (
+        <details>
+          <summary>Completed checks ({guide.completedCount})</summary>
+          <ul>
+            {guide.completed.map(entry => <li key={entry.id}><strong>{entry.title}.</strong> {entry.detail}</li>)}
+            {guide.directTestRetained ? <li>The direct reachability test is already recorded. It is not forwarding verification, and it does not need to be repeated.</li> : null}
+          </ul>
+        </details>
+      ) : null}
+      <details>
+        <summary>Technical diagnostics</summary>
+        <p className="muted">{progress.dependency} A passed connection cannot be recorded until a call to the customer’s own number is shown to have been forwarded. This page does not place that call or change the customer’s telephone settings.</p>
+        {place.directTest ? (
+          <section>
+            <h4>Direct test</h4>
+            <p>This is reachability on the dedicated DEV number. It is separate from forwarding and from live answering.</p>
+            <dl className="commercial-review">
+              <div><dt>Window</dt><dd>{windowState(place.directTest.status, place.directTest.expiresAt)}</dd></div>
+              <div><dt>Agent version</dt><dd>{place.directTest.agentVersion ?? "Not recorded"}</dd></div>
+              <div><dt>Processing</dt><dd>{place.callProcessing === "completed" ? "Processed" : place.callProcessing === "recorded" ? "Recorded, not completed" : "Not recorded"}</dd></div>
+            </dl>
+            {place.testSummary ? (
+              <div>
+                <p style={{ whiteSpace: "pre-line" }}>{place.testSummary.summary}</p>
+                <p className="muted">{place.testSummary.customerRead ? "The customer has opened this summary." : "The customer has not opened this summary yet."} Controlled test. Not a bill and not a live call.</p>
+              </div>
+            ) : <p className="muted">No controlled-test summary is stored for this location.</p>}
+          </section>
+        ) : <p>No direct window is open.</p>}
+        <TestNoticePanel item={item} place={place} pending={pending} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
+        <dl className="commercial-review">
+          <div><dt>Customer</dt><dd>{item.customerName}</dd></div>
+          <div><dt>Location</dt><dd>{place.locationName}</dd></div>
+          <div><dt>Business number</dt><dd>{place.businessNumber ?? "Not recorded"}</dd></div>
+          <div><dt>Allocated answering number</dt><dd>{place.allocatedNumber ?? "Not recorded"}</dd></div>
+          <div><dt>Provider binding</dt><dd>{place.providerBinding ?? "Not recorded"}</dd></div>
+          <div><dt>Routing</dt><dd>{place.routingVerified ? "A current call matches this customer, location, allocated number, and receptionist." : place.providerBinding ? "A provider binding is recorded. That is not verification that calls reach this customer and location." : "Not verified"}</dd></div>
+          <div><dt>Receptionist</dt><dd>{place.receptionistName ?? "Name not recorded"}</dd></div>
+          <div><dt>Provider reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
+          <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
+          <div><dt>Customer acceptance</dt><dd>{place.acceptanceStatus === "accepted" ? "Accepted for this configuration" : "Not accepted for this configuration"}</dd></div>
+          <div><dt>Forwarding instructions</dt><dd>{forwardingLabel(place.forwardingStatus)}{place.forwardingMode ? ` · ${modeLabel(place.forwardingMode)}` : ""}</dd></div>
+          <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured. This is not verified forwarding." : place.verificationStatus === "withdrawn" ? "Customer withdrew the confirmation" : "Pending"}</dd></div>
+        </dl>
+        <PreparationPanel mode="diagnostics" item={item} place={place} pending={pending} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
+        <button type="button" disabled={pending || place.acceptanceStatus !== "accepted"} onClick={() => void send({ ...identity, operation: "confirm_forwarding" })}>Record the customer confirmation</button>
+        <label>Provider call already recorded
+          <input value={callRef} onChange={event => setCallRef(event.target.value)} autoComplete="off" />
+        </label>
+        <p className="muted">A failed connection can be recorded only for the controlled test call for this location. Another customer’s call, or an older call, cannot be attached.</p>
+        <button type="button" disabled={pending || !callRef.trim() || place.acceptanceStatus !== "accepted"} onClick={() => void send({
+          ...identity,
+          operation: "record_outcome",
+          outcome: "failed",
+          providerCallRef: callRef.trim(),
+        })}>Record a failed connection</button>
+      </details>
     </form>
+  )
+}
+
+function ConnectionGuideSummary({
+  guide,
+  reference,
+  blockers,
+}: {
+  guide: NonNullable<ReturnType<typeof buildConnectionGuide>>
+  reference: string
+  blockers: string[]
+}) {
+  return (
+    <section className="connection-guide-summary" aria-label="Connection readiness">
+      <h3>Connection readiness</h3>
+      <p><strong>{guide.completedCount} completed.</strong> {guide.outstandingCount} outstanding. Next: {guide.next.title}.</p>
+      <p>{guide.next.detail}</p>
+      {guide.next.href && guide.next.hrefLabel ? (
+        guide.next.href.startsWith("/")
+          ? <p><Link href={guide.next.href}>{guide.next.hrefLabel}</Link></p>
+          : <p><a href={guide.next.href} target="_blank" rel="noopener noreferrer">{guide.next.hrefLabel}</a></p>
+      ) : null}
+      {guide.groups.map(group => group.steps.length ? (
+        <div key={group.owner}>
+          <h4>{group.title}</h4>
+          <ul>
+            {group.steps.map(entry => <li key={entry.id}>{entry.state === "current" ? "Next: " : ""}{entry.title}. {entry.detail}</li>)}
+          </ul>
+        </div>
+      ) : null)}
+      {guide.next.id === "share" && blockers.length > 0 ? (
+        <p>Open the blocking step: {blockers.map((blocker, index) => {
+          const link = blockerLink(reference, blocker)
+          return <span key={blocker}>{index ? ", " : ""}<Link href={link.href}>{link.label}</Link></span>
+        })}.</p>
+      ) : null}
+      {guide.otherLocations.length > 0 ? (
+        <p>{guide.otherLocations.filter(location => location.outstanding).length} other location{guide.otherLocations.length === 1 ? "" : "s"} still outstanding: {guide.otherLocations.map(location => location.locationName).join(", ")}.</p>
+      ) : null}
+    </section>
   )
 }
 
@@ -182,20 +241,6 @@ const releaseCopy: Record<string, string> = {
   provider_admission: "No current DEV provider-configuration read is recorded for this number, so the answering number stays hidden.",
 }
 
-function currentStep(place: ConnectionLocation): string {
-  if (!place.businessNumber) return "Record the customer's business number, the carrier or line type, and how to turn forwarding off."
-  if (place.directTest && windowState(place.directTest.status, place.directTest.expiresAt) === "Completed" && place.testSummary) {
-    return "The direct test is complete. Forwarding from the business number is still a separate check, and live answering stays off."
-  }
-  if (place.directTest && windowState(place.directTest.status, place.directTest.expiresAt) === "Expired") {
-    return "The direct test window has expired. Opening another window is a separate action."
-  }
-  if (place.releaseBlockers && place.releaseBlockers.length > 0) {
-    return `Still to record: ${place.releaseBlockers.map(blocker => releaseCopy[blocker] ?? blocker).join(" ")}`
-  }
-  return "Forwarding is not verified. Live answering stays off."
-}
-
 function safeInstruction(allocated: string | null): string {
   const number = allocated ?? "the allocated answering number"
   return `Forward unanswered calls from the customer's own business number to ${number}. If the controlled test fails, turn forwarding off with the telephone provider so calls return to the business number. This instruction does not change the telephone line by itself and does not switch on live answering.`
@@ -206,16 +251,22 @@ function PreparationPanel({
   place,
   pending,
   onDone,
+  mode,
 }: {
   item: SetupQueueItem
   place: ConnectionLocation
   pending: boolean
   onDone: (message: string, tone: "success" | "danger") => void
+  mode: "primary" | "diagnostics"
 }) {
   const [busy, setBusy] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
-  const [telephone, setTelephone] = useState(place.businessNumber ?? "")
+  const forwarding = item.forwardingProgress?.locations.find(location => location.locationId === place.locationId)
+  const assistance = providerConnectionAssistance(forwarding?.carrierName ?? null)
+  const [telephone, setTelephone] = useState(place.businessNumber ?? forwarding?.customerTelephone ?? "")
   const [instruction, setInstruction] = useState(place.instructionText && !/do not enable/i.test(place.instructionText) ? place.instructionText : safeInstruction(place.allocatedNumber))
+  const [lineType, setLineType] = useState(assistance.suggestedLineType ?? "")
+  const [revertNoted, setRevertNoted] = useState(false)
   const [caller, setCaller] = useState("")
   const [evidenceRef, setEvidenceRef] = useState("")
   async function post(body: Record<string, unknown>) {
@@ -243,21 +294,42 @@ function PreparationPanel({
     }
   }
   const test = place.telephoneTest
+  if (mode === "primary") {
+    return (
+      <section>
+        <h4>Record the connection instruction</h4>
+        <p>This records the customer’s own number, the service type, and how to turn forwarding off. It does not change the telephone line, and it does not verify forwarding. {assistance.guide.providerLabel === "your telephone provider" ? "Record the telephone provider on the forwarding step first." : `Telephone provider: ${assistance.guide.providerLabel}.`}</p>
+        <p><a href={assistance.guide.href} target="_blank" rel="noopener noreferrer">{assistance.guide.linkLabel}</a></p>
+        <label>Business number
+          <input value={telephone} onChange={event => setTelephone(event.target.value)} autoComplete="off" placeholder="+441242555010" />
+        </label>
+        <label>Service type
+          <select value={lineType} onChange={event => setLineType(event.target.value)}>
+            <option value="">Choose the service type</option>
+            <option value="landline">Landline</option>
+            <option value="mobile">Mobile</option>
+            <option value="voip">Business telephone system</option>
+          </select>
+        </label>
+        <label>Instruction, including how to turn forwarding off
+          <textarea value={instruction} onChange={event => setInstruction(event.target.value)} rows={5} />
+        </label>
+        <label><input type="checkbox" checked={revertNoted} onChange={event => setRevertNoted(event.target.checked)} /> The instruction includes the restoration step</label>
+        <button type="button" disabled={pending || busy || place.acceptanceStatus !== "accepted" || !revertNoted || (lineType !== "landline" && lineType !== "mobile" && lineType !== "voip")} onClick={() => void post({
+          operation: "record_preparation",
+          customerTelephone: telephone.trim(),
+          instructionText: instruction.trim(),
+          provider: "twilio",
+          lineType,
+          revertRecorded: true,
+        })}>Record the connection instruction</button>
+        <p className="muted">The answering platform value sent with this record is the existing preparation check. It is not the customer’s telephone provider, and it does not turn managed telephony on.</p>
+      </section>
+    )
+  }
   return (
     <section>
-      <h4>Connection preparation</h4>
-      <p>Record the customer’s own number and how to turn forwarding off. Releasing the answering number does not place a call, and a confirmation from the customer is not a technical check.</p>
-      <label>Business number
-        <input value={telephone} onChange={event => setTelephone(event.target.value)} autoComplete="off" placeholder="+441242555010" />
-      </label>
-      <label>Instruction, including the revert step
-        <textarea value={instruction} onChange={event => setInstruction(event.target.value)} rows={5} />
-      </label>
-      <button type="button" disabled={pending || busy || place.acceptanceStatus !== "accepted"} onClick={() => void post({
-        operation: "record_preparation",
-        customerTelephone: telephone.trim(),
-        instructionText: instruction.trim(),
-      })}>Record business number</button>
+      <h4>Advanced telephone checks</h4>
       <button type="button" disabled={pending || busy} onClick={() => void post({ operation: "reconcile_binding" })}>Register inactive binding</button>
       <label>Approved test caller
         <input value={caller} onChange={event => setCaller(event.target.value)} autoComplete="off" placeholder="+447700900123" />
@@ -614,26 +686,58 @@ function TestNoticePanel({
 
 type Requirement = { id: string; label: string; status: string; explanation: string }
 
-function requirementList(requirements: Requirement[]) {
+function requirementList(requirements: Requirement[], reference: string | null) {
+  const grouped = activationGroups(requirements as ActivationRequirement[])
   return (
-    <dl className="evidence-dl">
-      {requirements.map(requirement => (
-        <div key={requirement.id}>
-          <dt>{requirement.label}</dt>
-          <dd>{requirement.status === "met" ? "Met" : "Outstanding"}. {requirement.explanation}</dd>
+    <div>
+      <p><strong>{grouped.completed.length} completed.</strong> {grouped.outstanding.length} outstanding.{grouped.next ? ` Next: ${grouped.next.label}.` : ""}</p>
+      {grouped.next ? <p>{grouped.next.explanation}</p> : null}
+      {grouped.groups.map(group => group.requirements.length ? (
+        <div key={group.owner}>
+          <h5>{group.title}</h5>
+          <ul>
+            {group.requirements.map(requirement => {
+              const stage = requirementStage(requirement.id)
+              return (
+                <li key={requirement.id}>
+                  {stage && reference ? <Link href={stageHref(reference, stage)}>{requirement.label}</Link> : requirement.label}. {requirement.explanation}
+                </li>
+              )
+            })}
+          </ul>
         </div>
-      ))}
-    </dl>
+      ) : null)}
+      {grouped.completed.length ? (
+        <details>
+          <summary>Completed checks ({grouped.completed.length})</summary>
+          <dl className="evidence-dl">
+            {grouped.completed.map(requirement => (
+              <div key={requirement.id}>
+                <dt>{requirement.label}</dt>
+                <dd>Met. {requirement.explanation}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ) : null}
+    </div>
   )
 }
 
-type ActivationPayload = { message?: string; requirements?: Requirement[]; html?: string }
+type ActivationPayload = { message?: string; requirements?: Requirement[]; html?: string; status?: string; templateStatus?: string; queued?: boolean; delivered?: boolean }
+
+function readinessFailed(result: { ok: boolean; payload: ActivationPayload | null }): boolean {
+  return !result.ok || !result.payload || !Array.isArray(result.payload.requirements) || result.payload.requirements.length === 0
+}
 
 export function TelloyaActivationControls({ item }: { item: SetupQueueItem }) {
   const [message, setMessage] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const [requirements, setRequirements] = useState<Requirement[] | null>(null)
   const [reports, setReports] = useState<{ label: string; requirements: Requirement[] }[] | null>(null)
   const [previewHtml, setPreviewHtml] = useState<string | null>(null)
+  const [previewState, setPreviewState] = useState<string | null>(null)
+  const [hold, setHold] = useState<"unknown" | "closed" | "suspended">("unknown")
   const [busy, setBusy] = useState(false)
   const version = item.subscriptionVersion
   async function call(operation: string, locationId: string, environment: "dev" | "production") {
@@ -654,64 +758,101 @@ export function TelloyaActivationControls({ item }: { item: SetupQueueItem }) {
   async function post(operation: string, locationId: string) {
     if (version == null) return
     setBusy(true)
+    setFailure(null)
     try {
       if (operation === "evaluate") {
         const dev = await call("evaluate", locationId, "dev")
         const production = await call("evaluate", locationId, "production")
+        if (readinessFailed(dev) || readinessFailed(production)) {
+          setReports(null)
+          setRequirements(null)
+          setFailure("Readiness could not be loaded. This is not an empty successful report. Live activation stays closed.")
+          setMessage(null)
+          return
+        }
         setMessage("Readiness is shown for development and for production. Neither check turns live answering on.")
         setRequirements(null)
         setReports([
-          { label: "Development", requirements: Array.isArray(dev.payload?.requirements) ? dev.payload.requirements : [] },
-          { label: "Production", requirements: Array.isArray(production.payload?.requirements) ? production.payload.requirements : [] },
+          { label: "Development", requirements: dev.payload?.requirements ?? [] },
+          { label: "Production", requirements: production.payload?.requirements ?? [] },
         ])
+        setHold(dev.payload?.status === "suspended" || production.payload?.status === "suspended" ? "suspended" : dev.payload?.status === "closed" ? "closed" : "unknown")
         setPreviewHtml(null)
         return
       }
       const result = await call(operation, locationId, "dev")
+      if (operation === "welcome" && (!result.ok || typeof result.payload?.html !== "string")) {
+        setFailure("The activation note could not be previewed. Nothing was queued and nothing was sent.")
+        setPreviewHtml(null)
+        setMessage(null)
+        return
+      }
+      if (operation === "suspend" && result.ok && result.payload?.status === "suspended") setHold("suspended")
+      if (operation === "recover" && result.ok && result.payload?.status === "closed") setHold("closed")
       setReports(null)
       setMessage(typeof result.payload?.message === "string" ? result.payload.message : "Activation stays closed.")
-      setRequirements(Array.isArray(result.payload?.requirements) ? result.payload.requirements : null)
+      setRequirements(Array.isArray(result.payload?.requirements) && result.payload.requirements.length > 0 ? result.payload.requirements : null)
       setPreviewHtml(operation === "welcome" && result.ok && typeof result.payload?.html === "string" ? result.payload.html : null)
+      setPreviewState(operation === "welcome" && result.ok
+        ? `${result.payload?.templateStatus === "APPROVED" ? "Approved template" : "Draft"}. ${result.payload?.queued ? "Queued." : "Not queued."} ${result.payload?.delivered ? "Delivered." : "Not sent."}`
+        : null)
     } catch {
-      setMessage("Activation stays closed. Reload the customer before trying again.")
+      setFailure("Activation stays closed. The readiness request failed. Reload the customer before trying again.")
       setReports(null)
+      setMessage(null)
     } finally {
       setBusy(false)
     }
   }
+  const reference = item.reference
   return (
-    <section>
-      <h3>Location controls</h3>
-      <p className="muted">Suspend stops a new customer call for that location. Recover clears the suspension and revokes an open customer release. It does not turn live answering on. A customer release stays closed while the live-activation constraint is present. The activation note is a preview unless the template is separately approved, and approval does not send it. Production provider configuration stays unverified.</p>
+    <section className="connection-guide">
+      <h3>Activation readiness</h3>
+      <p className="muted">Live activation stays closed. A customer release is not available while that constraint is present. The activation note stays a draft until the template is separately approved, and approval does not send it. Production provider configuration stays unverified.</p>
+      <p>A customer release is not available.</p>
       {item.locations.map(location => (
         <div key={location.locationId}>
           <p>{location.locationName}</p>
           <button type="button" disabled={busy || version == null} onClick={() => void post("evaluate", location.locationId)}>Check readiness</button>
-          <button type="button" disabled={busy || version == null} onClick={() => void post("suspend", location.locationId)}>Suspend this location</button>
-          <button type="button" disabled={busy || version == null} onClick={() => void post("recover", location.locationId)}>Recover this location</button>
-          <button type="button" disabled={busy || version == null} onClick={() => void post("release", location.locationId)}>Customer release stays closed</button>
           <button type="button" disabled={busy || version == null} onClick={() => void post("welcome", location.locationId)}>Preview the activation note</button>
+          {hold === "suspended" ? (
+            <button type="button" disabled={busy || version == null} onClick={() => void post("recover", location.locationId)}>Recover this location</button>
+          ) : null}
+          {hold === "closed" ? (
+            <details>
+              <summary>Location hold</summary>
+              <p className="muted">This location is not suspended. Suspend it only when a new customer call must be stopped. This does not activate the service.</p>
+              <button type="button" disabled={busy || version == null} onClick={() => void post("suspend", location.locationId)}>Suspend this location</button>
+            </details>
+          ) : null}
         </div>
       ))}
+      {failure ? <Notice tone="danger"><span role="alert">{failure}</span></Notice> : null}
       {message ? <p>{message}</p> : null}
       {reports?.map(report => (
         <div key={report.label}>
           <h4>{report.label}</h4>
-          {requirementList(report.requirements)}
+          {requirementList(report.requirements, reference)}
         </div>
       ))}
-      {requirements ? requirementList(requirements) : null}
-      {previewHtml ? <iframe title="Activation note preview" sandbox="" srcDoc={previewHtml} style={{ width: "100%", minHeight: 320, border: "1px solid #dfe6df", background: "#fff" }} /> : null}
+      {requirements ? requirementList(requirements, reference) : null}
+      {previewHtml ? (
+        <div className="activation-preview">
+          <p>{previewState ?? "Draft. Not queued. Not sent."}</p>
+          <iframe title="Activation note preview" sandbox="" srcDoc={previewHtml} />
+        </div>
+      ) : null}
     </section>
   )
 }
 
-export function ActivationReadinessList({ readiness }: { readiness: ActivationReadiness | null | undefined }) {
-  if (!readiness) return <p>Activation readiness is not available, so activation stays closed.</p>
+export function ActivationReadinessList({ readiness, reference = null }: { readiness: ActivationReadiness | null | undefined; reference?: string | null }) {
+  if (!readiness) return <Notice tone="danger"><span role="alert">Activation readiness could not be loaded. This is not an empty successful report, and activation stays closed.</span></Notice>
+  if (readiness.requirements.length === 0) return <Notice tone="danger"><span role="alert">The readiness report did not include any checks. This is not an empty successful report, and activation stays closed.</span></Notice>
   return (
     <>
       <p>Live activation stays closed. The receptionist is not answering calls.</p>
-      {requirementList(readiness.requirements)}
+      {requirementList(readiness.requirements, reference)}
     </>
   )
 }

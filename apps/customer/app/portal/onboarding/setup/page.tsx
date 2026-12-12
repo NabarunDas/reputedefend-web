@@ -5,9 +5,10 @@ import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
 import { loadQuestionnaireSummaries } from "@/lib/portal/onboarding/questionnaire-load"
 import { loadPreferenceReviewSummaries } from "@/lib/portal/onboarding/preference-review-load"
-import { loadConnection, loadOwnedTestSummaryLocations } from "@/lib/portal/onboarding/connection"
+import { loadConnection, loadOwnedTestSummaryLocations, type ConnectionView } from "@/lib/portal/onboarding/connection"
 import { loadReceptionistReview, receptionistReviewState } from "@/lib/portal/onboarding/receptionist-review"
-import type { SetupReceptionistReviewInput } from "@/lib/portal/onboarding/setup-centre"
+import type { ConnectionPosture, SetupReceptionistReviewInput } from "@/lib/portal/onboarding/setup-centre"
+import { providerConnectionAssistance } from "@/lib/portal/telloya/call-forwarding-help"
 import type { SetupCentrePlanInput, SetupQuestionnaireInput } from "@/lib/portal/onboarding/setup-centre"
 import {
   loadCommercialPaymentConfirmation,
@@ -18,6 +19,14 @@ import { getPortalSession } from "@/lib/portal/session"
 import { HandoverUnavailable, HandoverView } from "./handover-view"
 
 export const metadata = { title: "Setup Centre" }
+
+function connectionPostureFor(connection: ConnectionView): ConnectionPosture {
+  if (connection.status !== "ready") return "waiting_telloya"
+  if (connection.locations.some(location => providerConnectionAssistance(location.carrierName).unsupported)) return "assistance"
+  if (connection.locations.some(location => location.stage === "ready" || location.stage === "failed")) return "configure"
+  if (connection.locations.some(location => location.stage === "confirmed")) return "awaiting_verification"
+  return "waiting_telloya"
+}
 
 async function planForSubscription(reference: string, handoverPlan: string | null): Promise<SetupCentrePlanInput | null> {
   if (handoverPlan) return { tier: handoverPlan }
@@ -61,6 +70,7 @@ export default async function SetupHandoverPage() {
   )
   const receptionistReviews: Record<string, SetupReceptionistReviewInput | null> = {}
   const connectionReleased: Record<string, boolean> = {}
+  const connectionPostures: Record<string, ConnectionPosture> = {}
   await Promise.all(loaded.subscriptions
     .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
     .map(async subscription => {
@@ -71,6 +81,7 @@ export default async function SetupHandoverPage() {
       const connection = await loadConnection(subscription.reference)
       connectionReleased[subscription.reference] = connection.status === "ready"
         && connection.locations.some(location => location.releaseId != null && location.e164 != null)
+      connectionPostures[subscription.reference] = connectionPostureFor(connection)
     }))
   const preferenceReviews = await loadPreferenceReviewSummaries(
     loaded.subscriptions
@@ -121,6 +132,7 @@ export default async function SetupHandoverPage() {
       preferenceReviews={preferenceReviews}
       receptionistReviews={receptionistReviews}
       connectionReleased={connectionReleased}
+      connectionPostures={connectionPostures}
       contacts={contacts}
       testSummaryReferences={(await loadOwnedTestSummaryLocations() ?? []).flatMap(locationId =>
         loaded.subscriptions

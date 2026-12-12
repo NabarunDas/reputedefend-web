@@ -9,6 +9,7 @@ import {
   type SetupMilestoneState,
   type SetupQuestionnaireInput,
   type SetupPreferenceReviewInput,
+  type ConnectionPosture,
   type SetupReceptionistReviewInput,
 } from "@/lib/portal/onboarding/setup-centre"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
@@ -338,6 +339,7 @@ function SubscriptionSetup({
   preferenceReview,
   receptionistReview,
   connectionReleased,
+  connectionPosture = null,
   testSummary,
   contact,
 }: {
@@ -349,6 +351,7 @@ function SubscriptionSetup({
   preferenceReview: SetupPreferenceReviewInput | null
   receptionistReview: SetupReceptionistReviewInput | null
   connectionReleased: boolean
+  connectionPosture?: ConnectionPosture | null
   testSummary: boolean
   contact: {
     contactName: string | null
@@ -357,7 +360,7 @@ function SubscriptionSetup({
     timezoneHint: string | null
   }
 }) {
-  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview, connectionReleased, testSummary)
+  const model = presentSetupCentre(subscription, confirmation, plan, questionnaire, evidence, preferenceReview, receptionistReview, connectionReleased, testSummary, connectionPosture)
   const welcomeName = contact.contactName
   return (
     <article className="setup-centre-subscription">
@@ -431,6 +434,7 @@ export function HandoverView({
   preferenceReviews = {},
   receptionistReviews = {},
   connectionReleased = {},
+  connectionPostures = {},
   contacts = {},
   testSummaryReferences = [],
 }: {
@@ -445,6 +449,7 @@ export function HandoverView({
   preferenceReviews?: Readonly<Record<string, SetupPreferenceReviewInput | null>>
   receptionistReviews?: Readonly<Record<string, SetupReceptionistReviewInput | null>>
   connectionReleased?: Readonly<Record<string, boolean>>
+  connectionPostures?: Readonly<Record<string, ConnectionPosture>>
   contacts?: Readonly<Record<string, {
     contactName: string | null
     contactEmail: string | null
@@ -478,6 +483,7 @@ export function HandoverView({
             preferenceReview={preferenceReviews[subscription.reference] ?? null}
             receptionistReview={receptionistReviews[subscription.reference] ?? null}
             connectionReleased={connectionReleased[subscription.reference] === true}
+            connectionPosture={connectionPostures[subscription.reference] ?? null}
             testSummary={testSummaryReferences.includes(subscription.reference)}
             contact={contacts[subscription.reference] ?? {
               contactName: null,

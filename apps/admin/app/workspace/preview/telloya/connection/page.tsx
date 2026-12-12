@@ -235,12 +235,35 @@ function item(view: "demonstration" | "connection"): SetupQueueItem {
 export default async function SyntheticConnection({
   searchParams,
 }: {
-  searchParams?: Promise<{ view?: string; stage?: string }>
+  searchParams?: Promise<{ view?: string; stage?: string; scenario?: string }>
 }) {
   const params = searchParams ? await searchParams : {}
   const view = params.view === "demonstration" ? "demonstration" : "connection"
+  const fixture = item(view)
+  const scenario = params.scenario
+  if (scenario === "unsupported" && fixture.forwardingProgress) {
+    fixture.forwardingProgress.locations[0].carrierName = "giffgaff"
+    fixture.forwardingProgress.locations[0].carrierKnown = true
+  }
+  if (scenario === "multi" && fixture.connectionProgress && fixture.forwardingProgress) {
+    const extraId = "a033a000-0000-4000-8000-000000000022"
+    const connection = fixture.connectionProgress.locations[0]
+    const forwarding = fixture.forwardingProgress.locations[0]
+    fixture.locations = [...fixture.locations, { locationId: extraId, locationName: "Dock" }]
+    fixture.connectionProgress.locations = [...fixture.connectionProgress.locations, { ...connection, locationId: extraId, locationName: "Dock", businessNumber: null, releaseId: null }]
+    fixture.connectionProgress.locationCount = 2
+    fixture.forwardingProgress.locations = [...fixture.forwardingProgress.locations, { ...forwarding, locationId: extraId, locationName: "Dock", carrierName: "EE", carrierKnown: true, status: "shared" }]
+    fixture.forwardingProgress.locationCount = 2
+    fixture.forwardingProgress.sharedCount = 2
+  }
+  if (scenario === "confirmed" && fixture.connectionProgress) {
+    const connection = fixture.connectionProgress.locations[0]
+    connection.verificationStatus = "forwarding_confirmed"
+    connection.releaseId = "a033a000-0000-4000-8000-000000000044"
+    connection.releaseBlockers = []
+  }
   return <section className="page">
     <Link className="back-link" href="/workspace/preview/telloya">Back to Telloya overview</Link>
-    <SetupJourneyView item={item(view)} requestedStage={params.stage ?? null} flags={flags} />
+    <SetupJourneyView item={fixture} requestedStage={params.stage ?? (view === "connection" ? "connection" : null)} flags={flags} />
   </section>
 }

@@ -298,7 +298,7 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
     return <p>{progress ? progress.dependency : "Telephone connection progress is not recorded."}</p>
   }
   if (stage === "activation") return <>
-    <ActivationReadinessList readiness={item.activationReadiness} />
+    <ActivationReadinessList readiness={item.activationReadiness} reference={item.reference} />
     <TelloyaActivationControls item={item} />
   </>
   return <p>This step has no extra record on this page.</p>

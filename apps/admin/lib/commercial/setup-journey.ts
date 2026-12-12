@@ -504,7 +504,7 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
   if (id === "configuration" && state === "complete") return "Receptionist configuration is recorded."
   if (id === "number" && state === "complete") return "A telephone number is recorded. It is not yet the live answering number."
   if (id === "forwarding") {
-    if (state === "complete") return "Forwarding instructions are shared. Sharing them does not turn forwarding on."
+    if (state === "complete") return "Preliminary forwarding guidance is shared. Sharing it does not verify the connection or turn forwarding on."
     if (!item.forwardingProgress) return "Forwarding has not been recorded."
     return `${item.forwardingProgress.sharedCount} of ${item.forwardingProgress.locationCount} locations have shared instructions.`
   }

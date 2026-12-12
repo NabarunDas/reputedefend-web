@@ -3,6 +3,8 @@
  * Destinations are a closed set of published slugs. Unknown carriers open the directory.
  */
 
+import { getProviderGuide } from "../../../../telloya/lib/call-forwarding/catalogue"
+
 export const PRODUCTION_TELLOYA_MARKETING_ORIGIN = "https://telloya.com"
 export const DEV_TELLOYA_MARKETING_ORIGIN = "https://telloya-marketing-git-develop-clientcove.vercel.app"
 export const LOCAL_TELLOYA_MARKETING_ORIGIN = "http://localhost:3003"
@@ -188,5 +190,36 @@ export function resolveCallForwardingGuide(
     slug,
     providerLabel,
     linkLabel: `Open the ${providerLabel} guide`,
+  }
+}
+
+export type ProviderConnectionAssistance = {
+  unsupported: boolean
+  serviceType: string | null
+  suggestedLineType: "landline" | "mobile" | "voip" | null
+  guide: CallForwardingGuideLink
+  message: string
+}
+
+/** Standard forwarding is not the path for a published unsupported provider. Managed telephony is not offered. */
+export function providerConnectionAssistance(carrierName: string | null | undefined): ProviderConnectionAssistance {
+  const guide = resolveCallForwardingGuide(carrierName)
+  const published = guide.slug ? getProviderGuide(guide.slug) : undefined
+  const unsupported = published?.compatibility === "unsupported"
+  const suggestedLineType = published?.category === "mobile"
+    ? "mobile"
+    : published?.category === "landline"
+      ? "landline"
+      : published?.category === "business" || published?.category === "device"
+        ? "voip"
+        : null
+  return {
+    unsupported,
+    serviceType: published?.serviceType ?? null,
+    suggestedLineType,
+    guide,
+    message: unsupported
+      ? `${published?.name ?? "This provider"} is not suitable for standard call forwarding. Telloya can help you look at another connection. This page does not offer managed telephony.`
+      : "",
   }
 }

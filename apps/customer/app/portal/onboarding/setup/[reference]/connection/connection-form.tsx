@@ -8,6 +8,7 @@ import { markTestSummaryViewed } from "./mark-summary-viewed"
 import { PortalLink } from "@/components/portal-link"
 import { withProductContext } from "@/lib/portal/product-context"
 import { CallForwardingHelpCard } from "@/app/portal/telloya/call-forwarding-help-card"
+import { providerConnectionAssistance } from "@/lib/portal/telloya/call-forwarding-help"
 
 export function ConnectionForm({
   reference,
@@ -38,6 +39,18 @@ export function ConnectionForm({
     void markTestSummaryViewed(reference, shownLocation, shownSummary)
   }, [recordView, reference, shownLocation, shownSummary])
   if (!place) return null
+  const assistance = providerConnectionAssistance(place.carrierName)
+  const waiting = place.stage === "waiting_for_telloya" || place.stage === "before_acceptance"
+  const confirmed = place.stage === "confirmed" || place.customerConfirmed
+  const pill = assistance.unsupported
+    ? "Connection assistance"
+    : waiting
+      ? "Waiting for Telloya"
+      : place.stage === "confirmed"
+        ? "Awaiting verification"
+        : place.stage === "failed"
+          ? "Check did not succeed"
+          : "Configure your telephone"
 
   async function submit(operation: "confirm" | "withdraw") {
     if (!place.releaseId) return
@@ -90,15 +103,19 @@ export function ConnectionForm({
           <h1 id="cx-heading">Connect your business phone</h1>
           <p className="ty-sub">We&apos;ll guide you through the next step, without changing your telephone provider.</p>
         </div>
-        <p className={place.e164 ? "ty-pill" : "ty-pill ty-wait"}>{place.stage === "waiting_for_telloya" || place.stage === "before_acceptance" ? "Waiting for Telloya" : place.stage === "confirmed" ? "Confirmation recorded" : place.stage === "failed" ? "Check did not succeed" : "Ready for you"}</p>
+        <p className={waiting || assistance.unsupported ? "ty-pill ty-wait" : "ty-pill"}>{pill}</p>
       </header>
       <div className="ty-hero">
         <div>
-          <p className="ty-eyebrow">{place.e164 ? "Next step · Your action" : "Next step"}</p>
-          <h2>{place.e164 ? "Your answering number is ready." : "We\u2019re preparing your connection."}</h2>
-          <p>{place.e164
-            ? "Configure forwarding with your own telephone provider, then tell us. A confirmation you record is not verification by Telloya, and the receptionist is not answering live calls."
-            : "We\u2019ll let you know when it\u2019s time to connect your business phone. No action is needed from you right now. The receptionist is not answering live calls."}</p>
+          <p className="ty-eyebrow">{assistance.unsupported ? "Next step · Telloya" : confirmed ? "Next step · Telloya" : place.e164 ? "Next step · Your action" : "Next step"}</p>
+          <h2>{assistance.unsupported ? "This provider needs another connection." : confirmed ? "Awaiting Telloya verification." : place.e164 ? "You need to configure your telephone." : "Waiting for Telloya."}</h2>
+          <p>{assistance.unsupported
+            ? assistance.message
+            : confirmed
+              ? "You have confirmed the configuration. Telloya still has to verify a forwarded call. The receptionist is not answering live calls."
+              : place.e164
+                ? "Configure forwarding with your own telephone provider, then tell us. A confirmation you record is not verification by Telloya, and the receptionist is not answering live calls."
+                : "We’ll let you know when it’s time to connect your business phone. No action is needed from you right now. The receptionist is not answering live calls."}</p>
         </div>
       </div>
       <div className="ty-cols">
@@ -129,7 +146,9 @@ export function ConnectionForm({
           {place.forwardingLabel ? <p>Agreed forwarding: {place.forwardingLabel}.</p> : null}
           {place.carrierName ? <p>Telephone provider: {place.carrierName}.</p> : <p>The exact setting depends on your telephone provider. We do not show dial codes here.</p>}
           {place.existingNumberMasked ? <p>Your existing number is stored {place.existingNumberMasked}.</p> : null}
-          <p>Ask your telephone provider to forward calls to this answering number, then tell us when that is done. You can undo that setting with the same provider. Telloya does not change it for you.</p>
+          <p>{assistance.unsupported
+            ? "Do not change standard forwarding settings for this provider. Message Telloya support from this portal."
+            : "Ask your telephone provider to forward calls to this answering number, then tell us when that is done. You can undo that setting with the same provider. Telloya does not change it for you."}</p>
         </div>
       ) : null}
 
@@ -143,7 +162,7 @@ export function ConnectionForm({
         <p role="status">Your confirmation is recorded for this release. It is not a technical check, and the receptionist is not answering live calls.</p>
       ) : null}
 
-      {place.e164 && place.releaseId && place.stage !== "confirmed" ? (
+      {place.e164 && place.releaseId && place.stage !== "confirmed" && !assistance.unsupported ? (
         <div className="cx-actions">
           <button type="button" className="cx-primary" disabled={pending} onClick={() => void submit("confirm")}>I&apos;ve configured call forwarding</button>
           <PortalLink href={withProductContext("/portal/messages", "telloya")}>I need help with this</PortalLink>
@@ -188,9 +207,9 @@ export function ConnectionForm({
         <ol className="ty-steps" aria-label="Connection steps">
           <li className={place.stage === "before_acceptance" ? "is-current" : "is-complete"}><span>1</span><b>Receptionist approved</b></li>
           <li className={place.stage === "waiting_for_telloya" ? "is-current" : place.stage === "before_acceptance" ? "is-upcoming" : "is-complete"}><span>2</span><b>Telloya prepares the connection</b>{place.stage === "waiting_for_telloya" ? <small>We will let you know</small> : null}</li>
-          <li className={place.e164 && place.stage !== "confirmed" && place.stage !== "failed" ? "is-current" : place.stage === "confirmed" || place.stage === "failed" ? "is-complete" : "is-upcoming"}><span>3</span><b>Configure forwarding</b><small>Your action after release</small></li>
-          <li className={place.stage === "confirmed" ? "is-current" : "is-upcoming"}><span>4</span><b>Confirm forwarding</b><small>Not technical verification</small></li>
-          <li className="is-upcoming"><span>5</span><b>Connection verified</b><small>Telloya checks the result</small></li>
+          <li className={assistance.unsupported ? "is-upcoming" : place.e164 && place.stage !== "confirmed" && place.stage !== "failed" ? "is-current" : place.stage === "confirmed" || place.stage === "failed" ? "is-complete" : "is-upcoming"}><span>3</span><b>{assistance.unsupported ? "Connection assistance" : "Configure forwarding"}</b><small>{assistance.unsupported ? "Telloya will help" : "Your action after release"}</small></li>
+          <li className={place.stage === "confirmed" ? "is-complete" : "is-upcoming"}><span>4</span><b>Confirm forwarding</b><small>Not technical verification</small></li>
+          <li className={place.stage === "confirmed" ? "is-current" : "is-upcoming"}><span>5</span><b>Awaiting verification</b><small>Telloya checks the forwarded call</small></li>
         </ol>
       </section>
       </div>

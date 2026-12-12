@@ -474,4 +474,26 @@ describe("presentSetupCentre", () => {
     expect(outstanding.forwardingShared).toEqual([])
     expect(presentSetupCentre({ ...base, operationalStatus: "active" }, confirmation).telephoneHelp).toBeNull()
   })
+
+  it("tells the customer whether they are waiting, configuring, or awaiting verification", () => {
+    const accepted = {
+      ...base,
+      operationalStatus: "awaiting_verification" as const,
+      reference: "VC-26-W6WUPJ",
+    }
+    const review = { state: "accepted" as const }
+    const waiting = presentSetupCentre(accepted, confirmation, null, null, null, null, review, false, false, "waiting_telloya")
+    expect(waiting.nextActionLabel).toBe("Waiting for Telloya")
+    expect(waiting.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Waiting for Telloya/)
+    const configure = presentSetupCentre(accepted, confirmation, null, null, null, null, review, true, false, "configure")
+    expect(configure.nextActionLabel).toBe("Telephone connection")
+    expect(configure.primaryAction?.note).toMatch(/configure your telephone/i)
+    const verified = presentSetupCentre(accepted, confirmation, null, null, null, null, review, true, false, "awaiting_verification")
+    expect(verified.nextActionLabel).toBe("Awaiting verification")
+    expect(verified.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_telloya")
+    const assistance = presentSetupCentre(accepted, confirmation, null, null, null, null, review, false, false, "assistance")
+    expect(assistance.nextActionLabel).toBe("Connection assistance")
+    expect(assistance.primaryAction?.note).toMatch(/not offered/)
+    expect(assistance.primaryAction?.note).not.toMatch(/currently available/i)
+  })
 })

@@ -52,6 +52,12 @@ async function command(
   return result
 }
 
+function admissionRefOf(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || !("admissionRef" in value)) return undefined
+  const ref = (value as { admissionRef?: unknown }).admissionRef
+  return typeof ref === "string" ? ref : undefined
+}
+
 function requirement(result: Result, id: string): Result | undefined {
   const requirements = result.requirements
   if (!Array.isArray(requirements)) return undefined
@@ -473,6 +479,7 @@ describe("closed Telloya activation readiness", () => {
         bodySha256: "b".repeat(64),
       })],
     ))[0]?.result
+    const admissionRef = admissionRefOf(admitted)
     expect(admitted).toMatchObject({ status: "admitted", billable: true, controlledTest: false })
     expect(await command(adaSubscription, adaLocation, "suspend")).toMatchObject({ status: "suspended", live: false })
     const held = (await rows<Result>(
@@ -495,12 +502,12 @@ describe("closed Telloya activation readiness", () => {
         environment: "dev",
         providerCallRef: "call_activation_admitted",
         toNumber: "+441632960001",
-        admissionRef: admitted?.admissionRef,
+        admissionRef,
         agentVersion: 4,
         now: "2026-12-12T15:00:00.000Z",
       })],
     ))[0]?.result
-    expect(bound).toMatchObject({ status: "bound", admissionRef: admitted?.admissionRef })
+    expect(bound).toMatchObject({ status: "bound", admissionRef })
     expect(await command(adaSubscription, adaLocation, "recover")).toMatchObject({ status: "closed", live: false })
     const afterRecover = (await rows<Result>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,

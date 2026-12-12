@@ -26,8 +26,8 @@ afterEach(() => {
 
 describe("Telloya activation controls", () => {
   it("checks development and production readiness and does not release either", async () => {
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { environment?: string }
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
+      const body = JSON.parse(String(_init?.body)) as { environment?: string }
       const production = body.environment === "production"
       return new Response(JSON.stringify({
         message: "Live activation stays closed.",
@@ -54,7 +54,7 @@ describe("Telloya activation controls", () => {
   })
 
   it("suspends one location through the activation route", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
       message: "This location is suspended. A new customer call is not admitted. An admitted call can still finish. Live answering stays off.",
       status: "suspended",
       live: false,
@@ -71,13 +71,15 @@ describe("Telloya activation controls", () => {
       locationId,
       subscriptionVersion: 1,
     })
-    expect(String((fetchMock.mock.calls[0]?.[1] as RequestInit).headers && (fetchMock.mock.calls[0]?.[1] as { headers: Record<string, string> }).headers["idempotency-key"])).toMatch(
-      /^[0-9a-f-]{36}$/,
-    )
+    const headers = fetchMock.mock.calls[0]?.[1]?.headers
+    const key = headers && typeof headers === "object" && "idempotency-key" in headers
+      ? String(headers["idempotency-key"])
+      : ""
+    expect(key).toMatch(/^[0-9a-f-]{36}$/)
   })
 
   it("shows that a customer release stays closed", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
       message: "A customer release cannot be opened while live activation is constrained. Nothing was released.",
       reason: "live_constraint_present",
       live: false,
@@ -90,7 +92,7 @@ describe("Telloya activation controls", () => {
   })
 
   it("previews the activation note and does not queue it", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
       message: "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
       html: "<p>TELLOYA_ACTIVATION_CONFIRMATION</p>",
       queued: false,

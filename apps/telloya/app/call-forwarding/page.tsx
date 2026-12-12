@@ -11,7 +11,7 @@ import { ProviderDirectory } from "./directory"
 import { CallForwardingSupportCta } from "./support-cta"
 import styles from "./call-forwarding.module.css"
 
-const { seo, hero, safety, categories, methods, unsupported, faq, troubleshooting, cta } = callForwardingLanding
+const { seo, hero, safety, methods, unsupported, faq, troubleshooting, cta } = callForwardingLanding
 
 export const metadata: Metadata = {
   title: absolutePageTitle(seo.title),
@@ -39,6 +39,14 @@ export default function CallForwardingHelpCentre() {
       </section>
 
       <div className={styles.body}>
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="directory-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="directory-title" className={styles.sectionTitle}>Find your <em>provider</em></h2>
+            <p className={styles.sectionLead}>Choose your telephone provider to see the available setup options and any restrictions.</p>
+          </div>
+          <ProviderDirectory providers={providers} />
+        </section>
+
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="safety-title">
           <div className={styles.sectionHeader}>
             <h2 id="safety-title" className={styles.sectionTitle}>{safety.title}</h2>
@@ -46,29 +54,6 @@ export default function CallForwardingHelpCentre() {
           <ul className={styles.safetyList}>
             {safety.points.map((point) => <li key={point}>{point}</li>)}
           </ul>
-        </section>
-
-        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="categories-title">
-          <div className={styles.sectionHeader}>
-            <h2 id="categories-title" className={styles.sectionTitle}>Find your type of <em>telephone</em></h2>
-            <p className={styles.sectionLead}>Select your telephone service or device to find the right guide.</p>
-          </div>
-          <div className={styles.categoryGrid}>
-            {categories.map((category) => (
-              <article key={category.id} className={styles.glassCard}>
-                <h3>{category.title}</h3>
-                <p>{category.lead}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="directory-title">
-          <div className={styles.sectionHeader}>
-            <h2 id="directory-title" className={styles.sectionTitle}>Find your <em>provider</em></h2>
-            <p className={styles.sectionLead}>Choose a provider, then open the guide. Restricted and unsupported brands are labelled so they are not mistaken for a guaranteed setup. Discontinued brands stay hidden until you choose to include them.</p>
-          </div>
-          <ProviderDirectory providers={providers} />
         </section>
 
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="methods-title">

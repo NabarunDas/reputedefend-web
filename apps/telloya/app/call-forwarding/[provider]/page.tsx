@@ -177,7 +177,7 @@ export default async function CallForwardingProviderPage({ params }: { params: P
           </div>
         </section>
 
-        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="support-title">
+        {guide.support.length || guide.sources.length ? <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="support-title">
           <div className={styles.sectionHeader}>
             <h2 id="support-title" className={styles.sectionTitle}>Provider help and <em>sources</em></h2>
             <p className={styles.reviewed}>Guide reviewed {formatReviewedDate(guide.lastReviewed)}. Check your provider’s current terms and settings before making changes.</p>
@@ -202,12 +202,12 @@ export default async function CallForwardingProviderPage({ params }: { params: P
               </article>
             ))}
           </div>
-        </section>
+        </section> : null}
 
         {related.length > 0 ? (
           <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="related-title">
             <div className={styles.sectionHeader}>
-              <h2 id="related-title" className={styles.sectionTitle}>Related <em>guides.</em></h2>
+              <h2 id="related-title" className={styles.sectionTitle}>Related <em>guides</em></h2>
             </div>
             <ul className={styles.relatedList}>
               {related.map((item) => (

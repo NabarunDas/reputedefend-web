@@ -111,7 +111,7 @@ describe("customer test notice panel", () => {
     expect(screen.getByRole("button", { name: "Queue the approved notice" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Send the queued notice" })).toBeEnabled()
     expect(screen.getByText("A notice already exists for this summary. Queue cannot create another one.")).toBeInTheDocument()
-    expect(posted(fetchMock.mock.calls[0])).toMatchObject({
+    expect(fetchMock.mock.calls.map(posted).find(body => body.operation === "preview_test_notice")).toMatchObject({
       operation: "preview_test_notice",
       subscriptionId,
       locationId,
@@ -121,6 +121,7 @@ describe("customer test notice panel", () => {
   it("queues once, then disables queue after a successful send", async () => {
     const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { operation?: string }
+      if (body.operation === "read_preparation_draft") return json({ status: "ok", live: false, forwardingVerified: false, draft: {} })
       if (body.operation === "preview_test_notice") return json(previewPayload("not_queued", { noticeStatus: null }))
       if (body.operation === "prepare_test_notice") {
         return json({
@@ -158,6 +159,7 @@ describe("customer test notice panel", () => {
   it("sends the stored notice without queueing another one", async () => {
     const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { operation?: string }
+      if (body.operation === "read_preparation_draft") return json({ status: "ok", live: false, forwardingVerified: false, draft: {} })
       if (body.operation === "preview_test_notice") return json(previewPayload("queued"))
       if (body.operation === "resume_test_notice") {
         return json({

@@ -2,9 +2,10 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { ActivationReadiness, ActivationRequirement, ConnectionLocation, SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { activationGroups, blockerLink, buildConnectionGuide, requirementStage, stageHref } from "@/lib/commercial/connection-guide"
+import { preparationFieldErrors } from "@/lib/commercial/connection-preparation"
 import { providerConnectionAssistance } from "../../../../customer/lib/portal/telloya/call-forwarding-help"
 import { Notice } from "../../ui"
 
@@ -96,10 +97,6 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
   const blockers = place.releaseBlockers ?? []
   const scope = `${place.locationId}:${place.configurationVersion}`
   const anyBusy = pending || Object.values(busyPanels).some(Boolean)
-  const recordBlockers = ["business_number", "instruction", "unsafe_instruction", "revert_plan", "provider_line"]
-  const showRecord = guide?.next.id !== "assistance" && (
-    guide?.next.id === "line" || guide?.next.id === "instructions" || blockers.some(blocker => recordBlockers.includes(blocker))
-  )
   const showProviderRead = blockers.includes("provider_admission") && guide?.next.id !== "assistance"
   const showBinding = blockers.includes("owner_binding") && guide?.next.id !== "assistance"
   function reportBusy(id: string, busy: boolean) {
@@ -124,9 +121,7 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
           </select>
         </label>
       ) : null}
-      {showRecord ? (
-        <PreparationPanel key={`${scope}:primary`} mode="primary" item={item} place={place} pending={anyBusy} onBusy={busy => reportBusy("primary", busy)} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
-      ) : null}
+      <PreparationPanel key={`${scope}:primary`} mode="primary" item={item} place={place} pending={anyBusy} onBusy={busy => reportBusy("primary", busy)} onDone={(text, nextTone) => { setMessage(text ? text : null); setTone(nextTone); if (!text) return; setKey(crypto.randomUUID()); router.refresh() }} />
       {showBinding ? (
         <BindingAction key={`${scope}:binding`} item={item} place={place} pending={anyBusy} onBusy={busy => reportBusy("binding", busy)} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
       ) : null}
@@ -279,12 +274,6 @@ const releaseCopy: Record<string, string> = {
   provider_admission: "No current DEV provider-configuration read is recorded for this number, so the answering number stays hidden.",
 }
 
-function recordedRestoration(text: string | null | undefined): string {
-  if (!text || /do not enable/i.test(text)) return ""
-  if (!/turn forwarding off|disable forwarding|revert forwarding/i.test(text)) return ""
-  return text
-}
-
 function PreparationPanel({
   item,
   place,
@@ -308,17 +297,30 @@ function PreparationPanel({
   const [key, setKey] = useState(() => crypto.randomUUID())
   const forwarding = item.forwardingProgress?.locations.find(location => location.locationId === place.locationId)
   const assistance = providerConnectionAssistance(forwarding?.carrierName ?? null)
+  const [carrier, setCarrier] = useState(forwarding?.carrierName ?? "")
   const [telephone, setTelephone] = useState(place.businessNumber ?? forwarding?.customerTelephone ?? "")
-  const [instruction, setInstruction] = useState(recordedRestoration(place.instructionText ?? forwarding?.instructionText))
+  const [activation, setActivation] = useState("")
+  const [restoration, setRestoration] = useState("")
   const [lineType, setLineType] = useState("")
-  const [plan, setPlan] = useState("")
   const [providerConfirmed, setProviderConfirmed] = useState(false)
   const [revertNoted, setRevertNoted] = useState(false)
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [caller, setCaller] = useState("")
   const [evidenceRef, setEvidenceRef] = useState("")
+  const dirty = useRef(false)
   function markBusy(next: boolean) {
     setBusy(next)
     onBusy?.(next)
+  }
+  function changeField(field: string, apply: (value: string) => void, value: string) {
+    dirty.current = true
+    apply(value)
+    setErrors(current => {
+      if (!current[field]) return current
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
   }
   async function post(body: Record<string, unknown>) {
     markBusy(true)
@@ -331,64 +333,164 @@ function PreparationPanel({
           subscriptionVersion: item.subscriptionVersion,
           locationId: place.locationId,
           configurationVersion: place.configurationVersion,
+          allocatedNumber: place.allocatedNumber,
           ...body,
         }),
       })
-      const payload = await response.json().catch(() => null) as { message?: string } | null
-      const text = typeof payload?.message === "string" ? payload.message : "The telephone step could not be recorded. Reload the customer before trying again."
+      const payload = await response.json().catch(() => null) as { message?: string; error?: string; fields?: Record<string, string> } | null
+      if (payload?.fields && typeof payload.fields === "object") setErrors(payload.fields)
+      else if (response.ok) setErrors({})
+      const serverText = typeof payload?.message === "string" ? payload.message : typeof payload?.error === "string" ? payload.error : null
+      const fallback = body.operation === "save_preparation_draft"
+        ? "The draft could not be saved."
+        : "The telephone step could not be recorded."
+      const base = serverText ?? (response.status === 401 ? "Staff sign-in is required." : fallback)
+      const text = response.ok || /not verified|not released/i.test(base)
+        ? base
+        : `${base.replace(/\.$/, "")}. Nothing was released, and forwarding is not verified.`
       onDone(text, response.ok ? "success" : "danger")
       if (!uncertain(response.status)) setKey(crypto.randomUUID())
     } catch {
-      onDone("The telephone step could not be recorded. Reload the customer before trying again.", "danger")
+      const fallback = body.operation === "save_preparation_draft"
+        ? "The draft could not be saved. Nothing was released, and forwarding is not verified."
+        : "The telephone step could not be recorded. Nothing was released, and forwarding is not verified."
+      onDone(fallback, "danger")
     } finally {
       markBusy(false)
     }
   }
+  useEffect(() => {
+    if (mode !== "primary") return
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const response = await fetch("/api/commercial/telephone-test", {
+          method: "POST",
+          headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+          body: JSON.stringify({
+            operation: "read_preparation_draft",
+            subscriptionId: item.subscriptionId,
+            subscriptionVersion: item.subscriptionVersion,
+            locationId: place.locationId,
+            configurationVersion: place.configurationVersion,
+          }),
+          signal: controller.signal,
+        })
+        const payload = await response.json().catch(() => null) as { draft?: Record<string, unknown> } | null
+        const draft = payload?.draft
+        if (!response.ok || !draft || dirty.current) return
+        if (typeof draft.carrierName === "string") setCarrier(draft.carrierName)
+        if (typeof draft.businessNumber === "string") setTelephone(draft.businessNumber)
+        if (draft.lineType === "landline" || draft.lineType === "mobile" || draft.lineType === "voip") setLineType(draft.lineType)
+        if (typeof draft.activationText === "string") setActivation(draft.activationText)
+        if (typeof draft.restorationText === "string") setRestoration(draft.restorationText)
+      } catch {
+        // A missing draft leaves the stored provider in the form. Nothing is released.
+      }
+    })()
+    return () => controller.abort()
+  }, [mode, item.subscriptionId, item.subscriptionVersion, place.locationId, place.configurationVersion])
   const test = place.telephoneTest
-  const planText = plan.trim()
-  const instructionText = instruction.trim()
-  const restorationReady = planText.length >= 8
-    && planText.length <= 80
-    && instructionText.includes(planText)
-    && instructionText.length >= 160
-    && !/do not enable/i.test(instructionText)
-    && /turn forwarding off|disable forwarding|revert forwarding/i.test(instructionText)
-    && (!place.allocatedNumber || instructionText.includes(place.allocatedNumber))
+  function fieldError(field: string) {
+    return errors[field] ? <p className="field-error" id={`${field}-error`}>{errors[field]}</p> : null
+  }
   if (mode === "primary") {
+    const described = (field: string) => errors[field] ? `${field}-error` : undefined
+    function saveDraft() {
+      const next = preparationFieldErrors({
+        carrierName: carrier,
+        customerTelephone: telephone,
+        lineType,
+        activationText: activation,
+        restorationText: restoration,
+        allocatedNumber: place.allocatedNumber,
+      }, "draft")
+      setErrors(next)
+      if (Object.keys(next).length > 0) {
+        onDone("", "danger")
+        return
+      }
+      void post({
+        operation: "save_preparation_draft",
+        carrierName: carrier.trim(),
+        customerTelephone: telephone.trim(),
+        activationText: activation.trim(),
+        restorationText: restoration.trim(),
+        lineType,
+      })
+    }
+    function record() {
+      const next = preparationFieldErrors({
+        carrierName: carrier,
+        customerTelephone: telephone,
+        lineType,
+        activationText: activation,
+        restorationText: restoration,
+        providerConfirmed,
+        restorationConfirmed: revertNoted,
+        allocatedNumber: place.allocatedNumber,
+      }, "record")
+      if (place.acceptanceStatus !== "accepted") {
+        next.acceptance = "The customer has not accepted this receptionist yet."
+      }
+      setErrors(next)
+      if (Object.keys(next).length > 0) {
+        onDone("", "danger")
+        return
+      }
+      void post({
+        operation: "record_preparation",
+        carrierName: carrier.trim(),
+        customerTelephone: telephone.trim(),
+        activationText: activation.trim(),
+        restorationText: restoration.trim(),
+        provider: "twilio",
+        lineType,
+        revertRecorded: true,
+        providerConfirmed: true,
+        restorationConfirmed: true,
+      })
+    }
     return (
-      <section id="connection-record">
-        <h4>Record the connection instruction</h4>
-        <p>Telephone provider: {assistance.standing === "confirmed" ? assistance.guide.providerLabel : "Not a confirmed telephone provider"}. This is the customer’s provider already stored on the shared instruction. Recording this step keeps that provider. It does not change the telephone line, and it does not verify forwarding.</p>
+      <section id="connection-record" className="connection-record">
+        <h4>Prepare the telephone connection</h4>
+        <p>{assistance.needsAssistance ? assistance.message : "Record the customer’s telephone provider, how forwarding is turned on, and how it is turned off."} Saving a draft or recording these steps does not release the answering number, mark forwarding as verified, or turn answering on.</p>
         <p><a href={assistance.guide.href} target="_blank" rel="noopener noreferrer">{assistance.guide.linkLabel} (new tab)</a></p>
-        <label><input type="checkbox" checked={providerConfirmed} onChange={event => setProviderConfirmed(event.target.checked)} /> The recorded provider is the customer’s telephone provider</label>
-        <label>Business number
-          <input value={telephone} onChange={event => setTelephone(event.target.value)} autoComplete="off" placeholder="+441242555010" />
-        </label>
-        <label>Service type
-          <select value={lineType} onChange={event => setLineType(event.target.value)}>
-            <option value="">Choose the service type</option>
-            <option value="landline">Landline</option>
-            <option value="mobile">Mobile</option>
-            <option value="voip">Business telephone system</option>
-          </select>
-        </label>
-        <label>Confirmed plan or setting
-          <input value={plan} onChange={event => setPlan(event.target.value)} autoComplete="off" />
-        </label>
-        <label>Restoration instruction for that plan
-          <textarea value={instruction} onChange={event => setInstruction(event.target.value)} rows={5} placeholder="Name the confirmed plan, the allocated answering number, and how to turn forwarding off." />
-        </label>
-        <label><input type="checkbox" checked={revertNoted} onChange={event => setRevertNoted(event.target.checked)} /> This instruction is the confirmed restoration for that plan</label>
-        <button type="button" disabled={pending || busy || place.acceptanceStatus !== "accepted" || !providerConfirmed || !revertNoted || !restorationReady || (lineType !== "landline" && lineType !== "mobile" && lineType !== "voip")} onClick={() => void post({
-          operation: "record_preparation",
-          customerTelephone: telephone.trim(),
-          instructionText,
-          confirmedPlan: planText,
-          provider: "twilio",
-          lineType,
-          revertRecorded: true,
-        })}>Record the connection instruction</button>
-        <p className="muted">The answering-platform value sent with this record is the existing preparation check. It is not the customer’s telephone provider, and it does not turn managed telephony on.</p>
+        <label htmlFor="connection-carrier">Telephone provider</label>
+        <input id="connection-carrier" value={carrier} aria-invalid={errors.carrierName ? true : undefined} aria-describedby={described("carrierName")} onChange={event => changeField("carrierName", setCarrier, event.target.value)} autoComplete="off" placeholder="EE" />
+        <p className="field-help">The company that provides this business number, such as EE or BT Business. Correcting it replaces the stored provider. It does not change the telephone line.</p>
+        {fieldError("carrierName")}
+        <label className="checkbox"><input type="checkbox" checked={providerConfirmed} aria-invalid={errors.providerConfirmed ? true : undefined} aria-describedby={described("providerConfirmed")} onChange={event => { dirty.current = true; setProviderConfirmed(event.target.checked); setErrors(current => { if (!current.providerConfirmed) return current; const next = { ...current }; delete next.providerConfirmed; return next }) }} /> This is the customer’s telephone provider</label>
+        {fieldError("providerConfirmed")}
+        <label htmlFor="connection-number">Business number</label>
+        <input id="connection-number" value={telephone} aria-invalid={errors.customerTelephone ? true : undefined} aria-describedby={described("customerTelephone")} onChange={event => changeField("customerTelephone", setTelephone, event.target.value)} autoComplete="off" placeholder="+441242555010" />
+        <p className="field-example">Example: +441242555010. Use the customer’s own number, not the answering number{place.allocatedNumber ? ` ${place.allocatedNumber}` : ""}.</p>
+        {fieldError("customerTelephone")}
+        <label htmlFor="connection-line">Service type</label>
+        <select id="connection-line" value={lineType} aria-invalid={errors.lineType ? true : undefined} aria-describedby={described("lineType")} onChange={event => changeField("lineType", setLineType, event.target.value)}>
+          <option value="">Choose the service type</option>
+          <option value="landline">Landline</option>
+          <option value="mobile">Mobile</option>
+          <option value="voip">Business telephone system</option>
+        </select>
+        <p className="field-help">Choose the service the customer actually has. A handset brand is not a service type.</p>
+        {fieldError("lineType")}
+        <label htmlFor="connection-activation">Forwarding activation</label>
+        <textarea id="connection-activation" value={activation} aria-invalid={errors.activationText ? true : undefined} aria-describedby={described("activationText")} onChange={event => changeField("activationText", setActivation, event.target.value)} rows={4} />
+        <p className="field-example">Example: In the EE app, open Call forwarding, choose unanswered calls, and enter the answering number shown for this location.</p>
+        {fieldError("activationText")}
+        <label htmlFor="connection-restoration">Restoration</label>
+        <textarea id="connection-restoration" value={restoration} aria-invalid={errors.restorationText ? true : undefined} aria-describedby={described("restorationText")} onChange={event => changeField("restorationText", setRestoration, event.target.value)} rows={4} />
+        <p className="field-example">Example: In the same EE setting, switch forwarding off so calls ring the handset again.</p>
+        {fieldError("restorationText")}
+        <label className="checkbox"><input type="checkbox" checked={revertNoted} aria-invalid={errors.restorationConfirmed ? true : undefined} aria-describedby={described("restorationConfirmed")} onChange={event => { dirty.current = true; setRevertNoted(event.target.checked); setErrors(current => { if (!current.restorationConfirmed) return current; const next = { ...current }; delete next.restorationConfirmed; return next }) }} /> These steps turn forwarding off and restore the previous setting</label>
+        {fieldError("restorationConfirmed")}
+        {errors.acceptance ? <p className="field-error">{errors.acceptance}</p> : null}
+        <div className="button-row">
+          <button type="button" disabled={pending || busy} onClick={saveDraft}>Save draft</button>
+          <button type="button" disabled={pending || busy} onClick={record}>Record the connection instruction</button>
+        </div>
+        <p className="muted">Neither button releases the answering number or turns answering on. The answering platform stays a separate check and is not the customer’s telephone provider.</p>
       </section>
     )
   }

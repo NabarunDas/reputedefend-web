@@ -186,7 +186,7 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
       complete: sharedFinal,
       detail: sharedFinal
         ? "These are the shared forwarding instructions, including how to turn forwarding off. They are not a verified connection."
-        : "The current note is preliminary guidance. Record the confirmed plan and the exact restoration step on this page. A generic note is not a confirmed restoration.",
+        : "The current note is preliminary guidance. Record the forwarding steps and the restoration steps on this page. Recording them does not verify forwarding.",
       href: sharedFinal ? assistance.guide.href : null,
       hrefLabel: sharedFinal ? assistance.guide.linkLabel : null,
     }))

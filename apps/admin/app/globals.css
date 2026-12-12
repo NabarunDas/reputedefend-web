@@ -1403,6 +1403,20 @@ a.kpi-card:hover, .lob-card a:hover { color: var(--green-dark); }
 .setup-stage a strong, .setup-stage-state { display: block; }
 .setup-stage-state { color: var(--muted); font-size: .78rem; font-weight: 600; }
 .connection-guide { min-width: 0; max-width: 100%; }
+.connection-record { max-width: 40rem; margin-top: 1.25rem; }
+.connection-record h4 { margin: 0 0 0.45rem; }
+.connection-record > p { margin: 0.4rem 0 0.85rem; max-width: 40rem; }
+.connection-record label { margin: 1.15rem 0 0.35rem; }
+.connection-record .field-help,
+.connection-record .field-example { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.92rem; line-height: 1.45; max-width: 40rem; }
+.connection-record .field-error { margin: 0.35rem 0 0; color: var(--danger); font-weight: 600; }
+.connection-record .checkbox { display: flex; align-items: flex-start; gap: 0.7rem; margin: 1rem 0 0.15rem; font-weight: 500; line-height: 1.4; }
+.connection-record .checkbox input[type="checkbox"] { width: 1.05rem; min-width: 1.05rem; height: 1.05rem; margin: 0.15rem 0 0; flex: 0 0 auto; display: inline-block; }
+.connection-record input,
+.connection-record select,
+.connection-record textarea { width: 100%; max-width: 100%; }
+.connection-record .button-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 1.2rem; }
+.connection-record .button-row button { margin: 0; }
 .connection-guide-summary { background: white; border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.1rem; }
 .connection-guide-summary h3, .connection-guide h4, .connection-guide h5 { margin: 0.8rem 0 0.3rem; }
 .connection-guide ul { margin: 0.2rem 0 0.6rem; padding-left: 1.1rem; }

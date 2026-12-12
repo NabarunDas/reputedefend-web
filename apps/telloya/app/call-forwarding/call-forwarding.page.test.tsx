@@ -1,4 +1,7 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { providerIdentities } from "@/lib/call-forwarding/identity"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest"
 import { afterEach, describe, expect, it } from "vitest"
@@ -29,6 +32,40 @@ describe("Call Forwarding Help Centre pages", () => {
     expect(screen.queryByRole("link", { name: "Open Orange UK guide" })).not.toBeInTheDocument()
   })
 
+  it("separates handsets from the provider directory and labels all provider tiles", () => {
+    render(<CallForwardingHelpCentre />)
+    const providers = screen.getByRole("navigation", { name: "Choose a provider" })
+    const phones = screen.getByRole("navigation", { name: "Phone setup guides" })
+    expect(within(providers).queryByRole("link", { name: "iPhone" })).not.toBeInTheDocument()
+    expect(within(providers).queryByRole("link", { name: "Android" })).not.toBeInTheDocument()
+    expect(within(phones).getByRole("link", { name: /iPhone/ })).toHaveAttribute("href", "/call-forwarding/iphone")
+    expect(within(phones).getByRole("link", { name: /Android/ })).toHaveAttribute("href", "/call-forwarding/android")
+    expect(within(providers).getAllByRole("link")).toHaveLength(21)
+    for (const link of within(providers).getAllByRole("link")) {
+      const label = link.querySelector(":scope > span:last-child")
+      expect(label?.textContent).toBe(link.getAttribute("aria-label"))
+    }
+    expect(within(providers).getByRole("link", { name: "SMARTY" })).toHaveTextContent("SMARTY")
+    const ee = within(providers).getByRole("link", { name: "EE" })
+    const image = ee.querySelector("img")
+    expect(image).not.toBeNull()
+    fireEvent.error(image!)
+    expect(ee.querySelector('[data-identity-kind="name-card"]')).toBeInTheDocument()
+    expect(ee.querySelector("img")).toBeNull()
+    expect(ee).toHaveTextContent("EE")
+  })
+
+  it("ships well-formed local SVG images for every documented logo", () => {
+    for (const identity of providerIdentities) {
+      if (!identity.src) continue
+      const svg = readFileSync(resolve(process.cwd(), "public", identity.src.slice(1)), "utf8")
+      const document = new DOMParser().parseFromString(svg, "image/svg+xml")
+      expect(document.querySelector("parsererror"), identity.slug).toBeNull()
+      expect(document.documentElement.localName).toBe("svg")
+      expect(document.documentElement.namespaceURI).toBe("http://www.w3.org/2000/svg")
+    }
+  })
+
   it("keeps discontinued brands hidden until the directory toggle is selected", () => {
     render(<CallForwardingHelpCentre />)
     expect(screen.queryByRole("link", { name: "Open Orange UK guide" })).not.toBeInTheDocument()
@@ -41,7 +78,7 @@ describe("Call Forwarding Help Centre pages", () => {
     fireEvent.change(screen.getByLabelText("Search providers"), { target: { value: "Tesco" } })
     expect(screen.getByRole("link", { name: "Open Tesco Mobile guide" })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "Open EE guide" })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Handset guide" }))
+    fireEvent.click(screen.getByRole("button", { name: "Business telephone" }))
     expect(screen.getByText(/No provider matches/i)).toBeInTheDocument()
   })
 

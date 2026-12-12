@@ -14,9 +14,12 @@ export const callForwardingLanding = {
     title: "Before you change anything",
     points: [
       "Wait until Telloya confirms your connection test is ready. Activating forwarding earlier can send live callers to a number that is not yet answering.",
+      "Before you change anything, check and write down the current divert status (*#21#, *#61#, *#67#, *#62# where the provider publishes them) and how voicemail currently behaves. That record is what you restore later.",
       "Use the labelled placeholder YOUR TELLOYA NUMBER until Telloya has allocated your number. Do not publish or dial an internal demonstration number.",
       "Copy a code, replace the placeholder, then dial it yourself from the line you want to divert. This website never executes a dial code.",
       "Unanswered-call forwarding is conditional: your phone rings first. All-call forwarding is unconditional: every call leaves immediately. They are not interchangeable.",
+      "Reverse only the condition you set, for example ##61# for unanswered forwarding. ##002# cancels every GSM divert and can remove unrelated business routing. Use that blanket reset only as an exceptional last resort.",
+      "Putting voicemail back with a single code does not restore a previous mix of diverts. Re-apply the settings you recorded.",
       "Handset menus are not a guaranteed workaround if your provider blocks forwarding. Do not assume an MVNO uses the same codes as its host network.",
     ],
   },
@@ -86,7 +89,7 @@ export const callForwardingLanding = {
     },
     {
       q: "Will forwarding replace my voicemail?",
-      a: "Often yes, for the conditions you divert. Keep the cancel codes and your provider's voicemail number so you can restore the previous behaviour after a test.",
+      a: "Often yes, for the conditions you divert. Record the current status codes first. Cancel only that condition afterwards. Putting voicemail back with a single code does not restore a previous mix of diverts.",
     },
     {
       q: "Does Telloya charge for the diverted leg?",
@@ -112,7 +115,7 @@ export const callForwardingLanding = {
     },
     {
       title: "I need to undo a change",
-      body: "Use the cancel instruction on the provider page, then confirm status. If you cannot restore voicemail, use the provider support link rather than a second experimental code.",
+      body: "Cancel only the condition you set, then confirm status. ##002# cancels every GSM divert and can remove unrelated business routing — use it only as an exceptional last resort. If you cannot restore voicemail, use the provider support link rather than a second experimental code.",
     },
   ],
   cta: {

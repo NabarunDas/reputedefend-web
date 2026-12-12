@@ -3,7 +3,8 @@ import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { callForwardingLanding } from "./landing"
 import { providerGuides } from "./providers"
-import { TELLOYA_NUMBER_PLACEHOLDER } from "./types"
+import { TELLOYA_NUMBER_PLACEHOLDER, VODAFONE_NATIONAL_PLACEHOLDER } from "./types"
+import { CANCEL_ALL_GSM } from "./codes"
 import {
   compatibilityLabels,
   filterDirectoryCards,
@@ -60,6 +61,62 @@ describe("Call forwarding catalogue", () => {
     expect(vodafone?.compatibility).toBe("restricted")
     expect(vodafone?.tariffs.find((item) => item.name === "Pay as you go")?.compatibility).toBe("unsupported")
     expect(vodafone?.unsupportedGuidance).toMatch(/iPhone or Android forwarding menus/i)
+    const unanswered = vodafone?.actions.find((action) => action.kind === "unanswered")
+    expect(unanswered?.activate).toBe(`**61*+44${VODAFONE_NATIONAL_PLACEHOLDER}#`)
+    expect(unanswered?.activate).not.toBe(`**61*+44${TELLOYA_NUMBER_PLACEHOLDER}#`)
+    expect(unanswered?.appliesTo).toMatch(/Pay monthly only/i)
+  })
+
+  it("treats EE PAYG as unsupported and does not promote voicemail 222 as Telloya proof", () => {
+    const ee = getProviderGuide("ee")
+    expect(ee?.compatibility).toBe("restricted")
+    expect(ee?.tariffs.find((item) => item.name === "Pay as you go")?.compatibility).toBe("unsupported")
+    expect(ee?.tariffs.find((item) => item.name === "Pay monthly")?.compatibility).toBe("supported")
+    expect(ee?.actions.every((action) => action.confirmationRequired)).toBe(true)
+    expect(ee?.actions[0]?.appliesTo).toMatch(/Not PAYG/i)
+    expect(ee?.sources.some((source) => source.kind === "staff-forum" && source.url.includes("td-p/1356584"))).toBe(true)
+    expect(ee?.restoration).toMatch(/##61#/)
+    expect(ee?.restoration).toMatch(/exceptional|last resort|unless you intend/i)
+    expect(ee?.restoration).not.toMatch(new RegExp(`^${CANCEL_ALL_GSM}`))
+  })
+
+  it("does not treat O2 voicemail 901 device-guide codes as verified Telloya destination support", () => {
+    const o2 = getProviderGuide("o2")
+    expect(o2?.compatibility).toBe("unverified")
+    expect(o2?.tariffs.every((tariff) => tariff.compatibility === "unverified")).toBe(true)
+    expect(o2?.actions.every((action) => action.activate === null && action.confirmationRequired)).toBe(true)
+    expect(o2?.intro).toMatch(/voicemail 901/)
+    expect(JSON.stringify(o2?.actions)).not.toMatch(/\*\*61\*YOUR TELLOYA NUMBER#/)
+  })
+
+  it("keeps SMARTY on its official single-star forms", () => {
+    const smarty = getProviderGuide("smarty")
+    expect(smarty?.compatibility).toBe("supported")
+    expect(smarty?.actions.find((action) => action.kind === "unanswered")?.activate).toBe(`*61*${TELLOYA_NUMBER_PLACEHOLDER}*20#`)
+    expect(smarty?.actions.find((action) => action.kind === "unanswered")?.activate).not.toMatch(/^\*\*61/)
+  })
+
+  it("shows tariff applicability beside every copyable code on restricted guides", () => {
+    for (const guide of providerGuides) {
+      if (guide.compatibility !== "restricted") continue
+      for (const action of guide.actions) {
+        if (action.activate) {
+          expect(action.appliesTo, `${guide.slug} ${action.kind}`).toBeTruthy()
+        }
+      }
+    }
+  })
+
+  it("treats blanket GSM reset as exceptional and does not treat one voicemail code as a full restore", () => {
+    const safety = callForwardingLanding.safety.points.join(" ")
+    expect(safety).toMatch(/write down the current divert status/i)
+    expect(safety).toMatch(/exceptional last resort/i)
+    expect(safety).toMatch(/does not restore a previous mix/i)
+    const vodafone = getProviderGuide("vodafone")
+    expect(vodafone?.restoration).toMatch(/##61#/)
+    expect(vodafone?.restoration).toMatch(/exceptional last resort/)
+    expect(vodafone?.restoration).toMatch(/does not restore a previous mix/i)
+    expect(vodafone?.setupSteps.join(" ")).not.toMatch(/Cancel all diverts with ##002#/)
   })
 
   it("never publishes internal demonstration numbers", () => {

@@ -1,6 +1,16 @@
 export const TELLOYA_NUMBER_PLACEHOLDER = "YOUR TELLOYA NUMBER" as const
 
+export const VODAFONE_NATIONAL_PLACEHOLDER = "YOUR TELLOYA NUMBER WITHOUT LEADING 0" as const
+
 export const CALL_FORWARDING_REVIEWED_ON = "2026-12-12" as const
+
+export type SourceKind = "official-help" | "staff-forum" | "community"
+
+export const sourceKindLabels: Record<SourceKind, string> = {
+  "official-help": "Official help",
+  "staff-forum": "Provider staff forum",
+  community: "Community discussion",
+}
 
 export type CompatibilityStatus = "supported" | "restricted" | "unsupported" | "unverified"
 
@@ -15,6 +25,7 @@ export type OfficialSource = {
   url: string
   publisher: string
   reviewed: string
+  kind?: SourceKind
 }
 
 export type TariffNote = {
@@ -31,6 +42,7 @@ export type ForwardingAction = {
   check: string | null
   cancel: string | null
   confirmationRequired: boolean
+  appliesTo: string | null
   notes: string
 }
 

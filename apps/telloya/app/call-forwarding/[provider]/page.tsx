@@ -11,6 +11,7 @@ import {
   providerJsonLd,
   relatedGuides,
   showSupportCtaProminently,
+  sourceKindLabels,
   TELLOYA_NUMBER_PLACEHOLDER,
 } from "@/lib/call-forwarding"
 import { CopyCode } from "../copy-code"
@@ -122,6 +123,11 @@ export default async function CallForwardingProviderPage({ params }: { params: P
                 <h3>{action.title}</h3>
                 <p>{action.summary}</p>
                 {action.confirmationRequired ? <p className={styles.confirmNote}>Confirmation required — do not treat unpublished or guessed codes as official.</p> : null}
+                {action.appliesTo ? (
+                  <p className={styles.appliesTo}>
+                    <strong>Applies to:</strong> {action.appliesTo}
+                  </p>
+                ) : null}
                 {action.activate ? <CopyCode value={action.activate} label={`${action.title} activation code`} /> : <p>No verified activation code is published here.</p>}
                 {action.check ? <p>Check status: <strong>{action.check}</strong></p> : null}
                 {action.cancel ? <p>Cancel: <strong>{action.cancel}</strong></p> : null}
@@ -183,7 +189,9 @@ export default async function CallForwardingProviderPage({ params }: { params: P
             {guide.sources.map((source) => (
               <article key={source.url} className={styles.sourceCard}>
                 <p><a href={source.url} rel="noopener noreferrer">{source.label}</a></p>
-                <p>{source.publisher} · reviewed {formatReviewedDate(source.reviewed)}</p>
+                <p>
+                  {sourceKindLabels[source.kind ?? "official-help"]} · {source.publisher} · reviewed {formatReviewedDate(source.reviewed)}
+                </p>
               </article>
             ))}
           </div>

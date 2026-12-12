@@ -574,6 +574,23 @@
   font-size: .88rem;
 }
 
+.appliesTo {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 255, 175, .35);
+  background: rgba(216, 255, 175, .08);
+  color: #eaf9e7;
+  font-size: .9rem;
+  line-height: 1.45;
+}
+
+.appliesTo strong {
+  display: inline;
+  margin-right: 6px;
+  color: #d8ffaf;
+}
+
 .codeBlock {
   display: grid;
   gap: 10px;
@@ -589,6 +606,7 @@
   color: #eaf9e7;
   font-size: clamp(.82rem, 2.8vw, 1rem);
   line-height: 1.4;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
 }

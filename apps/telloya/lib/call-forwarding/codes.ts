@@ -1,5 +1,6 @@
 import {
   TELLOYA_NUMBER_PLACEHOLDER,
+  VODAFONE_NATIONAL_PLACEHOLDER,
   type ForwardingAction,
   type ForwardingKind,
 } from "./types"
@@ -53,10 +54,10 @@ export function landlineCancel(kind: Exclude<ForwardingKind, "unreachable">) {
 
 export function vodafonePlus44Activate(kind: ForwardingKind) {
   const code = { unanswered: "61", busy: "67", unreachable: "62", all: "21" }[kind]
-  return `**${code}*+44${TELLOYA_NUMBER_PLACEHOLDER}#`
+  return `**${code}*+44${VODAFONE_NATIONAL_PLACEHOLDER}#`
 }
 
-type ActionOverrides = Partial<Pick<ForwardingAction, "activate" | "check" | "cancel" | "confirmationRequired" | "notes">>
+type ActionOverrides = Partial<Pick<ForwardingAction, "activate" | "check" | "cancel" | "confirmationRequired" | "appliesTo" | "notes">>
 
 export function forwardingAction(kind: ForwardingKind, overrides: ActionOverrides = {}): ForwardingAction {
   return {
@@ -67,6 +68,7 @@ export function forwardingAction(kind: ForwardingKind, overrides: ActionOverride
     check: gsmCheck(kind),
     cancel: gsmCancel(kind),
     confirmationRequired: false,
+    appliesTo: null,
     notes: "",
     ...overrides,
   }

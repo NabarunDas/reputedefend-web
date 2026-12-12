@@ -1,4 +1,4 @@
-export { TELLOYA_NUMBER_PLACEHOLDER, CALL_FORWARDING_REVIEWED_ON } from "./types"
+export { TELLOYA_NUMBER_PLACEHOLDER, VODAFONE_NATIONAL_PLACEHOLDER, CALL_FORWARDING_REVIEWED_ON, sourceKindLabels } from "./types"
 export type {
   CompatibilityStatus,
   DirectoryCard,

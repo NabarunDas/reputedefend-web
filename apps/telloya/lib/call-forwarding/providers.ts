@@ -8,7 +8,7 @@ import {
   unpublishedAction,
   vodafonePlus44Activate,
 } from "./codes"
-import { CALL_FORWARDING_REVIEWED_ON, TELLOYA_NUMBER_PLACEHOLDER, type ForwardingAction, type ProviderGuide } from "./types"
+import { CALL_FORWARDING_REVIEWED_ON, TELLOYA_NUMBER_PLACEHOLDER, VODAFONE_NATIONAL_PLACEHOLDER, type ForwardingAction, type ProviderGuide } from "./types"
 
 const reviewed = CALL_FORWARDING_REVIEWED_ON
 const placeholderNote = `Replace ${TELLOYA_NUMBER_PLACEHOLDER} with the number Telloya allocates to you. Copy the code, then dial it yourself. This page never starts a call.`
@@ -60,71 +60,81 @@ export const providerGuides: readonly ProviderGuide[] = [
     category: "mobile",
     serviceType: "UK mobile network",
     directoryStatus: "active",
-    compatibility: "supported",
+    compatibility: "restricted",
     hostNetwork: null,
     successorSlug: null,
     searchTerms: ["ee", "everything everywhere", "bt mobile"],
-    summary: "EE publishes GSM divert codes on its device guides and documents diverting to another UK number on EE Business help.",
-    seoTitle: "EE call forwarding codes for Telloya",
+    summary: "EE Business and the pay-monthly price guide document diverting to another UK number on contract. EE Community Support has said PAYG needs a pay-monthly SIM. Device-guide codes shown with voicemail 222 are not treated as proof that PAYG can forward to Telloya.",
+    seoTitle: "EE call forwarding — pay monthly only",
     seoDescription:
-      "Official EE unanswered, busy, unreachable and all-call divert codes, voicemail restoration, charges and the steps Telloya asks you to wait for.",
+      "EE pay-monthly and business call divert, PAYG restriction from EE staff guidance, voicemail 222 examples, and condition-specific cancellation.",
     intro:
-      "EE is a UK mobile network. Its device guides demonstrate GSM divert codes using voicemail 222. EE Business help states that call diverts can send calls to another UK number and that they are set on the phone, not by customer service.",
+      "EE is a UK mobile network. EE Business help describes conditional and unconditional diverts to another UK number, set on the phone. The pay-monthly price guide includes call divert. EE device guides only demonstrate GSM codes using voicemail 222. EE Community Support Team posts from 13 February 2024 state that call forwarding needs a pay-monthly contract SIM.",
     recommendedForTelloya:
-      "Use unanswered-call forwarding to your allocated Telloya number after Telloya confirms the connection test is ready. Do not set all-call forwarding unless Telloya has asked for it.",
+      "Pay-monthly and EE Business customers should wait for Telloya's connection-test confirmation, record current *#61# / voicemail behaviour, then set unanswered forwarding. Pay-as-you-go customers should not activate these codes. Do not treat a 222 voicemail example as permission to forward PAYG to Telloya.",
     tariffs: [
       {
         name: "Pay monthly",
         compatibility: "supported",
-        notes: "EE's pay-monthly price guide includes call divert. Diverted calls use allowance minutes when the destination would have been included.",
+        notes: "EE's pay-monthly price guide includes call divert. Diverted calls use allowance minutes when the destination would have been included. EE Business documents diverting to another UK number on the handset.",
       },
       {
         name: "Pay as you go",
-        compatibility: "supported",
-        notes: "EE documents the same GSM pattern on device guides. Confirm any PAYG charge with EE before you divert live calls.",
+        compatibility: "unsupported",
+        notes: "EE Community Support Team (13 February 2024) said a pay-monthly contract SIM is needed for call forwarding. Device-guide voicemail codes are not evidence that PAYG can divert to Telloya.",
       },
       {
         name: "EE Business",
         compatibility: "supported",
-        notes: "EE Business describes conditional and unconditional diverts and says they cannot be set remotely by customer service.",
+        notes: "EE Business describes conditional and unconditional diverts to another UK number and says they cannot be set remotely by customer service.",
       },
     ],
     actions: gsmActionSet(
       {
-        unanswered: `${placeholderNote} EE device guides show **61*222*20# for voicemail after 20 seconds. Replace 222 with your allocated Telloya number. Seconds must be divisible by 5.`,
-        busy: `${placeholderNote} EE device guides show **67*222# for voicemail.`,
-        unreachable: `${placeholderNote} EE device guides show **62*222# for voicemail.`,
-        all: "EE device guides show **21*222# for voicemail. All-call forwarding sends every call away immediately. Do not use it for Telloya's missed-call setup.",
+        unanswered: `${placeholderNote} Official device-guide examples use **61*222*20# for voicemail. Substituting a Telloya number is confirmation-required. Seconds in the 222 example must be divisible by 5. Do not use this on PAYG.`,
+        busy: `${placeholderNote} Official device-guide examples use **67*222# for voicemail. Substituting a Telloya number is confirmation-required. Not for PAYG.`,
+        unreachable: `${placeholderNote} Official device-guide examples use **62*222# for voicemail. Substituting a Telloya number is confirmation-required. Not for PAYG.`,
+        all: "Official device-guide examples use **21*222# for voicemail. All-call forwarding sends every call away immediately. Not Telloya's missed-call setup. Not for PAYG.",
+      },
+      {
+        unanswered: { confirmationRequired: true, appliesTo: "Pay monthly and EE Business only. Not PAYG." },
+        busy: { confirmationRequired: true, appliesTo: "Pay monthly and EE Business only. Not PAYG." },
+        unreachable: { confirmationRequired: true, appliesTo: "Pay monthly and EE Business only. Not PAYG." },
+        all: { confirmationRequired: true, appliesTo: "Pay monthly and EE Business only. Not PAYG." },
       },
     ),
     voicemail:
-      "EE voicemail is 222. Setting a Telloya divert on a condition usually replaces voicemail for that condition. Cancel with the matching ## code, or ##002# to clear every GSM divert, then restore 222 if you still want EE voicemail.",
+      "EE voicemail is 222. Record *#61#, *#67#, *#62# and *#21# before you change anything. Cancel only the condition you set, for example ##61#. Restoring **61*222*20# only sends unanswered calls to voicemail; it does not rebuild any other diverts you had.",
     charges:
       "EE's pay-monthly price guide: call divert is included in allowance where the diverted-to number would ordinarily be included. Standard call rates apply outside allowance. EE Business: diverting to a number not in the plan, such as some 08 numbers, is charged. Confirm how your allocated Telloya number is rated before you activate.",
     troubleshooting: [
-      { title: "The network rejects the code", body: "Dial from the EE SIM you want to divert. EE Business says diverts cannot be set by customer service. If Wi-Fi calling blocks the code, use a mobile connection and try again." },
-      { title: "Calls still reach 222", body: "Check *#61# and cancel any voicemail-only divert before setting unanswered forwarding to Telloya." },
+      { title: "I am on pay as you go", body: "Stop. EE staff guidance is that forwarding needs a pay-monthly contract SIM. A handset menu or a 222 voicemail code is not a workaround." },
+      { title: "The network rejects the code", body: "Dial from the EE contract SIM you want to divert. EE Business says diverts cannot be set by customer service. If Wi-Fi calling blocks the code, use a mobile connection and try again." },
+      { title: "Calls still reach 222", body: "Check *#61# and cancel any voicemail-only divert with ##61# before setting unanswered forwarding to Telloya on a supported tariff." },
     ],
     support: [
       { label: "EE Business: manage call diverts", href: "https://business.ee.co.uk/help/ee-getting-started/manage-call-diverts/" },
       { label: "EE device guide (iPhone 16, divert to voicemail)", href: "https://deviceguides.ee.co.uk/apple/iphone-16-ios-27/calls-contacts-messaging/diverting-calls-to-voicemail/" },
     ],
     sources: [
-      { label: "EE Business — How do I set up and manage call diverts?", url: "https://business.ee.co.uk/help/ee-getting-started/manage-call-diverts/", publisher: "EE", reviewed },
-      { label: "EE device guide — Diverting calls to voicemail", url: "https://deviceguides.ee.co.uk/apple/iphone-16-ios-27/calls-contacts-messaging/diverting-calls-to-voicemail/", publisher: "EE", reviewed },
-      { label: "EE pay-monthly plan price guide (call divert)", url: "https://ee.co.uk/content/dam/help/terms-and-conditions/price-plans/mobile/_ee-pay-monthly-standard-and-non-standard-price-guide-4th_November_2026.pdf", publisher: "EE", reviewed },
+      { label: "EE Business — How do I set up and manage call diverts?", url: "https://business.ee.co.uk/help/ee-getting-started/manage-call-diverts/", publisher: "EE", reviewed, kind: "official-help" },
+      { label: "EE device guide — Diverting calls to voicemail", url: "https://deviceguides.ee.co.uk/apple/iphone-16-ios-27/calls-contacts-messaging/diverting-calls-to-voicemail/", publisher: "EE", reviewed, kind: "official-help" },
+      { label: "EE pay-monthly plan price guide (call divert)", url: "https://ee.co.uk/content/dam/help/terms-and-conditions/price-plans/mobile/_ee-pay-monthly-standard-and-non-standard-price-guide-4th_November_2026.pdf", publisher: "EE", reviewed, kind: "official-help" },
+      { label: "EE Community Support Team — Call forwarding (PAYG, 13 February 2024)", url: "https://community.ee.co.uk/t5/Pay-as-you-go/Call-forwarding/td-p/1356584", publisher: "EE Community Support Team", reviewed: "2024-02-13", kind: "staff-forum" },
+      { label: "EE Community Support Team — Call Forwarding on Pay as You Go Sim", url: "https://community.ee.co.uk/t5/Pay-as-you-go/Call-Forwarding-on-Pay-as-You-Go-Sim/td-p/1370117", publisher: "EE Community Support Team", reviewed: "2024-02-13", kind: "staff-forum" },
     ],
     relatedSlugs: ["iphone", "android", "bt-digital-voice", "lyca-mobile", "utility-warehouse"],
     lastReviewed: reviewed,
     setupSteps: [
+      "Confirm the SIM is pay monthly or EE Business, not pay as you go.",
+      "Check and write down *#21#, *#61#, *#67# and *#62# plus current voicemail behaviour.",
       "Wait until Telloya confirms the connection test is ready.",
-      "Replace YOUR TELLOYA NUMBER in **61*YOUR TELLOYA NUMBER#.",
-      "Dial the code from the EE line you want to divert.",
-      "Check with *#61#.",
-      "Keep ##61# or ##002# ready so you can reverse the change.",
+      "On a supported tariff only, replace YOUR TELLOYA NUMBER in **61*YOUR TELLOYA NUMBER# and dial it from that EE line. Treat the destination substitution as confirmation-required.",
+      "Check with *#61#. Reverse with ##61# for unanswered only.",
     ],
-    restoration: `Dial ##61# to cancel unanswered forwarding, or ${CANCEL_ALL_GSM} to cancel every GSM divert. Restore EE voicemail with **61*222*20# only if you still want messages to 222.`,
-    unsupportedGuidance: null,
+    restoration: "Cancel unanswered forwarding with ##61#. Do not use ##002# unless you intend to clear every GSM divert, including unrelated business routing. Restoring **61*222*20# only returns unanswered calls to EE voicemail; it does not restore any other recorded settings.",
+    unsupportedGuidance:
+      "EE pay as you go is not treated as able to forward to Telloya. EE staff said a pay-monthly contract SIM is required. Speak to Telloya rather than forcing a handset setting.",
   },
   {
     slug: "o2",
@@ -132,51 +142,47 @@ export const providerGuides: readonly ProviderGuide[] = [
     category: "mobile",
     serviceType: "UK mobile network",
     directoryStatus: "active",
-    compatibility: "supported",
+    compatibility: "unverified",
     hostNetwork: null,
     successorSlug: null,
     searchTerms: ["o2", "telefonica", "tesco host"],
-    summary: "O2 device guides publish GSM divert codes using voicemail 901. The same pattern is used for another destination once Telloya has allocated a number.",
-    seoTitle: "O2 call forwarding codes for Telloya",
+    summary: "O2's current official iPhone guide only publishes GSM codes that send calls to voicemail 901. That is not verified evidence that pay-monthly or PAYG can forward to another number such as Telloya.",
+    seoTitle: "O2 call forwarding — confirmation required",
     seoDescription:
-      "O2 unanswered, busy, unreachable and all-call divert codes from current device guides, plus voicemail 901 restoration and Telloya safety steps.",
+      "O2 official device guides show voicemail 901 divert codes only. Forwarding to a Telloya number stays confirmation-required until O2 confirms it for your tariff.",
     intro:
-      "O2 is a UK mobile network. Current iPhone device guides show **21*, **61*, **62* and **67* with voicemail 901. O2 community help also notes that Wi-Fi calling can block star-hash codes.",
+      "O2 is a UK mobile network. The current iPhone 16 help article demonstrates **21*, **61*, **62* and **67* using voicemail 901. That page is a voicemail setup guide, not a tariff table for diverting to another UK number. Community notes about Wi-Fi calling blocking star-hash codes are not treated as official tariff evidence.",
     recommendedForTelloya:
-      "After Telloya confirms the connection test is ready, set unanswered-call forwarding to your allocated Telloya number. Leave all-call forwarding off unless Telloya has asked for it.",
+      "Ask O2 whether unanswered forwarding to another UK number is allowed on your pay-monthly or PAYG account. Do not substitute a Telloya number into the 901 voicemail examples until O2 or Telloya confirms that for your tariff.",
     tariffs: [
-      { name: "Pay monthly", compatibility: "supported", notes: "O2 device guides document the GSM divert pattern for current iPhones." },
-      { name: "Pay as you go", compatibility: "supported", notes: "The same keypad pattern appears on O2 device guides. Confirm PAYG charges with O2." },
+      { name: "Pay monthly", compatibility: "unverified", notes: "No separate official O2 page was verified that documents forwarding to another number on pay monthly. The iPhone guide only shows 901 voicemail codes." },
+      { name: "Pay as you go", compatibility: "unverified", notes: "The same voicemail-only device guide is not evidence that PAYG can divert to Telloya. Confirm with O2." },
     ],
-    actions: gsmActionSet({
-      unanswered: `${placeholderNote} O2's iPhone 16 guide shows **61*901*20# for voicemail after 20 seconds. Replace 901 with your allocated Telloya number.`,
-      busy: `${placeholderNote} O2's guide shows **67*901#.`,
-      unreachable: `${placeholderNote} O2's guide shows **62*901#.`,
-      all: "O2's guide shows **21*901# for voicemail. All-call forwarding is not Telloya's missed-call setup.",
-    }),
+    actions: unpublishedSet(
+      "O2's verified public keypad examples send calls to voicemail 901 (for example **61*901*20#). They are not published here as Telloya activation codes. Ask O2 before substituting any other destination.",
+    ),
     voicemail:
-      "O2 voicemail is 901. A Telloya divert on a condition usually stops that condition reaching 901. Cancel the Telloya divert before restoring **61*901*20# or the matching 901 codes.",
+      "O2 voicemail is 901 on the current iPhone guide. Record *#61# and the other status codes before any experiment. ##61# cancels unanswered forwarding only. Restoring **61*901*20# only returns unanswered calls to voicemail; it does not rebuild other recorded diverts.",
     charges:
-      "O2's published device guides do not list a separate divert fee. Diverted calls are typically charged as a call to the destination. Confirm rating for your allocated Telloya number with O2.",
+      "O2's published voicemail device guide does not list a divert-to-another-number fee. Confirm rating with O2 if they later confirm that destination for your tariff.",
     troubleshooting: [
-      { title: "Star-hash codes fail", body: "O2 community guidance is to turn off Wi-Fi calling, then send the code over the mobile network." },
-      { title: "Calls still reach 901", body: "Check *#61# and cancel any 901 divert on that condition before setting Telloya." },
+      { title: "I copied an EE or Vodafone code onto O2", body: "Check *#61# and cancel with ##61# if a divert is set. Do not assume another network's destination rules apply." },
+      { title: "Star-hash codes fail", body: "O2 community posts have mentioned turning off Wi-Fi calling. That is community speculation, not a tariff confirmation. Ask O2 if the code is rejected." },
     ],
     support: [
       { label: "O2 iPhone 16 — set up voicemail (GSM divert codes)", href: "https://www.o2.co.uk/help/phones-sims-and-devices/apple/iphone-16-ios-26/basic-settings/set-up-voicemail" },
     ],
     sources: [
-      { label: "O2 Help — How to set up voicemail on iPhone 16", url: "https://www.o2.co.uk/help/phones-sims-and-devices/apple/iphone-16-ios-26/basic-settings/set-up-voicemail", publisher: "O2", reviewed },
+      { label: "O2 Help — How to set up voicemail on iPhone 16", url: "https://www.o2.co.uk/help/phones-sims-and-devices/apple/iphone-16-ios-26/basic-settings/set-up-voicemail", publisher: "O2", reviewed, kind: "official-help" },
     ],
     relatedSlugs: ["iphone", "android", "giffgaff", "tesco-mobile", "sky-mobile"],
     lastReviewed: reviewed,
     setupSteps: [
-      "Wait until Telloya confirms the connection test is ready.",
-      "If star-hash codes fail, turn off Wi-Fi calling and retry on the mobile network.",
-      "Dial **61*YOUR TELLOYA NUMBER# from the O2 line.",
-      "Check with *#61#.",
+      "Ask O2 whether unanswered forwarding to another UK number is allowed on your tariff.",
+      "Do not dial a Telloya destination until O2 or Telloya confirms it.",
+      "If you already changed a setting, record *#21#, *#61#, *#67# and *#62# and reverse only that condition.",
     ],
-    restoration: `Cancel unanswered forwarding with ##61#, or every GSM divert with ${CANCEL_ALL_GSM}. Restore O2 voicemail using **61*901*20# from O2's current iPhone guide if you still want 901.`,
+    restoration: "If a divert is active, cancel that condition only (##61#, ##67#, ##62# or ##21#). Do not use ##002# unless you intend to clear every GSM divert. Restoring **61*901*20# only sends unanswered calls to O2 voicemail.",
     unsupportedGuidance: null,
   },
   {
@@ -204,20 +210,20 @@ export const providerGuides: readonly ProviderGuide[] = [
     ],
     actions: gsmActionSet(
       {
-        unanswered: `Vodafone: **61*+44 then the allocated number without the leading 0, then #. ${placeholderNote} Pay as you go must not use this for Telloya.`,
-        busy: "Vodafone: **67*+44YOUR TELLOYA NUMBER# on pay monthly only.",
-        unreachable: "Vodafone labels this as divert when the phone is switched off: **62*+44YOUR TELLOYA NUMBER# on pay monthly only.",
-        all: "Vodafone: **21*+44YOUR TELLOYA NUMBER#. Unconditional. Not Telloya's missed-call setup.",
+        unanswered: `Vodafone: **61*+44 then the remaining national digits of the allocated number, with no leading 0 and no second +44, then #. ${placeholderNote} Pay as you go must not use this for Telloya.`,
+        busy: `Vodafone: **67*+44${VODAFONE_NATIONAL_PLACEHOLDER}# on pay monthly only. Do not type +44 twice.`,
+        unreachable: `Vodafone labels this as divert when the phone is switched off: **62*+44${VODAFONE_NATIONAL_PLACEHOLDER}# on pay monthly only.`,
+        all: `Vodafone: **21*+44${VODAFONE_NATIONAL_PLACEHOLDER}#. Unconditional. Not Telloya's missed-call setup.`,
       },
       {
-        unanswered: { activate: vodafonePlus44Activate("unanswered"), check: "*#61#", cancel: "##61#" },
-        busy: { activate: vodafonePlus44Activate("busy"), check: "*#67#", cancel: "##67#" },
-        unreachable: { activate: vodafonePlus44Activate("unreachable"), check: "*#62#", cancel: "##62#" },
-        all: { activate: vodafonePlus44Activate("all"), check: "*#21#", cancel: "##21#" },
+        unanswered: { activate: vodafonePlus44Activate("unanswered"), check: "*#61#", cancel: "##61#", appliesTo: "Pay monthly only. Not PAYG." },
+        busy: { activate: vodafonePlus44Activate("busy"), check: "*#67#", cancel: "##67#", appliesTo: "Pay monthly only. Not PAYG." },
+        unreachable: { activate: vodafonePlus44Activate("unreachable"), check: "*#62#", cancel: "##62#", appliesTo: "Pay monthly only. Not PAYG." },
+        all: { activate: vodafonePlus44Activate("all"), check: "*#21#", cancel: "##21#", appliesTo: "Pay monthly only. Not PAYG." },
       },
     ),
     voicemail:
-      "Vodafone documents 1212 to divert all calls to voicemail, 1211 to return to standard voicemail, and 1210 to turn voicemail off. After a Telloya test, cancel GSM diverts with ##002# and use those 121x codes if you need Vodafone voicemail again.",
+      "Vodafone documents 1212 to divert all calls to voicemail, 1211 to return to standard voicemail, and 1210 to turn voicemail off. Record *#21#, *#61#, *#67# and *#62# first. After a Telloya test, cancel the condition you set (usually ##61#). 1211 only restores standard voicemail behaviour; it does not rebuild other recorded diverts.",
     charges:
       "Vodafone says diverting calls to voicemail on pay monthly or a PAYG Big Value Bundle uses allowance minutes, with standard charges if none remain. Confirm how a divert to your allocated Telloya number is billed on your plan.",
     troubleshooting: [
@@ -232,11 +238,12 @@ export const providerGuides: readonly ProviderGuide[] = [
     lastReviewed: reviewed,
     setupSteps: [
       "Confirm you are on pay monthly, not pay as you go.",
+      "Check and write down *#21#, *#61#, *#67# and *#62# plus current voicemail behaviour.",
       "Wait until Telloya confirms the connection test is ready.",
-      "Dial **61*+44YOUR TELLOYA NUMBER# from the Vodafone line, omitting the leading 0.",
-      "Check with *#61#. Cancel all diverts with ##002# if you need to reverse the change.",
+      `Dial **61*+44${VODAFONE_NATIONAL_PLACEHOLDER}# from the Vodafone line. Use the remaining national digits only — no leading 0 and no second +44.`,
+      "Check with *#61#. Reverse unanswered forwarding with ##61#.",
     ],
-    restoration: "Call ##002# to cancel all active call diverts. Use 1211 if you need Vodafone's standard voicemail behaviour again.",
+    restoration: `Cancel unanswered forwarding with ##61#. ${CANCEL_ALL_GSM} cancels every GSM divert, including unrelated business routing — use it only as an exceptional last resort. 1211 restores Vodafone's standard voicemail behaviour; it does not restore a previous mix of diverts.`,
     unsupportedGuidance:
       "Pay-as-you-go Vodafone cannot use the published divert-to-another-number codes. Do not use iPhone or Android forwarding menus to bypass that limit. Ask Telloya whether another connection option can be explored for your business.",
   },
@@ -332,7 +339,7 @@ export const providerGuides: readonly ProviderGuide[] = [
       "On iPhone, the Phone → Call Forwarding toggle is all-calls. If you need unanswered only, use giffgaff's agent path rather than forcing always-forward.",
       "Do not dial O2's 901 codes on a giffgaff SIM unless giffgaff confirms them.",
     ],
-    restoration: "Turn the same menu off, or ask a giffgaff agent to remove the divert. Enter 443 if you want giffgaff voicemail again.",
+    restoration: "Turn the same menu off, or ask a giffgaff agent to remove the divert. Enter 443 only if you want giffgaff voicemail again — that does not restore any other recorded forwarding settings.",
     unsupportedGuidance: null,
   },
   {
@@ -361,29 +368,33 @@ export const providerGuides: readonly ProviderGuide[] = [
         activate: `*61*${TELLOYA_NUMBER_PLACEHOLDER}*20#`,
         check: "*#61#",
         cancel: "##61#",
+        appliesTo: "SMARTY SIMs using SMARTY's published shortcodes. Not Three host-network codes.",
         notes: "SMARTY publishes *61*[dest]*[sec]#. The 20 is an example ring delay in seconds. Confirm the delay with SMARTY if the code is rejected.",
       }),
       forwardingAction("busy", {
         activate: `*67*${TELLOYA_NUMBER_PLACEHOLDER}#`,
         check: "*#67#",
         cancel: "##67#",
+        appliesTo: "SMARTY SIMs using SMARTY's published shortcodes. Not Three host-network codes.",
         notes: "SMARTY's if-busy activate form is *67*[dest]#.",
       }),
       forwardingAction("unreachable", {
         activate: `*62*${TELLOYA_NUMBER_PLACEHOLDER}#`,
         check: "*#62#",
         cancel: "##62#",
+        appliesTo: "SMARTY SIMs using SMARTY's published shortcodes. Not Three host-network codes.",
         notes: "SMARTY's if-unreachable activate form is *62*[dest]#.",
       }),
       forwardingAction("all", {
         activate: `*21*${TELLOYA_NUMBER_PLACEHOLDER}#`,
         check: "*#21#",
         cancel: "##21#",
+        appliesTo: "SMARTY SIMs using SMARTY's published shortcodes. Not Three host-network codes.",
         notes: "SMARTY's forward-all form is *21*[dest]#. Unconditional. Not Telloya's missed-call setup. SMARTY also lists *002*[dest]# to set all four conditions at once — do not use that for a standard Telloya connection.",
       }),
     ],
     voicemail:
-      "SMARTY's forwarding article does not give a voicemail shortcode. After testing, use ##61# or #002# / ##21# as published, then restore SMARTY voicemail from SMARTY's own voicemail help if you still want it.",
+      "SMARTY's forwarding article does not give a voicemail shortcode. Record *#61# before you change anything. After testing, cancel unanswered forwarding with ##61#. Restoring SMARTY voicemail from SMARTY help does not rebuild other recorded diverts.",
     charges:
       "SMARTY's forwarding article does not state a divert charge. Confirm with SMARTY whether calls to your allocated Telloya number come out of plan minutes.",
     troubleshooting: [
@@ -397,12 +408,13 @@ export const providerGuides: readonly ProviderGuide[] = [
     relatedSlugs: ["three", "iphone", "android"],
     lastReviewed: reviewed,
     setupSteps: [
+      "Check and write down *#21#, *#61#, *#67# and *#62# plus current voicemail behaviour.",
       "Wait until Telloya confirms the connection test is ready.",
       "Dial *61*YOUR TELLOYA NUMBER*20# from the SMARTY line, using SMARTY's published single-star form.",
       "Check with *#61#.",
-      "Cancel with ##61# if you need to reverse the change.",
+      "Cancel unanswered forwarding with ##61#.",
     ],
-    restoration: "SMARTY publishes ##61# (cancel and forget unanswered) and #002# / ##21# for broader clears. Confirm the tone, then restore voicemail from SMARTY help if required.",
+    restoration: "SMARTY publishes ##61# to cancel unanswered forwarding. #002# / ##21# are broader clears — treat them as exceptional last resorts because they can remove every divert, not only the Telloya test. Restoring voicemail from SMARTY help does not rebuild other recorded settings.",
     unsupportedGuidance: null,
   },
   {
@@ -759,12 +771,14 @@ export const providerGuides: readonly ProviderGuide[] = [
         activate: landlineActivate("unanswered"),
         check: landlineCheck("unanswered"),
         cancel: landlineCancel("unanswered"),
+        appliesTo: "BT Business landline with the paid call-diversion add-on. Not Digital Voice for Business portal users.",
         notes: "Landline product only, and only if call diversion is on the account. Digital Voice for Business: use Call Forwarding No Answer in the portal instead of this code.",
       }),
       forwardingAction("busy", {
         activate: landlineActivate("busy"),
         check: landlineCheck("busy"),
         cancel: landlineCancel("busy"),
+        appliesTo: "BT Business landline with the paid call-diversion add-on. Not Digital Voice for Business portal users.",
         notes: "Landline *67*. Portal users should set Call Forwarding Busy in Digital Voice for Business.",
       }),
       unpublishedAction("unreachable", "Classic BT Business landline help lists 21, 61 and 67 only. Not Reachable exists on Digital Voice for Business in the portal, not as a published landline star code."),
@@ -772,6 +786,7 @@ export const providerGuides: readonly ProviderGuide[] = [
         activate: landlineActivate("all"),
         check: landlineCheck("all"),
         cancel: landlineCancel("all"),
+        appliesTo: "BT Business landline with the paid call-diversion add-on, or portal Call Forwarding Always on Digital Voice for Business. Unconditional.",
         notes: "Landline *21* or portal Call Forwarding Always. Unconditional. Overrides other Digital Voice for Business forwarding. Not Telloya's missed-call setup.",
       }),
     ],
@@ -834,6 +849,7 @@ export const providerGuides: readonly ProviderGuide[] = [
         check: null,
         cancel: "#21#",
         confirmationRequired: true,
+        appliesTo: "Virgin Media landline with the paid diversion extra. All-call only. Not unanswered forwarding.",
         notes: "Virgin Media documents *21*number# (Red area *70number#). This is all-call diversion. Your phone will not ring. Confirmation is required with Telloya before using it as a business connection. Red-area cancel is #70#.",
       }),
     ],
@@ -1109,7 +1125,7 @@ export const providerGuides: readonly ProviderGuide[] = [
     seoDescription:
       "Orange UK is a legacy brand. Call forwarding for remaining customers follows current EE instructions, not old Orange divert leaflets.",
     intro:
-      "Orange UK consumer mobile was combined into EE. Historic Orange divert leaflets are not a current official source. If the SIM still works, treat it as EE and follow EE's published GSM codes after Telloya confirms the connection test is ready.",
+      "Orange UK consumer mobile was combined into EE. Historic Orange divert leaflets are not a current official source. If the SIM still works, treat it as EE and follow the current EE guide after Telloya confirms the connection test is ready.",
     recommendedForTelloya: "Open the EE guide. Discard any Orange-branded code list you still have on paper.",
     tariffs: [{ name: "Legacy Orange UK SIMs", compatibility: "unsupported", notes: "The Orange brand is discontinued. Remaining service is EE's responsibility." }],
     actions: unpublishedSet("Do not use historic Orange codes. Follow the current EE guide if the service still works."),

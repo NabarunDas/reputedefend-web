@@ -119,7 +119,7 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
         </ul>
       ) : null}
       {guide?.next.id === "customer" ? <p>{guide.next.detail}</p> : null}
-      {guide?.next.id === "assistance" ? <Notice tone="warning"><span>{guide.next.detail}</span> <a href={guide.helpHref} target="_blank" rel="noopener noreferrer">{guide.helpLabel}</a></Notice> : null}
+      {guide?.next.id === "assistance" ? <Notice tone="warning"><span>{guide.next.detail}</span> <a href={guide.helpHref} target="_blank" rel="noopener noreferrer">{guide.helpLabel} (new tab)</a></Notice> : null}
       {guide?.next.id === "evidence" ? <p>{guide.next.detail}</p> : null}
       {guide?.next.id === "readiness" ? <p><Link href={stageHref(item.reference, "activation")}>Review activation readiness</Link></p> : null}
       {place.verificationStatus === "failed" ? <Notice tone="warning"><span role="status">{place.failureReason === "incorrect_routing" ? "The controlled test call did not match this customer, location, number, or receptionist. Correct the forwarding or the provider binding, then record another failed check only against that test." : "The controlled test call did not complete. Ask the customer to check the forwarding condition, then record another check against that test."}</span></Notice> : null}
@@ -202,7 +202,7 @@ function ConnectionGuideSummary({
       {guide.next.href && guide.next.hrefLabel ? (
         guide.next.href.startsWith("/")
           ? <p><Link href={guide.next.href}>{guide.next.hrefLabel}</Link></p>
-          : <p><a href={guide.next.href} target="_blank" rel="noopener noreferrer">{guide.next.hrefLabel}</a></p>
+          : <p><a href={guide.next.href} target="_blank" rel="noopener noreferrer">{guide.next.hrefLabel} (new tab)</a></p>
       ) : null}
       {guide.groups.map(group => group.steps.length ? (
         <div key={group.owner}>
@@ -299,7 +299,7 @@ function PreparationPanel({
       <section>
         <h4>Record the connection instruction</h4>
         <p>This records the customer’s own number, the service type, and how to turn forwarding off. It does not change the telephone line, and it does not verify forwarding. {assistance.guide.providerLabel === "your telephone provider" ? "Record the telephone provider on the forwarding step first." : `Telephone provider: ${assistance.guide.providerLabel}.`}</p>
-        <p><a href={assistance.guide.href} target="_blank" rel="noopener noreferrer">{assistance.guide.linkLabel}</a></p>
+        <p><a href={assistance.guide.href} target="_blank" rel="noopener noreferrer">{assistance.guide.linkLabel} (new tab)</a></p>
         <label>Business number
           <input value={telephone} onChange={event => setTelephone(event.target.value)} autoComplete="off" placeholder="+441242555010" />
         </label>

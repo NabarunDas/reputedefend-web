@@ -128,7 +128,16 @@ export default async function CallForwardingProviderPage({ params }: { params: P
                     <strong>Applies to:</strong> {action.appliesTo}
                   </p>
                 ) : null}
-                {action.activate ? <CopyCode value={action.activate} label={`${action.title} activation code`} /> : <p>No verified activation code is published here.</p>}
+                {action.activate && !action.confirmationRequired ? (
+                  <CopyCode value={action.activate} label={`${action.title} activation code`} />
+                ) : action.activate ? (
+                  <div className={styles.codeExample}>
+                    <p className={styles.codeExampleCaption}>Official example — not a copyable Telloya destination</p>
+                    <pre className={styles.codeValue}><code>{action.activate}</code></pre>
+                  </div>
+                ) : (
+                  <p>No verified activation code is published here.</p>
+                )}
                 {action.check ? <p>Check status: <strong>{action.check}</strong></p> : null}
                 {action.cancel ? <p>Cancel: <strong>{action.cancel}</strong></p> : null}
                 {action.notes ? <p>{action.notes}</p> : null}
@@ -190,7 +199,10 @@ export default async function CallForwardingProviderPage({ params }: { params: P
               <article key={source.url} className={styles.sourceCard}>
                 <p><a href={source.url} rel="noopener noreferrer">{source.label}</a></p>
                 <p>
-                  {sourceKindLabels[source.kind ?? "official-help"]} · {source.publisher} · reviewed {formatReviewedDate(source.reviewed)}
+                  {sourceKindLabels[source.kind ?? "official-help"]} · {source.publisher}
+                  {source.published && source.published !== source.reviewed
+                    ? ` · published ${formatReviewedDate(source.published)} · reviewed ${formatReviewedDate(source.reviewed)}`
+                    : ` · reviewed ${formatReviewedDate(source.reviewed)}`}
                 </p>
               </article>
             ))}

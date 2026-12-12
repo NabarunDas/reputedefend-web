@@ -74,7 +74,7 @@ describe("Call forwarding catalogue", () => {
     expect(ee?.tariffs.find((item) => item.name === "Pay monthly")?.compatibility).toBe("supported")
     expect(ee?.actions.every((action) => action.confirmationRequired)).toBe(true)
     expect(ee?.actions[0]?.appliesTo).toMatch(/Not PAYG/i)
-    expect(ee?.sources.some((source) => source.kind === "staff-forum" && source.url.includes("td-p/1356584"))).toBe(true)
+    expect(ee?.sources.some((source) => source.kind === "staff-forum" && source.url.includes("td-p/1356584") && source.published === "2024-02-13" && source.reviewed === "2026-12-12")).toBe(true)
     expect(ee?.restoration).toMatch(/##61#/)
     expect(ee?.restoration).toMatch(/exceptional|last resort|unless you intend/i)
     expect(ee?.restoration).not.toMatch(new RegExp(`^${CANCEL_ALL_GSM}`))

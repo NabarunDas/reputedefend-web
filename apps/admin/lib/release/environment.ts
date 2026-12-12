@@ -620,6 +620,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "apps/customer/app/portal/telloya/visual/page.tsx",
       "apps/customer/lib/config.ts",
       "apps/customer/lib/portal/config.ts",
+      "apps/customer/lib/portal/telloya/call-forwarding-help.ts",
       "apps/customer/proxy.ts",
       "lib/cases/email-confirmation.ts",
       "lib/cases/intake.ts",
@@ -664,6 +665,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "apps/customer/lib/case/config.ts",
       "apps/customer/lib/config.ts",
       "apps/customer/lib/payments/central-dispatch.ts",
+      "apps/customer/lib/portal/telloya/call-forwarding-help.ts",
       "apps/customer/lib/portal/telloya/lane.ts",
       "apps/telloya/app/layout.tsx",
       "apps/telloya/app/robots.ts",
@@ -743,7 +745,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Those develop-only controls refuse the request. The guided case workflow is not served, Marketing Preview case email stays closed, and clean-DEV Preview Auth stays closed.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/payments/central-dispatch.ts", "apps/telloya/lib/customer-portal.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts"],
+    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/payments/central-dispatch.ts", "apps/customer/lib/portal/telloya/call-forwarding-help.ts", "apps/telloya/lib/customer-portal.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts"],
   },
 
   {

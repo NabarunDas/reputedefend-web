@@ -7,6 +7,7 @@ import { currentTestSummary, testSummaryRows, type TestSummary } from "@/lib/por
 import { markTestSummaryViewed } from "./mark-summary-viewed"
 import { PortalLink } from "@/components/portal-link"
 import { withProductContext } from "@/lib/portal/product-context"
+import { CallForwardingHelpCard } from "@/app/portal/telloya/call-forwarding-help-card"
 
 export function ConnectionForm({
   reference,
@@ -172,9 +173,13 @@ export function ConnectionForm({
           <p className="ty-sub">This is a controlled test for this location. It is not a live call and it is not a bill. Opening it records that you viewed the summary. It is not an approval.</p>
         </section>
       ) : null}
+      <CallForwardingHelpCard
+        carrierName={place.carrierName}
+        headingId="cx-forwarding-help-heading"
+      />
       <section className="ty-card">
         <h2>Need help connecting?</h2>
-        <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding.</p>
+        <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding. If you cannot forward your calls, message Telloya from this portal rather than sending another sales enquiry.</p>
         <p><PortalLink href={withProductContext("/portal/messages", "telloya")}>Contact Telloya support</PortalLink></p>
       </section>
       </div>

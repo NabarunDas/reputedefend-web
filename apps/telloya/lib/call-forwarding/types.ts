@@ -25,6 +25,8 @@ export type OfficialSource = {
   url: string
   publisher: string
   reviewed: string
+  /** Original publication date when it differs from the Telloya review date. */
+  published?: string
   kind?: SourceKind
 }
 

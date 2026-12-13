@@ -126,6 +126,30 @@ function analysisFrom(call: Record<string, unknown>, event: RetellEventName): Pr
   }
 }
 
+function sipOriginalNumber(call: Record<string, unknown>, toNumber: string | null): string | null {
+  if (!isRecord(call.custom_sip_headers)) return null
+  const headers = call.custom_sip_headers
+  for (const key of ["diversion", "history-info", "p-asserted-identity"]) {
+    const value = headers[key]
+    if (typeof value !== "string") continue
+    const match = value.match(/\+[1-9][0-9]{7,14}/)
+    if (!match || match[0] === toNumber) continue
+    return match[0]
+  }
+  return null
+}
+
+function forwardingEvidence(fieldForward: string | null, sipForward: string | null, toNumber: string | null): {
+  number: string | null
+  source: "provider_call_field" | "provider_sip_header" | null
+} {
+  const field = fieldForward && fieldForward !== toNumber ? fieldForward : null
+  if (field && sipForward && field !== sipForward) return { number: null, source: null }
+  if (field) return { number: field, source: "provider_call_field" }
+  if (sipForward) return { number: sipForward, source: "provider_sip_header" }
+  return { number: null, source: null }
+}
+
 export function projectRetellEvent(rawBody: string): ProjectResult {
   let parsed: unknown
   try {
@@ -156,6 +180,9 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
   const namedEvent = event as RetellEventName
   const duration = durationFrom(call)
   const agentVersion = agentVersionFrom(call)
+  const fieldForward = normaliseTelephone(call.forwarded_from)
+  const sipForward = sipOriginalNumber(call, toNumber)
+  const forwarded = forwardingEvidence(fieldForward, sipForward, toNumber)
   return {
     ok: true,
     callId,
@@ -165,8 +192,8 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       agentId: call.agent_id,
       toNumber,
       fromNumber: normaliseTelephone(call.from_number),
-      forwardedFrom: normaliseTelephone(call.forwarded_from),
-      forwardingSource: normaliseTelephone(call.forwarded_from) ? "provider_call_field" : null,
+      forwardedFrom: forwarded.number,
+      forwardingSource: forwarded.source,
       startedAt: typeof call.start_timestamp === "number" && Number.isFinite(call.start_timestamp)
         ? new Date(call.start_timestamp).toISOString()
         : null,

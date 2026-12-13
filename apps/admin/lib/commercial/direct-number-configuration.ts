@@ -11,8 +11,12 @@ export type DirectNumberProviderRead = {
   phone_number: string
   phone_number_type: "custom"
   inbound_agent_id: null
+  inbound_agents: null
   outbound_agent_id: null
+  outbound_agents: null
   inbound_webhook_url: string
+  inbound_fallback_enabled: false
+  fallback_number: null
   agent_id: string
   version: number
 }
@@ -28,6 +32,10 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function absent(value: unknown): boolean {
   return value == null || value === ""
+}
+
+function agentList(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0
 }
 
 export async function readDevImportedNumber(input: {
@@ -55,8 +63,15 @@ export async function readDevImportedNumber(input: {
     const numberBody = record(await numberResponse.json())
     if (!numberBody || numberBody.phone_number !== input.e164) return { availability: "unsafe", reason: "rejected" }
     if (numberBody.phone_number_type !== "custom") return { availability: "unsafe", reason: "telephony" }
-    if (!absent(numberBody.inbound_agent_id)) return { availability: "unsafe", reason: "default_inbound_agent" }
-    if (!absent(numberBody.outbound_agent_id)) return { availability: "unsafe", reason: "outbound_agent" }
+    if (!absent(numberBody.inbound_agent_id) || agentList(numberBody.inbound_agents)) {
+      return { availability: "unsafe", reason: "default_inbound_agent" }
+    }
+    if (!absent(numberBody.outbound_agent_id) || agentList(numberBody.outbound_agents)) {
+      return { availability: "unsafe", reason: "outbound_agent" }
+    }
+    if (numberBody.inbound_fallback_enabled === true || !absent(numberBody.fallback_number)) {
+      return { availability: "unsafe", reason: "default_inbound_agent" }
+    }
     if (typeof numberBody.inbound_webhook_url !== "string" || !webhook.test(numberBody.inbound_webhook_url)) {
       return { availability: "unsafe", reason: "webhook" }
     }
@@ -83,8 +98,12 @@ export async function readDevImportedNumber(input: {
         phone_number: input.e164,
         phone_number_type: "custom",
         inbound_agent_id: null,
+        inbound_agents: null,
         outbound_agent_id: null,
+        outbound_agents: null,
         inbound_webhook_url: numberBody.inbound_webhook_url,
+        inbound_fallback_enabled: false,
+        fallback_number: null,
         agent_id: input.agentRef,
         version: input.agentVersion,
       },

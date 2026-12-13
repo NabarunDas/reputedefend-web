@@ -125,7 +125,9 @@ function ingestPayload(input: {
     bodySha256: input.hash,
     toNumber: input.call.toNumber,
     fromNumber: input.call.fromNumber ?? null,
-    forwardedFrom: input.call.forwardingSource === "provider_call_field" ? input.call.forwardedFrom ?? null : null,
+    forwardedFrom: input.call.forwardingSource === "provider_call_field" || input.call.forwardingSource === "provider_sip_header"
+      ? input.call.forwardedFrom ?? null
+      : null,
     forwardingSource: input.call.forwardingSource ?? null,
     startedAt: input.call.startedAt ?? null,
     agentId: input.call.agentId,

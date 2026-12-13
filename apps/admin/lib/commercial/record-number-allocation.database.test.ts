@@ -3180,22 +3180,24 @@ describe("customer demonstration and receptionist acceptance", () => {
     await db.query(
       `insert into admin_private.commercial_connection_test_readiness(
          subscription_id, location_id, configuration_version, allocation_id, allocation_version,
-         instruction_version, entitlement_id
+         instruction_version, entitlement_id, expires_at
        )
        select release.subscription_id, release.location_id, release.configuration_version,
-         release.allocation_id, release.allocation_version, release.instruction_version, alloc.entitlement_id
+         release.allocation_id, release.allocation_version, release.instruction_version, alloc.entitlement_id,
+         pg_catalog.now() + interval '2 hours'
        from admin_private.commercial_connection_test_releases release
        join admin_private.commercial_location_allocations alloc on alloc.id = release.allocation_id
        where release.id = $1`,
       [releaseId],
     )
+    expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0].e164).toBeNull()
     const adminReleased = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
     expect(adminReleased.forwardingEvidence).toBe("unavailable")
     expect((adminReleased.locations as Row[])[0]).toMatchObject({ releaseReady: false, releaseId })
     const released = await rpc<Row>("customer_portal_connection_v1", [session, reference])
-    expect((released.locations as Row[])[0].stage).toBe("ready")
-    expect((released.locations as Row[])[0].e164).toMatch(/^\+44163296/)
-    expect((released.locations as Row[])[0].releaseId).toBe(releaseId)
+    expect((released.locations as Row[])[0].stage).toBe("waiting_for_telloya")
+    expect((released.locations as Row[])[0].e164).toBeNull()
+    expect((released.locations as Row[])[0].releaseId).toBeNull()
     expect(released.activationPermitted).toBe(false)
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
@@ -3653,6 +3655,12 @@ describe("customer demonstration and receptionist acceptance", () => {
       agent_id: allocated.agent_ref,
       version: 0,
     }
+    await db.query(
+      `update admin_private.commercial_telephone_provider_configurations
+       set revoked_at = pg_catalog.now()
+       where e164 = $1 and revoked_at is null`,
+      [allocated.e164],
+    )
     expect(await rpc<Row>("admin_commercial_record_provider_configuration_v1", [
       adminToken,
       randomUUID(),
@@ -3683,6 +3691,152 @@ describe("customer demonstration and receptionist acceptance", () => {
         providerRead,
       }),
     ])).toMatchObject({ status: "ok", agentVersion: 0, live: false, forwardingVerified: false, callPlaced: false })
+    await db.query(
+      `insert into admin_private.commercial_connection_test_readiness(
+         subscription_id, location_id, configuration_version, allocation_id, allocation_version,
+         instruction_version, entitlement_id, expires_at
+       )
+       select session.subscription_id, session.location_id, session.configuration_version,
+         alloc.id, alloc.version, session.instruction_version, alloc.entitlement_id,
+         pg_catalog.now() + interval '2 hours'
+       from admin_private.commercial_telephone_test_sessions session
+       join admin_private.commercial_location_allocations alloc
+         on alloc.subscription_id = session.subscription_id
+        and alloc.location_id = session.location_id
+        and alloc.e164 = session.allocated_e164
+       where session.subscription_id = $1
+         and session.location_id = $2
+         and session.intent = 'FORWARDED_CONNECTION'
+         and session.recorded_outcome = 'passed'
+         and not exists (
+           select 1 from admin_private.commercial_connection_test_readiness ready
+           where ready.subscription_id = session.subscription_id
+             and ready.location_id = session.location_id
+             and ready.revoked_at is null
+             and ready.expires_at > pg_catalog.now()
+         )
+       order by session.recorded_at desc, alloc.version desc
+       limit 1`,
+      [armed.prepared.subscription, high],
+    )
+    await db.query("SAVEPOINT pilot_activation")
+    try {
+      await db.exec(readFileSync(new URL("../../../../supabase/pilot/telloya_dev_pilot_release.sql", import.meta.url), "utf8"))
+      await db.query(
+        `select set_config('telloya.pilot_approval', 'approve-dev-only', true),
+                set_config('telloya.pilot_subscription', $1, true),
+                set_config('telloya.pilot_location', $2, true)`,
+        [armed.prepared.subscription, high],
+      )
+      const unlocked = (await db.query<{ value: Row }>("select admin_private.telloya_dev_pilot_release_v1() as value")).rows[0].value
+      expect(unlocked).toMatchObject({ status: "released", live: false, locationId: high })
+      const version = (await versions(armed.prepared.subscription)).subscription_version
+      const catalogueInstruction = (await db.query<{ id: string; version: number }>(
+        `insert into admin_private.commercial_forwarding_instructions(
+           subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+           allocation_id, allocation_version, configuration_version, preference_version, version,
+           e164, forwarding_mode, carrier_known, carrier_name, customer_telephone,
+           instruction_text, instruction_revision, status, shared_at,
+           verification_basis, attestation, recorded_by, request_id
+         )
+         select instruction.subscription_id, instruction.customer_id, instruction.business_id, instruction.onboarding_request_id,
+           instruction.location_id, instruction.entitlement_id, instruction.allocation_id, instruction.allocation_version,
+           instruction.configuration_version, instruction.preference_version, instruction.version + 1,
+           instruction.e164, instruction.forwarding_mode, true, evidence.carrier_name, instruction.customer_telephone,
+           pg_catalog.replace(evidence.activation_template, '{number}', instruction.e164)
+             || E'\n\n' || evidence.restoration_text
+             || E'\n\nForward unanswered calls to ' || instruction.e164 || '.',
+           instruction.instruction_revision, 'SHARED', pg_catalog.now(),
+           instruction.verification_basis, instruction.attestation, instruction.recorded_by, gen_random_uuid()
+         from admin_private.commercial_forwarding_instructions instruction
+         cross join admin_private.connection_service_evidence_v1() evidence
+         where instruction.subscription_id = $1
+           and instruction.location_id = $2
+           and instruction.status = 'SHARED'
+           and evidence.catalogue_slug = 'bt-business'
+         order by instruction.version desc
+         limit 1
+         returning id, version`,
+        [armed.prepared.subscription, high],
+      )).rows[0]
+      await db.query(
+        `insert into admin_private.commercial_connection_preparations(
+           subscription_id, location_id, instruction_version, provider, line_type, business_e164, revert_recorded,
+           evidence_basis, catalogue_slug, service_name, restoration_text
+         )
+         select $1, $2, $3, 'custom', evidence.line_type, instruction.customer_telephone, true,
+           'catalogue', evidence.catalogue_slug, evidence.service_name, evidence.restoration_text
+         from admin_private.connection_service_evidence_v1() evidence
+         join admin_private.commercial_forwarding_instructions instruction on instruction.id = $4
+         where evidence.catalogue_slug = 'bt-business'`,
+        [armed.prepared.subscription, high, catalogueInstruction.version, catalogueInstruction.id],
+      )
+      const catalogueRelease = (await db.query<{ id: string }>(
+        `insert into admin_private.commercial_connection_test_releases(
+           subscription_id, customer_id, business_id, location_id, configuration_version,
+           allocation_id, allocation_version, instruction_id, instruction_version, e164, released_by, request_id
+         )
+         select subscription_id, customer_id, business_id, location_id, configuration_version,
+           allocation_id, allocation_version, $3, $4, e164, released_by, gen_random_uuid()
+         from admin_private.commercial_connection_test_releases
+         where subscription_id = $1 and location_id = $2
+         order by created_at desc
+         limit 1
+         returning id`,
+        [armed.prepared.subscription, high, catalogueInstruction.id, catalogueInstruction.version],
+      )).rows[0]
+      await db.query(
+        `update admin_private.commercial_telephone_test_sessions
+         set instruction_version = $3, release_id = $4
+         where subscription_id = $1 and location_id = $2
+           and intent = 'FORWARDED_CONNECTION' and recorded_outcome = 'passed'`,
+        [armed.prepared.subscription, high, catalogueInstruction.version, catalogueRelease.id],
+      )
+      await db.query(
+        `update admin_private.commercial_connection_test_readiness
+         set instruction_version = $3
+         where subscription_id = $1 and location_id = $2 and revoked_at is null`,
+        [armed.prepared.subscription, high, catalogueInstruction.version],
+      )
+      const activated = await rpc<Row>("admin_telloya_activation_command_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, high, version, "dev", "release", null,
+      ])
+      expect(activated).toMatchObject({ status: "live", live: true, activationPermitted: true, providerLive: true })
+      expect(await rows<{ location_id: string; state: string }>(
+        `select provision.location_id::text, provision.state
+         from public.service_provisions provision
+         join public.product_entitlements entitlement on entitlement.id = provision.entitlement_id
+         where entitlement.commercial_subscription_id = $1`,
+        [armed.prepared.subscription],
+      )).toEqual([{ location_id: high, state: "LIVE" }])
+      const suspended = await rpc<Row>("admin_telloya_activation_command_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, high, version, "dev", "suspend", null,
+      ])
+      expect(suspended).toMatchObject({ status: "suspended", live: false, suspended: true })
+      expect(await rows<{ state: string }>("select state from public.service_provisions where location_id = $1", [high])).toEqual([{ state: "SUSPENDED" }])
+      const recovered = await rpc<Row>("admin_telloya_activation_command_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, high, version, "dev", "recover", null,
+      ])
+      expect(recovered).toMatchObject({ status: "live", live: true, recovered: true })
+      expect(await rows<{ state: string }>("select state from public.service_provisions where location_id = $1", [high])).toEqual([{ state: "LIVE" }])
+      expect(await rpc<Row>("admin_telloya_activation_command_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, dock, version, "dev", "release", null,
+      ])).toMatchObject({ live: false })
+      expect(await rows<{ location_id: string; state: string }>(
+        `select provision.location_id::text, provision.state
+         from public.service_provisions provision
+         join public.product_entitlements entitlement on entitlement.id = provision.entitlement_id
+         where entitlement.commercial_subscription_id = $1`,
+        [armed.prepared.subscription],
+      )).toEqual([{ location_id: high, state: "LIVE" }])
+    } finally {
+      await db.query("ROLLBACK TO SAVEPOINT pilot_activation")
+      await db.query("RELEASE SAVEPOINT pilot_activation")
+    }
+    expect(await rows<{ state: string; live_at: string | null }>(
+      "select state, live_at from public.service_provisions where location_id = $1",
+      [high],
+    )).toEqual([{ state: "READY_FOR_PROVIDER_VERIFICATION", live_at: null }])
     const direct = await rpc<Row>("admin_commercial_open_telephone_test_v1", [
       adminToken,
       randomUUID(),
@@ -4838,9 +4992,32 @@ describe("connection preparation draft and record", () => {
     ])).toMatchObject({ status: "denied", reason: "route_isolation", live: false, forwardingVerified: false })
     await db.query(
       `update admin_private.commercial_telephone_provider_configurations
-       set provider_read = jsonb_build_object('unexpected_calls', 'isolated_test_number', 'public_traffic', 'false')
+       set provider_read = jsonb_build_object(
+         'phone_number', e164,
+         'phone_number_type', 'custom',
+         'inbound_webhook_url', webhook_url,
+         'inbound_fallback_enabled', false
+       )
        where e164 = $1 and revoked_at is null`,
       [allocated],
+    )
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, randomUUID(), subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])).toMatchObject({ status: "denied", reason: "test_line", live: false, forwardingVerified: false })
+    await db.query(
+      `insert into admin_private.telloya_controlled_test_lines(
+         environment, subscription_id, location_id, business_id, e164, basis, recorded_by
+       )
+       select 'dev', id, $2, business_id, $3, 'operator_owned_test_line', $4
+       from public.commercial_subscriptions where id = $1`,
+      [subscription, high, business, adminUser],
+    )
+    await db.query(
+      `update admin_private.commercial_connection_preparations
+       set provider = 'custom'
+       where subscription_id = $1 and location_id = $2 and provider = 'unconfirmed'`,
+      [subscription, high],
     )
     const releaseRequest = randomUUID()
     const released = await rpc<Row>("admin_commercial_release_connection_test_v1", [
@@ -4864,6 +5041,96 @@ describe("connection preparation draft and record", () => {
     expect((visible.locations as Row[])[0]).toMatchObject({
       stage: "ready", e164: allocated, releaseId: released.releaseId, guideShared: false, verified: false, live: false,
     })
+    await db.exec("SAVEPOINT changed_business_number")
+    const currentSession = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, release_id,
+        configuration_version, instruction_version, business_e164, allocated_e164, agent_ref,
+        approved_caller_e164, environment, status, expires_at, recorded_outcome, recorded_at, request_id
+      )
+      select release.subscription_id, release.customer_id, release.business_id, release.location_id, release.id,
+        release.configuration_version, release.instruction_version, instruction.customer_telephone, release.e164, $2,
+        '+447700900111', 'dev', 'recorded', now() + interval '30 minutes', 'passed', now(), gen_random_uuid()
+      from admin_private.commercial_connection_test_releases release
+      join admin_private.commercial_forwarding_instructions instruction on instruction.id = release.instruction_id
+      where release.id = $1
+      returning id`,
+      [released.releaseId, agentRef],
+    ))[0]
+    await db.query(
+      `insert into public.telloya_voice_leads(
+        environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status,
+        finalised, finalised_by, duration_seconds, disconnection_reason, provider_error, created_at, call_scope
+      )
+      select environment, business_id, location_id, 'call_current_business_number',
+        'Forwarded test for the current business number.', false, 'completed',
+        true, 'analysis', 18, 'user_hangup', false, now(), 'controlled_telephone_test'
+      from admin_private.commercial_telephone_test_sessions where id = $1`,
+      [currentSession.id],
+    )
+    await db.query(
+      `insert into admin_private.commercial_telephone_test_call_refs(
+        environment, provider_call_id, session_id, from_number, forwarded_from, forwarding_source, accepted
+      )
+      select environment, 'call_current_business_number', id, approved_caller_e164, business_e164, 'provider_sip_header', true
+      from admin_private.commercial_telephone_test_sessions where id = $1`,
+      [currentSession.id],
+    )
+    expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0].checkStatus).toBe("verified")
+    expect((await rows<{ value: Row }>(
+      "select admin_private.connection_call_evidence_v1($1, $2, 'call_current_business_number') as value",
+      [subscription, high],
+    ))[0].value.forwardingProven).toBe(true)
+    await db.query(
+      `insert into admin_private.commercial_forwarding_instructions(
+        subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        allocation_id, allocation_version, configuration_version, preference_version, version,
+        e164, forwarding_mode, carrier_known, carrier_name, customer_telephone,
+        instruction_text, instruction_revision, status, shared_at,
+        verification_basis, attestation, recorded_by, request_id
+      )
+      select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        allocation_id, allocation_version, configuration_version, preference_version, version + 1,
+        e164, forwarding_mode, carrier_known, carrier_name, '+441242555099',
+        instruction_text, instruction_revision, status, now(),
+        verification_basis, attestation, recorded_by, gen_random_uuid()
+      from admin_private.commercial_forwarding_instructions
+      where subscription_id = $1 and location_id = $2 and status = 'SHARED'
+      order by version desc
+      limit 1`,
+      [subscription, high],
+    )
+    expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0].checkStatus).not.toBe("verified")
+    expect((await rows<{ value: Row }>(
+      "select admin_private.connection_call_evidence_v1($1, $2, 'call_current_business_number') as value",
+      [subscription, high],
+    ))[0].value.forwardingProven).toBe(false)
+    await db.exec("ROLLBACK TO SAVEPOINT changed_business_number")
+    await db.exec("RELEASE SAVEPOINT changed_business_number")
+    await db.query(
+      `update admin_private.commercial_connection_test_readiness
+       set expires_at = null
+       where subscription_id = $1 and location_id = $2`,
+      [subscription, high],
+    )
+    expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0]).toMatchObject({
+      e164: null, releaseId: null,
+    })
+    await db.query(
+      `update admin_private.commercial_connection_test_readiness
+       set expires_at = pg_catalog.now() - interval '1 minute'
+       where subscription_id = $1 and location_id = $2`,
+      [subscription, high],
+    )
+    expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0]).toMatchObject({
+      e164: null,
+    })
+    await db.query(
+      `update admin_private.commercial_connection_test_readiness
+       set expires_at = pg_catalog.now() + interval '2 hours'
+       where subscription_id = $1 and location_id = $2`,
+      [subscription, high],
+    )
     const confirmRelease = randomUUID()
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session, confirmRelease,
@@ -4890,26 +5157,99 @@ describe("connection preparation draft and record", () => {
         releaseId: released.releaseId, originalSettingsKept: true, restorationKnown: true,
       }),
     ])).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", forwardingVerified: false, live: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, randomUUID(),
+      JSON.stringify({ operation: "withdraw", reference, locationId: high, configurationVersion: 1, releaseId: released.releaseId }),
+    ])).toMatchObject({ status: "ok", verificationStatus: "withdrawn", forwardingVerified: false, live: false })
     await db.query(
-      `update admin_private.commercial_connection_test_readiness
-       set revoked_at = pg_catalog.now()
-       where subscription_id = $1 and location_id = $2`,
-      [subscription, high],
+      `insert into admin_private.commercial_location_allocations(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version, provider, environment,
+         agent_ref, provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version + 1, provider, environment,
+         agent_ref, provider_revision, '+441632960449', 'reallocated-after-release', verification_basis, attestation,
+         recorded_by, $3
+       from admin_private.commercial_location_allocations
+       where subscription_id = $1 and location_id = $2
+       order by version desc
+       limit 1`,
+      [subscription, high, randomUUID()],
     )
+    expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0]).toMatchObject({
+      e164: null, releaseId: null,
+    })
+    await db.query(
+      `update admin_private.commercial_telephone_provider_configurations
+       set revoked_at = pg_catalog.now()
+       where e164 = $1 and revoked_at is null`,
+      [allocated],
+    )
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_connection_test_readiness
+       where subscription_id = $1 and location_id = $2 and revoked_at is null`,
+      [subscription, high],
+    )).toEqual([{ count: 0 }])
     const hiddenAgain = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect((hiddenAgain.locations as Row[])[0]).toMatchObject({ e164: null, releaseId: null, live: false })
     expect(await rows<{ count: number }>(
       "select count(*)::int as count from admin_private.commercial_connection_test_releases where subscription_id = $1",
       [subscription],
     )).toEqual([{ count: 1 }])
-    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
-      session, randomUUID(),
-      JSON.stringify({ operation: "withdraw", reference, locationId: high, configurationVersion: 1, releaseId: released.releaseId }),
-    ])).toMatchObject({ status: "ok", verificationStatus: "withdrawn", forwardingVerified: false, live: false })
     expect(await save(subscription, {
       mode: "share", locationId: high, configurationVersion: 9,
       carrierName: "EE", customerTelephone: business, lineType: "mobile",
     })).toMatchObject({ status: "conflict", reason: "version", live: false, forwardingVerified: false })
     expect(await rows<{ count: number }>("select count(*)::int as count from public.service_provisions where location_id = $1 and (state = 'LIVE' or live_at is not null)", [high])).toEqual([{ count: 0 }])
+  })
+
+  it("creates the forwarding instruction for a fresh customer without an admin share", async () => {
+    const armed = await ready([high])
+    const allocated = await allocate(armed, high, { e164: "+441632960551", allocationRef: "fresh-customer-line" })
+    expect(allocated.status).toBe("success")
+    const subscription = armed.prepared.subscription
+    await db.query(
+      `insert into admin_private.commercial_receptionist_acceptances(
+         subscription_id, customer_id, business_id, location_id, configuration_version, decision, request_id
+       )
+       select id, customer_id, business_id, $2, 1, 'accepted', $3
+       from public.commercial_subscriptions where id = $1`,
+      [subscription, high, randomUUID()],
+    )
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_forwarding_instructions where subscription_id = $1",
+      [subscription],
+    )).toEqual([{ count: 0 }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_connection_events where subscription_id = $1 and operation = 'acknowledge_guide'",
+      [subscription],
+    )).toEqual([{ count: 0 }])
+    const reference = (await rows<{ public_ref: string }>(
+      "select public_ref from public.commercial_subscriptions where id = $1",
+      [subscription],
+    ))[0].public_ref
+    const saved = await rpc<Row>("customer_portal_save_connection_v1", [
+      session,
+      randomUUID(),
+      JSON.stringify({
+        reference,
+        locationId: high,
+        configurationVersion: 1,
+        businessTelephone: "+441242555019",
+        carrierName: "EE",
+      }),
+    ])
+    expect(saved, JSON.stringify(saved)).toMatchObject({ status: "ok" })
+    expect(saved.e164).toBeUndefined()
+    const instruction = await rows<{ recorded_by: string; customer_telephone: string }>(
+      "select recorded_by::text, customer_telephone from admin_private.commercial_forwarding_instructions where subscription_id = $1",
+      [subscription],
+    )
+    expect(instruction).toEqual([{ recorded_by: alex, customer_telephone: "+441242555019" }])
+    expect(await rows<{ provider: string }>(
+      "select provider from admin_private.commercial_connection_preparations where subscription_id = $1",
+      [subscription],
+    )).toEqual([{ provider: "unconfirmed" }])
   })
 })

@@ -2444,7 +2444,7 @@ REVOKE ALL ON FUNCTION public.telloya_operational_ingest_event_v1(p_event jsonb)
 GRANT EXECUTE ON FUNCTION public.telloya_operational_ingest_event_v1(p_event jsonb) TO service_role;
 
 COMMENT ON FUNCTION public.telloya_operational_ingest_event_v1(jsonb) IS
-  'Accepts forwarding proof from a provider call field or from a documented SIP Diversion, History-Info, or P-Asserted-Identity header when that number is not the allocated destination. A header that only repeats the trunk DID is not forwarding proof. A direct call stays on its own path.';
+  'Accepts forwarding proof from a provider call field or from a SIP Diversion or History-Info header that identifies the original called number and is not the allocated destination. An identity header, an ambiguous forwarding chain, and a header that only repeats the trunk DID are not forwarding proof. A direct call stays on its own path.';
 
 ALTER FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
   RENAME TO admin_telloya_activation_command_closed_v1;

@@ -3,15 +3,21 @@
 -- Executing this file only defines functions. It does not drop a constraint,
 -- insert a grant, set LIVE, buy a number, place a call, or send mail.
 --
--- Run the release function only after the owner sets all three session values:
---   SET telloya.pilot_approval = 'approve-dev-only';
---   SET telloya.pilot_subscription = '<subscription uuid>';
---   SET telloya.pilot_location = '<location uuid>';
+-- Run the release function only after the owner sets all three session values
+-- in the same transaction as the function call:
+--   BEGIN;
+--   SELECT set_config('telloya.pilot_approval', 'approve-dev-only', true);
+--   SELECT set_config('telloya.pilot_subscription', '<subscription uuid>', true);
+--   SELECT set_config('telloya.pilot_location', '<location uuid>', true);
+--   SELECT admin_private.telloya_dev_pilot_release_v1();
+--   COMMIT;
 -- The function then removes service_provisions_live_closed for this database,
--- replaces the provision guard so LIVE is allowed only for that one unrevoked
--- grant, and records the dev environment release plus that one location release.
+-- replaces the provision guard so LIVE is allowed only for the unrevoked grant
+-- whose subscription owns that provision's Telloya entitlement, and records the
+-- dev environment release plus that one location release.
 -- It still does not set the provision LIVE. The existing activation command does
--- that when the checklist is met.
+-- that when the checklist is met. Another subscription at the same business and
+-- location stays closed.
 --
 -- Rollback is admin_private.telloya_dev_pilot_rollback_v1() with the same
 -- session values. It returns the named provision to READY_FOR_PROVIDER_VERIFICATION,
@@ -37,7 +43,7 @@ BEGIN
     RAISE EXCEPTION 'telloya pilot release refused: set telloya.pilot_approval, telloya.pilot_subscription and telloya.pilot_location';
   END IF;
   SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = target::uuid;
-  IF sub.id IS NULL OR sub.state IS DISTINCT FROM 'ACTIVE' THEN
+  IF sub.id IS NULL THEN
     RAISE EXCEPTION 'telloya pilot release refused: subscription is not active';
   END IF;
   IF NOT EXISTS (
@@ -45,6 +51,23 @@ BEGIN
     WHERE location.id = place::uuid AND location.business_id = sub.business_id
   ) THEN
     RAISE EXCEPTION 'telloya pilot release refused: location is not on this subscription';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.service_provisions provision
+    JOIN public.product_entitlements entitlement ON entitlement.id = provision.entitlement_id
+    WHERE entitlement.commercial_subscription_id = sub.id
+      AND entitlement.business_id = sub.business_id
+      AND entitlement.location_id = place::uuid
+      AND entitlement.component_code = 'TELLOYA'
+      AND entitlement.state IN ('PENDING', 'ELIGIBLE')
+      AND provision.business_id = entitlement.business_id
+      AND provision.location_id = entitlement.location_id
+  ) THEN
+    RAISE EXCEPTION 'telloya pilot release refused: provision entitlement is not this subscription';
+  END IF;
+  IF sub.state IS DISTINCT FROM 'ACTIVE' THEN
+    RAISE EXCEPTION 'telloya pilot release refused: subscription is not active';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = 'service_provisions_live_closed'
@@ -115,10 +138,16 @@ BEGIN
     IF NEW.state = 'LIVE' AND NOT EXISTS (
       SELECT 1
       FROM admin_private.telloya_named_operational_grants grant_row
-      WHERE grant_row.location_id = NEW.location_id
+      JOIN public.product_entitlements owned
+        ON owned.id = NEW.entitlement_id
+      WHERE grant_row.subscription_id = owned.commercial_subscription_id
+        AND grant_row.location_id = NEW.location_id
         AND grant_row.business_id = NEW.business_id
         AND grant_row.environment = 'dev'
         AND grant_row.revoked_at IS NULL
+        AND owned.component_code = 'TELLOYA'
+        AND owned.business_id = NEW.business_id
+        AND owned.location_id = NEW.location_id
     ) THEN
       RAISE EXCEPTION 'Telloya LIVE requires the named DEV grant';
     END IF;
@@ -178,8 +207,17 @@ BEGIN
       live_at = NULL,
       suspended_at = NULL,
       suspension_reason = NULL
-  WHERE provision.location_id = place::uuid
-    AND provision.state IN ('LIVE', 'SUSPENDED');
+  WHERE provision.state IN ('LIVE', 'SUSPENDED')
+    AND EXISTS (
+      SELECT 1
+      FROM public.product_entitlements entitlement
+      WHERE entitlement.id = provision.entitlement_id
+        AND entitlement.commercial_subscription_id = target::uuid
+        AND entitlement.business_id = provision.business_id
+        AND entitlement.location_id = provision.location_id
+        AND entitlement.location_id = place::uuid
+        AND entitlement.component_code = 'TELLOYA'
+    );
   UPDATE admin_private.telloya_named_operational_grants grant_row
   SET revoked_at = pg_catalog.now()
   WHERE grant_row.subscription_id = target::uuid

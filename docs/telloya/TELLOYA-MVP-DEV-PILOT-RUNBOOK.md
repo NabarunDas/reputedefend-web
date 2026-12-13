@@ -8,9 +8,9 @@ The repository ledger records `20261213000000` as the applied head (158 applied)
 
 `supabase/migrations/20261213210000_telloya_operational_mvp_v1.sql`
 
-- 135761 bytes
-- MD5 `54781dbbf2ded7ba936e08f44f6b2367`
-- SHA-256 `c01e98d56561bc8821d924adc42efb75f8a0583999402d82694231b88def05d8`
+- 135814 bytes
+- MD5 `8f255c3d46565d191006164d9aab7020`
+- SHA-256 `244f01cc9f5e074b238b7633fe3c058c91789cb7bb9aa7500adfccf7cad6600d`
 - Order: after `20261213000000_telloya_connection_preparation_contract_v1.sql`
 - `containsDataChange` false. `appliedToDev` false. Not safe to replay.
 - Purpose: expiring test readiness, isolation taken from a real Retell number read, a test-owned business line, correlated forwarding proof, a customer instruction created without an Admin share, and activation that stays closed while `service_provisions_live_closed` exists.
@@ -25,12 +25,12 @@ The repository ledger records `20261213000000` as the applied head (158 applied)
 | `service_provisions_live_closed` | present | Leave it present until the named DEV release below. |
 | Retell `inbound_agent_id` and `inbound_agents` | empty | A default inbound agent still answers if the inbound webhook fails. |
 | Retell `inbound_fallback_enabled` and `fallback_number` | off and empty | A fallback would transfer a call the webhook rejected. |
-| Retell `inbound_webhook_url` | the DEV webhook | Must match the stored configuration URL. |
+| Retell `inbound_webhook_url` | `https://dev-hooks.profilerelaunch.com/api/webhooks/retell` | Any other host, including another HTTPS URL that ends in `/api/webhooks/retell`, is refused. |
 | Retell `phone_number_type` | `custom` | This trunk is custom telephony. Do not record it as a Retell-Twilio number. |
 | Test-owned business line | not recorded | Record one operator-owned line that is not the allocated number. |
 | Readiness `expires_at` | required | Null or past expiry hides the number. |
 | Telloya mail flags | off | One labelled allowlisted test notice is a separate owner approval |
-| Direct call to the answering number | not proof | Forwarding stays pending. A Diversion header that only repeats the allocated number is not proof. |
+| Direct call to the answering number | not proof | Forwarding stays pending. P-Asserted-Identity, an ambiguous Diversion or History-Info chain, and a header that only repeats the allocated number are not proof. |
 
 ## 1. Recheck ABC Plumbing
 
@@ -75,7 +75,7 @@ In the Retell dashboard, or with `GET /get-phone-number/{e164}` using the DEV ke
 - `phone_number_type` is `custom`
 - `inbound_agent_id` is null and `inbound_agents` is empty or absent
 - `outbound_agent_id` is null and `outbound_agents` is empty or absent
-- `inbound_webhook_url` is `https://dev-hooks.profilerelaunch.com/api/webhooks/retell`
+- `inbound_webhook_url` is exactly `https://dev-hooks.profilerelaunch.com/api/webhooks/retell`
 - `inbound_fallback_enabled` is false and `fallback_number` is empty
 
 If any inbound agent or fallback is set, remove it before recording the read. Retell connects an inbound agent when every webhook attempt fails, so an agent left on the number can admit a call the webhook rejected. Record the returned JSON through `admin_commercial_record_provider_configuration_v1`. Do not add keys the API did not return.
@@ -92,7 +92,7 @@ The owner sets conditional forwarding on the authorised test line, using the pro
 
 Open the existing 30-minute forwarded window for one approved caller. Place one call from that caller to the business number. Do not call the Telloya number directly and treat it as proof.
 
-Expected on the receiving leg: `forwarded_from` equals the business number and is not the allocated number. The source is `provider_call_field` when Retell sends `call.forwarded_from`, or `provider_sip_header` when Diversion, History-Info, or P-Asserted-Identity carries that business number. A header that only repeats the allocated trunk DID stays unproven. A direct call stays unproven. If neither source is present, the result stays pending. Stop. Do not mark forwarding confirmed from the webhook.
+Expected on the receiving leg: `forwarded_from` equals the business number and is not the allocated number. The source is `provider_call_field` when Retell sends `call.forwarded_from`. It is `provider_sip_header` only when a Diversion header's original diversion (`counter=1`, or the only Diversion entry) or a History-Info entry with `index=1` is a `sip:` or `tel:` URI for that business number. P-Asserted-Identity does not prove forwarding. A chain of two or more Diversion entries without a single `counter=1`, or History-Info without exactly one `index=1`, stays unproven. A later History-Info index is not the original called number. A header that only repeats the allocated trunk DID stays unproven. A direct call stays unproven. If neither authoritative source is present, the result stays pending. Stop. Do not mark forwarding confirmed from the webhook.
 
 ## 6. Summary in the portal
 
@@ -132,27 +132,36 @@ where subscription_id = '<subscription uuid>'
   and revoked_at is null;
 ```
 
-The ordinary migration leaves the provision not LIVE. The separately approved DEV release is a different call, and only after a current passed forwarded test and an isolated number:
+The ordinary migration leaves the provision not LIVE. The separately approved DEV release is a different call, and only after a current passed forwarded test, an isolated number, and an open Telloya entitlement for that exact subscription and location. Run the three settings and the function in one transaction. `set_config(..., true)` does not survive a separate statement.
 
 ```sql
+begin;
 select set_config('telloya.pilot_approval', 'approve-dev-only', true);
 select set_config('telloya.pilot_subscription', '<subscription uuid>', true);
 select set_config('telloya.pilot_location', '<location uuid>', true);
 select admin_private.telloya_dev_pilot_release_v1();
+commit;
 ```
 
-Expected: `status = released` and `live = false`. The function drops `service_provisions_live_closed`, allows LIVE only for that one unrevoked grant, and records the dev environment release plus that location release. It does not set the provision LIVE.
+Expected: `status = released` and `live = false`. The function drops `service_provisions_live_closed`, allows LIVE only when the provision's Telloya entitlement belongs to that unrevoked grant, and records the dev environment release plus that location release. It does not set the provision LIVE. If the function raises, `rollback` the same transaction.
 
-Then call `admin_telloya_activation_command_v1` with operation `release` for that same subscription and location. Expected when the readiness checklist is met: `status = live`, `live = true`. Operation `suspend` then returns `suspended` and the provision is `SUSPENDED`. Operation `recover` returns `live = true` again. Another location stays not LIVE.
+Then call `admin_telloya_activation_command_v1` with operation `release` for that same subscription and location. Expected when the readiness checklist is met: `status = live`, `live = true`, and only that subscription's provision is `LIVE`. Operation `suspend` then returns `suspended` and that provision is `SUSPENDED`. Operation `recover` returns `live = true` again. Another location stays not LIVE. Another subscription at the same business and location stays not LIVE.
 
-Do not run this release in this rehearsal unless the owner has approved that named subscription and location. Rollback with the same three settings:
+Do not run this release in this rehearsal unless the owner has approved that named subscription and location. Roll back in one transaction with the same three settings:
 
 ```sql
+begin;
+select set_config('telloya.pilot_approval', 'approve-dev-only', true);
+select set_config('telloya.pilot_subscription', '<subscription uuid>', true);
+select set_config('telloya.pilot_location', '<location uuid>', true);
 select admin_private.telloya_dev_pilot_rollback_v1();
+commit;
 ```
 
-Expected: the named provision is back to `READY_FOR_PROVIDER_VERIFICATION`, the grant and releases are revoked, and `service_provisions_live_closed` is present again.
+Expected: that subscription's provision is back to `READY_FOR_PROVIDER_VERIFICATION`. Another subscription's provision at the same location is unchanged. The grant and that location's release are revoked, and `service_provisions_live_closed` is present again.
 
 ## Stop conditions
 
-Stop if any of these happen: the number appears before an isolated provider read; a direct call is treated as forwarding proof; a notification is sent to an address that is not allowlisted; usage is recorded for the test call; any provision `state` becomes `LIVE` or `live_at` is set; the live constraint is missing.
+Stop during the ordinary rehearsal if any of these happen: the number appears before an isolated provider read; the webhook host is not exactly `https://dev-hooks.profilerelaunch.com/api/webhooks/retell`; a direct call, P-Asserted-Identity, or an ambiguous forwarding header is treated as forwarding proof; a notification is sent to an address that is not allowlisted; usage is recorded for the test call; any provision `state` becomes `LIVE` or `live_at` is set; the live constraint is missing.
+
+Stop during the separately approved release if the three settings and the function are not in one transaction, if a subscription other than the named one changes provision state, or if the named provision becomes `LIVE` before `admin_telloya_activation_command_v1` returns `live = true` for that subscription only.

@@ -4,7 +4,7 @@ import { telloyaVoiceApiKey } from "./agent-test-call-provider"
 
 const phone = /^\+[1-9][0-9]{7,14}$/
 const agent = /^[A-Za-z0-9_-]{8,128}$/
-const webhook = /^https:\/\/[^ "<>]+\/api\/webhooks\/retell$/
+const devInboundWebhookUrl = "https://dev-hooks.profilerelaunch.com/api/webhooks/retell"
 const lookupTimeoutMs = 4_000
 
 export type DirectNumberProviderRead = {
@@ -72,7 +72,7 @@ export async function readDevImportedNumber(input: {
     if (numberBody.inbound_fallback_enabled === true || !absent(numberBody.fallback_number)) {
       return { availability: "unsafe", reason: "default_inbound_agent" }
     }
-    if (typeof numberBody.inbound_webhook_url !== "string" || !webhook.test(numberBody.inbound_webhook_url)) {
+    if (numberBody.inbound_webhook_url !== devInboundWebhookUrl) {
       return { availability: "unsafe", reason: "webhook" }
     }
     const agentResponse = await fetchImpl(

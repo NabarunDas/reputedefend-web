@@ -50,5 +50,19 @@ describe("readDevImportedNumber", () => {
       })) as typeof fetch,
     })
     expect(blocked).toEqual({ availability: "unsafe", reason: "default_inbound_agent" })
+
+    const wrongHost = await readDevImportedNumber({
+      e164,
+      agentRef,
+      agentVersion: 0,
+      fetchImpl: vi.fn(async () => jsonResponse({
+        phone_number: e164,
+        phone_number_type: "custom",
+        inbound_agent_id: null,
+        outbound_agent_id: null,
+        inbound_webhook_url: "https://evil.example/api/webhooks/retell",
+      })) as typeof fetch,
+    })
+    expect(wrongHost).toEqual({ availability: "unsafe", reason: "webhook" })
   })
 })

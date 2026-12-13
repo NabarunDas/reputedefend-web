@@ -3728,6 +3728,28 @@ describe("customer demonstration and receptionist acceptance", () => {
                 set_config('telloya.pilot_location', $2, true)`,
         [armed.prepared.subscription, high],
       )
+      const otherSubscription = (await db.query<{ id: string }>(
+        `insert into public.commercial_subscriptions(
+           public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+           amount_minor, currency, tax_behaviour, tax_amount_minor, cadence_snapshot, terms_ref,
+           cancel_at_period_end
+         )
+         select 'VC-26-ABC234', customer_id, business_id, plan_family, plan_version_id, grant_kind, 'DRAFT',
+           amount_minor, currency, tax_behaviour, tax_amount_minor, cadence_snapshot, terms_ref, false
+         from public.commercial_subscriptions where id = $1
+         returning id::text`,
+        [armed.prepared.subscription],
+      )).rows[0]
+      await db.query("SAVEPOINT other_subscription_release")
+      try {
+        await db.query("select set_config('telloya.pilot_subscription', $1, true)", [otherSubscription.id])
+        await db.query("select admin_private.telloya_dev_pilot_release_v1()")
+        throw new Error("other subscription release should fail")
+      } catch (error) {
+        expect(String(error)).toContain("provision entitlement is not this subscription")
+        await db.query("ROLLBACK TO SAVEPOINT other_subscription_release")
+      }
+      await db.query("RELEASE SAVEPOINT other_subscription_release")
       const unlocked = (await db.query<{ value: Row }>("select admin_private.telloya_dev_pilot_release_v1() as value")).rows[0].value
       expect(unlocked).toMatchObject({ status: "released", live: false, locationId: high })
       const version = (await versions(armed.prepared.subscription)).subscription_version
@@ -3829,6 +3851,76 @@ describe("customer demonstration and receptionist acceptance", () => {
          where entitlement.commercial_subscription_id = $1`,
         [armed.prepared.subscription],
       )).toEqual([{ location_id: high, state: "LIVE" }])
+      await db.query(
+        `update public.service_provisions
+         set state = 'ENDED', live_at = null
+         where location_id = $1 and business_id = (
+           select business_id from public.commercial_subscriptions where id = $2
+         )`,
+        [high, armed.prepared.subscription],
+      )
+      await db.query(
+        `update public.product_entitlements
+         set state = 'EXPIRED'
+         where commercial_subscription_id = $1 and location_id = $2 and component_code = 'TELLOYA'`,
+        [armed.prepared.subscription, high],
+      )
+      const otherEntitlement = (await db.query<{ id: string }>(
+        `insert into public.product_entitlements(
+           business_id, location_id, component_code, source_kind, commercial_subscription_id, state
+         )
+         select business_id, $2, 'TELLOYA', 'COMMERCIAL_SUBSCRIPTION', id, 'PENDING'
+         from public.commercial_subscriptions where id = $1
+         returning id::text`,
+        [otherSubscription.id, high],
+      )).rows[0]
+      await db.query(
+        `insert into public.service_provisions(entitlement_id, business_id, location_id, state)
+         select $1, business_id, id, 'READY_FOR_PROVIDER_VERIFICATION'
+         from public.locations where id = $2`,
+        [otherEntitlement.id, high],
+      )
+      await db.query("SAVEPOINT other_subscription_live")
+      try {
+        await db.query(
+          `update public.service_provisions
+           set state = 'LIVE', live_at = pg_catalog.now()
+           where entitlement_id = $1`,
+          [otherEntitlement.id],
+        )
+        throw new Error("other subscription live should fail")
+      } catch (error) {
+        expect(String(error)).toContain("Telloya LIVE requires the named DEV grant")
+        await db.query("ROLLBACK TO SAVEPOINT other_subscription_live")
+      }
+      await db.query("RELEASE SAVEPOINT other_subscription_live")
+      await db.query(
+        `update public.service_provisions
+         set state = 'SUSPENDED', suspended_at = pg_catalog.now(),
+             suspension_reason = 'Other subscription stays outside this rollback.', live_at = null
+         where entitlement_id = $1`,
+        [otherEntitlement.id],
+      )
+      await db.query(
+        `select set_config('telloya.pilot_approval', 'approve-dev-only', true),
+                set_config('telloya.pilot_subscription', $1, true),
+                set_config('telloya.pilot_location', $2, true)`,
+        [armed.prepared.subscription, high],
+      )
+      expect((await db.query<{ value: Row }>("select admin_private.telloya_dev_pilot_rollback_v1() as value")).rows[0].value).toMatchObject({
+        status: "rolled_back", live: false,
+      })
+      expect(await rows<{ state: string }>(
+        "select state from public.service_provisions where entitlement_id = $1",
+        [otherEntitlement.id],
+      )).toEqual([{ state: "SUSPENDED" }])
+      expect(await rows<{ state: string }>(
+        `select provision.state
+         from public.service_provisions provision
+         join public.product_entitlements entitlement on entitlement.id = provision.entitlement_id
+         where entitlement.commercial_subscription_id = $1 and entitlement.location_id = $2`,
+        [armed.prepared.subscription, high],
+      )).toEqual([{ state: "ENDED" }])
     } finally {
       await db.query("ROLLBACK TO SAVEPOINT pilot_activation")
       await db.query("RELEASE SAVEPOINT pilot_activation")

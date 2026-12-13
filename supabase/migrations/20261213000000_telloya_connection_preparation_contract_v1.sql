@@ -1448,7 +1448,11 @@ BEGIN
   IF p_request IS NULL OR p_subscription IS NULL OR p_version IS NULL OR p_version < 1
     OR p_payload IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
     OR octet_length(p_payload::text) > 8000
-    OR mode NOT IN ('draft', 'record', 'share')
+    OR (
+      mode IS DISTINCT FROM 'draft'
+      AND mode IS DISTINCT FROM 'record'
+      AND mode IS DISTINCT FROM 'share'
+    )
     OR location_text IS NULL
     OR location_text !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
     OR config_text IS NULL

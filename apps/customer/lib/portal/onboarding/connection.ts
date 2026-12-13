@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/uuid"
 import { commercialSetupHandoverReadEnabled } from "./flag"
 import { OFFER_REF } from "./offer-types"
 
-export type ConnectionStage = "before_acceptance" | "waiting_for_telloya" | "ready" | "confirmed" | "failed"
+export type ConnectionStage = "before_acceptance" | "waiting_for_telloya" | "ready" | "guide_acknowledged" | "confirmed" | "failed"
 
 export type ConnectionLocation = {
   locationId: string
@@ -22,6 +22,8 @@ export type ConnectionLocation = {
   existingNumberMasked: string | null
   customerConfirmed: boolean
   withdrawn: boolean
+  guideShared?: boolean
+  guideAcknowledged?: boolean
 }
 
 import { type TestSummary } from "./test-summary"
@@ -52,13 +54,17 @@ function parseLocation(value: unknown): ConnectionLocation | null {
   const row = value as Record<string, unknown>
   if (typeof row.locationId !== "string" || typeof row.locationName !== "string") return null
   if (typeof row.configurationVersion !== "number" || !Number.isInteger(row.configurationVersion) || row.configurationVersion < 1) return null
-  if (row.stage !== "before_acceptance" && row.stage !== "waiting_for_telloya" && row.stage !== "ready" && row.stage !== "confirmed" && row.stage !== "failed") return null
+  if (row.stage !== "before_acceptance" && row.stage !== "waiting_for_telloya" && row.stage !== "ready" && row.stage !== "guide_acknowledged" && row.stage !== "confirmed" && row.stage !== "failed") return null
   if (row.verified !== false || row.live !== false) return null
   const e164 = row.e164 == null ? null : typeof row.e164 === "string" && E164.test(row.e164) ? row.e164 : null
   if (row.e164 != null && e164 == null) return null
   if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && e164 != null) return null
   const releaseId = typeof row.releaseId === "string" && isUuid(row.releaseId) ? row.releaseId : null
-  if ((row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
+  const guideShared = row.guideShared === true
+  const guideAcknowledged = row.guideAcknowledged === true || row.stage === "guide_acknowledged"
+  if (guideShared && (e164 != null || releaseId != null || (row.stage !== "ready" && row.stage !== "guide_acknowledged"))) return null
+  if (row.stage === "guide_acknowledged" && (!guideShared || row.customerConfirmed === true)) return null
+  if (!guideShared && (row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
   if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && releaseId != null) return null
   return {
     locationId: row.locationId,
@@ -72,6 +78,8 @@ function parseLocation(value: unknown): ConnectionLocation | null {
     existingNumberMasked: typeof row.existingNumberMasked === "string" ? row.existingNumberMasked : null,
     customerConfirmed: row.customerConfirmed === true,
     withdrawn: row.withdrawn === true,
+    guideShared,
+    guideAcknowledged,
   }
 }
 
@@ -103,7 +111,7 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
 }
 
 function shownLocation(locations: ConnectionLocation[]): string | null {
-  const actionable = locations.find(location => location.stage === "ready" || location.stage === "failed" || location.stage === "confirmed")
+  const actionable = locations.find(location => location.stage === "ready" || location.stage === "guide_acknowledged" || location.stage === "failed" || location.stage === "confirmed")
   return (actionable ?? locations[0])?.locationId ?? null
 }
 
@@ -173,7 +181,12 @@ export async function forwardingConfirmation(request: NextRequest) {
     return reply("Please check the form and try again.", 400)
   }
   if (body.operation !== "confirm" && body.operation !== "withdraw") return reply("Please check the form and try again.", 400)
-  if (typeof body.releaseId !== "string" || !isUuid(body.releaseId)) return reply("Please check the form and try again.", 400)
+  if (body.operation === "confirm" && (body.originalSettingsKept !== true || body.restorationKnown !== true)) {
+    return reply("Confirm that you kept the original settings and that you know how to restore them. This confirmation is not a technical check.", 400)
+  }
+  const guideConfirmation = body.guideConfirmation === true
+  if (!guideConfirmation && (typeof body.releaseId !== "string" || !isUuid(body.releaseId))) return reply("Please check the form and try again.", 400)
+  if (guideConfirmation && body.releaseId != null) return reply("Please check the form and try again.", 400)
   try {
     const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_forwarding_confirmation_v1", {
       p_token_hash: tokenHash(token),
@@ -183,13 +196,23 @@ export async function forwardingConfirmation(request: NextRequest) {
         reference: body.reference,
         locationId: body.locationId,
         configurationVersion: body.configurationVersion,
-        releaseId: body.releaseId,
+        releaseId: guideConfirmation ? null : body.releaseId,
+        guideConfirmation,
+        originalSettingsKept: body.originalSettingsKept === true,
+        restorationKnown: body.restorationKnown === true,
       },
     })
     if (row == null) return reply(SIGN_IN)
     if (row.status === "ok" && body.operation === "withdraw") {
       return NextResponse.json({
-        message: "Your confirmation has been withdrawn. The earlier record stays in the history. The receptionist is not answering live calls.",
+        message: guideConfirmation
+          ? "Your acknowledgement has been withdrawn. Forwarding was not confirmed, and the answering number stays hidden."
+          : "Your confirmation has been withdrawn. The earlier record stays in the history. The receptionist is not answering live calls.",
+      }, { headers: privateResponseHeaders })
+    }
+    if (row.status === "ok" && guideConfirmation) {
+      return NextResponse.json({
+        message: "Your acknowledgement is recorded. The answering number stays hidden, forwarding is not confirmed, and the receptionist is not answering live calls.",
       }, { headers: privateResponseHeaders })
     }
     if (row.status === "ok") {

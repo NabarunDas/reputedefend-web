@@ -242,6 +242,7 @@ export type ConnectionLocation = {
   forwardingMode: string | null
   instructionText: string | null
   verificationStatus: "pending" | "forwarding_confirmed" | "withdrawn" | "failed"
+  guideAcknowledged?: boolean
   verificationVersion: number
   failureReason: "incorrect_routing" | "call_not_completed" | null
   routingVerified: boolean
@@ -838,6 +839,7 @@ function connectionProgress(value: unknown): ConnectionProgress | null | undefin
       forwardingMode: typeof location.forwardingMode === "string" ? location.forwardingMode : null,
       instructionText: typeof location.instructionText === "string" ? location.instructionText : null,
       verificationStatus: location.verificationStatus,
+      guideAcknowledged: location.guideAcknowledged === true,
       verificationVersion: location.verificationVersion,
       failureReason: location.failureReason === "incorrect_routing" || location.failureReason === "call_not_completed" ? location.failureReason : null,
       routingVerified: location.routingVerified,

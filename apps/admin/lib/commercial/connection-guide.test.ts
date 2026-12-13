@@ -137,6 +137,23 @@ describe("the connection guide", () => {
     expect(guide?.steps.find(step => step.id === "readiness")?.state).toBe("upcoming")
   })
 
+  it("does not treat a guide acknowledgement as forwarding confirmation", () => {
+    const guide = buildConnectionGuide(item([
+      location({
+        businessNumber: "+441242555010",
+        forwardingStatus: "shared",
+        instructionText: "Follow the published EE guide. Keep the original settings.",
+        releaseId: null,
+        verificationStatus: "pending",
+        guideAcknowledged: true,
+      }),
+    ], [{ locationId: high, carrierName: "EE", status: "shared" }]), high)
+    expect(guide?.steps.find(step => step.id === "customer")?.state).not.toBe("complete")
+    expect(guide?.customerConfirmed).toBe(false)
+    expect(guide?.steps.find(step => step.id === "customer")?.detail).toMatch(/answering number stays hidden/)
+    expect(guide?.steps.find(step => step.id === "customer")?.detail).toMatch(/forwarding is not confirmed/)
+  })
+
   it("shows connection assistance for an unsupported provider", () => {
     const guide = buildConnectionGuide(item([
       location({ businessNumber: "+441242555010", forwardingStatus: "shared", instructionText: sharedInstruction }),

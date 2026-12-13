@@ -54,8 +54,8 @@ const BLOCKER_STAGE: Record<string, { label: string; stage: SetupStageId }> = {
 const CONNECTION_ACTION: Record<string, { label: string; hash: string }> = {
   business_number: { label: "Business number", hash: "#connection-record" },
   instruction: { label: "Connection instruction", hash: "#connection-record" },
-  unsafe_instruction: { label: "Restoration instruction", hash: "#connection-record" },
-  revert_plan: { label: "Restoration steps", hash: "#connection-record" },
+  unsafe_instruction: { label: "Instruction says not to enable", hash: "#connection-record" },
+  revert_plan: { label: "Preparation contract", hash: "#connection-record" },
   provider_line: { label: "Service type", hash: "#connection-record" },
   provider_admission: { label: "Provider read", hash: "#provider-read" },
   owner_binding: { label: "Number binding", hash: "#binding" },
@@ -120,14 +120,10 @@ function completedStage(item: SetupQueueItem, stage: SetupStageId): boolean {
   return setupJourney(item).stages.find(entry => entry.id === stage)?.state === "complete"
 }
 
-function restorationRecorded(text: string | null | undefined): boolean {
-  return !!text && /turn forwarding off|disable forwarding|revert forwarding/i.test(text)
-}
-
-function preliminaryInstruction(text: string | null | undefined, status: string | null | undefined): boolean {
+function preliminaryInstruction(text: string | null | undefined, status: string | null | undefined, blockers: readonly string[]): boolean {
   if (!text || status !== "shared") return true
   if (/do not enable/i.test(text)) return true
-  return !restorationRecorded(text)
+  return blockers.includes("revert_plan") || blockers.includes("unsafe_instruction")
 }
 
 function directTestRetained(place: ConnectionLocation | undefined): boolean {
@@ -148,9 +144,10 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
   const assistance = providerConnectionAssistance(forwarding?.carrierName ?? null)
   const businessNumber = place.businessNumber ?? forwarding?.customerTelephone ?? null
   const lineReady = !!businessNumber && assistance.standing === "confirmed"
-  const sharedFinal = !preliminaryInstruction(place.instructionText ?? forwarding?.instructionText, place.forwardingStatus === "shared" ? "shared" : forwarding?.status)
+  const sharedFinal = !preliminaryInstruction(place.instructionText ?? forwarding?.instructionText, place.forwardingStatus === "shared" ? "shared" : forwarding?.status, place.releaseBlockers ?? [])
   const released = !!place.releaseId
-  const confirmed = place.verificationStatus === "forwarding_confirmed"
+  const confirmed = place.verificationStatus === "forwarding_confirmed" && released
+  const guideAcknowledged = place.guideAcknowledged === true && !released
   const blockers = place.releaseBlockers ?? []
   const blockerText = blockers.length
     ? `Still needed: ${blockers.map(blocker => blockerLink(item, blocker).label).join(", ")}.`
@@ -185,8 +182,8 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
       owner: "admin",
       complete: sharedFinal,
       detail: sharedFinal
-        ? "These are the shared forwarding instructions, including how to turn forwarding off. They are not a verified connection."
-        : "The current note is preliminary guidance. Record the forwarding steps and the restoration steps on this page. Recording them does not verify forwarding.",
+        ? "These shared instructions use the preparation contract for this service. They are not a verified connection."
+        : "Send the connection instructions from this page when the provider service is verified. An uncertain service stays on assistance. Sending does not verify forwarding.",
       href: sharedFinal ? assistance.guide.href : null,
       hrefLabel: sharedFinal ? assistance.guide.linkLabel : null,
     }))
@@ -208,6 +205,8 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
       complete: confirmed,
       detail: confirmed
         ? "The customer has confirmed the configuration. That confirmation is not technical verification."
+        : guideAcknowledged
+          ? "The customer acknowledged the provider guide. The answering number stays hidden, and forwarding is not confirmed."
         : released
           ? "The customer needs to configure the telephone and confirm it. Telloya is not waiting to mark this complete."
           : "The customer is waiting for Telloya to share the answering number.",

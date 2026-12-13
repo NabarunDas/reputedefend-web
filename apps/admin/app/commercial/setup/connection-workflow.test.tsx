@@ -90,10 +90,14 @@ function posted(call: unknown): {
   locationId?: string
   customerTelephone?: string
   carrierName?: string
+  serviceName?: string
   activationText?: string
   restorationText?: string
   provider?: string
   lineType?: string
+  evidenceBasis?: string
+  catalogueSlug?: string
+  accountAttested?: boolean
 } {
   if (!Array.isArray(call) || call[1] == null || typeof call[1] !== "object") throw new Error("missing request")
   return JSON.parse(String((call[1] as RequestInit).body)) as {
@@ -105,6 +109,10 @@ function posted(call: unknown): {
     restorationText?: string
     provider?: string
     lineType?: string
+    evidenceBasis?: string
+    catalogueSlug?: string
+    serviceName?: string
+    accountAttested?: boolean
   }
 }
 
@@ -128,36 +136,45 @@ describe("connection workflow corrections", () => {
     fireEvent.change(screen.getByLabelText("Location"), { target: { value: dock } })
     expect(screen.getByLabelText("Telephone provider")).toHaveValue("EE")
     expect(screen.getByLabelText("Business number")).toHaveValue("")
-    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT" } })
-    fireEvent.click(screen.getByRole("button", { name: "Record the connection instruction" }))
+    fireEvent.click(screen.getByRole("button", { name: "Share connection guide" }))
     expect(screen.getByText("Enter the customer's business number, including the country code.")).toBeInTheDocument()
-    expect(screen.getByText("Choose landline, mobile, or business telephone system.")).toBeInTheDocument()
-    expect(screen.getByText("Describe how the customer turns forwarding on.")).toBeInTheDocument()
-    expect(screen.getByText("Describe how the customer turns forwarding off and restores the previous setting.")).toBeInTheDocument()
-    expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "record_preparation")).toBe(false)
-    expect(screen.getAllByText(/assistance or draft only/).length).toBeGreaterThan(0)
-    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT Business" } })
-    fireEvent.click(screen.getByRole("checkbox", { name: /customer’s telephone provider/ }))
+    expect(screen.getByText("Choose the customer's service.")).toBeInTheDocument()
+    expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "share_connection_guide" || body.operation === "record_preparation")).toBe(false)
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "Pay monthly" } })
     fireEvent.change(screen.getByLabelText("Business number"), { target: { value: "+441242555010" } })
-    fireEvent.change(screen.getByLabelText("Service type"), { target: { value: "mobile" } })
-    fireEvent.change(screen.getByLabelText("Forwarding activation"), { target: { value: "In the BT app, turn unanswered-call forwarding on." } })
-    fireEvent.change(screen.getByLabelText("Restoration"), { target: { value: "Switch it off in the BT app." } })
-    fireEvent.click(screen.getByRole("checkbox", { name: /turn forwarding off and restore the previous setting/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Record the connection instruction" }))
-    await waitFor(() => expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "record_preparation")).toBe(true))
-    const preparation = fetchMock.mock.calls.map(posted).find(body => body.operation === "record_preparation")
+    fireEvent.click(screen.getByRole("button", { name: "Share connection guide" }))
+    await waitFor(() => expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "share_connection_guide" && body.carrierName === "EE")).toBe(true))
+    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT Business" } })
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "Traditional business phone line" } })
+    fireEvent.change(screen.getByLabelText("Business number"), { target: { value: "+441242555010" } })
+    expect(screen.getAllByText("+441632960222").length).toBeGreaterThan(0)
+    expect(screen.getByRole("link", { name: /BT Business guide/ })).toHaveAttribute("target", "_blank")
+    fireEvent.click(screen.getByRole("button", { name: "Share connection guide" }))
+    await waitFor(() => expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "share_connection_guide" && body.carrierName === "BT Business")).toBe(true))
+    const preparation = fetchMock.mock.calls.map(posted).find(body => body.operation === "share_connection_guide" && body.carrierName === "BT Business")
     expect(preparation).toMatchObject({
       locationId: dock,
-      carrierName: "BT Business",
+      serviceName: "Traditional business phone line",
       customerTelephone: "+441242555010",
-      activationText: "In the BT app, turn unanswered-call forwarding on.",
-      restorationText: "Switch it off in the BT app.",
-      provider: "twilio",
-      lineType: "mobile",
+      allocatedNumber: "+441632960222",
+      lineType: "voip",
     })
     expect(preparation?.customerTelephone).not.toBe("+441111111111")
     expect(JSON.stringify(preparation)).not.toContain("High Street Telecom")
-    expect(preparation?.restorationText?.length).toBeLessThan(160)
+    expect(JSON.stringify(preparation)).not.toContain("evidenceBasis")
+    expect(JSON.stringify(preparation)).not.toContain("\"send\"")
+    expect(screen.getAllByRole("button", { name: "Share connection guide" })).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: "Prepare this published service for a later test" }))
+    await waitFor(() => expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "record_preparation" && body.evidenceBasis === "catalogue")).toBe(true))
+    const catalogue = fetchMock.mock.calls.map(posted).find(body => body.operation === "record_preparation" && body.evidenceBasis === "catalogue")
+    expect(catalogue).toMatchObject({
+      carrierName: "BT Business",
+      catalogueSlug: "bt-business",
+      serviceName: "Traditional business phone line",
+      lineType: "landline",
+      accountAttested: true,
+    })
+    expect(JSON.stringify(catalogue)).not.toContain("\"send\"")
   })
 
   it("saves an incomplete draft without recording the instruction", async () => {
@@ -178,14 +195,10 @@ describe("connection workflow corrections", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: "Staff sign-in is required." }), { status: 401, headers: { "content-type": "application/json" } }))
     vi.stubGlobal("fetch", fetchMock)
     render(<ConnectionVerification item={queue([place()])} />)
-    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "EE" } })
-    fireEvent.click(screen.getByRole("checkbox", { name: /customer’s telephone provider/ }))
+    fireEvent.change(screen.getByLabelText("Telephone provider"), { target: { value: "BT Business" } })
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "Traditional business phone line" } })
     fireEvent.change(screen.getByLabelText("Business number"), { target: { value: "+441242555010" } })
-    fireEvent.change(screen.getByLabelText("Service type"), { target: { value: "mobile" } })
-    fireEvent.change(screen.getByLabelText("Forwarding activation"), { target: { value: "Turn it on." } })
-    fireEvent.change(screen.getByLabelText("Restoration"), { target: { value: "Switch it off." } })
-    fireEvent.click(screen.getByRole("checkbox", { name: /turn forwarding off and restore the previous setting/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Record the connection instruction" }))
+    fireEvent.click(screen.getByRole("button", { name: "Share connection guide" }))
     expect(await screen.findByText(/Staff sign-in is required. Nothing was released, and forwarding is not verified./)).toBeInTheDocument()
     expect(screen.queryByText(/forwarding is verified/i)).toBeNull()
   })

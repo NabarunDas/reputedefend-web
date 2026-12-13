@@ -186,6 +186,8 @@ body:has(.telloya-app) {
 }
 
 .cx-connection .ty-steps li > small { grid-column: 2; color: #5b6d64; font-size: 13px; }
+.cx-connection .cx-check { display: flex; align-items: flex-start; gap: 0.7rem; margin: 0.75rem 0; line-height: 1.4; }
+.cx-connection .cx-check input { width: 1.05rem; min-width: 1.05rem; height: 1.05rem; margin-top: 0.15rem; }
 .cx-connection .ty-steps .is-current > span { background: #086846; color: #fff; }
 .cx-connection .ty-steps .is-complete > span { background: #e6f3eb; color: #086846; }
 

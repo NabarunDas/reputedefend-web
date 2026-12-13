@@ -2552,6 +2552,19 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.connection_preparation_contract_met_v1",
     },
   },
+  {
+    version: "20261213210000",
+    filename: "20261213210000_telloya_operational_mvp_v1.sql",
+    step: "Telloya operational MVP",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya operational MVP",
+      probe: "admin_private.commercial_connection_sync_readiness_v1",
+    },
+  },
 ]
 
 /**
@@ -2564,8 +2577,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261212230000` (entry 157). Repository migration head is
- * `20261213000000`. `20261213000000` is not applied on DEV. Do not apply it
- * to DEV or Production. `20261212230000` was applied once to DEV and must not be
+ * `20261213210000`. `20261213000000` and `20261213210000` are not applied on DEV.
+ * Do not apply them to DEV or Production. `20261212230000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212150000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261211210000` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.

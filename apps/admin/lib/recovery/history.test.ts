@@ -34,7 +34,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.filename)).toEqual(["20261213000000_telloya_connection_preparation_contract_v1.sql"])
+    expect(pending.map(entry => entry.filename)).toEqual(["20261213000000_telloya_connection_preparation_contract_v1.sql", "20261213210000_telloya_operational_mvp_v1.sql"])
     expect(healthyRemote.slice(-40).map(entry => entry.version)).toEqual([
       "20261106200000",
       "20261107110000",

@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261213000000_telloya_connection_preparation_contract_v1.sql")
-    expect(migrationHead.version).toBe("20261213000000")
+    expect(migrationHead.filename).toBe("20261213210000_telloya_operational_mvp_v1.sql")
+    expect(migrationHead.version).toBe("20261213210000")
     expect(migrationHead.appliedToDev).toBe(false)
     const noticeSql = readFileSync(new URL("20261210140000_telloya_test_notice_presentation_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(noticeSql)).toBe(37021)
@@ -83,7 +83,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261213000000_telloya_connection_preparation_contract_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261213000000_telloya_connection_preparation_contract_v1.sql", "20261213210000_telloya_operational_mvp_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -262,8 +262,8 @@ describe("the migration chain manifest", () => {
       probe: "public.admin_commercial_preview_test_notice_v1",
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "Telloya connection preparation contract",
-      probe: "admin_private.connection_preparation_contract_met_v1",
+      category: "Telloya operational MVP",
+      probe: "admin_private.commercial_connection_sync_readiness_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

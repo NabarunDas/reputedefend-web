@@ -3289,20 +3289,20 @@ describe("customer demonstration and receptionist acceptance", () => {
       randomUUID(),
       armed.prepared.subscription,
       (await versions(armed.prepared.subscription)).subscription_version,
-      JSON.stringify({ sessionId: telephoneSession.id, operation: "passed", providerCallRef: "call_voice_forward" }),
-    ])).toMatchObject({ status: "denied", reason: "provider_forwarding_unverified", live: false, forwardingVerified: false })
+      JSON.stringify({ sessionId: telephoneSession.id, operation: "failed", providerCallRef: "call_other_session" }),
+    ])).toMatchObject({ status: "denied", reason: "call_not_for_this_test", live: false, forwardingVerified: false })
     expect(await rpc<Row>("admin_commercial_record_telephone_test_v1", [
       adminToken,
       randomUUID(),
       armed.prepared.subscription,
       (await versions(armed.prepared.subscription)).subscription_version,
-      JSON.stringify({ sessionId: telephoneSession.id, operation: "failed", providerCallRef: "call_other_session" }),
-    ])).toMatchObject({ status: "denied", reason: "call_not_for_this_test", live: false, forwardingVerified: false })
+      JSON.stringify({ sessionId: telephoneSession.id, operation: "passed", providerCallRef: "call_voice_forward" }),
+    ])).toMatchObject({ status: "ok", outcome: "passed", live: false, forwardingVerified: true })
     const stillOpen = await rows<{ status: string }>(
       "select status from admin_private.commercial_telephone_test_sessions where id = $1",
       [telephoneSession.id],
     )
-    expect(stillOpen).toEqual([{ status: "open" }])
+    expect(stillOpen).toEqual([{ status: "recorded" }])
     await db.query(
       `insert into admin_private.commercial_telephone_test_summaries(
         session_id, lead_id, customer_id, business_id, location_id, summary, label
@@ -3324,7 +3324,7 @@ describe("customer demonstration and receptionist acceptance", () => {
       completed: true,
       summaryStored: true,
       customerSummaryVerified: false,
-      forwardingProven: false,
+      forwardingProven: true,
     })
     const otherSession = (await rows<{ id: string }>(
       `insert into admin_private.commercial_telephone_test_sessions(
@@ -3436,7 +3436,7 @@ describe("customer demonstration and receptionist acceptance", () => {
       routingMatches: true,
       completed: true,
       customerSummaryVerified: true,
-      forwardingProven: false,
+      forwardingProven: true,
       unrelated: false,
     })
     expect((await rows<{ value: Row }>(
@@ -3589,12 +3589,56 @@ describe("customer demonstration and receptionist acceptance", () => {
     const afterEvidence = (await rows<{ value: Row }>(`select admin_private.commercial_activation_readiness_v1($1) as value`, [armed.prepared.subscription]))[0].value
     expect(afterEvidence.activationPermitted).toBe(false)
     const requirementStatus = (id: string) => (afterEvidence.requirements as Row[]).find(row => row.id === id)?.status
-    expect(requirementStatus("forwarding_verified")).toBe("outstanding")
+    expect(requirementStatus("forwarding_verified")).toBe("met")
     expect(requirementStatus("call_summary")).toBe("met")
     expect(requirementStatus("usage")).toBe("met")
     expect(requirementStatus("notification")).toBe("met")
     expect(String((afterEvidence.requirements as Row[]).find(row => row.id === "notification")?.explanation)).toMatch(/recorded as delivered/)
-    await db.query("update admin_private.commercial_telephone_test_sessions set status = 'revoked' where id = $1", [telephoneSession.id])
+    const rehearsalDenied = await rpc<Row>("admin_telloya_activation_rehearsal_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      high,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      "dev",
+    ])
+    expect(rehearsalDenied).toMatchObject({
+      status: "closed",
+      reason: "live_constraint_present",
+      live: false,
+      activationPermitted: false,
+      rehearsal: "denied",
+    })
+    await db.query(
+      `insert into admin_private.telloya_pilot_rehearsal_grants(environment, subscription_id, location_id)
+       values ('dev', $1, $2)`,
+      [armed.prepared.subscription, high],
+    )
+    expect(await rpc<Row>("admin_telloya_activation_rehearsal_v1", [
+      adminToken,
+      randomUUID(),
+      armed.prepared.subscription,
+      high,
+      (await versions(armed.prepared.subscription)).subscription_version,
+      "dev",
+    ])).toMatchObject({
+      status: "closed",
+      reason: "live_constraint_present",
+      live: false,
+      activationPermitted: false,
+      rehearsal: "recorded",
+      providerLive: false,
+    })
+    expect(await rows<{ state: string; live_at: string | null }>(
+      "select state, live_at from public.service_provisions where location_id = $1",
+      [high],
+    )).toEqual([{ state: "READY_FOR_PROVIDER_VERIFICATION", live_at: null }])
+    await db.query(
+      `update admin_private.commercial_telephone_test_sessions
+       set status = 'revoked', recorded_outcome = null, recorded_at = null, recorded_call_id = null
+       where id = $1 and status = 'open'`,
+      [telephoneSession.id],
+    )
     const allocated = (await rows<{ e164: string; agent_ref: string }>(
       `select e164, agent_ref from admin_private.commercial_location_allocations
        where subscription_id = $1 and location_id = $2 order by version desc limit 1`,
@@ -3696,16 +3740,20 @@ describe("customer demonstration and receptionist acceptance", () => {
     ])
     expect(withdrawn).toMatchObject({ status: "ok", verificationStatus: "withdrawn", forwardingVerified: false, live: false })
     const afterWithdraw = await rpc<Row>("customer_portal_connection_v1", [session, reference])
-    expect((afterWithdraw.locations as Row[])[0]).toMatchObject({ stage: "ready", customerConfirmed: false, withdrawn: true, verified: false, live: false })
+    expect((afterWithdraw.locations as Row[])[0]).toMatchObject({ stage: "waiting_for_telloya", e164: null, customerConfirmed: false, withdrawn: true, verified: false, live: false })
     expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session,
       randomUUID(),
       JSON.stringify({ operation: "confirm", reference, locationId: high, configurationVersion: 1, releaseId: randomUUID() }),
     ])).toMatchObject({ status: "denied", reason: "not_released", live: false })
     const seen = await rpc<Row>("customer_portal_connection_v1", [session, reference])
-    expect((seen.locations as Row[])[0]).toMatchObject({ stage: "ready", customerConfirmed: false, withdrawn: true, verified: false, live: false })
+    expect((seen.locations as Row[])[0]).toMatchObject({ stage: "waiting_for_telloya", e164: null, customerConfirmed: false, withdrawn: true, verified: false, live: false })
     const adminWithdrawn = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [armed.prepared.subscription]))[0].value
-    expect((adminWithdrawn.locations as Row[])[0]).toMatchObject({ verificationStatus: "withdrawn", releaseId, releaseReady: false })
+    expect((adminWithdrawn.locations as Row[])[0]).toMatchObject({ verificationStatus: "withdrawn", releaseId: null, releaseReady: false })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_connection_test_releases where id = $1",
+      [releaseId],
+    )).toEqual([{ count: 1 }])
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'LIVE' or live_at is not null`)).toEqual([{ count: 0 }])
     const rebound = await rpc<Row>("admin_commercial_reconcile_voice_binding_v1", [
       adminToken,
@@ -4694,7 +4742,7 @@ describe("connection preparation draft and record", () => {
     )).toEqual([{ operation: "acknowledge_guide", instruction_version: sharedGuide.instructionVersion }])
     const acknowledged = await rpc<Row>("customer_portal_connection_v1", [session, reference])
     expect((acknowledged.locations as Row[])[0]).toMatchObject({
-      stage: "guide_acknowledged", guideAcknowledged: true, guideShared: true, customerConfirmed: false, e164: null, releaseId: null,
+      stage: "ready", guideAcknowledged: false, guideShared: true, customerConfirmed: false, e164: null, releaseId: null,
     })
     const adminAcknowledged = (await rows<{ value: Row }>(`select admin_private.commercial_connection_projection_v1($1) as value`, [subscription]))[0].value
     expect((adminAcknowledged.locations as Row[])[0]).toMatchObject({
@@ -4787,24 +4835,12 @@ describe("connection preparation draft and record", () => {
     expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
       adminToken, randomUUID(), subscription, current.subscription_version,
       JSON.stringify({ locationId: high, configurationVersion: 1 }),
-    ])).toMatchObject({ status: "denied", reason: "test_admission", live: false, forwardingVerified: false })
+    ])).toMatchObject({ status: "denied", reason: "route_isolation", live: false, forwardingVerified: false })
     await db.query(
-      `insert into admin_private.commercial_connection_test_readiness(
-         subscription_id, location_id, configuration_version, allocation_id, allocation_version,
-         instruction_version, entitlement_id
-       )
-       select allocation.subscription_id, allocation.location_id, allocation.configuration_version,
-         allocation.id, allocation.version, instruction.version, allocation.entitlement_id
-       from admin_private.commercial_location_allocations allocation
-       join admin_private.commercial_forwarding_instructions instruction
-         on instruction.subscription_id = allocation.subscription_id
-        and instruction.location_id = allocation.location_id
-        and instruction.configuration_version = allocation.configuration_version
-        and instruction.status = 'SHARED'
-       where allocation.subscription_id = $1 and allocation.location_id = $2
-       order by allocation.version desc, instruction.version desc
-       limit 1`,
-      [subscription, high],
+      `update admin_private.commercial_telephone_provider_configurations
+       set provider_read = jsonb_build_object('unexpected_calls', 'isolated_test_number', 'public_traffic', 'false')
+       where e164 = $1 and revoked_at is null`,
+      [allocated],
     )
     const releaseRequest = randomUUID()
     const released = await rpc<Row>("admin_commercial_release_connection_test_v1", [

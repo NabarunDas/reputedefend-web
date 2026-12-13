@@ -10,7 +10,7 @@ import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied
 import { readDevImportedNumber } from "./direct-number-configuration"
 import { preparationFieldErrors, preparationMessages } from "./connection-preparation"
 import { providerConnectionAssistance } from "../../../customer/lib/portal/telloya/call-forwarding-help"
-import { providerByName, providerLineType } from "../../../telloya/lib/call-forwarding/preparation-contract"
+import { providerByName, providerLineType, verifiedServiceGuidance } from "../../../telloya/lib/call-forwarding/preparation-contract"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import {
   previewTestNotice,
@@ -214,6 +214,9 @@ export async function adminReleaseConnectionTest(request: NextRequest) {
     if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
     if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
     const denied = parseDeniedStatus(result)
+    if (denied?.reason === "test_admission") {
+      return reply("A forwarded connection test is not available. The answering number stays hidden, and forwarding is not verified.", 403)
+    }
     if (denied?.reason === "not_ready") {
       return reply("The answering number stays hidden. Record the business number and a revert instruction, then match payment, acceptance, and the current internal test.", 403)
     }
@@ -448,6 +451,18 @@ export async function adminTelephoneTest(request: NextRequest) {
       errors.restorationConfirmed = preparationMessages.restorationConfirmed
     }
     const carrierName = typeof body.carrierName === "string" ? body.carrierName.trim() : ""
+    const catalogueService = typeof body.serviceName === "string" ? body.serviceName.trim() : ""
+    const knownProvider = providerByName(carrierName)
+    const catalogueGuidance = body.evidenceBasis === "catalogue" && knownProvider
+      ? verifiedServiceGuidance(knownProvider.slug, catalogueService)
+      : null
+    if (mode === "record" && body.evidenceBasis === "catalogue") {
+      if (body.accountAttested !== true || !catalogueGuidance || body.catalogueSlug !== catalogueGuidance.slug) {
+        errors.serviceName = "Choose the published service that matches this provider."
+      } else if (body.lineType !== catalogueGuidance.lineType) {
+        errors.lineType = "That service uses a different line type. The recorded type was not replaced."
+      }
+    }
     if (mode === "record" && body.evidenceBasis !== "assisted" && body.evidenceBasis !== "catalogue" && providerConnectionAssistance(carrierName).standing !== "confirmed") {
       errors.carrierName = preparationMessages.planUnconfirmed
     }
@@ -470,6 +485,13 @@ export async function adminTelephoneTest(request: NextRequest) {
       payload.restorationConfirmed = body.restorationConfirmed === true
       payload.revertRecorded = body.revertRecorded === true
       if (body.evidenceBasis === "assisted") payload.evidenceBasis = "assisted"
+      if (body.evidenceBasis === "catalogue" && body.accountAttested === true && catalogueGuidance && body.catalogueSlug === catalogueGuidance.slug && body.lineType === catalogueGuidance.lineType) {
+        payload.evidenceBasis = "catalogue"
+        payload.accountAttested = true
+        payload.catalogueSlug = catalogueGuidance.slug
+        payload.serviceName = catalogueGuidance.serviceName
+        payload.lineType = catalogueGuidance.lineType
+      }
     }
   }
   if (operation === "open_session") payload.approvedCaller = body.approvedCaller

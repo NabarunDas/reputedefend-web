@@ -106,6 +106,10 @@ function posted(call: unknown): {
     restorationText?: string
     provider?: string
     lineType?: string
+    evidenceBasis?: string
+    catalogueSlug?: string
+    serviceName?: string
+    accountAttested?: boolean
   }
 }
 
@@ -157,6 +161,17 @@ describe("connection workflow corrections", () => {
     expect(JSON.stringify(preparation)).not.toContain("evidenceBasis")
     expect(JSON.stringify(preparation)).not.toContain("\"send\"")
     expect(screen.getAllByRole("button", { name: "Share connection guide" })).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: "Prepare this published service for a later test" }))
+    await waitFor(() => expect(fetchMock.mock.calls.map(posted).some(body => body.operation === "record_preparation" && body.evidenceBasis === "catalogue")).toBe(true))
+    const catalogue = fetchMock.mock.calls.map(posted).find(body => body.operation === "record_preparation" && body.evidenceBasis === "catalogue")
+    expect(catalogue).toMatchObject({
+      carrierName: "BT Business",
+      catalogueSlug: "bt-business",
+      serviceName: "Traditional business phone line",
+      lineType: "landline",
+      accountAttested: true,
+    })
+    expect(JSON.stringify(catalogue)).not.toContain("\"send\"")
   })
 
   it("saves an incomplete draft without recording the instruction", async () => {

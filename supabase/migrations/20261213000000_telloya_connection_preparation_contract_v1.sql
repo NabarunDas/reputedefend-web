@@ -43,7 +43,8 @@ RETURNS TABLE (
   line_type text,
   activation_template text,
   restoration_text text,
-  reviewed_on text
+  reviewed_on text,
+  carrier_name text
 )
 LANGUAGE sql
 STABLE
@@ -52,11 +53,11 @@ SET search_path = ''
 AS $evidence$
   SELECT *
   FROM (VALUES
-    ($ev$3cx$ev$, $ev$3CX service$ev$, $ev$voip$ev$, $ev$Follow the published 3CX guide for 3CX service. In the 3CX Web Client, open Settings and Call Forwarding. Select the relevant status and find the unanswered-call rule. Use the assigned answering number {number}.$ev$, $ev$Restore the original rule for the same extension and status. Ask your administrator to check that the business number still routes correctly.$ev$, $ev$2026-12-12$ev$),
-    ($ev$eight-x-eight$ev$, $ev$8x8 service$ev$, $ev$voip$ev$, $ev$Follow the published 8x8 guide for 8x8 service. In 8x8 Work for Desktop, open Settings, then Account settings. In the browser, find the call forwarding rules and select the unanswered-call rule. Use the assigned answering number {number}.$ev$, $ev$Return to Account settings and restore the original unanswered-call rule and destination.$ev$, $ev$2026-12-12$ev$),
-    ($ev$bt-business$ev$, $ev$Traditional business phone line$ev$, $ev$landline$ev$, $ev$Follow the published BT Business guide for Traditional business phone line. For an eligible traditional line, use the missed-call code in this guide. The published unanswered-call code is *61*{number}#. Use the assigned answering number {number}.$ev$, $ev$For traditional lines, dial #61# to remove the unanswered rule, then restore its previous destination.$ev$, $ev$2026-12-12$ev$),
-    ($ev$gamma$ev$, $ev$Gamma service$ev$, $ev$voip$ev$, $ev$Follow the published Gamma guide for Gamma service. In the Horizon portal, open Call Setup and Incoming Call Handling. Find the option for calls you do not answer after a specified number of rings. Use the assigned answering number {number}.$ev$, $ev$Restore the original no-answer destination and ring count in Horizon and save.$ev$, $ev$2026-12-12$ev$)
-  ) AS evidence(catalogue_slug, service_name, line_type, activation_template, restoration_text, reviewed_on);
+    ($ev$3cx$ev$, $ev$3CX service$ev$, $ev$voip$ev$, $ev$Follow the published 3CX guide for 3CX service. In the 3CX Web Client, open Settings and Call Forwarding. Select the relevant status and find the unanswered-call rule. Use the assigned answering number {number}.$ev$, $ev$Restore the original rule for the same extension and status. Ask your administrator to check that the business number still routes correctly.$ev$, $ev$2026-12-12$ev$, $ev$3CX$ev$),
+    ($ev$eight-x-eight$ev$, $ev$8x8 service$ev$, $ev$voip$ev$, $ev$Follow the published 8x8 guide for 8x8 service. In 8x8 Work for Desktop, open Settings, then Account settings. In the browser, find the call forwarding rules and select the unanswered-call rule. Use the assigned answering number {number}.$ev$, $ev$Return to Account settings and restore the original unanswered-call rule and destination.$ev$, $ev$2026-12-12$ev$, $ev$8x8$ev$),
+    ($ev$bt-business$ev$, $ev$Traditional business phone line$ev$, $ev$landline$ev$, $ev$Follow the published BT Business guide for Traditional business phone line. For an eligible traditional line, use the missed-call code in this guide. The published unanswered-call code is *61*{number}#. Use the assigned answering number {number}.$ev$, $ev$For traditional lines, dial #61# to remove the unanswered rule, then restore its previous destination.$ev$, $ev$2026-12-12$ev$, $ev$BT Business$ev$),
+    ($ev$gamma$ev$, $ev$Gamma service$ev$, $ev$voip$ev$, $ev$Follow the published Gamma guide for Gamma service. In the Horizon portal, open Call Setup and Incoming Call Handling. Find the option for calls you do not answer after a specified number of rings. Use the assigned answering number {number}.$ev$, $ev$Restore the original no-answer destination and ring count in Horizon and save.$ev$, $ev$2026-12-12$ev$, $ev$Gamma$ev$)
+  ) AS evidence(catalogue_slug, service_name, line_type, activation_template, restoration_text, reviewed_on, carrier_name);
 $evidence$;
 
 REVOKE ALL ON FUNCTION admin_private.connection_service_evidence_v1()
@@ -96,6 +97,7 @@ AS $contract$
          AND evidence.service_name = preparation.service_name
          AND evidence.line_type = preparation.line_type
          AND evidence.restoration_text = preparation.restoration_text
+         AND evidence.carrier_name = instruction.carrier_name
         WHERE instruction.subscription_id = preparation.subscription_id
           AND instruction.location_id = preparation.location_id
           AND instruction.version = preparation.instruction_version
@@ -111,6 +113,40 @@ $contract$;
 
 REVOKE ALL ON FUNCTION admin_private.connection_preparation_contract_met_v1(uuid, uuid, integer, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
+
+ALTER TABLE admin_private.commercial_connection_events
+  DROP CONSTRAINT commercial_connection_events_operation_check;
+
+ALTER TABLE admin_private.commercial_connection_events
+  ADD CONSTRAINT commercial_connection_events_operation_check
+    CHECK (operation IN (
+      'confirm_forwarding', 'withdraw_forwarding', 'record_failed_connection', 'activation_closed',
+      'acknowledge_guide', 'withdraw_guide'
+    ));
+
+-- A forwarded connection test is not admitted on the hosted database.
+-- This table is written only by a disposable test. No hosted command inserts a row.
+CREATE TABLE admin_private.commercial_connection_test_readiness (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subscription_id uuid NOT NULL,
+  location_id uuid NOT NULL,
+  configuration_version integer NOT NULL CHECK (configuration_version >= 1),
+  allocation_id uuid NOT NULL,
+  allocation_version integer NOT NULL CHECK (allocation_version >= 1),
+  instruction_version integer NOT NULL CHECK (instruction_version >= 1),
+  entitlement_id uuid NOT NULL,
+  revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  CONSTRAINT commercial_connection_test_readiness_scope_key
+    UNIQUE (subscription_id, location_id, configuration_version, allocation_version, instruction_version)
+);
+
+ALTER TABLE admin_private.commercial_connection_test_readiness ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE admin_private.commercial_connection_test_readiness
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON TABLE admin_private.commercial_connection_test_readiness IS
+  'Disposable scope for a controlled connection-test release. Hosted commands do not write it, so number release stays closed while a forwarded test is not available.';
 
 
 CREATE OR REPLACE FUNCTION public.admin_commercial_release_connection_test_v1(
@@ -285,6 +321,23 @@ BEGIN
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
   END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_connection_test_readiness ready
+    WHERE ready.subscription_id = sub.id
+      AND ready.location_id = chosen_location
+      AND ready.configuration_version = current_version
+      AND ready.allocation_id = allocation.id
+      AND ready.allocation_version = allocation.version
+      AND ready.instruction_version = instruction.version
+      AND ready.entitlement_id = allocation.entitlement_id
+      AND ready.revoked_at IS NULL
+  ) THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'test_admission', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
   SELECT * INTO existing
   FROM admin_private.commercial_connection_test_releases release
   WHERE release.subscription_id = sub.id
@@ -367,7 +420,8 @@ BEGIN
       shared_instruction.version AS shared_instruction_version,
       test_evidence.outcome AS test_outcome,
       test_evidence.configuration_version AS test_version,
-      current_release.id AS release_id
+      current_release.id AS release_id,
+      coalesce(guide_ack.acknowledged, false) AS guide_acknowledged
     FROM public.commercial_subscriptions sub
     JOIN public.product_entitlements entitlement
       ON entitlement.commercial_subscription_id = sub.id
@@ -450,11 +504,40 @@ BEGIN
         AND release.configuration_version = config.version
         AND allocation.id IS NOT NULL
         AND shared_instruction.id IS NOT NULL
+        AND release.allocation_id = allocation.id
         AND release.allocation_version = allocation.version
         AND release.instruction_version = shared_instruction.version
         AND release.e164 = allocation.e164
+        AND decision.decision = 'accepted'
+        AND sub.state = 'ACTIVE'
+        AND sub.current_period_end > pg_catalog.now()
+        AND provision.live_at IS NULL
+        AND provision.state IS DISTINCT FROM 'LIVE'
+        AND EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_connection_test_readiness ready
+          WHERE ready.subscription_id = sub.id
+            AND ready.location_id = location.id
+            AND ready.configuration_version = config.version
+            AND ready.allocation_id = allocation.id
+            AND ready.allocation_version = allocation.version
+            AND ready.instruction_version = shared_instruction.version
+            AND ready.entitlement_id = entitlement.id
+            AND ready.revoked_at IS NULL
+        )
       LIMIT 1
     ) current_release ON true
+    LEFT JOIN LATERAL (
+      SELECT event.operation = 'acknowledge_guide' AS acknowledged
+      FROM admin_private.commercial_connection_events event
+      WHERE event.subscription_id = sub.id
+        AND event.location_id = location.id
+        AND event.release_id IS NULL
+        AND event.instruction_version = shared_instruction.version
+        AND event.operation IN ('acknowledge_guide', 'withdraw_guide')
+      ORDER BY event.id DESC
+      LIMIT 1
+    ) guide_ack ON true
     WHERE sub.id = p_subscription
   )
   SELECT jsonb_build_object(
@@ -476,6 +559,7 @@ BEGIN
       'forwardingMode', forwarding_mode,
       'instructionText', instruction_text,
       'verificationStatus', verification_status,
+      'guideAcknowledged', guide_acknowledged,
       'verificationVersion', verification_version,
       'failureReason', failure_reason,
       'routingVerified', coalesce((evidence ->> 'routingMatches')::boolean, false),
@@ -1160,6 +1244,19 @@ BEGIN
   ORDER BY instr_row.version DESC
   LIMIT 1;
   IF p_payload -> 'guideConfirmation' = 'true'::jsonb THEN
+    IF EXISTS (
+      SELECT 1
+      FROM admin_private.commercial_connection_verifications verification
+      WHERE verification.subscription_id = sub.id
+        AND verification.location_id = chosen_location
+        AND verification.configuration_version = current_version
+        AND verification.status = 'forwarding_confirmed'
+    ) THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'forwarding_recorded', 'live', false, 'forwardingVerified', false);
+      INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+      VALUES (p_request, customer, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
     IF provision.live_at IS NOT NULL
       OR provision.state = 'LIVE'
       OR instruction.id IS NULL
@@ -1197,60 +1294,35 @@ BEGIN
       AND event.location_id = chosen_location
       AND event.release_id IS NULL
       AND event.instruction_version = instruction.version
-      AND event.operation IN ('confirm_forwarding', 'withdraw_forwarding')
+      AND event.operation IN ('acknowledge_guide', 'withdraw_guide')
     ORDER BY event.id DESC
     LIMIT 1;
-    SELECT * INTO verification_row
-    FROM admin_private.commercial_connection_verifications verification
-    WHERE verification.subscription_id = sub.id
-      AND verification.location_id = chosen_location
-      AND verification.configuration_version = current_version
-    FOR UPDATE;
-    IF operation = 'confirm' AND latest = 'confirm_forwarding' AND verification_row.status = 'forwarding_confirmed' THEN
-      outcome := jsonb_build_object('status', 'ok', 'alreadyRecorded', true, 'verificationStatus', 'forwarding_confirmed', 'forwardingVerified', false, 'live', false);
+    IF operation = 'confirm' AND latest = 'acknowledge_guide' THEN
+      outcome := jsonb_build_object('status', 'ok', 'alreadyRecorded', true, 'verificationStatus', 'guide_acknowledged', 'forwardingVerified', false, 'live', false);
       INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
       VALUES (p_request, customer, fingerprint, outcome);
       RETURN outcome;
     END IF;
-    IF operation = 'withdraw' AND (latest IS DISTINCT FROM 'confirm_forwarding' OR verification_row.status IS DISTINCT FROM 'forwarding_confirmed') THEN
-      outcome := jsonb_build_object('status', 'ok', 'alreadyRecorded', true, 'verificationStatus', coalesce(verification_row.status, 'pending'), 'forwardingVerified', false, 'live', false);
+    IF operation = 'withdraw' AND latest IS DISTINCT FROM 'acknowledge_guide' THEN
+      outcome := jsonb_build_object('status', 'ok', 'alreadyRecorded', true, 'verificationStatus', 'guide_withdrawn', 'forwardingVerified', false, 'live', false);
       INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
       VALUES (p_request, customer, fingerprint, outcome);
       RETURN outcome;
-    END IF;
-    IF verification_row.id IS NULL THEN
-      INSERT INTO admin_private.commercial_connection_verifications (
-        subscription_id, customer_id, business_id, location_id, configuration_version, status, forwarding_confirmed_at
-      ) VALUES (
-        sub.id, customer, sub.business_id, chosen_location, current_version,
-        CASE WHEN operation = 'confirm' THEN 'forwarding_confirmed' ELSE 'withdrawn' END,
-        pg_catalog.now()
-      ) RETURNING * INTO verification_row;
-    ELSE
-      UPDATE admin_private.commercial_connection_verifications verification
-      SET status = CASE WHEN operation = 'confirm' THEN 'forwarding_confirmed' ELSE 'withdrawn' END,
-          forwarding_confirmed_at = CASE
-            WHEN operation = 'confirm' THEN pg_catalog.now()
-            ELSE verification.forwarding_confirmed_at
-          END,
-          failure_reason = NULL,
-          provider_call_ref = NULL,
-          record_version = verification.record_version + 1,
-          updated_at = pg_catalog.now()
-      WHERE verification.id = verification_row.id
-      RETURNING * INTO verification_row;
     END IF;
     INSERT INTO admin_private.commercial_connection_events (
       subscription_id, location_id, actor_id, request_id, operation, configuration_version,
       instruction_version, allocation_version, release_id
     ) VALUES (
       sub.id, chosen_location, customer, p_request,
-      CASE WHEN operation = 'confirm' THEN 'confirm_forwarding' ELSE 'withdraw_forwarding' END,
+      CASE WHEN operation = 'confirm' THEN 'acknowledge_guide' ELSE 'withdraw_guide' END,
       current_version, instruction.version, allocation.version, NULL
     );
     outcome := jsonb_build_object(
-      'status', 'ok', 'alreadyRecorded', false, 'verificationStatus', verification_row.status,
-      'forwardingVerified', false, 'live', false
+      'status', 'ok',
+      'alreadyRecorded', false,
+      'verificationStatus', CASE WHEN operation = 'confirm' THEN 'guide_acknowledged' ELSE 'guide_withdrawn' END,
+      'forwardingVerified', false,
+      'live', false
     );
     INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
     VALUES (p_request, customer, fingerprint, outcome);
@@ -1421,6 +1493,8 @@ DECLARE
   evidence_basis text;
   chosen_slug text;
   chosen_service text;
+  declared_line text;
+  evidence_carrier text;
   released jsonb;
   outcome jsonb;
 BEGIN
@@ -1789,13 +1863,26 @@ BEGIN
     evidence_basis := 'catalogue';
     chosen_slug := nullif(pg_catalog.btrim(p_payload ->> 'catalogueSlug'), '');
     chosen_service := nullif(pg_catalog.btrim(p_payload ->> 'serviceName'), '');
-    SELECT evidence.line_type, replace(evidence.activation_template, '{number}', allocation.e164), evidence.restoration_text
-      INTO line_type, activation_text, restoration_text
+    declared_line := line_type;
+    SELECT evidence.line_type, replace(evidence.activation_template, '{number}', allocation.e164), evidence.restoration_text, evidence.carrier_name
+      INTO line_type, activation_text, restoration_text, evidence_carrier
     FROM admin_private.connection_service_evidence_v1() evidence
     WHERE evidence.catalogue_slug = chosen_slug
       AND evidence.service_name = chosen_service;
     IF allocation.id IS NULL OR activation_text IS NULL OR restoration_text IS NULL OR line_type IS NULL THEN
       outcome := jsonb_build_object('status', 'denied', 'reason', 'assistance', 'live', false, 'forwardingVerified', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    IF declared_line IS DISTINCT FROM line_type THEN
+      outcome := jsonb_build_object('status', 'invalid', 'field', 'lineType', 'reason', 'mismatch', 'live', false, 'forwardingVerified', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    IF carrier IS DISTINCT FROM evidence_carrier THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'carrier', 'live', false, 'forwardingVerified', false);
       INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
       VALUES (p_request, actor, fingerprint, outcome);
       RETURN outcome;
@@ -1919,9 +2006,10 @@ BEGIN
         'allocationVersion', CASE WHEN release.id IS NULL THEN NULL ELSE allocation.version END,
         'instructionVersion', CASE WHEN release.id IS NULL THEN NULL ELSE instruction.version END,
         'guideShared', release.id IS NULL AND guide.evidence_basis = 'guide',
+        'guideAcknowledged', release.id IS NULL AND guide.evidence_basis = 'guide' AND coalesce(guide_event.acknowledged, false),
         'stage', CASE
           WHEN acceptance.decision IS DISTINCT FROM 'accepted' THEN 'before_acceptance'
-          WHEN release.id IS NULL AND guide.evidence_basis = 'guide' AND coalesce(customer_event.confirmed, false) THEN 'confirmed'
+          WHEN release.id IS NULL AND guide.evidence_basis = 'guide' AND coalesce(guide_event.acknowledged, false) THEN 'guide_acknowledged'
           WHEN release.id IS NULL AND guide.evidence_basis = 'guide' THEN 'ready'
           WHEN release.id IS NULL THEN 'waiting_for_telloya'
           WHEN verification.status = 'failed' THEN 'failed'
@@ -1948,7 +2036,7 @@ BEGIN
           ELSE NULL
         END,
         'instructionsAvailable', false,
-        'customerConfirmed', coalesce(customer_event.confirmed, false),
+        'customerConfirmed', release.id IS NOT NULL AND coalesce(customer_event.confirmed, false),
         'withdrawn', coalesce(verification.status = 'withdrawn', false),
         'verified', false,
         'live', false
@@ -1971,7 +2059,7 @@ BEGIN
      AND acceptance.configuration_version = config.version
      AND acceptance.decision = 'accepted'
     LEFT JOIN LATERAL (
-      SELECT alloc_row.id, alloc_row.version, alloc_row.e164
+      SELECT alloc_row.id, alloc_row.version, alloc_row.e164, alloc_row.entitlement_id
       FROM admin_private.commercial_location_allocations alloc_row
       WHERE alloc_row.subscription_id = sub_id
         AND alloc_row.location_id = entitlement.location_id
@@ -1981,7 +2069,8 @@ BEGIN
     ) allocation ON true
     LEFT JOIN LATERAL (
       SELECT instr_row.id, instr_row.version, instr_row.e164, instr_row.forwarding_mode,
-             instr_row.carrier_known, instr_row.carrier_name, instr_row.customer_telephone
+             instr_row.carrier_known, instr_row.carrier_name, instr_row.customer_telephone,
+             instr_row.instruction_text
       FROM admin_private.commercial_forwarding_instructions instr_row
       WHERE instr_row.subscription_id = sub_id
         AND instr_row.location_id = entitlement.location_id
@@ -1996,15 +2085,29 @@ BEGIN
       WHERE release_row.subscription_id = sub_id
         AND release_row.location_id = entitlement.location_id
         AND release_row.configuration_version = config.version
+        AND release_row.allocation_id = allocation.id
         AND release_row.allocation_version = allocation.version
         AND release_row.instruction_version = instruction.version
         AND release_row.e164 = allocation.e164
         AND release_row.e164 = instruction.e164
+        AND allocation.entitlement_id = entitlement.id
         AND acceptance.decision = 'accepted'
         AND subscription.state = 'ACTIVE'
         AND subscription.current_period_end > pg_catalog.now()
         AND provision_row.live_at IS NULL
         AND provision_row.state IS DISTINCT FROM 'LIVE'
+        AND EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_connection_test_readiness ready
+          WHERE ready.subscription_id = sub_id
+            AND ready.location_id = entitlement.location_id
+            AND ready.configuration_version = config.version
+            AND ready.allocation_id = allocation.id
+            AND ready.allocation_version = allocation.version
+            AND ready.instruction_version = instruction.version
+            AND ready.entitlement_id = entitlement.id
+            AND ready.revoked_at IS NULL
+        )
         AND EXISTS (
           SELECT 1 FROM admin_private.commercial_agent_test_evidence evidence
           WHERE evidence.subscription_id = sub_id
@@ -2028,21 +2131,25 @@ BEGIN
       LIMIT 1
     ) guide ON true
     LEFT JOIN LATERAL (
+      SELECT event.operation = 'acknowledge_guide' AS acknowledged
+      FROM admin_private.commercial_connection_events event
+      WHERE event.subscription_id = sub_id
+        AND event.location_id = entitlement.location_id
+        AND event.actor_id = customer
+        AND event.release_id IS NULL
+        AND event.instruction_version = instruction.version
+        AND event.operation IN ('acknowledge_guide', 'withdraw_guide')
+      ORDER BY event.id DESC
+      LIMIT 1
+    ) guide_event ON true
+    LEFT JOIN LATERAL (
       SELECT event.operation = 'confirm_forwarding' AS confirmed
       FROM admin_private.commercial_connection_events event
       WHERE event.subscription_id = sub_id
         AND event.location_id = entitlement.location_id
         AND event.actor_id = customer
+        AND event.release_id = release.id
         AND event.operation IN ('confirm_forwarding', 'withdraw_forwarding')
-        AND (
-          (release.id IS NOT NULL AND event.release_id = release.id)
-          OR (
-            release.id IS NULL
-            AND guide.evidence_basis = 'guide'
-            AND event.release_id IS NULL
-            AND event.instruction_version = instruction.version
-          )
-        )
       ORDER BY event.id DESC
       LIMIT 1
     ) customer_event ON true

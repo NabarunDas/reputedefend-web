@@ -189,7 +189,7 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
           <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
           <div><dt>Customer acceptance</dt><dd>{place.acceptanceStatus === "accepted" ? "Accepted for this configuration" : "Not accepted for this configuration"}</dd></div>
           <div><dt>Forwarding instructions</dt><dd>{forwardingLabel(place.forwardingStatus)}{place.forwardingMode ? ` · ${modeLabel(place.forwardingMode)}` : ""}</dd></div>
-          <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured. This is not verified forwarding." : place.verificationStatus === "withdrawn" ? "Customer withdrew the confirmation" : "Pending"}</dd></div>
+          <div><dt>Connection</dt><dd>{place.verificationStatus === "failed" ? "Failed" : place.verificationStatus === "forwarding_confirmed" ? "Customer says forwarding is configured. This is not verified forwarding." : place.verificationStatus === "withdrawn" ? "Customer withdrew the confirmation" : place.guideAcknowledged ? "The customer acknowledged the provider guide. The answering number stays hidden. This is not a forwarding confirmation." : "Pending"}</dd></div>
         </dl>
         <PreparationPanel key={`${scope}:diagnostics`} mode="diagnostics" item={item} place={place} pending={anyBusy} showBinding={!showBinding} showProviderRead={!showProviderRead} onBusy={busy => reportBusy("diagnostics", busy)} onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); setKey(crypto.randomUUID()); router.refresh() }} />
         <button type="button" disabled={pending || place.acceptanceStatus !== "accepted"} onClick={() => void send({ ...identity, operation: "confirm_forwarding" })}>Record the customer confirmation</button>
@@ -406,6 +406,29 @@ function PreparationPanel({
     return () => controller.abort()
   }, [mode, item.subscriptionId, item.subscriptionVersion, place.locationId, place.configurationVersion])
   const test = place.telephoneTest
+  async function releaseForTest() {
+    markBusy(true)
+    try {
+      const response = await fetch("/api/commercial/release-connection-test", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          subscriptionVersion: item.subscriptionVersion,
+          locationId: place.locationId,
+          configurationVersion: place.configurationVersion,
+        }),
+      })
+      const payload = await response.json().catch(() => null) as { message?: string; error?: string } | null
+      const serverText = typeof payload?.message === "string" ? payload.message : typeof payload?.error === "string" ? payload.error : null
+      onDone(serverText ?? "The answering number stays hidden. A forwarded connection test is not available.", response.ok ? "success" : "danger")
+      if (!uncertain(response.status)) setKey(crypto.randomUUID())
+    } catch {
+      onDone("The answering number stays hidden. A forwarded connection test is not available.", "danger")
+    } finally {
+      markBusy(false)
+    }
+  }
   function fieldError(field: string) {
     return errors[field] ? <p className="field-error" id={`${field}-error`}>{errors[field]}</p> : null
   }
@@ -464,6 +487,33 @@ function PreparationPanel({
         lineType: selected ? providerLineType(selected.slug) : lineType,
         serviceName: selected ? serviceName : undefined,
         draftVersion,
+      })
+    }
+    function preparePublished() {
+      if (!selected || !guidance) return
+      const numberError = preparationFieldErrors({ customerTelephone: telephone, allocatedNumber: place.allocatedNumber }, "record").customerTelephone
+      const next: Record<string, string> = {}
+      if (numberError) next.customerTelephone = numberError
+      setErrors(next)
+      if (Object.keys(next).length > 0) {
+        onDone("", "danger")
+        return
+      }
+      void post({
+        operation: "record_preparation",
+        carrierName: selected.name,
+        customerTelephone: telephone.trim(),
+        activationText: guidance.activationTemplate,
+        restorationText: guidance.restoration,
+        provider: "twilio",
+        lineType: guidance.lineType,
+        revertRecorded: true,
+        providerConfirmed: true,
+        restorationConfirmed: true,
+        evidenceBasis: "catalogue",
+        accountAttested: true,
+        catalogueSlug: guidance.slug,
+        serviceName: guidance.serviceName,
       })
     }
     function recordAssisted() {
@@ -545,6 +595,14 @@ function PreparationPanel({
         <div className="button-row">
           <button type="button" disabled={pending || busy} onClick={shareGuide}>Share connection guide</button>
         </div>
+        {guidance ? (
+          <>
+            <p className="field-help">Preparing this published service records it for a later controlled test. It does not release the answering number, and a forwarded test is not available yet.</p>
+            <div className="button-row">
+              <button type="button" disabled={pending || busy} onClick={preparePublished}>Prepare this published service for a later test</button>
+            </div>
+          </>
+        ) : null}
         <details>
           <summary>Assisted connection</summary>
           <p className="field-help">Use this only when the published guide does not cover the customer’s service. These notes stay with Telloya. They do not send the number, and they do not verify forwarding.</p>
@@ -595,6 +653,8 @@ function PreparationPanel({
         </div>
       ) : null}
       <h4>Forwarded connection test</h4>
+      <p>A forwarded connection test is not available yet. Releasing the answering number stays closed, and this page does not start a call.</p>
+      <button type="button" disabled={pending || busy} onClick={() => void releaseForTest()}>Release the answering number for a controlled test</button>
       <p>Open a 30-minute window, then place the test from a separate phone to the business number. This page does not start that call.</p>
       {test ? <p role="status">Forwarded window: {windowState(test.status, test.expiresAt)}{test.outcome ? `, result ${test.outcome}` : ""}.{test.approvedCaller ? ` Approved caller ${test.approvedCaller}.` : ""}</p> : <p>No forwarded window is open.</p>}
       <button type="button" disabled={pending || busy || !place.releaseId || (test != null && (windowOpen(test.status, test.expiresAt) || windowState(test.status, test.expiresAt) === "Completed"))} onClick={() => void post({ operation: "open_session", approvedCaller: caller.trim() })}>Open a 30-minute forwarded test</button>

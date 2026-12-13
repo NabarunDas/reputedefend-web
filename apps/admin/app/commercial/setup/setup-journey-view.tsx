@@ -172,10 +172,11 @@ function demonstrationDetail(location: { demonstrationStatus: string; acceptance
   return "Demonstration not arranged"
 }
 
-function connectionDetail(status: string): string {
+function connectionDetail(status: string, guideAcknowledged = false): string {
   if (status === "failed") return "Connection check failed"
   if (status === "forwarding_confirmed") return "Customer says forwarding is configured"
   if (status === "withdrawn") return "Customer withdrew the confirmation"
+  if (guideAcknowledged) return "Customer acknowledged the provider guide. Forwarding is not confirmed."
   return "Connection check pending"
 }
 
@@ -235,7 +236,7 @@ function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: st
     return item.connectionProgress.locations.map(location => ({
       id: location.locationId,
       name: location.locationName,
-      detail: connectionDetail(location.verificationStatus),
+      detail: connectionDetail(location.verificationStatus, location.guideAcknowledged === true),
     }))
   }
   if (stage === "activation") {

@@ -65,9 +65,11 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getByRole("heading", { name: "Configure call forwarding." })).toBeTruthy()
-    expect(screen.getByText("Confirm the configuration")).toBeTruthy()
-    expect(screen.getByText("Await Telloya connection verification")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Review your provider guide." })).toBeTruthy()
+    expect(screen.getByText("Confirm your provider supports forwarding and you know how to restore settings")).toBeTruthy()
+    expect(screen.getByText("Waiting for Telloya to arrange connection test")).toBeTruthy()
+    expect(screen.queryByText("Configure call forwarding.")).toBeNull()
+    expect(screen.queryByText("You have confirmed the configuration.")).toBeNull()
     expect(screen.queryByText(/\+44/)).toBeNull()
     const confirm = screen.getByRole("button", { name: "Confirm I can restore the original settings" })
     expect(confirm).toBeDisabled()
@@ -76,6 +78,36 @@ describe("Telephone connection help", () => {
     expect(confirm).toBeEnabled()
     expect(screen.getByRole("link", { name: "Open the Vodafone guide" })).toHaveAttribute("target", "_blank")
     expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
+  })
+
+  it("shows a guide acknowledgement as waiting for a connection test, without a forwarding confirmation", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "ABC Plumbing",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "guide_acknowledged",
+          e164: null,
+          forwardingLabel: null,
+          carrierName: "EE",
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+          guideShared: true,
+          guideAcknowledged: true,
+        }]}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Waiting for Telloya to arrange connection test." })).toBeTruthy()
+    expect(screen.getByText(/Forwarding is not confirmed/)).toBeTruthy()
+    expect(screen.queryByText(/\+44/)).toBeNull()
+    expect(screen.queryByRole("button", { name: "I've configured call forwarding" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Withdraw this acknowledgement" })).toBeTruthy()
+    expect(screen.queryByText("Await Telloya connection verification")).toBeNull()
   })
 
   it("asks for the original settings before a confirmed provider can confirm configuration", () => {

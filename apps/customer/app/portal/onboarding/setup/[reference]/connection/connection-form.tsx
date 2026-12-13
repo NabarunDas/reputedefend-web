@@ -23,7 +23,7 @@ export function ConnectionForm({
   summaries?: readonly TestSummary[]
   recordView?: boolean
 }) {
-  const actionable = locations.filter(location => location.stage === "ready" || location.stage === "failed" || location.stage === "confirmed")
+  const actionable = locations.filter(location => location.stage === "ready" || location.stage === "guide_acknowledged" || location.stage === "failed" || location.stage === "confirmed")
   const [locationId, setLocationId] = useState(actionable[0]?.locationId ?? locations[0]?.locationId ?? "")
   const place = locations.find(location => location.locationId === locationId) ?? locations[0]
   const summary = place ? currentTestSummary(summaries, place.locationId) : null
@@ -43,18 +43,23 @@ export function ConnectionForm({
   if (!place) return null
   const assistance = providerConnectionAssistance(place.carrierName)
   const guideShared = place.guideShared === true && !place.e164
-  const assistedOnly = assistance.needsAssistance && !guideShared
+  const guideAcknowledged = guideShared && (place.stage === "guide_acknowledged" || place.guideAcknowledged === true)
+  const assistedOnly = assistance.unsupported || (assistance.needsAssistance && !guideShared)
   const waiting = place.stage === "waiting_for_telloya" || place.stage === "before_acceptance"
-  const confirmed = place.stage === "confirmed" || place.customerConfirmed
+  const confirmed = !guideShared && (place.stage === "confirmed" || place.customerConfirmed)
   const pill = assistedOnly && assistance.unsupported
     ? "Connection assistance"
-    : waiting
-      ? "Waiting for Telloya"
-      : place.stage === "confirmed"
-        ? "Awaiting verification"
-        : place.stage === "failed"
-          ? "Check did not succeed"
-          : "Configure your telephone"
+    : guideAcknowledged
+      ? "Waiting for a connection test"
+      : waiting
+        ? "Waiting for Telloya"
+        : place.stage === "confirmed"
+          ? "Awaiting verification"
+          : place.stage === "failed"
+            ? "Check did not succeed"
+            : guideShared
+              ? "Review your provider guide"
+              : "Configure your telephone"
 
   async function submit(operation: "confirm" | "withdraw") {
     const guideConfirmation = guideShared && !place.releaseId
@@ -115,14 +120,16 @@ export function ConnectionForm({
       </header>
       <div className="ty-hero">
         <div>
-          <p className="ty-eyebrow">{assistedOnly ? "Next step · Telloya" : confirmed ? "Next step · Telloya" : guideShared || place.e164 ? "Next step · Your action" : "Next step"}</p>
-          <h2>{assistedOnly ? "This connection needs help from Telloya." : confirmed ? "Await Telloya connection verification." : guideShared || place.e164 ? "Configure call forwarding." : "Waiting for Telloya."}</h2>
+          <p className="ty-eyebrow">{assistedOnly || guideAcknowledged ? "Next step · Telloya" : confirmed ? "Next step · Telloya" : guideShared || place.e164 ? "Next step · Your action" : "Next step"}</p>
+          <h2>{assistedOnly ? "This connection needs help from Telloya." : guideAcknowledged ? "Waiting for Telloya to arrange connection test." : confirmed ? "Await Telloya connection verification." : guideShared ? "Review your provider guide." : place.e164 ? "Configure call forwarding." : "Waiting for Telloya."}</h2>
           <p>{assistedOnly
             ? `${assistance.message} Message Telloya from this portal. You do not need to send another sales enquiry. This page does not turn the receptionist on.`
+            : guideAcknowledged
+              ? "Telloya has not arranged a connection test. The answering number stays hidden. This acknowledgement is not a forwarding confirmation, and the receptionist is not answering live calls."
             : confirmed
               ? "You have confirmed the configuration. Telloya still has to verify a forwarded call. Your confirmation is not that check, and the receptionist is not answering live calls."
               : guideShared
-                ? "Follow your provider’s guide and keep the original settings. The answering number is not on this page. Telling us you can restore the settings is not a technical check, and the receptionist is not answering live calls."
+                ? "Review your provider’s guide. Confirm that your provider supports forwarding and that you know how to restore the original settings. The answering number is not on this page, and the receptionist is not answering live calls."
               : place.e164
                 ? "Use your provider’s guide, keep the original settings, and tell us when you are ready. Telling us is not a technical check, and the receptionist is not answering live calls."
                 : "Telloya will share the connection guide when the connection is ready. No action is needed from you right now. The receptionist is not answering live calls."}</p>
@@ -169,11 +176,14 @@ export function ConnectionForm({
       {place.withdrawn ? (
         <p role="status">You withdrew the previous confirmation. It stays in the history and does not count as the current connection.</p>
       ) : null}
-      {place.stage === "confirmed" || place.customerConfirmed ? (
+      {confirmed ? (
         <p role="status">Your confirmation is recorded for this release. It is not a technical check, and the receptionist is not answering live calls.</p>
       ) : null}
+      {guideAcknowledged ? (
+        <p role="status">Your acknowledgement is recorded. Forwarding is not confirmed, and the answering number stays hidden.</p>
+      ) : null}
 
-      {(guideShared || (place.e164 && place.releaseId && !assistance.needsAssistance)) && place.stage !== "confirmed" && !place.customerConfirmed ? (
+      {(guideShared || (place.e164 && place.releaseId && !assistance.needsAssistance)) && !guideAcknowledged && place.stage !== "confirmed" && !place.customerConfirmed ? (
         <div className="cx-actions">
           <label className="cx-check"><input type="checkbox" checked={keptSettings} onChange={event => setKeptSettings(event.target.checked)} /> I have kept the original settings</label>
           <label className="cx-check"><input type="checkbox" checked={canRestore} onChange={event => setCanRestore(event.target.checked)} /> I know how to restore them</label>
@@ -181,9 +191,9 @@ export function ConnectionForm({
           <PortalLink href={withProductContext("/portal/messages", "telloya")}>I need help with this</PortalLink>
         </div>
       ) : null}
-      {(guideShared || (place.e164 && place.releaseId)) && place.stage === "confirmed" ? (
+      {guideAcknowledged || ((guideShared || (place.e164 && place.releaseId)) && place.stage === "confirmed") ? (
         <div className="cx-actions">
-          <button type="button" className="cx-secondary" disabled={pending} onClick={() => void submit("withdraw")}>I&apos;ve switched forwarding off</button>
+          <button type="button" className="cx-secondary" disabled={pending} onClick={() => void submit("withdraw")}>{guideAcknowledged ? "Withdraw this acknowledgement" : "I've switched forwarding off"}</button>
           <PortalLink href={withProductContext("/portal/messages", "telloya")}>I need help with this</PortalLink>
         </div>
       ) : null}
@@ -218,9 +228,9 @@ export function ConnectionForm({
       <section className="ty-card">
         <h2>Connection</h2>
         <ol className="ty-steps" aria-label="Connection steps">
-          <li className={assistedOnly ? "is-current" : !guideShared && !place.e164 ? "is-upcoming" : confirmed ? "is-complete" : "is-current"}><span>1</span><b>{assistedOnly ? "Ask Telloya for help" : "Configure call forwarding"}</b><small>{assistedOnly ? "Use support in this portal" : "Follow the provider guide"}</small></li>
-          <li className={confirmed ? "is-complete" : (guideShared || (place.e164 && !assistance.needsAssistance)) ? "is-current" : "is-upcoming"}><span>2</span><b>Confirm the configuration</b><small>Keep the original settings and know how to restore them</small></li>
-          <li className={confirmed ? "is-current" : "is-upcoming"}><span>3</span><b>Await Telloya connection verification</b><small>Your confirmation is not that check</small></li>
+          <li className={assistedOnly ? "is-current" : guideAcknowledged || confirmed ? "is-complete" : guideShared || place.e164 ? "is-current" : "is-upcoming"}><span>1</span><b>{assistedOnly ? "Ask Telloya for help" : guideShared ? "Review your provider guide" : "Configure call forwarding"}</b><small>{assistedOnly ? "Use support in this portal" : guideShared ? "Follow the provider guide" : "Follow the provider guide"}</small></li>
+          <li className={guideAcknowledged || confirmed ? "is-complete" : (guideShared || (place.e164 && !assistance.needsAssistance)) ? "is-current" : "is-upcoming"}><span>2</span><b>{guideShared ? "Confirm your provider supports forwarding and you know how to restore settings" : "Confirm the configuration"}</b><small>{guideShared ? "This is not a forwarding confirmation" : "Keep the original settings and know how to restore them"}</small></li>
+          <li className={guideAcknowledged || confirmed ? "is-current" : "is-upcoming"}><span>3</span><b>{guideShared ? "Waiting for Telloya to arrange connection test" : "Await Telloya connection verification"}</b><small>{guideShared ? "The answering number stays hidden" : "Your confirmation is not that check"}</small></li>
         </ol>
       </section>
       </div>

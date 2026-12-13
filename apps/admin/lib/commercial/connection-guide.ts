@@ -146,7 +146,8 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
   const lineReady = !!businessNumber && assistance.standing === "confirmed"
   const sharedFinal = !preliminaryInstruction(place.instructionText ?? forwarding?.instructionText, place.forwardingStatus === "shared" ? "shared" : forwarding?.status, place.releaseBlockers ?? [])
   const released = !!place.releaseId
-  const confirmed = place.verificationStatus === "forwarding_confirmed"
+  const confirmed = place.verificationStatus === "forwarding_confirmed" && released
+  const guideAcknowledged = place.guideAcknowledged === true && !released
   const blockers = place.releaseBlockers ?? []
   const blockerText = blockers.length
     ? `Still needed: ${blockers.map(blocker => blockerLink(item, blocker).label).join(", ")}.`
@@ -204,6 +205,8 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
       complete: confirmed,
       detail: confirmed
         ? "The customer has confirmed the configuration. That confirmation is not technical verification."
+        : guideAcknowledged
+          ? "The customer acknowledged the provider guide. The answering number stays hidden, and forwarding is not confirmed."
         : released
           ? "The customer needs to configure the telephone and confirm it. Telloya is not waiting to mark this complete."
           : "The customer is waiting for Telloya to share the answering number.",

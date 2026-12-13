@@ -24,6 +24,8 @@ export type ConnectionLocation = {
   withdrawn: boolean
   guideShared?: boolean
   guideAcknowledged?: boolean
+  serviceName?: string | null
+  checkStatus?: "not_started" | "pending" | "failed" | "verified"
 }
 
 import { type TestSummary } from "./test-summary"
@@ -80,6 +82,8 @@ function parseLocation(value: unknown): ConnectionLocation | null {
     withdrawn: row.withdrawn === true,
     guideShared,
     guideAcknowledged,
+    serviceName: typeof row.serviceName === "string" ? row.serviceName : null,
+    checkStatus: row.checkStatus === "pending" || row.checkStatus === "failed" || row.checkStatus === "verified" || row.checkStatus === "not_started" ? row.checkStatus : undefined,
   }
 }
 
@@ -163,6 +167,49 @@ async function loadTestSummaries(
   }
 }
 
+const SUPPORTED_SERVICES = new Set(["3cx", "eight-x-eight", "bt-business", "gamma"])
+
+async function saveConnection(token: string, requestId: string, body: Record<string, unknown>) {
+  const slug = typeof body.catalogueSlug === "string" ? body.catalogueSlug : ""
+  const serviceName = typeof body.serviceName === "string" ? body.serviceName.trim() : ""
+  const carrierName = typeof body.carrierName === "string" ? body.carrierName.trim() : ""
+  const businessTelephone = typeof body.businessTelephone === "string" ? body.businessTelephone.trim() : ""
+  if (!E164.test(businessTelephone)) return reply("Enter the business number, including the country code.", 400)
+  if (slug) {
+    if (!SUPPORTED_SERVICES.has(slug) || serviceName.length === 0 || serviceName.length > 80) {
+      return reply("Choose a published service, or tell us the provider name so Telloya can help.", 400)
+    }
+  } else if (!carrierName || carrierName.length > 80 || carrierName.toLowerCase() === "other") {
+    return reply("Enter the telephone provider. This page will not invent forwarding codes.", 400)
+  }
+  try {
+    const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_save_connection_v1", {
+      p_token_hash: tokenHash(token),
+      p_request: requestId,
+      p_payload: {
+        reference: body.reference,
+        locationId: body.locationId,
+        configurationVersion: body.configurationVersion,
+        businessTelephone,
+        catalogueSlug: slug || null,
+        serviceName: slug ? serviceName : null,
+        carrierName: slug ? null : carrierName,
+      },
+    })
+    if (row == null) return reply(SIGN_IN)
+    if (row.status === "ok") {
+      return NextResponse.json({
+        message: row.released === true
+          ? "Your details are saved. The answering number is now on this page. Setting up forwarding is not a technical check, and the receptionist is not answering live calls."
+          : "Your details are saved. The provider guide is on this page. The answering number stays hidden until a safe connection test is available, and forwarding is not confirmed.",
+      }, { headers: privateResponseHeaders })
+    }
+    return reply("We couldn't save that just now. Please try again shortly.", row.status === "conflict" ? 409 : 400)
+  } catch {
+    return reply("We couldn't save that just now. Please try again shortly.", 503)
+  }
+}
+
 export async function forwardingConfirmation(request: NextRequest) {
   if (!portalAvailable() || !commercialSetupHandoverReadEnabled()) return reply(CLOSED, 403)
   if (!customerRequestOriginAllowed(request.headers.get("origin"), request.nextUrl.origin)) return reply("This request could not be verified.", 403)
@@ -180,6 +227,7 @@ export async function forwardingConfirmation(request: NextRequest) {
   if (typeof body.configurationVersion !== "number" || !Number.isInteger(body.configurationVersion) || body.configurationVersion < 1) {
     return reply("Please check the form and try again.", 400)
   }
+  if (body.operation === "save") return saveConnection(token, requestId, body)
   if (body.operation !== "confirm" && body.operation !== "withdraw") return reply("Please check the form and try again.", 400)
   if (body.operation === "confirm" && (body.originalSettingsKept !== true || body.restorationKnown !== true)) {
     return reply("Confirm that you kept the original settings and that you know how to restore them. This confirmation is not a technical check.", 400)

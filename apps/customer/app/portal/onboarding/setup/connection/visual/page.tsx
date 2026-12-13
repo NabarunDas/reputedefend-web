@@ -9,8 +9,8 @@ function stage(value: string | undefined): ConnectionStage {
   return "ready"
 }
 
-function location(name: string, id: string, current: ConnectionStage, carrierName: string | null): ConnectionLocation {
-  const released = current === "ready" || current === "confirmed" || current === "failed"
+function location(name: string, id: string, current: ConnectionStage, carrierName: string | null, guideOnly: boolean): ConnectionLocation {
+  const released = !guideOnly && (current === "ready" || current === "confirmed" || current === "failed")
   return {
     locationId: id,
     locationName: name,
@@ -23,22 +23,24 @@ function location(name: string, id: string, current: ConnectionStage, carrierNam
     customerConfirmed: current === "confirmed",
     releaseId: released ? "a033a000-0000-4000-8000-000000000044" : null,
     withdrawn: false,
+    guideShared: guideOnly,
   }
 }
 
 export default async function ConnectionVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ stage?: string; summary?: string; carrier?: string; locations?: string }>
+  searchParams?: Promise<{ stage?: string; summary?: string; carrier?: string; locations?: string; guide?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const current = stage(params.stage)
+  const guideOnly = params.guide === "1"
   const locationId = "a033a000-0000-4000-8000-000000000024"
   const carrier = params.carrier ?? (current === "waiting_for_telloya" || current === "before_acceptance" ? null : "EE")
-  const locations = [location("ABC Plumbing", locationId, current, carrier)]
+  const locations = [location("ABC Plumbing", locationId, current, carrier, guideOnly)]
   if (params.locations === "2") {
-    locations.push(location("Dock", "a033a000-0000-4000-8000-000000000025", "waiting_for_telloya", "EE"))
+    locations.push(location("Dock", "a033a000-0000-4000-8000-000000000025", "waiting_for_telloya", "EE", false))
   }
   return (
     <div className="setup-centre setup-centre-wide">

@@ -214,12 +214,15 @@ export function buildConnectionGuide(item: SetupQueueItem, locationId: string | 
       hrefLabel: null,
     }))
   }
+  const forwardingProven = place.telephoneTest?.outcome === "passed"
   drafts.push(step({
     id: "evidence",
     title: "Forwarded-call verification",
     owner: "telloya",
-    complete: false,
-    detail: "Telloya cannot verify a forwarded call yet. The physical test stays deferred. This is a system check, and nothing on this page marks forwarding as verified.",
+    complete: forwardingProven,
+    detail: forwardingProven
+      ? "A correlated forwarded test was recorded. That record does not turn live answering on."
+      : "A forwarded test is verified only when the provider call shows the business number as the forwarded-from number. A direct call to the answering number does not count, and nothing on this page marks forwarding as verified.",
     href: null,
     hrefLabel: null,
   }))

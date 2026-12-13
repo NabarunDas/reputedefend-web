@@ -132,7 +132,7 @@ describe("the connection guide", () => {
     expect(guide?.customerConfirmed).toBe(true)
     expect(guide?.directTestRetained).toBe(true)
     expect(guide?.next.id).toBe("evidence")
-    expect(guide?.next.detail).toMatch(/physical test stays deferred/)
+    expect(guide?.next.detail).toMatch(/forwarded-from number/)
     expect(guide?.next.detail).toMatch(/marks forwarding as verified/)
     expect(guide?.steps.find(step => step.id === "readiness")?.state).toBe("upcoming")
   })

@@ -406,29 +406,6 @@ function PreparationPanel({
     return () => controller.abort()
   }, [mode, item.subscriptionId, item.subscriptionVersion, place.locationId, place.configurationVersion])
   const test = place.telephoneTest
-  async function releaseForTest() {
-    markBusy(true)
-    try {
-      const response = await fetch("/api/commercial/release-connection-test", {
-        method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": key },
-        body: JSON.stringify({
-          subscriptionId: item.subscriptionId,
-          subscriptionVersion: item.subscriptionVersion,
-          locationId: place.locationId,
-          configurationVersion: place.configurationVersion,
-        }),
-      })
-      const payload = await response.json().catch(() => null) as { message?: string; error?: string } | null
-      const serverText = typeof payload?.message === "string" ? payload.message : typeof payload?.error === "string" ? payload.error : null
-      onDone(serverText ?? "The answering number stays hidden. A forwarded connection test is not available.", response.ok ? "success" : "danger")
-      if (!uncertain(response.status)) setKey(crypto.randomUUID())
-    } catch {
-      onDone("The answering number stays hidden. A forwarded connection test is not available.", "danger")
-    } finally {
-      markBusy(false)
-    }
-  }
   function fieldError(field: string) {
     return errors[field] ? <p className="field-error" id={`${field}-error`}>{errors[field]}</p> : null
   }
@@ -553,7 +530,7 @@ function PreparationPanel({
       <section id="connection-record" className="connection-record">
         <h4>Telephone connection</h4>
         {loadError ? <p className="field-error" role="alert">{loadError}</p> : null}
-        <p>Share the provider guide in the customer portal. The answering number stays hidden from the customer, nothing is emailed, and answering stays off.</p>
+        <p>The customer confirms the business number and provider in the portal. The matching guide appears there. The answering number stays hidden until a safe connection test is ready, nothing is emailed, and answering stays off.</p>
         <label htmlFor="connection-number">Business number</label>
         <input id="connection-number" value={telephone} aria-invalid={errors.customerTelephone ? true : undefined} aria-describedby={described("customerTelephone")} onChange={event => changeField("customerTelephone", setTelephone, event.target.value)} autoComplete="off" placeholder="+441242555010" />
         <p className="field-example">Example: +441242555010. This is the customer’s existing business number.</p>
@@ -586,25 +563,23 @@ function PreparationPanel({
             <option value="voip">Business telephone system</option>
           </select>
         )}
-        <p className="field-help">{guidance ? "This service has a published guide and a published way to restore the previous setting. Sharing the guide does not release the answering number." : "The customer follows the provider guide and can ask for help in the portal. Sharing the guide does not release the answering number."}</p>
+        <p className="field-help">{guidance ? "This service has a published guide and a published way to restore the previous setting. The customer sees that guide after saving the service. Saving does not release the answering number." : "The customer follows the provider guide and can ask for help in the portal. The answering number stays hidden."}</p>
         {fieldError("serviceName")}
         {fieldError("lineType")}
         <p id="connection-allocated"><span className="field-help">Assigned Telloya number</span><br /><strong>{place.allocatedNumber ?? "Not assigned yet"}</strong></p>
         <p><a href={guide.href} target="_blank" rel="noopener noreferrer">{guide.linkLabel} (new tab)</a></p>
         {errors.allocatedNumber ? <p className="field-error">{errors.allocatedNumber}</p> : null}
-        <div className="button-row">
-          <button type="button" disabled={pending || busy} onClick={shareGuide}>Share connection guide</button>
-        </div>
-        {guidance ? (
-          <>
-            <p className="field-help">Preparing this published service records it for a later controlled test. It does not release the answering number, and a forwarded test is not available yet.</p>
+        <details>
+          <summary>Assisted connection</summary>
+          <p className="field-help">The customer normally saves the provider in the portal and the guide appears there. Use these actions only when staff must record the same guide or a published service for a later test. Neither action releases the answering number.</p>
+          <div className="button-row">
+            <button type="button" disabled={pending || busy} onClick={shareGuide}>Share connection guide</button>
+          </div>
+          {guidance ? (
             <div className="button-row">
               <button type="button" disabled={pending || busy} onClick={preparePublished}>Prepare this published service for a later test</button>
             </div>
-          </>
-        ) : null}
-        <details>
-          <summary>Assisted connection</summary>
+          ) : null}
           <p className="field-help">Use this only when the published guide does not cover the customer’s service. These notes stay with Telloya. They do not send the number, and they do not verify forwarding.</p>
           <label htmlFor="connection-activation">Forwarding steps</label>
           <textarea id="connection-activation" value={activation} aria-invalid={errors.activationText ? true : undefined} aria-describedby={described("activationText")} onChange={event => changeField("activationText", setActivation, event.target.value)} rows={3} />
@@ -653,8 +628,7 @@ function PreparationPanel({
         </div>
       ) : null}
       <h4>Forwarded connection test</h4>
-      <p>A forwarded connection test is not available yet. Releasing the answering number stays closed, and this page does not start a call.</p>
-      <button type="button" disabled={pending || busy} onClick={() => void releaseForTest()}>Release the answering number for a controlled test</button>
+      <p>The answering number is released automatically when the current allocation, provider admission, and isolated test number are ready. This page does not start a call and does not release the number by itself.</p>
       <p>Open a 30-minute window, then place the test from a separate phone to the business number. This page does not start that call.</p>
       {test ? <p role="status">Forwarded window: {windowState(test.status, test.expiresAt)}{test.outcome ? `, result ${test.outcome}` : ""}.{test.approvedCaller ? ` Approved caller ${test.approvedCaller}.` : ""}</p> : <p>No forwarded window is open.</p>}
       <button type="button" disabled={pending || busy || !place.releaseId || (test != null && (windowOpen(test.status, test.expiresAt) || windowState(test.status, test.expiresAt) === "Completed"))} onClick={() => void post({ operation: "open_session", approvedCaller: caller.trim() })}>Open a 30-minute forwarded test</button>
@@ -728,9 +702,9 @@ function BindingAction({
 function ReleasePanel({
   item,
   place,
-  pending,
-  onBusy,
-  onReleased,
+  pending: _pending,
+  onBusy: _onBusy,
+  onReleased: _onReleased,
 }: {
   item: SetupQueueItem
   place: ConnectionLocation
@@ -738,38 +712,8 @@ function ReleasePanel({
   onBusy?: (busy: boolean) => void
   onReleased: (message: string, tone: "success" | "danger") => void
 }) {
-  const [busy, setBusy] = useState(false)
-  const [key, setKey] = useState(() => crypto.randomUUID())
   if (place.releaseReady == null && !place.releaseId) return null
   const blockers = place.releaseBlockers ?? []
-  async function release() {
-    setBusy(true)
-    onBusy?.(true)
-    try {
-      const response = await fetch("/api/commercial/release-connection-test", {
-        method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": key },
-        body: JSON.stringify({
-          subscriptionId: item.subscriptionId,
-          subscriptionVersion: item.subscriptionVersion,
-          locationId: place.locationId,
-          configurationVersion: place.configurationVersion,
-        }),
-      })
-      const payload = await response.json().catch(() => null) as { message?: string } | null
-      const text = typeof payload?.message === "string" ? payload.message : "The answering number could not be released. Reload the customer before trying again."
-      if (response.ok) onReleased(text, "success")
-      else {
-        onReleased(text, "danger")
-        if (!uncertain(response.status)) setKey(crypto.randomUUID())
-      }
-    } catch {
-      onReleased("The answering number could not be released. Reload the customer before trying again.", "danger")
-    } finally {
-      setBusy(false)
-      onBusy?.(false)
-    }
-  }
   return (
     <section>
       <h4>Controlled-test release</h4>
@@ -781,7 +725,7 @@ function ReleasePanel({
         </ul>
       ) : null}
       {place.releaseReady && !place.releaseId ? (
-        <button type="button" disabled={pending || busy} onClick={() => void release()}>Release the answering number</button>
+        <p role="status">The answering number is released automatically when this location passes the safe connection checks. This page does not release it.</p>
       ) : null}
     </section>
   )

@@ -65,17 +65,12 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getByRole("heading", { name: "Review your provider guide." })).toBeTruthy()
-    expect(screen.getByText("Confirm your provider supports forwarding and you know how to restore settings")).toBeTruthy()
-    expect(screen.getByText("Waiting for Telloya to arrange connection test")).toBeTruthy()
-    expect(screen.queryByText("Configure call forwarding.")).toBeNull()
-    expect(screen.queryByText("You have confirmed the configuration.")).toBeNull()
+    expect(screen.getByRole("heading", { name: "Follow your provider guide." })).toBeTruthy()
+    expect(screen.getAllByText(/answering number stays hidden/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Forwarding is not confirmed/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: "I've set up call forwarding" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Confirm I can restore the original settings" })).toBeNull()
     expect(screen.queryByText(/\+44/)).toBeNull()
-    const confirm = screen.getByRole("button", { name: "Confirm I can restore the original settings" })
-    expect(confirm).toBeDisabled()
-    fireEvent.click(screen.getByRole("checkbox", { name: "I have kept the original settings" }))
-    fireEvent.click(screen.getByRole("checkbox", { name: "I know how to restore them" }))
-    expect(confirm).toBeEnabled()
     expect(screen.getByRole("link", { name: "Open the Vodafone guide" })).toHaveAttribute("target", "_blank")
     expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
   })
@@ -102,12 +97,11 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getByRole("heading", { name: "Waiting for Telloya to arrange connection test." })).toBeTruthy()
-    expect(screen.getByText(/Forwarding is not confirmed/)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Follow your provider guide." })).toBeTruthy()
+    expect(screen.getAllByText(/Forwarding is not confirmed/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/\+44/)).toBeNull()
-    expect(screen.queryByRole("button", { name: "I've configured call forwarding" })).toBeNull()
-    expect(screen.getByRole("button", { name: "Withdraw this acknowledgement" })).toBeTruthy()
-    expect(screen.queryByText("Await Telloya connection verification")).toBeNull()
+    expect(screen.queryByRole("button", { name: "I've set up call forwarding" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Withdraw this acknowledgement" })).toBeNull()
   })
 
   it("asks for the original settings before a confirmed provider can confirm configuration", () => {
@@ -130,10 +124,8 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getByRole("heading", { name: "Configure call forwarding." })).toBeTruthy()
-    expect(screen.getByText("Confirm the configuration")).toBeTruthy()
-    expect(screen.getByText("Await Telloya connection verification")).toBeTruthy()
-    const confirm = screen.getByRole("button", { name: "I've configured call forwarding" })
+    expect(screen.getByRole("heading", { name: "Set up call forwarding." })).toBeTruthy()
+    const confirm = screen.getByRole("button", { name: "I've set up call forwarding" })
     expect(confirm).toBeDisabled()
     fireEvent.click(screen.getByRole("checkbox", { name: "I have kept the original settings" }))
     expect(confirm).toBeDisabled()
@@ -163,9 +155,8 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getAllByText("Awaiting verification").length).toBeGreaterThan(0)
-    expect(screen.getByRole("heading", { name: "Await Telloya connection verification." })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "I've configured call forwarding" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "Telloya is checking the forwarded call." })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "I've set up call forwarding" })).toBeNull()
   })
 
   it("shows connection assistance for an unsupported provider and does not offer standard forwarding", () => {
@@ -240,7 +231,7 @@ describe("Telephone connection help", () => {
       />,
     )
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "a033a000-0000-4000-8000-000000000025" } })
-    expect(screen.getByRole("heading", { name: "Waiting for Telloya." })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Confirm your business number." })).toBeTruthy()
     expect(screen.queryByText("+441632960441")).toBeNull()
   })
 })

@@ -2536,11 +2536,12 @@ export const migrationChain: readonly MigrationEntry[] = [
 
   {
     // Evidence contract for connection instructions. Not applied on DEV.
-    // Do not apply it to DEV or Production. A catalogue send releases the
-    // answering number only when the existing controlled-test checks pass.
+    // Do not apply it to DEV or Production. Sharing a guide does not release
+    // the answering number. A separate release command can succeed only for a
+    // server-built catalogue service when the controlled-test checks pass.
     // It does not mark forwarding verified and does not turn answering on.
-    version: "20261212240000",
-    filename: "20261212240000_telloya_connection_preparation_contract_v1.sql",
+    version: "20261213000000",
+    filename: "20261213000000_telloya_connection_preparation_contract_v1.sql",
     step: "Telloya connection preparation contract",
     kind: "additive",
     appliedToDev: false,
@@ -2563,12 +2564,12 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261212230000` (entry 157). Repository migration head is
- * `20261212240000`. `20261212240000` is not applied on DEV. Do not apply it
+ * `20261213000000`. `20261213000000` is not applied on DEV. Do not apply it
  * to DEV or Production. `20261212230000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212150000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261211210000` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
- * pendingMigrations() contains `20261212240000`. `20261211160000` was applied once and
+ * pendingMigrations() contains `20261213000000`. `20261211160000` was applied once and
  * must not be replayed. `20261210140000`, `20261210120000`,
  * `20261209160000`, and `20261209140000` are applied on DEV and must not be
  * replayed. Do not apply them to Production. Earlier notes that called

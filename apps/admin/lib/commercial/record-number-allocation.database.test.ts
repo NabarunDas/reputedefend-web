@@ -3159,7 +3159,7 @@ describe("customer demonstration and receptionist acceptance", () => {
       (await versions(armed.prepared.subscription)).subscription_version,
       JSON.stringify({ locationId: high, configurationVersion: 1 }),
     ])
-    expect(openedRelease).toMatchObject({ status: "denied", reason: "provider_admission_unverified", live: false, forwardingVerified: false })
+    expect(openedRelease).toMatchObject({ status: "denied", reason: "not_ready", live: false, forwardingVerified: false })
     const releaseRow = (await rows<{ id: string }>(
       `insert into admin_private.commercial_connection_test_releases(
         subscription_id, customer_id, business_id, location_id, configuration_version,
@@ -4601,52 +4601,184 @@ describe("connection preparation draft and record", () => {
     )).toEqual(afterDecoy)
   })
 
-  it("sends a verified service only when the controlled test can be released, and rolls back otherwise", async () => {
+  it("shares a guide for any provider, then releases only an attested catalogue service", async () => {
     const armed = await shared(high, allocated)
     const subscription = armed.prepared.subscription
-    await readyToRecord(subscription)
-    const before = await rows<{ count: number }>(
-      "select count(*)::int as count from admin_private.commercial_forwarding_instructions where subscription_id = $1 and location_id = $2",
+    const agentRef = (await rows<{ agent_ref: string }>(
+      `select agent_ref from admin_private.commercial_location_allocations where subscription_id = $1 and location_id = $2 order by version desc limit 1`,
       [subscription, high],
-    )
-    expect(await save(subscription, recordPayload({
-      evidenceBasis: "catalogue",
+    ))[0].agent_ref
+    await simulateProviderCreatedTest(subscription, high, "call5b833811")
+    expect(await verify(armed, high, { evidence: { callId: "call5b833811", agentId: agentRef } })).toMatchObject({
+      evidenceOutcome: "VERIFIED_PASSED",
+    })
+    await readyToRecord(subscription)
+    const reference = (await rows<{ public_ref: string }>(`select public_ref from public.commercial_subscriptions where id = $1`, [subscription]))[0].public_ref
+    const shareRequest = randomUUID()
+    const sharedGuide = await save(subscription, {
+      mode: "share",
+      locationId: high,
+      configurationVersion: 1,
+      carrierName: "EE",
+      customerTelephone: business,
+      lineType: "mobile",
       catalogueSlug: "ee",
       serviceName: "Pay monthly",
-      send: "true",
-    }))).toMatchObject({ status: "denied", reason: "assistance", live: false, forwardingVerified: false })
-    expect(await save(subscription, recordPayload({
-      carrierName: "BT Business",
-      lineType: "voip",
-      evidenceBasis: "catalogue",
-      catalogueSlug: "bt-business",
-      serviceName: "Traditional business phone line",
-      send: "true",
-    }))).toMatchObject({ status: "denied", reason: "not_ready", live: false, forwardingVerified: false })
-    expect(await rows<{ count: number }>(
-      "select count(*)::int as count from admin_private.commercial_forwarding_instructions where subscription_id = $1 and location_id = $2",
-      [subscription, high],
-    )).toEqual(before)
-    expect(await rows<{ count: number }>(
-      "select count(*)::int as count from admin_private.commercial_connection_test_releases where subscription_id = $1",
-      [subscription],
-    )).toEqual([{ count: 0 }])
-    const assisted = await save(subscription, recordPayload({ evidenceBasis: "assisted" }))
-    expect(assisted).toMatchObject({ status: "ok", mode: "record", live: false, forwardingVerified: false })
-    expect(assisted.released).toBeUndefined()
-    expect(await rows<{ count: number }>(
-      "select count(*)::int as count from admin_private.commercial_connection_test_releases where subscription_id = $1",
-      [subscription],
-    )).toEqual([{ count: 0 }])
-    const preparation = await rows<{ evidence_basis: string; catalogue_slug: string | null }>(
-      `select evidence_basis, catalogue_slug
-       from admin_private.commercial_connection_preparations
-       where subscription_id = $1 and location_id = $2
-       order by instruction_version desc
+    }, shareRequest)
+    expect(sharedGuide).toMatchObject({ status: "ok", mode: "share", released: false, live: false, forwardingVerified: false })
+    expect(await save(subscription, {
+      mode: "share",
+      locationId: high,
+      configurationVersion: 1,
+      carrierName: "EE",
+      customerTelephone: business,
+      lineType: "mobile",
+      catalogueSlug: "ee",
+      serviceName: "Pay monthly",
+    }, shareRequest)).toEqual(sharedGuide)
+    const guideText = await rows<{ instruction_text: string; evidence_basis: string }>(
+      `select instruction.instruction_text, preparation.evidence_basis
+       from admin_private.commercial_forwarding_instructions instruction
+       join admin_private.commercial_connection_preparations preparation
+         on preparation.subscription_id = instruction.subscription_id
+        and preparation.location_id = instruction.location_id
+        and preparation.instruction_version = instruction.version
+       where instruction.subscription_id = $1 and instruction.location_id = $2
+       order by instruction.version desc
        limit 1`,
       [subscription, high],
     )
-    expect(preparation[0]).toEqual({ evidence_basis: "assisted", catalogue_slug: null })
+    expect(guideText[0].evidence_basis).toBe("guide")
+    expect(guideText[0].instruction_text).not.toContain(allocated)
+    expect(guideText[0].instruction_text).not.toMatch(/forward unanswered calls/i)
+    const seenGuide = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((seenGuide.locations as Row[])[0]).toMatchObject({
+      stage: "ready", guideShared: true, e164: null, releaseId: null, carrierName: "EE", verified: false, live: false,
+    })
+    const confirmGuide = randomUUID()
+    const guideConfirmed = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, confirmGuide,
+      JSON.stringify({
+        operation: "confirm", reference, locationId: high, configurationVersion: 1,
+        guideConfirmation: true, originalSettingsKept: true, restorationKnown: true,
+      }),
+    ])
+    expect(guideConfirmed).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", forwardingVerified: false, live: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, confirmGuide,
+      JSON.stringify({
+        operation: "confirm", reference, locationId: high, configurationVersion: 1,
+        guideConfirmation: true, originalSettingsKept: true, restorationKnown: true,
+      }),
+    ])).toEqual(guideConfirmed)
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, randomUUID(),
+      JSON.stringify({ operation: "withdraw", reference, locationId: high, configurationVersion: 1, guideConfirmation: true }),
+    ])).toMatchObject({ status: "ok", verificationStatus: "withdrawn", forwardingVerified: false, live: false })
+    const afterGuide = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((afterGuide.locations as Row[])[0]).toMatchObject({ guideShared: true, e164: null, releaseId: null, customerConfirmed: false })
+    expect(await save(subscription, recordPayload({ evidenceBasis: "assisted", send: "true" }))).toMatchObject({
+      status: "denied", reason: "operation", live: false, forwardingVerified: false,
+    })
+    expect(await save(subscription, recordPayload({
+      evidenceBasis: "catalogue", catalogueSlug: "ee", serviceName: "Pay monthly", accountAttested: true,
+    }))).toMatchObject({ status: "denied", reason: "assistance", live: false, forwardingVerified: false })
+    expect(await save(subscription, recordPayload({
+      carrierName: "BT Business", lineType: "voip", evidenceBasis: "catalogue",
+      catalogueSlug: "bt-business", serviceName: "Traditional business phone line",
+    }))).toMatchObject({ status: "denied", reason: "attestation", live: false, forwardingVerified: false })
+    expect(await save(subscription, recordPayload({
+      carrierName: "Vodafone", lineType: "mobile", evidenceBasis: "catalogue",
+      catalogueSlug: "vodafone", serviceName: "Pay monthly", accountAttested: true,
+    }))).toMatchObject({ status: "denied", reason: "assistance", live: false, forwardingVerified: false })
+    const recorded = await save(subscription, recordPayload({
+      carrierName: "BT Business", lineType: "voip", evidenceBasis: "catalogue",
+      catalogueSlug: "bt-business", serviceName: "Traditional business phone line", accountAttested: true,
+    }))
+    expect(recorded).toMatchObject({ status: "ok", mode: "record", live: false, forwardingVerified: false })
+    expect(recorded.released).toBeUndefined()
+    const catalogue = await rows<{ instruction_text: string; line_type: string; evidence_basis: string }>(
+      `select instruction.instruction_text, preparation.line_type, preparation.evidence_basis
+       from admin_private.commercial_forwarding_instructions instruction
+       join admin_private.commercial_connection_preparations preparation
+         on preparation.subscription_id = instruction.subscription_id
+        and preparation.location_id = instruction.location_id
+        and preparation.instruction_version = instruction.version
+       where instruction.subscription_id = $1 and instruction.location_id = $2
+       order by instruction.version desc limit 1`,
+      [subscription, high],
+    )
+    expect(catalogue[0].evidence_basis).toBe("catalogue")
+    expect(catalogue[0].line_type).toBe("landline")
+    expect(catalogue[0].instruction_text).toContain(`*61*${allocated}#`)
+    expect(catalogue[0].instruction_text).not.toMatch(/Digital Voice|Call Director|test call/i)
+    const hidden = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((hidden.locations as Row[])[0]).toMatchObject({ e164: null, releaseId: null, live: false })
+    const current = await versions(subscription)
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, randomUUID(), subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])).toMatchObject({ status: "denied", reason: "provider_admission_unverified", live: false, forwardingVerified: false })
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, randomUUID(), subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 9 }),
+    ])).toMatchObject({ status: "denied", reason: "not_ready", live: false, forwardingVerified: false })
+    await db.query(
+      `insert into admin_private.commercial_telephone_provider_configurations(
+         environment, e164, agent_ref, agent_version, no_default_inbound_agent, backup_routing_disabled,
+         inbound_webhook_configured, outbound_agent_absent, telephony, trunk_name, diversion_is_trunk_did,
+         webhook_url, provider_read, source, status, approved_by, request_id
+       ) values (
+         'dev', $1, $4, 0, true, true, true, true, 'custom', 'profilerelaunch-retell-test', true,
+         'https://example.test/api/webhooks/retell', '{}'::jsonb, 'provider_api_read', 'current', $2, $3
+       )`,
+      [allocated, adminUser, randomUUID(), agentRef],
+    )
+    const releaseRequest = randomUUID()
+    const released = await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, releaseRequest, subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])
+    expect(released).toMatchObject({ status: "ok", alreadyRecorded: false, live: false, forwardingVerified: false })
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, releaseRequest, subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])).toEqual(released)
+    expect(await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, randomUUID(), subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])).toMatchObject({ status: "ok", alreadyRecorded: true, releaseId: released.releaseId, live: false, forwardingVerified: false })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_connection_test_releases where subscription_id = $1",
+      [subscription],
+    )).toEqual([{ count: 1 }])
+    const visible = await rpc<Row>("customer_portal_connection_v1", [session, reference])
+    expect((visible.locations as Row[])[0]).toMatchObject({
+      stage: "ready", e164: allocated, releaseId: released.releaseId, guideShared: false, verified: false, live: false,
+    })
+    const confirmRelease = randomUUID()
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, confirmRelease,
+      JSON.stringify({
+        operation: "confirm", reference, locationId: high, configurationVersion: 1,
+        releaseId: released.releaseId, originalSettingsKept: true, restorationKnown: true,
+      }),
+    ])).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", forwardingVerified: false, live: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, confirmRelease,
+      JSON.stringify({
+        operation: "confirm", reference, locationId: high, configurationVersion: 1,
+        releaseId: released.releaseId, originalSettingsKept: true, restorationKnown: true,
+      }),
+    ])).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", forwardingVerified: false, live: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, randomUUID(),
+      JSON.stringify({ operation: "withdraw", reference, locationId: high, configurationVersion: 1, releaseId: released.releaseId }),
+    ])).toMatchObject({ status: "ok", verificationStatus: "withdrawn", forwardingVerified: false, live: false })
+    expect(await save(subscription, {
+      mode: "share", locationId: high, configurationVersion: 9,
+      carrierName: "EE", customerTelephone: business, lineType: "mobile",
+    })).toMatchObject({ status: "conflict", reason: "version", live: false, forwardingVerified: false })
     expect(await rows<{ count: number }>("select count(*)::int as count from public.service_provisions where location_id = $1 and (state = 'LIVE' or live_at is not null)", [high])).toEqual([{ count: 0 }])
   })
 })

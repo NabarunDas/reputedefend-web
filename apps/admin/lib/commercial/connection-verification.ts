@@ -10,7 +10,7 @@ import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied
 import { readDevImportedNumber } from "./direct-number-configuration"
 import { preparationFieldErrors, preparationMessages } from "./connection-preparation"
 import { providerConnectionAssistance } from "../../../customer/lib/portal/telloya/call-forwarding-help"
-import { catalogueConnectionInstruction, verifiedServiceGuidance } from "../../../telloya/lib/call-forwarding/preparation-contract"
+import { providerByName, providerLineType } from "../../../telloya/lib/call-forwarding/preparation-contract"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import {
   previewTestNotice,
@@ -233,7 +233,7 @@ export async function adminTelephoneTest(request: NextRequest) {
   const operation = body.operation
   if (
     operation !== "record_preparation"
-    && operation !== "send_connection_instructions"
+    && operation !== "share_connection_guide"
     && operation !== "save_preparation_draft"
     && operation !== "read_preparation_draft"
     && operation !== "open_session"
@@ -384,32 +384,11 @@ export async function adminTelephoneTest(request: NextRequest) {
   if (typeof body.subscriptionVersion !== "number" || !Number.isInteger(body.subscriptionVersion) || body.subscriptionVersion < 1) {
     return reply("Check the telephone test and try again.", 400)
   }
-  if (operation === "send_connection_instructions") {
-    const guidance = verifiedServiceGuidance(
-      typeof body.catalogueSlug === "string" ? body.catalogueSlug : "",
-      typeof body.serviceName === "string" ? body.serviceName : "",
-    )
-    const allocatedNumber = typeof body.allocatedNumber === "string" ? body.allocatedNumber : ""
-    if (!guidance || !/^\+[1-9][0-9]{7,14}$/.test(allocatedNumber)) {
-      return reply("This service needs assistance. Connection instructions were not sent, the answering number was not released, and forwarding is not verified.", 409)
-    }
-    const generated = catalogueConnectionInstruction(guidance, allocatedNumber)
-    body.carrierName = guidance.providerName
-    body.lineType = guidance.lineType
-    body.activationText = generated.activationText
-    body.restorationText = generated.restorationText
-    body.provider = "twilio"
-    body.planStanding = "confirmed"
-    body.providerConfirmed = true
-    body.restorationConfirmed = true
-    body.revertRecorded = true
-    body.evidenceBasis = "catalogue"
-    body.catalogueSlug = guidance.slug
-    body.serviceName = guidance.serviceName
-    body.send = true
+  if (body.send === true) {
+    return reply("Sharing a guide does not release the answering number. Nothing was released, and forwarding is not verified.", 403)
   }
-  const preparationOperation = operation === "send_connection_instructions" ? "record_preparation" : operation
-  const rpcName = preparationOperation === "record_preparation" || operation === "save_preparation_draft"
+  const preparationOperation = operation
+  const rpcName = preparationOperation === "record_preparation" || preparationOperation === "share_connection_guide" || operation === "save_preparation_draft"
     ? "admin_commercial_save_connection_preparation_v1"
     : operation === "open_session" || operation === "open_direct_session"
       ? "admin_commercial_open_telephone_test_v1"
@@ -419,6 +398,37 @@ export async function adminTelephoneTest(request: NextRequest) {
           ? "admin_commercial_reconcile_voice_binding_v1"
           : "admin_commercial_record_telephone_test_v1"
   const payload: Record<string, unknown> = { locationId: body.locationId }
+  if (operation === "share_connection_guide") {
+    const carrierName = typeof body.carrierName === "string" ? body.carrierName.trim() : ""
+    const known = providerByName(carrierName)
+    const lineType = known ? providerLineType(known.slug) : body.lineType
+    const errors = preparationFieldErrors({
+      carrierName,
+      customerTelephone: body.customerTelephone,
+      lineType,
+      allocatedNumber: typeof body.allocatedNumber === "string" ? body.allocatedNumber : null,
+    }, "draft")
+    if (!carrierName) errors.carrierName = "Choose the customer's telephone provider."
+    if (typeof body.customerTelephone !== "string" || body.customerTelephone.trim().length === 0) {
+      errors.customerTelephone = preparationMessages.customerTelephone
+    }
+    if (!lineType) errors.lineType = "Choose landline, mobile, or business telephone system."
+    if (known && (typeof body.serviceName !== "string" || body.serviceName.trim().length === 0)) {
+      errors.serviceName = "Choose the customer's service."
+    }
+    if (body.draftVersion != null && (typeof body.draftVersion !== "number" || !Number.isInteger(body.draftVersion) || body.draftVersion < 1)) {
+      errors.draftVersion = preparationMessages.draftConflict
+    }
+    if (Object.keys(errors).length > 0) return fieldsReply(errors)
+    payload.mode = "share"
+    payload.configurationVersion = body.configurationVersion
+    payload.carrierName = known?.name ?? carrierName
+    payload.customerTelephone = typeof body.customerTelephone === "string" ? body.customerTelephone.trim() : ""
+    payload.lineType = lineType
+    if (known) payload.catalogueSlug = known.slug
+    if (typeof body.serviceName === "string" && body.serviceName.trim()) payload.serviceName = body.serviceName.trim()
+    if (typeof body.draftVersion === "number") payload.draftVersion = body.draftVersion
+  }
   if (preparationOperation === "record_preparation" || operation === "save_preparation_draft") {
     const mode = preparationOperation === "record_preparation" ? "record" : "draft"
     const errors = preparationFieldErrors({
@@ -459,10 +469,7 @@ export async function adminTelephoneTest(request: NextRequest) {
       payload.providerConfirmed = body.providerConfirmed === true
       payload.restorationConfirmed = body.restorationConfirmed === true
       payload.revertRecorded = body.revertRecorded === true
-      if (body.evidenceBasis === "catalogue" || body.evidenceBasis === "assisted") payload.evidenceBasis = body.evidenceBasis
-      if (typeof body.catalogueSlug === "string") payload.catalogueSlug = body.catalogueSlug
-      if (typeof body.serviceName === "string") payload.serviceName = body.serviceName
-      if (body.send === true) payload.send = "true"
+      if (body.evidenceBasis === "assisted") payload.evidenceBasis = "assisted"
     }
   }
   if (operation === "open_session") payload.approvedCaller = body.approvedCaller
@@ -506,8 +513,8 @@ export async function adminTelephoneTest(request: NextRequest) {
       p_payload: payload,
     })
     if (result.status === "ok") {
-      const message = operation === "send_connection_instructions"
-        ? "The connection instructions are in the customer portal. Forwarding is not verified, and live answering stays off."
+      const message = operation === "share_connection_guide"
+        ? "The provider guide is in the customer portal. The answering number was not included, nothing was emailed, and forwarding is not verified."
         : operation === "record_preparation"
         ? "The assisted connection instructions are recorded. This does not release the answering number, mark forwarding as verified, or turn answering on."
         : operation === "save_preparation_draft"
@@ -538,13 +545,10 @@ export async function adminTelephoneTest(request: NextRequest) {
     if (result.reason === "forwarding_evidence_unavailable" || result.reason === "expired") {
       return reply("Forwarding from the business number is not shown for this test. The result stays pending.", 403)
     }
-    if (operation === "send_connection_instructions" && result.reason === "not_ready") {
-      return reply("The connection instructions were not sent. The controlled-test checks are not complete, so the answering number stays hidden. Forwarding is not verified, and live answering stays off.", 403)
+    if (operation === "share_connection_guide" && (result.reason === "setup" || result.reason === "operation" || result.status === "denied")) {
+      return reply("The provider guide was not shared. The answering number was not released, and forwarding is not verified.", 403)
     }
-    if (operation === "send_connection_instructions" && result.reason === "assistance") {
-      return reply("This service needs assistance. Connection instructions were not sent, the answering number was not released, and forwarding is not verified.", 409)
-    }
-    if ((preparationOperation === "record_preparation" || operation === "save_preparation_draft") && typeof result.field === "string") {
+    if ((preparationOperation === "record_preparation" || preparationOperation === "share_connection_guide" || operation === "save_preparation_draft") && typeof result.field === "string") {
       const field = result.field
       const message = result.reason === "length"
         ? preparationMessages.instructionLength

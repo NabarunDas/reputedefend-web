@@ -7,7 +7,7 @@ import type { ActivationReadiness, ActivationRequirement, ConnectionLocation, Se
 import { activationGroups, blockerLink, buildConnectionGuide, requirementStage, stageHref } from "@/lib/commercial/connection-guide"
 import { preparationFieldErrors } from "@/lib/commercial/connection-preparation"
 import { providerConnectionAssistance, resolveCallForwardingGuide } from "../../../../customer/lib/portal/telloya/call-forwarding-help"
-import { providerByName, selectableProviders, serviceNames, verifiedServiceGuidance } from "../../../../telloya/lib/call-forwarding/preparation-contract"
+import { providerByName, providerLineType, selectableProviders, serviceNames, verifiedServiceGuidance } from "../../../../telloya/lib/call-forwarding/preparation-contract"
 import { Notice } from "../../ui"
 
 function uncertain(status: number): boolean {
@@ -441,30 +441,29 @@ function PreparationPanel({
         draftVersion,
       })
     }
-    function sendInstructions() {
+    function shareGuide() {
       const next: Record<string, string> = {}
       const numberError = preparationFieldErrors({ customerTelephone: telephone, allocatedNumber: place.allocatedNumber }, "record").customerTelephone
       if (numberError) next.customerTelephone = numberError
+      const providerName = choosingOther ? otherName.trim() : carrier.trim()
       if (!carrier.trim()) next.carrierName = "Choose the customer's telephone provider."
       else if (!selected && !choosingOther) next.carrierName = "Choose a listed provider, or Other."
-      else if (choosingOther && carrier.trim().length > 80) next.carrierName = "Use the provider name in 80 characters or fewer."
+      else if (choosingOther && !providerName) next.carrierName = "Enter the customer's telephone provider."
+      else if (providerName.length > 80) next.carrierName = "Use the provider name in 80 characters or fewer."
       if (selected && !serviceName) next.serviceName = "Choose the customer's service."
       if (!selected && !lineType) next.lineType = "Choose landline, mobile, or business telephone system."
-      if (!place.allocatedNumber) next.allocatedNumber = "The Telloya number is not assigned yet. Connection instructions were not sent."
       setErrors(next)
       if (Object.keys(next).length > 0) {
         onDone("", "danger")
         return
       }
-      if (!guidance || !selected) {
-        onDone("This service needs assistance. Connection instructions were not sent, the answering number was not released, and forwarding is not verified.", "danger")
-        return
-      }
       void post({
-        operation: "send_connection_instructions",
-        catalogueSlug: selected.slug,
-        serviceName,
+        operation: "share_connection_guide",
+        carrierName: providerName,
         customerTelephone: telephone.trim(),
+        lineType: selected ? providerLineType(selected.slug) : lineType,
+        serviceName: selected ? serviceName : undefined,
+        draftVersion,
       })
     }
     function recordAssisted() {
@@ -504,7 +503,7 @@ function PreparationPanel({
       <section id="connection-record" className="connection-record">
         <h4>Telephone connection</h4>
         {loadError ? <p className="field-error" role="alert">{loadError}</p> : null}
-        <p>Send the customer the provider guide and the assigned Telloya number. This uses the published guide for the service they have. It does not verify forwarding, and it does not turn answering on.</p>
+        <p>Share the provider guide in the customer portal. The answering number stays hidden from the customer, nothing is emailed, and answering stays off.</p>
         <label htmlFor="connection-number">Business number</label>
         <input id="connection-number" value={telephone} aria-invalid={errors.customerTelephone ? true : undefined} aria-describedby={described("customerTelephone")} onChange={event => changeField("customerTelephone", setTelephone, event.target.value)} autoComplete="off" placeholder="+441242555010" />
         <p className="field-example">Example: +441242555010. This is the customer’s existing business number.</p>
@@ -537,14 +536,14 @@ function PreparationPanel({
             <option value="voip">Business telephone system</option>
           </select>
         )}
-        <p className="field-help">{guidance ? "This service has a published guide and a published way to restore the previous setting." : "If this service is not verified, Telloya sends nothing and the customer uses support in the portal."}</p>
+        <p className="field-help">{guidance ? "This service has a published guide and a published way to restore the previous setting. Sharing the guide does not release the answering number." : "The customer follows the provider guide and can ask for help in the portal. Sharing the guide does not release the answering number."}</p>
         {fieldError("serviceName")}
         {fieldError("lineType")}
         <p id="connection-allocated"><span className="field-help">Assigned Telloya number</span><br /><strong>{place.allocatedNumber ?? "Not assigned yet"}</strong></p>
         <p><a href={guide.href} target="_blank" rel="noopener noreferrer">{guide.linkLabel} (new tab)</a></p>
         {errors.allocatedNumber ? <p className="field-error">{errors.allocatedNumber}</p> : null}
         <div className="button-row">
-          <button type="button" disabled={pending || busy} onClick={sendInstructions}>Send connection instructions</button>
+          <button type="button" disabled={pending || busy} onClick={shareGuide}>Share connection guide</button>
         </div>
         <details>
           <summary>Assisted connection</summary>

@@ -44,6 +44,40 @@ describe("Telephone connection help", () => {
     expect(screen.getByText("Ask Telloya for help")).toBeTruthy()
   })
 
+  it("lets a shared guide be confirmed without showing the answering number", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "ABC Plumbing",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "ready",
+          e164: null,
+          forwardingLabel: null,
+          carrierName: "Vodafone",
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+          guideShared: true,
+        }]}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Configure call forwarding." })).toBeTruthy()
+    expect(screen.getByText("Confirm the configuration")).toBeTruthy()
+    expect(screen.getByText("Await Telloya connection verification")).toBeTruthy()
+    expect(screen.queryByText(/\+44/)).toBeNull()
+    const confirm = screen.getByRole("button", { name: "Confirm I can restore the original settings" })
+    expect(confirm).toBeDisabled()
+    fireEvent.click(screen.getByRole("checkbox", { name: "I have kept the original settings" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "I know how to restore them" }))
+    expect(confirm).toBeEnabled()
+    expect(screen.getByRole("link", { name: "Open the Vodafone guide" })).toHaveAttribute("target", "_blank")
+    expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
+  })
+
   it("asks for the original settings before a confirmed provider can confirm configuration", () => {
     render(
       <ConnectionForm

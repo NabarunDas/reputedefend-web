@@ -22,6 +22,7 @@ export type ConnectionLocation = {
   existingNumberMasked: string | null
   customerConfirmed: boolean
   withdrawn: boolean
+  guideShared?: boolean
 }
 
 import { type TestSummary } from "./test-summary"
@@ -58,7 +59,9 @@ function parseLocation(value: unknown): ConnectionLocation | null {
   if (row.e164 != null && e164 == null) return null
   if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && e164 != null) return null
   const releaseId = typeof row.releaseId === "string" && isUuid(row.releaseId) ? row.releaseId : null
-  if ((row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
+  const guideShared = row.guideShared === true
+  if (guideShared && (e164 != null || releaseId != null || (row.stage !== "ready" && row.stage !== "confirmed"))) return null
+  if (!guideShared && (row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
   if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && releaseId != null) return null
   return {
     locationId: row.locationId,
@@ -72,6 +75,7 @@ function parseLocation(value: unknown): ConnectionLocation | null {
     existingNumberMasked: typeof row.existingNumberMasked === "string" ? row.existingNumberMasked : null,
     customerConfirmed: row.customerConfirmed === true,
     withdrawn: row.withdrawn === true,
+    guideShared,
   }
 }
 
@@ -176,7 +180,9 @@ export async function forwardingConfirmation(request: NextRequest) {
   if (body.operation === "confirm" && (body.originalSettingsKept !== true || body.restorationKnown !== true)) {
     return reply("Confirm that you kept the original settings and that you know how to restore them. This confirmation is not a technical check.", 400)
   }
-  if (typeof body.releaseId !== "string" || !isUuid(body.releaseId)) return reply("Please check the form and try again.", 400)
+  const guideConfirmation = body.guideConfirmation === true
+  if (!guideConfirmation && (typeof body.releaseId !== "string" || !isUuid(body.releaseId))) return reply("Please check the form and try again.", 400)
+  if (guideConfirmation && body.releaseId != null) return reply("Please check the form and try again.", 400)
   try {
     const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_forwarding_confirmation_v1", {
       p_token_hash: tokenHash(token),
@@ -186,7 +192,8 @@ export async function forwardingConfirmation(request: NextRequest) {
         reference: body.reference,
         locationId: body.locationId,
         configurationVersion: body.configurationVersion,
-        releaseId: body.releaseId,
+        releaseId: guideConfirmation ? null : body.releaseId,
+        guideConfirmation,
         originalSettingsKept: body.originalSettingsKept === true,
         restorationKnown: body.restorationKnown === true,
       },

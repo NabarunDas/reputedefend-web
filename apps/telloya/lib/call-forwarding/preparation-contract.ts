@@ -6,7 +6,7 @@
  */
 
 import { getProviderGuide, listProviderGuides } from "./catalogue"
-import { TELLOYA_NUMBER_PLACEHOLDER, VODAFONE_NATIONAL_PLACEHOLDER, type ProviderGuide } from "./types"
+import { TELLOYA_NUMBER_PLACEHOLDER, VODAFONE_NATIONAL_PLACEHOLDER } from "./types"
 
 export const GENERIC_RESTORATION = "Restore the settings you recorded before the test, including voicemail. If you cannot restore them, contact your telephone provider."
 
@@ -31,11 +31,53 @@ export type VerifiedServiceGuidance = {
 
 const NUMBER_TOKEN = "{number}"
 
-function lineTypeFor(category: ProviderGuide["category"]): PreparationLineType | null {
-  if (category === "mobile") return "mobile"
-  if (category === "landline") return "landline"
-  if (category === "business") return "voip"
+/**
+ * One published setup sentence per service. These are not chosen by scanning
+ * the guide for the first matching word, so a test-call sentence cannot
+ * replace the setup, and a traditional line cannot inherit a digital-voice step.
+ */
+const SERVICE_TEMPLATES: Readonly<Record<string, { lineType: PreparationLineType; setup: string; code: string | null; restoration: string }>> = {
+  "3cx:3CX service": {
+    lineType: "voip",
+    setup: "In the 3CX Web Client, open Settings and Call Forwarding. Select the relevant status and find the unanswered-call rule.",
+    code: null,
+    restoration: "Restore the original rule for the same extension and status. Ask your administrator to check that the business number still routes correctly.",
+  },
+  "eight-x-eight:8x8 service": {
+    lineType: "voip",
+    setup: "In 8x8 Work for Desktop, open Settings, then Account settings. In the browser, find the call forwarding rules and select the unanswered-call rule.",
+    code: null,
+    restoration: "Return to Account settings and restore the original unanswered-call rule and destination.",
+  },
+  "bt-business:Traditional business phone line": {
+    lineType: "landline",
+    setup: "For an eligible traditional line, use the missed-call code in this guide.",
+    code: `*61*${NUMBER_TOKEN}#`,
+    restoration: "For traditional lines, dial #61# to remove the unanswered rule, then restore its previous destination.",
+  },
+  "gamma:Gamma service": {
+    lineType: "voip",
+    setup: "In the Horizon portal, open Call Setup and Incoming Call Handling. Find the option for calls you do not answer after a specified number of rings.",
+    code: null,
+    restoration: "Restore the original no-answer destination and ring count in Horizon and save.",
+  },
+}
+
+export function providerLineType(slug: string): PreparationLineType | null {
+  const guide = getProviderGuide(slug)
+  if (!guide || guide.directoryStatus !== "active" || guide.category === "device") return null
+  if (guide.category === "mobile") return "mobile"
+  if (guide.category === "landline") return "landline"
+  if (guide.category === "business") return "voip"
   return null
+}
+
+/** Portal text for a shared guide. It names no answering number and does not ask the customer to turn forwarding on. */
+export function connectionGuideText(providerName: string, serviceName: string | null): string {
+  const provider = providerName.trim()
+  const service = serviceName?.trim()
+  const subject = service ? `${provider} ${service}` : provider
+  return `Follow the published ${subject} guide. Keep the original settings and restore them yourself. Do not change call forwarding until Telloya confirms the connection is ready.`
 }
 
 export function concreteRestoration(restoration: string): boolean {
@@ -65,38 +107,36 @@ export function serviceNames(slug: string): readonly string[] {
   return guide.tariffs.map(tariff => tariff.name)
 }
 
-/** A supported tariff with a concrete published restoration. Restricted, unverified and generic notes stay on assistance. */
+/** A supported tariff with an explicit published setup and restoration. Restricted, unverified and generic notes stay off the release contract. */
 export function verifiedServiceGuidance(slug: string, serviceName: string): VerifiedServiceGuidance | null {
   const guide = getProviderGuide(slug)
   if (!guide || guide.directoryStatus !== "active" || guide.category === "device") return null
-  const lineType = lineTypeFor(guide.category)
-  if (!lineType) return null
   const tariff = guide.tariffs.find(item => item.name === serviceName)
   if (!tariff || tariff.compatibility !== "supported") return null
-  if (!concreteRestoration(guide.restoration)) return null
-  const unanswered = guide.actions.find(action => action.kind === "unanswered")
-  const publishedCode = unanswered && !unanswered.confirmationRequired && unanswered.activate
-    ? unanswered.activate
-        .split(TELLOYA_NUMBER_PLACEHOLDER).join(NUMBER_TOKEN)
-        .split(VODAFONE_NATIONAL_PLACEHOLDER).join(NUMBER_TOKEN)
-    : null
-  const setup = guide.setupSteps.find(step => /unanswered|missed-call|no-answer|not answered/i.test(step))
-    ?? guide.recommendedForTelloya
+  const template = SERVICE_TEMPLATES[`${guide.slug}:${tariff.name}`]
+  if (!template || !concreteRestoration(template.restoration)) return null
+  if (!guide.setupSteps.some(step => step === template.setup || step.startsWith(`${template.setup} `))) return null
+  if (template.code) {
+    const unanswered = guide.actions.find(action => action.kind === "unanswered")
+    const published = unanswered?.activate
+      ?.split(TELLOYA_NUMBER_PLACEHOLDER).join(NUMBER_TOKEN)
+      .split(VODAFONE_NATIONAL_PLACEHOLDER).join(NUMBER_TOKEN)
+    if (!published || published !== template.code) return null
+  }
   const activationTemplate = [
     `Follow the published ${guide.name} guide for ${tariff.name}.`,
-    setup,
-    publishedCode ? `The published unanswered-call code is ${publishedCode}.` : null,
+    template.setup,
+    template.code ? `The published unanswered-call code is ${template.code}.` : null,
     `Use the assigned answering number ${NUMBER_TOKEN}.`,
   ].filter((line): line is string => !!line).join(" ")
-  if (activationTemplate.includes("**61*") && !publishedCode) return null
   return {
     slug: guide.slug,
     providerName: guide.name,
     serviceName: tariff.name,
-    lineType,
+    lineType: template.lineType,
     reviewedOn: guide.lastReviewed,
     activationTemplate,
-    restoration: guide.restoration.trim(),
+    restoration: template.restoration,
   }
 }
 

@@ -475,6 +475,60 @@ describe("acceptance scenarios", () => {
     if (!claimed.ok) return
     expect(claimed.projected.forwardedFrom).toBeNull()
     expect(claimed.projected.forwardingSource).toBeNull()
+    const sip = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward_sip",
+      custom_sip_headers: { diversion: "<sip:+441242555010@203.0.113.10>" },
+    })))
+    expect(sip.ok).toBe(true)
+    if (!sip.ok) return
+    expect(sip.projected.forwardedFrom).toBe("+441242555010")
+    expect(sip.projected.forwardingSource).toBe("provider_sip_header")
+    const trunkOnly = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward_trunk",
+      custom_sip_headers: { diversion: `<sip:${NUMBER_A}@203.0.113.10>` },
+    })))
+    expect(trunkOnly.ok).toBe(true)
+    if (!trunkOnly.ok) return
+    expect(trunkOnly.projected.forwardedFrom).toBeNull()
+    expect(trunkOnly.projected.forwardingSource).toBeNull()
+    const history = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward_history",
+      custom_sip_headers: {
+        "history-info": "<sip:+441242555010@203.0.113.10>;index=1, <sip:+440000000010@203.0.113.10>;index=1.1",
+      },
+    })))
+    expect(history.ok).toBe(true)
+    if (!history.ok) return
+    expect(history.projected.forwardedFrom).toBe("+441242555010")
+    expect(history.projected.forwardingSource).toBe("provider_sip_header")
+    const identityOnly = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward_identity",
+      custom_sip_headers: { "p-asserted-identity": "<sip:+441242555010@203.0.113.10>" },
+    })))
+    expect(identityOnly.ok).toBe(true)
+    if (!identityOnly.ok) return
+    expect(identityOnly.projected.forwardedFrom).toBeNull()
+    expect(identityOnly.projected.forwardingSource).toBeNull()
+    const ambiguous = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward_ambiguous",
+      custom_sip_headers: {
+        diversion: "<sip:+441242555010@203.0.113.10>;reason=unconditional, <sip:+441632960099@203.0.113.10>;reason=no-answer",
+      },
+    })))
+    expect(ambiguous.ok).toBe(true)
+    if (!ambiguous.ok) return
+    expect(ambiguous.projected.forwardedFrom).toBeNull()
+    expect(ambiguous.projected.forwardingSource).toBeNull()
+    const unrelated = projectRetellEvent(callBody("call_ended", baseCall({
+      call_id: "call_test_forward_unrelated",
+      custom_sip_headers: {
+        "history-info": "<sip:+441632960099@203.0.113.10>;index=1, <sip:+441242555010@203.0.113.10>;index=1.1",
+      },
+    })))
+    expect(unrelated.ok).toBe(true)
+    if (!unrelated.ok) return
+    expect(unrelated.projected.forwardedFrom).toBe("+441632960099")
+    expect(unrelated.projected.forwardedFrom).not.toBe("+441242555010")
     const echoed = projectRetellEvent(callBody("call_started", baseCall({
       call_id: "call_test_admission",
       metadata: { admission_id: "adm_" + "a".repeat(32), subscription_id: "44444444-4444-4444-8444-444444444441" },

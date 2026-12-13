@@ -211,7 +211,7 @@ describe("connection workflow corrections", () => {
       releaseBlockers: [],
       verificationStatus: "forwarding_confirmed",
     })])} />)
-    expect(screen.getAllByText(/physical test stays deferred/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/forwarded-from number/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/marks forwarding as verified/).length).toBeGreaterThan(0)
   })
 })

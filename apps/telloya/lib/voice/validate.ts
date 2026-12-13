@@ -126,6 +126,139 @@ function analysisFrom(call: Record<string, unknown>, event: RetellEventName): Pr
   }
 }
 
+const DIVERSION_REASONS = new Set([
+  "unknown",
+  "user-busy",
+  "no-answer",
+  "unavailable",
+  "unconditional",
+  "time-of-day",
+  "do-not-disturb",
+  "deflection",
+  "follow-me",
+  "out-of-service",
+  "away",
+])
+
+function headerText(headers: Record<string, unknown>, name: string): string | null {
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === name && typeof value === "string" && value.trim()) return value
+  }
+  return null
+}
+
+function splitHeaderList(value: string): string[] {
+  const parts: string[] = []
+  let current = ""
+  let quoted = false
+  let angled = 0
+  for (const char of value) {
+    if (char === "\"") quoted = !quoted
+    else if (!quoted && char === "<") angled += 1
+    else if (!quoted && char === ">" && angled > 0) angled -= 1
+    if (char === "," && !quoted && angled === 0) {
+      if (current.trim()) parts.push(current.trim())
+      current = ""
+      continue
+    }
+    current += char
+  }
+  if (current.trim()) parts.push(current.trim())
+  return parts
+}
+
+function uriUser(entry: string): string | null {
+  const match = entry.match(/<(?:sip|tel):([^@>;\s]+)/i)
+  if (!match) return null
+  let user = match[1]
+  try {
+    user = decodeURIComponent(user)
+  } catch {
+    return null
+  }
+  return normaliseTelephone(user)
+}
+
+function headerParameters(entry: string): Map<string, string> | null {
+  const angle = entry.lastIndexOf(">")
+  if (angle < 0) return null
+  const parameters = new Map<string, string>()
+  for (const part of entry.slice(angle + 1).split(";")) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const separator = trimmed.indexOf("=")
+    if (separator <= 0) return null
+    const name = trimmed.slice(0, separator).trim().toLowerCase()
+    const raw = trimmed.slice(separator + 1).trim().replace(/^"|"$/g, "")
+    if (!name || !raw || parameters.has(name)) return null
+    parameters.set(name, raw)
+  }
+  return parameters
+}
+
+function diversionOriginal(value: string): string | null {
+  const entries = splitHeaderList(value).map(entry => {
+    const parameters = headerParameters(entry)
+    const user = uriUser(entry)
+    if (!parameters || !user) return null
+    const reason = parameters.get("reason")
+    if (reason !== undefined && !DIVERSION_REASONS.has(reason.toLowerCase())) return null
+    const counter = parameters.get("counter")
+    if (counter !== undefined && !/^[1-9][0-9]?$/.test(counter)) return null
+    return { user, counter: counter === undefined ? null : Number(counter) }
+  })
+  if (entries.length === 0 || entries.some(entry => entry === null)) return null
+  const parsed = entries as { user: string; counter: number | null }[]
+  const counters = parsed.map(entry => entry.counter)
+  const hasCounter = counters.some(counter => counter !== null)
+  const missingCounter = counters.some(counter => counter === null)
+  if (hasCounter && missingCounter) return null
+  if (!hasCounter) return parsed.length === 1 ? parsed[0].user : null
+  const originals = parsed.filter(entry => entry.counter === 1)
+  if (originals.length !== 1) return null
+  return originals[0].user
+}
+
+function historyOriginal(value: string): string | null {
+  const entries = splitHeaderList(value).map(entry => {
+    const parameters = headerParameters(entry)
+    const user = uriUser(entry)
+    const index = parameters?.get("index")
+    if (!parameters || !user || !index || !/^[1-9]\d*(?:\.[1-9]\d*)*$/.test(index)) return null
+    return { user, index }
+  })
+  if (entries.length === 0 || entries.some(entry => entry === null)) return null
+  const originals = (entries as { user: string; index: string }[]).filter(entry => entry.index === "1")
+  if (originals.length !== 1) return null
+  return originals[0].user
+}
+
+function sipOriginalNumber(call: Record<string, unknown>, toNumber: string | null): string | null {
+  if (!isRecord(call.custom_sip_headers)) return null
+  const headers = call.custom_sip_headers
+  const diversion = headerText(headers, "diversion")
+  const history = headerText(headers, "history-info")
+  const diverted = diversion ? diversionOriginal(diversion) : null
+  const historical = history ? historyOriginal(history) : null
+  if (diversion && diverted === null) return null
+  if (history && historical === null) return null
+  if (diverted && historical && diverted !== historical) return null
+  const original = diverted ?? historical
+  if (!original || original === toNumber) return null
+  return original
+}
+
+function forwardingEvidence(fieldForward: string | null, sipForward: string | null, toNumber: string | null): {
+  number: string | null
+  source: "provider_call_field" | "provider_sip_header" | null
+} {
+  const field = fieldForward && fieldForward !== toNumber ? fieldForward : null
+  if (field && sipForward && field !== sipForward) return { number: null, source: null }
+  if (field) return { number: field, source: "provider_call_field" }
+  if (sipForward) return { number: sipForward, source: "provider_sip_header" }
+  return { number: null, source: null }
+}
+
 export function projectRetellEvent(rawBody: string): ProjectResult {
   let parsed: unknown
   try {
@@ -156,6 +289,9 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
   const namedEvent = event as RetellEventName
   const duration = durationFrom(call)
   const agentVersion = agentVersionFrom(call)
+  const fieldForward = normaliseTelephone(call.forwarded_from)
+  const sipForward = sipOriginalNumber(call, toNumber)
+  const forwarded = forwardingEvidence(fieldForward, sipForward, toNumber)
   return {
     ok: true,
     callId,
@@ -165,8 +301,8 @@ export function projectRetellEvent(rawBody: string): ProjectResult {
       agentId: call.agent_id,
       toNumber,
       fromNumber: normaliseTelephone(call.from_number),
-      forwardedFrom: normaliseTelephone(call.forwarded_from),
-      forwardingSource: normaliseTelephone(call.forwarded_from) ? "provider_call_field" : null,
+      forwardedFrom: forwarded.number,
+      forwardingSource: forwarded.source,
       startedAt: typeof call.start_timestamp === "number" && Number.isFinite(call.start_timestamp)
         ? new Date(call.start_timestamp).toISOString()
         : null,

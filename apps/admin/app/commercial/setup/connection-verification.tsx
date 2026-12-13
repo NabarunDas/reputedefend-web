@@ -297,7 +297,6 @@ function PreparationPanel({
   const [busy, setBusy] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
   const forwarding = item.forwardingProgress?.locations.find(location => location.locationId === place.locationId)
-  const assistance = providerConnectionAssistance(forwarding?.carrierName ?? null)
   const [carrier, setCarrier] = useState(forwarding?.carrierName ?? "")
   const [telephone, setTelephone] = useState(place.businessNumber ?? forwarding?.customerTelephone ?? "")
   const [activation, setActivation] = useState("")

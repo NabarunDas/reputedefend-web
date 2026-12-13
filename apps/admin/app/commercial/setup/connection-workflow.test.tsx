@@ -95,6 +95,9 @@ function posted(call: unknown): {
   restorationText?: string
   provider?: string
   lineType?: string
+  evidenceBasis?: string
+  catalogueSlug?: string
+  accountAttested?: boolean
 } {
   if (!Array.isArray(call) || call[1] == null || typeof call[1] !== "object") throw new Error("missing request")
   return JSON.parse(String((call[1] as RequestInit).body)) as {

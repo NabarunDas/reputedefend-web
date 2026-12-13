@@ -29,6 +29,8 @@ export function ConnectionForm({
   const summary = place ? currentTestSummary(summaries, place.locationId) : null
   const router = useRouter()
   const [pending, setPending] = useState(false)
+  const [keptSettings, setKeptSettings] = useState(false)
+  const [canRestore, setCanRestore] = useState(false)
   const [copied, setCopied] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [key, setKey] = useState(() => crypto.randomUUID())
@@ -66,6 +68,8 @@ export function ConnectionForm({
           locationId: place.locationId,
           configurationVersion: place.configurationVersion,
           releaseId: place.releaseId,
+          originalSettingsKept: keptSettings,
+          restorationKnown: canRestore,
         }),
       })
       const payload = await response.json().catch(() => null) as { message?: string } | null
@@ -108,14 +112,14 @@ export function ConnectionForm({
       <div className="ty-hero">
         <div>
           <p className="ty-eyebrow">{assistance.unsupported ? "Next step · Telloya" : confirmed ? "Next step · Telloya" : place.e164 ? "Next step · Your action" : "Next step"}</p>
-          <h2>{assistance.unsupported ? "This provider needs another connection." : confirmed ? "Awaiting Telloya verification." : place.e164 ? "You need to configure your telephone." : "Waiting for Telloya."}</h2>
-          <p>{assistance.unsupported
-            ? assistance.message
+          <h2>{assistance.needsAssistance ? "This connection needs help from Telloya." : confirmed ? "Await Telloya connection verification." : place.e164 ? "Configure call forwarding." : "Waiting for Telloya."}</h2>
+          <p>{assistance.needsAssistance
+            ? `${assistance.message} Message Telloya from this portal. You do not need to send another sales enquiry. This page does not turn the receptionist on.`
             : confirmed
-              ? "You have confirmed the configuration. Telloya still has to verify a forwarded call. The receptionist is not answering live calls."
+              ? "You have confirmed the configuration. Telloya still has to verify a forwarded call. Your confirmation is not that check, and the receptionist is not answering live calls."
               : place.e164
-                ? "Configure forwarding with your own telephone provider, then tell us. A confirmation you record is not verification by Telloya, and the receptionist is not answering live calls."
-                : "We’ll let you know when it’s time to connect your business phone. No action is needed from you right now. The receptionist is not answering live calls."}</p>
+                ? "Use your provider’s guide, keep the original settings, and tell us when you are ready. Telling us is not a technical check, and the receptionist is not answering live calls."
+                : "Telloya will send the connection instructions when the connection is ready. No action is needed from you right now. The receptionist is not answering live calls."}</p>
         </div>
       </div>
       <div className="ty-cols">
@@ -138,7 +142,7 @@ export function ConnectionForm({
         </label>
       ) : place.locationName !== businessName ? <p className="cx-place">{place.locationName}</p> : null}
 
-      {place.e164 ? (
+      {place.e164 && !assistance.needsAssistance ? (
         <div className="cx-number">
           <p>Answering number</p>
           <p className="cx-e164">{place.e164}</p>
@@ -146,10 +150,11 @@ export function ConnectionForm({
           {place.forwardingLabel ? <p>Agreed forwarding: {place.forwardingLabel}.</p> : null}
           {place.carrierName ? <p>Telephone provider: {place.carrierName}.</p> : <p>The exact setting depends on your telephone provider. We do not show dial codes here.</p>}
           {place.existingNumberMasked ? <p>Your existing number is stored {place.existingNumberMasked}.</p> : null}
-          <p>{assistance.unsupported
-            ? "Do not change standard forwarding settings for this provider. Message Telloya support from this portal."
-            : "Ask your telephone provider to forward calls to this answering number, then tell us when that is done. You can undo that setting with the same provider. Telloya does not change it for you."}</p>
+          <p>Ask your telephone provider to forward calls to this answering number, then tell us when that is done. You can undo that setting with the same provider. Telloya does not change it for you.</p>
         </div>
+      ) : null}
+      {place.e164 && assistance.needsAssistance ? (
+        <p>Do not change your telephone settings from this page. Message Telloya support in this portal. The answering number stays with Telloya until the connection is ready.</p>
       ) : null}
 
       {place.stage === "failed" ? (
@@ -162,9 +167,11 @@ export function ConnectionForm({
         <p role="status">Your confirmation is recorded for this release. It is not a technical check, and the receptionist is not answering live calls.</p>
       ) : null}
 
-      {place.e164 && place.releaseId && place.stage !== "confirmed" && !assistance.unsupported ? (
+      {place.e164 && place.releaseId && place.stage !== "confirmed" && !assistance.needsAssistance ? (
         <div className="cx-actions">
-          <button type="button" className="cx-primary" disabled={pending} onClick={() => void submit("confirm")}>I&apos;ve configured call forwarding</button>
+          <label className="cx-check"><input type="checkbox" checked={keptSettings} onChange={event => setKeptSettings(event.target.checked)} /> I have kept the original settings</label>
+          <label className="cx-check"><input type="checkbox" checked={canRestore} onChange={event => setCanRestore(event.target.checked)} /> I know how to restore them</label>
+          <button type="button" className="cx-primary" disabled={pending || !keptSettings || !canRestore} onClick={() => void submit("confirm")}>I&apos;ve configured call forwarding</button>
           <PortalLink href={withProductContext("/portal/messages", "telloya")}>I need help with this</PortalLink>
         </div>
       ) : null}
@@ -203,13 +210,11 @@ export function ConnectionForm({
       </section>
       </div>
       <section className="ty-card">
-        <h2>Connection checklist</h2>
+        <h2>Connection</h2>
         <ol className="ty-steps" aria-label="Connection steps">
-          <li className={place.stage === "before_acceptance" ? "is-current" : "is-complete"}><span>1</span><b>Receptionist approved</b></li>
-          <li className={place.stage === "waiting_for_telloya" ? "is-current" : place.stage === "before_acceptance" ? "is-upcoming" : "is-complete"}><span>2</span><b>Telloya prepares the connection</b>{place.stage === "waiting_for_telloya" ? <small>We will let you know</small> : null}</li>
-          <li className={assistance.unsupported ? "is-upcoming" : place.e164 && place.stage !== "confirmed" && place.stage !== "failed" ? "is-current" : place.stage === "confirmed" || place.stage === "failed" ? "is-complete" : "is-upcoming"}><span>3</span><b>{assistance.unsupported ? "Connection assistance" : "Configure forwarding"}</b><small>{assistance.unsupported ? "Telloya will help" : "Your action after release"}</small></li>
-          <li className={place.stage === "confirmed" ? "is-complete" : "is-upcoming"}><span>4</span><b>Confirm forwarding</b><small>Not technical verification</small></li>
-          <li className={place.stage === "confirmed" ? "is-current" : "is-upcoming"}><span>5</span><b>Awaiting verification</b><small>Telloya checks the forwarded call</small></li>
+          <li className={assistance.needsAssistance ? "is-current" : !place.e164 ? "is-upcoming" : confirmed ? "is-complete" : "is-current"}><span>1</span><b>{assistance.needsAssistance ? "Ask Telloya for help" : "Configure call forwarding"}</b><small>{assistance.needsAssistance ? "Use support in this portal" : "Follow the provider guide"}</small></li>
+          <li className={confirmed ? "is-complete" : place.e164 && !assistance.needsAssistance ? "is-current" : "is-upcoming"}><span>2</span><b>Confirm the configuration</b><small>Keep the original settings and know how to restore them</small></li>
+          <li className={confirmed ? "is-current" : "is-upcoming"}><span>3</span><b>Await Telloya connection verification</b><small>Your confirmation is not that check</small></li>
         </ol>
       </section>
       </div>

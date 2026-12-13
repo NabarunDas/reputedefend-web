@@ -173,6 +173,9 @@ export async function forwardingConfirmation(request: NextRequest) {
     return reply("Please check the form and try again.", 400)
   }
   if (body.operation !== "confirm" && body.operation !== "withdraw") return reply("Please check the form and try again.", 400)
+  if (body.operation === "confirm" && (body.originalSettingsKept !== true || body.restorationKnown !== true)) {
+    return reply("Confirm that you kept the original settings and that you know how to restore them. This confirmation is not a technical check.", 400)
+  }
   if (typeof body.releaseId !== "string" || !isUuid(body.releaseId)) return reply("Please check the form and try again.", 400)
   try {
     const row = await backend().rpc<Record<string, unknown> | null>("customer_portal_forwarding_confirmation_v1", {
@@ -184,6 +187,8 @@ export async function forwardingConfirmation(request: NextRequest) {
         locationId: body.locationId,
         configurationVersion: body.configurationVersion,
         releaseId: body.releaseId,
+        originalSettingsKept: body.originalSettingsKept === true,
+        restorationKnown: body.restorationKnown === true,
       },
     })
     if (row == null) return reply(SIGN_IN)

@@ -1417,6 +1417,7 @@ a.kpi-card:hover, .lob-card a:hover { color: var(--green-dark); }
 .connection-record textarea { width: 100%; max-width: 100%; }
 .connection-record .button-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 1.2rem; }
 .connection-record .button-row button { margin: 0; }
+.connection-record details { margin-top: 1.25rem; }
 .connection-guide-summary { background: white; border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.1rem; }
 .connection-guide-summary h3, .connection-guide h4, .connection-guide h5 { margin: 0.8rem 0 0.3rem; }
 .connection-guide ul { margin: 0.2rem 0 0.6rem; padding-left: 1.1rem; }

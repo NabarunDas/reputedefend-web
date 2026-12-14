@@ -2,6 +2,8 @@
 -- The customer projection now follows the same current-release checks as
 -- public.customer_portal_connection_v1. A guide, a waiting instruction, and a
 -- legacy guide acknowledgement do not disclose the allocated number.
+-- A review or draft location stays waiting even when an earlier share or release
+-- still exists. Confirmation applies only to the current authorised release.
 -- This does not set LIVE, does not verify forwarding, and does not change billing.
 
 CREATE OR REPLACE FUNCTION admin_private.commercial_forwarding_projection_v1(p_subscription uuid)
@@ -41,91 +43,15 @@ BEGIN
            instruction.shared_at,
            instruction.attestation,
            (
-             instruction.instruction_text LIKE 'Follow the published % guide.%'
-             AND coalesce(strpos(instruction.instruction_text, instruction.e164), 0) = 0
+             instruction.instruction_text ~ '^Follow the published [[:alnum:]][[:alnum:] ]{0,120}guide\. Keep the original settings and restore them yourself\. '
+             AND instruction.instruction_text !~ '[+][1-9][0-9]{7,14}'
            ) AS guide_text,
-           EXISTS (
-             SELECT 1
-             FROM admin_private.commercial_connection_preparations preparation
-             WHERE preparation.subscription_id = sub.id
-               AND preparation.location_id = location.id
-               AND preparation.instruction_version = instruction.version
-               AND preparation.evidence_basis IN ('guide', 'catalogue')
-           ) AS guide_recorded,
-           EXISTS (
-             SELECT 1
-             FROM admin_private.commercial_connection_test_releases release_row
-             WHERE release_row.subscription_id = sub.id
-               AND release_row.location_id = location.id
-               AND release_row.configuration_version = config.version
-               AND release_row.allocation_id = alloc.id
-               AND release_row.allocation_version = alloc.version
-               AND release_row.instruction_id = instruction.id
-               AND release_row.instruction_version = instruction.version
-               AND release_row.e164 = alloc.e164
-               AND release_row.e164 = instruction.e164
-               AND alloc.entitlement_id = entitlement.id
-               AND sub.state = 'ACTIVE'
-               AND sub.current_period_end > pg_catalog.now()
-               AND provision.live_at IS NULL
-               AND provision.state IS DISTINCT FROM 'LIVE'
-               AND EXISTS (
-                 SELECT 1
-                 FROM admin_private.commercial_receptionist_acceptances acceptance
-                 WHERE acceptance.subscription_id = sub.id
-                   AND acceptance.location_id = location.id
-                   AND acceptance.configuration_version = config.version
-                   AND acceptance.decision = 'accepted'
-               )
-               AND EXISTS (
-                 SELECT 1
-                 FROM admin_private.commercial_connection_test_readiness ready
-                 WHERE ready.subscription_id = sub.id
-                   AND ready.location_id = location.id
-                   AND ready.configuration_version = config.version
-                   AND ready.allocation_id = alloc.id
-                   AND ready.allocation_version = alloc.version
-                   AND ready.instruction_version = instruction.version
-                   AND ready.entitlement_id = entitlement.id
-                   AND ready.revoked_at IS NULL
-                   AND ready.expires_at > pg_catalog.now()
-                   AND EXISTS (
-                     SELECT 1
-                     FROM admin_private.commercial_telephone_provider_configurations config_row
-                     WHERE config_row.e164 = alloc.e164
-                       AND config_row.status = 'current'
-                       AND config_row.revoked_at IS NULL
-                       AND config_row.unexpected_calls_isolated
-                   )
-                   AND EXISTS (
-                     SELECT 1
-                     FROM admin_private.telloya_controlled_test_lines line
-                     WHERE line.subscription_id = sub.id
-                       AND line.location_id = location.id
-                       AND line.e164 = instruction.customer_telephone
-                       AND line.e164 IS DISTINCT FROM alloc.e164
-                       AND line.revoked_at IS NULL
-                   )
-               )
-               AND EXISTS (
-                 SELECT 1
-                 FROM admin_private.commercial_agent_test_evidence evidence
-                 WHERE evidence.subscription_id = sub.id
-                   AND evidence.location_id = location.id
-                   AND evidence.configuration_version = config.version
-                   AND evidence.outcome = 'VERIFIED_PASSED'
-               )
-           ) AS number_released,
-           coalesce((
-             SELECT event.operation = 'confirm_forwarding'
-             FROM admin_private.commercial_connection_events event
-             WHERE event.subscription_id = sub.id
-               AND event.location_id = location.id
-               AND event.release_id IS NOT NULL
-               AND event.operation IN ('confirm_forwarding', 'withdraw_forwarding')
-             ORDER BY event.id DESC
-             LIMIT 1
-           ), false) AS forwarding_confirmed,
+           (
+             coalesce(instruction.instruction_text, '') ~ '[+][1-9][0-9]{7,14}'
+             AND replace(coalesce(instruction.instruction_text, ''), instruction.e164, '') ~ '[+][1-9][0-9]{7,14}'
+           ) AS hidden_number,
+           (current_release.release_id IS NOT NULL) AS number_released,
+           coalesce(confirmation.confirmed, false) AS forwarding_confirmed,
            CASE
              WHEN instruction.id IS NULL THEN 'needed'
              WHEN alloc.id IS NULL
@@ -225,6 +151,86 @@ BEGIN
        WHERE latest.subscription_id = instruction.subscription_id
          AND latest.location_id = instruction.location_id
      )
+    LEFT JOIN LATERAL (
+      SELECT release_row.id AS release_id
+      FROM admin_private.commercial_connection_test_releases release_row
+      WHERE release_row.subscription_id = sub.id
+        AND release_row.location_id = location.id
+        AND release_row.configuration_version = config.version
+        AND release_row.allocation_id = alloc.id
+        AND release_row.allocation_version = alloc.version
+        AND release_row.instruction_id = instruction.id
+        AND release_row.instruction_version = instruction.version
+        AND release_row.e164 = alloc.e164
+        AND release_row.e164 = instruction.e164
+        AND alloc.entitlement_id = entitlement.id
+        AND sub.state = 'ACTIVE'
+        AND sub.current_period_end > pg_catalog.now()
+        AND provision.live_at IS NULL
+        AND provision.state IS DISTINCT FROM 'LIVE'
+        AND EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_receptionist_acceptances acceptance
+          WHERE acceptance.subscription_id = sub.id
+            AND acceptance.location_id = location.id
+            AND acceptance.configuration_version = config.version
+            AND acceptance.decision = 'accepted'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_connection_test_readiness ready
+          WHERE ready.subscription_id = sub.id
+            AND ready.location_id = location.id
+            AND ready.configuration_version = config.version
+            AND ready.allocation_id = alloc.id
+            AND ready.allocation_version = alloc.version
+            AND ready.instruction_version = instruction.version
+            AND ready.entitlement_id = entitlement.id
+            AND ready.revoked_at IS NULL
+            AND ready.expires_at > pg_catalog.now()
+            AND EXISTS (
+              SELECT 1
+              FROM admin_private.commercial_telephone_provider_configurations config_row
+              WHERE config_row.e164 = alloc.e164
+                AND config_row.status = 'current'
+                AND config_row.revoked_at IS NULL
+                AND config_row.unexpected_calls_isolated
+            )
+            AND EXISTS (
+              SELECT 1
+              FROM admin_private.telloya_controlled_test_lines line
+              WHERE line.subscription_id = sub.id
+                AND line.location_id = location.id
+                AND line.e164 = instruction.customer_telephone
+                AND line.e164 IS DISTINCT FROM alloc.e164
+                AND line.revoked_at IS NULL
+            )
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_agent_test_evidence evidence
+          WHERE evidence.subscription_id = sub.id
+            AND evidence.location_id = location.id
+            AND evidence.configuration_version = config.version
+            AND evidence.outcome = 'VERIFIED_PASSED'
+        )
+      ORDER BY release_row.created_at DESC
+      LIMIT 1
+    ) current_release ON true
+    LEFT JOIN LATERAL (
+      SELECT event.operation = 'confirm_forwarding' AS confirmed
+      FROM admin_private.commercial_connection_events event
+      WHERE current_release.release_id IS NOT NULL
+        AND event.subscription_id = sub.id
+        AND event.location_id = location.id
+        AND event.release_id = current_release.release_id
+        AND event.configuration_version = config.version
+        AND event.instruction_version = instruction.version
+        AND event.allocation_version = alloc.version
+        AND event.operation IN ('confirm_forwarding', 'withdraw_forwarding')
+      ORDER BY event.id DESC
+      LIMIT 1
+    ) confirmation ON true
     WHERE sub.id = p_subscription
   )
   SELECT jsonb_build_object(
@@ -287,7 +293,7 @@ BEGIN
         'carrierName', CASE WHEN status = 'shared' AND carrier_known THEN carrier_name ELSE NULL END,
         'instruction', CASE
           WHEN status IS DISTINCT FROM 'shared' THEN NULL
-          WHEN number_released THEN instruction_text
+          WHEN number_released AND NOT hidden_number THEN instruction_text
           WHEN guide_text THEN instruction_text
           ELSE NULL
         END,
@@ -298,11 +304,12 @@ BEGIN
           ELSE 'Forwarding instructions are not available for this location yet. Do not enable call forwarding.'
         END,
         'connectionEvidence', CASE
+          WHEN status IN ('review', 'draft') THEN 'waiting'
+          WHEN status IS DISTINCT FROM 'shared' THEN 'none'
           WHEN number_released AND forwarding_confirmed THEN 'confirmed'
           WHEN number_released THEN 'released'
-          WHEN guide_text OR guide_recorded THEN 'guide'
-          WHEN status IN ('shared', 'review', 'draft') THEN 'waiting'
-          ELSE 'none'
+          WHEN guide_text THEN 'guide'
+          ELSE 'waiting'
         END
       ) ORDER BY location_name, location_id), '[]'::jsonb)
     )
@@ -321,5 +328,5 @@ REVOKE ALL ON FUNCTION admin_private.commercial_forwarding_projection_v1(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION admin_private.commercial_forwarding_projection_v1(uuid) IS
-  'Projects forwarding instructions. The customer projection includes an answering number only when the current controlled-test release checks pass. A published guide, a waiting instruction, and a legacy acknowledgement do not disclose that number. The admin projection is unchanged.';
+  'Projects forwarding instructions. The customer projection includes an answering number only when the current controlled-test release checks pass. Review and draft locations stay waiting. A published guide is shown only from the current instruction and only when that text contains no telephone number. Confirmation belongs to that same current release, configuration, instruction and allocation. The admin projection is unchanged.';
 

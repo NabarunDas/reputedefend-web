@@ -4,6 +4,7 @@ const load = vi.hoisted(() => vi.fn())
 const caseLoad = vi.hoisted(() => vi.fn())
 const commercialNotices = vi.hoisted(() => vi.fn(async () => []))
 const commercialReceipts = vi.hoisted(() => vi.fn(async () => []))
+const commercialBilling = vi.hoisted(() => vi.fn(async () => []))
 const gate = vi.hoisted(() => vi.fn(() => true))
 
 vi.mock("next/navigation", () => ({
@@ -21,6 +22,7 @@ vi.mock("@/lib/portal/onboarding/payment-notice", () => ({
 }))
 vi.mock("@/lib/portal/payments/commercial-confirmation", () => ({
   loadCommercialReceiptSummaries: () => commercialReceipts(),
+  loadCommercialBilling: () => commercialBilling(),
 }))
 
 const ready = {
@@ -34,6 +36,7 @@ describe("payments pages", () => {
     caseLoad.mockReset()
     commercialNotices.mockReset().mockResolvedValue([])
     commercialReceipts.mockReset().mockResolvedValue([])
+    commercialBilling.mockReset().mockResolvedValue([])
     gate.mockReset()
     gate.mockReturnValue(true)
   })
@@ -44,15 +47,18 @@ describe("payments pages", () => {
     await expect(Page()).rejects.toThrow("REDIRECT:/")
     expect(load).not.toHaveBeenCalled()
     expect(commercialReceipts).not.toHaveBeenCalled()
+    expect(commercialBilling).not.toHaveBeenCalled()
     gate.mockReturnValue(true)
     load.mockResolvedValueOnce({ status: "unauthenticated" })
     await expect(Page()).rejects.toThrow("REDIRECT:/login")
     load.mockResolvedValueOnce({ status: "unavailable" })
     expect(await Page()).toBeTruthy()
     expect(commercialReceipts).not.toHaveBeenCalled()
+    expect(commercialBilling).not.toHaveBeenCalled()
     load.mockResolvedValueOnce(ready)
     expect(await Page()).toBeTruthy()
     expect(commercialReceipts).toHaveBeenCalled()
+    expect(commercialBilling).toHaveBeenCalled()
   })
 
   it("hides another customer's case and a forged reference", async () => {

@@ -7,8 +7,8 @@ Source compared: `develop` at `8546848b` versus this PR. Only the reader-facing 
 | Before | After |
 | --- | --- |
 | Review date **11 November 2026** | Review date **14 December 2026** (owner approval date) |
-| Banner: “Draft for legal review… not a completed legal assessment” | Banner: marketing website notice as at 14 December 2026; **not a solicitor's certification**; not a paid-service agreement |
-| Lawful basis: “a proposed basis for review, which is not a completed legal assessment” | Documented Article 6(1)(b) / 6(1)(f) / 6(1)(a) and PECR, with **no published LIA** and no solicitor certification |
+| Banner: “Draft for legal review… not a completed legal assessment” | Banner: marketing website notice as at 14 December 2026; **marketing website only**; not a paid-service agreement. Solicitor-certification caveat stays in the owner decision register. |
+| Lawful basis: “a proposed basis for review, which is not a completed legal assessment” | **Sole trader / individual**: 6(1)(b) if necessary for steps toward a contract with that person. **Company representative or non-contract step**: 6(1)(f); LIA still to be completed and recorded. Analytics 6(1)(a) + PECR. |
 | “does not set out a signed processor contract” / “does not describe a completed international-transfer arrangement. That remains for legal review.” | **This notice does not certify signed processor contracts or a completed international-transfer assessment.** No UK-only promise. |
 | 90-day deletion: “Automatic deletion after 90 days is not operating.” | Unchanged — still **not operating** |
 | Retell Basic Attributes Only for demonstration agent | Same claim, plus: not a paid customer call; not a live hosted check |
@@ -18,9 +18,9 @@ Source compared: `develop` at `8546848b` versus this PR. Only the reader-facing 
 
 | Before | After |
 | --- | --- |
-| Called Privacy a draft | Privacy describes marketing-site processing; not solicitor certification |
+| Called Privacy a draft | Privacy describes marketing-site processing; marketing website only; not a paid-service agreement |
 | Voice terms “awaiting approval and will be published before public launch” | Recording, transcripts, cancellation and refunds belong in a **paid-service agreement, which is not published**. Automatic deletion of marketing enquiries is not operating. |
-| Withdrawal described | Withdrawal plus **cross-tab local revoke without rewriting storage from that tab**. Cookie settings is described as appearing only when analytics is configured on a production site. |
+| Withdrawal described | Plain language: **Your choice also updates in other open tabs of this website.** Cookie settings is described as appearing only when analytics is configured on a production site. Cross-tab revoke without rewriting storage stays in code/tests. |
 
 ## Website terms (`/terms`)
 

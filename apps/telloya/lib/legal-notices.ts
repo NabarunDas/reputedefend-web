@@ -11,7 +11,7 @@ export const vatStatement =
   "ProfileRelaunch Ltd is not currently registered for VAT. VAT is not charged on the published prices."
 
 export const legalReviewBanner =
-  "This page describes the Telloya marketing website as at 14 December 2026. It is not a solicitor's certification, and it is not the agreement for a paid Telloya subscription."
+  "This page describes the Telloya marketing website as at 14 December 2026. It applies to this marketing website only, and it is not the agreement for a paid Telloya subscription."
 
 export type LegalBlock =
   | { kind: "p"; text: string }
@@ -174,11 +174,12 @@ export const privacyNotice = {
       title: "Why an enquiry is used",
       blocks: [
         { kind: "p", text: "An accepted enquiry is used to reply to you, to understand the plan and setup you described, and, when you asked for one, to consider a personalised demonstration. It is also used to send the messages described below and to reduce abusive submissions." },
-        { kind: "p", text: "ProfileRelaunch relies on the following UK GDPR Article 6 bases for this marketing website. This is not a solicitor's certification, and a written legitimate-interests assessment is not published here." },
+        { kind: "p", text: "ProfileRelaunch relies on the following UK GDPR Article 6 bases for this marketing website. A written legitimate-interests assessment is not published here." },
         {
           kind: "list",
           items: [
-            "Responding to a business enquiry or a request for a personalised demonstration: Article 6(1)(b), because the processing is necessary to take steps at your request before a possible contract. If your message is not a step towards a contract, Article 6(1)(f) legitimate interests in answering a business enquiry.",
+            "If you are a sole trader or an individual asking us to take steps toward a possible contract with you: Article 6(1)(b), where that processing is necessary for those steps.",
+            "If you enquire on behalf of a company or other organisation, or if your message is not a step toward a contract with you: Article 6(1)(f) legitimate interests in responding to a business enquiry. A legitimate-interests balancing assessment for that use is still to be completed and recorded.",
             "Reducing abusive submissions: Article 6(1)(f) legitimate interests in protecting the form. When a connecting address can be identified, a short hashed identifier of that address may be stored so repeated submissions can be limited. The hash is not your name, email or enquiry answers.",
             "Optional analytics: Article 6(1)(a) consent, and PECR consent for analytics cookies, only after you accept analytics on this website.",
           ],

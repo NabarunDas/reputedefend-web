@@ -6,7 +6,9 @@
 
 These notices describe the Telloya **marketing website** only. They are not paid-service terms. `TELLOYA_LAUNCHED` and `TELLOYA_ENQUIRY_ENABLED` stay off. Indexing stays fail-closed while the blockers below remain true.
 
-ICO references used while drafting: [privacy information](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide/), [lawful basis](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/), [PECR cookies](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/).
+ICO references used while drafting: [privacy information](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide/), [lawful basis](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/), [contracts](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/contract/), [PECR cookies](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/).
+
+Owner acceptance of these notices is **not solicitor certification** and is not independent legal clearance. That caveat belongs here, not in the customer-facing pages. Public copy positions the notices as applying to the **marketing website only** and as **not paid-service terms**.
 
 ## Exact owner acceptance text
 
@@ -20,7 +22,7 @@ Independent qualified UK privacy/legal review is still recommended. Owner accept
 
 | Item | Owner-directed decision | What this repository can prove | Public wording | Gate |
 | --- | --- | --- | --- | --- |
-| Article 6 — B2B enquiry / demo request | Document a chosen basis; do not leave “proposed for review” on a page presented as the current notice | Enquiry form and intake persist the submitted fields, send Resend mail, and do not start a subscription | Article 6(1)(b) to take steps at the enquirer’s request before a possible contract; if the message is not a step towards a contract, Article 6(1)(f) in answering a business enquiry | Limitation stated. Not a launch-gate marker by itself. |
+| Article 6 — enquiry / demo request | Document a chosen basis; do not treat every B2B enquiry as 6(1)(b) | Enquiry form collects a contact person’s details for a business. ICO 6(1)(b) does not apply when processing one person’s details for a contract with someone else | **Sole trader / individual** taking steps toward a contract with them: 6(1)(b) if necessary. **Company or other organisation representative**, or a message that is not a step toward a contract with that person: 6(1)(f) legitimate interests in responding. A legitimate-interests balancing assessment is **still to be completed and recorded**. Not published. | Limitation stated. Not a launch-gate marker by itself. |
 | Article 6 — abuse prevention | Same | `x-vercel-forwarded-for` may be hashed when a connecting address can be identified | Article 6(1)(f). A written legitimate-interests assessment is **not published** | Limitation stated. |
 | Article 6 / PECR — analytics | Consent only | GA4 is off until `telloya:analytics-consent:v1` is accepted; withdrawal revokes runtime in other tabs without rewriting storage from that tab | Article 6(1)(a) and PECR consent after accept | Aligned with code. |
 | Processor contracts | Do not assert signed DPAs | Names in code: Supabase, Resend, Vercel, Cloudflare Stream, Google (if analytics accepted), Retell (demo calls) | **This notice does not certify signed processor contracts or a completed international-transfer assessment** | Fail-closed until that sentence is no longer true. |

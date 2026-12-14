@@ -192,10 +192,14 @@ async function testLaunchState({ vercelEnv, launched, description }) {
 
       if (path === "/privacy") {
         assert.doesNotMatch(content, /Draft for legal review/)
-        assert.match(content, /not a solicitor's certification/)
+        assert.match(content, /applies to this marketing website only/)
+        assert.doesNotMatch(content, /solicitor's certification/)
         assert.match(content, /Automatic deletion after 90 days is not operating/)
         assert.match(content, /This notice does not certify signed processor contracts or a completed international-transfer assessment/)
+        assert.match(content, /If you are a sole trader or an individual/)
+        assert.match(content, /on behalf of a company or other organisation/)
         assert.match(content, /Article 6\(1\)\(b\)/)
+        assert.match(content, /Article 6\(1\)\(f\)/)
         assert.match(content, /Basic Attributes Only/)
         assert.match(content, /full call recordings and transcripts are not retained in its normal call history/)
         assert.match(content, /https:\/\/www\.retellai\.com\/legal\/privacy-policy/)
@@ -209,7 +213,8 @@ async function testLaunchState({ vercelEnv, launched, description }) {
 
       if (path === "/cookies") {
         assert.match(content, /telloya:analytics-consent:v1/)
-        assert.match(content, /without writing the stored choice again from this tab/)
+        assert.match(content, /Your choice also updates in other open tabs of this website/)
+        assert.doesNotMatch(content, /solicitor's certification/)
         assert.match(content, /paid-service agreement/)
         assert.match(content, /href="\/privacy"/)
         assert.doesNotMatch(content, /Draft for legal review/)
@@ -217,7 +222,8 @@ async function testLaunchState({ vercelEnv, launched, description }) {
 
       if (path === "/terms") {
         assert.doesNotMatch(content, /Draft for legal review/)
-        assert.match(content, /not a solicitor's certification/)
+        assert.match(content, /applies to this marketing website only/)
+        assert.doesNotMatch(content, /solicitor's certification/)
         assert.match(content, /VAT is not charged on the published prices/)
         assert.match(content, /does not confirm a demonstration appointment/)
         assert.match(content, /not the agreement for a paid Telloya subscription/)

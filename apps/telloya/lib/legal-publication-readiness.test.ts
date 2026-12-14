@@ -44,8 +44,10 @@ describe("unpublished Telloya legal drafts", () => {
       "/terms",
     ])
     expect(footerContent.note).toMatch(/not Telloya service terms/)
-    expect(footerContent.note).toMatch(/still await approval/)
-    expect(cookiesOperator.paragraphs.join(" ")).toMatch(/awaiting approval/)
+    expect(footerContent.note).toMatch(/paid-service agreement, which is not published/)
+    expect(footerContent.note).toMatch(/Automatic deletion after 90 days is not operating/)
+    expect(cookiesOperator.paragraphs.join(" ")).toMatch(/paid-service agreement/)
+    expect(cookiesOperator.paragraphs.join(" ")).toMatch(/Automatic deletion of marketing enquiries is not operating/)
   })
 
   it("keeps the approved prices and leaves production tax undecided", () => {

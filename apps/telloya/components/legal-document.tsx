@@ -50,7 +50,7 @@ export function LegalDocument({
           <p className={styles.eyebrow}>{eyebrow}</p>
           <h1 id="legal-title" className={styles.heroTitle}>{title}</h1>
           <p className={styles.heroLead}>{lead}</p>
-          <p className={styles.meta}>Draft for legal review · {legalReviewDate}</p>
+          <p className={styles.meta}>Marketing website notice · {legalReviewDate}</p>
         </div>
       </section>
       <div className={styles.body}>

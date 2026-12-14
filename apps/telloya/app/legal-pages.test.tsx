@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { cleanup, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest"
 import { afterEach, describe, expect, it } from "vitest"
@@ -15,7 +17,9 @@ describe("Telloya website terms and privacy notice", () => {
   it("keeps website terms distinct from a paid-service agreement", () => {
     render(<TermsPage />)
     expect(screen.getByRole("heading", { level: 1, name: "Website terms" })).toBeInTheDocument()
-    expect(screen.getByRole("note")).toHaveTextContent(/Draft for legal review/)
+    expect(screen.getByRole("note")).toHaveTextContent(/not a solicitor's certification/)
+    expect(screen.getByText(/Marketing website notice · 14 December 2026/)).toBeInTheDocument()
+    expect(document.body.textContent ?? "").not.toMatch(/Draft for legal review/)
     expect(screen.getByText(vatStatement)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "privacy notice" })).toHaveAttribute("href", "/privacy")
     expect(screen.getByRole("link", { name: "cookie notice" })).toHaveAttribute("href", "/cookies")
@@ -25,6 +29,8 @@ describe("Telloya website terms and privacy notice", () => {
     expect(text).not.toMatch(/VAT-exempt|courts of|liability cap/i)
     expect(websiteTerms.sections.some((section) => section.id === "paid-service")).toBe(true)
     expect(websiteTerms.sections.some((section) => section.id === "outstanding-decisions")).toBe(true)
+    const css = readFileSync(resolve(process.cwd(), "components/legal-document.module.css"), "utf8")
+    expect(css).toMatch(/\.section \{[^}]*scroll-margin-top:\s*96px/)
   })
 
   it("states the concise demonstration position and links to Retell's published terms", () => {
@@ -37,17 +43,24 @@ describe("Telloya website terms and privacy notice", () => {
     expect(text).toMatch(/full call recordings and transcripts are not retained in its normal call history/)
     expect(text).toMatch(/temporarily process conversation content and retain basic operational call information/)
     expect(text).toMatch(/do not currently create a stored enquiry summary within Telloya/)
+    expect(text).toMatch(/not a statement about a paid customer call/)
+    expect(text).toMatch(/not a live check of Retell's hosted configuration/)
     expect(text).toMatch(/model-improvement uses and international processing/)
+    expect(text).toMatch(/Article 6\(1\)\(b\)/)
+    expect(text).toMatch(/Article 6\(1\)\(a\)/)
+    expect(text).toMatch(/PECR consent/)
+    expect(text).toMatch(/written legitimate-interests assessment is not published/)
     expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "https://www.retellai.com/legal/privacy-policy")
     expect(screen.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "https://www.retellai.com/legal/terms-of-service")
     expect(text).toMatch(/Destructive deletion is switched off/)
     expect(text).toMatch(/Automatic deletion after 90 days is not operating/)
-    expect(text).toMatch(/does not describe a completed international-transfer arrangement/)
+    expect(text).toMatch(/does not certify signed processor contracts or a completed international-transfer assessment/)
     expect(text).toMatch(/Supabase/)
     expect(text).toMatch(/Resend/)
     expect(text).toMatch(/Vercel/)
     expect(text).toMatch(/Cloudflare Stream/)
-    expect(text).toMatch(/not a completed legal assessment/)
+    expect(text).toMatch(/not a solicitor's certification/)
+    expect(text).not.toMatch(/Draft for legal review|a proposed basis for review/)
     expect(screen.getByRole("link", { name: "profilerelaunch.com/privacy" })).toHaveAttribute("href", "https://profilerelaunch.com/privacy")
     expect(text).not.toMatch(/has not been verified|completely unverified|10 minutes|contractual opt-out|no-training|we do not record|deleted within|UK Addendum is the only/i)
   })

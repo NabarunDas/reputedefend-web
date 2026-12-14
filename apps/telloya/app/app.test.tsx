@@ -86,7 +86,8 @@ describe("Legal Disclosure", () => {
     const footerText = document.body.textContent || ""
     
     expect(footerText).toContain("company-wide website notices")
-    expect(footerText).toContain("before public launch")
+    expect(footerText).toContain("not Telloya service terms")
+    expect(footerText).toContain("Automatic deletion after 90 days is not operating")
   })
 })
 

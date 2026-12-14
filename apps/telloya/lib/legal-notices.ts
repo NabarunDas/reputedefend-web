@@ -1,17 +1,17 @@
 /**
  * Telloya marketing-site legal copy.
  *
- * Draft for legal review. It is not a completed legal assessment and it is
- * not the agreement for a paid Telloya subscription.
+ * These notices describe the marketing website only. They are not a solicitor's
+ * certification, and they are not the agreement for a paid Telloya subscription.
  */
 
-export const legalReviewDate = "11 November 2026"
+export const legalReviewDate = "14 December 2026"
 
 export const vatStatement =
   "ProfileRelaunch Ltd is not currently registered for VAT. VAT is not charged on the published prices."
 
 export const legalReviewBanner =
-  "Draft for legal review. This page explains the Telloya marketing website. It is not a completed legal assessment, and it is not the agreement for a paid Telloya subscription."
+  "This page describes the Telloya marketing website as at 14 December 2026. It is not a solicitor's certification, and it is not the agreement for a paid Telloya subscription."
 
 export type LegalBlock =
   | { kind: "p"; text: string }
@@ -101,14 +101,14 @@ export const websiteTerms = {
       title: "A future paid service",
       blocks: [
         { kind: "p", text: "These website terms are not the agreement for a paid Telloya subscription. A paid service would need a separate agreement, accepted for a stated price, before it starts. That agreement is a separate piece of work and is not published here." },
-        { kind: "p", text: "Governing law, jurisdiction, liability and service credits are not set out in these terms. They remain for legal review and must not be inferred from this page." },
+        { kind: "p", text: "Governing law, jurisdiction, liability and service credits are not set out in these terms. They must not be inferred from this page." },
       ],
     },
     {
       id: "outstanding-decisions",
-      title: "Decisions still required",
+      title: "What these terms do not cover",
       blocks: [
-        { kind: "p", text: "This page remains a draft. The following items are not decided here and must not be treated as current Telloya service terms:" },
+        { kind: "p", text: "These website terms do not set the rules for a paid Telloya subscription. The following items are not decided here and must not be treated as current Telloya service terms:" },
         {
           kind: "list",
           items: [
@@ -133,7 +133,7 @@ export const privacyNotice = {
       title: "Status of this notice",
       blocks: [
         { kind: "p", text: legalReviewBanner },
-        { kind: "p", text: "The description of the enquiry form, email, storage, hosting, film delivery and optional analytics follows the current marketing site. Lawful basis, processor contracts, international transfers and automatic deletion have not had a completed legal assessment. Where a control is not yet operating, this notice says so." },
+        { kind: "p", text: "The description of the enquiry form, email, storage, hosting, film delivery and optional analytics follows the current marketing site. Automatic deletion after 90 days is not operating. This notice does not certify signed processor contracts or a completed international-transfer assessment." },
       ],
     },
     {
@@ -174,7 +174,15 @@ export const privacyNotice = {
       title: "Why an enquiry is used",
       blocks: [
         { kind: "p", text: "An accepted enquiry is used to reply to you, to understand the plan and setup you described, and, when you asked for one, to consider a personalised demonstration. It is also used to send the messages described below and to reduce abusive submissions." },
-        { kind: "p", text: "A proposed basis for review, which is not a completed legal assessment, is that the enquiry is handled because you asked us to respond, and that a record is kept so we can answer you and protect the form. Optional analytics, described below, is used only after you accept it. Do not treat this paragraph as a legal conclusion." },
+        { kind: "p", text: "ProfileRelaunch relies on the following UK GDPR Article 6 bases for this marketing website. This is not a solicitor's certification, and a written legitimate-interests assessment is not published here." },
+        {
+          kind: "list",
+          items: [
+            "Responding to a business enquiry or a request for a personalised demonstration: Article 6(1)(b), because the processing is necessary to take steps at your request before a possible contract. If your message is not a step towards a contract, Article 6(1)(f) legitimate interests in answering a business enquiry.",
+            "Reducing abusive submissions: Article 6(1)(f) legitimate interests in protecting the form. When a connecting address can be identified, a short hashed identifier of that address may be stored so repeated submissions can be limited. The hash is not your name, email or enquiry answers.",
+            "Optional analytics: Article 6(1)(a) consent, and PECR consent for analytics cookies, only after you accept analytics on this website.",
+          ],
+        },
       ],
     },
     {
@@ -185,7 +193,7 @@ export const privacyNotice = {
         { kind: "p", text: "Resend sends an internal notification to the Telloya team. When acknowledgements are enabled, Resend also sends a confirmation to the email address on the form. Acceptance of that message by the email provider does not confirm it reached your inbox." },
         { kind: "p", text: "This website is hosted on Vercel. Ordinary operation of the host may include technical request details such as an IP address, browser type and the time of a request. This notice does not list any host log that has not been confirmed field by field." },
         { kind: "p", text: "If you press play on the illustrative film, your browser loads that film from Cloudflare Stream. The film is not a recording of a customer. This notice does not describe every detail Cloudflare may process when the player loads." },
-        { kind: "p", text: "These names describe the systems used by the current marketing site. This notice does not set out a signed processor contract, and it does not promise a particular security outcome." },
+        { kind: "p", text: "These names describe the systems used by the current marketing site. This notice does not certify signed processor contracts or a completed international-transfer assessment, and it does not promise a particular security outcome." },
       ],
     },
     {
@@ -195,7 +203,7 @@ export const privacyNotice = {
         { kind: "p", text: "Telloya can use its own Google Analytics 4 property, separate from the ProfileRelaunch website. Analytics stays off until you accept it. Browsing the site is not treated as consent. If no measurement ID is configured, no analytics script is loaded." },
         { kind: "p", text: "Analytics is used to understand how this public website is used. It is not used for advertising. Page measurement uses the page path only. The enquiry form's answers, your name, email, phone number, business name and enquiry reference are not sent to Google Analytics." },
         { kind: "p", text: "If you have accepted analytics and an enquiry is newly saved, one lead event can include the plan name and whether you were interested in Relaunch Guard. It does not include your contact details or reference." },
-        { kind: "link", before: "The ", href: "/cookies", label: "cookie notice", after: " explains how to reject analytics or withdraw an earlier choice. Withdrawal stops later measurement from this site. It does not delete information Google may already have received." },
+        { kind: "link", before: "The ", href: "/cookies", label: "cookie notice", after: " explains how to reject analytics or withdraw an earlier choice. Withdrawal stops later measurement from this site, including in other open tabs of this site. It does not delete information Google may already have received." },
       ],
     },
     {
@@ -206,7 +214,7 @@ export const privacyNotice = {
         {
           kind: "links",
           parts: [
-            { text: "Demonstrations allow you to experience a real AI receptionist conversation. They do not currently create a stored enquiry summary within Telloya. Retell's own data handling, including model-improvement uses and international processing, is described in its published " },
+            { text: "This describes the demonstration agent this website refers to. It is not a statement about a paid customer call, and it is not a live check of Retell's hosted configuration when you read this page. Demonstrations allow you to experience a real AI receptionist conversation. They do not currently create a stored enquiry summary within Telloya. Retell's own data handling, including model-improvement uses and international processing, is described in its published " },
             { href: "https://www.retellai.com/legal/privacy-policy", label: "Privacy Policy" },
             { text: " and " },
             { href: "https://www.retellai.com/legal/terms-of-service", label: "Terms of Service" },
@@ -228,7 +236,7 @@ export const privacyNotice = {
       id: "international",
       title: "Where information may be processed",
       blocks: [
-        { kind: "p", text: "The providers named on this page may process information in more than one country. This notice does not promise that every copy stays in the United Kingdom, and it does not describe a completed international-transfer arrangement. That remains for legal review." },
+        { kind: "p", text: "The providers named on this page may process information in more than one country. This notice does not promise that every copy stays in the United Kingdom. This notice does not certify signed processor contracts or a completed international-transfer assessment." },
       ],
     },
     {
@@ -242,9 +250,9 @@ export const privacyNotice = {
     },
     {
       id: "outstanding-decisions",
-      title: "Decisions still required",
+      title: "What this notice does not cover",
       blocks: [
-        { kind: "p", text: "This notice remains a draft. The following items still need owner and legal decisions before a paid Telloya service:" },
+        { kind: "p", text: "This notice does not set the rules for a paid Telloya subscription. The following items still need a separate accepted agreement or a completed operational control:" },
         {
           kind: "list",
           items: [

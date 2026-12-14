@@ -80,6 +80,7 @@
   border: 1px solid rgba(16, 38, 31, 0.12);
   border-radius: 20px;
   background: #ffffff;
+  scroll-margin-top: 96px;
 }
 
 .banner {
@@ -87,6 +88,7 @@
   border-color: rgba(10, 110, 60, 0.28);
   color: #1c3b2e;
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .toc h2,

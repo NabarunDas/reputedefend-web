@@ -19,15 +19,18 @@ export type SitePublicOptions = {
  *
  * The Telloya marketing site is only indexable when it is a Vercel Production
  * deployment, explicitly launched, **and** the published legal notices no
- * longer contain draft or non-operating-deletion markers:
+ * longer contain unresolved publication blockers:
  *
  * - `TELLOYA_LAUNCHED=false` (or unset): pre-launch mode. A Production
  *   deployment may exist but must never be indexed.
- * - `TELLOYA_LAUNCHED=true` with draft legal copy: still not public. Indexing
- *   stays closed until the notices themselves are approved.
- * - `TELLOYA_LAUNCHED=true` with approved notices: public launch mode. Only
- *   effective when `VERCEL_ENV=production`, so Preview can never become
- *   indexable.
+ * - `TELLOYA_LAUNCHED=true` while 90-day deletion is not operating, processor
+ *   or transfer arrangements are uncertified, or draft markers remain: still
+ *   not public. Indexing stays closed until those essential declarations are
+ *   resolved in the notices themselves.
+ * - `TELLOYA_LAUNCHED=true` with notices that no longer contain those blockers:
+ *   public launch mode. Only effective when `VERCEL_ENV=production`, so Preview
+ *   can never become indexable.
+ *   Owner acceptance of marketing-site notices is not solicitor certification.
  *
  * Server-side only. Do not prefix with NEXT_PUBLIC_ and do not read this
  * from client components.

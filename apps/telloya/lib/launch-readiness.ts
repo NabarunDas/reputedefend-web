@@ -1,21 +1,26 @@
 /**
- * Marketing launch diagnostics for Issue #603.
+ * Marketing launch diagnostics for Issue #605.
  *
- * These helpers detect remaining owner/legal blockers. They do not approve
+ * These helpers detect remaining publication blockers. They do not approve
  * legal notices, bind DNS, enable enquiry intake, or change production.
+ * Owner acceptance of marketing-site notices is not solicitor certification.
  */
 
 import { legalReviewBanner, privacyNotice, websiteTerms } from "./legal-notices"
 import {
   DELETION_NOT_OPERATING_MARKER,
   LEGAL_DRAFT_MARKER,
+  PROCESSOR_TRANSFER_UNVERIFIED_MARKER,
   currentLegalPublicationReadyFromSource,
+  launchedLegalPublicationReadyFromText,
 } from "./legal-publication-gate.mjs"
 
 export {
   DELETION_NOT_OPERATING_MARKER,
   LEGAL_DRAFT_MARKER,
+  PROCESSOR_TRANSFER_UNVERIFIED_MARKER,
   currentLegalPublicationReadyFromSource,
+  launchedLegalPublicationReadyFromText,
 }
 
 export type MarketingLaunchBlocker = {
@@ -29,6 +34,7 @@ export function detectLegalDraftMarkers(html: string) {
   return {
     draftForLegalReview: html.includes(LEGAL_DRAFT_MARKER),
     deletionNotOperating: html.includes(DELETION_NOT_OPERATING_MARKER),
+    processorTransferUnverified: html.includes(PROCESSOR_TRANSFER_UNVERIFIED_MARKER),
   }
 }
 
@@ -38,15 +44,15 @@ export function marketingLaunchBlockers(pages: {
   enquiryEnabled?: boolean
 }): MarketingLaunchBlocker[] {
   const blockers: MarketingLaunchBlocker[] = []
-  const privacy = detectLegalDraftMarkers(pages.privacyHtml)
-  const terms = detectLegalDraftMarkers(pages.termsHtml)
+  const combined = `${pages.privacyHtml}\n${pages.termsHtml}`
+  const markers = detectLegalDraftMarkers(combined)
 
-  if (privacy.draftForLegalReview || terms.draftForLegalReview || privacy.deletionNotOperating) {
+  if (markers.draftForLegalReview || markers.deletionNotOperating || markers.processorTransferUnverified) {
     blockers.push({
       id: "L01-legal-drafts",
       audit: "L01",
       summary:
-        "Cookies, Privacy and Website Terms remain drafts for legal review. Automatic 90-day deletion is not operating and must not be claimed as live.",
+        "Public indexing stays closed. Automatic 90-day deletion is not operating. This repository does not certify signed processor contracts or a completed international-transfer assessment. Paid-service terms are not published. Owner acceptance of these notices is not solicitor certification.",
       ownerDecision: true,
     })
   }
@@ -88,11 +94,9 @@ export function marketingLaunchBlockers(pages: {
   return blockers
 }
 
-/** Fail-closed gate for a genuine launched release. Drafts currently make this return false. */
+/** Fail-closed gate for a genuine launched release. Unresolved publication blockers make this return false. */
 export function launchedLegalPublicationReady(pages: { privacyHtml: string; termsHtml: string }) {
-  const privacy = detectLegalDraftMarkers(pages.privacyHtml)
-  const terms = detectLegalDraftMarkers(pages.termsHtml)
-  return !privacy.draftForLegalReview && !terms.draftForLegalReview && !privacy.deletionNotOperating
+  return launchedLegalPublicationReadyFromText(`${pages.privacyHtml}\n${pages.termsHtml}`)
 }
 
 /** Runtime gate from the published notice modules. Independent of an opt-in env flag. */

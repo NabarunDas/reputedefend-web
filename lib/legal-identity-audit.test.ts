@@ -47,6 +47,8 @@ describe("legacy legal identity", () => {
   it("keeps sole trader only as a negative test or a generic business-type example", () => {
     const matches = trackedMatches("sole[- ]trader")
     const customerPurchaser = (text: string) => /sole trader/i.test(text) && !/ProfileRelaunch is a sole trader/i.test(text)
+    const telloyaEnquirerBasis = (text: string) =>
+      customerPurchaser(text) && /individual/i.test(text)
     expectRetained(matches, {
       "lib/legal-identity-audit.test.ts": () => true,
       "app/about/content.test.ts": text => text.includes("not.toMatch"),
@@ -59,6 +61,12 @@ describe("legacy legal identity", () => {
       "apps/admin/lib/commercial/purchaser.test.ts": customerPurchaser,
       "apps/admin/lib/commercial/purchaser.ts": customerPurchaser,
       "docs/admin/com-prod-01.md": text => customerPurchaser(text) && text.includes("permitted customer"),
+      // Telloya marketing privacy: the enquirer's basis, not the operator's identity.
+      "apps/telloya/lib/legal-notices.ts": telloyaEnquirerBasis,
+      "apps/telloya/app/legal-pages.test.tsx": telloyaEnquirerBasis,
+      "docs/telloya/marketing/issue-605-decision-register.md": telloyaEnquirerBasis,
+      "docs/telloya/marketing/issue-605-legal-text-diff.md": telloyaEnquirerBasis,
+      "scripts/smoke-telloya.mjs": telloyaEnquirerBasis,
     })
     expect([...new Set(matches.map(match => match.file))].sort()).toEqual([
       "app/about/content.test.ts",
@@ -67,10 +75,15 @@ describe("legacy legal identity", () => {
       "apps/admin/lib/commercial/establishment-command.test.ts",
       "apps/admin/lib/commercial/purchaser.test.ts",
       "apps/admin/lib/commercial/purchaser.ts",
+      "apps/telloya/app/legal-pages.test.tsx",
+      "apps/telloya/lib/legal-notices.ts",
       "components/legal-page.test.tsx",
       "docs/admin/com-prod-01.md",
+      "docs/telloya/marketing/issue-605-decision-register.md",
+      "docs/telloya/marketing/issue-605-legal-text-diff.md",
       "lib/legal-identity-audit.test.ts",
       "lib/resource-articles/google-business-profile-appeal-evidence-checklist.tsx",
+      "scripts/smoke-telloya.mjs",
     ])
   })
 

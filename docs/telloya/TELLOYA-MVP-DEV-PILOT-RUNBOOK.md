@@ -2,7 +2,7 @@
 
 Reference `VC-26-W6WUPJ` (ABC Plumbing). This runbook is for one supervised DEV rehearsal after review. It does not place a chargeable call, send a real email, buy a number, apply a hosted migration, or turn live answering on. Stop at the first failed check.
 
-The repository ledger records `20261213000000` as the applied head (158 applied). `20261213210000` is migration 159 and is the only pending file. Do not replay `20261213000000`. Do not apply `20261213210000` until the owner approves that one file.
+The repository ledger records `20261213210000` as the applied head (159 applied). `20261214000000` is the only pending file. Do not replay `20261213210000`. Do not apply `20261214000000` until the owner approves that one file.
 
 ## Migration that this package adds
 
@@ -12,9 +12,11 @@ The repository ledger records `20261213000000` as the applied head (158 applied)
 - MD5 `8f255c3d46565d191006164d9aab7020`
 - SHA-256 `244f01cc9f5e074b238b7633fe3c058c91789cb7bb9aa7500adfccf7cad6600d`
 - Order: after `20261213000000_telloya_connection_preparation_contract_v1.sql`
-- `containsDataChange` false. `appliedToDev` false. Not safe to replay.
+- `containsDataChange` false. `appliedToDev` true. Not safe to replay. Do not replay this applied file.
 - Purpose: expiring test readiness, isolation taken from a real Retell number read, a test-owned business line, correlated forwarding proof, a customer instruction created without an Admin share, and activation that stays closed while `service_provisions_live_closed` exists.
 - Rollback: do not edit an applied file. This file does not drop `service_provisions_live_closed` and does not set any provision LIVE.
+
+`supabase/migrations/20261214000000_telloya_setup_handover_projection_v1.sql` is the pending repository file. It changes the customer forwarding projection only. It is not applied. Do not apply it from this runbook.
 
 `supabase/pilot/telloya_dev_pilot_release.sql` is not a migration. Loading the file only defines functions. Calling `admin_private.telloya_dev_pilot_release_v1()` is the separately approved DEV step. It is not part of migrate.
 

@@ -113,6 +113,11 @@ function OfferHero({
         <p className="offer-hero-status" role="status">
           {offerStatusLabel(offer, accepted)}
         </p>
+        {accepted && "paymentConfirmed" in offer && offer.paymentConfirmed ? (
+          <p className="offer-hero-actions">
+            <a className="portal-button" href="/portal/onboarding/setup">Continue setup</a>
+          </p>
+        ) : null}
       </div>
     </header>
   )
@@ -175,7 +180,7 @@ export function OfferView({
               <p>
                 Your offer is accepted{offer.acceptedAt && when(offer.acceptedAt) ? ` as of ${when(offer.acceptedAt)}` : ""}.
                 {offer.paymentConfirmed
-                  ? " Payment is confirmed. This page is the accepted offer record. Continue setup is separate and does not turn the receptionist on."
+                  ? " Payment is confirmed. This page keeps the accepted agreement, the payment record, and the receipt. It does not take another payment or turn the receptionist on."
                   : " Secure payment is the next milestone. Service setup starts only after payment is confirmed."}
               </p>
               <dl className="offer-facts">
@@ -200,7 +205,7 @@ export function OfferView({
               </dl>
               {offer.paymentConfirmed ? (
                 <p className="onboarding-banner" role="status">
-                  Payment verified. <a href="/portal/onboarding/setup">Continue setup</a>
+                  Payment verified. Setup continues from the button at the top of this page.
                 </p>
               ) : offer.payment?.state === "started" ? (
                 <p className="onboarding-banner" role="status">{COMMERCIAL_VERIFICATION_MESSAGE}</p>

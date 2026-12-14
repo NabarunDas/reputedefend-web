@@ -68,6 +68,10 @@ describe("Telloya product journey", () => {
     expect(card.context).toBe("ABC Plumbing · Growth plan")
     expect(card.context).not.toContain("ABC Plumbing: Pending")
     expect(card.actions.map(action => action.label)).toEqual(["Continue setup", "View accepted offer"])
+    const owned = presentProducts(sources({
+      telloyaServices: { status: "ready", services: [service({ setupOwner: "telloya" })] },
+    }))[2]
+    expect(owned.actions[0].label).toBe("View setup")
     expect(card.actions[0].href).toBe("/portal/onboarding/setup")
     expect(card.attention).toBeNull()
   })
@@ -91,8 +95,13 @@ describe("Telloya product journey", () => {
       },
       telloyaServices: { status: "unavailable" },
     }))[2]
-    expect(card.actions.some(action => action.kind === "view_setup")).toBe(false)
+    expect(card.actions[0]).toMatchObject({ label: "Try Setup Centre again", kind: "view_setup", href: "/portal/onboarding/setup" })
+    expect(card.actions.map(action => action.label)).toContain("Contact support")
+    const offer = card.actions.findIndex(action => action.kind === "view_accepted_offer")
+    if (offer >= 0) expect(offer).toBeGreaterThan(0)
+    expect(card.actions.some(action => action.kind === "complete_payment")).toBe(false)
     expect(card.statusLabel).not.toBe("Setup in progress")
+    expect(card.unavailableReason).toMatch(/Do not start another payment/)
   })
 
   it("opens an active service and does not make the accepted offer the primary action", () => {

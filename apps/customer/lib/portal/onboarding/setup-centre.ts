@@ -602,28 +602,28 @@ export function presentSetupCentre(
           label: "Connection assistance",
           kind: "connection",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "This provider is not suitable for standard call forwarding. Message Telloya support. Managed telephony is not offered, and the receptionist is not answering live calls.",
+          note: "This provider is not suitable for standard call forwarding. Managed telephony is not offered. Message Telloya support. A direct test does not verify forwarding, and the receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted" && connectionPosture === "awaiting_verification"
       ? {
           label: "Awaiting verification",
           kind: "deferred",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "You have confirmed the configuration. Telloya still has to verify the forwarded call. The receptionist is not answering live calls.",
+          note: "You confirmed the settings. Telloya has not verified a forwarded call. A direct test is a separate check, and the receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted" && (connectionReleased || connectionPosture === "configure")
       ? {
           label: "Telephone connection",
           kind: "connection",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "You need to configure your telephone. Saying you have configured forwarding is not a technical check, and the receptionist is not answering live calls.",
+          note: "Saying you have configured forwarding is not a technical check. A direct test does not verify forwarding, and the receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted"
       ? {
           label: "Waiting for Telloya",
           kind: "deferred",
-          href: null,
-          note: "We'll let you know when it's time to connect your business phone. No action is needed from you right now. The receptionist is not answering live calls.",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
+          note: "No action is needed from you until Telloya says the connection can be tested. The receptionist is not answering live calls.",
         }
     : preferenceReview?.customerState === "ready_for_review"
       ? {

@@ -2,6 +2,7 @@ import type { CustomerDashboard } from "@/lib/portal/cases/parse"
 import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import type { OnboardingRead, OnboardingRequestView } from "@/lib/portal/onboarding/types"
 import { telloyaWorkspaceEnabled } from "@/lib/portal/telloya/flag"
+import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 import { discoverAction, requestAccessAction } from "./enquiry"
 
 /**
@@ -130,6 +131,8 @@ export type TelloyaServiceRecord = {
   plan: "Basic" | "Growth" | "Pro" | "Custom" | null
   financialStatus: "awaiting_payment" | "verified" | "unverified"
   operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+  /** Who can move the current setup step. Absent means the customer can continue. */
+  setupOwner?: "customer" | "telloya"
 }
 
 export type TelloyaServiceRead =
@@ -662,6 +665,19 @@ const ENDED_LABELS = new Set(["Suspended", "Expired", "Cancelled"])
  * and not from an accepted offer on its own. A failed handover read leaves the card unchanged.
  */
 function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | undefined): ProductCard {
+  if (services?.status === "unavailable") {
+    const retained = card.actions.filter(action => action.kind !== "complete_payment" && action.kind !== "review_offer" && action.kind !== "view_setup")
+    return {
+      ...card,
+      actions: uniqueActions([
+        { label: "Try Setup Centre again", href: SETUP_HREF, kind: "view_setup" },
+        { label: "Contact support", href: SETUP_CONTACT_SUPPORT_HREF, kind: "enquire" },
+        ...retained,
+      ]),
+      attention: null,
+      unavailableReason: "We couldn't open Setup Centre just now. This does not say whether payment was recorded. Try again, or contact support. Do not start another payment.",
+    }
+  }
   if (!services || services.status !== "ready" || services.services.length === 0) return card
   if (card.statusLabel && ENDED_LABELS.has(card.statusLabel)) return card
   const rows = services.services
@@ -671,7 +687,12 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
   const checking = rows.some(service => service.financialStatus === "unverified")
   const actions: ProductAction[] = []
   if (verifiedSetup.length > 0) {
-    actions.push({ label: "Continue setup", href: SETUP_HREF, kind: "view_setup" })
+    const telloyaOwnsNext = verifiedSetup.every(service => service.setupOwner === "telloya")
+    actions.push({
+      label: telloyaOwnsNext ? "View setup" : "Continue setup",
+      href: SETUP_HREF,
+      kind: "view_setup",
+    })
   }
   if (live.length > 0 && telloyaWorkspaceEnabled()) {
     actions.push(openDashboard("/portal/telloya"))

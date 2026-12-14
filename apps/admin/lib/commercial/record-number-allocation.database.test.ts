@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
+import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 
@@ -1307,7 +1308,7 @@ describe("audited record forwarding instructions", () => {
     expect((handover?.checklist as { state: string }[])[4].state).toBe("planned")
     expect((handover?.checklist as { state: string }[])[5].state).toBe("planned")
     const customer = JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
-    expect(customer).toContain("+441632960441")
+    expect(customer).not.toContain("+441632960441")
     expect(customer).toContain("Unanswered calls")
     expect(customer).toContain(forwardingNotice)
     expect(customer).toContain("Instructions ready — service testing pending")
@@ -1355,7 +1356,7 @@ describe("audited record forwarding instructions", () => {
     const handover = (await rows<{ value: Row }>(`select admin_private.commercial_setup_handover_v1($1) as value`, [armed.prepared.subscription]))[0].value
     expect((handover?.checklist as { state: string }[])[3].state).toBe("planned")
     const customer = JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
-    expect(customer).toContain("+441632960451")
+    expect(customer).not.toContain("+441632960451")
     expect(customer).toContain("Busy calls")
     expect(customer).toContain("Example Carrier")
     expect(customer).not.toContain("+441632960452")
@@ -1379,8 +1380,8 @@ describe("audited record forwarding instructions", () => {
       nextAction: "Verify AI receptionist test call",
     })
     const customer = JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
-    expect(customer).toContain("+441632960461")
-    expect(customer).toContain("+441632960462")
+    expect(customer).not.toContain("+441632960461")
+    expect(customer).not.toContain("+441632960462")
     expect(customer).toContain("Unreachable calls")
     expect(customer).toContain("Unanswered, busy, and unreachable calls")
     expect(customer).not.toContain("agent-0024")
@@ -4961,6 +4962,15 @@ describe("connection preparation draft and record", () => {
     expect((seenGuide.locations as Row[])[0]).toMatchObject({
       stage: "ready", guideShared: true, e164: null, releaseId: null, carrierName: "EE", verified: false, live: false,
     })
+    const guideHandover = await rpc<Row>("customer_portal_setup_handover_v1", [session])
+    expect(JSON.stringify(guideHandover)).not.toContain(allocated)
+    const parsedGuide = parseSetupHandover(guideHandover)
+    expect(parsedGuide?.[0].financialStatus).toBe("verified")
+    expect(parsedGuide?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      connectionEvidence: "guide",
+      e164: null,
+    })
+    expect(JSON.stringify(parsedGuide)).not.toContain(allocated)
     const confirmGuide = randomUUID()
     const guideConfirmed = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session, confirmGuide,
@@ -4978,6 +4988,12 @@ describe("connection preparation draft and record", () => {
       "select count(*)::int as count from admin_private.commercial_connection_events where subscription_id = $1 and operation = 'confirm_forwarding'",
       [subscription],
     )).toEqual([{ count: 0 }])
+    const acknowledgedHandover = parseSetupHandover(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
+    expect(acknowledgedHandover?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      connectionEvidence: "guide",
+      e164: null,
+    })
+    expect(JSON.stringify(acknowledgedHandover)).not.toContain(allocated)
     expect(await rows<{ operation: string; instruction_version: number }>(
       `select operation, instruction_version
        from admin_private.commercial_connection_events
@@ -5133,6 +5149,14 @@ describe("connection preparation draft and record", () => {
     expect((visible.locations as Row[])[0]).toMatchObject({
       stage: "ready", e164: allocated, releaseId: released.releaseId, guideShared: false, verified: false, live: false,
     })
+    const releasedHandover = await rpc<Row>("customer_portal_setup_handover_v1", [session])
+    expect(JSON.stringify(releasedHandover)).toContain(allocated)
+    const parsedReleased = parseSetupHandover(releasedHandover)
+    expect(parsedReleased?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      connectionEvidence: "released",
+      e164: allocated,
+    })
+    expect(JSON.stringify(parsedReleased)).not.toMatch(/call forwarding verified|receptionist is answering calls|service activated/i)
     await db.exec("SAVEPOINT changed_business_number")
     const currentSession = (await rows<{ id: string }>(
       `insert into admin_private.commercial_telephone_test_sessions(
@@ -5193,6 +5217,7 @@ describe("connection preparation draft and record", () => {
       [subscription, high],
     )
     expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0].checkStatus).not.toBe("verified")
+    expect(JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))).not.toContain(allocated)
     expect((await rows<{ value: Row }>(
       "select admin_private.connection_call_evidence_v1($1, $2, 'call_current_business_number') as value",
       [subscription, high],
@@ -5208,6 +5233,7 @@ describe("connection preparation draft and record", () => {
     expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0]).toMatchObject({
       e164: null, releaseId: null,
     })
+    expect(JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))).not.toContain(allocated)
     await db.query(
       `update admin_private.commercial_connection_test_readiness
        set expires_at = pg_catalog.now() - interval '1 minute'

@@ -123,7 +123,11 @@ describe("production environment contract", () => {
 
   it("treats a variable only test code reads as TEST_ONLY", () => {
     const testOnly = [...allReads.keys()].filter(name => !productionReads.has(name)).sort()
-    expect(testOnly).toEqual(["AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE", "VITEST"])
+    expect(testOnly).toEqual([
+      "AWS_ROLE_ARN",
+      "AWS_WEB_IDENTITY_TOKEN_FILE",
+      "VITEST",
+    ])
     for (const name of testOnly) {
       expect(variable(name)?.classification).toBe("TEST_ONLY")
       expect(variable(name)?.atAdminCutover).toBe("ABSENT")

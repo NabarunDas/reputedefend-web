@@ -5,6 +5,7 @@ import { readTelloyaGaMeasurementId, telloyaAnalyticsCollectionAllowed } from "@
 import { brandHomeLabel } from "@/lib/brand"
 import { publicLegalDisclosure } from "../../../lib/legal"
 import { footerContent } from "@/lib/content"
+import { getCustomerPortalHref } from "@/lib/customer-portal"
 
 export function Footer({ deploymentEnvironment }: { deploymentEnvironment?: string }) {
   const currentYear = new Date().getFullYear()
@@ -25,18 +26,19 @@ export function Footer({ deploymentEnvironment }: { deploymentEnvironment?: stri
             <div key={section.title} className="footer-section">
               <h3 className="footer-section-title">{section.title}</h3>
               {section.links.map((link) => {
-                const isExternal = link.href.startsWith("http")
+                const href = link.label === "Customer Login" ? getCustomerPortalHref() : link.href
+                const isExternal = href.startsWith("http")
                 return isExternal ? (
                   <a
-                    key={link.href}
-                    href={link.href}
+                    key={`${section.title}-${link.label}`}
+                    href={href}
                     className="footer-link"
                     rel="noopener noreferrer"
                   >
                     {link.label}
                   </a>
                 ) : (
-                  <Link key={link.href} href={link.href} className="footer-link">
+                  <Link key={`${section.title}-${link.label}`} href={href} className="footer-link">
                     {link.label}
                   </Link>
                 )

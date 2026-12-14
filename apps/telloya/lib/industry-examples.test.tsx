@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest"
 import { afterEach, describe, expect, it } from "vitest"
 import Industries from "@/app/industries/page"
-import { industriesContent, personalisedDemoOffer } from "@/lib/content"
+import { homepageContent, industriesContent, personalisedDemoOffer } from "@/lib/content"
 
 afterEach(() => cleanup())
 
@@ -42,6 +42,15 @@ describe("industry illustrative examples", () => {
     expect(spoken).not.toMatch(/testimonial|customers say|% of customers|guaranteed callback|appointment is booked|engineer is on the way/i)
     expect(spoken).not.toMatch(/\bdiagnoses\b|\bdispatches\b|\bbooks an appointment\b/i)
     expect(JSON.stringify(industriesContent.industries)).not.toMatch(/\bfree\b/i)
+  })
+
+  it("anchors homepage industry chips to the matching industry headings", () => {
+    render(<Industries />)
+    for (const industry of homepageContent.audience.industries) {
+      const id = industry.href.split("#")[1]
+      expect(id).toBeTruthy()
+      expect(document.getElementById(id!)).toBeInTheDocument()
+    }
   })
 
   it("keeps the personalised-demo request and the general enquiry after the examples", () => {

@@ -177,7 +177,8 @@ export function denyAdvertisingConsent() {
   window.gtag("consent", "update", { ...DENIED_AD_CONSENT })
 }
 
-export function withdrawAnalytics(measurementId: string) {
+/** Local-only revocation. Does not write localStorage (avoids storage-event loops). */
+export function revokeAnalyticsRuntime(measurementId: string) {
   setGaDisabled(measurementId, true)
   if (typeof window !== "undefined" && typeof window.gtag === "function") {
     window.gtag("consent", "update", {
@@ -187,6 +188,10 @@ export function withdrawAnalytics(measurementId: string) {
   }
   removeAnalyticsCookies()
   removeGoogleAnalyticsScripts()
+}
+
+export function withdrawAnalytics(measurementId: string) {
+  revokeAnalyticsRuntime(measurementId)
   storeConsent("rejected")
 }
 
@@ -241,8 +246,17 @@ export function sendTelloyaLeadConversion(input: {
 
 export function subscribeConsent(onStoreChange: () => void) {
   if (typeof window === "undefined") return () => {}
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === TELLOYA_ANALYTICS_CONSENT_KEY || event.key === null) {
+      onStoreChange()
+    }
+  }
   window.addEventListener(TELLOYA_ANALYTICS_CONSENT_EVENT, onStoreChange)
-  return () => window.removeEventListener(TELLOYA_ANALYTICS_CONSENT_EVENT, onStoreChange)
+  window.addEventListener("storage", onStorage)
+  return () => {
+    window.removeEventListener(TELLOYA_ANALYTICS_CONSENT_EVENT, onStoreChange)
+    window.removeEventListener("storage", onStorage)
+  }
 }
 
 export function getConsentSnapshot() {

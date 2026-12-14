@@ -5,6 +5,7 @@ import { persistGeneralEnquiry } from "@shared/enquiries/intake"
 import type { EnquiryInput } from "@shared/enquiry"
 import type { EnquiryEmailMessage } from "@shared/enquiry-provider"
 import { POST } from "@/app/api/telloya/enquiry/route"
+import { resetEnquiryRateLimit } from "@shared/enquiry-rate-limit"
 import { persistTelloyaEnquiry } from "./telloya-enquiry-intake"
 import { telloyaEnquiryToPayload, validateTelloyaEnquiry, type TelloyaEnquiryInput } from "./telloya-enquiry"
 
@@ -355,15 +356,22 @@ describe("Telloya enquiry handover", () => {
     expect(await disabled.json()).toMatchObject({ ok: false, code: "SERVICE_UNAVAILABLE" })
 
     process.env.TELLOYA_ENQUIRY_ENABLED = "true"
+    resetEnquiryRateLimit()
     const malformed = await POST(new Request("http://127.0.0.1/api/telloya/enquiry", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        "x-vercel-forwarded-for": "203.0.113.10",
+      },
       body: "{",
     }))
     expect(malformed.status).toBe(400)
     const missingKey = await POST(new Request("http://127.0.0.1/api/telloya/enquiry", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        "x-vercel-forwarded-for": "203.0.113.10",
+      },
       body: JSON.stringify(requestBody({ submissionKey: "not-a-uuid" })),
     }))
     expect(missingKey.status).toBe(400)

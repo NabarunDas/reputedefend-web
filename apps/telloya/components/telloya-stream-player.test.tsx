@@ -26,14 +26,23 @@ describe("Telloya Stream player", () => {
     expect(telloyaStreamPlayer.iframeSrc.startsWith(`${telloyaStreamPlayer.frameOrigin}/`)).toBe(true)
   })
 
+  it("keeps the film transcript pending a verified source and offers retry copy", () => {
+    render(<TelloyaStreamPlayer />)
+    expect(screen.getByText("Film transcript")).toBeInTheDocument()
+    expect(telloyaStreamPlayer.transcriptStatus).toBe("pending-verified-source")
+    expect(telloyaStreamPlayer.transcriptNote).toMatch(/has not been supplied/)
+    expect(telloyaStreamPlayer.errorLabel).toMatch(/did not load/)
+    expect(telloyaStreamPlayer.sampleHref).toBe("/demo")
+  })
+
   it("adds a homepage preview without replacing the hero, and keeps the interactive demo", () => {
     const { unmount } = render(<HomePage />)
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Don't Let Missed Calls")
     expect(screen.getByRole("heading", { name: /See Telloya in action/i })).toBeInTheDocument()
     expect(screen.getByText("See how Telloya helps businesses respond to missed-call enquiries while they stay focused on their work.")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Try the interactive sample/i })).toHaveAttribute("href", "/demo")
-    expect(document.querySelector("img[src='/brand/telloya-cinematic-console.webp']")).toBeTruthy()
-    expect(document.querySelector("img[src='/demo/telloya-film-poster.webp']")).toBeNull()
+    expect(document.querySelector("source[srcset='/brand/telloya-hero-illustration-mobile.webp']")).toBeTruthy()
+    expect(document.querySelector("img[src='/demo/telloya-film-poster.webp']")).toBeTruthy()
     expect(screen.queryByText("Featured demonstration")).not.toBeInTheDocument()
     expect(document.querySelector("iframe")).toBeNull()
     unmount()

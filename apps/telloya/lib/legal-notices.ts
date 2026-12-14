@@ -104,6 +104,22 @@ export const websiteTerms = {
         { kind: "p", text: "Governing law, jurisdiction, liability and service credits are not set out in these terms. They remain for legal review and must not be inferred from this page." },
       ],
     },
+    {
+      id: "outstanding-decisions",
+      title: "Decisions still required",
+      blocks: [
+        { kind: "p", text: "This page remains a draft. The following items are not decided here and must not be treated as current Telloya service terms:" },
+        {
+          kind: "list",
+          items: [
+            "Lawful basis, processor contracts and international transfers for a paid voice service",
+            "Call recording, transcript and summary retention for a paid service",
+            "Cancellation, refunds and any cooling-off right",
+            "Automatic deletion — the 90-day marketing-enquiry target is not operating",
+          ],
+        },
+      ],
+    },
   ],
 } as const satisfies { eyebrow: string; title: string; lead: string; sections: readonly LegalSection[] }
 
@@ -222,6 +238,23 @@ export const privacyNotice = {
         { kind: "p", text: "Where data-protection law gives you these rights, you can ask for access to personal information, correction, deletion, restriction of processing, or objection, or for a copy of information you provided. The rights that apply depend on your situation." },
         { kind: "p", text: "To make a request, email the address above. We may ask for enough information to find the enquiry and to check that we are dealing with the right person. You may also be able to complain to a supervisory authority where you live, work, or where you believe a problem occurred." },
         { kind: "p", text: "Asking for deletion does not, by itself, show that the 90-day deletion control described above is already running." },
+      ],
+    },
+    {
+      id: "outstanding-decisions",
+      title: "Decisions still required",
+      blocks: [
+        { kind: "p", text: "This notice remains a draft. The following items still need owner and legal decisions before a paid Telloya service:" },
+        {
+          kind: "list",
+          items: [
+            "Lawful basis for a paid voice service",
+            "Signed processor contracts and international-transfer arrangements",
+            "Call recording and transcript retention for a paid service",
+            "Cancellation and refunds",
+            "Automatic deletion — the 90-day marketing-enquiry target is not operating",
+          ],
+        },
       ],
     },
     {

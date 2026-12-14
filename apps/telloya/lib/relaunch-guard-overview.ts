@@ -6,7 +6,7 @@ export const relaunchGuardOverview = {
   seo: {
     title: "Relaunch Guard",
     description:
-      "Relaunch Guard is ProfileRelaunch's optional Google Business Profile monitoring service. Manual morning and evening checks, human-reviewed email guidance, and a separate monthly fee per paid Guard location.",
+      "Relaunch Guard is ProfileRelaunch's optional Google Business Profile monitoring service. Manual morning and evening checks, human-reviewed email guidance, and a separate monthly fee per monitored location.",
   },
   hero: {
     eyebrow: "Optional ProfileRelaunch service",
@@ -55,7 +55,7 @@ export const relaunchGuardOverview = {
   },
   price: {
     title: "A separate monthly fee",
-    amount: `${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per paid Guard location per month`,
+    amount: `${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per monitored location per month`,
     independence: "Guard is its own subscription. It can be added to a Telloya plan, and it can also be arranged on its own with ProfileRelaunch.",
     entitlement: commercialCopy.guardOnly,
     interest: "Selecting Guard on a Telloya enquiry records interest only. It is not a Guard purchase and it does not start monitoring.",

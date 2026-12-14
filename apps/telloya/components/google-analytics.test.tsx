@@ -160,6 +160,41 @@ describe("TelloyaGoogleAnalytics", () => {
     expect(JSON.stringify(window.dataLayer)).not.toMatch(/TY-|submissionKey|ref=/)
   })
 
+  it("revokes a previously initialized runtime in a second tab without rewriting storage", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TELLOYA_GA_MEASUREMENT_ID", TEST_ID)
+    acceptAnalytics(TEST_ID)
+    const view = render(<TelloyaGoogleAnalytics measurementId={TEST_ID} deploymentEnvironment="production" />)
+    await waitFor(() => expect(pageViewCount()).toBe(1))
+    const script = document.createElement("script")
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${TEST_ID}`
+    document.body.appendChild(script)
+    const setter = vi.fn()
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () => `_ga=GA1.1.1; _ga_${TEST_ID.replace("G-", "")}=GS1.1.1`,
+      set: setter,
+    })
+    window.localStorage.setItem(TELLOYA_ANALYTICS_CONSENT_KEY, "rejected")
+    const setItem = vi.spyOn(Storage.prototype, "setItem")
+    window.dispatchEvent(new StorageEvent("storage", { key: TELLOYA_ANALYTICS_CONSENT_KEY, newValue: "rejected" }))
+    view.rerender(<TelloyaGoogleAnalytics measurementId={TEST_ID} deploymentEnvironment="production" />)
+    await waitFor(() => expect(document.querySelector("[data-testid='ga-external-script']")).toBeNull())
+    expect(setItem).not.toHaveBeenCalled()
+    expect((window as unknown as Record<string, unknown>)[`ga-disable-${TEST_ID}`]).toBe(true)
+    const denied = (window.dataLayer ?? [])
+      .map((entry) => Array.from(entry as ArrayLike<unknown>))
+      .some((values) => values[0] === "consent" && values[1] === "update" && (values[2] as { analytics_storage?: string })?.analytics_storage === "denied")
+    expect(denied).toBe(true)
+    expect(JSON.stringify(Array.from(window.dataLayer ?? []).map((entry) => Array.from(entry as ArrayLike<unknown>)))).not.toMatch(/ada@|email=/)
+    expect(document.querySelector("script[src*='googletagmanager.com/gtag/js']")).toBeNull()
+    expect(setter.mock.calls.some((call) => String(call[0]).startsWith("_ga="))).toBe(true)
+    navigation.pathname = "/enquire?email=ada@example.com"
+    view.rerender(<TelloyaGoogleAnalytics measurementId={TEST_ID} deploymentEnvironment="production" />)
+    expect(pageViewCount()).toBe(1)
+    expect(sendTelloyaLeadConversion({ planTier: "pro", guardInterested: false })).toBe(false)
+    setItem.mockRestore()
+  })
+
   it("stops further reporting after withdrawal", async () => {
     vi.stubEnv("NEXT_PUBLIC_TELLOYA_GA_MEASUREMENT_ID", TEST_ID)
     acceptAnalytics(TEST_ID)

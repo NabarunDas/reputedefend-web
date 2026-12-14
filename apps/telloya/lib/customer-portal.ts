@@ -26,15 +26,22 @@ function trimEnv(value: string | undefined) {
  * No arbitrary destinations are allowed through environment variables or query parameters.
  * This prevents separate Telloya login and preserves existing customer OTP/session implementation.
  */
-export function getCustomerPortalHref(): string {
-  const vercelEnv = trimEnv(process.env.VERCEL_ENV)
-  const gitRef = trimEnv(process.env.VERCEL_GIT_COMMIT_REF)
-  
+export function getCustomerPortalHref(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const vercelEnv = trimEnv(env.VERCEL_ENV)
+  const gitRef = trimEnv(env.VERCEL_GIT_COMMIT_REF)
+
+  // A launched public site must never expose the DEV portal, even on a preview host.
+  if (trimEnv(env.TELLOYA_LAUNCHED) === "true") {
+    return PRODUCTION_CUSTOMER_PORTAL_HREF
+  }
+
   // Only the approved develop preview uses DEV portal
   if (vercelEnv === "preview" && gitRef === "develop") {
     return DEV_CUSTOMER_PORTAL_HREF
   }
-  
+
   // Everything else uses production portal (safest default)
   return PRODUCTION_CUSTOMER_PORTAL_HREF
 }

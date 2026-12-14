@@ -9,6 +9,7 @@ import {
   getConsentSnapshot,
   publishTelloyaAnalyticsEnvironment,
   readTelloyaGaMeasurementId,
+  revokeAnalyticsRuntime,
   sendSanitizedPageView,
   subscribeConsent,
   telloyaAnalyticsCollectionAllowed,
@@ -67,8 +68,11 @@ export function TelloyaGoogleAnalytics({
   }
 
   useEffect(() => {
-    if (consent === "rejected") resetTelloyaAnalyticsRuntime()
-  }, [consent])
+    if (consent === "rejected" && id) {
+      revokeAnalyticsRuntime(id)
+      resetTelloyaAnalyticsRuntime()
+    }
+  }, [consent, id])
 
   useEffect(() => {
     if (!enabled || !id) {

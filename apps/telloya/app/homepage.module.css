@@ -68,8 +68,8 @@
 .worldLandscape {
   position: absolute;
   inset-inline: -3%;
-  top: 45%;
-  height: 59%;
+  top: 61%;
+  height: 43%;
   overflow: hidden;
   /* No border / padding / radius: the entire landscape bleeds off-screen. */
   mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 78%, rgba(0,0,0,.93) 88%, transparent 100%);
@@ -123,8 +123,29 @@
   color: rgba(244,248,239,.84);
   font-size: clamp(1rem, 1.17vw, 1.15rem);
   line-height: 1.48;
-  margin: 14px 0 18px;
+  margin: 14px 0 10px;
   text-shadow: 0 1px 15px #001c16;
+}
+.heroCompatibility {
+  max-width: 720px;
+  margin: 0 0 16px;
+  color: rgba(223, 255, 207, .82);
+  font-size: .92rem;
+  line-height: 1.45;
+}
+.heroIllustration {
+  margin: 16px 0 0;
+  max-width: 46rem;
+  padding: 10px 16px;
+  border-radius: 14px;
+  color: #eaf8e6;
+  font-size: .8rem;
+  line-height: 1.45;
+  background: rgba(0, 16, 12, .78);
+  border: 1px solid rgba(176, 244, 175, .28);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 .heroActions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .primaryCta, .glassCta {
@@ -239,7 +260,7 @@
 .leadCard dl div {display:grid; grid-template-columns:110px 1fr; padding-block:9px; border-top:1px solid rgba(199,250,190,.13); gap:18px; font-size:.9rem; }
 .leadCard dt {color:#b2c9b9;} .leadCard dd {margin:0;color:#eff9ed;}
 .exampleDisclaimer {color:#a8bdaf; font-size:.72rem; padding-top:18px; margin:0; }
-.film { padding-block: 96px; border-bottom: 1px solid rgba(198,242,188,.16); }
+.film { scroll-margin-top: 96px; padding-block: 96px; border-bottom: 1px solid rgba(198,242,188,.16); }
 .filmLink { display:inline-flex; align-items:center; gap:8px; margin-top:18px; color:#c9ff9a; font-weight:700; border-bottom:1px solid rgba(193,250,148,.38); padding-bottom:4px; }
 .industries {padding-block:96px; border-bottom:1px solid rgba(198,242,188,.16); }
 .industryGrid {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; }
@@ -300,13 +321,13 @@
 @media (max-width:1100px){
   .challenge{grid-template-columns:.93fr 1.15fr;gap:30px;} .callBeacon{display:none;}
   .industryGrid{grid-template-columns:repeat(3,1fr);} .benefitGrid{grid-template-columns:repeat(2,1fr);}
-  .hero {height:860px;min-height:820px;} .worldLandscape{top:49%;height:55%;}
+  .hero {height:860px;min-height:820px;} .worldLandscape{top:58%;height:46%;}
 }
 @media (max-width:760px){
   .page{--home-wrap:calc(100% - 38px);} .hero{height:790px;min-height:730px;}
   .heroCopy{padding-top:119px;} .heroTitle{font-size:clamp(2.8rem,7.3vw,4.5rem);}
   .heroSubtitle{max-width:540px;}
-  .worldLandscape{inset-inline:-20%;top:55%;height:49%;}
+  .worldLandscape{inset-inline:-20%;top:62%;height:42%;}
   .worldImage{object-position:center 52%;}
   .heroScroll{display:none;}
   .valueRibbon{grid-template-columns:repeat(2,1fr);gap:0;padding:10px 15px;} .valueRibbon>div{border:0!important;justify-content:flex-start;padding:12px;}
@@ -317,14 +338,16 @@
   .faq{grid-template-columns:1fr;gap:18px;}.demoInvite,.finalCta{flex-direction:column;align-items:flex-start;}
 }
 @media (max-width:520px){
-  .hero{height:890px;min-height:850px;}
+  .hero{height:1020px;min-height:980px;}
   .heroCopy{padding-top:114px;width:calc(100% - 32px);}
+  .heroCompatibility{font-size:.84rem;margin-bottom:12px;}
+  .heroIllustration{font-size:.72rem;padding:8px 12px;margin-top:12px;}
   .heroEyebrow{font-size:.57rem;letter-spacing:.14em;}
   .heroTitle{font-size:clamp(2.15rem,8.4vw,3rem);letter-spacing:-.05em;}
   .heroSubtitle{font-size:.91rem;line-height:1.5;margin-top:14px;margin-bottom:18px;max-width:335px;}
   .heroActions{flex-direction:column;align-items:center;gap:10px;width:min(320px,100%);}
   .primaryCta,.glassCta{width:100%;min-height:49px;padding:12px 18px;font-size:.88rem;}
-  .worldLandscape{top:64%;height:40%;inset-inline:-16%;}
+  .worldLandscape{top:78%;height:26%;inset-inline:-16%;}
   .worldImage{object-position:center 53%;}
   .valueRibbon{grid-template-columns:1fr;margin-top:0;padding:11px 17px;border-radius:18px;}
   .valueRibbon>div{justify-content:flex-start;font-size:.75rem;padding:8px;}

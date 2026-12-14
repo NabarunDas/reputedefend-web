@@ -38,7 +38,8 @@ export default function Pricing() {
             {plans.map((plan) => (
               <article 
                 key={plan.tier} 
-                className={`${styles.planCard} ${plan.popular ? styles.popularPlan : ""}`}
+                id={`plan-${plan.tier}`}
+                className={`${styles.planCard} ${plan.popular ? styles.popularPlan : ""} ${plan.tier === "custom" ? styles.customPlan : ""}`}
                 data-tier={plan.tier}
               >
                 {plan.popular && <div className={styles.popularBadge}>Recommended</div>}
@@ -87,6 +88,9 @@ export default function Pricing() {
               ))}
             </ul>
             <p className={styles.standardIncludesNote}>{standardIncludes.note}</p>
+            <p className={styles.standardIncludesNote}>
+              {setup.points[0]?.description} Extra minutes are opt-in at the published per-minute rate with a spending cap you set. What happens if included minutes or that cap are used up is confirmed in the subscription agreement, not on this page.
+            </p>
           </div>
         </section>
 
@@ -151,6 +155,7 @@ export default function Pricing() {
               {comparison.title}
             </h2>
             <p className={styles.sectionLead}>{comparison.lead}</p>
+            <p className={styles.sectionLead}>{comparison.customNote}</p>
           </div>
           <ComparisonScroller>
             <table className={styles.comparisonTable}>

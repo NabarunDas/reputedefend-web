@@ -25,7 +25,9 @@ The approved original source is retained in the delivered brand archive
 - `telloya-icon-180.png` — Apple touch icon
 - `telloya-icon-192.png`, `telloya-icon-512.png` — application icons
 - `telloya-social-share.webp` — social sharing card from the exact approved original background
-- Existing `telloya-cinematic-console*.webp` — approved homepage hero artwork; unchanged
+- Existing `telloya-cinematic-console*.webp` — approved cinematic scenery shared with the customer brand set. Byte-for-byte parity with `apps/customer/public/brand/` is required. Do not replace these files with marketing-only illustrations.
+- `telloya-hero-illustration.webp` and `telloya-hero-illustration-mobile.webp` — Telloya-marketing-only homepage hero. Issue #603 uses a fictional UK number (`020 7946 0123`) and “Capture details” in place of the US `+1 (555)` / “Create follow-up” display. The HTML caption labels the display as illustrative.
+- `telloya-film-poster.webp` uses the UK illustrative console for the demo film poster.
 
 ## Branding and environment boundaries
 

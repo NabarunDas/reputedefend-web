@@ -2,6 +2,20 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { POST } from "./route"
 import type { TelloyaEnquiryRequest } from "@/lib/enquiry-contract"
 import { legalIdentity } from "@/lib/legal"
+import { ENQUIRY_MAX_BODY_BYTES } from "@/lib/enquiry-http"
+import { resetEnquiryRateLimit } from "@shared/enquiry-rate-limit"
+
+function identifiedRequest(body: string, extraHeaders: Record<string, string> = {}) {
+  return new Request("http://localhost:3000/api/telloya/enquiry", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-vercel-forwarded-for": "203.0.113.10",
+      ...extraHeaders,
+    },
+    body,
+  })
+}
 
 describe("POST /api/telloya/enquiry", () => {
   const validPayload: TelloyaEnquiryRequest = {
@@ -122,6 +136,7 @@ describe("POST /api/telloya/enquiry", () => {
     beforeEach(() => {
       originalEnv = process.env.TELLOYA_ENQUIRY_ENABLED
       process.env.TELLOYA_ENQUIRY_ENABLED = "true"
+      resetEnquiryRateLimit()
     })
 
     afterEach(() => {
@@ -142,11 +157,7 @@ describe("POST /api/telloya/enquiry", () => {
         submissionKey: crypto.randomUUID(),
       }
 
-      const request = new Request("http://localhost:3000/api/telloya/enquiry", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(invalidPayload),
-      })
+      const request = identifiedRequest(JSON.stringify(invalidPayload))
 
       const response = await POST(request)
       const json = await response.json()
@@ -159,17 +170,13 @@ describe("POST /api/telloya/enquiry", () => {
       expect(json.errors.email).toBeTruthy()
     })
 
-    it("should reject oversized payloads", async () => {
+    it("should reject oversized payloads before the persistent limiter", async () => {
       const hugePayload = {
         ...validPayload,
         trade: "x".repeat(200000),
       }
-
-      const request = new Request("http://localhost:3000/api/telloya/enquiry", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(hugePayload),
-      })
+      const body = JSON.stringify(hugePayload)
+      const request = identifiedRequest(body, { "content-length": String(body.length) })
 
       const response = await POST(request)
       const json = await response.json()
@@ -178,12 +185,31 @@ describe("POST /api/telloya/enquiry", () => {
       expect(response.status).toBe(413)
     })
 
-    it("should reject malformed JSON", async () => {
+    it("rejects a declared Content-Length over the limit without identifying the client", async () => {
       const request = new Request("http://localhost:3000/api/telloya/enquiry", {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "{ invalid json",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(ENQUIRY_MAX_BODY_BYTES + 1),
+        },
+        body: "{}",
       })
+      const response = await POST(request)
+      expect(response.status).toBe(413)
+    })
+
+    it("applies the persistent limiter before schema validation", async () => {
+      const invalid = JSON.stringify({ product: "", businessName: "", privacyAccepted: false })
+      let lastStatus = 0
+      for (let i = 0; i < 9; i += 1) {
+        const response = await POST(identifiedRequest(invalid))
+        lastStatus = response.status
+      }
+      expect(lastStatus).toBe(429)
+    })
+
+    it("should reject malformed JSON", async () => {
+      const request = identifiedRequest("{ invalid json")
 
       const response = await POST(request)
       const json = await response.json()

@@ -16,11 +16,6 @@
 .page :is(h1,h2,h3,p,ul,ol,dl) { margin-block-start: 0; }
 .page :is(a,button,summary):focus-visible { outline: 3px solid #d9ff94; outline-offset: 5px; }
 
-.hero {
-  min-height: 385px;
-  padding: clamp(116px, 13vh, 145px) 0 clamp(38px, 5vh, 54px);
-}
-
 .heroTitle {
   display: flex;
   flex-direction: column;
@@ -45,44 +40,6 @@
   color: #d0ff9c;
   font-size: .82rem;
   font-weight: 700;
-}
-
-/* Trust strip */
-.trustStrip {
-  position: relative;
-  background: rgba(11,82,54,.42);
-  border-top: 1px solid rgba(176, 244, 175, .22);
-  border-bottom: 1px solid rgba(176, 244, 175, .22);
-  padding: 22px 0;
-}
-
-.trustStrip ul {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(20px, 4vw, 48px);
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  max-width: 1100px;
-  margin-inline: auto;
-}
-
-.trustStrip li {
-  color: #eaf9e7;
-  font-size: .88rem;
-  font-weight: 650;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.trustStrip li::before {
-  content: "✓";
-  color: #bafa8a;
-  font-weight: 800;
-  font-size: 1.1rem;
 }
 
 /* Main content layout */
@@ -210,14 +167,6 @@
     width: calc(100% - 38px);
   }
   
-  .trustStrip ul {
-    gap: 16px;
-  }
-  
-  .trustStrip li {
-    font-size: .82rem;
-  }
-  
   .process,
   .info {
     padding: 26px;
@@ -231,11 +180,6 @@
 }
 
 @media (max-width: 520px) {
-  .hero {
-    min-height: 400px;
-    padding: 100px 0 50px;
-  }
-  
   .heroContent {
     width: calc(100% - 32px);
   }
@@ -254,16 +198,6 @@
     width: calc(100% - 32px);
   }
   
-  .trustStrip {
-    padding: 18px 16px;
-  }
-  
-  .trustStrip ul {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  
   .process,
   .info {
     padding: 22px;
@@ -274,8 +208,8 @@
 .hero {
   position: relative;
   isolation: isolate;
-  min-height: 385px;
-  padding: clamp(116px, 13vh, 145px) 0 clamp(38px, 5vh, 54px);
+  min-height: 0;
+  padding: clamp(92px, 10vh, 112px) 0 clamp(20px, 3vh, 28px);
   text-align: center;
   background:
     radial-gradient(ellipse 45% 35% at 50% 25%, rgba(5, 72, 42, .52), transparent 100%),

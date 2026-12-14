@@ -20,36 +20,35 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const primaryLabels = ["How It Works", "Features", "Industries", "Pricing", "Relaunch Guard", "See Example"]
-const primaryHrefs = ["/how-it-works", "/features", "/industries", "/pricing", "/relaunch-guard", "/demo"]
+const primaryLabels = ["How It Works", "Features", "Industries", "Pricing", "See example"]
+const primaryHrefs = ["/how-it-works", "/features", "/industries", "/pricing", "/demo"]
 
 describe("Telloya navigation", () => {
-  it("shows six primary links, with Relaunch Guard after Pricing, and keeps login separate from enquire", () => {
+  it("shows five primary links, keeps Guard out of the masthead, and keeps login separate from the demo request", () => {
     const { container } = render(<Header />)
     const primary = within(container.querySelector(".site-nav-links") as HTMLElement).getAllByRole("link")
     expect(primary.map((link) => link.textContent)).toEqual(primaryLabels)
     expect(primary.map((link) => link.getAttribute("href"))).toEqual(primaryHrefs)
-    expect(primary).toHaveLength(6)
-    expect(primary[4]).toHaveTextContent("Relaunch Guard")
-    expect(primary[4]).toHaveAttribute("href", "/relaunch-guard")
-    expect(primary[5]).toHaveTextContent("See Example")
-    expect(primary[5]).toHaveAttribute("href", "/demo")
-    expect(primary[5]).toHaveAttribute("aria-current", "page")
-    expect(primary.slice(0, 5).every((link) => link.getAttribute("aria-current") === null)).toBe(true)
+    expect(primary).toHaveLength(5)
+    expect(primary[4]).toHaveTextContent("See example")
+    expect(primary[4]).toHaveAttribute("href", "/demo")
+    expect(primary[4]).toHaveAttribute("aria-current", "page")
+    expect(primary.slice(0, 4).every((link) => link.getAttribute("aria-current") === null)).toBe(true)
+    expect(within(container.querySelector(".site-nav-links") as HTMLElement).queryByRole("link", { name: "Relaunch Guard" })).toBeNull()
 
     const desktopLogin = container.querySelector(".site-nav-account")
     const desktopEnquire = container.querySelector(".site-nav-cta .button-secondary")
     expect(desktopLogin).toHaveTextContent("Customer Login")
     expect(desktopLogin).toHaveAttribute("href", getCustomerPortalHref())
-    expect(desktopEnquire).toHaveTextContent("Enquire about Telloya")
-    expect(desktopEnquire).toHaveAttribute("href", "/enquire")
+    expect(desktopEnquire).toHaveTextContent("Request a demo")
+    expect(desktopEnquire).toHaveAttribute("href", "/enquire?intent=personalised-demo")
     expect(navigationContent.account.href).toBe(getCustomerPortalHref())
-    expect(navigationContent.cta).toEqual({ label: "Enquire about Telloya", href: "/enquire" })
+    expect(navigationContent.cta).toEqual({ label: "Request a demo", href: "/enquire?intent=personalised-demo" })
 
     const compactEnquire = container.querySelector(".site-nav-compact-cta")
-    expect(compactEnquire).toHaveTextContent("Enquire")
-    expect(compactEnquire).toHaveAccessibleName("Enquire about Telloya")
-    expect(compactEnquire).toHaveAttribute("href", "/enquire")
+    expect(compactEnquire).toHaveTextContent("Demo")
+    expect(compactEnquire).toHaveAccessibleName("Request a demo")
+    expect(compactEnquire).toHaveAttribute("href", "/enquire?intent=personalised-demo")
   })
 
   it("keeps every header link keyboard reachable and does not submit an enquiry", () => {
@@ -82,13 +81,13 @@ describe("Telloya navigation", () => {
     expect(mobileLinks.map((link) => link.textContent)).toEqual([
       ...primaryLabels,
       "Customer Login",
-      "Enquire about Telloya",
+      "Request a demo",
     ])
     for (const link of mobileLinks) {
       link.focus()
       expect(link).toHaveFocus()
     }
-    expect(within(menu as HTMLElement).getByRole("link", { name: "See Example" })).toHaveAttribute("aria-current", "page")
+    expect(within(menu as HTMLElement).getByRole("link", { name: "See example" })).toHaveAttribute("aria-current", "page")
     expect(within(menu as HTMLElement).getByRole("link", { name: "Customer Login" })).toHaveAttribute("href", getCustomerPortalHref())
 
     const opener = screen.getByRole("button", { name: "Open menu" })
@@ -111,7 +110,7 @@ describe("Telloya navigation", () => {
     expect(opener).toHaveFocus()
 
     fireEvent.click(opener)
-    fireEvent.click(within(menu as HTMLElement).getByRole("link", { name: "Enquire about Telloya" }))
+    fireEvent.click(within(menu as HTMLElement).getByRole("link", { name: "Request a demo" }))
     expect(menu).toHaveAttribute("aria-hidden", "true")
   })
 
@@ -119,10 +118,12 @@ describe("Telloya navigation", () => {
     const { unmount } = render(<HomePage />)
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Don't Let Missed Calls")
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Cost You Customers.")
-    expect(screen.getByRole("link", { name: /See how Telloya works/i })).toHaveAttribute("href", "/how-it-works")
+    expect(screen.getAllByRole("link", { name: /Request a personalised demo/i }).every(
+      (link) => link.getAttribute("href") === "/enquire?intent=personalised-demo",
+    )).toBe(true)
     expect(screen.getByRole("link", { name: "See a Sample Conversation" })).toHaveAttribute("href", "/demo")
-    expect(homepageContent.hero.primaryCta).toBe("See how Telloya works")
-    expect(homepageContent.hero.secondaryCta).toBe("Enquire about Telloya")
+    expect(homepageContent.hero.primaryCta).toBe("Request a personalised demo")
+    expect(homepageContent.hero.secondaryCta).toBe("Watch the demo")
     expect(homepageContent.example.demoLink).toEqual({ label: "See a Sample Conversation", href: "/demo" })
     unmount()
 

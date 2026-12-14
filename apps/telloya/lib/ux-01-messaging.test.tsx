@@ -33,11 +33,14 @@ describe("approved homepage headline", () => {
     expect(screen.queryByText("You focus on the job. Telloya helps answer your missed calls.")).not.toBeInTheDocument()
     expect(screen.getByText(homepageContent.hero.supporting)).toBeInTheDocument()
     expect(screen.getByText(homepageContent.hero.eyebrow)).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /See how Telloya works/i })).toHaveAttribute("href", "/how-it-works")
+    expect(screen.getAllByRole("link", { name: /Request a personalised demo/i }).every(
+      (link) => link.getAttribute("href") === "/enquire?intent=personalised-demo",
+    )).toBe(true)
+    expect(screen.getByRole("link", { name: /Watch the demo/i })).toHaveAttribute("href", "#telloya-film")
     expect(screen.getAllByRole("link", { name: "Enquire about Telloya" }).every((link) => link.getAttribute("href") === "/enquire")).toBe(true)
-    expect(homepageContent.hero.primaryCta).toBe("See how Telloya works")
-    expect(homepageContent.hero.primaryHref).toBe("/how-it-works")
-    expect(homepageContent.hero.secondaryHref).toBe("/enquire")
+    expect(homepageContent.hero.primaryCta).toBe("Request a personalised demo")
+    expect(homepageContent.hero.primaryHref).toBe("/enquire?intent=personalised-demo")
+    expect(homepageContent.hero.secondaryHref).toBe("#telloya-film")
   })
 
   it("keeps the rendered hero and the content source on the same lines", () => {
@@ -199,7 +202,7 @@ describe("industry examples and commercial facts", () => {
     for (const plan of pricingContent.plans) {
       expect(plan.features.join(" ")).not.toMatch(/customer dashboard/i)
     }
-    expect(pricingContent.comparison.table.rows).toContainEqual(["Usage visibility", "Planned", "Planned", "Planned", "Planned"])
+    expect(pricingContent.comparison.table.rows).toContainEqual(["Usage visibility", "Planned", "Planned", "Planned"])
     expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false })
   })
 })

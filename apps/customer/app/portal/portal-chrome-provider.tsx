@@ -17,6 +17,7 @@ const EMPTY: PortalChromeDecision = {
   telloyaEntitled: false,
   phase: "unknown",
   setupReferences: [],
+  dashboardPreview: false,
 }
 
 const MemoryContext = createContext<PortalChromeDecision>(EMPTY)

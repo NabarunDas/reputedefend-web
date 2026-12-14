@@ -72,6 +72,10 @@ body:has(.telloya-app) {
   max-width: 1250px;
 }
 
+.telloya-app-main:has(.telloya-home) {
+  max-width: none;
+}
+
 .telloya-nav-link,
 .telloya-nav-shared-link {
   display: flex;
@@ -477,6 +481,93 @@ body:has(.telloya-app) {
 .cx-e164 { margin: 4px 0; font-size: 1.7rem; font-weight: 650; letter-spacing: 0.01em; }
 .cx-number { margin-top: 14px; padding-top: 14px; border-top: 1px solid #dfe6df; }
 
+.telloya-home {
+  width: 100%;
+  max-width: 72rem;
+}
+
+.telloya-home-banner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 168px;
+  padding: 28px 32px;
+  border-radius: 22px;
+  color: #f4f6f2;
+  background:
+    linear-gradient(105deg, #092e25 0%, #0d3f34 62%, rgba(9, 46, 37, 0.55) 100%),
+    url("/brand/telloya-connected-t-lockup.webp") right -12px center / 280px auto no-repeat,
+    #092e25;
+}
+
+.telloya-home-banner-copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: 40rem;
+}
+
+.telloya-home-banner-copy p { margin: 0; }
+.telloya-home-kicker {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d1b475;
+}
+.telloya-home-banner h1 {
+  margin: 0;
+  color: #f4f6f2;
+  font-size: clamp(1.7rem, 2.4vw, 2.35rem);
+}
+.telloya-home-status { color: #d7e4dc; }
+.telloya-dev-label {
+  margin: 0;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #d1b475;
+  color: #092e25;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.telloya-home-banner .ty-primary { margin-top: 6px; }
+
+.telloya-test-list { display: grid; gap: 16px; }
+.telloya-test-card {
+  display: grid;
+  gap: 10px;
+  padding: 22px 24px;
+  border: 1px solid #dfe6df;
+  border-radius: 18px;
+  background: #fff;
+}
+.telloya-test-kicker {
+  margin: 0;
+  color: #086846;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.telloya-test-card h2 { margin: 0; font-size: 1.55rem; }
+.telloya-test-when { margin: 0; color: #5b6d64; }
+.telloya-test-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin: 4px 0 0;
+}
+.telloya-test-facts dt { color: #5b6d64; font-size: 0.78rem; }
+.telloya-test-facts dd { margin: 0; font-weight: 650; }
+.telloya-test-summary { margin: 4px 0 0; max-width: 68ch; }
+
 .telloya-glance { margin: 4px 0 0; font-size: 1.2rem; font-weight: 650; }
 .telloya-metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .telloya-metric { display: grid; gap: 6px; padding: 16px; text-decoration: none; color: inherit; min-width: 0; }
@@ -549,6 +640,14 @@ body:has(.telloya-app) {
   .telloya-metric { padding: 12px; }
   .telloya-metric strong { font-size: 1.55rem; }
 
+  .telloya-home-banner {
+    min-height: 0;
+    padding: 20px 18px;
+    background:
+      linear-gradient(160deg, #092e25 0%, #0d3f34 100%);
+  }
+  .telloya-home-banner .ty-primary { width: 100%; text-align: center; }
+  .telloya-test-facts { grid-template-columns: 1fr; }
   .ty-hero { flex-direction: column; align-items: stretch; min-height: 0; }
   .ty-hero .portal-button,
   .ty-hero .ty-primary,

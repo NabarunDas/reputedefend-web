@@ -10,7 +10,7 @@ import type { PortalProductContext } from "@/lib/portal/product-context"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 
 const nav = vi.hoisted(() => ({ pathname: "/portal/messages", search: "" }))
-const phase = vi.hoisted(() => vi.fn(async () => ({ phase: "unknown" as TelloyaNavPhase, setupReferences: [] as string[] })))
+const phase = vi.hoisted(() => vi.fn(async () => ({ phase: "unknown" as TelloyaNavPhase, setupReferences: [] as string[], dashboardPreview: false })))
 
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
@@ -31,6 +31,7 @@ function decision(input: {
   resolved?: boolean
   phase?: TelloyaNavPhase
   setupReferences?: string[]
+  dashboardPreview?: boolean
 }): PortalChromeDecision {
   return {
     pathname: input.pathname,
@@ -39,6 +40,7 @@ function decision(input: {
     telloyaEntitled: input.entitled ?? false,
     phase: input.phase ?? "unknown",
     setupReferences: input.setupReferences ?? [],
+    dashboardPreview: input.dashboardPreview ?? false,
   }
 }
 
@@ -52,7 +54,7 @@ function renderChrome(value: PortalChromeDecision, child: React.ReactNode, hub =
 
 afterEach(() => {
   cleanup()
-  phase.mockReset().mockResolvedValue({ phase: "unknown", setupReferences: [] })
+  phase.mockReset().mockResolvedValue({ phase: "unknown", setupReferences: [], dashboardPreview: false })
 })
 
 describe("shared portal product context", () => {
@@ -71,7 +73,7 @@ describe("shared portal product context", () => {
     nav.pathname = "/portal/account/visual"
     nav.search = "product=telloya&state=pending"
     renderChrome(decision({ pathname: "/portal/account/visual", product: "telloya" }), <p>Account</p>, false)
-    expect(screen.getByRole("link", { name: "Setup Centre" })).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "Setup Centre" }).length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=telloya")
     expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
     expect(phase).not.toHaveBeenCalled()
@@ -87,7 +89,7 @@ describe("shared portal product context", () => {
       resolved: true,
       phase: "operational",
     }), <p>Billing</p>)
-    expect(screen.getAllByRole("link", { name: "Calls" }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole("link", { name: "Messages" }).some(link => link.getAttribute("href") === "/portal/messages?product=telloya")).toBe(true)
     expect(container.querySelector(".telloya-sidebar")).toBeTruthy()
     expect(container.querySelector(".portal-bar")).toBeNull()
@@ -104,7 +106,7 @@ describe("shared portal product context", () => {
       entitled: false,
       resolved: true,
     }), <p>Messages</p>)
-    expect(screen.queryByRole("link", { name: "Calls" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Call history" })).toBeNull()
     expect(document.querySelector(".telloya-sidebar")).toBeNull()
     expect(document.querySelector(".portal-bar")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
@@ -115,7 +117,7 @@ describe("shared portal product context", () => {
     nav.pathname = "/portal/payments"
     nav.search = "product=nope"
     renderChrome(decision({ pathname: "/portal/payments" }), <p>Billing</p>)
-    expect(screen.queryByRole("link", { name: "Calls" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Call history" })).toBeNull()
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
   })
 
@@ -141,7 +143,7 @@ describe("shared portal product context", () => {
     expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
     expect(document.querySelector(".portal-bar")).toBeNull()
 
-    phase.mockResolvedValue({ phase: "operational", setupReferences: [] })
+    phase.mockResolvedValue({ phase: "operational", setupReferences: [], dashboardPreview: false })
     nav.pathname = "/portal/messages"
     nav.search = "product=telloya"
     rerender(
@@ -164,7 +166,7 @@ describe("shared portal product context", () => {
     const { rerender } = renderChrome(cases, <p>Cases</p>)
     expect(screen.getByRole("link", { name: "Cases" })).toBeTruthy()
 
-    phase.mockResolvedValue({ phase: "operational", setupReferences: [] })
+    phase.mockResolvedValue({ phase: "operational", setupReferences: [], dashboardPreview: false })
     nav.pathname = "/portal/messages"
     nav.search = "product=telloya"
     rerender(
@@ -174,7 +176,7 @@ describe("shared portal product context", () => {
     )
     expect(screen.getByRole("link", { name: "Cases" })).toBeTruthy()
     expect(document.querySelector(".telloya-sidebar")).toBeNull()
-    await waitFor(() => expect(screen.getAllByRole("link", { name: "Calls" }).length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0))
     expect(document.querySelector(".portal-bar")).toBeNull()
     expect(phase).toHaveBeenCalledTimes(1)
   })
@@ -187,7 +189,7 @@ describe("shared portal product context", () => {
     expect(document.querySelector(".telloya-sidebar")).toBeNull()
     expect(document.querySelector(".portal-bar")).toBeNull()
 
-    phase.mockResolvedValue({ phase: "setup", setupReferences: ["VC-26-W6WUPJ"] })
+    phase.mockResolvedValue({ phase: "setup", setupReferences: ["VC-26-W6WUPJ"], dashboardPreview: false })
     nav.pathname = "/portal/onboarding/setup"
     rerender(
       <PortalChromeProvider decision={products}>
@@ -195,7 +197,8 @@ describe("shared portal product context", () => {
       </PortalChromeProvider>,
     )
     expect(document.querySelector(".telloya-sidebar")).toBeNull()
-    await waitFor(() => expect(screen.getByRole("link", { name: "Setup Centre" })).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Setup Centre" }).length).toBeGreaterThan(0))
+    expect(screen.queryByRole("link", { name: "Dashboard preview" })).toBeNull()
     expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=telloya")
     expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
@@ -213,18 +216,18 @@ describe("shared portal product context", () => {
       phase: "operational",
     })
     const { rerender } = renderChrome(original, <p>Overview</p>)
-    expect(screen.getAllByRole("link", { name: "Calls" }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0)
 
-    phase.mockResolvedValue({ phase: "setup", setupReferences: ["VC-26-W6WUPJ"] })
+    phase.mockResolvedValue({ phase: "setup", setupReferences: ["VC-26-W6WUPJ"], dashboardPreview: false })
     nav.pathname = "/portal/onboarding/setup"
     rerender(
       <PortalChromeProvider decision={original}>
         <PortalChrome hub decision={original}><p>Setup</p></PortalChrome>
       </PortalChromeProvider>,
     )
-    await waitFor(() => expect(screen.getByRole("link", { name: "Setup Centre" })).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Setup Centre" }).length).toBeGreaterThan(0))
 
-    let release: (value: { phase: TelloyaNavPhase; setupReferences: string[] }) => void = () => {}
+    let release: (value: { phase: TelloyaNavPhase; setupReferences: string[]; dashboardPreview: boolean }) => void = () => {}
     phase.mockReturnValue(new Promise(resolve => { release = resolve }))
     nav.pathname = "/portal/telloya"
     rerender(
@@ -232,11 +235,11 @@ describe("shared portal product context", () => {
         <PortalChrome hub decision={original}><p>Overview</p></PortalChrome>
       </PortalChromeProvider>,
     )
-    expect(screen.getByRole("link", { name: "Setup Centre" })).toBeTruthy()
-    expect(screen.queryByRole("link", { name: "Calls" })).toBeNull()
+    expect(screen.getAllByRole("link", { name: "Setup Centre" }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("link", { name: "Call history" })).toBeNull()
     expect(document.querySelector(".portal-bar")).toBeNull()
-    release({ phase: "operational", setupReferences: [] })
-    await waitFor(() => expect(screen.getAllByRole("link", { name: "Calls" }).length).toBeGreaterThan(0))
+    release({ phase: "operational", setupReferences: [], dashboardPreview: false })
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0))
     expect(document.querySelector(".portal-bar")).toBeNull()
   })
 

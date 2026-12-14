@@ -9,7 +9,7 @@ import { productsReadEnabled } from "@/lib/portal/products-read"
 import { loadCommercialProducts } from "./queries"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
 import { handoverSetupOwner } from "@/lib/portal/onboarding/connection-ownership"
-import { devWorkspaceReviewReference } from "@/lib/portal/telloya/dev-review"
+import { paidTestSubscriptionMayReview } from "@/lib/portal/telloya/dev-review"
 import { presentProducts, type ProductCard, type TelloyaServiceRecord } from "./present"
 
 function setupOwner(subscription: HandoverSubscription): "customer" | "telloya" {
@@ -41,7 +41,6 @@ export async function loadProductHub(): Promise<ProductHubLoad> {
   if (commercial === "unauthenticated" || onboarding?.status === "unauthenticated" || handover?.status === "unauthenticated") {
     return { status: "unauthenticated" }
   }
-  const reviewReference = devWorkspaceReviewReference()
   const telloyaServices = handover?.status === "ready"
     ? {
       status: "ready" as const,
@@ -52,7 +51,7 @@ export async function loadProductHub(): Promise<ProductHubLoad> {
         financialStatus: subscription.financialStatus,
         operationalStatus: subscription.operationalStatus,
         setupOwner: setupOwner(subscription),
-        devReview: reviewReference === subscription.reference && subscription.operationalStatus !== "active",
+        devReview: paidTestSubscriptionMayReview(subscription),
       })),
     }
     : handover?.status === "unavailable"

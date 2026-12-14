@@ -22,7 +22,7 @@ export const resolvePortalChromeDecision = cache(async (): Promise<PortalChromeD
   const pathname = headerList?.get("x-customer-pathname") ?? ""
   const requestedProduct = parseProductContext(headerList?.get("x-customer-product"))
   if (!needsTelloyaRead(pathname, requestedProduct)) {
-    return { pathname, requestedProduct, telloyaResolved: false, telloyaEntitled: false, phase: "unknown", setupReferences: [] }
+    return { pathname, requestedProduct, telloyaResolved: false, telloyaEntitled: false, phase: "unknown", setupReferences: [], dashboardPreview: false }
   }
   const state = await loadTelloyaNavState()
   const telloyaEntitled = state.phase === "setup" || state.phase === "operational" || state.phase === "history"
@@ -33,5 +33,6 @@ export const resolvePortalChromeDecision = cache(async (): Promise<PortalChromeD
     telloyaEntitled,
     phase: state.phase,
     setupReferences: state.setupReferences,
+    dashboardPreview: state.dashboardPreview,
   }
 })

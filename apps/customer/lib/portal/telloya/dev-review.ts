@@ -56,6 +56,22 @@ export function paidTestSubscriptionMayReview(subscription: {
   return sessionMayReviewWorkspace([subscription.reference])
 }
 
+/**
+ * Dashboard preview is a setup-phase link for the named paid test subscription.
+ * An operational, history, unknown, unpaid, or other-tenant read stays false.
+ */
+export function dashboardPreviewFor(
+  phase: "operational" | "setup" | "history" | "unknown",
+  subscriptions: readonly {
+    reference: string
+    financialStatus: "awaiting_payment" | "verified" | "unverified"
+    operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+  }[],
+): boolean {
+  if (phase !== "setup") return false
+  return subscriptions.some(paidTestSubscriptionMayReview)
+}
+
 /** Read-only overview. Metrics stay unavailable. No live counts are invented. */
 export function devWorkspaceReviewOverview(input: {
   businessName: string

@@ -9,6 +9,7 @@ function decision(patch: Partial<PortalChromeDecision> = {}): PortalChromeDecisi
     telloyaEntitled: false,
     phase: "unknown",
     setupReferences: [],
+    dashboardPreview: false,
     ...patch,
   }
 }

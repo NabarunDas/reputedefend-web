@@ -13,6 +13,7 @@ export type PortalChromeDecision = {
   telloyaEntitled: boolean
   phase: TelloyaNavPhase
   setupReferences: string[]
+  dashboardPreview: boolean
 }
 
 export function chromeDecisionKey(decision: PortalChromeDecision) {
@@ -23,6 +24,7 @@ export function chromeDecisionKey(decision: PortalChromeDecision) {
     decision.telloyaEntitled ? "1" : "0",
     decision.phase,
     decision.setupReferences.join(","),
+    decision.dashboardPreview ? "1" : "0",
   ].join("\0")
 }
 
@@ -38,6 +40,7 @@ export function mergePortalChromeDecision(current: PortalChromeDecision, next: P
     telloyaResolved: true,
     phase: current.phase,
     setupReferences: current.setupReferences,
+    dashboardPreview: current.dashboardPreview,
   }
 }
 
@@ -68,6 +71,7 @@ export type PortalChromePresentation = {
   product: PortalProductContext | null
   phase: TelloyaNavPhase
   setupReferences: string[]
+  dashboardPreview: boolean
   pendingVerification: boolean
 }
 
@@ -121,6 +125,7 @@ function fromResolved(pathname: string, snapshot: PortalChromeDecision): PortalC
       product: null,
       phase: "unknown",
       setupReferences: [],
+      dashboardPreview: false,
       pendingVerification: false,
     }
   }
@@ -129,6 +134,7 @@ function fromResolved(pathname: string, snapshot: PortalChromeDecision): PortalC
     product: entitledSharedProduct(pathname, snapshot.requestedProduct, snapshot.telloyaEntitled),
     phase: snapshot.phase,
     setupReferences: snapshot.setupReferences,
+    dashboardPreview: snapshot.dashboardPreview,
     pendingVerification: false,
   }
 }
@@ -157,6 +163,7 @@ export function presentPortalChrome(input: {
       product: "telloya",
       phase: source.phase,
       setupReferences: source.setupReferences,
+      dashboardPreview: source.dashboardPreview,
       pendingVerification: false,
     }
   }
@@ -167,6 +174,7 @@ export function presentPortalChrome(input: {
       product: isSharedPortalPath(pathname) ? requested : null,
       phase: "unknown",
       setupReferences: [],
+      dashboardPreview: false,
       pendingVerification: false,
     }
   }
@@ -182,6 +190,7 @@ export function presentPortalChrome(input: {
         product: isSharedPortalPath(pathname) ? "telloya" : requested,
         phase: held.phase,
         setupReferences: held.setupReferences,
+        dashboardPreview: held.dashboardPreview,
         pendingVerification: true,
       }
     }
@@ -191,6 +200,7 @@ export function presentPortalChrome(input: {
       product: entitledSharedProduct(previous, held.requestedProduct, held.telloyaEntitled),
       phase: held.phase,
       setupReferences: held.setupReferences,
+      dashboardPreview: held.dashboardPreview,
       pendingVerification: true,
     }
   }
@@ -203,6 +213,7 @@ export function presentPortalChrome(input: {
     product: isSharedPortalPath(pathname) && requested === "telloya" ? null : requested,
     phase: "unknown",
     setupReferences: [],
+    dashboardPreview: false,
     pendingVerification: false,
   }
 }

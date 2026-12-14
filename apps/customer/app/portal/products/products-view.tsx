@@ -96,8 +96,8 @@ function ActionLink({
 }
 
 function TelloyaHero({ product }: { product: ProductCard }) {
-  const primary = product.actions.find(action => action.kind === "open_workspace")
-    ?? product.actions.find(action => action.kind === "view_setup")
+  const primary = product.actions.find(action => action.kind === "view_setup")
+    ?? product.actions.find(action => action.kind === "open_workspace")
     ?? product.actions.find(action => action.kind === "complete_payment")
     ?? product.actions.find(action => action.kind === "review_offer")
     ?? product.actions[0]

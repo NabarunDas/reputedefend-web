@@ -14,7 +14,6 @@ import { withProductContext } from "@/lib/portal/product-context"
 import { PortalLink } from "@/components/portal-link"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
-import { CallForwardingHelpCard } from "./call-forwarding-help-card"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
 
@@ -244,59 +243,30 @@ export function TelloyaOverviewView({
     : 1
   const callsKnown = data.callsHandled.state === "ready" || data.callsHandled.state === "zero"
   const callsCount = callsKnown ? data.callsHandled.value ?? 0 : null
-  const activityCopy = review
-    ? "Genuine live activity is not available. This service is not active."
-    : data.activity && data.activity.length > 0
-      ? null
-      : callsCount === 0
-        ? "No calls are recorded for this period."
-        : callsCount != null
-          ? `Daily totals are not available for this period. ${callsCount} ${callsCount === 1 ? "call is" : "calls are"} recorded.`
-          : "Daily call counts are not available for this period."
+  const setupAction = Boolean(review) || data.status === "pending" || data.status === "setup"
+  const bannerAction = active
+    ? { href: `/portal/telloya/settings${locationQuery(location)}`, label: "View receptionist" }
+    : setupAction
+      ? { href: "/portal/onboarding/setup", label: "View setup" }
+      : null
+  const meta = [data.planLabel, data.periodLabel].filter(Boolean).join(" · ")
 
   return (
     <div className="telloya-page telloya-home">
-      {review ? (
-        <p className="telloya-synthetic-banner">DEV review. Read only. This service is not active, and these figures are not live usage.</p>
-      ) : null}
-      <header className="ty-pagehead telloya-welcome" aria-labelledby="telloya-overview-heading">
-        <div>
-          <p className="ty-eyebrow">{data.businessName} · Your workspace</p>
-          <h1 id="telloya-overview-heading">Welcome back</h1>
-          <p className="ty-sub">
-            {[data.planLabel, data.periodLabel].filter(Boolean).join(" · ") || "Telloya"}
-          </p>
+      <header className="telloya-home-banner" aria-labelledby="telloya-overview-heading">
+        <div className="telloya-home-banner-copy">
+          {review ? <p className="telloya-dev-label">DEV review</p> : null}
+          <p className="telloya-home-kicker">{meta || "Telloya"}</p>
+          <h1 id="telloya-overview-heading">{data.businessName}</h1>
+          <p className="telloya-home-status">{data.statusLabel}</p>
+          {active && data.receptionistName ? <p>Receptionist · {data.receptionistName}</p> : null}
+          {review ? <p>Live activity and usage are unavailable until this service is activated.</p> : null}
+          {!review && !active && data.nextAction ? <p>{data.nextAction}</p> : null}
+          {bannerAction ? <PortalLink className="ty-primary" href={bannerAction.href}>{bannerAction.label}</PortalLink> : null}
         </div>
-        <p className={active ? "ty-pill" : "ty-pill ty-wait"}>{data.statusLabel}</p>
       </header>
-      {active && data.receptionistName ? (
-        <section className="ty-hero" aria-labelledby="telloya-receptionist-heading">
-          <div>
-            <p className="ty-eyebrow">Your AI receptionist</p>
-            <h2 id="telloya-receptionist-heading">{data.receptionistName} is answering calls</h2>
-            <p>{[data.planLabel, "Business hours and call handling as agreed"].filter(Boolean).join(" · ")}</p>
-          </div>
-          <PortalLink className="ty-primary" href={`/portal/telloya/settings${locationQuery(location)}`}>View receptionist</PortalLink>
-        </section>
-      ) : null}
-
-      {!active ? (
-        <section className="telloya-next-panel" aria-labelledby="telloya-next-heading">
-          <h2 id="telloya-next-heading">Next step</h2>
-          <p>{data.nextAction ?? "Setup continues before Telloya can answer live calls."}</p>
-          <p className="telloya-next-links">
-            <PortalLink href="/portal/onboarding/setup">{review ? "View setup" : "Continue setup"}</PortalLink>
-          </p>
-        </section>
-      ) : null}
-      {!active ? (
-        <CallForwardingHelpCard
-          carrierName={null}
-          headingId="telloya-dashboard-forwarding-help"
-          compact
-        />
-      ) : null}
-
+      {review ? <TestEvidence summaries={review.summaries} /> : (
+      <>
       <TelloyaLocationFilter
         locations={data.locations}
         selected={location}
@@ -334,8 +304,6 @@ export function TelloyaOverviewView({
         </MetricShell>
       </section>
 
-      <div className="telloya-home-split">
-      <div className="telloya-home-main">
       {data.activity && data.activity.length > 0 ? (
         <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
           <h2 id="telloya-activity-heading">Call activity</h2>
@@ -358,41 +326,17 @@ export function TelloyaOverviewView({
             </tbody>
           </table>
         </section>
-      ) : (
-        <section className="telloya-activity" aria-labelledby="telloya-activity-heading">
-          <h2 id="telloya-activity-heading">Call activity</h2>
-          <p>{activityCopy}</p>
-          {callsCount != null && callsCount > 0 ? (
-            <p><PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</PortalLink></p>
-          ) : null}
-        </section>
-      )}
-
-      {review ? (
-        <section className="telloya-panel-card" aria-labelledby="telloya-test-heading">
-          <h2 id="telloya-test-heading">Controlled test</h2>
-          <p>This is existing test evidence. It is not a live call, not billable usage, and not a customer enquiry.</p>
-          {review.summaries.length === 0 ? (
-            <p>No controlled test summary is available for this subscription.</p>
-          ) : review.summaries.map(summary => (
-            <dl className="ty-summary" key={`${summary.locationId}-${summary.summaryId ?? summary.createdAt ?? summary.summary}`}>
-              {testSummaryRows(summary).map(row => (
-                <div key={row.label}>
-                  <dt>{row.label}</dt>
-                  <dd>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ))}
-        </section>
       ) : null}
 
+      {(callsKnown || attentionKnown || data.recentEnquiries.length > 0 || (recentCalls != null && recentCalls.length > 0) || usedMinutes != null || includedMinutes != null || remainingMinutes != null) ? (
+      <div className="telloya-home-split">
+      <div className="telloya-home-main">
       <section className="telloya-panel-card" aria-labelledby="telloya-recent-heading">
         <div className="telloya-section-head">
           <h2 id="telloya-recent-heading">Recent enquiries</h2>
-          {review ? null : <PortalLink href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</PortalLink>}
+          <PortalLink href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</PortalLink>
         </div>
-        {review ? <p>Live enquiries are not available. Test evidence is not an enquiry.</p> : data.recentEnquiries.length === 0 ? (
+        {data.recentEnquiries.length === 0 ? (
           <p>{data.enquiriesCaptured.state === "unavailable" || data.enquiriesCaptured.state === "pending"
             ? "Enquiries are unavailable until the service is answering calls."
             : "No enquiries to show for this period."}</p>
@@ -431,7 +375,7 @@ export function TelloyaOverviewView({
           ) : (
             <p>{data.minutesRemaining.label}</p>
           )}
-          {review ? <p>Usage stays closed until the service is active.</p> : <p><PortalLink href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</PortalLink></p>}
+          <p><PortalLink href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</PortalLink></p>
         </section>
         <section className="telloya-panel-card" aria-labelledby="telloya-calls-side">
           <h2 id="telloya-calls-side">Recent calls</h2>
@@ -449,15 +393,67 @@ export function TelloyaOverviewView({
           ) : recentCalls && callsCount === 0 ? (
             <p>No calls to show for this period.</p>
           ) : callsCount != null ? (
-            <p>{callsCount} {callsCount === 1 ? "call" : "calls"} answered this period. Open Calls for the list.</p>
+            <p>{callsCount} {callsCount === 1 ? "call" : "calls"} answered this period.</p>
           ) : (
             <p>Call history is not available for this view.</p>
           )}
-          {review ? <p>Live calls are not available. A controlled test is shown separately.</p> : <p><PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</PortalLink></p>}
+          <p><PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</PortalLink></p>
         </section>
       </aside>
       </div>
+      ) : null}
       <p className="telloya-asof">Updated {when(data.asOf)}. Subscription-wide usage is separate from this location.</p>
+      </>
+      )}
+    </div>
+  )
+}
+
+function TestEvidence({ summaries }: { summaries: readonly TestSummary[] }) {
+  if (summaries.length === 0) {
+    return (
+      <section className="telloya-test-card" aria-labelledby="telloya-test-heading">
+        <p className="telloya-test-kicker">Controlled test</p>
+        <h2 id="telloya-test-heading">No summary yet</h2>
+        <p>No controlled test summary is available for this subscription.</p>
+      </section>
+    )
+  }
+  return (
+    <div className="telloya-test-list">
+      {summaries.map(summary => {
+        const rows = testSummaryRows(summary)
+        const value = (label: string) => rows.find(row => row.label === label)?.value ?? null
+        const request = value("Request")
+        const recorded = value("Summary")
+        const recordedAt = summary.createdAt ? when(summary.createdAt) : null
+        const facts = [
+          ["Caller", value("Caller")],
+          ["Location", value("Job location")],
+          ["Callback preference", value("Callback preference")],
+          ["Callback number", value("Confirmed callback number") ?? value("Callback number")],
+        ].filter((entry): entry is [string, string] => typeof entry[1] === "string")
+        const heading = request ?? "Recorded test"
+        const headingId = `telloya-test-${summary.locationId}`
+        return (
+          <article className="telloya-test-card" key={`${summary.locationId}-${summary.summaryId ?? summary.createdAt ?? summary.summary}`} aria-labelledby={headingId}>
+            <p className="telloya-test-kicker">Controlled test</p>
+            <h2 id={headingId}>{heading}</h2>
+            {recordedAt ? <p className="telloya-test-when">{recordedAt}</p> : null}
+            {facts.length > 0 ? (
+              <dl className="telloya-test-facts">
+                {facts.map(([label, fact]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{fact}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            {recorded ? <p className="telloya-test-summary">{recorded}</p> : null}
+          </article>
+        )
+      })}
     </div>
   )
 }

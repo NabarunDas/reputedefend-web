@@ -74,7 +74,7 @@ export function workspaceHeading(pathname: string, shell: PortalShell): { produc
     if (pathname === "/portal/onboarding" || pathname.startsWith("/portal/onboarding/")) {
       return { product: "Telloya", destination: "Setup progress" }
     }
-    if (pathname.startsWith("/portal/telloya/calls")) return { product: "Telloya", destination: "Calls" }
+    if (pathname.startsWith("/portal/telloya/calls")) return { product: "Telloya", destination: "Call history" }
     if (pathname.startsWith("/portal/telloya/enquiries")) return { product: "Telloya", destination: "Enquiries" }
     if (pathname.startsWith("/portal/telloya/usage")) return { product: "Telloya", destination: "Usage" }
     if (pathname.startsWith("/portal/telloya/settings")) return { product: "Telloya", destination: "Settings" }

@@ -38,11 +38,21 @@ export function logEnquiryFailure(input: {
   })
 }
 
-export async function readBoundedJsonBody(request: Request, requestId: string): Promise<EnquiryBodyRead> {
+/** Cheap pre-body guard: Content-Length only. Does not read or log the body. */
+export function peekEnquiryBodyLimit(
+  request: Request,
+  requestId: string,
+): { ok: true } | { ok: false; status: 413; requestId: string } {
   const declared = Number(request.headers.get("content-length") ?? "")
   if (Number.isFinite(declared) && declared > ENQUIRY_MAX_BODY_BYTES) {
     return { ok: false, status: 413, requestId }
   }
+  return { ok: true }
+}
+
+export async function readBoundedJsonBody(request: Request, requestId: string): Promise<EnquiryBodyRead> {
+  const declared = peekEnquiryBodyLimit(request, requestId)
+  if (!declared.ok) return declared
 
   const reader = request.body?.getReader()
   if (!reader) {

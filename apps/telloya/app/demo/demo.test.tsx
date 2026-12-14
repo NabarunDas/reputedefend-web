@@ -243,7 +243,7 @@ describe("demo links and launch boundaries", () => {
       (link) => link.getAttribute("href") === "/enquire?intent=personalised-demo",
     )).toBe(true)
     expect(screen.getAllByRole("link", { name: "Enquire about Telloya" }).every((link) => link.getAttribute("href") === "/enquire")).toBe(true)
-    expect(container.querySelector("img")?.getAttribute("src")).toContain("telloya-cinematic-console")
+    expect(container.querySelector("img")?.getAttribute("src")).toContain("telloya-hero-illustration")
     expect(screen.getByRole("link", { name: "See a Sample Conversation" })).toHaveAttribute("href", "/demo")
     unmount()
 

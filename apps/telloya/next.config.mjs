@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url"
 import { marketingContentSecurityPolicy, telloyaStreamFrameOrigin } from "../../lib/security/content-security-policy.mjs"
+import { currentLegalPublicationReadyFromSource } from "./lib/legal-publication-gate.mjs"
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url))
 
@@ -12,9 +13,10 @@ const config = {
   outputFileTracingRoot: repositoryRoot,
   turbopack: { root: repositoryRoot },
   async headers() {
-    const isLaunched = 
-      trimEnv(process.env.VERCEL_ENV) === "production" && 
-      trimEnv(process.env.TELLOYA_LAUNCHED) === "true"
+    const isLaunched =
+      trimEnv(process.env.VERCEL_ENV) === "production" &&
+      trimEnv(process.env.TELLOYA_LAUNCHED) === "true" &&
+      currentLegalPublicationReadyFromSource()
     
     const robotsValue = isLaunched ? "all" : "noindex, nofollow, noarchive"
     

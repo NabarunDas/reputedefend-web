@@ -177,7 +177,8 @@ export function denyAdvertisingConsent() {
   window.gtag("consent", "update", { ...DENIED_AD_CONSENT })
 }
 
-export function withdrawAnalytics(measurementId: string) {
+/** Local-only revocation. Does not write localStorage (avoids storage-event loops). */
+export function revokeAnalyticsRuntime(measurementId: string) {
   setGaDisabled(measurementId, true)
   if (typeof window !== "undefined" && typeof window.gtag === "function") {
     window.gtag("consent", "update", {
@@ -187,6 +188,10 @@ export function withdrawAnalytics(measurementId: string) {
   }
   removeAnalyticsCookies()
   removeGoogleAnalyticsScripts()
+}
+
+export function withdrawAnalytics(measurementId: string) {
+  revokeAnalyticsRuntime(measurementId)
   storeConsent("rejected")
 }
 

@@ -37,13 +37,13 @@ const industryIcons = [Wrench, Zap, Headphones, ShieldCheck, Sparkles] as const
  * The approved console photograph is the SCENERY, not a card or a screenshot
  * standing in for the website. The accessible content and CTAs stay in HTML.
  */
-const mobileConsoleSrc = "/brand/telloya-cinematic-console-mobile.webp"
+const mobileConsoleSrc = "/brand/telloya-hero-illustration-mobile.webp"
 const mobileConsoleMedia = "(max-width: 639px)"
 const desktopConsoleMedia = "(min-width: 640px)"
 
 function CinematicWorld() {
   const { props: desktopConsole } = getImageProps({
-    src: "/brand/telloya-cinematic-console.webp",
+    src: "/brand/telloya-hero-illustration.webp",
     alt: "",
     width: 1672,
     height: 604,

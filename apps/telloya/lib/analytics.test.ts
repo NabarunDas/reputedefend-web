@@ -19,6 +19,7 @@ import {
   subscribeConsent,
   telloyaAnalyticsCollectionAllowed,
   telloyaLeadPayload,
+  revokeAnalyticsRuntime,
   withdrawAnalytics,
 } from "@/lib/analytics"
 
@@ -166,6 +167,37 @@ describe("Telloya consent storage", () => {
     window.dispatchEvent(new StorageEvent("storage", { key: PROFILERELAUNCH_ANALYTICS_CONSENT_KEY, newValue: "accepted" }))
     expect(onChange).toHaveBeenCalledTimes(1)
     unsubscribe()
+  })
+
+  it("revokes an already-initialized runtime locally without writing consent storage", () => {
+    acceptAnalytics(TEST_ID)
+    const gtag = vi.fn()
+    window.gtag = gtag
+    const setter = vi.fn()
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () => "_ga=GA1.1.1; _ga_TESTONLY123=GS1.1.1; telloya_session=keep",
+      set: setter,
+    })
+    const script = document.createElement("script")
+    script.src = "https://www.googletagmanager.com/gtag/js?id=G-TESTONLY123"
+    document.body.appendChild(script)
+    const setItem = vi.spyOn(Storage.prototype, "setItem")
+
+    revokeAnalyticsRuntime(TEST_ID)
+
+    expect(readStoredConsent()).toBe("accepted")
+    expect(setItem).not.toHaveBeenCalled()
+    expect(gtag).toHaveBeenCalledWith("consent", "update", {
+      analytics_storage: "denied",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    })
+    expect(setter.mock.calls.some((call) => String(call[0]).startsWith("_ga="))).toBe(true)
+    expect(document.querySelector("script[src*='googletagmanager.com/gtag/js']")).toBeNull()
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TESTONLY123"]).toBe(true)
+    setItem.mockRestore()
   })
 })
 

@@ -7,8 +7,8 @@ import { telloyaStreamPlayer } from "@/lib/telloya-stream"
 import styles from "./telloya-stream-player.module.css"
 
 const defaultPoster = {
-  src: "/brand/telloya-cinematic-console.webp",
-  mobileSrc: "/brand/telloya-cinematic-console-mobile.webp",
+  src: "/brand/telloya-hero-illustration.webp",
+  mobileSrc: "/brand/telloya-hero-illustration-mobile.webp",
   width: 1672,
   height: 604,
 }

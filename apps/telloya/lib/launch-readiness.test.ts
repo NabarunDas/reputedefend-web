@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import {
   DELETION_NOT_OPERATING_MARKER,
   LEGAL_DRAFT_MARKER,
+  currentLegalNoticesPublicationReady,
+  currentLegalPublicationReadyFromSource,
   launchedLegalPublicationReady,
   marketingLaunchBlockers,
 } from "./launch-readiness"
@@ -47,5 +49,10 @@ describe("marketing launch readiness", () => {
         termsHtml: "Approved website terms.",
       }),
     ).toBe(true)
+  })
+
+  it("fail-closes the current notices and agrees with the source-file gate", () => {
+    expect(currentLegalNoticesPublicationReady()).toBe(false)
+    expect(currentLegalPublicationReadyFromSource()).toBe(false)
   })
 })

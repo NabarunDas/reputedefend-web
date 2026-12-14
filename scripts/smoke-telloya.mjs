@@ -106,6 +106,15 @@ async function testLaunchState({ vercelEnv, launched, description }) {
     const missing = await fetch(`${origin}/no-such-telloya-page`, { redirect: "manual" })
     assert.equal(missing.status, 404, "/no-such-telloya-page")
 
+    const privacyProbe = await (await fetch(`${origin}/privacy`)).text()
+    const termsProbe = await (await fetch(`${origin}/terms`)).text()
+    const legalReady = launchedLegalPublicationReady({ privacyHtml: privacyProbe, termsHtml: termsProbe })
+    const flagLaunched = vercelEnv === "production" && launched
+    const publicLaunch = flagLaunched && legalReady
+    if (flagLaunched && !legalReady) {
+      console.log("TELLOYA_LAUNCHED=true with current legal drafts: indexing stays closed (fail-closed).")
+    }
+
     // Test homepage, robots.txt, and sitemap
     for (const path of ["/", "/demo", "/industries", "/privacy", "/terms", "/enquire", "/robots.txt", "/sitemap.xml"]) {
       const response = await fetch(`${origin}${path}`, { redirect: "manual" })
@@ -116,9 +125,9 @@ async function testLaunchState({ vercelEnv, launched, description }) {
       assert.equal(response.headers.get("x-frame-options"), "DENY", path)
       assert.equal(response.headers.get("x-content-type-options"), "nosniff", path)
 
-      // Check X-Robots-Tag based on launch state. Preview and unlaunched production stay noindex.
+      // Check X-Robots-Tag based on launch state. Preview, unlaunched production,
+      // and launched-flag builds that still carry legal drafts stay noindex.
       const robotsTag = response.headers.get("x-robots-tag") ?? ""
-      const publicLaunch = vercelEnv === "production" && launched
       if (publicLaunch) {
         assert.equal(robotsTag, "all", `${path} should have X-Robots-Tag: all when launched`)
       } else {
@@ -235,16 +244,19 @@ async function testLaunchState({ vercelEnv, launched, description }) {
       }
     }
 
-    const privacy = await (await fetch(`${origin}/privacy`)).text()
-    const terms = await (await fetch(`${origin}/terms`)).text()
-    assert.match(privacy, /Draft for legal review/)
-    assert.match(terms, /Draft for legal review/)
-    assert.match(privacy, /Automatic deletion after 90 days is not operating/)
-    const legalReady = launchedLegalPublicationReady({ privacyHtml: privacy, termsHtml: terms })
-    if (process.env.TELLOYA_REQUIRE_LEGAL_APPROVAL === "true") {
-      assert.equal(legalReady, true, "Launched release requires approved legal notices")
+    assert.equal(legalReady, launchedLegalPublicationReady({ privacyHtml: privacyProbe, termsHtml: termsProbe }))
+    if (!legalReady) {
+      assert.match(privacyProbe, /Draft for legal review/)
+      assert.match(termsProbe, /Draft for legal review/)
+      assert.match(privacyProbe, /Automatic deletion after 90 days is not operating/)
+      assert.equal(publicLaunch, false, "Draft legal notices must fail-close a public launch")
     } else {
-      assert.equal(legalReady, false, "Current drafts must fail the launched legal publication gate")
+      assert.doesNotMatch(privacyProbe, /Draft for legal review/)
+      assert.doesNotMatch(termsProbe, /Draft for legal review/)
+      assert.doesNotMatch(privacyProbe, /Automatic deletion after 90 days is not operating/)
+      if (flagLaunched) {
+        assert.equal(publicLaunch, true, "Approved notices plus TELLOYA_LAUNCHED must open indexing")
+      }
     }
 
     console.log(`Telloya HTTP smoke checks passed (${description})`)
@@ -262,5 +274,5 @@ await testLaunchState({
 await testLaunchState({
   vercelEnv: "production",
   launched: true,
-  description: "launched state: TELLOYA_LAUNCHED=true (legal drafts remain launch blockers)",
+  description: "TELLOYA_LAUNCHED=true fail-closed while legal drafts remain",
 })

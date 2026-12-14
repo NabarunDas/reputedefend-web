@@ -5,8 +5,18 @@
  * legal notices, bind DNS, enable enquiry intake, or change production.
  */
 
-export const LEGAL_DRAFT_MARKER = "Draft for legal review"
-export const DELETION_NOT_OPERATING_MARKER = "Automatic deletion after 90 days is not operating"
+import { legalReviewBanner, privacyNotice, websiteTerms } from "./legal-notices"
+import {
+  DELETION_NOT_OPERATING_MARKER,
+  LEGAL_DRAFT_MARKER,
+  currentLegalPublicationReadyFromSource,
+} from "./legal-publication-gate.mjs"
+
+export {
+  DELETION_NOT_OPERATING_MARKER,
+  LEGAL_DRAFT_MARKER,
+  currentLegalPublicationReadyFromSource,
+}
 
 export type MarketingLaunchBlocker = {
   id: string
@@ -83,4 +93,12 @@ export function launchedLegalPublicationReady(pages: { privacyHtml: string; term
   const privacy = detectLegalDraftMarkers(pages.privacyHtml)
   const terms = detectLegalDraftMarkers(pages.termsHtml)
   return !privacy.draftForLegalReview && !terms.draftForLegalReview && !privacy.deletionNotOperating
+}
+
+/** Runtime gate from the published notice modules. Independent of an opt-in env flag. */
+export function currentLegalNoticesPublicationReady() {
+  return launchedLegalPublicationReady({
+    privacyHtml: `${legalReviewBanner}\n${JSON.stringify(privacyNotice)}`,
+    termsHtml: `${legalReviewBanner}\n${JSON.stringify(websiteTerms)}`,
+  })
 }

@@ -41,7 +41,7 @@ describe("Telloya Stream player", () => {
     expect(screen.getByRole("heading", { name: /See Telloya in action/i })).toBeInTheDocument()
     expect(screen.getByText("See how Telloya helps businesses respond to missed-call enquiries while they stay focused on their work.")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Try the interactive sample/i })).toHaveAttribute("href", "/demo")
-    expect(document.querySelector("source[srcset='/brand/telloya-cinematic-console-mobile.webp']")).toBeTruthy()
+    expect(document.querySelector("source[srcset='/brand/telloya-hero-illustration-mobile.webp']")).toBeTruthy()
     expect(document.querySelector("img[src='/demo/telloya-film-poster.webp']")).toBeTruthy()
     expect(screen.queryByText("Featured demonstration")).not.toBeInTheDocument()
     expect(document.querySelector("iframe")).toBeNull()

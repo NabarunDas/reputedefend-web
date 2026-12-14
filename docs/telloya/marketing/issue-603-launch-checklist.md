@@ -5,12 +5,12 @@
 ## Code prepared in this PR
 
 - Canonical hostname in metadata remains `https://telloya.com`.
-- Robots, sitemap, `X-Robots-Tag` and `noindex` stay closed unless `VERCEL_ENV=production` **and** `TELLOYA_LAUNCHED=true`.
-- Customer Login uses the production portal whenever `TELLOYA_LAUNCHED=true`, including on a develop preview host.
+- Robots, sitemap, `X-Robots-Tag` and `noindex` stay closed unless `VERCEL_ENV=production`, `TELLOYA_LAUNCHED=true`, **and** the published legal notices no longer contain draft or non-operating-deletion markers.
+- Customer Login uses the production portal whenever `TELLOYA_LAUNCHED=true`, including on a develop preview host. That portal choice is independent of the legal indexing gate.
 - Enquiry submission stays behind `TELLOYA_ENQUIRY_ENABLED` (default off). HTTP smoke asserts the prelaunch panel, not a live form.
 - Analytics stays production-only and consent-gated. Measurement IDs are unchanged.
 - Legal notices remain drafts. Automatic 90-day deletion is still described as not operating.
-- `launchedLegalPublicationReady()` fails while those drafts remain. A genuine launch should set `TELLOYA_REQUIRE_LEGAL_APPROVAL=true` on smoke.
+- `launchedLegalPublicationReady()` / `currentLegalNoticesPublicationReady()` fail while those drafts remain. A public-launch HTTP smoke with `TELLOYA_LAUNCHED=true` stays noindex until the notices themselves are approved. There is no opt-in smoke flag.
 
 ## Owner infrastructure (do not do from this PR)
 

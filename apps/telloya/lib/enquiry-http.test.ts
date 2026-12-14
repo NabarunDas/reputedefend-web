@@ -3,6 +3,7 @@ import {
   ENQUIRY_MAX_BODY_BYTES,
   classifyEnquiryException,
   logEnquiryFailure,
+  peekEnquiryBodyLimit,
   readBoundedJsonBody,
   telloyaEnquiryRequestId,
 } from "./enquiry-http"
@@ -16,6 +17,12 @@ function jsonRequest(body: string, headers: Record<string, string> = {}) {
 }
 
 describe("bounded enquiry body", () => {
+  it("rejects a declared Content-Length before the body is read", () => {
+    const request = jsonRequest("{}", { "content-length": String(ENQUIRY_MAX_BODY_BYTES + 1) })
+    expect(peekEnquiryBodyLimit(request, "req-0")).toEqual({ ok: false, status: 413, requestId: "req-0" })
+    expect(peekEnquiryBodyLimit(jsonRequest("{}"), "req-0")).toEqual({ ok: true })
+  })
+
   it("rejects a declared Content-Length over the limit without reading the rest as success JSON", async () => {
     const request = jsonRequest("{}", { "content-length": String(ENQUIRY_MAX_BODY_BYTES + 1) })
     const result = await readBoundedJsonBody(request, "req-1")

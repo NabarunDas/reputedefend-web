@@ -16,6 +16,8 @@ import {
   DEV_CUSTOMER_PORTAL_HREF,
 } from "../../../lib/customer-portal-href"
 import { listSitemapPaths } from "@/lib/call-forwarding"
+import { telloyaRobotsDocument } from "@/app/robots"
+import { telloyaSitemapDocument } from "@/app/sitemap"
 
 describe("Telloya Branding", () => {
   it("uses the exact approved 3D Connected T lockup and original wordmark", () => {
@@ -118,7 +120,7 @@ describe("Navigation", () => {
 
   it("preloads the approved mobile console only on narrow screens", () => {
     const source = readFileSync(resolve(process.cwd(), "app/page.tsx"), "utf8")
-    expect(source).toContain('"/brand/telloya-cinematic-console-mobile.webp"')
+    expect(source).toContain('"/brand/telloya-hero-illustration-mobile.webp"')
     expect(source).toContain('"(max-width: 639px)"')
     expect(source).toContain('"(min-width: 640px)"')
     expect(source).toContain("fetchPriority: \"high\"")
@@ -225,12 +227,26 @@ describe("Site Visibility and Launch Gate", () => {
     expect(isSitePublic({ VERCEL_ENV: "development", TELLOYA_LAUNCHED: "true" })).toBe(false)
   })
 
-  it("is public only when production and explicitly launched", () => {
-    expect(isSitePublic({ VERCEL_ENV: "production", TELLOYA_LAUNCHED: "true" })).toBe(true)
+  it("is not public while legal drafts remain even when production and launched", () => {
+    expect(isSitePublic({ VERCEL_ENV: "production", TELLOYA_LAUNCHED: "true" })).toBe(false)
+  })
+
+  it("is public only when production, launched, and legal publication is ready", () => {
+    expect(
+      isSitePublic(
+        { VERCEL_ENV: "production", TELLOYA_LAUNCHED: "true" },
+        { legalPublicationReady: true },
+      ),
+    ).toBe(true)
   })
 
   it("trims whitespace from environment variables", () => {
-    expect(isSitePublic({ VERCEL_ENV: " production ", TELLOYA_LAUNCHED: " true " })).toBe(true)
+    expect(
+      isSitePublic(
+        { VERCEL_ENV: " production ", TELLOYA_LAUNCHED: " true " },
+        { legalPublicationReady: true },
+      ),
+    ).toBe(true)
   })
 })
 
@@ -372,16 +388,16 @@ describe("Pre-launch Behavior", () => {
     process.env = originalEnv
   })
   
-  it("sitemap returns URLs when launched", async () => {
-    const sitemapModule = await import("@/app/sitemap")
-    const sitemap = sitemapModule.default
-    
-    // Mock environment as launched
+  it("sitemap stays empty while legal drafts remain even if the launched flag is set", async () => {
+    const sitemap = (await import("@/app/sitemap")).default
     const originalEnv = process.env
     process.env = { ...originalEnv, VERCEL_ENV: "production", TELLOYA_LAUNCHED: "true" }
-    
-    const result = sitemap()
-    expect(Array.isArray(result)).toBe(true)
+    expect(sitemap()).toEqual([])
+    process.env = originalEnv
+  })
+
+  it("simulates launched sitemap URLs only when legal publication is ready", () => {
+    const result = telloyaSitemapDocument(true)
     expect(result[0].url).toBe("https://telloya.com")
     expect(result.map((entry) => entry.url)).toEqual([
       "https://telloya.com",
@@ -398,8 +414,6 @@ describe("Pre-launch Behavior", () => {
       ...listSitemapPaths().map((path) => `https://telloya.com${path}`),
     ])
     expect(result.every((entry) => !("lastModified" in entry))).toBe(true)
-    
-    process.env = originalEnv
   })
 
   it("sitemap stays empty in preview even when the launch flag is set", async () => {
@@ -410,7 +424,7 @@ describe("Pre-launch Behavior", () => {
     process.env = originalEnv
   })
 
-  it("robots allows crawling only when production and launched", async () => {
+  it("robots keeps crawling closed while legal drafts remain even if launched", async () => {
     const robots = (await import("@/app/robots")).default
     const originalEnv = process.env
     process.env = { ...originalEnv, VERCEL_ENV: "preview", TELLOYA_LAUNCHED: "true" }
@@ -420,9 +434,15 @@ describe("Pre-launch Behavior", () => {
 
     process.env = { ...originalEnv, VERCEL_ENV: "production", TELLOYA_LAUNCHED: "true" }
     const launched = robots()
+    expect(Array.isArray(launched.rules) ? launched.rules[0]?.disallow : launched.rules?.disallow).toBe("/")
+    expect(launched.sitemap).toBeUndefined()
+    process.env = originalEnv
+  })
+
+  it("simulates launched robots only when legal publication is ready", () => {
+    const launched = telloyaRobotsDocument(true)
     expect(Array.isArray(launched.rules) ? launched.rules[0]?.allow : launched.rules?.allow).toBe("/")
     expect(launched.sitemap).toBe("https://telloya.com/sitemap.xml")
-    process.env = originalEnv
   })
   
   it("robots configuration disallows all when not launched", async () => {

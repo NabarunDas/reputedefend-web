@@ -8,6 +8,7 @@ import { ENQUIRY_UNAVAILABLE } from "@shared/enquiry-delivery"
 import {
   classifyEnquiryException,
   logEnquiryFailure,
+  peekEnquiryBodyLimit,
   readBoundedJsonBody,
   telloyaEnquiryRequestId,
 } from "@/lib/enquiry-http"
@@ -37,6 +38,20 @@ export async function POST(request: Request) {
       503,
       requestId,
     )
+  }
+
+  const declaredLimit = peekEnquiryBodyLimit(request, requestId)
+  if (!declaredLimit.ok) {
+    return json(
+      { ok: false, message: "Please keep your message within the form limits." },
+      declaredLimit.status,
+      requestId,
+    )
+  }
+
+  const limit = await consumePublicRateLimit(request)
+  if (!limit.ok) {
+    return json({ ok: false, message: ENQUIRY_UNAVAILABLE }, limit.status, requestId)
   }
 
   const body = await readBoundedJsonBody(request, requestId)
@@ -74,11 +89,6 @@ export async function POST(request: Request) {
         400,
         requestId,
       )
-    }
-
-    const limit = await consumePublicRateLimit(request)
-    if (!limit.ok) {
-      return json({ ok: false, message: ENQUIRY_UNAVAILABLE }, limit.status, requestId)
     }
 
     const result = await persistTelloyaEnquiry(data, submissionKey)

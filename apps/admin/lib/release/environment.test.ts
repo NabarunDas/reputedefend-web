@@ -126,7 +126,6 @@ describe("production environment contract", () => {
     expect(testOnly).toEqual([
       "AWS_ROLE_ARN",
       "AWS_WEB_IDENTITY_TOKEN_FILE",
-      "TELLOYA_REQUIRE_LEGAL_APPROVAL",
       "VITEST",
     ])
     for (const name of testOnly) {

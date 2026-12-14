@@ -362,7 +362,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Money, payments and invoices",
-    routes: ["/money", "/finance", "/workspace/preview/finance"],
+    routes: ["/money", "/money/visual", "/finance", "/workspace/preview/finance"],
     surfaces: ["/api/operations/payments", "/api/webhooks/stripe"],
     action: "See what is owed and what has been collected, and record provider outcomes.",
     expected:

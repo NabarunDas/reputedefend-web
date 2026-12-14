@@ -4,6 +4,7 @@ import { backend, tokenHash, validToken } from "@/lib/backend"
 import { portalSessionCookieName } from "../config"
 import { OFFER_REF } from "../onboarding/offer-types"
 import { COMMERCIAL_CHECKOUT_SESSION_ID } from "../../../../../lib/payments/commercial-settlement"
+import { parseCommercialBilling, type CommercialBillingSubscription } from "./commercial-billing"
 
 export type CommercialConfirmationStatus =
   | "verified"
@@ -191,7 +192,7 @@ export type CommercialReceiptDocument = {
   paidAt: string
   periodStart: string
   periodEnd: string
-  paymentScope: "initial_settlement"
+  paymentScope: "initial_settlement" | "renewal_settlement"
 }
 
 export type CommercialReceiptSummary = {
@@ -284,7 +285,7 @@ export function parseCommercialReceiptDocument(
   const periodStart = instant(body.periodStart)
   const periodEnd = instant(body.periodEnd)
   if (!paidAt || !periodStart || !periodEnd) return null
-  if (body.paymentScope !== "initial_settlement") return null
+  if (body.paymentScope !== "initial_settlement" && body.paymentScope !== "renewal_settlement") return null
   return {
     selector: expectedSelector,
     transactionRef: body.transactionRef,
@@ -302,7 +303,7 @@ export function parseCommercialReceiptDocument(
     paidAt,
     periodStart,
     periodEnd,
-    paymentScope: "initial_settlement",
+    paymentScope: body.paymentScope,
   }
 }
 
@@ -369,6 +370,21 @@ export async function loadCommercialReceiptSummaries(): Promise<CommercialReceip
     })
     if (row == null) return []
     return parseCommercialReceiptSummaries(row) ?? []
+  } catch {
+    return []
+  }
+}
+
+/** Missing or unapplied billing posture must not hide the payments page. */
+export async function loadCommercialBilling(): Promise<CommercialBillingSubscription[]> {
+  const token = await portalToken()
+  if (!token) return []
+  try {
+    const row = await backend().rpc<unknown>("customer_portal_commercial_billing_v1", {
+      p_token_hash: tokenHash(token),
+    })
+    if (row == null) return []
+    return parseCommercialBilling(row) ?? []
   } catch {
     return []
   }

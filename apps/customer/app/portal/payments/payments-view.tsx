@@ -12,6 +12,11 @@ import {
 } from "@/lib/portal/payments/model"
 import type { CommercialPaymentNotice } from "@/lib/portal/onboarding/payment-notice"
 import type { CommercialReceiptSummary } from "@/lib/portal/payments/commercial-confirmation"
+import {
+  commercialBillingCopy,
+  commercialBillingDate,
+  type CommercialBillingSubscription,
+} from "@/lib/portal/payments/commercial-billing"
 import type { PaymentAction, PaymentCase, PaymentObligation, PaymentOrder } from "@/lib/portal/payments/parse"
 import { formatPortalDate } from "@/lib/portal/cases/model"
 import { PortalLink } from "@/components/portal-link"
@@ -118,12 +123,14 @@ export function PaymentsView({
   freshOrders = [],
   commercialNotices = [],
   commercialReceipts = [],
+  commercialBilling = [],
 }: {
   cases: PaymentCase[]
   focused: boolean
   freshOrders?: string[]
   commercialNotices?: CommercialPaymentNotice[]
   commercialReceipts?: CommercialReceiptSummary[]
+  commercialBilling?: CommercialBillingSubscription[]
 }) {
   const router = useRouter()
   const product = parseProductContext(useSearchParams().get("product"))
@@ -210,6 +217,32 @@ export function PaymentsView({
           </ul>
         </section>
       ) : null}
+      {commercialBilling.length > 0 ? (
+        <section aria-labelledby="commercial-billing-status">
+          <h2 id="commercial-billing-status">Telloya &amp; Complete subscriptions</h2>
+          <ul className="payments-receipt-list">
+            {commercialBilling.map(item => {
+              const copy = commercialBillingCopy(item)
+              const paidThrough = commercialBillingDate(item.periodEnd)
+              return (
+                <li key={item.offerRef}>
+                  <p>{item.offerRef}</p>
+                  <p>{copy.title}</p>
+                  <p>{copy.detail}</p>
+                  {paidThrough && item.state === "ACTIVE" && !item.requestedCancelAtPeriodEnd && !item.cancelAtPeriodEnd ? (
+                    <p>Next renewal date {paidThrough}.</p>
+                  ) : null}
+                  {copy.action === "messages" && copy.actionLabel ? (
+                    <p className="portal-actions payments-actions">
+                      <PortalLink className="portal-button secondary" href="/portal/messages">{copy.actionLabel}</PortalLink>
+                    </p>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
       {commercialReceipts.length > 0 ? (
         <section aria-labelledby="commercial-receipt-history">
           <h2 id="commercial-receipt-history">Telloya &amp; Complete receipts</h2>
@@ -237,7 +270,7 @@ export function PaymentsView({
           </ul>
         </section>
       ) : null}
-      {cases.length === 0 && commercialReceipts.length === 0 ? <p className="state-panel">You don&apos;t have any payments yet.</p> : null}
+      {cases.length === 0 && commercialReceipts.length === 0 && commercialBilling.length === 0 ? <p className="state-panel">You don&apos;t have any payments yet.</p> : null}
       {cases.map(item => (
         <PaymentCaseSection
           key={item.reference}

@@ -54,6 +54,12 @@ afterEach(() => {
 })
 
 describe("parseCommercialReceiptDocument", () => {
+  it("accepts a renewal receipt with the same amount contract", () => {
+    const parsed = parseCommercialReceiptDocument(readyBody({ paymentScope: "renewal_settlement" }), selector)
+    expect(parsed).toMatchObject({ paymentScope: "renewal_settlement", amountMinor: 4900 })
+    expect(parseCommercialReceiptDocument(readyBody({ paymentScope: "refund" }), selector)).toBeNull()
+  })
+
   it("accepts a non-VAT receipt when taxAmountMinor is null", () => {
     const parsed = parseCommercialReceiptDocument(readyBody(), selector)
     expect(parsed).toMatchObject({

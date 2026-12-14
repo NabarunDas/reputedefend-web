@@ -5,6 +5,8 @@ import { formatGbp, paymentModelLabel, serviceLabel } from "@/lib/commerce/model
 import { loadGuard } from "@/lib/guard/queries"
 import { billingStateLabel } from "@/lib/guard/model"
 import { loadMoney } from "@/lib/payments/queries"
+import { loadCommercialBillingExceptions } from "@/lib/payments/commercial-exceptions"
+import { CommercialExceptionsPanel } from "./commercial-exceptions"
 import { obligationLabel } from "@/lib/payments/model"
 import { loadSuccessFeeCaseOutcomes, loadSuccessVerification } from "@/lib/payments/success-fee-cases"
 import { successFeeApprovalOffer } from "@/lib/payments/success-fee-offer"
@@ -47,7 +49,7 @@ function MoneyOrderActions({
 }
 
 export default async function MoneyPage() {
-  const [money, guard] = await Promise.all([loadMoney(), loadGuard()])
+  const [money, guard, commercialExceptions] = await Promise.all([loadMoney(), loadGuard(), loadCommercialBillingExceptions()])
   const [successFeeOutcomes, verified] = await Promise.all([
     loadSuccessFeeCaseOutcomes(money.orders),
     loadSuccessVerification(money.orders.map(row => row.orderId)),
@@ -106,5 +108,6 @@ export default async function MoneyPage() {
         </table>
       </div>}
     </section>
+    {commercialExceptions ? <CommercialExceptionsPanel exceptions={commercialExceptions} /> : null}
   </section>
 }

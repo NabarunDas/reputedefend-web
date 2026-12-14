@@ -2,7 +2,7 @@
 
 Reference `VC-26-W6WUPJ` (ABC Plumbing). This runbook is for one supervised DEV rehearsal after review. It does not place a chargeable call, send a real email, buy a number, apply a hosted migration, or turn live answering on. Stop at the first failed check.
 
-The repository ledger records `20261213210000` as the applied head (159 applied). `20261214000000` is the only pending file. Do not replay `20261213210000`. Do not apply `20261214000000` until the owner approves that one file.
+The repository ledger records `20261213210000` as the applied head (159 applied). `20261214000000` and `20261214120000` are pending. Do not replay `20261213210000`. Do not apply either pending file until the owner approves that file.
 
 ## Migration that this package adds
 
@@ -16,7 +16,9 @@ The repository ledger records `20261213210000` as the applied head (159 applied)
 - Purpose: expiring test readiness, isolation taken from a real Retell number read, a test-owned business line, correlated forwarding proof, a customer instruction created without an Admin share, and activation that stays closed while `service_provisions_live_closed` exists.
 - Rollback: do not edit an applied file. This file does not drop `service_provisions_live_closed` and does not set any provision LIVE.
 
-`supabase/migrations/20261214000000_telloya_setup_handover_projection_v1.sql` is the pending repository file. It changes the customer forwarding projection only. It is not applied. Do not apply it from this runbook.
+`supabase/migrations/20261214000000_telloya_setup_handover_projection_v1.sql` is pending. It changes the customer forwarding projection only. It is not applied. Do not apply it from this runbook.
+
+`supabase/migrations/20261214120000_commercial_subscription_lifecycle_reads_v1.sql` is pending. It is the subscription lifecycle read. A stale failure matches an exact paid cycle only. It is not applied. Do not apply it from this runbook.
 
 `supabase/pilot/telloya_dev_pilot_release.sql` is not a migration. Loading the file only defines functions. Calling `admin_private.telloya_dev_pilot_release_v1()` is the separately approved DEV step. It is not part of migrate.
 

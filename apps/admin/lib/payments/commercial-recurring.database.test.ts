@@ -865,7 +865,7 @@ describe("commercial recurring billing reconciliation", () => {
       expect(new Date(state[0].current_period_end).toISOString()).toBe(renewalEnd)
       expect(await evidenceCount()).toBe(2)
     }
-    const missing = closed({})
+    const missing: Record<string, unknown> = { ...closed({}) }
     delete missing.periodStart
     expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, missing)).toMatchObject({
       status: "pending", reason: "provider_incomplete", retryable: true,

@@ -43,8 +43,8 @@ export const cookiesAnalytics = {
 export const cookiesChoice = {
   title: "Accept, reject or withdraw",
   paragraphs: [
-    "If analytics is configured, Accept and Reject are both available before anything is measured. You can also open Settings. The site remains usable if you reject analytics.",
-    "You can change or withdraw that choice later from Cookie settings in the footer. Switching analytics off stops further measurement and Telloya attempts to remove first-party Google Analytics cookies from this site. Information Google may already have received before withdrawal is not deleted by that step.",
+    "If analytics is configured, Accept and Reject are both available before anything is measured. You can also open Settings. The site remains usable if you reject analytics. Cookie settings appears in the footer only when analytics is configured on a production site.",
+    "When that control is shown, you can change or withdraw the choice from Cookie settings in the footer. Switching analytics off stops further measurement and Telloya attempts to remove first-party Google Analytics cookies from this site. Your choice also updates in other open tabs of this website. Information Google may already have received before withdrawal is not deleted by that step.",
     "Advertising consent stays denied whether analytics is on or off.",
   ],
 } as const
@@ -52,7 +52,7 @@ export const cookiesChoice = {
 export const cookiesOperator = {
   title: "The operator's privacy notice",
   paragraphs: [
-    `${brandOperator}'s company-wide privacy notice remains the notice for the ProfileRelaunch website. The Telloya privacy notice explains enquiries on this website and is a draft for legal review.`,
-    "Telloya-specific terms for AI voice services, call recording, transcripts, automatic deletion, cancellation and refunds are not confirmed as a paid-service agreement. They are awaiting approval and will be published before public launch.",
+    `${brandOperator}'s company-wide privacy notice remains the notice for the ProfileRelaunch website. The Telloya privacy notice explains enquiries, optional analytics and demonstration calls on this website. It covers this marketing website only, and it is not a paid-service agreement.`,
+    "Call recording, transcripts, cancellation and refunds belong in a paid-service agreement. That agreement is not published. Automatic deletion of marketing enquiries is not operating.",
   ],
 } as const

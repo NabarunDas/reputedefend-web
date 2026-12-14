@@ -5,6 +5,12 @@ import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
 import { execSync } from "node:child_process"
+import {
+  DELETION_NOT_OPERATING_MARKER,
+  LEGAL_DRAFT_MARKER,
+  PROCESSOR_TRANSFER_UNVERIFIED_MARKER,
+  launchedLegalPublicationReadyFromText,
+} from "../apps/telloya/lib/legal-publication-gate.mjs"
 
 const require = createRequire(import.meta.url)
 const port = 4323
@@ -27,11 +33,7 @@ function assertMarketingPolicy(csp) {
 }
 
 function launchedLegalPublicationReady({ privacyHtml, termsHtml }) {
-  return (
-    !privacyHtml.includes("Draft for legal review") &&
-    !termsHtml.includes("Draft for legal review") &&
-    !privacyHtml.includes("Automatic deletion after 90 days is not operating")
-  )
+  return launchedLegalPublicationReadyFromText(`${privacyHtml}\n${termsHtml}`)
 }
 
 async function testLaunchState({ vercelEnv, launched, description }) {
@@ -112,11 +114,11 @@ async function testLaunchState({ vercelEnv, launched, description }) {
     const flagLaunched = vercelEnv === "production" && launched
     const publicLaunch = flagLaunched && legalReady
     if (flagLaunched && !legalReady) {
-      console.log("TELLOYA_LAUNCHED=true with current legal drafts: indexing stays closed (fail-closed).")
+      console.log("TELLOYA_LAUNCHED=true with unresolved publication blockers: indexing stays closed (fail-closed).")
     }
 
     // Test homepage, robots.txt, and sitemap
-    for (const path of ["/", "/demo", "/industries", "/privacy", "/terms", "/enquire", "/robots.txt", "/sitemap.xml"]) {
+    for (const path of ["/", "/demo", "/industries", "/privacy", "/cookies", "/terms", "/enquire", "/robots.txt", "/sitemap.xml"]) {
       const response = await fetch(`${origin}${path}`, { redirect: "manual" })
       assert.equal(response.headers.get("content-security-policy-report-only"), null, path)
       const csp = response.headers.get("content-security-policy") ?? ""
@@ -126,7 +128,7 @@ async function testLaunchState({ vercelEnv, launched, description }) {
       assert.equal(response.headers.get("x-content-type-options"), "nosniff", path)
 
       // Check X-Robots-Tag based on launch state. Preview, unlaunched production,
-      // and launched-flag builds that still carry legal drafts stay noindex.
+      // and launched-flag builds that still carry publication blockers stay noindex.
       const robotsTag = response.headers.get("x-robots-tag") ?? ""
       if (publicLaunch) {
         assert.equal(robotsTag, "all", `${path} should have X-Robots-Tag: all when launched`)
@@ -189,8 +191,15 @@ async function testLaunchState({ vercelEnv, launched, description }) {
       }
 
       if (path === "/privacy") {
-        assert.match(content, /Draft for legal review/)
+        assert.doesNotMatch(content, /Draft for legal review/)
+        assert.match(content, /applies to this marketing website only/)
+        assert.doesNotMatch(content, /solicitor's certification/)
         assert.match(content, /Automatic deletion after 90 days is not operating/)
+        assert.match(content, /This notice does not certify signed processor contracts or a completed international-transfer assessment/)
+        assert.match(content, /If you are a sole trader or an individual/)
+        assert.match(content, /on behalf of a company or other organisation/)
+        assert.match(content, /Article 6\(1\)\(b\)/)
+        assert.match(content, /Article 6\(1\)\(f\)/)
         assert.match(content, /Basic Attributes Only/)
         assert.match(content, /full call recordings and transcripts are not retained in its normal call history/)
         assert.match(content, /https:\/\/www\.retellai\.com\/legal\/privacy-policy/)
@@ -202,8 +211,19 @@ async function testLaunchState({ vercelEnv, launched, description }) {
         assert.match(content, /Cloudflare Stream/)
       }
 
+      if (path === "/cookies") {
+        assert.match(content, /telloya:analytics-consent:v1/)
+        assert.match(content, /Your choice also updates in other open tabs of this website/)
+        assert.doesNotMatch(content, /solicitor's certification/)
+        assert.match(content, /paid-service agreement/)
+        assert.match(content, /href="\/privacy"/)
+        assert.doesNotMatch(content, /Draft for legal review/)
+      }
+
       if (path === "/terms") {
-        assert.match(content, /Draft for legal review/)
+        assert.doesNotMatch(content, /Draft for legal review/)
+        assert.match(content, /applies to this marketing website only/)
+        assert.doesNotMatch(content, /solicitor's certification/)
         assert.match(content, /VAT is not charged on the published prices/)
         assert.match(content, /does not confirm a demonstration appointment/)
         assert.match(content, /not the agreement for a paid Telloya subscription/)
@@ -246,14 +266,16 @@ async function testLaunchState({ vercelEnv, launched, description }) {
 
     assert.equal(legalReady, launchedLegalPublicationReady({ privacyHtml: privacyProbe, termsHtml: termsProbe }))
     if (!legalReady) {
-      assert.match(privacyProbe, /Draft for legal review/)
-      assert.match(termsProbe, /Draft for legal review/)
-      assert.match(privacyProbe, /Automatic deletion after 90 days is not operating/)
-      assert.equal(publicLaunch, false, "Draft legal notices must fail-close a public launch")
+      assert.equal(privacyProbe.includes(LEGAL_DRAFT_MARKER), false)
+      assert.equal(termsProbe.includes(LEGAL_DRAFT_MARKER), false)
+      assert.equal(privacyProbe.includes(DELETION_NOT_OPERATING_MARKER), true)
+      assert.equal(privacyProbe.includes(PROCESSOR_TRANSFER_UNVERIFIED_MARKER), true)
+      assert.equal(publicLaunch, false, "Unresolved publication blockers must fail-close a public launch")
     } else {
-      assert.doesNotMatch(privacyProbe, /Draft for legal review/)
-      assert.doesNotMatch(termsProbe, /Draft for legal review/)
-      assert.doesNotMatch(privacyProbe, /Automatic deletion after 90 days is not operating/)
+      assert.equal(privacyProbe.includes(LEGAL_DRAFT_MARKER), false)
+      assert.equal(termsProbe.includes(LEGAL_DRAFT_MARKER), false)
+      assert.equal(privacyProbe.includes(DELETION_NOT_OPERATING_MARKER), false)
+      assert.equal(privacyProbe.includes(PROCESSOR_TRANSFER_UNVERIFIED_MARKER), false)
       if (flagLaunched) {
         assert.equal(publicLaunch, true, "Approved notices plus TELLOYA_LAUNCHED must open indexing")
       }
@@ -274,5 +296,5 @@ await testLaunchState({
 await testLaunchState({
   vercelEnv: "production",
   launched: true,
-  description: "TELLOYA_LAUNCHED=true fail-closed while legal drafts remain",
+  description: "TELLOYA_LAUNCHED=true fail-closed while publication blockers remain",
 })

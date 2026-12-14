@@ -206,7 +206,7 @@ export const homepageContent = {
       },
       {
         q: "What happens to the call recordings?",
-        a: "The Privacy page explains what this website does with an enquiry. Recording and retention for a paid voice service are still being finalised before public launch.",
+        a: "The Privacy page explains what this website does with an enquiry. Recording and retention for a paid voice service belong in a paid-service agreement, which is not published.",
       },
     ],
   },
@@ -957,5 +957,5 @@ export const footerContent = {
     { label: "Terms", href: "/terms" },
   ],
   note:
-    "Cookies, Privacy and Terms on this website describe the Telloya marketing site. They are drafts for legal review. They are not Telloya service terms. Call recording, transcripts, automatic deletion, cancellation and refunds still await approval and will be published before public launch. The company-wide website notices remain on the ProfileRelaunch website.",
+    "Cookies, Privacy and Terms on this website describe the Telloya marketing site. They are not Telloya service terms. Call recording, transcripts, cancellation and refunds belong in a paid-service agreement, which is not published. Automatic deletion after 90 days is not operating. The company-wide website notices remain on the ProfileRelaunch website.",
 } as const

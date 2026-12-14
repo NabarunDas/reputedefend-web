@@ -26,7 +26,13 @@ describe("Telloya cookies page", () => {
     const text = document.body.textContent ?? ""
     expect(text).not.toMatch(/\b\d+\s+(day|days|month|months|year|years)\b/i)
     expect(text).not.toMatch(/retained for|retention period|call recordings are stored/i)
-    expect(text).toMatch(/will be published before public launch/)
+    expect(text).toMatch(/paid-service agreement/)
+    expect(text).toMatch(/Automatic deletion of marketing enquiries is not operating/)
+    expect(text).toMatch(/Your choice also updates in other open tabs of this website/)
+    expect(text).not.toMatch(/without writing the stored choice again from this tab/)
+    expect(text).not.toMatch(/solicitor's certification/)
+    expect(text).toMatch(/Cookie settings appears in the footer only when analytics is configured on a production site/)
+    expect(text).not.toMatch(/Draft for legal review|awaiting approval/)
   })
 
   it("lets the cookie cards shrink and wrap the privacy URL", () => {

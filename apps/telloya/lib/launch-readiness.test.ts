@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   DELETION_NOT_OPERATING_MARKER,
   LEGAL_DRAFT_MARKER,
+  PROCESSOR_TRANSFER_UNVERIFIED_MARKER,
   currentLegalNoticesPublicationReady,
   currentLegalPublicationReadyFromSource,
   launchedLegalPublicationReady,
@@ -23,12 +24,14 @@ function flatten(sections: readonly LegalSection[]) {
 }
 
 describe("marketing launch readiness", () => {
-  it("keeps draft legal markers and treats them as a launched-release failure", () => {
-    const privacyHtml = `${LEGAL_DRAFT_MARKER}\n${flatten(privacyNotice.sections)}`
-    const termsHtml = `${LEGAL_DRAFT_MARKER}\n${flatten(websiteTerms.sections)}`
-    expect(privacyHtml).toContain(LEGAL_DRAFT_MARKER)
+  it("keeps unresolved publication blockers and treats them as a launched-release failure", () => {
+    const privacyHtml = flatten(privacyNotice.sections)
+    const termsHtml = flatten(websiteTerms.sections)
+    expect(privacyHtml).not.toContain(LEGAL_DRAFT_MARKER)
+    expect(termsHtml).not.toContain(LEGAL_DRAFT_MARKER)
+    expect(legalReviewBanner).not.toMatch(/Draft for legal review/)
     expect(privacyHtml).toContain(DELETION_NOT_OPERATING_MARKER)
-    expect(legalReviewBanner).toMatch(/Draft for legal review/)
+    expect(privacyHtml).toContain(PROCESSOR_TRANSFER_UNVERIFIED_MARKER)
     expect(launchedLegalPublicationReady({ privacyHtml, termsHtml })).toBe(false)
 
     const blockers = marketingLaunchBlockers({ privacyHtml, termsHtml, enquiryEnabled: false })
@@ -40,15 +43,34 @@ describe("marketing launch readiness", () => {
       "U05-film-transcript",
     ])
     expect(blockers.every((item) => item.ownerDecision)).toBe(true)
+    expect(blockers[0]?.summary).toMatch(/not solicitor certification/)
   })
 
-  it("would pass the legal gate only after drafts and the non-operating deletion claim are gone", () => {
+  it("would pass the legal gate only after deletion, processor/transfer and draft blockers are gone", () => {
     expect(
       launchedLegalPublicationReady({
         privacyHtml: "Approved privacy notice.",
         termsHtml: "Approved website terms.",
       }),
     ).toBe(true)
+    expect(
+      launchedLegalPublicationReady({
+        privacyHtml: `Approved privacy notice. ${DELETION_NOT_OPERATING_MARKER}`,
+        termsHtml: "Approved website terms.",
+      }),
+    ).toBe(false)
+    expect(
+      launchedLegalPublicationReady({
+        privacyHtml: `Approved privacy notice. ${PROCESSOR_TRANSFER_UNVERIFIED_MARKER}`,
+        termsHtml: "Approved website terms.",
+      }),
+    ).toBe(false)
+    expect(
+      launchedLegalPublicationReady({
+        privacyHtml: `Approved privacy notice. ${LEGAL_DRAFT_MARKER}`,
+        termsHtml: "Approved website terms.",
+      }),
+    ).toBe(false)
   })
 
   it("fail-closes the current notices and agrees with the source-file gate", () => {

@@ -20,7 +20,7 @@ describe("preview versus launched indexing", () => {
     expect(sitemap()).toEqual([])
   })
 
-  it("fail-closes a launched flag while legal drafts remain", () => {
+  it("fail-closes a launched flag while publication blockers remain", () => {
     expect(currentLegalNoticesPublicationReady()).toBe(false)
     expect(isSitePublic({ VERCEL_ENV: "production", TELLOYA_LAUNCHED: "true" })).toBe(false)
 

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 import { portalAvailable } from "@/lib/portal/config"
 import { loadCommercialPaymentNotices } from "@/lib/portal/onboarding/payment-notice"
-import { loadCommercialReceiptSummaries } from "@/lib/portal/payments/commercial-confirmation"
+import { loadCommercialBilling, loadCommercialReceiptSummaries } from "@/lib/portal/payments/commercial-confirmation"
 import { loadCustomerPayments } from "@/lib/portal/payments/queries"
 import { PaymentsUnavailable, PaymentsView } from "./payments-view"
 
@@ -12,9 +12,10 @@ export default async function CustomerPaymentsPage() {
   const loaded = await loadCustomerPayments()
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "unavailable") return <PaymentsUnavailable />
-  const [commercialNotices, commercialReceipts] = await Promise.all([
+  const [commercialNotices, commercialReceipts, commercialBilling] = await Promise.all([
     loadCommercialPaymentNotices(),
     loadCommercialReceiptSummaries(),
+    loadCommercialBilling(),
   ])
   return (
     <PaymentsView
@@ -22,6 +23,7 @@ export default async function CustomerPaymentsPage() {
       focused={false}
       commercialNotices={commercialNotices}
       commercialReceipts={commercialReceipts}
+      commercialBilling={commercialBilling}
     />
   )
 }

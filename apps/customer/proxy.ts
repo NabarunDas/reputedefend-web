@@ -90,6 +90,7 @@ export async function proxy(request: NextRequest) {
       || pathname === "/portal/onboarding/setup/connection/visual"
       || pathname === "/portal/onboarding/setup/preferences/visual"
       || pathname === "/portal/payments/commercial-receipt/visual"
+      || pathname === "/portal/payments/visual"
       || pathname === "/portal/telloya/visual"
       || pathname === "/login/visual"
     )

@@ -2585,6 +2585,22 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.commercial_forwarding_projection_v1",
     },
   },
+  {
+    // Subscription lifecycle reads and the stale-failure guard. Not applied
+    // on DEV. Do not apply it until the owner approves this file. It does not
+    // call Stripe, send mail, change a price, or turn answering on.
+    version: "20261214120000",
+    filename: "20261214120000_commercial_subscription_lifecycle_reads_v1.sql",
+    step: "Commercial subscription lifecycle reads",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Commercial subscription lifecycle reads",
+      probe: "public.customer_portal_commercial_billing_v1",
+    },
+  },
 ]
 
 /**
@@ -2597,13 +2613,13 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261213210000` (entry 159). Repository migration head is
- * `20261214000000` and is not applied on DEV.
+ * `20261214120000`. `20261214000000` and `20261214120000` are not applied on DEV.
  * Do not apply it to DEV or Production. `20261213210000` was applied once and must not be replayed. `20261213000000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212230000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212150000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261211210000` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
- * pendingMigrations() contains `20261214000000`. `20261211160000` was applied once and
+ * pendingMigrations() contains `20261214000000` and `20261214120000`. `20261211160000` was applied once and
  * must not be replayed. `20261210140000`, `20261210120000`,
  * `20261209160000`, and `20261209140000` are applied on DEV and must not be
  * replayed. Do not apply them to Production. Earlier notes that called

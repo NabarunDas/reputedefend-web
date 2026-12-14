@@ -625,6 +625,7 @@ export const environmentContract: readonly EnvVariable[] = [
     blocksOptionalCapabilityOnly: false,
     readBy: [
       "apps/admin/app/commercial/setup/visual/page.tsx",
+      "apps/admin/app/money/visual/page.tsx",
       "apps/admin/app/operations/telloya/visual/page.tsx",
       "apps/admin/app/workspace/preview/layout.tsx",
       "apps/admin/lib/auth/config.ts",
@@ -641,6 +642,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "apps/customer/app/portal/onboarding/setup/receptionist/visual/page.tsx",
       "apps/customer/app/portal/onboarding/visual/page.tsx",
       "apps/customer/app/portal/payments/commercial-receipt/visual/page.tsx",
+      "apps/customer/app/portal/payments/visual/page.tsx",
       "apps/customer/app/portal/portal-chrome.tsx",
       "apps/customer/app/portal/products/visual/page.tsx",
       "apps/customer/app/portal/telloya/visual/page.tsx",

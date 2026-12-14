@@ -8,7 +8,7 @@ const appliedChain = migrationChain.filter(entry => entry.appliedToDev)
 // copy of live DEV migration history. Live DEV is still missing the three
 // initial foundation entries tracked in issue #190. The synthetic chain ends
 // at a synthetic DEV ledger head 20261130140000 for this fixture. The verified live ledger
-// now has 159 entries ending at 20261213210000. Repository migration head is 20261214000000. 20261214000000 is pending and is not applied. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
+// now has 159 entries ending at 20261213210000. Repository migration head is 20261214120000. 20261214000000 is pending and is not applied. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
 // the three foundation files, so it is longer than the live ledger. The
 // invitation file is applied and must not be replayed. Do not apply it to
 // Production. The products projection file remains applied and must not be
@@ -34,7 +34,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql"])
+    expect(pending.map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql"])
     expect(healthyRemote.slice(-40).map(entry => entry.version)).toEqual([
       "20261107120000",
       "20261110170000",

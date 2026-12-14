@@ -21,7 +21,7 @@ const renewalEnd = "2027-02-01T00:00:00.000Z"
 type Row = Record<string, unknown>
 let session = ""
 let planNumber = 180
-const refs = ["VC-26-REN2AB", "VC-26-REN2AC", "VC-26-REN2AD", "VC-26-REN2AE", "VC-26-REN2AF", "VC-26-REN2AG", "VC-26-REN2AH", "VC-26-REN2AJ"]
+const refs = ["VC-26-REN2AB", "VC-26-REN2AC", "VC-26-REN2AD", "VC-26-REN2AE", "VC-26-REN2AF", "VC-26-REN2AG", "VC-26-REN2AH", "VC-26-REN2AJ", "VC-26-REN2AK", "VC-26-REN2AL", "VC-26-REN2AM", "VC-26-REN2AN", "VC-26-REN2AP", "VC-26-REN2AQ"]
 let refNumber = 0
 
 async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
@@ -560,6 +560,9 @@ describe("commercial recurring billing reconciliation", () => {
       [{ currency: "usd" }, "currency"],
       [{ periodStart, periodEnd, subscriptionPeriodStart: periodStart, subscriptionPeriodEnd: periodEnd }, "prior_settlement"],
       [{ stripeCustomerId: "cus_WrongCustomer111", subscriptionCustomerId: "cus_WrongCustomer111", checkoutCustomerId: "cus_WrongCustomer111" }, "customer"],
+      [{ quantity: 2, subscriptionQuantity: 2 }, "quantity"],
+      [{ livemode: true }, "livemode"],
+      [{ commercialCustomerId: "a033a000-0000-4000-8000-0000000000b2" }, "metadata_customer"],
     ] as Array<[Record<string, unknown>, string]>) {
       await db.exec("SAVEPOINT mismatch")
       expect(await settleRenewal(leased.jobId, leased.leaseToken, { ...base(), ...overrides })).toMatchObject({ reason })
@@ -577,5 +580,240 @@ describe("commercial recurring billing reconciliation", () => {
     const second = await claim(renewalEvent, armed.priceId)
     expect(first.status).toBe("success")
     expect(second).toMatchObject({ status: "conflict", reason: "leased" })
+  })
+
+  it("settles a £49 renewal, keeps a later failure for that period from rewinding it, and lists both receipts", async () => {
+    const armed = await preparedCheckout({
+      amount: 4900,
+      priceId: "price_1P2abcDEF3ghi49A",
+      sessionId: "cs_test_e5F6g7H8i9J0k1L2m3N4p5Q6",
+    })
+    await activate(armed, "evt_1P2abcDEF3ghi49A", "in_1P2abcDEF3ghi49A")
+    const renewalEvent = "evt_1P2abcDEF3ghi49B"
+    const renewalInvoice = "in_1P2abcDEF3ghi49B"
+    await receive(renewalEvent, renewalInvoice)
+    const leased = await claim(renewalEvent, armed.priceId)
+    const renewal = facts({
+      eventId: renewalEvent, invoiceId: renewalInvoice, priceId: armed.priceId, sessionId: armed.sessionId,
+      amount: 4900, identity: commercialIdentity(armed),
+      overrides: {
+        billingReason: "subscription_cycle",
+        periodStart: renewalStart, periodEnd: renewalEnd,
+        subscriptionPeriodStart: renewalStart, subscriptionPeriodEnd: renewalEnd,
+      },
+    })
+    expect(await settleRenewal(leased.jobId, leased.leaseToken, renewal)).toMatchObject({ status: "settled", state: "ACTIVE" })
+    const paid = await rows<{ state: string; current_period_end: string; amount_minor: number }>(
+      `select state, current_period_end, amount_minor from public.commercial_subscriptions where id = $1`,
+      [armed.prepared.subscription],
+    )
+    expect(paid[0].state).toBe("ACTIVE")
+    expect(paid[0].amount_minor).toBe(4900)
+    expect(new Date(paid[0].current_period_end).toISOString()).toBe(renewalEnd)
+
+    const staleEvent = "evt_1P2abcDEF3ghi49C"
+    const staleInvoice = "in_1P2abcDEF3ghi49C"
+    await receive(staleEvent, staleInvoice, "invoice.payment_failed")
+    const staleLease = await claim(staleEvent, armed.priceId)
+    const stale = facts({
+      eventId: staleEvent, invoiceId: staleInvoice, priceId: armed.priceId, sessionId: armed.sessionId,
+      amount: 4900, identity: commercialIdentity(armed),
+      overrides: {
+        eventType: "invoice.payment_failed",
+        invoiceStatus: "open",
+        amountPaidMinor: 0,
+        billingReason: "subscription_cycle",
+        subscriptionStatus: "past_due",
+        periodStart: renewalStart, periodEnd: renewalEnd,
+        subscriptionPeriodStart: renewalStart, subscriptionPeriodEnd: renewalEnd,
+      },
+    })
+    expect(await recordFailure(staleLease.jobId, staleLease.leaseToken, stale)).toMatchObject({
+      status: "already_processed",
+      reason: "period_already_paid",
+      state: "ACTIVE",
+    })
+    const after = await rows<{ state: string; current_period_end: string }>(
+      `select state, current_period_end from public.commercial_subscriptions where id = $1`,
+      [armed.prepared.subscription],
+    )
+    expect(after[0].state).toBe("ACTIVE")
+    expect(new Date(after[0].current_period_end).toISOString()).toBe(renewalEnd)
+    expect(await evidenceCount()).toBe(2)
+
+    const listed = await rpc<{ receipts: Array<{ amountMinor: number; selector: string }> }>("customer_portal_commercial_receipts_v1", [session])
+    expect(listed.receipts).toHaveLength(2)
+    expect(listed.receipts.every(item => item.amountMinor === 4900)).toBe(true)
+    const billing = await rpc<{ subscriptions: Array<Record<string, unknown>> }>("customer_portal_commercial_billing_v1", [session])
+    expect(billing.subscriptions).toEqual([expect.objectContaining({
+      offerRef: armed.prepared.ref,
+      amountMinor: 4900,
+      currency: "GBP",
+      state: "ACTIVE",
+      requestedCancelAtPeriodEnd: false,
+      cancelAtPeriodEnd: false,
+    })])
+    expect(JSON.stringify(billing)).not.toMatch(/cus_|sub_|evt_|cs_/)
+    const renewalReceipt = await rpc<Record<string, unknown>>("customer_portal_commercial_receipt_v1", [session, listed.receipts[0].selector])
+    const scopes = [
+      renewalReceipt.paymentScope,
+      (await rpc<Record<string, unknown>>("customer_portal_commercial_receipt_v1", [session, listed.receipts[1].selector])).paymentScope,
+    ].sort()
+    expect(scopes).toEqual(["initial_settlement", "renewal_settlement"])
+    expect(await rpc("customer_portal_commercial_billing_v1", ["not-a-session"])).toBeNull()
+  })
+
+  it("leaves the subscription unchanged when a provider update is not a cancellation", async () => {
+    const armed = await preparedCheckout({
+      amount: 4900,
+      priceId: "price_1P2abcDEF3ghi49D",
+      sessionId: "cs_test_f6G7h8I9j0K1l2M3n4P5q6R7",
+    })
+    await activate(armed, "evt_1P2abcDEF3ghi49D", "in_1P2abcDEF3ghi49D")
+    const eventId = "evt_1P2abcDEF3ghi49E"
+    await receive(eventId, "sub_1P2abcDEF3ghiJKL", "customer.subscription.updated")
+    const leased = await claim(eventId, armed.priceId)
+    const identity = commercialIdentity(armed)
+    expect(await applyLifecycle(leased.jobId, leased.leaseToken, {
+      eventId,
+      eventType: "customer.subscription.updated",
+      stripeSubscriptionId: "sub_1P2abcDEF3ghiJKL",
+      stripeCustomerId: stripeCustomer,
+      stripePriceId: armed.priceId,
+      subscriptionStatus: "active",
+      cancelAtPeriodEnd: false,
+      livemode: false,
+      conflictingMetadata: false,
+      commercialCustomerId: identity.commercialCustomerId,
+      commercialSubscriptionId: identity.commercialSubscriptionId,
+      acceptanceId: identity.acceptanceId,
+      checkoutOperationId: identity.checkoutOperationId,
+      subscriptionMetadataCustomerId: identity.subscriptionMetadataCustomerId,
+      subscriptionMetadataSubscriptionId: identity.subscriptionMetadataSubscriptionId,
+      subscriptionMetadataAcceptanceId: identity.subscriptionMetadataAcceptanceId,
+      subscriptionMetadataOperationId: identity.subscriptionMetadataOperationId,
+    })).toMatchObject({ status: "pending", reason: "subscription_noop" })
+    const state = await rows<{ state: string }>(`select state from public.commercial_subscriptions where id = $1`, [armed.prepared.subscription])
+    expect(state[0].state).toBe("ACTIVE")
+  })
+
+  it("rejects a lifecycle event for a different Stripe subscription", async () => {
+    const armed = await preparedCheckout({
+      amount: 4900,
+      priceId: "price_1P2abcDEF3ghi49F",
+      sessionId: "cs_test_g7H8i9J0k1L2m3N4p5Q6r7S8",
+    })
+    await activate(armed, "evt_1P2abcDEF3ghi49F", "in_1P2abcDEF3ghi49F")
+    const eventId = "evt_1P2abcDEF3ghi49G"
+    await receive(eventId, "sub_1P2abcDEF3ghiOTH", "customer.subscription.updated")
+    const leased = await claim(eventId, armed.priceId)
+    const identity = commercialIdentity(armed)
+    expect(await applyLifecycle(leased.jobId, leased.leaseToken, {
+      eventId,
+      eventType: "customer.subscription.updated",
+      stripeSubscriptionId: "sub_1P2abcDEF3ghiOTH",
+      stripeCustomerId: stripeCustomer,
+      stripePriceId: armed.priceId,
+      subscriptionStatus: "active",
+      cancelAtPeriodEnd: true,
+      livemode: false,
+      conflictingMetadata: false,
+      commercialCustomerId: identity.commercialCustomerId,
+      commercialSubscriptionId: identity.commercialSubscriptionId,
+      acceptanceId: identity.acceptanceId,
+      checkoutOperationId: identity.checkoutOperationId,
+      subscriptionMetadataCustomerId: identity.subscriptionMetadataCustomerId,
+      subscriptionMetadataSubscriptionId: identity.subscriptionMetadataSubscriptionId,
+      subscriptionMetadataAcceptanceId: identity.subscriptionMetadataAcceptanceId,
+      subscriptionMetadataOperationId: identity.subscriptionMetadataOperationId,
+    })).toMatchObject({ status: "mismatch", reason: "subscription" })
+    const state = await rows<{ state: string; cancel_at_period_end: boolean }>(
+      `select state, cancel_at_period_end from public.commercial_subscriptions where id = $1`,
+      [armed.prepared.subscription],
+    )
+    expect(state[0]).toEqual({ state: "ACTIVE", cancel_at_period_end: false })
+  })
+
+  it("does not claim a renewal event that was never received", async () => {
+    const armed = await preparedCheckout({
+      amount: 4900,
+      priceId: "price_1P2abcDEF3ghi49H",
+      sessionId: "cs_test_h8I9j0K1l2M3n4P5q6R7s8T9",
+    })
+    await activate(armed, "evt_1P2abcDEF3ghi49H", "in_1P2abcDEF3ghi49H")
+    expect(await claim("evt_1P2abcDEF3ghiMIS", armed.priceId)).toMatchObject({ status: "denied", reason: "missing" })
+    expect(await evidenceCount()).toBe(1)
+  })
+
+  it("shows payment failure, an unconfirmed cancellation, and a suspended admission to staff only", async () => {
+    const armed = await preparedCheckout({
+      amount: 4900,
+      priceId: "price_1P2abcDEF3ghi49J",
+      sessionId: "cs_test_i9J0k1L2m3N4p5Q6r7S8t9U0",
+    })
+    await activate(armed, "evt_1P2abcDEF3ghi49J", "in_1P2abcDEF3ghi49J")
+    const failEvent = "evt_1P2abcDEF3ghi49K"
+    const failInvoice = "in_1P2abcDEF3ghi49K"
+    await receive(failEvent, failInvoice, "invoice.payment_failed")
+    const failLease = await claim(failEvent, armed.priceId)
+    expect(await recordFailure(failLease.jobId, failLease.leaseToken, facts({
+      eventId: failEvent, invoiceId: failInvoice, priceId: armed.priceId, sessionId: armed.sessionId,
+      amount: 4900, identity: commercialIdentity(armed),
+      overrides: {
+        eventType: "invoice.payment_failed",
+        invoiceStatus: "open",
+        amountPaidMinor: 0,
+        billingReason: "subscription_cycle",
+        subscriptionStatus: "past_due",
+        periodStart: renewalStart, periodEnd: renewalEnd,
+        subscriptionPeriodStart: renewalStart, subscriptionPeriodEnd: renewalEnd,
+      },
+    }))).toMatchObject({ status: "settled", state: "PAST_DUE" })
+    expect(await rpc<Row>("commercial_request_cancellation_v1", [armed.prepared.subscription, randomUUID(), alex])).toMatchObject({
+      status: "settled",
+      requestedCancelAtPeriodEnd: true,
+    })
+    const still = await rows<{ state: string; cancel_at_period_end: boolean; current_period_end: string }>(
+      `select state, cancel_at_period_end, current_period_end from public.commercial_subscriptions where id = $1`,
+      [armed.prepared.subscription],
+    )
+    expect(still[0].state).toBe("PAST_DUE")
+    expect(still[0].cancel_at_period_end).toBe(false)
+    expect(new Date(still[0].current_period_end).toISOString()).toBe(periodEnd)
+    await db.query(
+      `insert into admin_private.telloya_activation_controls(
+        environment, subscription_id, location_id, business_id, state, live
+      ) values ('dev', $1, $2, $3, 'suspended', false)`,
+      [armed.prepared.subscription, high, bakery],
+    )
+    const adminUser = "a033a000-0000-4000-8000-0000000000bb"
+    const adminToken = hash("staff-lifecycle-session")
+    await db.query(
+      `insert into auth.users(id, email, email_confirmed_at) values ($1, 'admin@profilerelaunch.com', now())`,
+      [adminUser],
+    )
+    await db.query(`update public.admin_identity set auth_user_id = $1, enabled = true where singleton`, [adminUser])
+    await db.query(
+      `insert into public.admin_sessions(token_hash, auth_user_id, last_seen_at, expires_at)
+       values ($1, $2, now(), now() + interval '8 hours')`,
+      [adminToken, adminUser],
+    )
+    const exceptions = await rpc<{ exceptions: Array<{ kind: string }> }>("admin_commercial_billing_exceptions_v1", [adminToken])
+    expect(exceptions.exceptions.map(item => item.kind).sort()).toEqual([
+      "cancellation_requested",
+      "payment_needs_attention",
+      "service_suspended",
+    ])
+    expect(JSON.stringify(exceptions)).not.toMatch(/cus_|sub_|evt_|in_/)
+    expect(await rpc("admin_commercial_billing_exceptions_v1", [hash("someone-else")])).toBeNull()
+    const posture = await rpc<{ subscriptions: Array<Record<string, unknown>> }>("customer_portal_commercial_billing_v1", [session])
+    expect(posture.subscriptions[0]).toMatchObject({
+      state: "PAST_DUE",
+      requestedCancelAtPeriodEnd: true,
+      cancelAtPeriodEnd: false,
+      amountMinor: 4900,
+    })
+    const receipts = await rpc<{ receipts: unknown[] }>("customer_portal_commercial_receipts_v1", [session])
+    expect(receipts.receipts).toHaveLength(1)
   })
 })

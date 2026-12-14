@@ -154,7 +154,11 @@ async function testLaunchState({ vercelEnv, launched, description }) {
 
       if (path === "/enquire") {
         assert.match(content, /Enquire about Telloya|Request a personalised demonstration/)
-        assert.match(content, /\/api\/telloya\/enquiry|business name|Your service/i)
+        // Public intake stays gated (TELLOYA_ENQUIRY_ENABLED default off). Smoke
+        // must see the prelaunch panel, not a live form posting to the API.
+        assert.match(content, /Online enquiry submission is being prepared/)
+        assert.match(content, /contact@profilerelaunch\.com/)
+        assert.doesNotMatch(content, /\/api\/telloya\/enquiry/)
         assert.doesNotMatch(content, /stripe|checkout|appointment is confirmed/i)
       }
 

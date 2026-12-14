@@ -8,14 +8,12 @@ import { loadOnboardingStatus } from "@/lib/portal/onboarding/load"
 import { productsReadEnabled } from "@/lib/portal/products-read"
 import { loadCommercialProducts } from "./queries"
 import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
+import { handoverSetupOwner } from "@/lib/portal/onboarding/connection-ownership"
+import { devWorkspaceReviewReference } from "@/lib/portal/telloya/dev-review"
 import { presentProducts, type ProductCard, type TelloyaServiceRecord } from "./present"
 
 function setupOwner(subscription: HandoverSubscription): "customer" | "telloya" {
-  const locations = subscription.serviceForwarding?.locations ?? []
-  const evidence = locations.map(location => location.connectionEvidence).filter(value => value !== undefined)
-  if (evidence.length === 0) return "customer"
-  if (evidence.some(value => value === "guide" || value === "released" || value === "none")) return "customer"
-  return "telloya"
+  return handoverSetupOwner(subscription.serviceForwarding?.locations ?? [])
 }
 
 export type ProductHubLoad =
@@ -43,6 +41,7 @@ export async function loadProductHub(): Promise<ProductHubLoad> {
   if (commercial === "unauthenticated" || onboarding?.status === "unauthenticated" || handover?.status === "unauthenticated") {
     return { status: "unauthenticated" }
   }
+  const reviewReference = devWorkspaceReviewReference()
   const telloyaServices = handover?.status === "ready"
     ? {
       status: "ready" as const,
@@ -53,6 +52,7 @@ export async function loadProductHub(): Promise<ProductHubLoad> {
         financialStatus: subscription.financialStatus,
         operationalStatus: subscription.operationalStatus,
         setupOwner: setupOwner(subscription),
+        devReview: reviewReference === subscription.reference && subscription.operationalStatus !== "active",
       })),
     }
     : handover?.status === "unavailable"

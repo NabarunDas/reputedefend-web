@@ -72,6 +72,11 @@ describe("Telloya product journey", () => {
       telloyaServices: { status: "ready", services: [service({ setupOwner: "telloya" })] },
     }))[2]
     expect(owned.actions[0].label).toBe("View setup")
+    const review = presentProducts(sources({
+      telloyaServices: { status: "ready", services: [service({ setupOwner: "telloya", devReview: true })] },
+    }))[2]
+    expect(review.actions.map(action => action.label)).toEqual(["Review workspace", "View setup", "View accepted offer"])
+    expect(review.actions[0].href).toBe("/portal/telloya")
     expect(card.actions[0].href).toBe("/portal/onboarding/setup")
     expect(card.attention).toBeNull()
   })

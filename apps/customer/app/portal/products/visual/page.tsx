@@ -10,7 +10,7 @@ export const metadata = { title: "My Products visual" }
 
 type State = "prospect" | "multi" | "empty" | "paid" | "active"
 
-function fixture(state: State) {
+function fixture(state: State, review = false) {
   if (state === "empty") {
     return presentProducts({
       recovery: {
@@ -77,6 +77,8 @@ function fixture(state: State) {
           plan: live ? "Growth" : "Basic",
           financialStatus: "verified",
           operationalStatus: live ? "active" : "setup_started",
+          setupOwner: live ? undefined : "telloya",
+          devReview: !live && review,
         }],
       },
     })
@@ -154,7 +156,7 @@ function fixture(state: State) {
 export default async function ProductsVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ state?: string }>
+  searchParams?: Promise<{ state?: string; review?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
@@ -163,5 +165,5 @@ export default async function ProductsVisualPage({
     ? requested
     : "prospect"
   // Prospect and active CTAs need the offer-read and workspace flags in the Next process env.
-  return <ProductsView products={fixture(state)} accountName="Alex Owner" />
+  return <ProductsView products={fixture(state, params.review === "1")} accountName="Alex Owner" />
 }

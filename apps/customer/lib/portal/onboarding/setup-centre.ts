@@ -520,7 +520,7 @@ export function presentSetupCentre(
             : receptionistReview?.state === "accepted" && (connectionReleased || connectionPosture === "configure")
               ? "You need to configure your telephone. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
               : receptionistReview?.state === "accepted"
-                ? "Waiting for Telloya. There is no number to copy yet, and the receptionist is not answering live calls."
+                ? "Waiting for Telloya. Your receptionist is ready. We are preparing your telephone connection. You do not need to change any settings yet. There is no number to copy yet, and the receptionist is not answering live calls."
                 : "Your telephone connection is next. Nothing to do yet.",
     },
     {
@@ -623,7 +623,7 @@ export function presentSetupCentre(
           label: "Waiting for Telloya",
           kind: "deferred",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "No action is needed from you until Telloya says the connection can be tested. The receptionist is not answering live calls.",
+          note: "Your receptionist is ready. We are preparing your telephone connection. You do not need to change any settings yet. The receptionist is not answering live calls.",
         }
     : preferenceReview?.customerState === "ready_for_review"
       ? {

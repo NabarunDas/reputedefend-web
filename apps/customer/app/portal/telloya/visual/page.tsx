@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { devWorkspaceReviewOverview } from "@/lib/portal/telloya/dev-review"
 import {
   telloyaCallsFixture,
   telloyaEnquiriesFixture,
@@ -50,6 +51,30 @@ export default async function TelloyaVisualPage({
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
+  const banner = <p className="telloya-synthetic-banner">Synthetic preview. These figures are not a customer’s records.</p>
+  if (params.state === "review") {
+    return (
+      <>
+        {banner}
+        <TelloyaOverviewView
+          data={devWorkspaceReviewOverview({
+            businessName: "ABC Plumbing",
+            planLabel: "Basic plan",
+            asOf: "2026-12-14T09:00:00.000Z",
+          })}
+          review={{
+            summaries: [{
+              locationId: "a033a000-0000-4000-8000-000000000024",
+              summary: "Controlled test. The caller asked about a leak. This summary is for ABC Plumbing only.",
+              label: "controlled_test",
+              callerName: "Jamie",
+              serviceRequested: "Leaking pipe",
+            }],
+          }}
+        />
+      </>
+    )
+  }
   const state = fixtureState(params.state)
   const view = surface(params.surface)
   const selectedLocation = locationSelector(params.location)
@@ -57,7 +82,6 @@ export default async function TelloyaVisualPage({
   const overview = state === "showcase"
     ? telloyaShowcaseFixture()
     : telloyaOverviewFixture(fixture, selectedLocation)
-  const banner = <p className="telloya-synthetic-banner">Synthetic preview. These figures are not a customer’s records.</p>
 
   if (view === "calls") {
     const items = telloyaCallsFixture(fixture, overview.selectedLocationSelector)

@@ -133,6 +133,8 @@ export type TelloyaServiceRecord = {
   operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
   /** Who can move the current setup step. Absent means the customer can continue. */
   setupOwner?: "customer" | "telloya"
+  /** Named DEV test subscription. The server sets this. The browser cannot. */
+  devReview?: boolean
 }
 
 export type TelloyaServiceRead =
@@ -693,6 +695,13 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
       href: SETUP_HREF,
       kind: "view_setup",
     })
+    if (verifiedSetup.some(service => service.devReview)) {
+      actions.push({
+        label: "Review workspace",
+        href: WORKSPACE_HREF,
+        kind: "open_workspace",
+      })
+    }
   }
   if (live.length > 0 && telloyaWorkspaceEnabled()) {
     actions.push(openDashboard("/portal/telloya"))

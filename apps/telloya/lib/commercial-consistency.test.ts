@@ -59,8 +59,8 @@ describe("approved commercial offer", () => {
       expect(plan.minutesPerMonth).toBe(telloyaPlans.find((entry) => entry.tier === plan.tier)?.minutesPerMonth)
     }
 
-    expect(pricingContent.comparison.table.rows).toContainEqual(["Operating locations", "1", "1", "1", "Quotation"])
-    expect(pricingContent.comparison.table.rows).toContainEqual(["Receptionist numbers", "1", "1", "1", "Quotation"])
+    expect(pricingContent.comparison.table.rows).toContainEqual(["Operating locations", "1", "1", "1"])
+    expect(pricingContent.comparison.table.rows).toContainEqual(["Receptionist numbers", "1", "1", "1"])
     expect(marketing).toContain(commercialCopy.standardEntitlement)
     expect(marketing).toContain(commercialCopy.extraReceptionist)
     expect(marketing).toContain(commercialCopy.standardSetup)

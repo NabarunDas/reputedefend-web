@@ -26,15 +26,23 @@ function assertMarketingPolicy(csp) {
   assert.match(csp, /form-action 'self'/)
 }
 
-async function testLaunchState(launched, description) {
-  console.log(`Building Telloya with TELLOYA_LAUNCHED=${launched ? "true" : "false"}...`)
+function launchedLegalPublicationReady({ privacyHtml, termsHtml }) {
+  return (
+    !privacyHtml.includes("Draft for legal review") &&
+    !termsHtml.includes("Draft for legal review") &&
+    !privacyHtml.includes("Automatic deletion after 90 days is not operating")
+  )
+}
+
+async function testLaunchState({ vercelEnv, launched, description }) {
+  console.log(`Building Telloya with VERCEL_ENV=${vercelEnv} TELLOYA_LAUNCHED=${launched ? "true" : "false"}...`)
   
   // Rebuild with the correct environment variable. Next.js may abort the first
   // build with SecurityFatalError to surface an upgrade nudge; retry once.
   const buildEnv = {
     ...process.env,
     NEXT_TELEMETRY_DISABLED: "1",
-    VERCEL_ENV: "production",
+    VERCEL_ENV: vercelEnv,
     TELLOYA_LAUNCHED: launched ? "true" : "false",
   }
   let lastError = null
@@ -67,7 +75,7 @@ async function testLaunchState(launched, description) {
       env: {
         ...process.env,
         NEXT_TELEMETRY_DISABLED: "1",
-        VERCEL_ENV: "production",
+        VERCEL_ENV: vercelEnv,
         TELLOYA_LAUNCHED: launched ? "true" : "false",
       },
     }
@@ -95,8 +103,11 @@ async function testLaunchState(launched, description) {
     }
     assert.ok(ready, `Telloya production server did not become ready\n${serverLog}`)
 
+    const missing = await fetch(`${origin}/no-such-telloya-page`, { redirect: "manual" })
+    assert.equal(missing.status, 404, "/no-such-telloya-page")
+
     // Test homepage, robots.txt, and sitemap
-    for (const path of ["/", "/demo", "/industries", "/privacy", "/terms", "/robots.txt", "/sitemap.xml"]) {
+    for (const path of ["/", "/demo", "/industries", "/privacy", "/terms", "/enquire", "/robots.txt", "/sitemap.xml"]) {
       const response = await fetch(`${origin}${path}`, { redirect: "manual" })
       assert.equal(response.headers.get("content-security-policy-report-only"), null, path)
       const csp = response.headers.get("content-security-policy") ?? ""
@@ -105,12 +116,13 @@ async function testLaunchState(launched, description) {
       assert.equal(response.headers.get("x-frame-options"), "DENY", path)
       assert.equal(response.headers.get("x-content-type-options"), "nosniff", path)
 
-      // Check X-Robots-Tag based on launch state
+      // Check X-Robots-Tag based on launch state. Preview and unlaunched production stay noindex.
       const robotsTag = response.headers.get("x-robots-tag") ?? ""
-      if (launched) {
+      const publicLaunch = vercelEnv === "production" && launched
+      if (publicLaunch) {
         assert.equal(robotsTag, "all", `${path} should have X-Robots-Tag: all when launched`)
       } else {
-        assert.match(robotsTag, /noindex/, `${path} should have noindex when not launched`)
+        assert.match(robotsTag, /noindex/, `${path} should have noindex when not a public launch`)
       }
 
       assert.equal(response.status, 200, path)
@@ -121,6 +133,11 @@ async function testLaunchState(launched, description) {
         assert.match(content, /Telloya/, path)
         assert.match(content, /Experience Telloya answering calls for your business/)
         assert.match(content, /\/enquire\?intent=personalised-demo/)
+        assert.match(content, /Request a personalised demo/)
+        assert.match(content, /Watch the demo/)
+        assert.match(content, /020 7946 0123/)
+        assert.doesNotMatch(content, /\+1 \(555\)/)
+        assert.doesNotMatch(content, /Create follow-up/)
         assert.match(content, /Don(?:'|&#0?39;|&#x27;)t Let Missed Calls/, "Homepage should have hero headline")
         assert.match(content, /Cost You Customers/, "Homepage should have headline emphasis")
         assert.doesNotMatch(content, /Never Misses a Call/, "Homepage should not use the retired absolute claim")
@@ -128,12 +145,17 @@ async function testLaunchState(launched, description) {
         assert.match(content, /17520826/, "Should include company registration number")
         assert.doesNotMatch(content, /ensures no opportunity is missed/, "Should not use absolute claims")
         
-        // Check metadata robots based on launch state
-        if (launched) {
+        if (publicLaunch) {
           assert.doesNotMatch(content, /noindex/, "Should not have noindex meta when launched")
         } else {
-          assert.match(content, /noindex/, "Should have noindex meta when not launched")
+          assert.match(content, /noindex/, "Should have noindex meta when not a public launch")
         }
+      }
+
+      if (path === "/enquire") {
+        assert.match(content, /Enquire about Telloya|Request a personalised demonstration/)
+        assert.match(content, /\/api\/telloya\/enquiry|business name|Your service/i)
+        assert.doesNotMatch(content, /stripe|checkout|appointment is confirmed/i)
       }
 
       if (path === "/demo") {
@@ -189,7 +211,7 @@ async function testLaunchState(launched, description) {
       }
 
       if (path === "/robots.txt") {
-        if (launched) {
+        if (publicLaunch) {
           assert.match(content, /Allow: \//, "Launched robots.txt should allow")
           assert.doesNotMatch(content, /Disallow: \//, "Launched robots.txt should not disallow all")
         } else {
@@ -198,23 +220,43 @@ async function testLaunchState(launched, description) {
       }
 
       if (path === "/sitemap.xml") {
-        if (launched) {
+        if (publicLaunch) {
           assert.match(content, /<url>/, "Launched sitemap should contain URLs")
           assert.match(content, /telloya\.com/, "Launched sitemap should contain domain")
           assert.match(content, /telloya\.com\/demo/, "Launched sitemap should list the illustrative demo")
+          assert.match(content, /telloya\.com\/enquire/, "Launched sitemap should list enquire")
         } else {
           assert.doesNotMatch(content, /<url>/, "Pre-launch sitemap should not contain URLs")
         }
       }
     }
 
-    console.log(`Telloya production HTTP smoke checks passed (${description})`)
+    const privacy = await (await fetch(`${origin}/privacy`)).text()
+    const terms = await (await fetch(`${origin}/terms`)).text()
+    assert.match(privacy, /Draft for legal review/)
+    assert.match(terms, /Draft for legal review/)
+    assert.match(privacy, /Automatic deletion after 90 days is not operating/)
+    const legalReady = launchedLegalPublicationReady({ privacyHtml: privacy, termsHtml: terms })
+    if (process.env.TELLOYA_REQUIRE_LEGAL_APPROVAL === "true") {
+      assert.equal(legalReady, true, "Launched release requires approved legal notices")
+    } else {
+      assert.equal(legalReady, false, "Current drafts must fail the launched legal publication gate")
+    }
+
+    console.log(`Telloya HTTP smoke checks passed (${description})`)
   } finally {
     server.kill("SIGTERM")
     await once(server, "exit")
   }
 }
 
-// Test both launch states
-await testLaunchState(false, "pre-launch state: TELLOYA_LAUNCHED=false")
-await testLaunchState(true, "launched state: TELLOYA_LAUNCHED=true")
+await testLaunchState({
+  vercelEnv: "production",
+  launched: false,
+  description: "pre-launch state: TELLOYA_LAUNCHED=false",
+})
+await testLaunchState({
+  vercelEnv: "production",
+  launched: true,
+  description: "launched state: TELLOYA_LAUNCHED=true (legal drafts remain launch blockers)",
+})

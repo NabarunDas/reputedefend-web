@@ -17,6 +17,11 @@
 .page :is(a,button,summary):focus-visible { outline: 3px solid #d9ff94; outline-offset: 5px; }
 
 /* Industry sections with alternating layouts */
+.industrySection,
+.universalSection {
+  scroll-margin-top: 96px;
+}
+
 .industrySection {
   padding-block: clamp(70px, 9vh, 90px);
 }
@@ -64,6 +69,7 @@
 }
 
 .industryHeader h2 {
+  scroll-margin-top: 96px;
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(2.2rem, 3.8vw, 4rem);
   line-height: 1.06;
@@ -395,7 +401,7 @@
 .section { padding-block: clamp(75px, 10vh, 95px); border-bottom: 1px solid rgba(198,242,188,.16); }
 .section:last-child { border-bottom: none; }
 .sectionHeader { text-align: center; max-width: 870px; margin: 0 auto 48px; }
-.sectionTitle { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2.15rem, 3.5vw, 3.85rem); line-height: 1.08; font-weight: 500; letter-spacing: -.045em; text-wrap: balance; margin-bottom: 18px; }
+.sectionTitle { scroll-margin-top: 96px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(2.15rem, 3.5vw, 3.85rem); line-height: 1.08; font-weight: 500; letter-spacing: -.045em; text-wrap: balance; margin-bottom: 18px; }
 .sectionTitle em { color: #c5ef9d; font-weight: 400; font-style: italic; }
 .sectionLead { color: rgba(244,248,239,.78); font-size: 1.05rem; line-height: 1.65; max-width: 680px; margin-inline: auto; }
 @keyframes atmosphericBreathe { from { transform: translateX(-1.2%) scale(1); } to { transform: translateX(1.2%) scale(1.05); } }

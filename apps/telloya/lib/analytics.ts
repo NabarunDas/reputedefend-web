@@ -241,8 +241,17 @@ export function sendTelloyaLeadConversion(input: {
 
 export function subscribeConsent(onStoreChange: () => void) {
   if (typeof window === "undefined") return () => {}
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === TELLOYA_ANALYTICS_CONSENT_KEY || event.key === null) {
+      onStoreChange()
+    }
+  }
   window.addEventListener(TELLOYA_ANALYTICS_CONSENT_EVENT, onStoreChange)
-  return () => window.removeEventListener(TELLOYA_ANALYTICS_CONSENT_EVENT, onStoreChange)
+  window.addEventListener("storage", onStorage)
+  return () => {
+    window.removeEventListener(TELLOYA_ANALYTICS_CONSENT_EVENT, onStoreChange)
+    window.removeEventListener("storage", onStorage)
+  }
 }
 
 export function getConsentSnapshot() {

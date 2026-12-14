@@ -64,32 +64,7 @@ export default async function EnquirePage({
               ? "Tell us about your business and what you would like your AI receptionist to say. We'll prepare a demonstration and arrange a time for you to call."
               : "Tell us about your business. We'll discuss your calls, the questions you'd like asked, and which Telloya plan fits."}
           </p>
-          <p className={styles.heroNote}>
-            {demoRequest
-              ? "A short form about your business and the calls you want handled."
-              : "Tell us how you work. We'll talk through the advertised plans with you."}
-          </p>
         </div>
-      </section>
-
-      <section className={styles.trustStrip} aria-label="How the enquiry process works">
-        <ul>
-          {demoRequest ? (
-            <>
-              <li>Your business details</li>
-              <li>A demonstration we prepare</li>
-              <li>A time we arrange with you</li>
-              <li>A real AI conversation</li>
-            </>
-          ) : (
-            <>
-              <li>Your business details</li>
-              <li>A conversation about your calls</li>
-              <li>Advertised prices</li>
-              <li>You decide whether to proceed</li>
-            </>
-          )}
-        </ul>
       </section>
 
       <div className={styles.main}>

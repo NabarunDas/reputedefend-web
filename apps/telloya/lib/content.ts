@@ -48,10 +48,14 @@ export const homepageContent = {
     headlineEmphasis: "Cost You Customers.",
     supporting:
       "Busy on a job? Telloya helps answer your missed calls, speaks with potential customers and captures the details you need to follow up.",
-    primaryCta: "See how Telloya works",
-    primaryHref: "/how-it-works",
-    secondaryCta: "Enquire about Telloya",
-    secondaryHref: "/enquire",
+    primaryCta: "Request a personalised demo",
+    primaryHref: "/enquire?intent=personalised-demo",
+    secondaryCta: "Watch the demo",
+    secondaryHref: "#telloya-film",
+    compatibility:
+      "Keep your existing number when your provider supports missed or unanswered-call forwarding. Your provider may charge for that feature. Compatibility is checked before a service is agreed.",
+    illustrationNote:
+      "The display is an illustrative example. 020 7946 0123 is a fictional UK number. It is not a live dashboard and it does not create follow-up tasks.",
   },
   problem: {
     eyebrow: "The missed-call challenge",
@@ -137,11 +141,11 @@ export const homepageContent = {
     title: "Local service businesses",
     lead: "Telloya is designed for tradespeople and service businesses who work on site",
     industries: [
-      "Plumbers",
-      "Heating engineers",
-      "Electricians",
-      "Property maintenance",
-      "Local service businesses",
+      { name: "Plumbers", href: "/industries#industry-plumbing" },
+      { name: "Heating engineers", href: "/industries#industry-heating-engineers" },
+      { name: "Electricians", href: "/industries#industry-electricians" },
+      { name: "Property maintenance", href: "/industries#industry-property-maintenance" },
+      { name: "Local service businesses", href: "/industries#universal-title" },
     ],
   },
   plans: {
@@ -153,7 +157,7 @@ export const homepageContent = {
       name: p.name,
       price: p.monthlyPriceGbp !== null ? formatGbpPrice(p.monthlyPriceGbp) : "By quotation",
       pricePeriod: p.monthlyPriceGbp !== null ? "/month" : null,
-      minutes: p.minutesPerMonth !== null ? formatMinutes(p.minutesPerMonth) : "By quotation",
+      minutes: p.minutesPerMonth !== null ? formatMinutes(p.minutesPerMonth) : "Allowance by quotation",
       description: p.tier === "basic"
         ? "Essential AI receptionist for smaller call volumes. Includes one operating location and one receptionist number."
         : p.tier === "growth"
@@ -163,12 +167,12 @@ export const homepageContent = {
         : "A separate quotation when you need more than one operating location or receptionist number.",
       popular: p.popular ?? false,
       cta: "View pricing",
-      href: "/pricing",
+      href: `/pricing#plan-${p.tier}`,
     })),
     guard: {
       name: relaunchGuardAddon.name,
       description: relaunchGuardAddon.description,
-      price: `${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per paid Guard location / month`,
+      price: `${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per monitored location / month`,
       note: `${commercialCopy.guardPriceBasis} ${commercialCopy.guardOnly}`,
     },
   },
@@ -755,7 +759,7 @@ export const pricingContent = {
     infoUrl: relaunchGuardAddon.infoUrl,
     features: [
       "Profile observation and reporting",
-      "Charged per paid Guard location",
+      "Charged per monitored location",
       "Does not add a receptionist location or number",
       "Subject to technical eligibility",
     ],
@@ -774,27 +778,29 @@ export const pricingContent = {
     telloyaCompleteNote:
       "\"Telloya Complete\" may be used as a descriptive name for Telloya plus Guard, but is not a competing fifth AI plan.",
     quantityNote:
-      `More than one paid Guard location increases the Guard amount by ${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per location. ${commercialCopy.guardOnly}`,
+      `More than one monitored location increases the Guard amount by ${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per location. ${commercialCopy.guardOnly}`,
   },
   comparison: {
     eyebrow: "Compare plans",
     title: "Features and allowances",
-    lead: `Standard plans share the same receptionist entitlement: ${commercialCopy.standardEntitlement} Choose a standard plan by the included monthly minutes. ${commercialCopy.extraReceptionist}`,
+    lead: `Basic, Growth and Pro share the same receptionist allowance: ${commercialCopy.standardEntitlement} Choose a standard plan by the included monthly minutes. ${commercialCopy.extraReceptionist}`,
     table: {
-      headers: ["Feature", "Basic", "Growth", "Pro", "Custom"],
+      headers: ["Feature", "Basic", "Growth", "Pro"],
       rows: [
-        ["Monthly price", formatGbpPrice(telloyaPlans[0].monthlyPriceGbp!), formatGbpPrice(telloyaPlans[1].monthlyPriceGbp!), formatGbpPrice(telloyaPlans[2].monthlyPriceGbp!), "By quotation"],
-        ["Included minutes/month", telloyaPlans[0].minutesPerMonth!.toString(), telloyaPlans[1].minutesPerMonth!.toString(), telloyaPlans[2].minutesPerMonth!.toString(), "Custom"],
-        ["Missed-call answering", true, true, true, true],
-        ["Enquiry collection", true, true, true, true],
-        ["Lead summaries", true, true, true, true],
-        ["Business configuration", true, true, true, true],
-        ["Usage visibility", "Planned", "Planned", "Planned", "Planned"],
-        ["Voice, accent and language", "Request", "Request", "Request", "Request"],
-        ["Operating locations", String(standardEntitlement.operatingLocations), String(standardEntitlement.operatingLocations), String(standardEntitlement.operatingLocations), "Quotation"],
-        ["Receptionist numbers", String(standardEntitlement.receptionistNumbers), String(standardEntitlement.receptionistNumbers), String(standardEntitlement.receptionistNumbers), "Quotation"],
+        ["Monthly price", formatGbpPrice(telloyaPlans[0].monthlyPriceGbp!), formatGbpPrice(telloyaPlans[1].monthlyPriceGbp!), formatGbpPrice(telloyaPlans[2].monthlyPriceGbp!)],
+        ["Included minutes/month", telloyaPlans[0].minutesPerMonth!.toString(), telloyaPlans[1].minutesPerMonth!.toString(), telloyaPlans[2].minutesPerMonth!.toString()],
+        ["Missed-call answering", true, true, true],
+        ["Enquiry collection", true, true, true],
+        ["Lead summaries", true, true, true],
+        ["Business configuration", true, true, true],
+        ["Usage visibility", "Planned", "Planned", "Planned"],
+        ["Voice, accent and language", "Request", "Request", "Request"],
+        ["Operating locations", String(standardEntitlement.operatingLocations), String(standardEntitlement.operatingLocations), String(standardEntitlement.operatingLocations)],
+        ["Receptionist numbers", String(standardEntitlement.receptionistNumbers), String(standardEntitlement.receptionistNumbers), String(standardEntitlement.receptionistNumbers)],
       ],
     },
+    customNote:
+      "Custom is quoted separately when you need more than one operating location or receptionist number, or a minute allowance outside Basic, Growth and Pro. It is not a fourth column on this comparison.",
   },
   overage: {
     eyebrow: "Additional usage",
@@ -849,11 +855,11 @@ export const pricingContent = {
     questions: [
       {
         q: "What's included in the monthly minutes?",
-        a: "The minute allowance covers time Telloya spends actively handling calls. This includes greeting the caller, collecting enquiry details, and wrapping up the conversation. Time spent on hold or during call transfer is handled according to the agreed service terms.",
+        a: "The minute allowance covers time Telloya spends actively handling calls. This includes greeting the caller, collecting enquiry details, and wrapping up the conversation. Whether hold, transfer, ringing or failed calls count, and how minutes are rounded, is confirmed in the subscription agreement — not on this page.",
       },
       {
         q: "What happens if I exceed my minutes?",
-        a: `By default, no additional minutes are charged. ${commercialCopy.overageOptIn} ${commercialCopy.overageEnquiry} This must be explicitly confirmed during commercial acceptance. This enquiry form does not authorise automatic billing.`,
+        a: `By default, extra minutes are not charged. ${commercialCopy.overageOptIn} ${commercialCopy.overageEnquiry} What happens to answering if the included minutes or a spending cap are used up is confirmed in the subscription agreement. This page does not state that calls stop or continue. This enquiry form does not authorise automatic billing.`,
       },
       {
         q: "Can I cancel my subscription?",
@@ -865,7 +871,7 @@ export const pricingContent = {
       },
       {
         q: "How does Relaunch Guard work with multiple locations?",
-        a: `${commercialCopy.guardPriceBasis} A standard Telloya plan still includes one operating location and one receptionist number. Three paid Guard locations add ${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp * 3)}. ${commercialCopy.guardOnly} Subscriptions and technical eligibility are confirmed separately.`,
+        a: `${commercialCopy.guardPriceBasis} A standard Telloya plan still includes one operating location and one receptionist number. Three monitored locations add ${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp * 3)}. ${commercialCopy.guardOnly} Subscriptions and technical eligibility are confirmed separately.`,
       },
       {
         q: "Is Relaunch Guard required?",
@@ -902,16 +908,15 @@ export const navigationContent = {
     { label: "Features", href: "/features" },
     { label: "Industries", href: "/industries" },
     { label: "Pricing", href: "/pricing" },
-    { label: "Relaunch Guard", href: "/relaunch-guard" },
-    { label: "See Example", href: "/demo" },
+    { label: "See example", href: "/demo" },
   ],
   account: {
     label: "Customer Login",
     href: getCustomerPortalHref(),
   },
   cta: {
-    label: "Enquire about Telloya",
-    href: "/enquire",
+    label: "Request a demo",
+    href: "/enquire?intent=personalised-demo",
   },
 } as const
 

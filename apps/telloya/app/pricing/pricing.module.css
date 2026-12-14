@@ -19,14 +19,19 @@
 /* Plan cards - 4-card grid with popular badge */
 .plansGrid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   max-width: 1240px;
   margin-inline: auto;
 }
 
+.customPlan {
+  grid-column: 1 / -1;
+}
+
 .planCard {
   position: relative;
+  scroll-margin-top: 96px;
   padding: 42px 38px;
   display: flex;
   flex-direction: column;

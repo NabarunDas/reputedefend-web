@@ -16,7 +16,7 @@ describe("Telloya enquiry form commercial labels", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
     fireEvent.change(screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ }), { target: { value: "2" } })
     expect(screen.getByText(/Advertised monthly total: £98\.98/)).toBeInTheDocument()
-    expect(screen.getAllByText(/Additional Guard-only locations do not create additional receptionist entitlements/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Monitoring extra locations with Guard does not add a receptionist number/).length).toBeGreaterThan(0)
   })
 
   it("keeps Custom monthly calls optional", () => {
@@ -708,5 +708,22 @@ describe("Telloya enquiry text entry", () => {
     fireEvent.change(name, { target: { value: "Edited after the error" } })
     expect(name).toHaveValue("Edited after the error")
     expect(document.activeElement).toBe(name)
+  })
+
+  it("preserves entered fields and the idempotency key after a timeout", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(Object.assign(new Error("timeout"), { name: "TimeoutError" }))
+    vi.stubGlobal("fetch", fetchMock)
+    renderEnabled("growth")
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    fillContact()
+    fireEvent.click(screen.getByRole("button", { name: "Submit enquiry" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(/timed out/)
+    expect(screen.getByRole("textbox", { name: /Business name/ })).toHaveValue("Harbour Plumbing")
+    fireEvent.click(screen.getByRole("button", { name: "Submit enquiry" }))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const first = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    const second = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))
+    expect(first.submissionKey).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(second.submissionKey).toBe(first.submissionKey)
   })
 })

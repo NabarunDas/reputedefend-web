@@ -5,6 +5,7 @@ import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { TelloyaAnalyticsRoot } from "@/components/analytics-root"
 import { readTelloyaGaMeasurementId } from "@/lib/analytics"
+import { getCustomerPortalHref } from "@/lib/customer-portal"
 import {
   brandColors,
   brandDescription,
@@ -77,7 +78,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
-        <Header />
+        <Header accountHref={getCustomerPortalHref()} />
         <main id="main-content" tabIndex={-1}>{children}</main>
         <Footer deploymentEnvironment={process.env.VERCEL_ENV} />
         <TelloyaAnalyticsRoot

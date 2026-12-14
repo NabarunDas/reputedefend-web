@@ -34,7 +34,7 @@ describe("Relaunch Guard overview", () => {
     expect(screen.getByText(copy.schedule.body)).toBeInTheDocument()
     expect(screen.getByText(copy.schedule.followUp)).toBeInTheDocument()
     expect(screen.getByText(/You never need to share your Google password/)).toBeInTheDocument()
-    expect(screen.getByText(`${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per paid Guard location per month`)).toBeInTheDocument()
+    expect(screen.getByText(`${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per monitored location per month`)).toBeInTheDocument()
     expect(screen.getByText(copy.price.entitlement)).toBeInTheDocument()
     for (const limit of copy.limits.items) {
       expect(screen.getAllByText(limit).length).toBeGreaterThan(0)

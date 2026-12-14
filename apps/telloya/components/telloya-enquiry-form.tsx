@@ -10,6 +10,7 @@ import type { TelloyaEnquiryRequest, TelloyaEnquiryResponse, TelloyaEnquiryCapab
 import { legalIdentity } from "@/lib/legal"
 import { telloyaPlans, relaunchGuardAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, commercialCopy, type TelloyaPlanTier } from "@/lib/pricing"
 import { sendTelloyaLeadConversion } from "@/lib/analytics"
+import { ENQUIRY_FETCH_TIMEOUT_MS, enquiryFetchTimedOut } from "@/lib/enquiry-http"
 
 type PlanTierInterest = TelloyaPlanTier | ""
 type EnquiryPathway = "advice" | "detailed"
@@ -509,6 +510,7 @@ export function TelloyaEnquiryForm({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(ENQUIRY_FETCH_TIMEOUT_MS),
       })
 
       const json = await res.json() as TelloyaEnquiryResponse
@@ -549,10 +551,14 @@ export function TelloyaEnquiryForm({
       // Use the API's message if available, otherwise fall back to generic message
       setStatusText(json.message || "We couldn't submit your enquiry right now. Please try again shortly.")
       requestFocus("summary")
-    } catch {
+    } catch (error) {
       setStatus("idle")
       setDeliveryError(true)
-      setStatusText("We couldn't submit your enquiry right now. Please try again shortly.")
+      setStatusText(
+        enquiryFetchTimedOut(error)
+          ? "The request timed out. Your details are still here — you can try again without starting over."
+          : "We couldn't submit your enquiry right now. Please try again shortly.",
+      )
       requestFocus("summary")
     } finally {
       if (!persisted) submittingRef.current = false

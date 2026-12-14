@@ -6,8 +6,9 @@ import { useEffect, useLayoutEffect, useState, useRef } from "react"
 import { TelloyaLogo } from "@/components/telloya-logo"
 import { brandHomeLabel } from "@/lib/brand"
 import { navigationContent } from "@/lib/content"
+import { getCustomerPortalHref } from "@/lib/customer-portal"
 
-export function Header() {
+export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?: string } = {}) {
   const pathname = usePathname()
   const cinematic = true // Always use cinematic design across all routes
   const [scrolled, setScrolled] = useState(false)
@@ -130,11 +131,11 @@ export function Header() {
             ))}
           </ul>
           <div className="site-nav-cta">
-            <a href={navigationContent.account.href} className="site-nav-account" rel="noopener noreferrer">{navigationContent.account.label}</a>
+            <a href={accountHref} className="site-nav-account" rel="noopener noreferrer">{navigationContent.account.label}</a>
             <Link href={navigationContent.cta.href} className="button-secondary">{navigationContent.cta.label}</Link>
           </div>
           <Link href={navigationContent.cta.href} className="site-nav-compact-cta" aria-label={navigationContent.cta.label}>
-            Enquire
+            Demo
           </Link>
           <button
             ref={mobileMenuButtonRef}
@@ -175,7 +176,7 @@ export function Header() {
             ))}
           </ul>
           <div className="mobile-menu-cta">
-            <a href={navigationContent.account.href} className="mobile-menu-account" rel="noopener noreferrer" onClick={closeMenu}>
+            <a href={accountHref} className="mobile-menu-account" rel="noopener noreferrer" onClick={closeMenu}>
               {navigationContent.account.label}
             </a>
             <Link href={navigationContent.cta.href} className="button-secondary" onClick={closeMenu}>

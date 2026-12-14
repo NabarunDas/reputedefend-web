@@ -45,9 +45,26 @@ describe("homepage pricing period", () => {
     expect(within(cards[2]).getByText("/month")).toBeInTheDocument()
     expect(within(cards[2]).getByText("500 minutes/month")).toBeInTheDocument()
 
-    expect(within(cards[3]).getAllByText("By quotation")).toHaveLength(2)
+    expect(within(cards[3]).getByText("By quotation")).toBeInTheDocument()
+    expect(within(cards[3]).getByText("Allowance by quotation")).toBeInTheDocument()
     expect(within(cards[3]).queryByText("/month")).not.toBeInTheDocument()
     expect(homepageContent.plans.tiers.map((tier) => tier.pricePeriod)).toEqual(["/month", "/month", "/month", null])
+    expect(homepageContent.plans.tiers.map((tier) => [tier.name, tier.href])).toEqual([
+      ["Basic", "/pricing#plan-basic"],
+      ["Growth", "/pricing#plan-growth"],
+      ["Pro", "/pricing#plan-pro"],
+      ["Custom", "/pricing#plan-custom"],
+    ])
+    expect(homepageContent.audience.industries.map((industry) => [industry.name, industry.href])).toEqual([
+      ["Plumbers", "/industries#industry-plumbing"],
+      ["Heating engineers", "/industries#industry-heating-engineers"],
+      ["Electricians", "/industries#industry-electricians"],
+      ["Property maintenance", "/industries#industry-property-maintenance"],
+      ["Local service businesses", "/industries#universal-title"],
+    ])
+    expect(homepageContent.hero.illustrationNote).toMatch(/020 7946 0123/)
+    expect(homepageContent.hero.illustrationNote).toMatch(/illustrative example/)
+    expect(homepageContent.hero.illustrationNote).not.toMatch(/Create follow-up|\+1 \(555\)/)
   })
 
   it("keeps the approved headline and navigation", () => {
@@ -63,12 +80,13 @@ describe("homepage pricing period", () => {
       ["Features", "/features"],
       ["Industries", "/industries"],
       ["Pricing", "/pricing"],
-      ["Relaunch Guard", "/relaunch-guard"],
-      ["See Example", "/demo"],
+      ["See example", "/demo"],
     ])
-    expect(screen.getAllByRole("link", { name: "See Example" }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("link", { name: "See example" }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole("link", { name: "Customer Login" }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole("link", { name: "Enquire about Telloya" }).every((link) => link.getAttribute("href") === "/enquire")).toBe(true)
+    expect(screen.getAllByRole("link", { name: "Request a demo" }).every(
+      (link) => link.getAttribute("href") === "/enquire?intent=personalised-demo",
+    )).toBe(true)
   })
 })
 
@@ -139,18 +157,18 @@ describe("pricing page presentation", () => {
 
     const table = within(region).getByRole("table", { name: "Telloya plan features and allowances" })
     const columnHeaders = within(table).getAllByRole("columnheader")
-    expect(columnHeaders.map((header) => header.textContent)).toEqual(["Feature", "Basic", "Growth", "Pro", "Custom"])
+    expect(columnHeaders.map((header) => header.textContent)).toEqual(["Feature", "Basic", "Growth", "Pro"])
     expect(columnHeaders.every((header) => header.getAttribute("scope") === "col")).toBe(true)
 
     const rowHeaders = within(table).getAllByRole("rowheader")
     expect(rowHeaders.map((header) => header.textContent)).toEqual(pricingContent.comparison.table.rows.map((row) => row[0]))
     expect(rowHeaders.every((header) => header.getAttribute("scope") === "row")).toBe(true)
-    expect(within(table).getAllByRole("cell", { name: "Planned" })).toHaveLength(4)
-    expect(within(table).getAllByRole("cell", { name: "Request" })).toHaveLength(4)
-    expect(within(table).getByRole("rowheader", { name: "Monthly price" }).closest("tr")?.textContent).toBe("Monthly price£49£79£120By quotation")
-    expect(within(table).getByRole("rowheader", { name: "Included minutes/month" }).closest("tr")?.textContent).toBe("Included minutes/month120300500Custom")
-    expect(within(table).getByRole("rowheader", { name: "Operating locations" }).closest("tr")?.textContent).toBe("Operating locations111Quotation")
-    expect(within(table).getByRole("rowheader", { name: "Receptionist numbers" }).closest("tr")?.textContent).toBe("Receptionist numbers111Quotation")
+    expect(within(table).getAllByRole("cell", { name: "Planned" })).toHaveLength(3)
+    expect(within(table).getAllByRole("cell", { name: "Request" })).toHaveLength(3)
+    expect(within(table).getByRole("rowheader", { name: "Monthly price" }).closest("tr")?.textContent).toBe("Monthly price£49£79£120")
+    expect(within(table).getByRole("rowheader", { name: "Included minutes/month" }).closest("tr")?.textContent).toBe("Included minutes/month120300500")
+    expect(within(table).getByRole("rowheader", { name: "Operating locations" }).closest("tr")?.textContent).toBe("Operating locations111")
+    expect(within(table).getByRole("rowheader", { name: "Receptionist numbers" }).closest("tr")?.textContent).toBe("Receptionist numbers111")
 
     region.focus()
     expect(region).toHaveFocus()

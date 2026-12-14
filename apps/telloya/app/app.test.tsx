@@ -197,6 +197,14 @@ describe("Customer Portal Routing", () => {
     
     process.env = originalEnv
   })
+
+  it("never exposes the DEV portal after launch, even on the develop preview", () => {
+    expect(getCustomerPortalHref({
+      VERCEL_ENV: "preview",
+      VERCEL_GIT_COMMIT_REF: "develop",
+      TELLOYA_LAUNCHED: "true",
+    })).toBe(PRODUCTION_CUSTOMER_PORTAL_HREF)
+  })
 })
 
 describe("Contact Email Consistency", () => {
@@ -467,7 +475,7 @@ describe("Page Structure and Accessibility", () => {
     const links = Array.from(container.querySelectorAll('.site-nav-links a'))
     
     const hrefs = links.map(link => link.getAttribute('href'))
-    expect(hrefs).toEqual(['/how-it-works', '/features', '/industries', '/pricing', '/relaunch-guard', '/demo'])
+    expect(hrefs).toEqual(['/how-it-works', '/features', '/industries', '/pricing', '/demo'])
   })
 
   it("customer login CTA points to valid portal href", () => {
@@ -490,7 +498,7 @@ describe("Page Structure and Accessibility", () => {
     render(<Pricing />)
     expect(screen.queryByText("Usage visibility in a customer dashboard (planned)")).not.toBeInTheDocument()
     expect(screen.getAllByText("Usage visibility").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Planned").length).toBeGreaterThanOrEqual(4)
+    expect(screen.getAllByText("Planned").length).toBeGreaterThanOrEqual(3)
     expect(screen.getAllByText(/does not offer local-currency checkout or conversion/i).length).toBeGreaterThan(0)
     expect(screen.queryByText(/unused minutes do not roll over/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/exchange rate will be shown at checkout/i)).not.toBeInTheDocument()

@@ -18,5 +18,16 @@ export const telloyaStreamPlayer = {
   title: "Telloya illustrative film",
   playLabel: "Play the Telloya illustrative film",
   description:
-    "Illustrative film with captions in the picture. It is not a recording of a real customer.",
+    "Illustrative film with captions in the picture. It is not a recording of a real customer. The interactive sample on the See example page is separate and books nothing.",
+  captionAlternative:
+    "If the on-picture captions are hard to read, use the transcript note below or the interactive sample.",
+  transcriptStatus: "pending-verified-source",
+  transcriptNote:
+    "A word-for-word transcript of the approved film has not been supplied in this repository. The captions in the picture remain the current accessible alternative until the owner provides a verified source.",
+  loadingLabel: "Loading the Telloya film.",
+  errorLabel: "The film did not load. You can retry, or open the interactive sample instead.",
+  retryLabel: "Retry the film",
+  sampleHref: "/demo",
+  sampleLabel: "Open the interactive sample",
+  loadTimeoutMs: 12_000,
 } as const

@@ -239,7 +239,9 @@ describe("demo links and launch boundaries", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Don't Let Missed Calls")
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Cost You Customers.")
     expect(screen.queryByText("Never Misses a Call")).not.toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /See how Telloya works/i })).toHaveAttribute("href", "/how-it-works")
+    expect(screen.getAllByRole("link", { name: /Request a personalised demo/i }).every(
+      (link) => link.getAttribute("href") === "/enquire?intent=personalised-demo",
+    )).toBe(true)
     expect(screen.getAllByRole("link", { name: "Enquire about Telloya" }).every((link) => link.getAttribute("href") === "/enquire")).toBe(true)
     expect(container.querySelector("img")?.getAttribute("src")).toContain("telloya-cinematic-console")
     expect(screen.getByRole("link", { name: "See a Sample Conversation" })).toHaveAttribute("href", "/demo")

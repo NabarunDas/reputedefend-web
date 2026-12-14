@@ -29,7 +29,7 @@ describe("Telloya capability claims", () => {
     expect(featureStageLabels.planned).toBe("Planned")
 
     const row = pricingContent.comparison.table.rows.find((entry) => entry[0] === "Usage visibility")
-    expect(row?.slice(1)).toEqual(["Planned", "Planned", "Planned", "Planned"])
+    expect(row?.slice(1)).toEqual(["Planned", "Planned", "Planned"])
   })
 
   it("renders the approved homepage headline from the shared content", () => {

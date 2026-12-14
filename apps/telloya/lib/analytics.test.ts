@@ -16,6 +16,7 @@ import {
   clearPublishedTelloyaAnalyticsEnvironment,
   publishTelloyaAnalyticsEnvironment,
   sendTelloyaLeadConversion,
+  subscribeConsent,
   telloyaAnalyticsCollectionAllowed,
   telloyaLeadPayload,
   withdrawAnalytics,
@@ -156,6 +157,15 @@ describe("Telloya consent storage", () => {
 
   it("removes only analytics cookies", () => {
     removeAnalyticsCookies()
+  })
+
+  it("notifies already-open tabs when storage changes for the Telloya consent key", () => {
+    const onChange = vi.fn()
+    const unsubscribe = subscribeConsent(onChange)
+    window.dispatchEvent(new StorageEvent("storage", { key: TELLOYA_ANALYTICS_CONSENT_KEY, newValue: "rejected" }))
+    window.dispatchEvent(new StorageEvent("storage", { key: PROFILERELAUNCH_ANALYTICS_CONSENT_KEY, newValue: "accepted" }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    unsubscribe()
   })
 })
 

@@ -1,0 +1,86 @@
+/**
+ * Marketing launch diagnostics for Issue #603.
+ *
+ * These helpers detect remaining owner/legal blockers. They do not approve
+ * legal notices, bind DNS, enable enquiry intake, or change production.
+ */
+
+export const LEGAL_DRAFT_MARKER = "Draft for legal review"
+export const DELETION_NOT_OPERATING_MARKER = "Automatic deletion after 90 days is not operating"
+
+export type MarketingLaunchBlocker = {
+  id: string
+  audit: "L01" | "L02" | "L03" | "U03" | "U05"
+  summary: string
+  ownerDecision: true
+}
+
+export function detectLegalDraftMarkers(html: string) {
+  return {
+    draftForLegalReview: html.includes(LEGAL_DRAFT_MARKER),
+    deletionNotOperating: html.includes(DELETION_NOT_OPERATING_MARKER),
+  }
+}
+
+export function marketingLaunchBlockers(pages: {
+  privacyHtml: string
+  termsHtml: string
+  enquiryEnabled?: boolean
+}): MarketingLaunchBlocker[] {
+  const blockers: MarketingLaunchBlocker[] = []
+  const privacy = detectLegalDraftMarkers(pages.privacyHtml)
+  const terms = detectLegalDraftMarkers(pages.termsHtml)
+
+  if (privacy.draftForLegalReview || terms.draftForLegalReview || privacy.deletionNotOperating) {
+    blockers.push({
+      id: "L01-legal-drafts",
+      audit: "L01",
+      summary:
+        "Cookies, Privacy and Website Terms remain drafts for legal review. Automatic 90-day deletion is not operating and must not be claimed as live.",
+      ownerDecision: true,
+    })
+  }
+
+  blockers.push({
+    id: "L02-canonical-domain",
+    audit: "L02",
+    summary:
+      "Binding telloya.com and www, HTTPS, the production portal URL, and search indexing remain owner infrastructure tasks. This repository only prepares the code and checklist.",
+    ownerDecision: true,
+  })
+
+  if (pages.enquiryEnabled !== true) {
+    blockers.push({
+      id: "L03-enquiry-intake",
+      audit: "L03",
+      summary:
+        "Public enquiry submission stays disabled until the owner approves real DEV/production delivery tests. Form validation is not proof of delivery.",
+      ownerDecision: true,
+    })
+  }
+
+  blockers.push({
+    id: "U03-cap-and-markets",
+    audit: "U03",
+    summary:
+      "What happens when included minutes or an overage cap are exhausted, when usage notices are sent, and which countries/carriers are supported, are not confirmed in code. Marketing must not invent those rules.",
+    ownerDecision: true,
+  })
+
+  blockers.push({
+    id: "U05-film-transcript",
+    audit: "U05",
+    summary:
+      "A verified word-for-word transcript of the approved film is not in this repository. On-picture captions remain the current accessible alternative.",
+    ownerDecision: true,
+  })
+
+  return blockers
+}
+
+/** Fail-closed gate for a genuine launched release. Drafts currently make this return false. */
+export function launchedLegalPublicationReady(pages: { privacyHtml: string; termsHtml: string }) {
+  const privacy = detectLegalDraftMarkers(pages.privacyHtml)
+  const terms = detectLegalDraftMarkers(pages.termsHtml)
+  return !privacy.draftForLegalReview && !terms.draftForLegalReview && !privacy.deletionNotOperating
+}

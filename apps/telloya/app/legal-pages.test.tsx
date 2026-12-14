@@ -24,6 +24,7 @@ describe("Telloya website terms and privacy notice", () => {
     expect(text).toMatch(/Governing law, jurisdiction, liability and service credits are not set out/)
     expect(text).not.toMatch(/VAT-exempt|courts of|liability cap/i)
     expect(websiteTerms.sections.some((section) => section.id === "paid-service")).toBe(true)
+    expect(websiteTerms.sections.some((section) => section.id === "outstanding-decisions")).toBe(true)
   })
 
   it("states the concise demonstration position and links to Retell's published terms", () => {

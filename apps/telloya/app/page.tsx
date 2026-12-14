@@ -99,6 +99,7 @@ export default function Home() {
             <em>{hero.headlineEmphasis}</em>
           </h1>
           <p className={styles.heroSubtitle}>{hero.supporting}</p>
+          <p className={styles.heroCompatibility}>{hero.compatibility}</p>
           <div className={styles.heroActions}>
             <Link className={styles.primaryCta} href={hero.primaryHref}>
               {hero.primaryCta} <ArrowUpRight size={19} aria-hidden="true" />
@@ -107,6 +108,7 @@ export default function Home() {
               {hero.secondaryCta} <ArrowRight size={18} aria-hidden="true" />
             </Link>
           </div>
+          <p className={styles.heroIllustration}>{hero.illustrationNote}</p>
         </div>
         <span className={styles.heroScroll} aria-hidden="true">Discover Telloya <ChevronRight size={14} /></span>
       </section>
@@ -214,12 +216,18 @@ export default function Home() {
           </div>
         </section>
 
-        <section className={styles.film} aria-labelledby="film-title">
+        <section id="telloya-film" className={styles.film} aria-labelledby="film-title">
           <div className={styles.sectionHeader}>
             <div><Eyebrow>See Telloya in action</Eyebrow><h2 id="film-title">See Telloya <em>in action.</em></h2></div>
             <p>See how Telloya helps businesses respond to missed-call enquiries while they stay focused on their work.</p>
           </div>
-          <TelloyaStreamPlayer />
+          <TelloyaStreamPlayer
+            poster={{
+              src: "/demo/telloya-film-poster.webp",
+              width: 1280,
+              height: 720,
+            }}
+          />
           <Link href="/demo" className={styles.filmLink}>Try the interactive sample <ArrowUpRight size={17} aria-hidden="true" /></Link>
         </section>
 
@@ -231,9 +239,9 @@ export default function Home() {
           <div className={styles.industryGrid}>
             {audience.industries.map((industry, index) => {
               const Icon = industryIcons[index] ?? Wrench
-              return <Link href="/industries" className={styles.industryTile} key={industry}>
+              return <Link href={industry.href} className={styles.industryTile} key={industry.name}>
                 <span className={styles.industryArt}><Icon size={44} strokeWidth={1.2} aria-hidden="true" /></span>
-                <span className={styles.industryLabel}>{industry}<ArrowUpRight size={17} aria-hidden="true" /></span>
+                <span className={styles.industryLabel}>{industry.name}<ArrowUpRight size={17} aria-hidden="true" /></span>
               </Link>
             })}
           </div>

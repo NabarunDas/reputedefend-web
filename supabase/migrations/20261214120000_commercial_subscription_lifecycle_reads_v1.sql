@@ -333,7 +333,8 @@ BEGIN
     sub.public_ref || ':confirmed'
     FROM public.commercial_subscriptions sub
     JOIN public.businesses business ON business.id = sub.business_id
-    WHERE sub.state = 'CANCEL_AT_PERIOD_END'
+    WHERE sub.cancel_at_period_end
+      AND sub.state IN ('PAST_DUE', 'CANCEL_AT_PERIOD_END')
 
     UNION ALL
 
@@ -436,6 +437,8 @@ DECLARE
   to_state text;
   v_period_start timestamptz;
   v_period_end timestamptz;
+  v_amount_due integer;
+  v_latest_end timestamptz;
 BEGIN
   IF p_job IS NULL OR p_lease IS NULL OR p_facts IS NULL OR jsonb_typeof(p_facts) IS DISTINCT FROM 'object' THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'invalid', 'retryable', false);
@@ -644,35 +647,91 @@ BEGIN
     RETURN jsonb_build_object('status', 'mismatch', 'reason', 'subscription_state', 'retryable', false);
   END IF;
 
-  -- A late or duplicate failure for a period that already has payment evidence
-  -- must not rewind the paid state or the paid period. The job is completed so
-  -- the worker does not retry it. No evidence row is inserted.
-  IF nullif(p_facts->>'periodStart', '') IS NOT NULL AND nullif(p_facts->>'periodEnd', '') IS NOT NULL THEN
+  -- State changes only for a valid invoice cycle. A missing period or amount
+  -- stays retryable. An invalid, reversed, partial, or inconsistent fact
+  -- returns without touching the paid subscription. An exact paid cycle,
+  -- same bounds and agreed amount, is already processed.
+  IF nullif(p_facts->>'periodStart', '') IS NULL
+    OR nullif(p_facts->>'periodEnd', '') IS NULL
+    OR nullif(p_facts->>'subscriptionPeriodStart', '') IS NULL
+    OR nullif(p_facts->>'subscriptionPeriodEnd', '') IS NULL
+    OR coalesce(p_facts->>'amountDueMinor', '') !~ '^[0-9]+$'
+    OR coalesce(p_facts->>'amountPaidMinor', '') !~ '^[0-9]+$'
+  THEN
+    RETURN jsonb_build_object('status', 'pending', 'reason', 'provider_incomplete', 'retryable', true);
+  END IF;
+
+  BEGIN
     v_period_start := (p_facts->>'periodStart')::timestamptz;
     v_period_end := (p_facts->>'periodEnd')::timestamptz;
-    IF v_period_start < v_period_end AND EXISTS (
-      SELECT 1 FROM public.commercial_payment_evidence evidence
-      WHERE evidence.subscription_id = sub.id
-        AND evidence.period_start < v_period_end
-        AND v_period_start < evidence.period_end
-    ) THEN
-      UPDATE admin_private.stripe_event_receipts SET processed = true WHERE provider_event_id = event_id AND processed IS FALSE;
-      UPDATE admin_private.jobs
-        SET status = 'SUCCEEDED', completed_at = pg_catalog.now(), lease_expires_at = NULL,
-            lease_owner = NULL, lease_token = NULL, last_error = NULL,
-            updated_at = pg_catalog.now(), record_version = job.record_version + 1
-        WHERE id = job.id AND status = 'RUNNING' AND lease_token = p_lease;
-      IF NOT FOUND THEN
-        RAISE EXCEPTION 'commercial payment failure lost the job lease';
-      END IF;
-      PERFORM admin_private.finish_job_attempt_v1(job.id, p_lease, 'SUCCEEDED', NULL);
-      RETURN jsonb_build_object(
-        'status', 'already_processed',
-        'reason', 'period_already_paid',
-        'retryable', false,
-        'state', sub.state
-      );
+    IF (p_facts->>'subscriptionPeriodStart')::timestamptz IS DISTINCT FROM v_period_start
+      OR (p_facts->>'subscriptionPeriodEnd')::timestamptz IS DISTINCT FROM v_period_end
+    THEN
+      RETURN jsonb_build_object('status', 'mismatch', 'reason', 'period', 'retryable', false);
     END IF;
+  EXCEPTION WHEN others THEN
+    RETURN jsonb_build_object('status', 'mismatch', 'reason', 'period', 'retryable', false);
+  END;
+  IF v_period_end <= v_period_start THEN
+    RETURN jsonb_build_object('status', 'mismatch', 'reason', 'period', 'retryable', false);
+  END IF;
+
+  v_amount_due := (p_facts->>'amountDueMinor')::integer;
+  IF v_amount_due IS DISTINCT FROM acc.amount_minor
+    OR (p_facts->>'amountPaidMinor')::integer <> 0
+  THEN
+    RETURN jsonb_build_object('status', 'mismatch', 'reason', 'amount', 'retryable', false);
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.commercial_payment_evidence evidence
+    WHERE evidence.subscription_id = sub.id
+      AND evidence.period_start = v_period_start
+      AND evidence.period_end = v_period_end
+      AND evidence.amount_minor = acc.amount_minor
+      AND evidence.currency = 'GBP'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM public.commercial_payment_evidence other_evidence
+    WHERE other_evidence.subscription_id = sub.id
+      AND other_evidence.period_start < v_period_end
+      AND v_period_start < other_evidence.period_end
+      AND (
+        other_evidence.period_start IS DISTINCT FROM v_period_start
+        OR other_evidence.period_end IS DISTINCT FROM v_period_end
+      )
+  ) THEN
+    UPDATE admin_private.stripe_event_receipts SET processed = true WHERE provider_event_id = event_id AND processed IS FALSE;
+    UPDATE admin_private.jobs
+      SET status = 'SUCCEEDED', completed_at = pg_catalog.now(), lease_expires_at = NULL,
+          lease_owner = NULL, lease_token = NULL, last_error = NULL,
+          updated_at = pg_catalog.now(), record_version = job.record_version + 1
+      WHERE id = job.id AND status = 'RUNNING' AND lease_token = p_lease;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'commercial payment failure lost the job lease';
+    END IF;
+    PERFORM admin_private.finish_job_attempt_v1(job.id, p_lease, 'SUCCEEDED', NULL);
+    RETURN jsonb_build_object(
+      'status', 'already_processed',
+      'reason', 'period_already_paid',
+      'retryable', false,
+      'state', sub.state
+    );
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.commercial_payment_evidence evidence
+    WHERE evidence.subscription_id = sub.id
+      AND evidence.period_start < v_period_end
+      AND v_period_start < evidence.period_end
+  ) THEN
+    RETURN jsonb_build_object('status', 'mismatch', 'reason', 'period_overlap', 'retryable', false);
+  END IF;
+
+  SELECT max(evidence.period_end) INTO v_latest_end
+  FROM public.commercial_payment_evidence evidence
+  WHERE evidence.subscription_id = sub.id;
+  IF v_latest_end IS NOT NULL AND v_period_start IS DISTINCT FROM v_latest_end THEN
+    RETURN jsonb_build_object('status', 'mismatch', 'reason', 'period', 'retryable', false);
   END IF;
 
   from_state := sub.state;
@@ -706,4 +765,4 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.commercial_payment_record_payment_failure_v1(uuid, uuid, jsonb) IS
-  'Records a verified commercial invoice payment failure as PAST_DUE. A failure whose period already has payment evidence is already_processed and does not rewind that period. Does not insert payment evidence or mark the invoice paid.';
+  'Records a verified commercial invoice payment failure as PAST_DUE only for the next unpaid cycle. An exact paid cycle is already_processed. A partial overlap, invalid period, or wrong amount does not change the paid state. Does not insert payment evidence or mark the invoice paid.';

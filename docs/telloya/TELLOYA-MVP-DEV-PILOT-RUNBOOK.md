@@ -18,7 +18,7 @@ The repository ledger records `20261213210000` as the applied head (159 applied)
 
 `supabase/migrations/20261214000000_telloya_setup_handover_projection_v1.sql` is pending. It changes the customer forwarding projection only. It is not applied. Do not apply it from this runbook.
 
-`supabase/migrations/20261214120000_commercial_subscription_lifecycle_reads_v1.sql` is pending. It is the subscription lifecycle read and stale-failure guard. It is not applied. Do not apply it from this runbook.
+`supabase/migrations/20261214120000_commercial_subscription_lifecycle_reads_v1.sql` is pending. It is the subscription lifecycle read. A stale failure matches an exact paid cycle only. It is not applied. Do not apply it from this runbook.
 
 `supabase/pilot/telloya_dev_pilot_release.sql` is not a migration. Loading the file only defines functions. Calling `admin_private.telloya_dev_pilot_release_v1()` is the separately approved DEV step. It is not part of migrate.
 

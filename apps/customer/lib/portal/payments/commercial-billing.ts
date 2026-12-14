@@ -125,6 +125,13 @@ export function commercialBillingCopy(item: CommercialBillingSubscription): Comm
   const paid = paidThrough ? `Paid through ${paidThrough}.` : "A paid-through date is not recorded on this subscription."
   const agreed = `${plan} for ${item.businessName}. Agreed amount ${amount}.`
 
+  const confirmedCancellation = item.cancelAtPeriodEnd || item.state === "CANCEL_AT_PERIOD_END"
+  const cancellation = confirmedCancellation
+    ? "The provider has confirmed cancellation at the end of the paid period."
+    : item.requestedCancelAtPeriodEnd
+      ? "ProfileRelaunch has a cancellation request. The provider has not confirmed an end date."
+      : null
+
   if (item.state === "CANCELED" || item.state === "ENDED") {
     return {
       title: "Subscription ended",
@@ -133,10 +140,18 @@ export function commercialBillingCopy(item: CommercialBillingSubscription): Comm
       actionLabel: null,
     }
   }
-  if (item.state === "CANCEL_AT_PERIOD_END" || item.cancelAtPeriodEnd) {
+  if (item.state === "PAST_DUE") {
+    return {
+      title: "Payment needs attention",
+      detail: `${agreed} The last confirmed payment still stands. ${paid} ${cancellation ?? "This is not a cancellation."} Contact ProfileRelaunch through Messages. A new checkout is not started from this page.`,
+      action: "messages",
+      actionLabel: "Contact ProfileRelaunch",
+    }
+  }
+  if (confirmedCancellation) {
     return {
       title: "Cancellation confirmed",
-      detail: `${agreed} The provider has confirmed cancellation at the end of the paid period. ${paid}`,
+      detail: `${agreed} ${cancellation} ${paid}`,
       action: null,
       actionLabel: null,
     }
@@ -144,17 +159,9 @@ export function commercialBillingCopy(item: CommercialBillingSubscription): Comm
   if (item.requestedCancelAtPeriodEnd) {
     return {
       title: "Cancellation requested",
-      detail: `${agreed} ProfileRelaunch has the request. The provider has not confirmed an end date. ${paid}`,
+      detail: `${agreed} ${cancellation} ${paid}`,
       action: "messages",
       actionLabel: "View messages",
-    }
-  }
-  if (item.state === "PAST_DUE") {
-    return {
-      title: "Payment needs attention",
-      detail: `${agreed} The last confirmed payment still stands. ${paid} This is not a cancellation. Contact ProfileRelaunch through Messages. A new checkout is not started from this page.`,
-      action: "messages",
-      actionLabel: "Contact ProfileRelaunch",
     }
   }
   if (item.state === "PAUSED") {

@@ -633,8 +633,33 @@ describe("payment amount headings", () => {
     render(<PaymentsView cases={[]} focused={false} commercialBilling={[{ ...billing, state: "PAST_DUE" }]} />)
     expect(screen.getByText("Payment needs attention")).toBeTruthy()
     expect(screen.getByText(/This is not a cancellation/)).toBeTruthy()
+    expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
     expect(screen.getByRole("link", { name: "Contact ProfileRelaunch" }).getAttribute("href")).toBe("/portal/messages")
     expect(screen.queryByRole("link", { name: /secure payment|Checkout/i })).toBeNull()
+
+    cleanup()
+    render(<PaymentsView cases={[]} focused={false} commercialBilling={[{
+      ...billing,
+      state: "PAST_DUE",
+      requestedCancelAtPeriodEnd: true,
+    }]} />)
+    expect(screen.getByText("Payment needs attention")).toBeTruthy()
+    expect(screen.getByText(/has not confirmed an end date/)).toBeTruthy()
+    expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact ProfileRelaunch" }).getAttribute("href")).toBe("/portal/messages")
+    expect(screen.queryByText(/This is not a cancellation/)).toBeNull()
+
+    cleanup()
+    render(<PaymentsView cases={[]} focused={false} commercialBilling={[{
+      ...billing,
+      state: "PAST_DUE",
+      cancelAtPeriodEnd: true,
+    }]} />)
+    expect(screen.getByText("Payment needs attention")).toBeTruthy()
+    expect(screen.getByText(/confirmed cancellation at the end of the paid period/)).toBeTruthy()
+    expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact ProfileRelaunch" }).getAttribute("href")).toBe("/portal/messages")
+    expect(screen.queryByText(/This is not a cancellation/)).toBeNull()
 
     cleanup()
     render(<PaymentsView cases={[]} focused={false} commercialBilling={[{

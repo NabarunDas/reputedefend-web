@@ -14,7 +14,12 @@ function exceptionLabel(kind: CommercialBillingException["kind"]): string {
 
 function exceptionDetail(row: CommercialBillingException): string {
   if (row.kind === "payment_needs_attention") {
-    return "The previous paid evidence is unchanged. This is not a cancellation, and it does not suspend answering."
+    const cancellation = row.cancelAtPeriodEnd
+      ? "The provider has also confirmed cancellation at period end."
+      : row.requestedCancelAtPeriodEnd
+        ? "A cancellation request is also recorded and is not yet confirmed by the provider."
+        : "This is not a cancellation."
+    return `The previous paid evidence is unchanged. ${cancellation} It does not suspend answering.`
   }
   if (row.kind === "cancellation_requested") {
     return "The customer request is recorded. The provider has not confirmed the end date. Paid access continues through the current period."

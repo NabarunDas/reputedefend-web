@@ -21,7 +21,7 @@ const renewalEnd = "2027-02-01T00:00:00.000Z"
 type Row = Record<string, unknown>
 let session = ""
 let planNumber = 180
-const refs = ["VC-26-REN2AB", "VC-26-REN2AC", "VC-26-REN2AD", "VC-26-REN2AE", "VC-26-REN2AF", "VC-26-REN2AG", "VC-26-REN2AH", "VC-26-REN2AJ", "VC-26-REN2AK", "VC-26-REN2AL", "VC-26-REN2AM", "VC-26-REN2AN", "VC-26-REN2AP", "VC-26-REN2AQ"]
+const refs = ["VC-26-REN2AB", "VC-26-REN2AC", "VC-26-REN2AD", "VC-26-REN2AE", "VC-26-REN2AF", "VC-26-REN2AG", "VC-26-REN2AH", "VC-26-REN2AJ", "VC-26-REN2AK", "VC-26-REN2AL", "VC-26-REN2AM", "VC-26-REN2AN", "VC-26-REN2AP", "VC-26-REN2AQ", "VC-26-REN2AR", "VC-26-REN2AS"]
 let refNumber = 0
 
 async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
@@ -815,5 +815,211 @@ describe("commercial recurring billing reconciliation", () => {
     })
     const receipts = await rpc<{ receipts: unknown[] }>("customer_portal_commercial_receipts_v1", [session])
     expect(receipts.receipts).toHaveLength(1)
+  })
+
+  it("accepts only an exact paid cycle or the next unpaid cycle", async () => {
+    const armed = await preparedCheckout({
+      amount: 4900,
+      priceId: "price_1P2abcDEF3ghi49L",
+      sessionId: "cs_test_j0K1l2M3n4P5q6R7s8T9u0V1",
+    })
+    await activate(armed, "evt_1P2abcDEF3ghi49L", "in_1P2abcDEF3ghi49L")
+    const renewalEvent = "evt_1P2abcDEF3ghi49M"
+    const renewalInvoice = "in_1P2abcDEF3ghi49M"
+    await receive(renewalEvent, renewalInvoice)
+    const renewalLease = await claim(renewalEvent, armed.priceId)
+    expect(await settleRenewal(renewalLease.jobId, renewalLease.leaseToken, facts({
+      eventId: renewalEvent, invoiceId: renewalInvoice, priceId: armed.priceId, sessionId: armed.sessionId,
+      amount: 4900, identity: commercialIdentity(armed),
+      overrides: {
+        billingReason: "subscription_cycle",
+        periodStart: renewalStart, periodEnd: renewalEnd,
+        subscriptionPeriodStart: renewalStart, subscriptionPeriodEnd: renewalEnd,
+      },
+    }))).toMatchObject({ status: "settled", state: "ACTIVE" })
+
+    const closedEvent = "evt_1P2abcDEF3ghi49N"
+    const closedInvoice = "in_1P2abcDEF3ghi49N"
+    await receive(closedEvent, closedInvoice, "invoice.payment_failed")
+    const closedLease = await claim(closedEvent, armed.priceId)
+    const closed = (overrides: Record<string, unknown>) => facts({
+      eventId: closedEvent, invoiceId: closedInvoice, priceId: armed.priceId, sessionId: armed.sessionId,
+      amount: 4900, identity: commercialIdentity(armed),
+      overrides: {
+        eventType: "invoice.payment_failed",
+        invoiceStatus: "open",
+        amountPaidMinor: 0,
+        billingReason: "subscription_cycle",
+        subscriptionStatus: "past_due",
+        periodStart: renewalStart, periodEnd: renewalEnd,
+        subscriptionPeriodStart: renewalStart, subscriptionPeriodEnd: renewalEnd,
+        ...overrides,
+      },
+    })
+    const unchanged = async () => {
+      const state = await rows<{ state: string; current_period_end: string }>(
+        `select state, current_period_end from public.commercial_subscriptions where id = $1`,
+        [armed.prepared.subscription],
+      )
+      expect(state[0].state).toBe("ACTIVE")
+      expect(new Date(state[0].current_period_end).toISOString()).toBe(renewalEnd)
+      expect(await evidenceCount()).toBe(2)
+    }
+    const missing = closed({})
+    delete missing.periodStart
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, missing)).toMatchObject({
+      status: "pending", reason: "provider_incomplete", retryable: true,
+    })
+    await unchanged()
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
+      periodStart: "not-a-date", subscriptionPeriodStart: "not-a-date",
+    }))).toMatchObject({ status: "mismatch", reason: "period", retryable: false })
+    await unchanged()
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
+      periodStart: renewalEnd, periodEnd: renewalStart,
+      subscriptionPeriodStart: renewalEnd, subscriptionPeriodEnd: renewalStart,
+    }))).toMatchObject({ status: "mismatch", reason: "period", retryable: false })
+    await unchanged()
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
+      subscriptionPeriodStart: "2027-02-01T00:00:00.000Z",
+      subscriptionPeriodEnd: "2027-03-01T00:00:00.000Z",
+    }))).toMatchObject({ status: "mismatch", reason: "period", retryable: false })
+    await unchanged()
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
+      amountDueMinor: 1,
+      periodStart: "2027-02-01T00:00:00.000Z",
+      periodEnd: "2027-03-01T00:00:00.000Z",
+      subscriptionPeriodStart: "2027-02-01T00:00:00.000Z",
+      subscriptionPeriodEnd: "2027-03-01T00:00:00.000Z",
+    }))).toMatchObject({ status: "mismatch", reason: "amount", retryable: false })
+    await unchanged()
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
+      periodStart: "2027-01-15T00:00:00.000Z",
+      periodEnd: "2027-02-15T00:00:00.000Z",
+      subscriptionPeriodStart: "2027-01-15T00:00:00.000Z",
+      subscriptionPeriodEnd: "2027-02-15T00:00:00.000Z",
+    }))).toMatchObject({ status: "mismatch", reason: "period_overlap", retryable: false })
+    await unchanged()
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
+      periodStart: "2027-03-01T00:00:00.000Z",
+      periodEnd: "2027-04-01T00:00:00.000Z",
+      subscriptionPeriodStart: "2027-03-01T00:00:00.000Z",
+      subscriptionPeriodEnd: "2027-04-01T00:00:00.000Z",
+    }))).toMatchObject({ status: "mismatch", reason: "period", retryable: false })
+    await unchanged()
+    expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({}))).toMatchObject({
+      status: "already_processed", reason: "period_already_paid", state: "ACTIVE",
+    })
+    await unchanged()
+
+    const nextEvent = "evt_1P2abcDEF3ghi49P"
+    const nextInvoice = "in_1P2abcDEF3ghi49P"
+    await receive(nextEvent, nextInvoice, "invoice.payment_failed")
+    const nextLease = await claim(nextEvent, armed.priceId)
+    expect(await recordFailure(nextLease.jobId, nextLease.leaseToken, facts({
+      eventId: nextEvent, invoiceId: nextInvoice, priceId: armed.priceId, sessionId: armed.sessionId,
+      amount: 4900, identity: commercialIdentity(armed),
+      overrides: {
+        eventType: "invoice.payment_failed",
+        invoiceStatus: "open",
+        amountPaidMinor: 0,
+        billingReason: "subscription_cycle",
+        subscriptionStatus: "past_due",
+        periodStart: "2027-02-01T00:00:00.000Z",
+        periodEnd: "2027-03-01T00:00:00.000Z",
+        subscriptionPeriodStart: "2027-02-01T00:00:00.000Z",
+        subscriptionPeriodEnd: "2027-03-01T00:00:00.000Z",
+      },
+    }))).toMatchObject({ status: "settled", state: "PAST_DUE" })
+    const moved = await rows<{ state: string; current_period_end: string }>(
+      `select state, current_period_end from public.commercial_subscriptions where id = $1`,
+      [armed.prepared.subscription],
+    )
+    expect(moved[0].state).toBe("PAST_DUE")
+    expect(new Date(moved[0].current_period_end).toISOString()).toBe(renewalEnd)
+    expect(await evidenceCount()).toBe(2)
+  })
+
+  it("keeps a confirmed cancellation visible when payment later needs attention", async () => {
+    const armed = await preparedCheckout({
+      amount: 4900,
+      priceId: "price_1P2abcDEF3ghi49Q",
+      sessionId: "cs_test_k1L2m3N4p5Q6r7S8t9U0v1W2",
+    })
+    await activate(armed, "evt_1P2abcDEF3ghi49Q", "in_1P2abcDEF3ghi49Q")
+    const capeEvent = "evt_1P2abcDEF3ghi49R"
+    await receive(capeEvent, "sub_1P2abcDEF3ghiJKL", "customer.subscription.updated")
+    const capeLease = await claim(capeEvent, armed.priceId)
+    const identity = commercialIdentity(armed)
+    expect(await applyLifecycle(capeLease.jobId, capeLease.leaseToken, {
+      eventId: capeEvent,
+      eventType: "customer.subscription.updated",
+      stripeSubscriptionId: "sub_1P2abcDEF3ghiJKL",
+      stripeCustomerId: stripeCustomer,
+      stripePriceId: armed.priceId,
+      subscriptionStatus: "active",
+      cancelAtPeriodEnd: true,
+      livemode: false,
+      conflictingMetadata: false,
+      commercialCustomerId: identity.commercialCustomerId,
+      commercialSubscriptionId: identity.commercialSubscriptionId,
+      acceptanceId: identity.acceptanceId,
+      checkoutOperationId: identity.checkoutOperationId,
+      subscriptionMetadataCustomerId: identity.subscriptionMetadataCustomerId,
+      subscriptionMetadataSubscriptionId: identity.subscriptionMetadataSubscriptionId,
+      subscriptionMetadataAcceptanceId: identity.subscriptionMetadataAcceptanceId,
+      subscriptionMetadataOperationId: identity.subscriptionMetadataOperationId,
+    })).toMatchObject({ status: "settled", state: "CANCEL_AT_PERIOD_END" })
+    const failEvent = "evt_1P2abcDEF3ghi49S"
+    const failInvoice = "in_1P2abcDEF3ghi49S"
+    await receive(failEvent, failInvoice, "invoice.payment_failed")
+    const failLease = await claim(failEvent, armed.priceId)
+    expect(await recordFailure(failLease.jobId, failLease.leaseToken, facts({
+      eventId: failEvent, invoiceId: failInvoice, priceId: armed.priceId, sessionId: armed.sessionId,
+      amount: 4900, identity,
+      overrides: {
+        eventType: "invoice.payment_failed",
+        invoiceStatus: "open",
+        amountPaidMinor: 0,
+        billingReason: "subscription_cycle",
+        subscriptionStatus: "past_due",
+        periodStart: renewalStart, periodEnd: renewalEnd,
+        subscriptionPeriodStart: renewalStart, subscriptionPeriodEnd: renewalEnd,
+      },
+    }))).toMatchObject({ status: "settled", state: "PAST_DUE" })
+    const stored = await rows<{ state: string; cancel_at_period_end: boolean }>(
+      `select state, cancel_at_period_end from public.commercial_subscriptions where id = $1`,
+      [armed.prepared.subscription],
+    )
+    expect(stored[0]).toEqual({ state: "PAST_DUE", cancel_at_period_end: true })
+    const adminUser = "a033a000-0000-4000-8000-0000000000bc"
+    const adminToken = hash("staff-combined-session")
+    await db.query(
+      `insert into auth.users(id, email, email_confirmed_at) values ($1, 'admin@profilerelaunch.com', now())`,
+      [adminUser],
+    )
+    await db.query(`update public.admin_identity set auth_user_id = $1, enabled = true where singleton`, [adminUser])
+    await db.query(
+      `insert into public.admin_sessions(token_hash, auth_user_id, last_seen_at, expires_at)
+       values ($1, $2, now(), now() + interval '8 hours')`,
+      [adminToken, adminUser],
+    )
+    const exceptions = await rpc<{ exceptions: Array<{ kind: string; state: string; cancelAtPeriodEnd: boolean }> }>(
+      "admin_commercial_billing_exceptions_v1",
+      [adminToken],
+    )
+    const kinds = exceptions.exceptions.map(item => item.kind).sort()
+    expect(kinds).toContain("payment_needs_attention")
+    expect(kinds).toContain("cancellation_confirmed")
+    expect(exceptions.exceptions.find(item => item.kind === "cancellation_confirmed")).toMatchObject({
+      state: "PAST_DUE",
+      cancelAtPeriodEnd: true,
+    })
+    const posture = await rpc<{ subscriptions: Array<Record<string, unknown>> }>("customer_portal_commercial_billing_v1", [session])
+    expect(posture.subscriptions[0]).toMatchObject({
+      state: "PAST_DUE",
+      cancelAtPeriodEnd: true,
+      requestedCancelAtPeriodEnd: false,
+    })
   })
 })

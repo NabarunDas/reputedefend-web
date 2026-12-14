@@ -423,7 +423,7 @@ describe("presentSetupCentre", () => {
     expect(model.primaryAction).toMatchObject({
       label: "Waiting for Telloya",
       kind: "deferred",
-      href: null,
+      href: "/portal/onboarding/setup/VC-26-W6WUPJ/connection",
     })
     expect(model.forwardingShared).toEqual([])
     expect(model.telephoneHelp).toEqual({ carrierName: null })
@@ -487,7 +487,7 @@ describe("presentSetupCentre", () => {
     expect(waiting.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Waiting for Telloya/)
     const configure = presentSetupCentre(accepted, confirmation, null, null, null, null, review, true, false, "configure")
     expect(configure.nextActionLabel).toBe("Telephone connection")
-    expect(configure.primaryAction?.note).toMatch(/configure your telephone/i)
+    expect(configure.primaryAction?.note).toMatch(/not a technical check/i)
     const verified = presentSetupCentre(accepted, confirmation, null, null, null, null, review, true, false, "awaiting_verification")
     expect(verified.nextActionLabel).toBe("Awaiting verification")
     expect(verified.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_telloya")

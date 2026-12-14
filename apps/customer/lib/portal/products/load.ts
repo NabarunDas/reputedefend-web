@@ -7,7 +7,16 @@ import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import { loadOnboardingStatus } from "@/lib/portal/onboarding/load"
 import { productsReadEnabled } from "@/lib/portal/products-read"
 import { loadCommercialProducts } from "./queries"
+import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
 import { presentProducts, type ProductCard, type TelloyaServiceRecord } from "./present"
+
+function setupOwner(subscription: HandoverSubscription): "customer" | "telloya" {
+  const locations = subscription.serviceForwarding?.locations ?? []
+  const evidence = locations.map(location => location.connectionEvidence).filter(value => value !== undefined)
+  if (evidence.length === 0) return "customer"
+  if (evidence.some(value => value === "guide" || value === "released" || value === "none")) return "customer"
+  return "telloya"
+}
 
 export type ProductHubLoad =
   | { status: "ready"; accountName: string | null; products: ProductCard[] }
@@ -43,6 +52,7 @@ export async function loadProductHub(): Promise<ProductHubLoad> {
         plan: subscription.plan,
         financialStatus: subscription.financialStatus,
         operationalStatus: subscription.operationalStatus,
+        setupOwner: setupOwner(subscription),
       })),
     }
     : handover?.status === "unavailable"

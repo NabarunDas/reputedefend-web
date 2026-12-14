@@ -3,6 +3,7 @@ import type { HandoverSubscription } from "@/lib/portal/onboarding/handover"
 import type { SetupAssistanceView, SetupConsultationView } from "@/lib/portal/onboarding/setup-assistance-model"
 import {
   presentSetupCentre,
+  SETUP_CONTACT_SUPPORT_HREF,
   type SetupAssistanceInput,
   type SetupCentreModel,
   type SetupCentrePlanInput,
@@ -30,9 +31,12 @@ export function HandoverUnavailable() {
     <div className="setup-centre">
       <h1>Setup Centre</h1>
       <StateBanner tone="pending">
-        We couldn&apos;t load service setup just now. This does not say whether a payment was recorded.
+        We couldn&apos;t load service setup just now. This does not say whether a payment was recorded. Do not start another payment.
       </StateBanner>
-      <SupportLinks backHref="/portal/products" backLabel="Back to My Products" />
+      <p className="setup-centre-actions">
+        <a className="portal-button" href="/portal/onboarding/setup">Try again</a>
+      </p>
+      <SupportLinks contactHref={SETUP_CONTACT_SUPPORT_HREF} backHref="/portal/products" backLabel="Back to My Products" />
     </div>
   )
 }
@@ -52,10 +56,14 @@ function SetupHero({ model, contactName }: { model: SetupCentreModel; contactNam
   }
   const named = contactName?.trim()
   const waiting = model.nextActionLabel === "Waiting for Telloya"
+  const telephoneOutstanding = waiting
+    || model.nextActionLabel === "Telephone connection"
+    || model.nextActionLabel === "Connection assistance"
+    || model.nextActionLabel === "Awaiting verification"
   const status = model.heroMode === "active"
     ? "Your Telloya service is active. Setup history stays here for reference."
-    : waiting
-      ? "We'll let you know when it's time to connect your business phone. No action is needed from you right now."
+    : telephoneOutstanding
+      ? "Your receptionist is ready. Telephone connection is still outstanding."
       : model.heroMode === "welcome"
         ? "The receptionist is not answering calls yet."
         : "Setup is underway."
@@ -373,14 +381,16 @@ function SubscriptionSetup({
               {model.primaryAction.label === "Review your receptionist"
                 ? "Meet your new receptionist."
                 : model.primaryAction.label === "Waiting for Telloya"
-                  ? "We're preparing your telephone connection."
+                  || model.primaryAction.label === "Telephone connection"
+                  || model.primaryAction.label === "Connection assistance"
+                  || model.primaryAction.label === "Awaiting verification"
+                  ? "Telephone connection"
                   : model.primaryAction.label}
             </h2>
             <p>{model.primaryAction.note}</p>
-            {model.primaryAction.label === "Waiting for Telloya" ? (
+            {model.primaryAction.label === "Waiting for Telloya" && model.primaryAction.href ? (
               <p className="ty-fine">
-                <a className="ty-on-dark" href={`/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`}>View your approved receptionist</a>
-                {model.testSummaryHref ? <> · <a className="ty-on-dark" href={model.testSummaryHref}>View test summary</a></> : null}
+                <a className="ty-on-dark" href={model.primaryAction.href}>Telephone connection</a>
               </p>
             ) : null}
           </div>

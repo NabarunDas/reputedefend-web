@@ -79,7 +79,7 @@ function ActionLink({
   emphasis?: "primary" | "secondary" | "text"
 }) {
   const external = action.href.startsWith("http") || action.href.startsWith("mailto:")
-  const className = emphasis === "text" || action.kind === "enquire"
+  const className = emphasis === "text" || action.kind === "enquire" || action.kind === "view_accepted_offer"
     ? "products-action products-action-text"
     : emphasis === "secondary" || action.kind === "discover" || action.kind === "track_progress"
       ? "products-action products-action-secondary"
@@ -144,7 +144,7 @@ function TelloyaHero({ product }: { product: ProductCard }) {
             <ActionLink
               key={`${action.label}-${action.href}`}
               action={action}
-              emphasis={action.kind === "track_progress" || action.kind === "enquire" ? "text" : "secondary"}
+              emphasis={action.kind === "track_progress" || action.kind === "enquire" || action.kind === "view_accepted_offer" ? "text" : "secondary"}
             />
           ))}
         </div>

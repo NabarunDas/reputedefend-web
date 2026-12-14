@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
+import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 
@@ -1307,7 +1308,7 @@ describe("audited record forwarding instructions", () => {
     expect((handover?.checklist as { state: string }[])[4].state).toBe("planned")
     expect((handover?.checklist as { state: string }[])[5].state).toBe("planned")
     const customer = JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
-    expect(customer).toContain("+441632960441")
+    expect(customer).not.toContain("+441632960441")
     expect(customer).toContain("Unanswered calls")
     expect(customer).toContain(forwardingNotice)
     expect(customer).toContain("Instructions ready — service testing pending")
@@ -1355,7 +1356,7 @@ describe("audited record forwarding instructions", () => {
     const handover = (await rows<{ value: Row }>(`select admin_private.commercial_setup_handover_v1($1) as value`, [armed.prepared.subscription]))[0].value
     expect((handover?.checklist as { state: string }[])[3].state).toBe("planned")
     const customer = JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
-    expect(customer).toContain("+441632960451")
+    expect(customer).not.toContain("+441632960451")
     expect(customer).toContain("Busy calls")
     expect(customer).toContain("Example Carrier")
     expect(customer).not.toContain("+441632960452")
@@ -1379,8 +1380,8 @@ describe("audited record forwarding instructions", () => {
       nextAction: "Verify AI receptionist test call",
     })
     const customer = JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
-    expect(customer).toContain("+441632960461")
-    expect(customer).toContain("+441632960462")
+    expect(customer).not.toContain("+441632960461")
+    expect(customer).not.toContain("+441632960462")
     expect(customer).toContain("Unreachable calls")
     expect(customer).toContain("Unanswered, busy, and unreachable calls")
     expect(customer).not.toContain("agent-0024")
@@ -4961,6 +4962,15 @@ describe("connection preparation draft and record", () => {
     expect((seenGuide.locations as Row[])[0]).toMatchObject({
       stage: "ready", guideShared: true, e164: null, releaseId: null, carrierName: "EE", verified: false, live: false,
     })
+    const guideHandover = await rpc<Row>("customer_portal_setup_handover_v1", [session])
+    expect(JSON.stringify(guideHandover)).not.toContain(allocated)
+    const parsedGuide = parseSetupHandover(guideHandover)
+    expect(parsedGuide?.[0].financialStatus).toBe("verified")
+    expect(parsedGuide?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      connectionEvidence: "guide",
+      e164: null,
+    })
+    expect(JSON.stringify(parsedGuide)).not.toContain(allocated)
     const confirmGuide = randomUUID()
     const guideConfirmed = await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
       session, confirmGuide,
@@ -4978,6 +4988,12 @@ describe("connection preparation draft and record", () => {
       "select count(*)::int as count from admin_private.commercial_connection_events where subscription_id = $1 and operation = 'confirm_forwarding'",
       [subscription],
     )).toEqual([{ count: 0 }])
+    const acknowledgedHandover = parseSetupHandover(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
+    expect(acknowledgedHandover?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      connectionEvidence: "guide",
+      e164: null,
+    })
+    expect(JSON.stringify(acknowledgedHandover)).not.toContain(allocated)
     expect(await rows<{ operation: string; instruction_version: number }>(
       `select operation, instruction_version
        from admin_private.commercial_connection_events
@@ -5133,6 +5149,14 @@ describe("connection preparation draft and record", () => {
     expect((visible.locations as Row[])[0]).toMatchObject({
       stage: "ready", e164: allocated, releaseId: released.releaseId, guideShared: false, verified: false, live: false,
     })
+    const releasedHandover = await rpc<Row>("customer_portal_setup_handover_v1", [session])
+    expect(JSON.stringify(releasedHandover)).toContain(allocated)
+    const parsedReleased = parseSetupHandover(releasedHandover)
+    expect(parsedReleased?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      connectionEvidence: "released",
+      e164: allocated,
+    })
+    expect(JSON.stringify(parsedReleased)).not.toMatch(/call forwarding verified|receptionist is answering calls|service activated/i)
     await db.exec("SAVEPOINT changed_business_number")
     const currentSession = (await rows<{ id: string }>(
       `insert into admin_private.commercial_telephone_test_sessions(
@@ -5193,6 +5217,7 @@ describe("connection preparation draft and record", () => {
       [subscription, high],
     )
     expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0].checkStatus).not.toBe("verified")
+    expect(JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))).not.toContain(allocated)
     expect((await rows<{ value: Row }>(
       "select admin_private.connection_call_evidence_v1($1, $2, 'call_current_business_number') as value",
       [subscription, high],
@@ -5208,6 +5233,7 @@ describe("connection preparation draft and record", () => {
     expect(((await rpc<Row>("customer_portal_connection_v1", [session, reference])).locations as Row[])[0]).toMatchObject({
       e164: null, releaseId: null,
     })
+    expect(JSON.stringify(await rpc<Row>("customer_portal_setup_handover_v1", [session]))).not.toContain(allocated)
     await db.query(
       `update admin_private.commercial_connection_test_readiness
        set expires_at = pg_catalog.now() - interval '1 minute'
@@ -5294,6 +5320,218 @@ describe("connection preparation draft and record", () => {
       carrierName: "EE", customerTelephone: business, lineType: "mobile",
     })).toMatchObject({ status: "conflict", reason: "version", live: false, forwardingVerified: false })
     expect(await rows<{ count: number }>("select count(*)::int as count from public.service_provisions where location_id = $1 and (state = 'LIVE' or live_at is not null)", [high])).toEqual([{ count: 0 }])
+  })
+
+  it("keeps a stale share and a superseded confirmation readable without an unreleased number", async () => {
+    const armed = await shared(high, allocated)
+    const subscription = armed.prepared.subscription
+    const agentRef = (await rows<{ agent_ref: string }>(
+      `select agent_ref from admin_private.commercial_location_allocations where subscription_id = $1 and location_id = $2 order by version desc limit 1`,
+      [subscription, high],
+    ))[0].agent_ref
+    await simulateProviderCreatedTest(subscription, high, "call5b833820")
+    expect(await verify(armed, high, { evidence: { callId: "call5b833820", agentId: agentRef } })).toMatchObject({
+      evidenceOutcome: "VERIFIED_PASSED",
+    })
+    await readyToRecord(subscription)
+    const reference = (await rows<{ public_ref: string }>(`select public_ref from public.commercial_subscriptions where id = $1`, [subscription]))[0].public_ref
+    const sharedGuide = await save(subscription, {
+      mode: "share",
+      locationId: high,
+      configurationVersion: 1,
+      carrierName: "EE",
+      customerTelephone: business,
+      lineType: "mobile",
+    })
+    expect(sharedGuide).toMatchObject({ status: "ok", mode: "share", released: false, live: false, forwardingVerified: false })
+    const guideHandover = parseSetupHandover(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
+    expect(guideHandover?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      status: "shared",
+      connectionEvidence: "guide",
+      e164: null,
+    })
+    expect(JSON.stringify(guideHandover)).not.toContain(allocated)
+
+    await db.exec("SAVEPOINT stale_configuration")
+    await db.query(
+      `insert into admin_private.commercial_location_configurations(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         preference_id, preference_version, version, business_name, location_name, timezone, opening_hours,
+         exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions, callback_windows,
+         urgent_rules, direct_contact_rules, special_instructions, voice_presentation, accent, spoken_language,
+         additional_languages, pronunciation_notes, provider, environment, agent_ref, provider_revision,
+         configuration_fingerprint, chosen_voice, chosen_language, verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         preference_id, preference_version, version + 1, business_name, location_name, timezone, opening_hours,
+         exceptional_hours, out_of_hours, 'Thank you for calling the changed Harbour Bakery.',
+         enquiry_details, callback_instructions, callback_windows, urgent_rules, direct_contact_rules,
+         special_instructions, voice_presentation, accent, spoken_language, additional_languages, pronunciation_notes,
+         provider, environment, agent_ref, provider_revision, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+         chosen_voice, chosen_language, verification_basis, attestation, recorded_by, $3
+       from admin_private.commercial_location_configurations
+       where subscription_id = $1 and location_id = $2 and version = 1`,
+      [subscription, high, randomUUID()],
+    )
+    const staleConfiguration = parseSetupHandover(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
+    expect(staleConfiguration, JSON.stringify(staleConfiguration)).not.toBeNull()
+    expect(staleConfiguration?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      status: "review",
+      connectionEvidence: "waiting",
+      e164: null,
+      instruction: null,
+    })
+    expect(JSON.stringify(staleConfiguration)).not.toContain(allocated)
+    await db.exec("ROLLBACK TO SAVEPOINT stale_configuration")
+    await db.exec("RELEASE SAVEPOINT stale_configuration")
+
+    await db.exec("SAVEPOINT stale_reallocation")
+    await db.query(
+      `insert into admin_private.commercial_location_allocations(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version, provider, environment,
+         agent_ref, provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         configuration_id, configuration_version, preference_version, version + 1, provider, environment,
+         agent_ref, provider_revision, '+441632960449', 'stale-handover-reallocation', verification_basis, attestation,
+         recorded_by, $3
+       from admin_private.commercial_location_allocations
+       where subscription_id = $1 and location_id = $2
+       order by version desc
+       limit 1`,
+      [subscription, high, randomUUID()],
+    )
+    const reallocated = parseSetupHandover(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
+    expect(reallocated, JSON.stringify(reallocated)).not.toBeNull()
+    expect(reallocated?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      status: "review",
+      connectionEvidence: "waiting",
+      e164: null,
+      instruction: null,
+    })
+    expect(JSON.stringify(reallocated)).not.toContain(allocated)
+    expect(JSON.stringify(reallocated)).not.toContain("+441632960449")
+    await db.exec("ROLLBACK TO SAVEPOINT stale_reallocation")
+    await db.exec("RELEASE SAVEPOINT stale_reallocation")
+
+    const recorded = await save(subscription, recordPayload({
+      carrierName: "BT Business", lineType: "landline", evidenceBasis: "catalogue",
+      catalogueSlug: "bt-business", serviceName: "Traditional business phone line", accountAttested: true,
+    }))
+    expect(recorded).toMatchObject({ status: "ok", mode: "record", live: false, forwardingVerified: false })
+    const current = await versions(subscription)
+    await db.query(
+      `insert into admin_private.commercial_telephone_provider_configurations(
+         environment, e164, agent_ref, agent_version, no_default_inbound_agent, backup_routing_disabled,
+         inbound_webhook_configured, outbound_agent_absent, telephony, trunk_name, diversion_is_trunk_did,
+         webhook_url, provider_read, source, status, approved_by, request_id, unexpected_calls_isolated
+       ) values (
+         'dev', $1, $4, 0, true, true, true, true, 'custom', 'profilerelaunch-retell-test', true,
+         'https://example.test/api/webhooks/retell', jsonb_build_object(
+           'phone_number', $1::text,
+           'phone_number_type', 'custom',
+           'inbound_webhook_url', 'https://example.test/api/webhooks/retell',
+           'inbound_fallback_enabled', false
+         ), 'provider_api_read', 'current', $2, $3, true
+       )`,
+      [allocated, adminUser, randomUUID(), agentRef],
+    )
+    await db.query(
+      `insert into admin_private.telloya_controlled_test_lines(
+         environment, subscription_id, location_id, business_id, e164, basis, recorded_by
+       )
+       select 'dev', id, $2, business_id, $3, 'operator_owned_test_line', $4
+       from public.commercial_subscriptions where id = $1`,
+      [subscription, high, business, adminUser],
+    )
+    await db.query(
+      `update admin_private.commercial_connection_preparations
+       set provider = 'custom'
+       where subscription_id = $1 and location_id = $2 and provider = 'unconfirmed'`,
+      [subscription, high],
+    )
+    const released = await rpc<Row>("admin_commercial_release_connection_test_v1", [
+      adminToken, randomUUID(), subscription, current.subscription_version,
+      JSON.stringify({ locationId: high, configurationVersion: 1 }),
+    ])
+    expect(released, JSON.stringify(released)).toMatchObject({ status: "ok", alreadyRecorded: false, live: false, forwardingVerified: false })
+    expect(await rpc<Row>("customer_portal_forwarding_confirmation_v1", [
+      session, randomUUID(),
+      JSON.stringify({
+        operation: "confirm", reference, locationId: high, configurationVersion: 1,
+        releaseId: released.releaseId, originalSettingsKept: true, restorationKnown: true,
+      }),
+    ])).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", forwardingVerified: false, live: false })
+    const confirmed = parseSetupHandover(await rpc<Row>("customer_portal_setup_handover_v1", [session]))
+    expect(confirmed?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      status: "shared",
+      connectionEvidence: "confirmed",
+      e164: allocated,
+    })
+
+    const superseded = "+441632960778"
+    const nextInstruction = (await rows<{ id: string; version: number }>(
+      `insert into admin_private.commercial_forwarding_instructions(
+         subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         allocation_id, allocation_version, configuration_version, preference_version, version,
+         e164, forwarding_mode, carrier_known, carrier_name, customer_telephone,
+         instruction_text, instruction_revision, status, shared_at,
+         verification_basis, attestation, recorded_by, request_id
+       )
+       select subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         allocation_id, allocation_version, configuration_version, preference_version, version + 1,
+         e164, forwarding_mode, carrier_known, carrier_name, customer_telephone,
+         $3, instruction_revision, status, now(),
+         verification_basis, attestation, recorded_by, $4
+       from admin_private.commercial_forwarding_instructions
+       where subscription_id = $1 and location_id = $2 and status = 'SHARED'
+       order by version desc
+       limit 1
+       returning id::text, version`,
+      [
+        subscription,
+        high,
+        "Follow the published EE guide. Keep the original settings and restore them yourself. An earlier line +441632960778 is not authorised for this release.",
+        randomUUID(),
+      ],
+    ))[0]
+    await db.query(
+      `insert into admin_private.commercial_connection_test_readiness(
+         subscription_id, location_id, configuration_version, allocation_id, allocation_version,
+         instruction_version, entitlement_id, expires_at, expected_caller_e164, correlation_token, opened_by
+       )
+       select subscription_id, location_id, configuration_version, allocation_id, allocation_version,
+         $3, entitlement_id, expires_at, expected_caller_e164, correlation_token, opened_by
+       from admin_private.commercial_connection_test_readiness
+       where subscription_id = $1 and location_id = $2 and revoked_at is null
+       order by created_at desc
+       limit 1`,
+      [subscription, high, nextInstruction.version],
+    )
+    await db.query(
+      `insert into admin_private.commercial_connection_test_releases(
+         subscription_id, customer_id, business_id, location_id, configuration_version,
+         allocation_id, allocation_version, instruction_id, instruction_version, e164, released_by, request_id
+       )
+       select subscription_id, customer_id, business_id, location_id, configuration_version,
+         allocation_id, allocation_version, $2, $3, e164, released_by, $4
+       from admin_private.commercial_connection_test_releases
+       where id = $1`,
+      [released.releaseId, nextInstruction.id, nextInstruction.version, randomUUID()],
+    )
+    const supersededHandover = await rpc<Row>("customer_portal_setup_handover_v1", [session])
+    const parsedSuperseded = parseSetupHandover(supersededHandover)
+    expect(parsedSuperseded, JSON.stringify(supersededHandover)).not.toBeNull()
+    expect(parsedSuperseded?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      status: "shared",
+      connectionEvidence: "released",
+      e164: allocated,
+      instruction: null,
+    })
+    expect(JSON.stringify(parsedSuperseded)).toContain(allocated)
+    expect(JSON.stringify(parsedSuperseded)).not.toContain(superseded)
+    expect(JSON.stringify(supersededHandover)).not.toContain(superseded)
   })
 
   it("creates the forwarding instruction for a fresh customer without an admin share", async () => {

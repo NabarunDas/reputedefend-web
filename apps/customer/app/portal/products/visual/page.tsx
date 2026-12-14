@@ -74,7 +74,7 @@ function fixture(state: State) {
         services: [{
           reference: "VC-26-W6WUPJ",
           businessName: "ABC Plumbing",
-          plan: "Growth",
+          plan: live ? "Growth" : "Basic",
           financialStatus: "verified",
           operationalStatus: live ? "active" : "setup_started",
         }],

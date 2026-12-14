@@ -3,7 +3,7 @@ import { loadConnection } from "@/lib/portal/onboarding/connection"
 import { loadSetupHandover } from "@/lib/portal/onboarding/handover"
 import type { TestSummary } from "@/lib/portal/onboarding/test-summary"
 import type { TelloyaOverview } from "./types"
-import { devWorkspaceReviewOverview, devWorkspaceReviewReference, sessionMayReviewWorkspace } from "./dev-review"
+import { devWorkspaceReviewOverview, devWorkspaceReviewReference, paidTestSubscriptionMayReview } from "./dev-review"
 
 export type DevWorkspaceReview = {
   overview: TelloyaOverview
@@ -19,9 +19,8 @@ export async function loadDevWorkspaceReview(): Promise<DevWorkspaceReview | nul
   if (!devWorkspaceReviewReference()) return null
   const handover = await loadSetupHandover()
   if (handover.status !== "ready") return null
-  if (!sessionMayReviewWorkspace(handover.subscriptions.map(item => item.reference))) return null
-  const subscription = handover.subscriptions.find(item => sessionMayReviewWorkspace([item.reference]))
-  if (!subscription || subscription.operationalStatus === "active") return null
+  const subscription = handover.subscriptions.find(paidTestSubscriptionMayReview)
+  if (!subscription) return null
   const connection = await loadConnection(subscription.reference)
   const summaries = connection.status === "ready" ? connection.summaries : []
   return {

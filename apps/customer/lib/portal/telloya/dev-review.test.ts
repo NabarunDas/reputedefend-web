@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   DEV_REVIEW_PREPARING,
+  devReviewReplacesOrdinaryOverview,
   devWorkspaceReviewOverview,
   devWorkspaceReviewReference,
+  paidTestSubscriptionMayReview,
   sessionMayReviewWorkspace,
 } from "./dev-review"
 
@@ -45,6 +47,26 @@ describe("DEV workspace review", () => {
     vi.stubEnv("NODE_ENV", "development")
     enable("not-a-reference")
     expect(devWorkspaceReviewReference()).toBeNull()
+  })
+
+  it("admits only a verified, non-live subscription that this session owns", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    vi.stubEnv("VERCEL_ENV", "preview")
+    enable()
+    const paid = {
+      reference: NAMED,
+      financialStatus: "verified" as const,
+      operationalStatus: "awaiting_verification" as const,
+    }
+    expect(paidTestSubscriptionMayReview(paid)).toBe(true)
+    expect(paidTestSubscriptionMayReview({ ...paid, financialStatus: "awaiting_payment" })).toBe(false)
+    expect(paidTestSubscriptionMayReview({ ...paid, financialStatus: "unverified" })).toBe(false)
+    expect(paidTestSubscriptionMayReview({ ...paid, operationalStatus: "active" })).toBe(false)
+    expect(paidTestSubscriptionMayReview({ ...paid, reference: "VC-26-AB2347" })).toBe(false)
+    expect(devReviewReplacesOrdinaryOverview("pending")).toBe(true)
+    expect(devReviewReplacesOrdinaryOverview("setup")).toBe(true)
+    expect(devReviewReplacesOrdinaryOverview("active")).toBe(false)
+    expect(devReviewReplacesOrdinaryOverview("pilot")).toBe(false)
   })
 
   it("builds a read-only overview with no live metrics", () => {

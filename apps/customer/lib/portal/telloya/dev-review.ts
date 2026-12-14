@@ -34,6 +34,28 @@ export function sessionMayReviewWorkspace(ownedReferences: readonly string[]): b
   return named != null && ownedReferences.includes(named)
 }
 
+/**
+ * The ordinary overview may be replaced only while the service is still
+ * pending or in setup. An active or pilot workspace stays as it is.
+ */
+export function devReviewReplacesOrdinaryOverview(status: string): boolean {
+  return status === "pending" || status === "setup"
+}
+
+/**
+ * The named subscription must already be paid and must not be live.
+ * The browser cannot supply the reference or the payment state.
+ */
+export function paidTestSubscriptionMayReview(subscription: {
+  reference: string
+  financialStatus: "awaiting_payment" | "verified" | "unverified"
+  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+}): boolean {
+  if (subscription.financialStatus !== "verified") return false
+  if (subscription.operationalStatus === "active") return false
+  return sessionMayReviewWorkspace([subscription.reference])
+}
+
 /** Read-only overview. Metrics stay unavailable. No live counts are invented. */
 export function devWorkspaceReviewOverview(input: {
   businessName: string

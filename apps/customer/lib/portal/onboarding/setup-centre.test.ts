@@ -485,6 +485,7 @@ describe("presentSetupCentre", () => {
     const waiting = presentSetupCentre(accepted, confirmation, null, null, null, null, review, false, false, "waiting_telloya")
     expect(waiting.nextActionLabel).toBe("Waiting for Telloya")
     expect(waiting.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Waiting for Telloya/)
+    expect(waiting.primaryAction?.note).toMatch(/You do not need to change any settings yet/)
     const configure = presentSetupCentre(accepted, confirmation, null, null, null, null, review, true, false, "configure")
     expect(configure.nextActionLabel).toBe("Telephone connection")
     expect(configure.primaryAction?.note).toMatch(/not a technical check/i)

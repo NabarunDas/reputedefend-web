@@ -6,9 +6,9 @@ import { loadCommercialOffer } from "@/lib/portal/onboarding/offer-load"
 import { loadQuestionnaireSummaries } from "@/lib/portal/onboarding/questionnaire-load"
 import { loadPreferenceReviewSummaries } from "@/lib/portal/onboarding/preference-review-load"
 import { loadConnection, loadOwnedTestSummaryLocations, type ConnectionView } from "@/lib/portal/onboarding/connection"
+import { connectionPostureForLocations } from "@/lib/portal/onboarding/connection-ownership"
 import { loadReceptionistReview, receptionistReviewState } from "@/lib/portal/onboarding/receptionist-review"
 import type { ConnectionPosture, SetupReceptionistReviewInput } from "@/lib/portal/onboarding/setup-centre"
-import { providerConnectionAssistance } from "@/lib/portal/telloya/call-forwarding-help"
 import type { SetupCentrePlanInput, SetupQuestionnaireInput } from "@/lib/portal/onboarding/setup-centre"
 import {
   loadCommercialPaymentConfirmation,
@@ -22,10 +22,7 @@ export const metadata = { title: "Setup Centre" }
 
 function connectionPostureFor(connection: ConnectionView): ConnectionPosture {
   if (connection.status !== "ready") return "waiting_telloya"
-  if (connection.locations.some(location => providerConnectionAssistance(location.carrierName).unsupported)) return "assistance"
-  if (connection.locations.some(location => location.stage === "ready" || location.stage === "failed")) return "configure"
-  if (connection.locations.some(location => location.stage === "confirmed")) return "awaiting_verification"
-  return "waiting_telloya"
+  return connectionPostureForLocations(connection.status, connection.locations)
 }
 
 async function planForSubscription(reference: string, handoverPlan: string | null): Promise<SetupCentrePlanInput | null> {

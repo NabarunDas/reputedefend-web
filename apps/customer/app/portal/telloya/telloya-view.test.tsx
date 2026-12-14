@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
+import { devWorkspaceReviewOverview } from "@/lib/portal/telloya/dev-review"
 import {
   telloyaCallsFixture,
   telloyaEnquiriesFixture,
@@ -210,6 +211,38 @@ describe("Telloya workspace views", () => {
     expect(guide).toHaveAttribute("target", "_blank")
     expect(screen.getByRole("link", { name: "Message Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
+  })
+
+  it("shows a DEV review without live metrics or enquiry actions", () => {
+    render(
+      <TelloyaOverviewView
+        data={devWorkspaceReviewOverview({
+          businessName: "ABC Plumbing",
+          planLabel: "Basic plan",
+          asOf: "2026-12-14T09:00:00.000Z",
+        })}
+        review={{
+          summaries: [{
+            locationId: "a033a000-0000-4000-8000-000000000024",
+            summary: "Controlled test. The caller asked about a leak.",
+            label: "controlled_test",
+            callerName: "Jamie",
+            serviceRequested: "Leaking pipe",
+          }],
+        }}
+      />,
+    )
+    expect(screen.getByText("DEV review · not active")).toBeTruthy()
+    expect(screen.getByText(/Read only/)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Controlled test" })).toBeTruthy()
+    expect(screen.getByText("Jamie")).toBeTruthy()
+    expect(screen.getByText(/not a live call, not billable usage/)).toBeTruthy()
+    expect(screen.getAllByText(/Genuine live activity is not available/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("link", { name: "View enquiries" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View calls" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View usage" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull()
+    expect(screen.getByRole("link", { name: "View setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
   })
 
   it("shows the closed state without fake live controls", () => {

@@ -1,3 +1,6 @@
+import type { ReactNode } from "react"
+import type { TestSummary } from "@/lib/portal/onboarding/test-summary"
+import { testSummaryRows } from "@/lib/portal/onboarding/test-summary"
 import type {
   TelloyaCallSummary,
   TelloyaEnquiryDetail,
@@ -66,6 +69,21 @@ function pageHref(
 function metricDisplay(value: number | null, state: string) {
   if (state === "ready" || state === "zero") return value ?? 0
   return "—"
+}
+
+function MetricShell({
+  review,
+  href,
+  state,
+  children,
+}: {
+  review: boolean
+  href: string
+  state: string
+  children: ReactNode
+}) {
+  if (review) return <div className="telloya-metric" data-state={state}>{children}</div>
+  return <PortalLink className="telloya-metric" href={href} data-state={state}>{children}</PortalLink>
 }
 
 function moneyFromMinor(minor: number | null) {
@@ -198,12 +216,18 @@ export function TelloyaOverviewView({
   data,
   recentCalls = null,
   usage = null,
+  review = null,
 }: {
   data: TelloyaOverview
   /** Scoped call rows for this location. Null means that list was not returned. */
   recentCalls?: TelloyaCallSummary[] | null
   /** Structured allowance. Null means used and included minutes were not returned. */
   usage?: TelloyaUsageView | null
+  /**
+   * DEV review of an existing test subscription. Live metrics and enquiry
+   * actions stay closed. Controlled-test summaries are shown separately.
+   */
+  review?: { summaries: readonly TestSummary[] } | null
 }) {
   const location = data.selectedLocationSelector
   const active = data.status === "active" || data.status === "pilot"
@@ -220,16 +244,21 @@ export function TelloyaOverviewView({
     : 1
   const callsKnown = data.callsHandled.state === "ready" || data.callsHandled.state === "zero"
   const callsCount = callsKnown ? data.callsHandled.value ?? 0 : null
-  const activityCopy = data.activity && data.activity.length > 0
-    ? null
-    : callsCount === 0
-      ? "No calls are recorded for this period."
-      : callsCount != null
-        ? `Daily totals are not available for this period. ${callsCount} ${callsCount === 1 ? "call is" : "calls are"} recorded.`
-        : "Daily call counts are not available for this period."
+  const activityCopy = review
+    ? "Genuine live activity is not available. This service is not active."
+    : data.activity && data.activity.length > 0
+      ? null
+      : callsCount === 0
+        ? "No calls are recorded for this period."
+        : callsCount != null
+          ? `Daily totals are not available for this period. ${callsCount} ${callsCount === 1 ? "call is" : "calls are"} recorded.`
+          : "Daily call counts are not available for this period."
 
   return (
     <div className="telloya-page telloya-home">
+      {review ? (
+        <p className="telloya-synthetic-banner">DEV review. Read only. This service is not active, and these figures are not live usage.</p>
+      ) : null}
       <header className="ty-pagehead telloya-welcome" aria-labelledby="telloya-overview-heading">
         <div>
           <p className="ty-eyebrow">{data.businessName} · Your workspace</p>
@@ -256,7 +285,7 @@ export function TelloyaOverviewView({
           <h2 id="telloya-next-heading">Next step</h2>
           <p>{data.nextAction ?? "Setup continues before Telloya can answer live calls."}</p>
           <p className="telloya-next-links">
-            <PortalLink href="/portal/onboarding/setup">Continue setup</PortalLink>
+            <PortalLink href="/portal/onboarding/setup">{review ? "View setup" : "Continue setup"}</PortalLink>
           </p>
         </section>
       ) : null}
@@ -277,22 +306,22 @@ export function TelloyaOverviewView({
 
       <h2 className="telloya-glance">At a glance</h2>
       <section className="telloya-metric-grid" aria-label="Service metrics">
-        <PortalLink className="telloya-metric" href={`/portal/telloya/calls${locationQuery(location)}`} data-state={data.callsHandled.state}>
+        <MetricShell review={Boolean(review)} href={`/portal/telloya/calls${locationQuery(location)}`} state={data.callsHandled.state}>
           <span>Calls answered</span>
           <strong>{metricDisplay(data.callsHandled.value, data.callsHandled.state)}</strong>
           <small>{data.callsHandled.label}</small>
-        </PortalLink>
-        <PortalLink className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={data.enquiriesCaptured.state}>
+        </MetricShell>
+        <MetricShell review={Boolean(review)} href={`/portal/telloya/enquiries${locationQuery(location)}`} state={data.enquiriesCaptured.state}>
           <span>Enquiries</span>
           <strong>{metricDisplay(data.enquiriesCaptured.value, data.enquiriesCaptured.state)}</strong>
           <small>{data.enquiriesCaptured.label}</small>
-        </PortalLink>
-        <PortalLink className="telloya-metric" href={`/portal/telloya/enquiries${locationQuery(location)}`} data-state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
+        </MetricShell>
+        <MetricShell review={Boolean(review)} href={`/portal/telloya/enquiries${locationQuery(location)}`} state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
           <span>Needs attention</span>
           <strong>{attentionKnown ? attentionCount : "—"}</strong>
           <small>{attentionKnown ? "Latest enquiries shown" : "Unavailable"}</small>
-        </PortalLink>
-        <PortalLink className="telloya-metric" href={`/portal/telloya/usage${locationQuery(location)}`} data-state={usage?.metricState ?? data.minutesRemaining.state}>
+        </MetricShell>
+        <MetricShell review={Boolean(review)} href={`/portal/telloya/usage${locationQuery(location)}`} state={usage?.metricState ?? data.minutesRemaining.state}>
           <span>{usedMinutes != null ? "Minutes used" : "Minutes remaining"}</span>
           <strong>{usedMinutes != null ? usedMinutes : remainingMinutes != null ? remainingMinutes : "—"}</strong>
           <small>
@@ -302,7 +331,7 @@ export function TelloyaOverviewView({
                 ? `${remainingMinutes} remaining`
                 : data.minutesRemaining.label}
           </small>
-        </PortalLink>
+        </MetricShell>
       </section>
 
       <div className="telloya-home-split">
@@ -339,12 +368,31 @@ export function TelloyaOverviewView({
         </section>
       )}
 
+      {review ? (
+        <section className="telloya-panel-card" aria-labelledby="telloya-test-heading">
+          <h2 id="telloya-test-heading">Controlled test</h2>
+          <p>This is existing test evidence. It is not a live call, not billable usage, and not a customer enquiry.</p>
+          {review.summaries.length === 0 ? (
+            <p>No controlled test summary is available for this subscription.</p>
+          ) : review.summaries.map(summary => (
+            <dl className="ty-summary" key={`${summary.locationId}-${summary.summaryId ?? summary.createdAt ?? summary.summary}`}>
+              {testSummaryRows(summary).map(row => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ))}
+        </section>
+      ) : null}
+
       <section className="telloya-panel-card" aria-labelledby="telloya-recent-heading">
         <div className="telloya-section-head">
           <h2 id="telloya-recent-heading">Recent enquiries</h2>
-          <PortalLink href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</PortalLink>
+          {review ? null : <PortalLink href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</PortalLink>}
         </div>
-        {data.recentEnquiries.length === 0 ? (
+        {review ? <p>Live enquiries are not available. Test evidence is not an enquiry.</p> : data.recentEnquiries.length === 0 ? (
           <p>{data.enquiriesCaptured.state === "unavailable" || data.enquiriesCaptured.state === "pending"
             ? "Enquiries are unavailable until the service is answering calls."
             : "No enquiries to show for this period."}</p>
@@ -383,7 +431,7 @@ export function TelloyaOverviewView({
           ) : (
             <p>{data.minutesRemaining.label}</p>
           )}
-          <p><PortalLink href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</PortalLink></p>
+          {review ? <p>Usage stays closed until the service is active.</p> : <p><PortalLink href={`/portal/telloya/usage${locationQuery(location)}`}>View usage</PortalLink></p>}
         </section>
         <section className="telloya-panel-card" aria-labelledby="telloya-calls-side">
           <h2 id="telloya-calls-side">Recent calls</h2>
@@ -405,7 +453,7 @@ export function TelloyaOverviewView({
           ) : (
             <p>Call history is not available for this view.</p>
           )}
-          <p><PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</PortalLink></p>
+          {review ? <p>Live calls are not available. A controlled test is shown separately.</p> : <p><PortalLink href={`/portal/telloya/calls${locationQuery(location)}`}>View calls</PortalLink></p>}
         </section>
       </aside>
       </div>

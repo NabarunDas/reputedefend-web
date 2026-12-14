@@ -16,7 +16,7 @@ import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/tello
 import { useAdoptPortalChrome, usePortalChromeMemory } from "./portal-chrome-provider"
 
 function telloyaVisualDestination(surface: string | null): string {
-  if (surface === "calls") return "Calls"
+  if (surface === "calls") return "Call history"
   if (surface === "enquiries" || surface === "enquiry") return "Enquiries"
   if (surface === "usage") return "Usage"
   if (surface === "settings") return "Settings"
@@ -41,8 +41,8 @@ function useNarrowDrawer() {
 }
 
 function asNavState(value: TelloyaNavState | TelloyaNavPhase): TelloyaNavState {
-  if (typeof value === "string") return { phase: value, setupReferences: [] }
-  return value
+  if (typeof value === "string") return { phase: value, setupReferences: [], dashboardPreview: false }
+  return { ...value, dashboardPreview: value.dashboardPreview === true }
 }
 
 /**
@@ -119,7 +119,11 @@ function PortalChromeFrame({
   const telloyaApp = telloyaShell && (isTelloyaOperationalPath(presentation.shellPath) || telloyaSetup || telloyaShared)
   const launcher = shell === "launcher"
   const visualFixture = visualFixturePath(pathname)
-  const navState: TelloyaNavState = { phase: presentation.phase, setupReferences: presentation.setupReferences }
+  const navState: TelloyaNavState = {
+    phase: presentation.phase,
+    setupReferences: presentation.setupReferences,
+    dashboardPreview: presentation.dashboardPreview,
+  }
 
   useEffect(() => {
     if (!presentation.pendingVerification) return
@@ -135,6 +139,7 @@ function PortalChromeFrame({
         telloyaEntitled: allowed,
         phase: state.phase,
         setupReferences: state.setupReferences,
+        dashboardPreview: state.dashboardPreview,
       })
     }).catch(() => {
       if (!live) return
@@ -145,6 +150,7 @@ function PortalChromeFrame({
         telloyaEntitled: false,
         phase: "unknown",
         setupReferences: [],
+        dashboardPreview: false,
       })
     })
     return () => { live = false }

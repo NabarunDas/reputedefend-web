@@ -65,10 +65,14 @@ export default async function TelloyaVisualPage({
           review={{
             summaries: [{
               locationId: "a033a000-0000-4000-8000-000000000024",
-              summary: "Controlled test. The caller asked about a leak. This summary is for ABC Plumbing only.",
+              createdAt: "2026-12-14T09:00:00.000Z",
+              summary: "Synthetic fixture. The caller asked about a leak under the kitchen sink. This is not a customer record.",
               label: "controlled_test",
-              callerName: "Jamie",
+              callerName: "Jamie Example",
               serviceRequested: "Leaking pipe",
+              jobLocation: "12 Fixture Street",
+              callbackWindow: "Tomorrow morning",
+              callbackNumber: "07700 900123",
             }],
           }}
         />

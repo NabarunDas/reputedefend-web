@@ -697,7 +697,7 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
     })
     if (verifiedSetup.some(service => service.devReview)) {
       actions.push({
-        label: "Review workspace",
+        label: "Dashboard preview",
         href: WORKSPACE_HREF,
         kind: "open_workspace",
       })

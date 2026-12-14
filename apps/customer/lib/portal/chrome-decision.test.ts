@@ -37,7 +37,7 @@ describe("portal chrome decision", () => {
   it("resolves a Telloya shared URL before paint and shares one read in the request", async () => {
     headerBag.pathname = "/portal/account"
     headerBag.product = "telloya"
-    state.mockResolvedValue({ phase: "operational", setupReferences: ["VC-26-W6WUPJ"] })
+    state.mockResolvedValue({ phase: "operational", setupReferences: ["VC-26-W6WUPJ"], dashboardPreview: false })
     const [first, second] = await Promise.all([resolvePortalChromeDecision(), resolvePortalChromeDecision()])
     expect(first).toMatchObject({
       pathname: "/portal/account",
@@ -46,6 +46,7 @@ describe("portal chrome decision", () => {
       telloyaEntitled: true,
       phase: "operational",
       setupReferences: ["VC-26-W6WUPJ"],
+      dashboardPreview: false,
     })
     expect(second).toEqual(first)
     expect(state).toHaveBeenCalled()
@@ -58,7 +59,7 @@ describe("portal chrome decision", () => {
   it("denies a Telloya query when the commercial phase is unknown", async () => {
     headerBag.pathname = "/portal/payments"
     headerBag.product = "telloya"
-    state.mockResolvedValue({ phase: "unknown", setupReferences: [] })
+    state.mockResolvedValue({ phase: "unknown", setupReferences: [], dashboardPreview: false })
     await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ telloyaResolved: true, telloyaEntitled: false })
   })
 })

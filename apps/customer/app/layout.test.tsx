@@ -169,6 +169,7 @@ describe("customer layout", () => {
         telloyaEntitled: true,
         phase: "operational",
         setupReferences: [],
+        dashboardPreview: false,
       }}>
         <CustomerHeader initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
         <CustomerFooter initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
@@ -204,6 +205,7 @@ describe("customer layout", () => {
         telloyaEntitled: true,
         phase: "operational",
         setupReferences: [],
+        dashboardPreview: false,
       }}>
         <CustomerHeader initialPathname="/portal/telloya" initialEntitled />
       </PortalChromeProvider>,
@@ -222,6 +224,7 @@ describe("customer layout", () => {
         telloyaEntitled: false,
         phase: "unknown",
         setupReferences: [],
+        dashboardPreview: false,
       }}>
         <CustomerHeader initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
         <CustomerFooter initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
@@ -240,6 +243,7 @@ describe("customer layout", () => {
         telloyaEntitled: true,
         phase: "operational",
         setupReferences: [],
+        dashboardPreview: false,
       }}>
         <CustomerHeader initialPathname="/portal/messages" initialProduct="telloya" initialEntitled />
       </PortalChromeProvider>,

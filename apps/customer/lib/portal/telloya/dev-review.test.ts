@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   DEV_REVIEW_PREPARING,
+  dashboardPreviewFor,
   devReviewReplacesOrdinaryOverview,
   devWorkspaceReviewOverview,
   devWorkspaceReviewReference,
@@ -67,6 +68,13 @@ describe("DEV workspace review", () => {
     expect(devReviewReplacesOrdinaryOverview("setup")).toBe(true)
     expect(devReviewReplacesOrdinaryOverview("active")).toBe(false)
     expect(devReviewReplacesOrdinaryOverview("pilot")).toBe(false)
+    expect(dashboardPreviewFor("setup", [paid])).toBe(true)
+    expect(dashboardPreviewFor("operational", [paid])).toBe(false)
+    expect(dashboardPreviewFor("history", [paid])).toBe(false)
+    expect(dashboardPreviewFor("unknown", [paid])).toBe(false)
+    expect(dashboardPreviewFor("setup", [{ ...paid, financialStatus: "awaiting_payment" }])).toBe(false)
+    expect(dashboardPreviewFor("setup", [{ ...paid, operationalStatus: "active" }])).toBe(false)
+    expect(dashboardPreviewFor("setup", [{ ...paid, reference: "VC-26-AB2347" }])).toBe(false)
   })
 
   it("builds a read-only overview with no live metrics", () => {

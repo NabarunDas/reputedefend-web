@@ -41,16 +41,16 @@ describe("Telloya workspace views", () => {
         <TelloyaOverviewView data={telloyaOverviewFixture("active")} />
       </>,
     )
-    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeTruthy()
-    expect(screen.getByText(/ABC Plumbing/)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "ABC Plumbing" })).toBeTruthy()
     expect(screen.getByText("2")).toBeTruthy()
-    expect(screen.getByText(/Daily totals are not available for this period. 2 calls are recorded/)).toBeTruthy()
+    expect(screen.queryByText(/Daily totals are not available/)).toBeNull()
     expect(screen.queryByText(/No calls are recorded for this period/)).toBeNull()
     expect(screen.getAllByText("Enquiries").length).toBeGreaterThan(0)
     expect(screen.getByText("Latest enquiries shown")).toBeTruthy()
     expect(screen.getByText(/calls answered this period/)).toBeTruthy()
     expect(screen.getByRole("link", { name: "Usage & billing" })).toHaveAttribute("href", "/portal/telloya/usage")
-    expect(screen.getByRole("link", { name: "Calls" })).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("link", { name: "Dashboard" }).length).toBeGreaterThan(0)
     expect(screen.queryByRole("link", { name: "Setup Centre" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
     expect(screen.getByText("Your account")).toBeTruthy()
@@ -91,7 +91,7 @@ describe("Telloya workspace views", () => {
         usage={telloyaUsageFixture("empty")}
       />,
     )
-    expect(screen.getByText("No calls are recorded for this period.")).toBeTruthy()
+    expect(screen.queryByText("No calls are recorded for this period.")).toBeNull()
     expect(screen.getByText("No calls to show for this period.")).toBeTruthy()
     expect(document.querySelector(".telloya-activity-chart")).toBeNull()
 
@@ -102,9 +102,11 @@ describe("Telloya workspace views", () => {
         usage={null}
       />,
     )
-    expect(screen.getByText("Daily call counts are not available for this period.")).toBeTruthy()
-    expect(screen.getByText("Call history is not available for this view.")).toBeTruthy()
-    expect(screen.getAllByText("Included minutes appear after activation").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Daily call counts are not available for this period.")).toBeNull()
+    expect(screen.queryByText("Call history is not available for this view.")).toBeNull()
+    expect(screen.getAllByText("Included minutes appear after activation")).toHaveLength(1)
+    expect(screen.getByRole("link", { name: "View setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
   })
 
   it("renders call, enquiry, usage and settings surfaces without inventing provider fields", () => {
@@ -203,14 +205,11 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("link", { name: "Setup and connection history" })).toHaveAttribute("href", "/portal/onboarding/setup")
   })
 
-  it("shows compact forwarding help on the dashboard only while telephone setup is outstanding", () => {
+  it("keeps telephone setup help off the dashboard", () => {
     render(<TelloyaOverviewView data={telloyaOverviewFixture("pending")} />)
-    expect(screen.getByRole("heading", { name: "Telephone setup help" })).toBeTruthy()
-    const guide = screen.getByRole("link", { name: "Open the Call Forwarding Help Centre" })
-    expect(guide.getAttribute("href")).toMatch(/\/call-forwarding$/)
-    expect(guide).toHaveAttribute("target", "_blank")
-    expect(screen.getByRole("link", { name: "Message Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
-    expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Open the Call Forwarding Help Centre" })).toBeNull()
+    expect(screen.getAllByRole("link", { name: "View setup" })).toHaveLength(1)
   })
 
   it("shows a DEV review without live metrics or enquiry actions", () => {
@@ -233,16 +232,34 @@ describe("Telloya workspace views", () => {
       />,
     )
     expect(screen.getByText("DEV review · not active")).toBeTruthy()
-    expect(screen.getByText(/Read only/)).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Controlled test" })).toBeTruthy()
+    expect(screen.getByText("DEV review")).toBeTruthy()
+    expect(screen.getByText(/Live activity and usage are unavailable until this service is activated/)).toBeTruthy()
+    expect(screen.getByText("Controlled test")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Leaking pipe" })).toBeTruthy()
     expect(screen.getByText("Jamie")).toBeTruthy()
-    expect(screen.getByText(/not a live call, not billable usage/)).toBeTruthy()
-    expect(screen.getAllByText(/Genuine live activity is not available/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/not a live call, not billable usage/)).toBeNull()
+    expect(screen.queryByText("—")).toBeNull()
     expect(screen.queryByRole("link", { name: "View enquiries" })).toBeNull()
     expect(screen.queryByRole("link", { name: "View calls" })).toBeNull()
     expect(screen.queryByRole("link", { name: "View usage" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull()
     expect(screen.getByRole("link", { name: "View setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.getAllByRole("link", { name: "View setup" })).toHaveLength(1)
+  })
+
+  it("says when a DEV review has no controlled-test summary", () => {
+    render(
+      <TelloyaOverviewView
+        data={devWorkspaceReviewOverview({
+          businessName: "ABC Plumbing",
+          planLabel: "Basic plan",
+          asOf: "2026-12-14T09:00:00.000Z",
+        })}
+        review={{ summaries: [] }}
+      />,
+    )
+    expect(screen.getByText("No controlled test summary is available for this subscription.")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "View calls" })).toBeNull()
   })
 
   it("shows the closed state without fake live controls", () => {

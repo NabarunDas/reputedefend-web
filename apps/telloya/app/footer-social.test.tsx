@@ -20,11 +20,15 @@ afterEach(() => {
 })
 
 function socialLinks(container: HTMLElement) {
-  return [...container.querySelectorAll<HTMLAnchorElement>(".footer-social-link")]
+  return [...container.querySelectorAll<HTMLAnchorElement>("a.footer-social-control")]
 }
 
 function pendingTreatments(container: HTMLElement) {
-  return [...container.querySelectorAll(".footer-social-pending")]
+  return [...container.querySelectorAll("span.footer-social-control")]
+}
+
+function socialControls(container: HTMLElement) {
+  return [...container.querySelectorAll(".footer-social-control")]
 }
 
 describe("Follow Telloya footer group", () => {
@@ -43,21 +47,27 @@ describe("Follow Telloya footer group", () => {
         expect(screen.getByRole("link", { name: socialLinkLabel(name) })).toBeInTheDocument()
       }
       expect(pendingTreatments(container)).toHaveLength(0)
+      expect(socialControls(container)).toHaveLength(4)
       expect(container.querySelector('a[href*="instagram"]')).toBeNull()
+      expect(container.textContent).not.toMatch(/Pending/)
       expect(container.innerHTML).not.toMatch(/tiktok/i)
       unmount()
     }
   })
 
-  it("shows pending Instagram on preview and development without making it a link", () => {
+  it("shows unavailable Instagram on preview and development without a visible Pending label", () => {
     for (const environment of ["preview", "development"]) {
       const { container, unmount } = render(<Footer deploymentEnvironment={environment} />)
+      const controls = socialControls(container)
       expect(socialLinks(container)).toHaveLength(4)
       expect(pendingTreatments(container)).toHaveLength(1)
+      expect(controls).toHaveLength(5)
+      expect(new Set(controls.map((node) => node.className))).toEqual(new Set(["footer-social-control"]))
       expect(screen.getByRole("img", { name: socialPendingLabel("Instagram") })).toBeInTheDocument()
       expect(container.querySelector('a[href*="instagram"]')).toBeNull()
       expect(container.innerHTML).not.toContain("https://www.instagram.com/telloyauk/")
-      expect(container.querySelector(".footer-social-pending svg[aria-hidden='true']")).toBeInTheDocument()
+      expect(container.textContent).not.toMatch(/Pending/)
+      expect(container.querySelector("span.footer-social-control svg[aria-hidden='true']")).toBeInTheDocument()
       unmount()
     }
   })

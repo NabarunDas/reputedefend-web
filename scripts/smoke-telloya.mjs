@@ -164,6 +164,8 @@ async function testLaunchState({ vercelEnv, launched, description }) {
         assert.match(content, /Request a personalised demo/)
         assert.match(content, /Watch the demo/)
         assert.match(content, /020 7946 0123/)
+        assert.match(content, /Illustrative example — not a live dashboard/)
+        assert.doesNotMatch(content, /The display is an illustrative example/)
         assert.doesNotMatch(content, /\+1 \(555\)/)
         assert.doesNotMatch(content, /Create follow-up/)
         assert.match(content, /Don(?:'|&#0?39;|&#x27;)t Let Missed Calls/, "Homepage should have hero headline")

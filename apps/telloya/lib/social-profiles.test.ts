@@ -71,6 +71,6 @@ describe("Telloya social profile registry", () => {
 
   it("uses accessible names for verified links and pending treatments", () => {
     expect(socialLinkLabel("YouTube")).toBe("Telloya on YouTube (opens in a new tab)")
-    expect(socialPendingLabel("Instagram")).toBe("Telloya on Instagram (profile pending)")
+    expect(socialPendingLabel("Instagram")).toBe("Telloya on Instagram (profile unavailable)")
   })
 })

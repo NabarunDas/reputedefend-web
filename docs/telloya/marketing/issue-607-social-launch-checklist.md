@@ -5,7 +5,7 @@
 ## Code prepared in this PR
 
 - Shared marketing footer includes a compact **Follow Telloya** group under the existing brand/tagline.
-- Registry: YouTube, Facebook, LinkedIn and X are verified external links. Instagram is prepared as a pending, non-navigating treatment on `VERCEL_ENV=preview` or `development` only.
+- Registry: YouTube, Facebook, LinkedIn and X are verified external links. Instagram is prepared as a non-navigating icon on `VERCEL_ENV=preview` or `development` only. It uses the same 44×44 tile styling as the other four; there is no visible Pending label. The accessible name may say the profile is unavailable.
 - Production, unset and unknown environments omit pending Instagram (fail closed). `NODE_ENV` is not used.
 - Organization JSON-LD `sameAs` lists verified profiles only. Unconfirmed Instagram and private demo URLs are omitted.
 - No TikTok, no header social links, no floating widgets, no social pixels/SDKs/embeds.

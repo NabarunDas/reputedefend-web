@@ -18,7 +18,7 @@ export function FooterSocial({ deploymentEnvironment }: { deploymentEnvironment?
           <li key={profile.id}>
             {profile.status === "verified" ? (
               <a
-                className="footer-social-link"
+                className="footer-social-control"
                 href={profile.href}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -27,15 +27,8 @@ export function FooterSocial({ deploymentEnvironment }: { deploymentEnvironment?
                 <SocialPlatformIcon id={profile.id} />
               </a>
             ) : (
-              <span
-                className="footer-social-pending"
-                role="img"
-                aria-label={socialPendingLabel(profile.name)}
-              >
+              <span className="footer-social-control" role="img" aria-label={socialPendingLabel(profile.name)}>
                 <SocialPlatformIcon id={profile.id} />
-                <span className="footer-social-pending-caption" aria-hidden="true">
-                  Pending
-                </span>
               </span>
             )}
           </li>

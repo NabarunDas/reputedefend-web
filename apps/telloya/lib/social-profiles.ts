@@ -74,8 +74,8 @@ export type RegisteredSocialProfile = (typeof telloyaSocialProfiles)[number]
  * Production, unset, and unknown environments fail closed.
  */
 export function showPendingSocialProfiles(deploymentEnvironment?: string) {
-  const env = deploymentEnvironment?.trim()
-  return env === "preview" || env === "development"
+  const lane = deploymentEnvironment?.trim()
+  return lane === "preview" || lane === "development"
 }
 
 export function visibleSocialProfiles(deploymentEnvironment?: string) {
@@ -100,5 +100,5 @@ export function socialLinkLabel(name: string) {
 }
 
 export function socialPendingLabel(name: string) {
-  return `Telloya on ${name} (profile pending)`
+  return `Telloya on ${name} (profile unavailable)`
 }

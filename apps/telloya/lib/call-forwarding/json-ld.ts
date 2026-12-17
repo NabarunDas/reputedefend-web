@@ -1,4 +1,5 @@
 import { brandName, brandSiteUrl } from "@/lib/brand"
+import { telloyaOrganizationId } from "@/lib/organization-json-ld"
 import { callForwardingLanding } from "./landing"
 import type { ProviderGuide } from "./types"
 
@@ -37,8 +38,8 @@ export function providerJsonLd(guide: ProviderGuide) {
       headline: guide.seoTitle,
       description: guide.seoDescription,
       dateModified: guide.lastReviewed,
-      author: { "@type": "Organization", name: brandName, url: brandSiteUrl },
-      publisher: { "@type": "Organization", name: brandName, url: brandSiteUrl },
+      author: { "@type": "Organization", "@id": telloyaOrganizationId, name: brandName, url: brandSiteUrl },
+      publisher: { "@type": "Organization", "@id": telloyaOrganizationId, name: brandName, url: brandSiteUrl },
       about: guide.name,
     },
   ]

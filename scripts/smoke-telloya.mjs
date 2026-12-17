@@ -117,8 +117,21 @@ async function testLaunchState({ vercelEnv, launched, description }) {
       console.log("TELLOYA_LAUNCHED=true with unresolved publication blockers: indexing stays closed (fail-closed).")
     }
 
+    function assertSharedFooterSocial(content, path) {
+      assert.match(content, /Follow Telloya/, `${path} should include Follow Telloya`)
+      assert.match(content, /youtube\.com\/@TelloyaUK/, `${path} should link YouTube`)
+      assert.match(content, /facebook\.com\/TelloyaUK/, `${path} should link Facebook`)
+      assert.match(content, /linkedin\.com\/company\/telloyauk/, `${path} should link LinkedIn`)
+      assert.match(content, /x\.com\/TelloyaUK/, `${path} should link X`)
+      assert.match(content, /Telloya on YouTube \(opens in a new tab\)/, `${path} should name YouTube accessibly`)
+      assert.doesNotMatch(content, /instagram\.com/i, `${path} production footer must omit Instagram`)
+      assert.doesNotMatch(content, /tiktok/i, `${path} must not mention TikTok`)
+      assert.match(content, /target="_blank"/, `${path} social links open in a new tab`)
+      assert.match(content, /rel="noopener noreferrer"/, `${path} social links must be noopener`)
+    }
+
     // Test homepage, robots.txt, and sitemap
-    for (const path of ["/", "/demo", "/industries", "/privacy", "/cookies", "/terms", "/enquire", "/robots.txt", "/sitemap.xml"]) {
+    for (const path of ["/", "/how-it-works", "/features", "/industries", "/pricing", "/demo", "/enquire", "/cookies", "/privacy", "/terms", "/relaunch-guard", "/call-forwarding", "/robots.txt", "/sitemap.xml"]) {
       const response = await fetch(`${origin}${path}`, { redirect: "manual" })
       assert.equal(response.headers.get("content-security-policy-report-only"), null, path)
       const csp = response.headers.get("content-security-policy") ?? ""
@@ -138,6 +151,10 @@ async function testLaunchState({ vercelEnv, launched, description }) {
 
       assert.equal(response.status, 200, path)
       const content = await response.text()
+
+      if (!path.endsWith(".txt") && !path.endsWith(".xml")) {
+        assertSharedFooterSocial(content, path)
+      }
 
       if (path === "/") {
         assert.match(content, /_next\/static\//, path)
@@ -161,6 +178,14 @@ async function testLaunchState({ vercelEnv, launched, description }) {
         } else {
           assert.match(content, /noindex/, "Should have noindex meta when not a public launch")
         }
+
+        assert.match(content, /application\/ld\+json/, "Homepage should include Organization JSON-LD")
+        assert.match(content, /"sameAs"/, "Organization JSON-LD should include sameAs")
+        assert.match(content, /https:\/\/www\.youtube\.com\/@TelloyaUK/)
+        assert.match(content, /https:\/\/www\.facebook\.com\/TelloyaUK/)
+        assert.match(content, /https:\/\/www\.linkedin\.com\/company\/telloyauk\//)
+        assert.match(content, /https:\/\/x\.com\/TelloyaUK/)
+        assert.doesNotMatch(content, /instagram/i, "sameAs must omit unconfirmed Instagram")
       }
 
       if (path === "/enquire") {

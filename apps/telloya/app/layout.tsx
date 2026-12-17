@@ -3,6 +3,7 @@ import { Inter, Manrope } from "next/font/google"
 import "./globals.css"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
+import { TelloyaOrganizationJsonLd } from "@/components/organization-json-ld"
 import { TelloyaAnalyticsRoot } from "@/components/analytics-root"
 import { readTelloyaGaMeasurementId } from "@/lib/analytics"
 import { getCustomerPortalHref } from "@/lib/customer-portal"
@@ -71,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
+        <TelloyaOrganizationJsonLd />
         <Header accountHref={getCustomerPortalHref()} />
         <main id="main-content" tabIndex={-1}>{children}</main>
         <Footer deploymentEnvironment={process.env.VERCEL_ENV} />

@@ -85,6 +85,8 @@ interface TelloyaEnquiryData {
   additionalLanguages?: string
   overageInterested?: boolean
   overageMonthlyCapGbp?: number
+  connectionPreference?: string
+  forwardingSupport?: string
   missedCallProblem?: string
   phoneSetup?: string
   contactPreference?: string
@@ -137,6 +139,21 @@ export function telloyaInternalNotificationText(data: TelloyaEnquiryData, ref: s
   if (data.guardInterested) {
     const locations = data.guardLocationCount ? ` (${data.guardLocationCount} locations)` : ""
     lines.push(`Relaunch Guard: Interested${locations}. This is not a Guard purchase and it is not the Complete bundle.`)
+  }
+
+  if (data.connectionPreference === "managed") {
+    lines.push("Connection preference: Dedicated business number (Managed Business Number). Customer interest only. This is not a charge and it is not an approved offer.")
+  } else if (data.connectionPreference === "existing") {
+    lines.push("Connection preference: Keep existing telephone number with call forwarding. Included in the standard plan.")
+  } else if (data.connectionPreference === "unsure") {
+    lines.push("Connection preference: Not sure — help the customer choose.")
+  }
+  if (data.forwardingSupport === "no") {
+    lines.push("Forwarding support: No, or the customer has experienced problems. Managed Business Number may be a suitable alternative. Do not select the paid add-on automatically.")
+  } else if (data.forwardingSupport === "yes") {
+    lines.push("Forwarding support: Yes.")
+  } else if (data.forwardingSupport === "unsure") {
+    lines.push("Forwarding support: Not sure.")
   }
 
   lines.push("")
@@ -237,6 +254,20 @@ export function telloyaInternalNotificationHtml(data: TelloyaEnquiryData, ref: s
   if (data.guardInterested) {
     const locations = data.guardLocationCount ? ` (${data.guardLocationCount} locations)` : ""
     rows.push({ label: "Relaunch Guard", value: `Interested${locations}. This is not a Guard purchase and it is not the Complete bundle.` })
+  }
+  if (data.connectionPreference === "managed") {
+    rows.push({ label: "Connection preference", value: "Dedicated business number. Customer interest only. This is not a charge." })
+  } else if (data.connectionPreference === "existing") {
+    rows.push({ label: "Connection preference", value: "Keep existing telephone number." })
+  } else if (data.connectionPreference === "unsure") {
+    rows.push({ label: "Connection preference", value: "Not sure — help the customer choose." })
+  }
+  if (data.forwardingSupport === "no") {
+    rows.push({ label: "Forwarding support", value: "No, or problems experienced. Managed Business Number may be a suitable alternative." })
+  } else if (data.forwardingSupport === "yes") {
+    rows.push({ label: "Forwarding support", value: "Yes." })
+  } else if (data.forwardingSupport === "unsure") {
+    rows.push({ label: "Forwarding support", value: "Not sure." })
   }
 
   rows.push(

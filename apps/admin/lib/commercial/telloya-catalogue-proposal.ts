@@ -25,6 +25,8 @@ export const telloyaCatalogueProposal = {
     proMinor: 12000,
     proMinutes: 500,
     guardLocationMinor: 999,
+    managedBusinessNumberMinor: 999,
+    managedBusinessNumberRoutingMinutes: 1000,
     overagePerMinuteMinor: 25,
   },
 } as const
@@ -204,7 +206,11 @@ export const telloyaProposalPlans = {
 
 export type TelloyaStandardTier = "BASIC" | "GROWTH" | "PRO"
 
-export function telloyaProposedMonthlyMinor(tier: TelloyaStandardTier, guardLocations: number): number {
+export function telloyaProposedMonthlyMinor(
+  tier: TelloyaStandardTier,
+  guardLocations: number,
+  managedBusinessNumber = false,
+): number {
   if (!Number.isInteger(guardLocations) || guardLocations < 0) {
     throw new Error("Guard locations must be a whole number of confirmed locations.")
   }
@@ -213,5 +219,6 @@ export function telloyaProposedMonthlyMinor(tier: TelloyaStandardTier, guardLoca
     : tier === "GROWTH"
       ? telloyaCatalogueProposal.prices.growthMinor
       : telloyaCatalogueProposal.prices.proMinor
-  return base + telloyaCatalogueProposal.prices.guardLocationMinor * guardLocations
+  const managed = managedBusinessNumber ? telloyaCatalogueProposal.prices.managedBusinessNumberMinor : 0
+  return base + telloyaCatalogueProposal.prices.guardLocationMinor * guardLocations + managed
 }

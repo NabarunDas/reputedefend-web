@@ -47,6 +47,8 @@ type TelloyaPayload = EnquiryInput & {
   additionalLanguages?: string
   overageInterested: boolean
   overageMonthlyCapGbp?: number
+  connectionPreference?: string
+  forwardingSupport?: string
   receptionistQuestions?: string
   requestIntent?: "personalised-demo"
 }
@@ -90,6 +92,8 @@ const telloyaEmailBuilder: CustomEmailBuilder = {
       additionalLanguages: payload.additionalLanguages,
       overageInterested: payload.overageInterested,
       overageMonthlyCapGbp: payload.overageMonthlyCapGbp,
+      connectionPreference: payload.connectionPreference,
+      forwardingSupport: payload.forwardingSupport,
       receptionistQuestions: payload.receptionistQuestions,
       requestIntent: payload.requestIntent,
     }

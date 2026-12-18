@@ -41,6 +41,7 @@ export type ConnectionView =
       businessName: string
       locations: ConnectionLocation[]
       summaries: TestSummary[]
+      connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
     }
 
 const SIGN_IN = "Sign in again to continue."
@@ -102,12 +103,16 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
     }
     const locations = row.locations.map(parseLocation)
     if (locations.some(location => location == null)) return { status: "unavailable" }
+    const connectionMethod = row.connectionMethod === "managed_business_number" || row.connectionMethod === "existing_forwarding" || row.connectionMethod === "unknown"
+      ? row.connectionMethod
+      : "unknown"
     return {
       status: "ready",
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       locations: locations as ConnectionLocation[],
       summaries: await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[]), false),
+      connectionMethod,
     }
   } catch {
     return { status: "unavailable" }

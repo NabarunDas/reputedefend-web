@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react"
 import { TelloyaStreamPlayer } from "@/components/telloya-stream-player"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { DEMO_DISCLOSURE, demoPageCopy } from "@/lib/demo-script"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import { DemoExperience } from "./demo-player"
 import styles from "./demo.module.css"
 
@@ -58,6 +59,9 @@ export default function DemoPage() {
             </Link>
           </div>
           <p className={styles.ctaAssurance}>{demoPageCopy.ctaLead}</p>
+          {telloyaManagedBusinessNumberEnabled() ? (
+            <p className={styles.ctaAssurance}>{demoPageCopy.connectionNote}</p>
+          ) : null}
         </div>
       </section>
 

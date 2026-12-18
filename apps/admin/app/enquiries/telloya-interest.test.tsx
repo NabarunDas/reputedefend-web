@@ -107,6 +107,19 @@ describe("Telloya enquiry interest in Admin", () => {
     expect(screen.queryByText(/required plan/i)).toBeNull()
   })
 
+  it("shows connection preference separately from any commercial selection", () => {
+    render(<TelloyaEnquiryInterest payload={{
+      ...payload,
+      connectionPreference: "managed",
+      forwardingSupport: "no",
+    }} enquiryRef="TY-26-NUMBER" />)
+    expect(screen.getByText("Dedicated business number")).toBeTruthy()
+    expect(screen.getByText(/No, or problems experienced/)).toBeTruthy()
+    expect(screen.getByText(/Do not select the paid add-on automatically/)).toBeTruthy()
+    expect(screen.getByText("Not yet agreed")).toBeTruthy()
+    expect(screen.getByText(/Separate from the customer's enquiry preference and from the commercial offer selection/)).toBeTruthy()
+  })
+
   it("does not render for a ProfileRelaunch enquiry", () => {
     const { container } = render(<TelloyaEnquiryInterest payload={{ ...payload, source: "contact", product: undefined, planTier: undefined }} enquiryRef={null} />)
     expect(container.textContent).toBe("")

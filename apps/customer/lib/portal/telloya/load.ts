@@ -291,6 +291,9 @@ function parseUsage(value: unknown): TelloyaUsageView | null {
   }
   const overageOptIn = row.overageOptIn == null ? null : bool(row.overageOptIn)
   if (row.overageOptIn != null && overageOptIn == null) return null
+  const connectionMethod = row.connectionMethod === "managed_business_number" || row.connectionMethod === "existing_forwarding" || row.connectionMethod === "unknown"
+    ? row.connectionMethod
+    : undefined
   return {
     asOf,
     periodLabel,
@@ -302,6 +305,20 @@ function parseUsage(value: unknown): TelloyaUsageView | null {
     overageRateMinor: intOrNull(row.overageRateMinor),
     overageCapMinor: intOrNull(row.overageCapMinor),
     notes,
+    ...(connectionMethod
+      ? {
+          connectionMethod,
+          managedNumberDisplay: optionalText(row.managedNumberDisplay, 32),
+          managedNumberStatus: row.managedNumberStatus === "pending" || row.managedNumberStatus === "configured" || row.managedNumberStatus === "connected"
+            ? row.managedNumberStatus
+            : null,
+          routingIncludedMinutes: intOrNull(row.routingIncludedMinutes),
+          routingUsedMinutes: intOrNull(row.routingUsedMinutes),
+          routingRemainingMinutes: intOrNull(row.routingRemainingMinutes),
+          routingPeriodEnd: optionalText(row.routingPeriodEnd, 40),
+          destinationMobileMasked: optionalText(row.destinationMobileMasked, 24),
+        }
+      : {}),
   }
 }
 

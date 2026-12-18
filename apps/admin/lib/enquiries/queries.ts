@@ -174,6 +174,7 @@ export async function getTelloyaOfferDraft(id: string, planTierPrefill?: string 
         guardLocationIds?: string[]
         overageOptIn?: boolean
         overageCapPence?: number | null
+        proposedManagedBusinessNumber?: boolean
         notes?: string
         version?: number
       } | null
@@ -212,6 +213,7 @@ export async function getTelloyaOfferDraft(id: string, planTierPrefill?: string 
       overageCapPence: draft.overageOptIn === true && Number.isInteger(draft.overageCapPence) && (draft.overageCapPence as number) > 0
         ? draft.overageCapPence as number
         : null,
+      proposedManagedBusinessNumber: draft.proposedManagedBusinessNumber === true,
       notes: typeof draft.notes === "string" ? draft.notes.slice(0, 1000) : "",
       version: Number.isInteger(draft.version) ? draft.version as number : 0,
     }

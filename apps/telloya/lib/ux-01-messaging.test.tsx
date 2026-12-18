@@ -66,7 +66,7 @@ describe("how Telloya works section", () => {
     expect(screen.queryByText(/does not automatically confirm appointments or guarantee callbacks/i)).not.toBeInTheDocument()
     for (const title of [
       "Customer calls your business",
-      "Missed call forwarded to Telloya",
+      "Telloya receives the unanswered call",
       "Telloya speaks with the caller",
       "You receive the details",
     ]) {
@@ -203,6 +203,6 @@ describe("industry examples and commercial facts", () => {
       expect(plan.features.join(" ")).not.toMatch(/customer dashboard/i)
     }
     expect(pricingContent.comparison.table.rows).toContainEqual(["Usage visibility", "Planned", "Planned", "Planned"])
-    expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false })
+    expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false, managedBusinessNumberEnabled: false })
   })
 })

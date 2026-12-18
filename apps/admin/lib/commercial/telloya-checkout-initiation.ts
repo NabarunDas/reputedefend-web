@@ -14,7 +14,7 @@ import {
   type CommercialCheckoutPreparation,
 } from "../../../../lib/payments/commercial-checkout-initiation"
 import type { PaymentProvider } from "../../../../lib/payments/provider"
-import { telloyaOwnerApprovedPolicy, telloyaProposedMonthlyMinor, type TelloyaStandardTier } from "./telloya-catalogue-proposal"
+import { telloyaCatalogueProposal, telloyaOwnerApprovedPolicy, telloyaProposedMonthlyMinor, type TelloyaStandardTier } from "./telloya-catalogue-proposal"
 import type { TelloyaBillingRecord, TelloyaCheckoutIntent } from "./telloya-checkout"
 import { telloyaCheckoutReturn } from "./telloya-checkout"
 
@@ -25,6 +25,8 @@ export type TelloyaCheckoutPlanGate = {
   guardLocations: number
   amountMinor: number
   guardChargeMinor: number
+  managedBusinessNumber?: boolean
+  managedBusinessNumberChargeMinor?: number
   agreementStatus: string
   agreementHash: string | null
   taxApproval: string
@@ -49,6 +51,11 @@ function guardChargeMatches(locations: number, chargeMinor: number): boolean {
   return chargeMinor === telloyaOwnerApprovedPolicy.guardPerLocationMinor * locations
 }
 
+function managedNumberChargeMatches(included: boolean, chargeMinor: number): boolean {
+  if (!Number.isInteger(chargeMinor) || chargeMinor < 0) return false
+  return chargeMinor === (included ? telloyaCatalogueProposal.prices.managedBusinessNumberMinor : 0)
+}
+
 /**
  * Verifies the reserved monthly total against owner-approved Telloya plan
  * prices and Guard quantity. Custom requires a separately approved base.
@@ -64,16 +71,21 @@ export function telloyaCheckoutPlanAmountAllowed(plan: TelloyaCheckoutPlanGate):
   if (!guardChargeMatches(plan.guardLocations, plan.guardChargeMinor)) {
     return { ok: false, reason: "guard_charge_mismatch" }
   }
+  const managedIncluded = plan.managedBusinessNumber === true
+  const managedCharge = plan.managedBusinessNumberChargeMinor ?? 0
+  if (!managedNumberChargeMatches(managedIncluded, managedCharge)) {
+    return { ok: false, reason: "managed_number_charge_mismatch" }
+  }
   if (plan.tier === "CUSTOM") {
     if (!Number.isInteger(plan.approvedCustomBaseMinor) || (plan.approvedCustomBaseMinor ?? 0) < 1) {
       return { ok: false, reason: "custom_unapproved" }
     }
-    const expected = (plan.approvedCustomBaseMinor as number) + plan.guardChargeMinor
+    const expected = (plan.approvedCustomBaseMinor as number) + plan.guardChargeMinor + managedCharge
     if (plan.amountMinor !== expected) return { ok: false, reason: "amount_mismatch" }
     return { ok: true }
   }
   try {
-    const expected = telloyaProposedMonthlyMinor(plan.tier, plan.guardLocations)
+    const expected = telloyaProposedMonthlyMinor(plan.tier, plan.guardLocations, managedIncluded)
     if (plan.amountMinor !== expected) return { ok: false, reason: "amount_mismatch" }
     return { ok: true }
   } catch {

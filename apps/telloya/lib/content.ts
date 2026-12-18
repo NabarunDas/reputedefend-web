@@ -33,7 +33,7 @@ export const personalisedDemoOffer = {
 } as const
 import { getCustomerPortalHref } from "@/lib/customer-portal"
 import { vatStatement } from "./legal-notices"
-import { telloyaPlans, relaunchGuardAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, standardEntitlement, commercialCopy, coreTelloyaCapabilities } from "./pricing"
+import { telloyaPlans, relaunchGuardAddon, managedBusinessNumberAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, standardEntitlement, commercialCopy, coreTelloyaCapabilities } from "./pricing"
 
 // Homepage content
 export const homepageContent = {
@@ -53,7 +53,7 @@ export const homepageContent = {
     secondaryCta: "Watch the demo",
     secondaryHref: "#telloya-film",
     compatibility:
-      "Keep your existing number when your provider supports missed or unanswered-call forwarding. Your provider may charge for that feature. Compatibility is checked before a service is agreed.",
+      "Keep your existing number when your provider supports missed or unanswered-call forwarding, or ask about a dedicated business number. Compatibility is checked before a service is agreed.",
     illustrationNote:
       "The display is an illustrative example. 020 7946 0123 is a fictional UK number. It is not a live dashboard and it does not create follow-up tasks.",
   },
@@ -81,8 +81,8 @@ export const homepageContent = {
       },
       {
         number: "02",
-        title: "Missed call forwarded to Telloya",
-        description: "When configured, your missed calls can be forwarded to Telloya",
+        title: "Telloya receives the unanswered call",
+        description: "Unanswered calls can reach Telloya through your provider's forwarding, or through a dedicated business number",
       },
       {
         number: "03",
@@ -97,6 +97,29 @@ export const homepageContent = {
     ],
     note:
       "Telloya helps capture missed-call enquiries. Your team stays in control of appointments and follow-ups.",
+  },
+  connectionChoice: {
+    eyebrow: "Connection options",
+    title: "Your business. Your number. Your choice.",
+    lead: "Connect Telloya with the number you already use, or add a dedicated UK business number.",
+    price: `Managed Business Number +${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)}/month`,
+    cta: "Explore your connection options",
+    href: "/business-number",
+    options: [
+      {
+        title: "Keep your existing number",
+        text: "Connect Telloya using your provider's call forwarding service.",
+      },
+      {
+        title: "Call forwarding not available?",
+        text: "Telloya can provide a dedicated business number that rings your existing mobile first.",
+      },
+      {
+        title: "Want a professional business number?",
+        text: "Get a dedicated UK business number without needing another handset.",
+      },
+    ],
+    note: "Callers must use the managed business number to reach Telloya this way. Direct calls to your original mobile are not intercepted.",
   },
   benefits: {
     eyebrow: "Benefits",
@@ -182,11 +205,11 @@ export const homepageContent = {
     questions: [
       {
         q: "How does call forwarding work?",
-        a: "Telloya is designed to use conditional forwarding of unanswered calls. Whether a provider offers that feature depends on the customer's telephone provider and location. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
+        a: "One connection option is conditional forwarding of unanswered calls from your existing number. Whether a provider offers that feature depends on the customer's telephone provider and location. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
       },
       {
         q: "Do I need to change my phone number?",
-        a: "A standard plan is designed to keep your existing business number when your provider supports conditional forwarding. It includes one receptionist telephone number. Extra receptionist numbers need a separate Custom quotation.",
+        a: "You can keep your existing business number when your provider supports conditional forwarding. If forwarding is unavailable or you want a professional UK number, Telloya can provide a dedicated managed business number. Extra receptionist numbers still need a separate Custom quotation.",
       },
       {
         q: "How many locations and numbers are included?",
@@ -223,7 +246,7 @@ export const howItWorksContent = {
   seo: {
     title: "How Telloya Works – AI Receptionist for Missed Calls",
     description:
-      "See how Telloya helps with missed-call enquiries, from conditional call forwarding to an enquiry summary you can follow up.",
+      "See how Telloya helps with missed-call enquiries, from your existing number or a dedicated business number through to an enquiry summary you can follow up.",
   },
   hero: {
     eyebrow: "How it works",
@@ -243,11 +266,11 @@ export const howItWorksContent = {
       },
       {
         number: "02",
-        title: "Missed call forwarding activates",
+        title: "The unanswered call reaches Telloya",
         description:
-          "When configured with your telephone provider, unanswered calls can be forwarded to Telloya's service number.",
+          "Unanswered calls can be forwarded from your existing number, or callers can dial a dedicated Telloya business number that rings your mobile first.",
         detail:
-          "Conditional forwarding depends on the customer's telephone provider and location. It is not offered by every provider or in every country. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
+          "Conditional forwarding depends on the customer's telephone provider and location. A managed business number is an optional alternative when forwarding is unavailable or you want a dedicated UK number. Compatibility is checked before a service is agreed.",
       },
       {
         number: "03",
@@ -300,9 +323,9 @@ export const howItWorksContent = {
   },
   setup: {
     eyebrow: "Getting started",
-    title: "Call forwarding setup",
+    title: "How you connect Telloya",
     lead:
-      "Telloya is designed to use conditional missed-call forwarding. Availability and the setup steps depend on the customer's telephone provider and location.",
+      "You can keep your existing number with call forwarding where your provider supports it, or use an optional dedicated business number. Availability and the setup steps depend on the connection method you agree.",
     steps: [
       {
         title: "Check provider compatibility",
@@ -321,7 +344,7 @@ export const howItWorksContent = {
       },
     ],
     note:
-      "We provide setup guidance, but the forwarding configuration itself depends on your telephone provider. If forwarding isn't supported or doesn't work reliably, Telloya may not be suitable for your setup.",
+      "We provide setup guidance for the connection method you agree. If call forwarding is not supported or does not work reliably, a managed business number can be discussed as an alternative.",
     helpCentre: {
       label: "Open the Call Forwarding Help Centre",
       href: "/call-forwarding",
@@ -332,9 +355,9 @@ export const howItWorksContent = {
     heading: "Good to know",
     headingEmphasis: "before you begin.",
     lead:
-      "Telloya helps with missed-call enquiries when forwarding is set up, the service is active and the caller is happy to share details.",
+      "Telloya helps with missed-call enquiries when the agreed connection is in place, the service is active and the caller is happy to share details.",
     points: [
-      "Unanswered calls can be forwarded where the telephone provider and location support it. Compatibility is checked before a service starts.",
+      "Unanswered calls can reach Telloya through provider forwarding or through an optional dedicated business number. Compatibility is checked before a service starts.",
       "A caller can decline to leave details, or choose to try again later.",
       "Telloya records what the caller reports. It does not decide whether a job is urgent, diagnose a fault, book an appointment or send an engineer.",
       "You decide whether and when to follow up.",
@@ -386,7 +409,7 @@ export const featuresContent = {
       kicker: "Feature 01",
       title: "Missed-call assistance",
       description:
-        "Give callers a helpful response while you're busy. When call forwarding is available and the service is active, Telloya can offer to take their enquiry.",
+        "Give callers a helpful response while you're busy. When the agreed connection is in place and the service is active, Telloya can offer to take their enquiry.",
       stage: "demonstrated",
       points: [
         "A greeting in your business's name",
@@ -454,7 +477,7 @@ export const featuresContent = {
     points: [
       "Enquiry conversations have been demonstrated",
       "Number provisioning depends on the provider and the customer's location",
-      "Call routing depends on the customer's telephone provider",
+      "Call routing depends on the agreed connection method and the customer's telephone provider",
       "Voice, accent and language combinations are requests, not a guaranteed catalogue",
     ],
   },
@@ -486,6 +509,13 @@ export const featuresContent = {
     ],
     note: "These items are not current features and are not included in a plan price.",
   },
+  managedRouting: {
+    title: "Optional managed call routing",
+    lead:
+      "Standard Telloya uses your existing number with call forwarding where your provider supports it. Managed Business Number is an optional add-on that provides a dedicated UK number, rings your existing mobile first, and lets Telloya answer when the call is not accepted.",
+    href: "/business-number",
+    cta: "Learn about Managed Business Number",
+  },
   cta: {
     title: personalisedDemoOffer.heading,
     description: personalisedDemoOffer.description,
@@ -512,6 +542,13 @@ export const industriesContent = {
   },
   exampleNotice:
     "Each conversation below is an illustration, not a real customer conversation or a testimonial. The questions can be configured during setup and depend on the capabilities you agree. Telloya records what the caller reports. It does not book a visit, send an engineer, diagnose a fault, make a safety decision, or promise a callback.",
+  businessNumber: {
+    title: "A dedicated number when forwarding is not available",
+    lead:
+      "Tradespeople often work from a personal mobile. If the network cannot forward unanswered calls, or the business wants a professional UK number on vans and invoices, an optional managed business number can ring that same mobile first.",
+    href: "/business-number",
+    cta: "Explore a business number",
+  },
   industries: [
     {
       name: "Plumbing",
@@ -736,7 +773,7 @@ export const pricingContent = {
       : [
           "One operating location",
           "One receptionist telephone number",
-          "Missed-call answering when forwarding is available",
+          "Missed-call answering on the agreed connection method",
           "Conversational enquiry collection",
           "Lead summaries, including callback preferences, by the agreed delivery method",
           "Business-specific configuration",
@@ -780,6 +817,37 @@ export const pricingContent = {
     quantityNote:
       `More than one monitored location increases the Guard amount by ${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} per location. ${commercialCopy.guardOnly}`,
   },
+  managedNumber: {
+    eyebrow: "Optional add-on — not required",
+    title: managedBusinessNumberAddon.name,
+    lead:
+      `A dedicated UK business number for businesses that cannot use call forwarding, or that want a professional number without another handset. ${commercialCopy.managedNumberPriceBasis} ${commercialCopy.managedNumberIndependence}`,
+    monthlyPriceGbp: managedBusinessNumberAddon.monthlyPriceGbp,
+    infoPath: managedBusinessNumberAddon.infoPath,
+    enquireHref: "/enquire?connection=managed",
+    enquireCta: "Ask about a business number",
+    features: [
+      "Dedicated UK business number",
+      `${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes per month`,
+      "Calls ring the customer's existing mobile first",
+      "Telloya answers when the call is not accepted",
+      "No call forwarding configuration required",
+      "AI receptionist minutes remain separate",
+    ],
+    exhaustion:
+      "If you use all your included mobile routing minutes, incoming calls will go directly to your Telloya AI receptionist for the remainder of your billing period, subject to your AI receptionist allowance.",
+    examples: telloyaPlans
+      .filter(p => p.monthlyPriceGbp !== null)
+      .map(p => ({
+        plan: p.name,
+        telloyaPrice: p.monthlyPriceGbp!,
+        addonPrice: managedBusinessNumberAddon.monthlyPriceGbp,
+        combinedPrice: calculateCombinedPrice(p.monthlyPriceGbp!, 0, true),
+        withGuardPrice: calculateCombinedPrice(p.monthlyPriceGbp!, 1, true),
+      })),
+    note:
+      "Callers must dial the new managed business number. Direct calls to the original mobile are not intercepted. Routing minutes remaining at the end of a billing period expire. There are no routing overage charges in this release.",
+  },
   comparison: {
     eyebrow: "Compare plans",
     title: "Features and allowances",
@@ -822,7 +890,7 @@ export const pricingContent = {
       {
         title: "Standard setup included",
         description:
-          commercialCopy.standardSetup + " Initial configuration and call-forwarding guidance are included with all plans.",
+          commercialCopy.standardSetup + " Initial configuration and connection guidance are included with all plans.",
       },
       {
         title: "Complex setups quoted separately",
@@ -867,7 +935,7 @@ export const pricingContent = {
       },
       {
         q: "What's included in the setup?",
-        a: "Standard initial setup and call forwarding guidance are included. Complex setups, additional phone numbers, or unusual carrier configurations may need individual quotations.",
+        a: "Standard initial setup and connection guidance are included. Complex setups, additional phone numbers, or unusual carrier configurations may need individual quotations.",
       },
       {
         q: "How does Relaunch Guard work with multiple locations?",
@@ -933,6 +1001,7 @@ export const footerContent = {
         { label: "Industries", href: "/industries" },
         { label: "Pricing", href: "/pricing" },
         { label: "Relaunch Guard", href: "/relaunch-guard" },
+        { label: "Business Number", href: "/business-number" },
         { label: "Enquire", href: "/enquire" },
         { label: "Call forwarding help", href: "/call-forwarding" },
       ],

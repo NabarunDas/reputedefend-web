@@ -10,9 +10,10 @@ import {
 } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { industriesContent } from "@/lib/content"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import styles from "./industries.module.css"
 
-const { seo, hero, exampleNotice, industries, universal, cta } = industriesContent
+const { seo, hero, exampleNotice, businessNumber, industries, universal, cta } = industriesContent
 
 const industryIcons = [Wrench, Zap, Headphones, ShieldCheck, Sparkles] as const
 
@@ -39,6 +40,15 @@ export default function Industries() {
 
       <div className={styles.body}>
         <p className={styles.exampleNotice} role="note">{exampleNotice}</p>
+        {telloyaManagedBusinessNumberEnabled() ? (
+          <section className={styles.industrySection} aria-labelledby="business-number-use">
+            <h2 id="business-number-use">{businessNumber.title}</h2>
+            <p>{businessNumber.lead}</p>
+            <Link className={styles.ctaSecondary} href={businessNumber.href}>
+              {businessNumber.cta} <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </section>
+        ) : null}
         {/* Industries */}
         {industries.map((industry, index) => {
           const Icon = industryIcons[index] ?? Sparkles

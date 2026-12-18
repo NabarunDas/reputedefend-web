@@ -131,7 +131,7 @@ describe("capability boundaries", () => {
 
 describe("launch and legal controls", () => {
   it("leaves public launch and enquiry submission disabled by default", () => {
-    expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false })
+    expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false, managedBusinessNumberEnabled: false })
     expect(getEnquiryCapabilities({ TELLOYA_ENQUIRY_ENABLED: "false" }).submissionEnabled).toBe(false)
     for (const value of ["", "false", "FALSE", "True", "TRUE", "1", "yes", "on"]) {
       expect(getEnquiryCapabilities({ TELLOYA_ENQUIRY_ENABLED: value }).submissionEnabled).toBe(false)

@@ -41,6 +41,9 @@ export type EnquiryPayload = {
   additionalLanguages?: string
   overageInterested?: boolean
   overageMonthlyCapGbp?: number
+  connectionPreference?: string
+  forwardingSupport?: string
+  agreedConnectionMethod?: string
   privacyAccepted?: boolean
 }
 export type EnquiryRow = { 

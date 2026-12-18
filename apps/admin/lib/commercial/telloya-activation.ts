@@ -143,6 +143,23 @@ export async function adminTelloyaActivation(request: NextRequest) {
       return reply("The activation note was not queued. Nothing was sent.", 403, { ...queued, delivered: false, live: false })
     }
 
+    if (operation === "release" || operation === "evaluate") {
+      try {
+        const blocked = await backend().rpc<boolean>("telloya_managed_activation_blocked_v1", {
+          p_subscription: body.subscriptionId,
+        })
+        if (blocked === true) {
+          return reply(
+            "Managed Business Number verification is outstanding. Do not record a forwarding test as a substitute. Live answering stays off.",
+            403,
+            { live: false, activationPermitted: false, reason: "managed_connection_unverified" },
+          )
+        }
+      } catch {
+        // Source-only RPC is absent until the managed-number migration is applied.
+      }
+    }
+
     const result = await backend().rpc<Record<string, unknown>>("admin_telloya_activation_command_v1", {
       p_token: tokenHash(gate.token),
       p_request: gate.key,

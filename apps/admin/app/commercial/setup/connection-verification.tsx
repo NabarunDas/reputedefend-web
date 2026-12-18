@@ -9,6 +9,7 @@ import { preparationFieldErrors } from "@/lib/commercial/connection-preparation"
 import { providerConnectionAssistance, resolveCallForwardingGuide } from "../../../../customer/lib/portal/telloya/call-forwarding-help"
 import { providerByName, providerLineType, selectableProviders, serviceNames, verifiedServiceGuidance } from "../../../../telloya/lib/call-forwarding/preparation-contract"
 import { Notice } from "../../ui"
+import { ManagedNumberSetupPanel } from "./managed-number-setup"
 
 function uncertain(status: number): boolean {
   return status === 408 || status === 429 || status >= 500
@@ -40,6 +41,20 @@ function modeLabel(mode: string | null): string {
 }
 
 export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
+  if (item.connectionMethod === "managed_business_number") {
+    return <ManagedRoutingVerification item={item} />
+  }
+  return <ForwardingConnectionVerification item={item} />
+}
+
+function ManagedRoutingVerification({ item }: { item: SetupQueueItem }) {
+  return <>
+    <Notice tone="warning">Managed routing verification is separate from call forwarding. Do not record a forwarded-call test for this customer.</Notice>
+    <ManagedNumberSetupPanel item={item} />
+  </>
+}
+
+function ForwardingConnectionVerification({ item }: { item: SetupQueueItem }) {
   const router = useRouter()
   const progress = item.connectionProgress
   const locations = progress?.locations ?? []

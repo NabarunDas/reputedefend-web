@@ -2,8 +2,12 @@ import type { MetadataRoute } from "next"
 import { brandSiteUrl } from "@/lib/brand"
 import { listSitemapPaths } from "@/lib/call-forwarding"
 import { isSitePublic } from "@/lib/config"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 
-export function telloyaSitemapDocument(indexable: boolean): MetadataRoute.Sitemap {
+export function telloyaSitemapDocument(
+  indexable: boolean,
+  includeBusinessNumber = telloyaManagedBusinessNumberEnabled(),
+): MetadataRoute.Sitemap {
   if (!indexable) {
     return []
   }
@@ -17,6 +21,7 @@ export function telloyaSitemapDocument(indexable: boolean): MetadataRoute.Sitema
     "/industries",
     "/pricing",
     "/relaunch-guard",
+    ...(includeBusinessNumber ? ["/business-number"] : []),
     "/enquire",
     "/cookies",
     "/privacy",

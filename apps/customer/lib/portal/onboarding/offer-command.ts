@@ -85,7 +85,13 @@ function integer(value: unknown, min: number, max: number): number | null {
 function conditions(value: unknown, priceMinor: number): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const row = value as Record<string, unknown>
-  if (Object.keys(row).length !== CONDITION_KEYS.length || CONDITION_KEYS.some(name => !Object.hasOwn(row, name))) return null
+  const extra = Object.keys(row).filter(name => !CONDITION_KEYS.includes(name as typeof CONDITION_KEYS[number]))
+  if (CONDITION_KEYS.some(name => !Object.hasOwn(row, name))) return null
+  if (extra.length !== 0 && extra.some(name => ![
+    "managedBusinessNumberIncluded",
+    "managedBusinessNumberMinor",
+    "managedRoutingMinutes",
+  ].includes(name))) return null
   if (typeof row.tier !== "string" || !TIERS.has(row.tier)) return null
   const includedMinutes = row.includedMinutes == null ? null : integer(row.includedMinutes, 1, 1_000_000)
   if (row.includedMinutes != null && includedMinutes == null) return null
@@ -104,7 +110,11 @@ function conditions(value: unknown, priceMinor: number): Record<string, unknown>
   if (row.guardIncluded !== guardQuantity > 0) return null
   if (row.guardIncluded && guardUnitMinor == null) return null
   if (row.overagePermitted !== (overageRateMinor != null)) return null
-  if ((baseAmountMinor + (row.guardIncluded ? guardUnitMinor! * guardQuantity : 0)) !== priceMinor) return null
+  const managedIncluded = row.managedBusinessNumberIncluded === true
+  const managedMinor = row.managedBusinessNumberMinor == null ? 0 : integer(row.managedBusinessNumberMinor, 1, 100_000_000) ?? -1
+  if (managedIncluded && managedMinor !== 999) return null
+  if (!managedIncluded && row.managedBusinessNumberMinor != null) return null
+  if ((baseAmountMinor + (row.guardIncluded ? guardUnitMinor! * guardQuantity : 0) + (managedIncluded ? 999 : 0)) !== priceMinor) return null
   if (row.overageOptIn && (!row.overagePermitted || overageCapMinor == null)) return null
   if (!row.overageOptIn && overageCapMinor != null) return null
   return {
@@ -119,6 +129,13 @@ function conditions(value: unknown, priceMinor: number): Record<string, unknown>
     overageRateMinor,
     overageOptIn: row.overageOptIn,
     overageCapMinor,
+    ...(managedIncluded
+      ? {
+          managedBusinessNumberIncluded: true,
+          managedBusinessNumberMinor: 999,
+          managedRoutingMinutes: row.managedRoutingMinutes ?? 1000,
+        }
+      : {}),
   }
 }
 

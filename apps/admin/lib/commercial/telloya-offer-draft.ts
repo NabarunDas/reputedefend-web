@@ -4,6 +4,7 @@ import {
   telloyaPlans,
   type TelloyaPlanTier,
 } from "../../../telloya/lib/pricing"
+import { managedBusinessNumberAddon } from "../../../telloya/lib/managed-business-number"
 import { formatGbpPence, poundsToPence, telloyaCataloguePence, telloyaGuardLocationPence, telloyaOveragePence } from "./telloya-offer"
 
 export type TelloyaDraftPlanTier = TelloyaPlanTier
@@ -21,6 +22,7 @@ export type TelloyaOfferDraftSelection = {
   guardLocationIds: string[]
   overageOptIn: boolean
   overageCapPence: number | null
+  proposedManagedBusinessNumber: boolean
   notes: string
   version: number
 }
@@ -33,6 +35,8 @@ export type TelloyaDraftEstimate = {
   proposedGuardQuantity: number
   guardUnitPence: number
   guardAmountPence: number
+  managedBusinessNumber: boolean
+  managedBusinessNumberPence: number
   monthlyTotalPence: number | null
   quotationRequired: boolean
   customApprovalRequired: boolean
@@ -85,6 +89,7 @@ export function emptyTelloyaOfferDraft(prefillTier: string | null | undefined = 
     guardLocationIds: [],
     overageOptIn: false,
     overageCapPence: null,
+    proposedManagedBusinessNumber: false,
     notes: "",
     version: 0,
   }
@@ -100,6 +105,7 @@ export function draftSelectionSnapshot(selection: TelloyaOfferDraftSelection): O
     guardLocationIds: [...selection.guardLocationIds].sort(),
     overageOptIn: selection.overageOptIn,
     overageCapPence: selection.overageOptIn ? selection.overageCapPence : null,
+    proposedManagedBusinessNumber: selection.proposedManagedBusinessNumber === true,
     notes: selection.notes,
   }
 }
@@ -114,6 +120,7 @@ export function draftSelectionsEqual(left: TelloyaOfferDraftSelection, right: Te
     && a.proposedGuardQuantity === b.proposedGuardQuantity
     && a.overageOptIn === b.overageOptIn
     && a.overageCapPence === b.overageCapPence
+    && a.proposedManagedBusinessNumber === b.proposedManagedBusinessNumber
     && a.notes === b.notes
     && a.guardLocationIds.length === b.guardLocationIds.length
     && a.guardLocationIds.every((id, index) => id === b.guardLocationIds[index])
@@ -132,6 +139,7 @@ export function estimateTelloyaDraft(input: {
   customAmountPence?: number | null
   customIncludedMinutes?: number | null
   proposedGuardQuantity: number
+  proposedManagedBusinessNumber?: boolean
   overageOptIn?: boolean
   overageCapPence?: number | null
 }): TelloyaDraftEstimate {
@@ -163,7 +171,9 @@ export function estimateTelloyaDraft(input: {
     ? customMinutes
     : catalogue?.includedMinutes ?? null
   const guardAmountPence = quantity * telloyaGuardLocationPence
-  const monthlyTotalPence = planAmountPence === null ? null : planAmountPence + guardAmountPence
+  const managedBusinessNumber = input.proposedManagedBusinessNumber === true
+  const managedBusinessNumberPence = managedBusinessNumber ? managedBusinessNumberAddon.monthlyPricePence : 0
+  const monthlyTotalPence = planAmountPence === null ? null : planAmountPence + guardAmountPence + managedBusinessNumberPence
   const summaryLines: string[] = []
   if (!input.planTier) {
     summaryLines.push("Choose a Telloya plan to calculate the draft monthly total.")
@@ -178,6 +188,11 @@ export function estimateTelloyaDraft(input: {
     summaryLines.push(`Relaunch Guard × ${quantity} at ${formatGbpPence(telloyaGuardLocationPence)} = ${formatGbpPence(guardAmountPence)}`)
   } else {
     summaryLines.push("Relaunch Guard off")
+  }
+  if (managedBusinessNumber) {
+    summaryLines.push(`${managedBusinessNumberAddon.name} ${formatGbpPence(managedBusinessNumberPence)} / month · ${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} mobile routing minutes`)
+  } else {
+    summaryLines.push(`${managedBusinessNumberAddon.name} off`)
   }
   summaryLines.push("Standard setup included. One operating location and one number on standard tiers.")
   if (customApprovalRequired && customAmountValid) {
@@ -200,6 +215,8 @@ export function estimateTelloyaDraft(input: {
     proposedGuardQuantity: quantity,
     guardUnitPence: telloyaGuardLocationPence,
     guardAmountPence,
+    managedBusinessNumber,
+    managedBusinessNumberPence,
     monthlyTotalPence,
     quotationRequired,
     customApprovalRequired,
@@ -354,6 +371,9 @@ export const telloyaDraftPricingFacts = {
   })),
   guardUnitPence: telloyaGuardLocationPence,
   guardName: relaunchGuardAddon.name,
+  managedBusinessNumberName: managedBusinessNumberAddon.name,
+  managedBusinessNumberPence: managedBusinessNumberAddon.monthlyPricePence,
+  managedBusinessNumberRoutingMinutes: managedBusinessNumberAddon.routingMinutesPerPeriod,
   overageRatePence: telloyaOveragePence,
   overageRequiresOptIn: overagePolicy.requiresOptIn,
   overageRequiresCap: overagePolicy.requiresSpendingCap,

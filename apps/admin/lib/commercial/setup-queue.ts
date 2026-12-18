@@ -370,6 +370,7 @@ export type SetupQueueItem = {
   preferenceReviewRecordVersion: number | null
   configurationReadinessStatus: string | null
   setupFilter: SetupQueueFilter | null
+  connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
 }
 
 const stepKeys = ["payment", "preferences", "agent", "number", "test", "activation"] as const
@@ -1222,6 +1223,9 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       preferenceReviewRecordVersion,
       configurationReadinessStatus,
       setupFilter,
+      connectionMethod: row.connectionMethod === "managed_business_number" || row.connectionMethod === "existing_forwarding" || row.connectionMethod === "unknown"
+        ? row.connectionMethod
+        : undefined,
     })
   }
   return items

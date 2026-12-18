@@ -221,7 +221,7 @@ describe("pricing page presentation", () => {
       "Enquiry interest is not authorisation to charge for overage.",
       "No unapproved automatic billing",
     ])
-    expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false })
+    expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false, managedBusinessNumberEnabled: false })
     expect(isSitePublic({ VERCEL_ENV: "production", TELLOYA_LAUNCHED: "false" })).toBe(false)
     expect(isSitePublic({})).toBe(false)
   })

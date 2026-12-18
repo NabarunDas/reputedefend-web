@@ -468,6 +468,12 @@ export const envHandoffExceptions: readonly EnvHandoffException[] = [
     reason: "Assembles the challenge id, HMAC and delivery URL from the lane, secret and origin already in hand.",
   },
   {
+    helper: "telloyaManagedBusinessNumberEnabled",
+    files: ["apps/telloya/lib/enquiry-contract.ts"],
+    reason:
+      "Enquiry capabilities reuse the Managed Business Number fail-closed flag so the form can hide the connection questions without a second process.env read. The helper is scanned for TELLOYA_MANAGED_BUSINESS_NUMBER_ENABLED.",
+  },
+  {
     helper: "devCustomerPortalOrigin",
     files: [
       "apps/admin/lib/commercial/retell-webhook.ts",

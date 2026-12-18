@@ -117,6 +117,14 @@ export type TelloyaUsageView = {
   overageRateMinor: number | null
   overageCapMinor: number | null
   notes: string[]
+  connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
+  managedNumberDisplay?: string | null
+  managedNumberStatus?: "pending" | "configured" | "connected" | null
+  routingIncludedMinutes?: number | null
+  routingUsedMinutes?: number | null
+  routingRemainingMinutes?: number | null
+  routingPeriodEnd?: string | null
+  destinationMobileMasked?: string | null
 }
 
 export type TelloyaPublishedReceptionist = {

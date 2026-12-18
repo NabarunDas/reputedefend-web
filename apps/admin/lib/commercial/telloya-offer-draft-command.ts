@@ -31,6 +31,7 @@ export function parseTelloyaOfferDraftCommand(body: unknown): {
   guardLocationIds: string[]
   overageOptIn: boolean
   overageCapPence: number | null
+  proposedManagedBusinessNumber: boolean
   notes: string
 } | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null
@@ -95,6 +96,7 @@ export function parseTelloyaOfferDraftCommand(body: unknown): {
     guardLocationIds,
     overageOptIn,
     overageCapPence,
+    proposedManagedBusinessNumber: record.proposedManagedBusinessNumber === true,
     notes,
   }
 }
@@ -153,6 +155,7 @@ export async function saveTelloyaOfferDraft(input: {
   guardLocationIds: string[]
   overageOptIn: boolean
   overageCapPence: number | null
+  proposedManagedBusinessNumber: boolean
   notes: string
   idempotencyKey: string
 }): Promise<{ ok: boolean; status: number; message: string; version?: number; draft?: Record<string, unknown> }> {
@@ -175,6 +178,7 @@ export async function saveTelloyaOfferDraft(input: {
         guardLocationIds: input.guardLocationIds,
         overageOptIn: input.overageOptIn,
         overageCapPence: input.overageCapPence,
+        proposedManagedBusinessNumber: input.proposedManagedBusinessNumber === true,
         notes: input.notes,
       },
     })

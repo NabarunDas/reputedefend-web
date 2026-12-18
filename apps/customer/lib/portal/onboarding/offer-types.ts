@@ -37,6 +37,9 @@ export type OfferConditions = {
   guardQuantity: number
   overagePermitted: boolean
   overageRateMinor: number | null
+  managedBusinessNumberIncluded?: boolean
+  managedBusinessNumberMinor?: number | null
+  managedRoutingMinutes?: number | null
 }
 
 export type AcceptedConditions = OfferConditions & {
@@ -109,6 +112,9 @@ const CONDITION_KEYS = [
   "tier", "includedMinutes", "minutesRollover", "baseAmountMinor", "guardIncluded",
   "guardUnitMinor", "guardQuantity", "overagePermitted", "overageRateMinor",
 ] as const
+const MANAGED_CONDITION_KEYS = [
+  "managedBusinessNumberIncluded", "managedBusinessNumberMinor", "managedRoutingMinutes",
+] as const
 
 function record(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
@@ -118,6 +124,15 @@ function record(value: unknown): Record<string, unknown> | null {
 function exactKeys(row: Record<string, unknown>, keys: readonly string[]) {
   const present = Object.keys(row)
   return present.length === keys.length && keys.every(key => present.includes(key))
+}
+
+function conditionKeysMatch(row: Record<string, unknown>, required: readonly string[]) {
+  const present = Object.keys(row)
+  const extras = present.filter(key => !required.includes(key))
+  if (!required.every(key => present.includes(key))) return false
+  if (extras.length === 0) return true
+  return extras.length === MANAGED_CONDITION_KEYS.length
+    && MANAGED_CONDITION_KEYS.every(key => present.includes(key))
 }
 
 function text(value: unknown, max: number): string | null {
@@ -196,8 +211,9 @@ function priced(row: Record<string, unknown>, offerRef: string, product: OfferPr
   const cadence = typeof row.cadence === "string" ? row.cadence : ""
   const terms = agreement(row.agreement)
   const guardCharge = commercial.guardIncluded ? (commercial.guardUnitMinor ?? 0) * commercial.guardQuantity : 0
+  const managedCharge = commercial.managedBusinessNumberIncluded ? (commercial.managedBusinessNumberMinor ?? 0) : 0
   if (!locations || !places || !services || priceMinor == null || priceMinor < 1 || !TAX.has(taxBehaviour) || !CADENCE.has(cadence) || !terms) return null
-  if (commercial.baseAmountMinor + guardCharge !== priceMinor) return null
+  if (commercial.baseAmountMinor + guardCharge + managedCharge !== priceMinor) return null
   if (row.currency !== "GBP" || typeof row.recurring !== "boolean") return null
   if (row.recurring !== (cadence !== "ONCE")) return null
   const taxMinor = row.taxMinor == null ? null : money(row.taxMinor)
@@ -238,7 +254,7 @@ function conditions(value: unknown, accepted: boolean): OfferConditions | Accept
   const row = record(value)
   if (!row) return null
   const keys = accepted ? [...CONDITION_KEYS, "overageOptIn", "overageCapMinor"] : [...CONDITION_KEYS]
-  if (!exactKeys(row, keys)) return null
+  if (!conditionKeysMatch(row, keys)) return null
   const tier = text(row.tier, 20)
   if (!tier || !TIERS.has(tier)) return null
   const includedMinutes = nullableMinutes(row.includedMinutes)
@@ -256,6 +272,20 @@ function conditions(value: unknown, accepted: boolean): OfferConditions | Accept
   const overageRateMinor = row.overageRateMinor == null ? null : money(row.overageRateMinor)
   if (row.overageRateMinor != null && (overageRateMinor == null || overageRateMinor < 1)) return null
   if (row.overagePermitted !== (overageRateMinor != null)) return null
+  const managedPresent = MANAGED_CONDITION_KEYS.every(key => Object.hasOwn(row, key))
+  let managedBusinessNumberIncluded = false
+  let managedBusinessNumberMinor: number | null | undefined
+  let managedRoutingMinutes: number | null | undefined
+  if (managedPresent) {
+    if (typeof row.managedBusinessNumberIncluded !== "boolean") return null
+    managedBusinessNumberIncluded = row.managedBusinessNumberIncluded
+    managedBusinessNumberMinor = row.managedBusinessNumberMinor == null ? null : money(row.managedBusinessNumberMinor)
+    if (row.managedBusinessNumberMinor != null && (managedBusinessNumberMinor == null || managedBusinessNumberMinor < 1)) return null
+    managedRoutingMinutes = row.managedRoutingMinutes == null ? null : money(row.managedRoutingMinutes)
+    if (row.managedRoutingMinutes != null && (managedRoutingMinutes == null || managedRoutingMinutes < 1)) return null
+    if (managedBusinessNumberIncluded !== (managedBusinessNumberMinor === 999 && managedRoutingMinutes === 1000)) return null
+    if (!managedBusinessNumberIncluded && (managedBusinessNumberMinor != null || managedRoutingMinutes != null)) return null
+  }
   const facts: OfferConditions = {
     tier: tier as OfferTier,
     includedMinutes,
@@ -266,6 +296,9 @@ function conditions(value: unknown, accepted: boolean): OfferConditions | Accept
     guardQuantity,
     overagePermitted: row.overagePermitted,
     overageRateMinor,
+    ...(managedPresent
+      ? { managedBusinessNumberIncluded, managedBusinessNumberMinor, managedRoutingMinutes }
+      : {}),
   }
   if (!accepted) return facts
   if (typeof row.overageOptIn !== "boolean") return null

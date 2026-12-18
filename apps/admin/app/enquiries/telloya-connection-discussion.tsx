@@ -76,7 +76,7 @@ export function TelloyaConnectionDiscussion({
           </label>
         ))}
       </fieldset>
-      {message ? <Notice tone={tone}>{message}</Notice> : null}
+      {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save discussion record"}</button>
     </form>
   )

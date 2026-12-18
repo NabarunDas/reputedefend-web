@@ -133,7 +133,7 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
         </select>
       </label>
       <p className="muted">A passed result requires the assigned number to ring the destination mobile, DTMF 1 acceptance, AI fallback when the call is not accepted, caller identity passthrough, and two-way audio. Do not record a forwarding test as this result.</p>
-      {message ? <Notice tone={tone}>{message}</Notice> : null}
+      {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save managed number record"}</button>
     </form>
   )

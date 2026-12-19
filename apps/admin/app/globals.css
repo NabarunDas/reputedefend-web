@@ -371,6 +371,11 @@ button, input, textarea, select { font: inherit; }
 .enquiry-facts { margin: 0; }
 .enquiry-requirements dl,
 .enquiry-facts { grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: .55rem 1.15rem; }
+.enquiry-facts dt, .enquiry-facts dd,
+.enquiry-requirements dt, .enquiry-requirements dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .enquiry-requirements h3 { margin: 1.15rem 0 .55rem; }
 .enquiry-requirements h3:first-of-type { margin-top: .85rem; }
 .enquiry-requirements dl,
@@ -1200,6 +1205,8 @@ summary { cursor: pointer; }
   .admin-main { padding: 1rem .9rem 2rem; }
   .comparison { grid-template-columns: 1fr; }
   dl, .evidence-dl { grid-template-columns: 1fr; }
+  .enquiry-facts,
+  .enquiry-requirements dl { grid-template-columns: 1fr; }
   .cockpit-split { grid-template-columns: minmax(0, 1fr); }
   /* Identity, then status, then the action: the order an operator reads a
      case in, which is also the DOM order, so nothing is reordered visually

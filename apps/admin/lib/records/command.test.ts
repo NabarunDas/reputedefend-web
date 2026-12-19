@@ -7,7 +7,7 @@ import { POST as verify } from "@/app/api/records/verify/route"
 import { POST as membership } from "@/app/api/records/membership/route"
 import { sessionCookie } from "@/lib/auth/config"
 import { commandArgs } from "./validation"
-import { safeWebUrl, searchFilters } from "./model"
+import { safeWebUrl, searchFilters, storedWebsiteDisplay } from "./model"
 const origin="https://admin.profilerelaunch.com", id="22222222-2222-4222-8222-222222222222", key="33333333-3333-4333-8333-333333333333"
 const body={entity:"client",id:null,version:0,data:{name:"Alex",email:"alex@example.com",phone:""},reason:"Checked customer request."}
 const verification={customerId:id,version:1,channel:"email",evidence:"Confirmed during the agreed contact check."}
@@ -60,5 +60,14 @@ describe("record payload boundaries",()=>{
   expect(searchFilters({q:["one","two"]})).toBeNull()
   expect(searchFilters({q:"x".repeat(101)})).toBeNull()
   expect(searchFilters({after:"not-a-uuid"})).toBeNull()
+ })
+ it("keeps a stored website as text when it cannot be linked",()=>{
+  expect(storedWebsiteDisplay("")).toBeNull()
+  expect(storedWebsiteDisplay("   ")).toBeNull()
+  expect(storedWebsiteDisplay(undefined)).toBeNull()
+  expect(storedWebsiteDisplay("https://harbour.example")).toEqual({ href: "https://harbour.example/", text: "https://harbour.example" })
+  expect(storedWebsiteDisplay("www.willowbrookplumbing.example")).toEqual({ href: null, text: "www.willowbrookplumbing.example" })
+  expect(storedWebsiteDisplay("javascript:alert(1)")).toEqual({ href: null, text: "javascript:alert(1)" })
+  expect(storedWebsiteDisplay("https://user:password@example.com")).toEqual({ href: null, text: "https://user:password@example.com" })
  })
 })

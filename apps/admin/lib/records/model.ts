@@ -11,6 +11,13 @@ export function safeWebUrl(value: string | null | undefined) {
   if (!value) return null
   try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null } catch { return null }
 }
+
+/** Stored website for display. Safe http(s) URLs can be linked; other stored values stay as text. */
+export function storedWebsiteDisplay(value: string | null | undefined): { href: string | null; text: string } | null {
+  const text = typeof value === "string" ? value.trim() : ""
+  if (!text) return null
+  return { href: safeWebUrl(text), text }
+}
 export function searchFilters(params: Record<string, string | string[] | undefined>) {
   const { q = "", after, business } = params
   if (typeof q !== "string" || q.length > 100 || (after !== undefined && !isUuid(after)) || (business !== undefined && !isUuid(business))) return null

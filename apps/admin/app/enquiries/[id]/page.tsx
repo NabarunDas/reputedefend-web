@@ -10,6 +10,7 @@ import { enquiryStates, emailStates } from "@/lib/enquiries/model"
 import { humanCountryLabel, isTelloyaEnquiry, leftoverTelloyaDetails, telloyaEnquiryKindLabel } from "@/lib/enquiries/telloya-presentation"
 import { ukDate } from "@/lib/admin/activity"
 import { safeWebUrl } from "@/lib/records/model"
+import { EnquiryWebsiteRow } from "../enquiry-website"
 import { TriageForm, ConversionForm } from "../forms"
 import { OnboardingPanel } from "../onboarding"
 import { TelloyaEnquiryInterest } from "../telloya-interest"
@@ -72,9 +73,10 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
         {p.country && <><dt>Country</dt><dd>{humanCountryLabel(p.country)}</dd></>}
         {telloyaLine && p.trade && <><dt>Trade or service</dt><dd>{p.trade}</dd></>}
         {telloyaLine && p.locations?.trim() && <><dt>Location note</dt><dd>{p.locations}</dd></>}
+        <EnquiryWebsiteRow value={p.websiteUrl} />
       </dl>
       {leftoverDetails ? <p className="preserve-lines">{leftoverDetails}</p> : null}
-      {([["Website", p.websiteUrl], ["Business Profile", p.businessProfileUrl], ["Review", p.reviewUrl]] as const).map(([label, value]) => { const url = safeWebUrl(value); return url ? <p key={label}><a href={url} target="_blank" rel="noopener noreferrer">Open {label} (new tab)</a></p> : null })}
+      {([["Business Profile", p.businessProfileUrl], ["Review", p.reviewUrl]] as const).map(([label, value]) => { const url = safeWebUrl(value); return url ? <p key={label}><a href={url} target="_blank" rel="noopener noreferrer">Open {label} (new tab)</a></p> : null })}
     </section>
     <TelloyaEnquiryInterest payload={p} enquiryRef={e.enquiryRef} enquiryId={e.id} version={e.version} />
     <TelloyaJourney snapshot={{

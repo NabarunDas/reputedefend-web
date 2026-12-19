@@ -153,6 +153,22 @@ const RECEPTIONIST_QUESTIONS_HINT = "Tell us what you would like your receptioni
 
 const DEMO_APPOINTMENT_NOTE = "Requesting a demonstration does not confirm an appointment."
 
+function advertisedMonthlyBreakdown(options: {
+  planName: string
+  planPriceGbp: number
+  guardLocations: number | null
+  managedBusinessNumber: boolean
+}): string {
+  const parts = [`${options.planName} ${formatGbpPrice(options.planPriceGbp)}`]
+  if (options.guardLocations != null) {
+    parts.push(`Guard ${formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} × ${options.guardLocations}`)
+  }
+  if (options.managedBusinessNumber) {
+    parts.push(`${managedBusinessNumberAddon.name} ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)}`)
+  }
+  return parts.join(" + ")
+}
+
 const TRADE_CHOICES = [
   "Plumbing",
   "Heating",
@@ -676,15 +692,22 @@ export function TelloyaEnquiryForm({
 
   const selectedPlan = telloyaPlans.find((plan) => plan.tier === values.planTier)
   const guardLocations = strictWholeNumber(values.guardLocationCount, 1, 999)
-  const indicativeMonthlyTotal = selectedPlan?.monthlyPriceGbp != null && (
-    (values.guardInterested && typeof guardLocations === "number")
-    || (managedNumberEnabled && values.connectionPreference === "managed")
-  )
+  const includeGuard = values.guardInterested && typeof guardLocations === "number"
+  const includeManagedNumber = managedNumberEnabled && values.connectionPreference === "managed"
+  const indicativeMonthlyTotal = selectedPlan?.monthlyPriceGbp != null
     ? calculateCombinedPrice(
       selectedPlan.monthlyPriceGbp,
-      values.guardInterested && typeof guardLocations === "number" ? guardLocations : 0,
-      managedNumberEnabled && values.connectionPreference === "managed",
+      includeGuard ? guardLocations : 0,
+      includeManagedNumber,
     )
+    : null
+  const indicativeMonthlyBreakdown = selectedPlan?.monthlyPriceGbp != null
+    ? advertisedMonthlyBreakdown({
+      planName: selectedPlan.name,
+      planPriceGbp: selectedPlan.monthlyPriceGbp,
+      guardLocations: includeGuard ? guardLocations : null,
+      managedBusinessNumber: includeManagedNumber,
+    })
     : null
 
   return (
@@ -864,9 +887,10 @@ export function TelloyaEnquiryForm({
                     />
                   </Field>
                 )}
-                {indicativeMonthlyTotal && selectedPlan?.monthlyPriceGbp != null && (
+                {indicativeMonthlyTotal != null && indicativeMonthlyBreakdown && (
                   <p className={styles.sectionNote}>
-                    Advertised monthly total: {formatGbpPrice(indicativeMonthlyTotal)} ({selectedPlan.name} {formatGbpPrice(selectedPlan.monthlyPriceGbp)} + Guard {formatGbpPrice(relaunchGuardAddon.pricePerLocationGbp)} × {Number(values.guardLocationCount)}). {commercialCopy.guardOnly}
+                    Advertised monthly total: {formatGbpPrice(indicativeMonthlyTotal)} ({indicativeMonthlyBreakdown}).
+                    {includeGuard ? ` ${commercialCopy.guardOnly}` : ""}
                   </p>
                 )}
               </div>
@@ -997,8 +1021,17 @@ export function TelloyaEnquiryForm({
                   {values.guardInterested && (
                     <ReviewItem label="Relaunch Guard" value={`Yes (${values.guardLocationCount || 0} locations)`} />
                   )}
-                  {indicativeMonthlyTotal != null && (
-                    <ReviewItem label="Advertised monthly total" value={formatGbpPrice(indicativeMonthlyTotal)} />
+                  {includeManagedNumber && (
+                    <ReviewItem
+                      label="Managed Business Number"
+                      value={`Yes (${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month, advertised price)`}
+                    />
+                  )}
+                  {indicativeMonthlyTotal != null && indicativeMonthlyBreakdown && (
+                    <ReviewItem
+                      label="Advertised monthly total"
+                      value={`${formatGbpPrice(indicativeMonthlyTotal)} (${indicativeMonthlyBreakdown})`}
+                    />
                   )}
                   {values.planTier === "custom" && (
                     <>

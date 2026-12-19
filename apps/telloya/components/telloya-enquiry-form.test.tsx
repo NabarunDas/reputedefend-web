@@ -15,7 +15,8 @@ describe("Telloya enquiry form commercial labels", () => {
     render(<TelloyaEnquiryForm capabilities={{ submissionEnabled: true }} initialPlanTier="growth" />)
     fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
     fireEvent.change(screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ }), { target: { value: "2" } })
-    expect(screen.getByText(/Advertised monthly total: £98\.98/)).toBeInTheDocument()
+    expect(screen.getByText(/Advertised monthly total: £98\.98 \(Growth £79 \+ Guard £9\.99 × 2\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Managed Business Number £9\.99/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Monitoring extra locations with Guard does not add a receptionist number/).length).toBeGreaterThan(0)
   })
 
@@ -36,6 +37,78 @@ describe("Telloya enquiry form commercial labels", () => {
     const cap = screen.getByRole("spinbutton", { name: /Proposed monthly cap/ }) as HTMLInputElement
     expect(cap).toBeRequired()
     expect(cap.labels?.[0]?.textContent ?? "").not.toMatch(/Optional/)
+  })
+})
+
+describe("Telloya enquiry advertised monthly totals", () => {
+  const mbnEnabled = { submissionEnabled: true as const, managedBusinessNumberEnabled: true as const }
+
+  it("shows Basic at £49 with no add-ons", () => {
+    render(<TelloyaEnquiryForm capabilities={mbnEnabled} initialPlanTier="basic" />)
+    expect(screen.getByText(/Advertised monthly total: £49 \(Basic £49\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Guard £9\.99/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Managed Business Number £9\.99/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    expect(screen.getByText("£49 (Basic £49)")).toBeInTheDocument()
+    expect(screen.queryByText("Managed Business Number")).not.toBeInTheDocument()
+  })
+
+  it("adds Managed Business Number only to £58.99 and updates when the connection preference changes", () => {
+    render(<TelloyaEnquiryForm capabilities={mbnEnabled} initialPlanTier="basic" />)
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Get a dedicated business number/ }))
+    expect(screen.getByText("Managed Business Number")).toBeInTheDocument()
+    expect(screen.getByText("Yes (£9.99 per month, advertised price)")).toBeInTheDocument()
+    expect(screen.getByText("£58.99 (Basic £49 + Managed Business Number £9.99)")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /Edit Your service/ }))
+    expect(screen.getByText(/Advertised monthly total: £58\.99 \(Basic £49 \+ Managed Business Number £9\.99\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Guard £9\.99/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Keep my existing telephone number/ }))
+    expect(screen.getByText("£49 (Basic £49)")).toBeInTheDocument()
+    expect(screen.queryByText("Managed Business Number")).not.toBeInTheDocument()
+  })
+
+  it("adds one Guard location only to £58.99", () => {
+    render(<TelloyaEnquiryForm capabilities={mbnEnabled} initialPlanTier="basic" />)
+    fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
+    fireEvent.change(screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ }), { target: { value: "1" } })
+    expect(screen.getByText(/Advertised monthly total: £58\.99 \(Basic £49 \+ Guard £9\.99 × 1\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Managed Business Number £9\.99/)).not.toBeInTheDocument()
+  })
+
+  it("adds Guard and Managed Business Number together to £68.98", () => {
+    render(<TelloyaEnquiryForm capabilities={mbnEnabled} initialPlanTier="basic" />)
+    fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
+    fireEvent.change(screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ }), { target: { value: "1" } })
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Get a dedicated business number/ }))
+    expect(screen.getByText("Relaunch Guard")).toBeInTheDocument()
+    expect(screen.getByText("Managed Business Number")).toBeInTheDocument()
+    expect(screen.getByText("£68.98 (Basic £49 + Guard £9.99 × 1 + Managed Business Number £9.99)")).toBeInTheDocument()
+  })
+
+  it("keeps Managed Business Number out of the form when the flag is off", () => {
+    render(
+      <TelloyaEnquiryForm
+        capabilities={{ submissionEnabled: true }}
+        initialPlanTier="basic"
+        initialConnectionPreference="managed"
+      />,
+    )
+    expect(screen.queryByRole("radio", { name: /Get a dedicated business number/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    expect(screen.getByText("£49 (Basic £49)")).toBeInTheDocument()
+    expect(screen.queryByText("Managed Business Number")).not.toBeInTheDocument()
+  })
+
+  it("does not show a combined advertised monthly total for Custom", () => {
+    render(<TelloyaEnquiryForm capabilities={mbnEnabled} initialPlanTier="custom" />)
+    expect(screen.queryByText(/Advertised monthly total/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
+    fireEvent.change(screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ }), { target: { value: "1" } })
+    expect(screen.getByText(/Advertised Guard amount: £9\.99/)).toBeInTheDocument()
+    expect(screen.queryByText(/Advertised monthly total/)).not.toBeInTheDocument()
   })
 })
 
@@ -127,7 +200,8 @@ describe("Telloya short enquiry journey", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
     const locations = screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ })
     fireEvent.change(locations, { target: { value: "3" } })
-    expect(screen.getByText(/Advertised monthly total: £149\.97/)).toBeInTheDocument()
+    expect(screen.getByText(/Advertised monthly total: £149\.97 \(Pro £120 \+ Guard £9\.99 × 3\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Managed Business Number £9\.99/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
     fireEvent.click(screen.getByRole("button", { name: /Edit Your service/ }))
     expect(screen.getByRole("radio", { name: /Pro/ })).toBeChecked()

@@ -85,9 +85,12 @@ CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_reservations (
   expires_at timestamptz NOT NULL,
   released_at timestamptz NULL,
   settled_event_id text NULL,
-  CONSTRAINT telloya_managed_routing_reservations_period CHECK (billing_period_end > billing_period_start),
-  CONSTRAINT telloya_managed_routing_reservations_call UNIQUE (subscription_id, call_id)
+  CONSTRAINT telloya_managed_routing_reservations_period CHECK (billing_period_end > billing_period_start)
 );
+
+CREATE UNIQUE INDEX telloya_managed_routing_reservations_open_call_idx
+  ON admin_private.telloya_managed_routing_reservations (subscription_id, call_id)
+  WHERE state = 'open';
 
 CREATE INDEX telloya_managed_routing_reservations_open_idx
   ON admin_private.telloya_managed_routing_reservations (subscription_id, billing_period_start)
@@ -233,9 +236,28 @@ AS $$
   );
 $$;
 
+CREATE OR REPLACE FUNCTION admin_private.telloya_managed_release_expired_reservations_v1(p_subscription uuid)
+RETURNS integer
+LANGUAGE sql
+VOLATILE
+SET search_path = ''
+AS $$
+  WITH expired AS (
+    UPDATE admin_private.telloya_managed_routing_reservations reservation
+    SET state = 'released',
+        released_at = pg_catalog.now()
+    WHERE reservation.subscription_id = p_subscription
+      AND reservation.state = 'open'
+      AND reservation.expires_at <= pg_catalog.now()
+    RETURNING 1
+  )
+  SELECT coalesce(count(*), 0)::integer FROM expired;
+$$;
+
 REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_used_minutes_v1(uuid, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_reserved_minutes_v1(uuid, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION admin_private.telloya_managed_connection_ready_v1(uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION admin_private.telloya_managed_release_expired_reservations_v1(uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION admin_private.commercial_offer_classify_v1(p_customer uuid, p_subscription uuid)
 RETURNS jsonb
@@ -1561,6 +1583,13 @@ BEGIN
   IF NOT admin_private.telloya_managed_connection_ready_v1(p_subscription) THEN
     RETURN 'connection_unverified';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.telloya_location_operational_releases release
+    WHERE release.subscription_id = p_subscription
+      AND release.revoked_at IS NULL
+  ) THEN
+    RETURN 'not_released';
+  END IF;
   RETURN NULL;
 END;
 $$;
@@ -1620,6 +1649,8 @@ BEGIN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'number_mismatch');
   END IF;
 
+  PERFORM admin_private.telloya_managed_release_expired_reservations_v1(p_subscription);
+
   minutes := ceil(p_billable_seconds::numeric / 60.0)::integer;
   SELECT * INTO existing FROM admin_private.telloya_managed_routing_usage WHERE event_id = p_event_id;
   IF existing.event_id IS NOT NULL THEN
@@ -1638,7 +1669,17 @@ BEGIN
     FROM admin_private.telloya_managed_routing_reservations
     WHERE subscription_id = p_subscription
       AND call_id = p_call_id
+      AND state = 'open'
     FOR UPDATE;
+    IF reservation.id IS NULL THEN
+      SELECT * INTO reservation
+      FROM admin_private.telloya_managed_routing_reservations
+      WHERE subscription_id = p_subscription
+        AND call_id = p_call_id
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1
+      FOR UPDATE;
+    END IF;
   END IF;
 
   IF reservation.id IS NOT NULL THEN
@@ -1721,6 +1762,7 @@ DECLARE
   decision text;
   reason text;
   eligibility text;
+  subscription uuid;
 BEGIN
   IF p_number_e164 IS NULL OR p_number_e164 !~ '^\+[1-9][0-9]{7,14}$'
     OR p_call_id IS NULL OR char_length(p_call_id) < 8 OR char_length(p_call_id) > 128
@@ -1729,27 +1771,39 @@ BEGIN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
 
-  SELECT recorded.* INTO setup
+  SELECT recorded.subscription_id INTO subscription
   FROM admin_private.telloya_managed_number_setup recorded
-  WHERE recorded.assigned_number_e164 = p_number_e164
-  FOR UPDATE;
-  IF setup.subscription_id IS NULL THEN
+  WHERE recorded.assigned_number_e164 = p_number_e164;
+  IF subscription IS NULL THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number', 'decision', 'ai_receptionist');
   END IF;
 
-  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = setup.subscription_id FOR UPDATE;
-  SELECT * INTO managed FROM admin_private.commercial_offer_managed_number WHERE subscription_id = setup.subscription_id;
-  IF managed.subscription_id IS NULL OR sub.id IS NULL THEN
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = subscription FOR UPDATE;
+  SELECT * INTO setup
+  FROM admin_private.telloya_managed_number_setup
+  WHERE subscription_id = subscription
+  FOR UPDATE;
+  SELECT * INTO managed FROM admin_private.commercial_offer_managed_number WHERE subscription_id = subscription;
+  IF managed.subscription_id IS NULL OR sub.id IS NULL OR setup.assigned_number_e164 IS DISTINCT FROM p_number_e164 THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number', 'decision', 'ai_receptionist');
   END IF;
+
+  PERFORM 1
+  FROM admin_private.telloya_location_operational_releases release
+  WHERE release.subscription_id = sub.id
+    AND release.revoked_at IS NULL
+  FOR UPDATE;
+
+  PERFORM admin_private.telloya_managed_release_expired_reservations_v1(sub.id);
 
   SELECT * INTO existing
   FROM admin_private.telloya_managed_routing_reservations
   WHERE subscription_id = sub.id
     AND call_id = p_call_id
+    AND state = 'open'
   FOR UPDATE;
 
-  IF existing.id IS NOT NULL AND existing.state = 'open' THEN
+  IF existing.id IS NOT NULL AND existing.expires_at > pg_catalog.now() THEN
     RETURN jsonb_build_object(
       'status', 'ready',
       'decision', 'ring_mobile',
@@ -1804,10 +1858,25 @@ BEGIN
       p_call_id, sub.id, p_number_e164, sub.current_period_start, sub.current_period_end,
       p_reserve_minutes, 'open', pg_catalog.now() + interval '15 minutes'
     )
-    ON CONFLICT (subscription_id, call_id) DO NOTHING;
+    ON CONFLICT (subscription_id, call_id) WHERE state = 'open' DO NOTHING;
     GET DIAGNOSTICS inserted = ROW_COUNT;
     IF inserted > 0 THEN
       reserved := reserved + p_reserve_minutes;
+    ELSE
+      SELECT * INTO existing
+      FROM admin_private.telloya_managed_routing_reservations
+      WHERE subscription_id = sub.id
+        AND call_id = p_call_id
+        AND state = 'open'
+      FOR UPDATE;
+      IF existing.id IS NOT NULL AND existing.expires_at > pg_catalog.now() THEN
+        decision := 'ring_mobile';
+        reason := 'connected_call_continues';
+        reserved := admin_private.telloya_managed_routing_reserved_minutes_v1(sub.id, existing.billing_period_start, existing.billing_period_end);
+      ELSE
+        decision := 'ai_receptionist';
+        reason := 'routing_exhausted_ai_available';
+      END IF;
     END IF;
   ELSE
     decision := 'ai_receptionist';

@@ -86,6 +86,7 @@ async function seat(options: {
   amount?: number
   managed?: boolean
   suspended?: boolean
+  released?: boolean
 }) {
   const business = randomUUID()
   const location = randomUUID()
@@ -213,6 +214,14 @@ async function seat(options: {
       `insert into admin_private.telloya_activation_controls(
         environment, subscription_id, location_id, business_id, state, live
       ) values ('dev', $1, $2, $3, 'suspended', false)`,
+      [subscription, location, business],
+    )
+  }
+  if (options.managed !== false && options.released !== false) {
+    await db.query(
+      `insert into admin_private.telloya_location_operational_releases(
+        environment, subscription_id, location_id, business_id, note
+      ) values ('dev', $1, $2, $3, 'Authorised managed-number routing release for tests.')`,
       [subscription, location, business],
     )
   }
@@ -384,6 +393,18 @@ describe("Managed Business Number database contract", () => {
       reason: "connection_unverified",
     })
 
+    const unreleased = await seat({
+      assigned: "+441632960448",
+      destination: "+447700900448",
+      released: false,
+    })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", ["+441632960448", "call_unrel_01", 1])).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "not_released",
+      disconnectConnectedCall: false,
+    })
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [unreleased.subscription])).toBe(false)
+
     expect(await rpc<Json>("telloya_managed_routing_ingest_v1", [
       "evt_wrong_number", unpaid.subscription, "+441632960999", 60,
       "2026-12-02T10:00:00.000Z", "2026-12-02T10:01:00.000Z", "call_wrong_01",
@@ -461,10 +482,52 @@ describe("Managed Business Number database contract", () => {
       [row.subscription],
     )
     const afterExpiry = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_03", 8])
-    expect(afterExpiry).toMatchObject({ decision: "ring_mobile" })
+    expect(afterExpiry).toMatchObject({ decision: "ring_mobile", reason: "allowance_available" })
+    const expired = (await rows<{ call_id: string; state: string }>(
+      `select call_id, state from admin_private.telloya_managed_routing_reservations
+       where subscription_id = $1 and call_id = 'call_conc_01'`,
+      [row.subscription],
+    ))[0]
+    expect(expired).toMatchObject({ call_id: "call_conc_01", state: "released" })
 
-    const connected = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_01", 8])
-    expect(connected).toMatchObject({
+    const expiredRetry = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_01", 8])
+    expect(expiredRetry).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "routing_exhausted_ai_available",
+      disconnectConnectedCall: false,
+    })
+    expect(expiredRetry.reason).not.toBe("connected_call_continues")
+
+    const retryNumber = "+441632960667"
+    const retryDest = "+447700900667"
+    const retrySeat = await seat({ assigned: retryNumber, destination: retryDest })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [retryNumber, "call_retry_01", 5])).toMatchObject({
+      decision: "ring_mobile",
+      reason: "allowance_available",
+    })
+    await db.query(
+      `update admin_private.telloya_managed_routing_reservations
+       set expires_at = now() - interval '1 minute'
+       where subscription_id = $1 and call_id = 'call_retry_01'`,
+      [retrySeat.subscription],
+    )
+    const newAdmission = await rpc<Json>("telloya_managed_routing_decision_v1", [retryNumber, "call_retry_01", 5])
+    expect(newAdmission).toMatchObject({
+      decision: "ring_mobile",
+      reason: "allowance_available",
+      disconnectConnectedCall: false,
+    })
+    expect(newAdmission.reason).not.toBe("connected_call_continues")
+    const retryRows = await rows<{ call_id: string; state: string }>(
+      `select call_id, state from admin_private.telloya_managed_routing_reservations
+       where subscription_id = $1 and call_id = 'call_retry_01' order by created_at, id`,
+      [retrySeat.subscription],
+    )
+    expect(retryRows).toEqual([
+      { call_id: "call_retry_01", state: "released" },
+      { call_id: "call_retry_01", state: "open" },
+    ])
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [retryNumber, "call_retry_01", 5])).toMatchObject({
       decision: "ring_mobile",
       reason: "connected_call_continues",
       disconnectConnectedCall: false,
@@ -520,7 +583,7 @@ describe("Managed Business Number database contract", () => {
   })
 
   it("returns the accepted managed connection method and never asks for forwarding", async () => {
-    const row = await seat({ assigned: "+441632960888", destination: "+447700900888" })
+    const row = await seat({ assigned: "+441632960888", destination: "+447700900888", released: false })
     const projection = (await rows<{ value: Json }>(
       `select admin_private.commercial_forwarding_projection_v1($1) as value`,
       [row.subscription],

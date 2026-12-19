@@ -62,8 +62,9 @@ describe("homepage pricing period", () => {
       ["Property maintenance", "/industries#industry-property-maintenance"],
       ["Local service businesses", "/industries#universal-title"],
     ])
-    expect(homepageContent.hero.illustrationNote).toMatch(/020 7946 0123/)
-    expect(homepageContent.hero.illustrationNote).toMatch(/illustrative example/)
+    expect(homepageContent.hero.illustrationNote).toBe("Illustrative example — not a live dashboard.")
+    expect(homepageContent.hero.illustrationNumberNote).toMatch(/020 7946 0123/)
+    expect(homepageContent.hero.illustrationNumberNote).toMatch(/fictional UK number/)
     expect(homepageContent.hero.illustrationNote).not.toMatch(/Create follow-up|\+1 \(555\)/)
   })
 

@@ -119,6 +119,19 @@ describe("Navigation", () => {
     expect(css).not.toMatch(/\.beaconPhone \{[^}]*animation/)
   })
 
+  it("keeps the hero illustration caption unboxed and near the artwork", () => {
+    const css = readFileSync(resolve(process.cwd(), "app/homepage.module.css"), "utf8")
+    const caption = css.slice(css.indexOf(".heroIllustration {"), css.indexOf(".heroActions"))
+    expect(caption).toContain("position: absolute")
+    expect(caption).toContain("top: 61%")
+    expect(caption).toContain("background: none")
+    expect(caption).toContain("border: 0")
+    expect(caption).toContain("box-shadow: none")
+    expect(caption).toContain("backdrop-filter: none")
+    expect(caption).not.toMatch(/blur\(/)
+    expect(caption).not.toMatch(/padding:\s*(?!0)\d/)
+  })
+
   it("preloads the approved mobile console only on narrow screens", () => {
     const source = readFileSync(resolve(process.cwd(), "app/page.tsx"), "utf8")
     expect(source).toContain('"/brand/telloya-hero-illustration-mobile.webp"')

@@ -53,9 +53,9 @@ export const homepageContent = {
     secondaryCta: "Watch the demo",
     secondaryHref: "#telloya-film",
     compatibility:
-      "Keep your existing number when your provider supports missed or unanswered-call forwarding, or ask about a dedicated business number. Compatibility is checked before a service is agreed.",
-    illustrationNote:
-      "The display is an illustrative example. 020 7946 0123 is a fictional UK number. It is not a live dashboard and it does not create follow-up tasks.",
+      "Keep your existing number when your provider supports missed or unanswered-call forwarding, or ask about a dedicated business number. Your provider may charge for that feature. Compatibility is checked before a service is agreed.",
+    illustrationNote: "Illustrative example — not a live dashboard.",
+    illustrationNumberNote: "020 7946 0123 is a fictional UK number.",
   },
   problem: {
     eyebrow: "The missed-call challenge",

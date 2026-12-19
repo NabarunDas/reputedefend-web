@@ -746,6 +746,65 @@ button, input, textarea, select { font: inherit; }
   margin: 16px 0;
 }
 
+.footer-social {
+  margin-top: 4px;
+}
+
+.footer-social-heading {
+  font-weight: 700;
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #c0fc81;
+  margin: 0 0 10px;
+}
+
+.footer-social-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.footer-social-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: rgba(244, 248, 239, 0.9);
+  border: 1px solid rgba(176, 244, 175, .24);
+  border-radius: 12px;
+  background: rgba(192, 252, 129, 0.06);
+  transition: color 180ms, background 180ms, border-color 180ms;
+}
+
+a.footer-social-control:hover {
+  color: #c0fc81;
+  background: rgba(192, 252, 129, 0.16);
+  border-color: rgba(192, 252, 129, 0.5);
+}
+
+a.footer-social-control:focus-visible {
+  outline: 3px solid #c0fc81;
+  outline-offset: 3px;
+}
+
+span.footer-social-control {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-social-control {
+    transition: none;
+  }
+}
+
 .footer-section {
   display: flex;
   flex-direction: column;

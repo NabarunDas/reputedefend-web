@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { TelloyaLogo } from "@/components/telloya-logo"
+import { FooterSocial } from "@/components/footer-social"
 import { TelloyaCookieSettingsButton } from "@/components/analytics-consent"
 import { readTelloyaGaMeasurementId, telloyaAnalyticsCollectionAllowed } from "@/lib/analytics"
 import { brandHomeLabel } from "@/lib/brand"
@@ -21,6 +22,7 @@ export function Footer({ deploymentEnvironment }: { deploymentEnvironment?: stri
               <TelloyaLogo variant="symbol" />
             </Link>
             <p className="footer-tagline">{footerContent.tagline}</p>
+            <FooterSocial deploymentEnvironment={deploymentEnvironment} />
           </div>
 
           {footerContent.sections.map((section) => (

@@ -41,6 +41,9 @@ describe("approved homepage headline", () => {
     expect(homepageContent.hero.primaryCta).toBe("Request a personalised demo")
     expect(homepageContent.hero.primaryHref).toBe("/enquire?intent=personalised-demo")
     expect(homepageContent.hero.secondaryHref).toBe("#telloya-film")
+    expect(screen.getByText("Illustrative example — not a live dashboard.")).toBeInTheDocument()
+    expect(screen.getByText("020 7946 0123 is a fictional UK number.")).toBeInTheDocument()
+    expect(screen.queryByText(/The display is an illustrative example/)).not.toBeInTheDocument()
   })
 
   it("keeps the rendered hero and the content source on the same lines", () => {

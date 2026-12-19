@@ -109,8 +109,11 @@ export default function Home() {
               {hero.secondaryCta} <ArrowRight size={18} aria-hidden="true" />
             </Link>
           </div>
-          <p className={styles.heroIllustration}>{hero.illustrationNote}</p>
         </div>
+        <p className={styles.heroIllustration}>
+          {hero.illustrationNote}
+          <span className={styles.visuallyHidden}>{hero.illustrationNumberNote}</span>
+        </p>
         <span className={styles.heroScroll} aria-hidden="true">Discover Telloya <ChevronRight size={14} /></span>
       </section>
 

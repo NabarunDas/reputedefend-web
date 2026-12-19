@@ -83,4 +83,26 @@ describe("documentFromCommercialReceipt", () => {
     const document = documentFromCommercialReceipt(receipt({ planTier: null }))
     expect(document?.lines[0]?.description).toBe("Telloya")
   })
+
+  it("itemises the accepted base plan, Managed Business Number and Guard charges", () => {
+    const document = documentFromCommercialReceipt(receipt({
+      amountMinor: 6898,
+      lines: [
+        { description: "Telloya Growth", amountMinor: 4900 },
+        { description: "Managed Business Number", detail: "1,000 mobile routing minutes", amountMinor: 999 },
+        { description: "Relaunch Guard", detail: "1 location", amountMinor: 999 },
+      ],
+    }))
+    expect(document?.lines.map(line => line.description)).toEqual([
+      "Telloya Growth",
+      "Managed Business Number",
+      "Relaunch Guard",
+    ])
+    expect(document?.lines.map(line => line.amount)).toEqual(["£49.00", "£9.99", "£9.99"])
+    const pdf = billingPdfText(buildBillingPdf(document!, logo))
+    expect(pdf).toContain("Telloya Growth")
+    expect(pdf).toContain("Managed Business Number")
+    expect(pdf).toContain("Relaunch Guard")
+    expect(pdf).toContain("£68.98")
+  })
 })

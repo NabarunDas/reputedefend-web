@@ -168,6 +168,7 @@ function composeFieldsFrom(value: unknown): TelloyaOfferEmailInput | null {
     minutesText: row.minutesText,
     basePrice: row.basePrice,
     guardText: row.guardText,
+    managedNumberText: typeof row.managedNumberText === "string" ? row.managedNumberText : null,
     totalPrice: row.totalPrice,
     customNotes: typeof row.customNotes === "string" ? row.customNotes : null,
     draftEstimate: row.draftEstimate === true,
@@ -188,6 +189,7 @@ async function composeOfferBodies(input: {
     minutesText?: string
     basePrice?: string
     guardText?: string
+    managedNumberText?: string | null
     totalPrice?: string
     customNotes?: string | null
     draftEstimate?: boolean

@@ -201,7 +201,7 @@
   linear-gradient(180deg, #00110e, #042219 38%, #001713 75%, #00110d); padding: 0 0 84px;
 }
 .cinematicBody::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.12; background: repeating-linear-gradient(0deg, transparent 0, transparent 149px, rgba(208,255,180,.15) 150px); }
-.valueRibbon, .demoInvite, .challenge, .process, .benefits, .example, .film, .industries, .plans, .faq, .finalCta { position:relative; z-index:1; width:var(--home-wrap); margin-inline:auto; }
+.valueRibbon, .demoInvite, .challenge, .process, .connection, .benefits, .example, .film, .industries, .plans, .faq, .finalCta { position:relative; z-index:1; width:var(--home-wrap); margin-inline:auto; }
 .demoInvite {
   display: flex;
   align-items: center;
@@ -257,6 +257,12 @@
 .processSteps p {font-size:.86rem; color:#adc9b7; line-height:1.65; margin:0; }
 .processNote { display:flex; align-items:flex-start; gap:10px; width:min(100%, 42rem); margin:22px 0 0; padding:13px 16px; border:1px solid rgba(198,242,188,.24); border-radius:16px; background:rgba(8,42,30,.55); color:#d7e8dc; font-size:.9rem; line-height:1.5; }
 .processNote svg { flex:none; margin-top:2px; color:#c0fc81; }
+.connection { padding-block:72px 24px; }
+.connectionGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.connectionCard { padding:26px 24px; border:1px solid var(--glass-line); border-radius:22px; background:linear-gradient(145deg,rgba(11,82,54,.46),rgba(4,36,28,.70)); }
+.connectionCard h3 { font-size:1.06rem; color:#eaf9e7; margin-bottom:10px; }
+.connectionCard p { font-size:.86rem; color:#adc9b7; line-height:1.65; margin:0; }
+.connectionPrice { margin:22px 0 16px; color:#c5ef9d; font-size:1.05rem; font-weight:800; }
 .benefits { padding-block:95px; }
 .benefitGrid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .benefitCard { position:relative; min-height:212px; padding:26px; border:1px solid var(--glass-line); border-radius:22px; background:linear-gradient(135deg,rgba(17,82,53,.55),rgba(4,41,30,.57)); box-shadow: inset 0 1px rgba(241,255,226,.09); transition: transform .25s,border-color .25s; }
@@ -373,8 +379,9 @@
   .valueRibbon>div{justify-content:flex-start;font-size:.75rem;padding:8px;}
   .challenge{padding-block:65px 55px;gap:25px;} .challengeList{grid-template-columns:1fr;}
   .challengeList li{padding:13px 0;}
-  .process,.benefits,.example,.film,.industries,.plans,.faq{padding-block:62px;}
+  .process,.connection,.benefits,.example,.film,.industries,.plans,.faq{padding-block:62px;}
   .processSteps{grid-template-columns:1fr;}.processSteps li{padding:21px;}
+  .connectionGrid{grid-template-columns:1fr;}
   .benefitGrid{grid-template-columns:1fr;}.benefitCard{min-height:unset;padding:24px;}.benefitIcon{margin-bottom:15px;}
   .leadCard{padding:22px;}.leadCard dl div{grid-template-columns:75px 1fr;font-size:.83rem;gap:12px;}
   .industryGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.industryTile{min-height:150px;}.industryArt{height:105px;}

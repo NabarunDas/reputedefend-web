@@ -1,0 +1,711 @@
+/**
+ * Database-backed Managed Business Number evidence. Replays the repository
+ * chain in PGlite only. Does not apply hosted migrations, enable flags, or
+ * call Asterisk, VoIPline, Retell, or Stripe.
+ */
+import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { PGlite } from "@electric-sql/pglite"
+import { applyChain, preparePlatform } from "../recovery/harness"
+import { pendingMigrations } from "../recovery/manifest"
+import { installTelloyaCatalogueFixture, telloyaCataloguePlans } from "./telloya-catalogue.fixture"
+
+const db = new PGlite()
+const admin = "c01c0000-0000-4000-8000-00000000ac01"
+const token = "cd".repeat(32)
+const alex = "a6090000-0000-4000-8000-0000000000a1"
+const alexAuth = "a6090000-0000-4000-8000-0000000000d4"
+const actor = "a6090000-0000-4000-8000-0000000000aa"
+const periodStart = "2026-12-01T00:00:00.000Z"
+const periodEnd = "2027-01-01T00:00:00.000Z"
+const nextStart = "2027-01-01T00:00:00.000Z"
+const nextEnd = "2027-02-01T00:00:00.000Z"
+const assigned = "+441632960111"
+const destination = "+447700900111"
+const otherAssigned = "+441632960222"
+const otherDestination = "+447700900222"
+
+type Json = Record<string, unknown>
+let refSeq = 0
+const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+function nextRef() {
+  refSeq += 1
+  let cursor = refSeq + 40
+  let body = ""
+  for (let index = 0; index < 6; index += 1) {
+    body = alphabet[cursor % alphabet.length] + body
+    cursor = Math.floor(cursor / alphabet.length)
+  }
+  return `VC-26-${body}`
+}
+
+async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+  return (await db.query<T>(sql, params)).rows
+}
+
+async function rpc<T>(name: string, args: unknown[] = []): Promise<T> {
+  const sql = `select public.${name}(${args.map((_, index) => `$${index + 1}`).join(",")}) as value`
+  return (await db.query<{ value: T }>(sql, args)).rows[0].value
+}
+
+function hash(value: string) {
+  return createHash("sha256").update(value).digest("hex")
+}
+
+async function fails(sql: string, params: unknown[] = []): Promise<string> {
+  await db.exec("BEGIN")
+  try {
+    await db.query(sql, params)
+  } catch (error) {
+    await db.exec("ROLLBACK")
+    return error instanceof Error ? error.message : String(error)
+  }
+  await db.exec("ROLLBACK")
+  throw new Error(`expected rejection: ${sql}`)
+}
+
+let cachedSession: string | null = null
+
+async function portalSession() {
+  if (cachedSession) return cachedSession
+  const pending = hash(randomBytes(32).toString("hex"))
+  expect((await rpc<{ status: string }>("customer_portal_begin_login_v1", ["alex.mbn@example.com", pending])).status).toBe("ok")
+  expect((await rpc<{ status: string }>("customer_portal_confirm_otp_sent_v1", [pending])).status).toBe("ok")
+  const sessionHash = hash(randomBytes(32).toString("hex"))
+  expect((await rpc<{ status: string }>("customer_portal_finish_otp_v1", [pending, sessionHash, alexAuth, "alex.mbn@example.com"])).status).toBe("ok")
+  cachedSession = sessionHash
+  return sessionHash
+}
+
+async function seat(options: {
+  assigned?: string
+  destination?: string
+  verified?: boolean
+  state?: string
+  amount?: number
+  managed?: boolean
+  suspended?: boolean
+  released?: boolean
+}) {
+  const business = randomUUID()
+  const location = randomUUID()
+  const subscription = randomUUID()
+  const amount = options.amount ?? (options.managed === false ? 4900 : 5899)
+  const ref = nextRef()
+  await db.query(
+    `insert into public.businesses(id, display_name) values ($1, $2)`,
+    [business, `Managed ${ref}`],
+  )
+  await db.query(
+    `insert into public.locations(id, business_id, country, location_name) values ($1, $2, 'GB', 'High Street')`,
+    [location, business],
+  )
+  await db.query(
+    `insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
+     values ($1, $2, 'verified', now(), $3, 'Mailbox already proved for managed number tests.')`,
+    [alex, business, actor],
+  )
+  await db.query(
+    `insert into public.commercial_subscriptions(
+      id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+      amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref
+    ) values (
+      $1, $2, $3, $4, 'VOICE', $5, 'BILLABLE', 'DRAFT',
+      $6, 'GBP', 'NOT_APPLICABLE', 'MONTH', 'TELLOYA-TEST-BASIC-CAP-1'
+    )`,
+    [subscription, ref, alex, business, telloyaCataloguePlans.basicCap1, amount],
+  )
+  await db.query(
+    `insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
+     values ($1, 'TELLOYA', 1, 1)`,
+    [subscription],
+  )
+  try {
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `update public.commercial_subscriptions
+       set state = $2,
+           current_period_start = $3::timestamptz,
+           current_period_end = $4::timestamptz
+       where id = $1`,
+      [subscription, options.state ?? "ACTIVE", periodStart, periodEnd],
+    )
+  } finally {
+    await db.exec("set session_replication_role = origin")
+  }
+  if (options.managed !== false) {
+    await db.query(
+      `insert into admin_private.commercial_offer_managed_number(subscription_id, amount_minor, routing_minutes, connection_method)
+       values ($1, 999, 1000, 'managed_business_number')`,
+      [subscription],
+    )
+  }
+  const agreement = (await rows<{ id: string; version_ref: string; content_hash: string; title: string; body_text: string; cancellation_text: string }>(
+    `select id, version_ref, content_hash, title, body_text, cancellation_text
+     from public.commercial_agreement_versions where version_ref = 'TELLOYA-TEST-BASIC-CAP-1' limit 1`,
+  ))[0]
+  const conditions = (await rows<{ id: string; record_version: number }>(
+    `select id, record_version from public.commercial_plan_conditions
+     where plan_version_id = $1 and status = 'APPROVED' limit 1`,
+    [telloyaCataloguePlans.basicCap1],
+  ))[0]
+  await db.query(
+    `insert into public.commercial_offer_acceptances(
+      request_id, subscription_id, customer_id, business_id, product_code, plan_version_id,
+      agreement_version_id, agreement_version_ref, agreement_content_hash, agreement_title,
+      agreement_body, cancellation_text, terms_snapshot, amount_minor, currency, tax_behaviour,
+      cadence, subscription_record_version, recurring_consent_at,
+      plan_tier, included_minutes, minutes_rollover, base_amount_minor,
+      guard_included, guard_quantity, overage_permitted, overage_rate_minor, overage_opt_in,
+      conditions_id, conditions_record_version, confirmations, email_snapshot, actor_customer_id, auth_user_id,
+      managed_business_number_included, managed_business_number_amount_minor, managed_routing_minutes
+    ) values (
+      $1, $2, $3, $4, 'TELLOYA', $5,
+      $6, $7, $8, $9,
+      $10, $11, '{}'::jsonb, $12, 'GBP', 'NOT_APPLICABLE',
+      'MONTH', 1, now(),
+      'Basic', 120, false, 4900,
+      false, 0, true, 25, false,
+      $13, $14, '{"business_authority":true}'::jsonb, 'alex.mbn@example.com', $3, $15,
+      $16, $17, $18
+    )`,
+    [
+      randomUUID(), subscription, alex, business, telloyaCataloguePlans.basicCap1,
+      agreement.id, agreement.version_ref, agreement.content_hash, agreement.title,
+      agreement.body_text, agreement.cancellation_text, amount,
+      conditions.id, conditions.record_version, alexAuth,
+      options.managed !== false, options.managed !== false ? 999 : null, options.managed !== false ? 1000 : null,
+    ],
+  )
+  const onboardingId = randomUUID()
+  await db.query(
+    `insert into public.onboarding_requests(
+      id, customer_id, business_id, email_snapshot, product_code, plan_family, state, commercial_subscription_id
+    ) values ($1, $2, $3, 'alex.mbn@example.com', 'TELLOYA', 'VOICE', 'OFFERED', $4)`,
+    [onboardingId, alex, business, subscription],
+  )
+  await db.query(
+    `insert into admin_private.onboarding_request_locations(onboarding_request_id, location_id) values ($1, $2)`,
+    [onboardingId, location],
+  )
+  if (options.managed !== false) {
+    await db.query(
+      `insert into admin_private.telloya_managed_number_setup(
+        subscription_id, preferred_dialling_area, destination_mobile_e164, assigned_number_e164,
+        provider_allocation_ref, configuration_status, test_result, destination_verified, actor_id, record_version
+      ) values (
+        $1, 'London', $2, $3, 'alloc-1',
+        $4, $5, $6, $7, 1
+      )`,
+      [
+        subscription,
+        options.destination ?? destination,
+        options.assigned ?? assigned,
+        options.verified === false ? "pending" : "configured",
+        options.verified === false ? "pending" : "passed",
+        options.verified !== false,
+        actor,
+      ],
+    )
+  }
+  if (options.suspended) {
+    await db.query(
+      `insert into admin_private.telloya_activation_controls(
+        environment, subscription_id, location_id, business_id, state, live
+      ) values ('dev', $1, $2, $3, 'suspended', false)`,
+      [subscription, location, business],
+    )
+  }
+  if (options.managed !== false && options.released !== false) {
+    await db.query(
+      `insert into admin_private.telloya_location_operational_releases(
+        environment, subscription_id, location_id, business_id, note
+      ) values ('dev', $1, $2, $3, 'Authorised managed-number routing release for tests.')`,
+      [subscription, location, business],
+    )
+  }
+  return { business, location, subscription, ref, amount }
+}
+
+async function recordEvidence(
+  subscription: string,
+  amount: number,
+  eventId: string,
+  start = periodStart,
+  end = periodEnd,
+) {
+  try {
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `insert into public.commercial_payment_evidence(
+        subscription_id, period_start, period_end, amount_minor, currency, provider_event_id
+      ) values ($1, $2::timestamptz, $3::timestamptz, $4, 'GBP', $5)`,
+      [subscription, start, end, amount, eventId],
+    )
+  } finally {
+    await db.exec("set session_replication_role = origin")
+  }
+}
+
+beforeAll(async () => {
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+    "20261214000000_telloya_setup_handover_projection_v1.sql",
+    "20261214120000_commercial_subscription_lifecycle_reads_v1.sql",
+    "20261218230000_telloya_managed_business_number_v1.sql",
+  ])
+  await preparePlatform(db)
+  await applyChain(db)
+  await db.exec(`
+    insert into auth.users(id, email, email_confirmed_at) values
+      ('${admin}', 'admin@profilerelaunch.com', now()),
+      ('${alexAuth}', 'alex.mbn@example.com', now()),
+      ('${actor}', 'actor.mbn@example.com', now());
+    update public.admin_identity set auth_user_id = '${admin}', enabled = true where singleton;
+    insert into public.admin_sessions(token_hash, auth_user_id, created_at) values ('${token}', '${admin}', now());
+    insert into public.customers(id, full_name, email) values ('${alex}', 'Alex Managed', 'alex.mbn@example.com');
+    insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence)
+      values ('${alex}', 'email', 'alex.mbn@example.com', '${actor}', 'Verified from a live call with the customer.');
+  `)
+  await installTelloyaCatalogueFixture(db, admin)
+}, 180_000)
+
+afterAll(async () => {
+  await db.close()
+})
+
+describe("Managed Business Number database contract", () => {
+  it("rejects a duplicate assigned number and a routing loop", async () => {
+    const first = await seat({ assigned, destination })
+    const second = await seat({ assigned: otherAssigned, destination: otherDestination })
+    const duplicate = await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), second.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "London",
+        destinationMobileE164: otherDestination,
+        assignedNumberE164: assigned,
+        providerAllocationRef: "alloc-dup",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    expect(duplicate).toMatchObject({ status: "denied", reason: "duplicate_allocation" })
+    const loop = await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), first.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "London",
+        destinationMobileE164: destination,
+        assignedNumberE164: destination,
+        providerAllocationRef: "alloc-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    expect(loop).toMatchObject({ status: "denied", reason: "routing_loop" })
+    const landlineDest = await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), first.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "London",
+        destinationMobileE164: "+441632960999",
+        assignedNumberE164: assigned,
+        providerAllocationRef: "alloc-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    expect(landlineDest.status).toBe("invalid")
+  })
+
+  it("invalidates verification when the destination or assigned number changes", async () => {
+    const row = await seat({ assigned: "+441632960333", destination: "+447700900333" })
+    const changed = await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), row.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "London",
+        destinationMobileE164: "+447700900334",
+        assignedNumberE164: "+441632960333",
+        providerAllocationRef: "alloc-1",
+        configurationStatus: "configured",
+        testResult: "passed",
+      }),
+    ])
+    expect(changed).toMatchObject({ status: "denied", reason: "verification_stale" })
+    const reset = await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), row.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "London",
+        destinationMobileE164: "+447700900334",
+        assignedNumberE164: "+441632960333",
+        providerAllocationRef: "alloc-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    expect(reset).toMatchObject({ status: "success", destinationVerified: false })
+    const stored = (await rows<{ destination_verified: boolean; test_result: string }>(
+      `select destination_verified, test_result from admin_private.telloya_managed_number_setup where subscription_id = $1`,
+      [row.subscription],
+    ))[0]
+    expect(stored).toMatchObject({ destination_verified: false, test_result: "pending" })
+  })
+
+  it("authorises mobile routing only for an accepted, paid, active, verified managed number", async () => {
+    const ready = await seat({ assigned: "+441632960444", destination: "+447700900444" })
+    const allowed = await rpc<Json>("telloya_managed_routing_decision_v1", [
+      "+441632960444", "call_ready_01", 1,
+    ])
+    expect(allowed).toMatchObject({
+      status: "ready",
+      decision: "ring_mobile",
+      disconnectConnectedCall: false,
+      destinationMobileE164: "+447700900444",
+    })
+    expect(allowed.reason).not.toBe("connected_call_continues")
+
+    const unpaid = await seat({
+      assigned: "+441632960445",
+      destination: "+447700900445",
+      state: "ACCEPTED",
+    })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", ["+441632960445", "call_unpaid_01", 1])).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "not_active",
+      disconnectConnectedCall: false,
+    })
+
+    const suspended = await seat({
+      assigned: "+441632960446",
+      destination: "+447700900446",
+      suspended: true,
+    })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", ["+441632960446", "call_susp_01", 1])).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "suspended",
+    })
+
+    const unverified = await seat({
+      assigned: "+441632960447",
+      destination: "+447700900447",
+      verified: false,
+    })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", ["+441632960447", "call_unv_01", 1])).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "connection_unverified",
+    })
+
+    const unreleased = await seat({
+      assigned: "+441632960448",
+      destination: "+447700900448",
+      released: false,
+    })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", ["+441632960448", "call_unrel_01", 1])).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "not_released",
+      disconnectConnectedCall: false,
+    })
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [unreleased.subscription])).toBe(false)
+
+    expect(await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_wrong_number", unpaid.subscription, "+441632960999", 60,
+      "2026-12-02T10:00:00.000Z", "2026-12-02T10:01:00.000Z", "call_wrong_01",
+    ])).toMatchObject({ status: "denied", reason: "number_mismatch" })
+
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [unverified.subscription])).toBe(true)
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [ready.subscription])).toBe(false)
+  })
+
+  it("binds reservations to a unique call and billing period, then settles them on ingest", async () => {
+    const number = "+441632960555"
+    const dest = "+447700900555"
+    const row = await seat({ assigned: number, destination: dest })
+    const first = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_bind_01", 5])
+    expect(first).toMatchObject({ decision: "ring_mobile", reservedMinutes: 5 })
+    const retry = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_bind_01", 5])
+    expect(retry).toMatchObject({
+      decision: "ring_mobile",
+      reason: "connected_call_continues",
+      disconnectConnectedCall: false,
+    })
+    const reservations = await rows<{ call_id: string; state: string; billing_period_start: string }>(
+      `select call_id, state, billing_period_start::text from admin_private.telloya_managed_routing_reservations
+       where subscription_id = $1`,
+      [row.subscription],
+    )
+    expect(reservations).toHaveLength(1)
+    expect(reservations[0]).toMatchObject({ call_id: "call_bind_01", state: "open" })
+    expect(reservations[0].billing_period_start.startsWith("2026-12-01")).toBe(true)
+
+    const settled = await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_bind_01", row.subscription, number, 61,
+      "2026-12-02T10:00:00.000Z", "2026-12-02T10:01:01.000Z", "call_bind_01",
+    ])
+    expect(settled).toMatchObject({ status: "success", duplicate: false, minutes: 2, overageCharged: false })
+    const after = (await rows<{ state: string; settled_event_id: string }>(
+      `select state, settled_event_id from admin_private.telloya_managed_routing_reservations where subscription_id = $1`,
+      [row.subscription],
+    ))[0]
+    expect(after).toMatchObject({ state: "consumed", settled_event_id: "evt_bind_01" })
+    expect(await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_bind_01", row.subscription, number, 61,
+      "2026-12-02T10:00:00.000Z", "2026-12-02T10:01:01.000Z", "call_bind_01",
+    ])).toMatchObject({ status: "success", duplicate: true, minutes: 2 })
+  })
+
+  it("counts concurrent reservations, releases abandoned ones, and resets with the subscription period", async () => {
+    const number = "+441632960666"
+    const dest = "+447700900666"
+    const row = await seat({ assigned: number, destination: dest })
+    await db.query(
+      `insert into admin_private.telloya_managed_routing_usage(
+        event_id, subscription_id, number_e164, billing_period_start, billing_period_end,
+        billable_seconds, billable_minutes, started_at, ended_at
+      ) values (
+        'evt_used_990', $1, $2, $3::timestamptz, $4::timestamptz,
+        59400, 990, $3::timestamptz, $3::timestamptz + interval '990 minutes'
+      )`,
+      [row.subscription, number, periodStart, periodEnd],
+    )
+    const first = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_01", 8])
+    expect(first).toMatchObject({ decision: "ring_mobile", reservedMinutes: 8 })
+    const second = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_02", 8])
+    expect(second).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "routing_exhausted_ai_available",
+      disconnectConnectedCall: false,
+    })
+    expect(second.reservedMinutes).toBe(8)
+
+    await db.query(
+      `update admin_private.telloya_managed_routing_reservations
+       set expires_at = now() - interval '1 minute'
+       where subscription_id = $1 and call_id = 'call_conc_01'`,
+      [row.subscription],
+    )
+    const afterExpiry = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_03", 8])
+    expect(afterExpiry).toMatchObject({ decision: "ring_mobile", reason: "allowance_available" })
+    const expired = (await rows<{ call_id: string; state: string }>(
+      `select call_id, state from admin_private.telloya_managed_routing_reservations
+       where subscription_id = $1 and call_id = 'call_conc_01'`,
+      [row.subscription],
+    ))[0]
+    expect(expired).toMatchObject({ call_id: "call_conc_01", state: "released" })
+
+    const expiredRetry = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_01", 8])
+    expect(expiredRetry).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "routing_exhausted_ai_available",
+      disconnectConnectedCall: false,
+    })
+    expect(expiredRetry.reason).not.toBe("connected_call_continues")
+
+    const retryNumber = "+441632960667"
+    const retryDest = "+447700900667"
+    const retrySeat = await seat({ assigned: retryNumber, destination: retryDest })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [retryNumber, "call_retry_01", 5])).toMatchObject({
+      decision: "ring_mobile",
+      reason: "allowance_available",
+    })
+    await db.query(
+      `update admin_private.telloya_managed_routing_reservations
+       set expires_at = now() - interval '1 minute'
+       where subscription_id = $1 and call_id = 'call_retry_01'`,
+      [retrySeat.subscription],
+    )
+    const newAdmission = await rpc<Json>("telloya_managed_routing_decision_v1", [retryNumber, "call_retry_01", 5])
+    expect(newAdmission).toMatchObject({
+      decision: "ring_mobile",
+      reason: "allowance_available",
+      disconnectConnectedCall: false,
+    })
+    expect(newAdmission.reason).not.toBe("connected_call_continues")
+    const retryRows = await rows<{ call_id: string; state: string }>(
+      `select call_id, state from admin_private.telloya_managed_routing_reservations
+       where subscription_id = $1 and call_id = 'call_retry_01' order by created_at, id`,
+      [retrySeat.subscription],
+    )
+    expect(retryRows).toEqual([
+      { call_id: "call_retry_01", state: "released" },
+      { call_id: "call_retry_01", state: "open" },
+    ])
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [retryNumber, "call_retry_01", 5])).toMatchObject({
+      decision: "ring_mobile",
+      reason: "connected_call_continues",
+      disconnectConnectedCall: false,
+    })
+
+    await db.query(
+      `update public.commercial_subscriptions
+       set current_period_start = $2::timestamptz, current_period_end = $3::timestamptz
+       where id = $1`,
+      [row.subscription, nextStart, nextEnd],
+    )
+    const reset = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_reset_01", 1])
+    expect(reset).toMatchObject({ decision: "ring_mobile", usedMinutes: 0 })
+    expect(reset.reservedMinutes).toBe(1)
+  })
+
+  it("blocks activation until managed verification is recorded and keeps standard forwarding intact", async () => {
+    const unverified = await seat({
+      assigned: "+441632960777",
+      destination: "+447700900777",
+      verified: false,
+    })
+    const evaluated = await rpc<Json>("admin_telloya_activation_command_v1", [
+      token, randomUUID(), unverified.subscription, unverified.location, 1, "dev", "evaluate", JSON.stringify({}),
+    ])
+    expect(evaluated).toMatchObject({
+      status: "denied",
+      reason: "managed_connection_unverified",
+      live: false,
+      activationPermitted: false,
+    })
+    const standard = await seat({
+      managed: false,
+      amount: 4900,
+      assigned: undefined,
+      destination: undefined,
+    })
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [standard.subscription])).toBe(false)
+    const readiness = await rows<{ value: Json }>(
+      `select admin_private.commercial_activation_readiness_v1($1) as value`,
+      [unverified.subscription],
+    )
+    const requirements = readiness[0].value.requirements as Array<{ id: string; status: string }>
+    expect(requirements.some(item => item.id === "managed_connection" && item.status === "outstanding")).toBe(true)
+    expect(requirements.some(item => item.id === "forwarding_verified")).toBe(false)
+    const standardReadiness = await rows<{ value: Json }>(
+      `select admin_private.commercial_activation_readiness_v1($1) as value`,
+      [standard.subscription],
+    )
+    const standardRequirements = standardReadiness[0].value.requirements as Array<{ id: string }>
+    expect(standardRequirements.some(item => item.id === "forwarding_verified")).toBe(true)
+    expect(standardRequirements.some(item => item.id === "managed_connection")).toBe(false)
+  })
+
+  it("returns the accepted managed connection method and never asks for forwarding", async () => {
+    const row = await seat({ assigned: "+441632960888", destination: "+447700900888", released: false })
+    const projection = (await rows<{ value: Json }>(
+      `select admin_private.commercial_forwarding_projection_v1($1) as value`,
+      [row.subscription],
+    ))[0].value
+    const serialised = JSON.stringify(projection)
+    expect(serialised).toContain("+441632960888")
+    expect(serialised).not.toMatch(/Do not enable call forwarding/)
+    expect(serialised).not.toMatch(/Unanswered calls/)
+    const customerLocations = (projection.customer as Json).locations as Array<Json>
+    expect(customerLocations.every(location => location.forwardingLabel == null && location.instruction == null)).toBe(true)
+    expect(customerLocations.some(location => location.connectionEvidence === "verified")).toBe(true)
+
+    const session = await portalSession()
+    const connection = await rpc<Json>("customer_portal_connection_v1", [session, row.ref])
+    expect(connection).toMatchObject({
+      status: "ready",
+      connectionMethod: "managed_business_number",
+      managedSetupStatus: "verified",
+      live: false,
+      forwardingVerified: false,
+      activationPermitted: false,
+    })
+    const locations = connection.locations as Array<Json>
+    expect(locations).toHaveLength(1)
+    expect(locations[0]).toMatchObject({
+      locationId: row.location,
+      e164: "+441632960888",
+      forwardingLabel: null,
+      guideShared: false,
+      verified: false,
+      live: false,
+    })
+    expect(JSON.stringify(connection)).not.toMatch(/Unanswered calls|call forwarding/i)
+
+    const save = await rpc<Json>("customer_portal_save_connection_v1", [
+      session, randomUUID(), JSON.stringify({
+        reference: row.ref,
+        locationId: row.location,
+        configurationVersion: 1,
+        businessTelephone: "+447700900888",
+        catalogueSlug: null,
+        serviceName: null,
+        carrierName: "EE",
+      }),
+    ])
+    expect(save).toMatchObject({ status: "denied", reason: "managed_business_number" })
+    const forwarding = await rpc<Json>("customer_portal_forwarding_confirmation_v1", [
+      session, randomUUID(), JSON.stringify({ reference: row.ref, locationId: row.location }),
+    ])
+    expect(forwarding).toMatchObject({ status: "denied", reason: "managed_business_number" })
+  })
+
+  it("itemises Managed Business Number on the accepted commercial receipt", async () => {
+    const row = await seat({ assigned: "+441632960999", destination: "+447700900999", amount: 5899 })
+    await recordEvidence(row.subscription, 5899, "evt_mbn_receipt_01")
+    const orphan = randomUUID()
+    await db.query(
+      `insert into public.commercial_subscriptions(
+        id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+        amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref
+      ) values ($1, $2, $3, $4, 'VOICE', $5, 'BILLABLE', 'DRAFT', 5899, 'GBP', 'NOT_APPLICABLE', 'MONTH', 'TELLOYA-TEST-BASIC-CAP-1')`,
+      [orphan, nextRef(), alex, row.business, telloyaCataloguePlans.basicCap1],
+    )
+    const mismatch = await fails(
+      `insert into public.commercial_offer_acceptances(
+        request_id, subscription_id, customer_id, business_id, product_code, plan_version_id,
+        agreement_version_id, agreement_version_ref, agreement_content_hash, agreement_title,
+        agreement_body, cancellation_text, terms_snapshot, amount_minor, currency, tax_behaviour,
+        cadence, subscription_record_version, recurring_consent_at,
+        plan_tier, included_minutes, minutes_rollover, base_amount_minor,
+        guard_included, guard_quantity, overage_permitted, overage_opt_in,
+        conditions_id, conditions_record_version, confirmations, email_snapshot, actor_customer_id, auth_user_id,
+        managed_business_number_included, managed_business_number_amount_minor, managed_routing_minutes
+      ) select gen_random_uuid(), sub.id, sub.customer_id, sub.business_id, 'TELLOYA', sub.plan_version_id,
+        agreement.id, agreement.version_ref, agreement.content_hash, agreement.title,
+        agreement.body_text, agreement.cancellation_text, '{}'::jsonb, 4900, 'GBP', 'NOT_APPLICABLE',
+        'MONTH', 1, now(), 'Basic', 120, false, 4900, false, 0, true, false,
+        conditions.id, conditions.record_version, '{"business_authority":true}'::jsonb, 'alex.mbn@example.com', sub.customer_id, $2,
+        true, 999, 1000
+      from public.commercial_subscriptions sub
+      join public.commercial_agreement_versions agreement on agreement.version_ref = 'TELLOYA-TEST-BASIC-CAP-1'
+      join public.commercial_plan_conditions conditions on conditions.plan_version_id = sub.plan_version_id
+      where sub.id = $1 limit 1`,
+      [orphan, alexAuth],
+    )
+    expect(mismatch.toLowerCase()).toMatch(/price_composition/)
+
+    const session = await portalSession()
+    const evidence = (await rows<{ id: string }>(
+      `select id from public.commercial_payment_evidence where subscription_id = $1`,
+      [row.subscription],
+    ))[0]
+    const selector = (await rows<{ s: string }>(
+      `select admin_private.customer_portal_commercial_receipt_selector_v1($1) as s`,
+      [evidence.id],
+    ))[0].s
+    const receipt = await rpc<Json>("customer_portal_commercial_receipt_v1", [session, selector])
+    expect(receipt.status).toBe("ready")
+    expect(receipt.amountMinor).toBe(5899)
+    expect(receipt.paymentScope).toBe("initial_settlement")
+    const lines = receipt.lines as Array<{ description: string; amountMinor: number }>
+    expect(lines).toEqual([
+      { description: "Telloya Basic", detail: null, amountMinor: 4900 },
+      { description: "Managed Business Number", detail: "1,000 mobile routing minutes", amountMinor: 999 },
+    ])
+    expect(lines.reduce((sum, line) => sum + line.amountMinor, 0)).toBe(5899)
+
+    await recordEvidence(row.subscription, 5899, "evt_mbn_receipt_renewal_01", nextStart, nextEnd)
+    const renewalEvidence = (await rows<{ id: string }>(
+      `select id from public.commercial_payment_evidence where subscription_id = $1 order by created_at desc, id desc`,
+      [row.subscription],
+    ))[0]
+    const renewalSelector = (await rows<{ s: string }>(
+      `select admin_private.customer_portal_commercial_receipt_selector_v1($1) as s`,
+      [renewalEvidence.id],
+    ))[0].s
+    const renewal = await rpc<Json>("customer_portal_commercial_receipt_v1", [session, renewalSelector])
+    expect(renewal).toMatchObject({
+      status: "ready",
+      paymentScope: "renewal_settlement",
+      amountMinor: 5899,
+    })
+    expect(renewal.lines).toEqual(lines)
+  })
+})

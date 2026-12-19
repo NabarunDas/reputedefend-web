@@ -32,6 +32,8 @@ export const demoPageCopy = {
   enquireHref: "/enquire",
   ctaLead:
     "Pricing explains the published plans. An enquiry asks for a conversation. Neither one starts the service or takes payment.",
+  connectionNote:
+    "A personalised demonstration can cover both connection options: keeping your existing number with call forwarding, or a dedicated managed business number.",
   personalisedDemoTitle: personalisedDemoOffer.heading,
   personalisedDemoLead: personalisedDemoOffer.description,
   personalisedDemoDecision: personalisedDemoOffer.decision,

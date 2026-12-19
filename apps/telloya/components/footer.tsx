@@ -7,6 +7,7 @@ import { brandHomeLabel } from "@/lib/brand"
 import { publicLegalDisclosure } from "../../../lib/legal"
 import { footerContent } from "@/lib/content"
 import { getCustomerPortalHref } from "@/lib/customer-portal"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 
 export function Footer({ deploymentEnvironment }: { deploymentEnvironment?: string }) {
   const currentYear = new Date().getFullYear()
@@ -27,7 +28,9 @@ export function Footer({ deploymentEnvironment }: { deploymentEnvironment?: stri
           {footerContent.sections.map((section) => (
             <div key={section.title} className="footer-section">
               <h3 className="footer-section-title">{section.title}</h3>
-              {section.links.map((link) => {
+              {section.links.filter((link) => (
+                link.label !== "Business Number" || telloyaManagedBusinessNumberEnabled()
+              )).map((link) => {
                 const href = link.label === "Customer Login" ? getCustomerPortalHref() : link.href
                 const isExternal = href.startsWith("http")
                 return isExternal ? (

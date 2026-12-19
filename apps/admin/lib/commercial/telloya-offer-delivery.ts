@@ -55,6 +55,9 @@ export function telloyaOfferMessage(input: {
   const guardText = guard
     ? `${input.version.guardLocations} Relaunch Guard location${input.version.guardLocations === 1 ? "" : "s"} are listed. Guard monitoring is not active.`
     : "not included"
+  const managedText = input.version.managedBusinessNumber
+    ? `Managed Business Number included at £${(input.version.managedAmountPence / 100).toFixed(2)} per month with 1,000 mobile routing minutes.`
+    : "not included"
   const text = [
     greeting,
     "",
@@ -64,6 +67,7 @@ export function telloyaOfferMessage(input: {
     `Included minutes: ${minutesText}`,
     `Recurring monthly total: ${price}`,
     `Relaunch Guard: ${guardText}`,
+    `Managed Business Number: ${managedText}`,
     "Standard setup is included. One operating location and one receptionist number apply on standard tiers.",
     "",
     "Next steps:",
@@ -83,7 +87,8 @@ export function telloyaOfferMessage(input: {
     `<p style="margin:0 0 4px 0">Plan: <strong>${escapeHtml(planLabel)}</strong></p>`,
     `<p style="margin:0 0 4px 0">Included minutes: ${escapeHtml(minutesText)}</p>`,
     `<p style="margin:0 0 16px 0"><strong>Recurring monthly total: ${escapeHtml(price)}</strong></p>`,
-    `<p style="margin:0 0 16px 0">Relaunch Guard: ${escapeHtml(guardText)}</p>`,
+    `<p style="margin:0 0 8px 0">Relaunch Guard: ${escapeHtml(guardText)}</p>`,
+    `<p style="margin:0 0 16px 0">Managed Business Number: ${escapeHtml(managedText)}</p>`,
     '<p style="margin:0 0 8px 0"><strong>Next steps</strong></p>',
     '<ol style="margin:0 0 20px 20px;padding:0">',
     "<li>Review your offer in the Customer Portal.</li>",

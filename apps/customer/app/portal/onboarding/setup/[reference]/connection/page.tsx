@@ -27,6 +27,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ ref
         locations={loaded.locations}
         summaries={loaded.summaries}
         recordView
+        connectionMethod={loaded.connectionMethod}
       />
       <p className="setup-centre-back"><PortalLink href="/portal/onboarding/setup">Back to setup</PortalLink></p>
     </div>

@@ -30,6 +30,7 @@ import {
 } from "./setup-queue-view"
 import { ActivationReadinessList, ConnectionVerification, TelloyaActivationControls } from "./connection-verification"
 import { ReceptionistDemonstration } from "./receptionist-demonstration"
+import { ManagedNumberSetupPanel } from "./managed-number-setup"
 
 function money(minor: number): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -279,9 +280,15 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   }
   if (stage === "number") {
     const progress = item.allocationProgress
-    return <p>{progress ? `${progress.recordedCount} numbers recorded of ${progress.locationCount} locations.` : "No telephone number is recorded."}</p>
+    return <>
+      <p>{progress ? `${progress.recordedCount} numbers recorded of ${progress.locationCount} locations.` : "No telephone number is recorded."}</p>
+      {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
+    </>
   }
   if (stage === "forwarding") {
+    if (item.connectionMethod === "managed_business_number") {
+      return <p>Call forwarding instructions are not used for Managed Business Number. Record the destination mobile and assigned number in telephone registration, then verify managed routing.</p>
+    }
     const progress = item.forwardingProgress
     return <p>{progress ? `${progress.sharedCount} shared, ${progress.reviewCount} needing review, ${progress.draftCount} saved as draft, of ${progress.locationCount} locations.` : "No forwarding instructions are recorded."}</p>
   }
@@ -331,11 +338,17 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       : <Notice tone="blocked">Recording receptionist configuration is not enabled.</Notice>
   }
   if (command === "number") {
-    return flags.recordNumberAllocationEnabled
-      ? <RecordNumberAllocation item={item} providerLane={lane} explainUnavailable />
-      : <Notice tone="blocked">Recording a telephone number is not enabled.</Notice>
+    return <>
+      {flags.recordNumberAllocationEnabled
+        ? <RecordNumberAllocation item={item} providerLane={lane} explainUnavailable />
+        : <Notice tone="blocked">Recording a telephone number is not enabled.</Notice>}
+      {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
+    </>
   }
   if (command === "forwarding") {
+    if (item.connectionMethod === "managed_business_number") {
+      return <Notice tone="blocked">Call forwarding instructions are not used for Managed Business Number customers.</Notice>
+    }
     return flags.recordForwardingInstructionsEnabled && lane
       ? <RecordForwardingInstructions item={item} lane={lane} explainUnavailable />
       : <Notice tone="blocked">Recording forwarding instructions is not enabled. Sharing notes would not turn forwarding on.</Notice>

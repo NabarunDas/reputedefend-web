@@ -3,6 +3,8 @@
  * Used by both frontend form and backend API
  */
 
+import { telloyaManagedBusinessNumberEnabled } from "./managed-business-number"
+
 export type TelloyaPlanTier = "basic" | "growth" | "pro" | "custom" | ""
 
 export type VoicePreference = "female" | "male" | "no-preference" | ""
@@ -37,6 +39,10 @@ export type TelloyaEnquiryRequest = {
   // Overage interest
   overageInterested?: boolean
   overageMonthlyCapGbp?: number
+
+  // Connection preference. Interest only. Not a charge or a subscription.
+  connectionPreference?: "existing" | "managed" | "unsure" | ""
+  forwardingSupport?: "yes" | "no" | "unsure" | ""
   
   // Business details
   businessName: string
@@ -89,6 +95,8 @@ export type TelloyaEnquiryFieldErrors = {
   customPhoneNumbers?: string
   customLocations?: string
   overageMonthlyCapGbp?: string
+  connectionPreference?: string
+  forwardingSupport?: string
   businessName?: string
   country?: string
   trade?: string
@@ -100,6 +108,7 @@ export type TelloyaEnquiryFieldErrors = {
 
 export interface TelloyaEnquiryCapabilities {
   submissionEnabled: boolean
+  managedBusinessNumberEnabled?: boolean
 }
 
 /**
@@ -113,5 +122,8 @@ export interface TelloyaEnquiryCapabilities {
 export function getEnquiryCapabilities(env: Record<string, string | undefined> = process.env): TelloyaEnquiryCapabilities {
   // OFF by default until database persistence is deployed
   const enabled = env.TELLOYA_ENQUIRY_ENABLED?.trim() === "true"
-  return { submissionEnabled: enabled }
+  return {
+    submissionEnabled: enabled,
+    managedBusinessNumberEnabled: telloyaManagedBusinessNumberEnabled(env),
+  }
 }

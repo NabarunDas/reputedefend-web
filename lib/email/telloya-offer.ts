@@ -58,6 +58,7 @@ export type TelloyaOfferEmailInput = {
   basePrice: string
   guardText: string
   totalPrice: string
+  managedNumberText?: string | null
   customNotes?: string | null
   draftEstimate?: boolean
   reviewHref?: string | null
@@ -107,9 +108,11 @@ export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): Telloya
   const basePrice = input.basePrice.trim()
   const guardText = input.guardText.trim()
   const totalPrice = input.totalPrice.trim()
+  const managedNumberText = input.managedNumberText?.trim() || ""
   if (![planLabel, minutesText, basePrice, guardText, totalPrice].every(value => value.length > 0 && value.length <= 200)) {
     return null
   }
+  if (managedNumberText.length > 200) return null
   const name = input.customerName?.trim() || ""
   if (name.length > 120) return null
   const notes = input.customNotes?.trim() || ""
@@ -134,6 +137,7 @@ export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): Telloya
       { label: "Included minutes", value: minutesText },
       { label: "Monthly Telloya amount", value: basePrice },
       { label: "Relaunch Guard", value: guardText },
+      ...(managedNumberText ? [{ label: "Managed Business Number", value: managedNumberText }] : []),
       { label: "Recurring monthly total", value: totalPrice, emphasize: true },
     ],
   })

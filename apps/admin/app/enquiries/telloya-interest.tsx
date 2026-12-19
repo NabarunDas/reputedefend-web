@@ -1,4 +1,5 @@
 import type { EnquiryPayload } from "@/lib/enquiries/model"
+import { TelloyaConnectionDiscussion } from "./telloya-connection-discussion"
 
 const PLAN_LABELS: Record<string, string> = {
   basic: "Basic",
@@ -19,7 +20,17 @@ function Row({ label, value, note }: { label: string; value: string; note?: stri
   </>
 }
 
-export function TelloyaEnquiryInterest({ payload, enquiryRef }: { payload: EnquiryPayload; enquiryRef: string | null }) {
+export function TelloyaEnquiryInterest({
+  payload,
+  enquiryRef,
+  enquiryId,
+  version,
+}: {
+  payload: EnquiryPayload
+  enquiryRef: string | null
+  enquiryId?: string
+  version?: number
+}) {
   if (payload.source !== "telloya") return null
   const plan = provided(payload.planTier).toLowerCase()
   const planLabel = PLAN_LABELS[plan] ?? (plan ? plan : "Plan to be confirmed")
@@ -68,6 +79,39 @@ export function TelloyaEnquiryInterest({ payload, enquiryRef }: { payload: Enqui
           : "No Guard interest recorded"}
         note="This is not a Guard purchase. Admin confirms the paid location count when preparing the offer."
       />
+      <Row
+        label="Connection preference"
+        value={payload.connectionPreference === "managed"
+          ? "Dedicated business number"
+          : payload.connectionPreference === "existing"
+            ? "Keep existing telephone number"
+            : payload.connectionPreference === "unsure"
+              ? "Not sure — help me choose"
+              : "Not recorded"}
+        note="Customer enquiry preference only. Admin records the agreed connection method separately. This is not a charge."
+      />
+      <Row
+        label="Call forwarding support"
+        value={payload.forwardingSupport === "no"
+          ? "No, or problems experienced"
+          : payload.forwardingSupport === "yes"
+            ? "Yes"
+            : payload.forwardingSupport === "unsure"
+              ? "Not sure"
+              : "Not recorded"}
+        note={payload.forwardingSupport === "no"
+          ? "Managed Business Number may be a suitable alternative. Do not select the paid add-on automatically."
+          : "Does not change the commercial offer until Admin selects a connection method."}
+      />
+      <Row
+        label="Discussion record"
+        value={payload.agreedConnectionMethod === "managed_business_number"
+          ? "Managed Business Number discussed"
+          : payload.agreedConnectionMethod === "existing_forwarding"
+            ? "Existing number discussed"
+            : "Not yet agreed"}
+        note="Separate from the customer's enquiry preference and from the commercial offer selection."
+      />
       {plan === "custom" && <>
         <Row label="Quotation minutes" value={provided(payload.customMonthlyMinutes) || "Not recorded"} note="Required for a Custom quotation." />
         <Row label="Quotation calls" value={provided(payload.customMonthlyCalls) || "Not provided"} note="Optional." />
@@ -85,6 +129,13 @@ export function TelloyaEnquiryInterest({ payload, enquiryRef }: { payload: Enqui
       />
       <Row label="Privacy acknowledgement" value={payload.privacyAccepted ? "Acknowledged" : "Not acknowledged"} note="Required before the enquiry can be stored." />
     </dl>
+    {enquiryId && version != null ? (
+      <TelloyaConnectionDiscussion
+        enquiryId={enquiryId}
+        version={version}
+        current={payload.agreedConnectionMethod}
+      />
+    ) : null}
     <h3>Optional details</h3>
     <dl>
       <Row

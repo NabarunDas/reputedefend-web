@@ -202,6 +202,17 @@ export function OfferView({
                     </dd>
                   </div>
                 ) : null}
+                {offer.conditions.managedBusinessNumberIncluded && offer.conditions.managedBusinessNumberMinor != null ? (
+                  <div>
+                    <dt>Managed Business Number</dt>
+                    <dd>
+                      {pounds(offer.conditions.managedBusinessNumberMinor)} / month
+                      {offer.conditions.managedRoutingMinutes
+                        ? ` · ${offer.conditions.managedRoutingMinutes.toLocaleString("en-GB")} mobile routing minutes`
+                        : ""}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
               {offer.paymentConfirmed ? (
                 <p className="onboarding-banner" role="status">

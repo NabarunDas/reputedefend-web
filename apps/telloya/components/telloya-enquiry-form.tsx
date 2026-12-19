@@ -8,7 +8,8 @@ import { canonicalBusinessCountry } from "@shared/countries"
 import styles from "./telloya-enquiry-form.module.css"
 import type { TelloyaEnquiryRequest, TelloyaEnquiryResponse, TelloyaEnquiryCapabilities } from "@/lib/enquiry-contract"
 import { legalIdentity } from "@/lib/legal"
-import { telloyaPlans, relaunchGuardAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, commercialCopy, type TelloyaPlanTier } from "@/lib/pricing"
+import { telloyaPlans, relaunchGuardAddon, managedBusinessNumberAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, commercialCopy, type TelloyaPlanTier } from "@/lib/pricing"
+import type { TelloyaEnquiryConnectionPreference, TelloyaEnquiryForwardingSupport } from "@/lib/managed-business-number"
 import { sendTelloyaLeadConversion } from "@/lib/analytics"
 import { ENQUIRY_FETCH_TIMEOUT_MS, enquiryFetchTimedOut } from "@/lib/enquiry-http"
 
@@ -41,6 +42,8 @@ type EnquiryValues = {
   // Overage interest
   overageInterested: boolean
   overageMonthlyCapGbp: string
+  connectionPreference: TelloyaEnquiryConnectionPreference
+  forwardingSupport: TelloyaEnquiryForwardingSupport
   // Business details
   businessName: string
   country: string
@@ -77,6 +80,8 @@ const INITIAL_VALUES: EnquiryValues = {
   additionalLanguages: "",
   overageInterested: false,
   overageMonthlyCapGbp: "",
+  connectionPreference: "",
+  forwardingSupport: "",
   businessName: "",
   country: "",
   trade: "",
@@ -178,13 +183,16 @@ export function TelloyaEnquiryForm({
   initialPlanTier = "", 
   initialGuardInterested = false,
   initialRequestIntent = "",
+  initialConnectionPreference = "",
 }: { 
   capabilities?: TelloyaEnquiryCapabilities; 
   initialPlanTier?: PlanTierInterest;
   initialGuardInterested?: boolean;
   initialRequestIntent?: "personalised-demo" | "";
+  initialConnectionPreference?: TelloyaEnquiryConnectionPreference;
 }) {
   const submissionEnabled = capabilities?.submissionEnabled ?? false
+  const managedNumberEnabled = capabilities?.managedBusinessNumberEnabled === true
   const requestIntent = initialRequestIntent === "personalised-demo" ? "personalised-demo" : ""
   const demoRequest = requestIntent === "personalised-demo"
   const [step, setStep] = useState<1 | 2>(1)
@@ -194,7 +202,8 @@ export function TelloyaEnquiryForm({
   const [values, setValues] = useState<EnquiryValues>({ 
     ...INITIAL_VALUES, 
     planTier: initialPlanTier,
-    guardInterested: initialGuardInterested 
+    guardInterested: initialGuardInterested,
+    connectionPreference: initialConnectionPreference,
   })
   const [errors, setErrors] = useState<EnquiryFieldErrors>({})
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle")
@@ -444,6 +453,12 @@ export function TelloyaEnquiryForm({
       additionalLanguages: values.additionalLanguages || undefined,
       overageInterested: omitPlan ? false : values.overageInterested,
       overageMonthlyCapGbp,
+      ...(managedNumberEnabled && values.connectionPreference
+        ? { connectionPreference: values.connectionPreference }
+        : {}),
+      ...(managedNumberEnabled && values.forwardingSupport
+        ? { forwardingSupport: values.forwardingSupport }
+        : {}),
       businessName: values.businessName,
       country: values.country,
       trade: values.trade,
@@ -661,8 +676,15 @@ export function TelloyaEnquiryForm({
 
   const selectedPlan = telloyaPlans.find((plan) => plan.tier === values.planTier)
   const guardLocations = strictWholeNumber(values.guardLocationCount, 1, 999)
-  const indicativeMonthlyTotal = selectedPlan?.monthlyPriceGbp != null && values.guardInterested && typeof guardLocations === "number"
-    ? calculateCombinedPrice(selectedPlan.monthlyPriceGbp, guardLocations)
+  const indicativeMonthlyTotal = selectedPlan?.monthlyPriceGbp != null && (
+    (values.guardInterested && typeof guardLocations === "number")
+    || (managedNumberEnabled && values.connectionPreference === "managed")
+  )
+    ? calculateCombinedPrice(
+      selectedPlan.monthlyPriceGbp,
+      values.guardInterested && typeof guardLocations === "number" ? guardLocations : 0,
+      managedNumberEnabled && values.connectionPreference === "managed",
+    )
     : null
 
   return (
@@ -1067,6 +1089,61 @@ export function TelloyaEnquiryForm({
                   ))}
                 </select>
               </Field>
+            )}
+            {managedNumberEnabled && (
+              <fieldset className={styles.options} aria-describedby={`${formId}-connection-note`}>
+                <legend>How would you like to connect Telloya to your business?</legend>
+                <p id={`${formId}-connection-note`} className={styles.sectionNote}>
+                  You can change this later. Selecting a dedicated number records interest only and does not create a charge.
+                </p>
+                {([
+                  ["existing", "Keep my existing telephone number", "Included."],
+                  ["managed", "Get a dedicated business number", `Additional ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)}/month.`],
+                  ["unsure", "Not sure", "Help me choose."],
+                ] as const).map(([value, label, copy]) => (
+                  <label key={value} className={`${styles.option} ${values.connectionPreference === value ? styles.optionSelected : ""}`}>
+                    <input
+                      type="radio"
+                      name="connectionPreference"
+                      value={value}
+                      checked={values.connectionPreference === value}
+                      onChange={() => update("connectionPreference", value)}
+                    />
+                    <span className={styles.optionMark} aria-hidden="true">{values.connectionPreference === value && <Check size={14} />}</span>
+                    <span>
+                      <span className={styles.optionLabel}>{label}</span>
+                      <span className={styles.optionCopy}>{copy}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {managedNumberEnabled && values.connectionPreference !== "managed" && (
+              <fieldset className={styles.options}>
+                <legend>Does your telephone provider support call forwarding?</legend>
+                {([
+                  ["yes", "Yes"],
+                  ["no", "No, or I have experienced problems"],
+                  ["unsure", "Not sure"],
+                ] as const).map(([value, label]) => (
+                  <label key={value} className={`${styles.option} ${values.forwardingSupport === value ? styles.optionSelected : ""}`}>
+                    <input
+                      type="radio"
+                      name="forwardingSupport"
+                      value={value}
+                      checked={values.forwardingSupport === value}
+                      onChange={() => update("forwardingSupport", value)}
+                    />
+                    <span className={styles.optionMark} aria-hidden="true">{values.forwardingSupport === value && <Check size={14} />}</span>
+                    <span className={styles.optionLabel}>{label}</span>
+                  </label>
+                ))}
+                {values.forwardingSupport === "no" && (
+                  <p className={styles.sectionNote} role="note">
+                    Managed Business Number may be a suitable alternative. It is not selected automatically. You can choose a dedicated number above if you want to discuss it.
+                  </p>
+                )}
+              </fieldset>
             )}
             <button
               type="button"

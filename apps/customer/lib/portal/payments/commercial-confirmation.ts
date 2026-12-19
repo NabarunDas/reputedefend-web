@@ -193,6 +193,14 @@ export type CommercialReceiptDocument = {
   periodStart: string
   periodEnd: string
   paymentScope: "initial_settlement" | "renewal_settlement"
+  /** Authoritative accepted-offer lines when the snapshot is present. */
+  lines?: CommercialReceiptLine[]
+}
+
+export type CommercialReceiptLine = {
+  description: string
+  detail?: string | null
+  amountMinor: number
 }
 
 export type CommercialReceiptSummary = {
@@ -286,6 +294,8 @@ export function parseCommercialReceiptDocument(
   const periodEnd = instant(body.periodEnd)
   if (!paidAt || !periodStart || !periodEnd) return null
   if (body.paymentScope !== "initial_settlement" && body.paymentScope !== "renewal_settlement") return null
+  const lines = parseCommercialReceiptLines(body.lines, body.amountMinor as number)
+  if (lines === null) return null
   return {
     selector: expectedSelector,
     transactionRef: body.transactionRef,
@@ -304,7 +314,30 @@ export function parseCommercialReceiptDocument(
     periodStart,
     periodEnd,
     paymentScope: body.paymentScope,
+    ...(lines ? { lines } : {}),
   }
+}
+
+function parseCommercialReceiptLines(value: unknown, totalMinor: number): CommercialReceiptLine[] | null | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length < 1) return null
+  const lines: CommercialReceiptLine[] = []
+  let sum = 0
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null
+    const row = item as Record<string, unknown>
+    if (typeof row.description !== "string" || row.description.trim().length === 0 || row.description.length > 120) return null
+    if (row.detail != null && (typeof row.detail !== "string" || row.detail.length > 200)) return null
+    if (!Number.isInteger(row.amountMinor) || (row.amountMinor as number) < 1) return null
+    sum += row.amountMinor as number
+    lines.push({
+      description: row.description.trim(),
+      detail: typeof row.detail === "string" && row.detail.trim() ? row.detail.trim() : null,
+      amountMinor: row.amountMinor as number,
+    })
+  }
+  if (sum !== totalMinor) return null
+  return lines
 }
 
 export function parseCommercialReceiptSummaries(value: unknown): CommercialReceiptSummary[] | null {

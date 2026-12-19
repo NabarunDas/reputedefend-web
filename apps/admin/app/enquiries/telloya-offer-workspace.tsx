@@ -22,6 +22,7 @@ import {
   type TelloyaOfferDraftSelection,
 } from "@/lib/commercial/telloya-offer-draft"
 import { formatGbpPence } from "@/lib/commercial/telloya-offer"
+import { telloyaManagedBusinessNumberEnabled } from "../../../telloya/lib/managed-business-number"
 import {
   purchaserStatusLabel,
   type QuoteReadiness,
@@ -56,6 +57,7 @@ function selectionFromPanel(draft: TelloyaOfferDraftPanel, planTier: string | nu
       guardLocationIds: draft.guardLocationIds,
       overageOptIn: draft.overageOptIn,
       overageCapPence: draft.overageCapPence,
+      proposedManagedBusinessNumber: draft.proposedManagedBusinessNumber,
       notes: draft.notes,
       version: draft.version,
     }
@@ -128,6 +130,7 @@ export function TelloyaOfferWorkspace({
     customAmountPence: draft.customAmountPence,
     customIncludedMinutes: draft.customIncludedMinutes,
     proposedGuardQuantity: draft.guardLocationIds.length > 0 ? draft.guardLocationIds.length : draft.proposedGuardQuantity,
+    proposedManagedBusinessNumber: draft.proposedManagedBusinessNumber,
     overageOptIn: draft.overageOptIn,
     overageCapPence: draft.overageCapPence,
   }), [draft])
@@ -351,6 +354,7 @@ export function TelloyaOfferWorkspace({
           customRequirements: draft.planTier === "custom" ? draft.customRequirements : "",
           proposedGuardQuantity: draft.proposedGuardQuantity,
           guardLocationIds: draft.guardLocationIds,
+          proposedManagedBusinessNumber: draft.proposedManagedBusinessNumber,
           overageOptIn: draft.overageOptIn,
           overageCapPence: draft.overageCapPence,
           notes: draft.notes,
@@ -531,6 +535,32 @@ export function TelloyaOfferWorkspace({
           <p className="muted">Included minutes must be confirmed before an official Custom offer can be prepared. A Custom amount is a proposed price only until commercial approval creates a matching approved plan version.</p>
         </details>
       </>}
+
+      {telloyaManagedBusinessNumberEnabled() ? <>
+        <h3>Telephone connection</h3>
+        <p className="muted">Existing number remains the default. Managed Business Number requires explicit selection and costs {formatGbpPence(telloyaDraftPricingFacts.managedBusinessNumberPence)} / month with {telloyaDraftPricingFacts.managedBusinessNumberRoutingMinutes.toLocaleString("en-GB")} included mobile routing minutes. Enquiry preference is shown above and is not this selection.</p>
+        <fieldset disabled={draftLocked}>
+          <legend className="sr-only">Telephone connection</legend>
+          <label className="checkbox">
+            <input
+              type="radio"
+              name="telephone-connection"
+              checked={!draft.proposedManagedBusinessNumber}
+              onChange={() => setDraft(current => ({ ...current, proposedManagedBusinessNumber: false }))}
+            />
+            Existing number · Included · Customer-managed call forwarding
+          </label>
+          <label className="checkbox">
+            <input
+              type="radio"
+              name="telephone-connection"
+              checked={draft.proposedManagedBusinessNumber}
+              onChange={() => setDraft(current => ({ ...current, proposedManagedBusinessNumber: true }))}
+            />
+            Managed Business Number · {formatGbpPence(telloyaDraftPricingFacts.managedBusinessNumberPence)}/month · Telloya-managed routing
+          </label>
+        </fieldset>
+      </> : null}
 
       <h3>Relaunch Guard</h3>
       <p className="muted">Optional at {formatGbpPence(telloyaDraftPricingFacts.guardUnitPence)} per location / month. Off by default. Guard locations are chosen separately from the single Telloya receptionist operating location and do not add receptionist capacity.</p>

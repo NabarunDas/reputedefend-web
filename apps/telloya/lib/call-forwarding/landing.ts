@@ -37,6 +37,7 @@ export const callForwardingLanding = {
     points: [
       "Keep your existing number and settings unchanged while we explore options.",
       "Your provider can confirm whether another plan or business telephone service would support the connection you need.",
+      "Telloya can also discuss a dedicated managed business number that rings your existing mobile first, without call forwarding.",
     ],
   },
   faq: [

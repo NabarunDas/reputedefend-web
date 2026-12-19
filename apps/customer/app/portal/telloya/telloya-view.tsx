@@ -364,6 +364,28 @@ export function TelloyaOverviewView({
 
       </div>
       <aside className="telloya-home-side">
+        {usage?.connectionMethod === "managed_business_number" ? (
+          <section className="telloya-panel-card" aria-labelledby="telloya-phone-service">
+            <h2 id="telloya-phone-service">Your telephone service</h2>
+            <p>
+              Managed Business Number
+              {usage.managedNumberDisplay ? ` · ${usage.managedNumberDisplay}` : ""}
+            </p>
+            <p>{usage.managedNumberStatus === "connected" ? "Connected" : usage.managedNumberStatus === "configured" ? "Configured" : "Awaiting Telloya allocation"}</p>
+            <p>Calls ring your registered mobile before going to Telloya.</p>
+            {usage.routingIncludedMinutes != null && usage.routingUsedMinutes != null ? (
+              <dl className="telloya-usage-lines">
+                <div><dt>Mobile routing minutes</dt><dd>{usage.routingUsedMinutes} / {usage.routingIncludedMinutes}</dd></div>
+              </dl>
+            ) : null}
+            {usage.routingIncludedMinutes != null && usage.routingUsedMinutes != null && usage.routingUsedMinutes >= usage.routingIncludedMinutes ? (
+              <p role="status">Your included mobile routing minutes have been used. Calls to your business number are now going directly to your Telloya AI receptionist, subject to your remaining AI allowance.</p>
+            ) : (
+              <p>When your mobile routing allowance is used, calls will go directly to your AI receptionist.</p>
+            )}
+            {usage.routingPeriodEnd ? <p>Routing minutes reset on {usage.routingPeriodEnd}.</p> : null}
+          </section>
+        ) : null}
         <section className="telloya-panel-card" aria-labelledby="telloya-usage-side">
           <h2 id="telloya-usage-side">Plan usage</h2>
           {usedMinutes != null || includedMinutes != null || remainingMinutes != null ? (

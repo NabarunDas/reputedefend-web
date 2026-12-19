@@ -239,4 +239,35 @@ describe("Telephone connection help", () => {
     expect(screen.getByRole("heading", { name: "Confirm your business number." })).toBeTruthy()
     expect(screen.queryByText("+441632960441")).toBeNull()
   })
+
+  it("does not show forwarding instructions or a forwarding test for Managed Business Number", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        connectionMethod="managed_business_number"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "ABC Plumbing",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "ready",
+          e164: "+441632960888",
+          forwardingLabel: null,
+          carrierName: null,
+          existingNumberMasked: "+447*******0123",
+          customerConfirmed: false,
+          withdrawn: false,
+          checkStatus: "verified",
+        }]}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Managed business number" })).toBeTruthy()
+    expect(screen.getByText("Assigned business number: +441632960888")).toBeTruthy()
+    expect(screen.getByText("The managed connection has been verified.")).toBeTruthy()
+    expect(screen.queryByText("Connected")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Need help forwarding your calls?" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /call forwarding/i })).toBeNull()
+    expect(screen.queryByText(/Do not change your telephone settings/)).toBeNull()
+  })
 })

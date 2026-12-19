@@ -4,6 +4,12 @@
  */
 
 import { canonicalBusinessCountry } from "@shared/countries"
+import {
+  isTelloyaEnquiryConnectionPreference,
+  isTelloyaEnquiryForwardingSupport,
+  type TelloyaEnquiryConnectionPreference,
+  type TelloyaEnquiryForwardingSupport,
+} from "./managed-business-number"
 
 export const TELLOYA_PRODUCTS = ["telloya", "complete", ""] as const
 export type TelloyaProduct = (typeof TELLOYA_PRODUCTS)[number]
@@ -82,6 +88,10 @@ export type TelloyaEnquiryInput = {
   overageInterested?: boolean
   overageMonthlyCapGbp?: number
 
+  // Connection preference. Interest only. Not a charge.
+  connectionPreference?: TelloyaEnquiryConnectionPreference
+  forwardingSupport?: TelloyaEnquiryForwardingSupport
+
   // Requirements
   missedCallProblem?: string
   phoneSetup?: string
@@ -134,6 +144,8 @@ const STRING_FIELDS = [
   "primaryLanguage",
   "speakingStyle",
   "additionalLanguages",
+  "connectionPreference",
+  "forwardingSupport",
   "missedCallProblem",
   "phoneSetup",
   "contactPreference",
@@ -270,6 +282,16 @@ export function validateTelloyaEnquiry(raw: unknown): TelloyaEnquiryValidation {
       return { valid: false, error: PROCESS_ERROR }
     }
   }
+  if ("connectionPreference" in input && input.connectionPreference != null && asString(input.connectionPreference) !== "") {
+    if (!isTelloyaEnquiryConnectionPreference(asString(input.connectionPreference))) {
+      return { valid: false, error: PROCESS_ERROR }
+    }
+  }
+  if ("forwardingSupport" in input && input.forwardingSupport != null && asString(input.forwardingSupport) !== "") {
+    if (!isTelloyaEnquiryForwardingSupport(asString(input.forwardingSupport))) {
+      return { valid: false, error: PROCESS_ERROR }
+    }
+  }
 
   // Ensure source is telloya
   const source = normalizeTelloyaText(asString(input.source))
@@ -308,6 +330,12 @@ export function validateTelloyaEnquiry(raw: unknown): TelloyaEnquiryValidation {
     additionalLanguages: input.additionalLanguages ? normalizeTelloyaText(asString(input.additionalLanguages)) : undefined,
     overageInterested: asBoolean(input.overageInterested),
     overageMonthlyCapGbp,
+    connectionPreference: input.connectionPreference
+      ? normalizeTelloyaText(asString(input.connectionPreference)) as TelloyaEnquiryConnectionPreference
+      : undefined,
+    forwardingSupport: input.forwardingSupport
+      ? normalizeTelloyaText(asString(input.forwardingSupport)) as TelloyaEnquiryForwardingSupport
+      : undefined,
     missedCallProblem: input.missedCallProblem ? normalizeTelloyaText(asString(input.missedCallProblem)) : undefined,
     phoneSetup: input.phoneSetup ? normalizeTelloyaText(asString(input.phoneSetup)) : undefined,
     contactPreference: input.contactPreference ? normalizeTelloyaText(asString(input.contactPreference)) : undefined,
@@ -334,6 +362,8 @@ function calculateDetailsLength(data: TelloyaEnquiryInput): number {
   
   if (data.planTier) parts.push(`Plan tier: ${data.planTier}`)
   if (data.guardInterested) parts.push(`Guard interested: Yes (${data.guardLocationCount || 0} locations)`)
+  if (data.connectionPreference) parts.push(`Connection preference: ${data.connectionPreference}`)
+  if (data.forwardingSupport) parts.push(`Forwarding support: ${data.forwardingSupport}`)
   
   if (data.planTier === "custom") {
     const customParts: string[] = []
@@ -566,6 +596,12 @@ export function telloyaEnquiryToPayload(data: TelloyaEnquiryInput) {
   if (data.guardInterested) {
     detailsParts.push(`Guard interested: Yes (${data.guardLocationCount || 0} locations)`)
   }
+  if (data.connectionPreference) {
+    detailsParts.push(`Connection preference: ${data.connectionPreference}`)
+  }
+  if (data.forwardingSupport) {
+    detailsParts.push(`Forwarding support: ${data.forwardingSupport}`)
+  }
   
   if (data.planTier === "custom") {
     const customParts: string[] = []
@@ -638,6 +674,8 @@ export function telloyaEnquiryToPayload(data: TelloyaEnquiryInput) {
     additionalLanguages: data.additionalLanguages,
     overageInterested: data.overageInterested || false,
     overageMonthlyCapGbp: data.overageMonthlyCapGbp,
+    connectionPreference: data.connectionPreference || "",
+    forwardingSupport: data.forwardingSupport || "",
     missedCallProblem: data.missedCallProblem || "",
     phoneSetup: data.phoneSetup || "",
     contactPreference: data.contactPreference || "",

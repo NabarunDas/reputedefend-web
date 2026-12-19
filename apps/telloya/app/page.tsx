@@ -19,9 +19,10 @@ import {
 import { TelloyaStreamPlayer } from "@/components/telloya-stream-player"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { homepageContent } from "@/lib/content"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import styles from "./homepage.module.css"
 
-const { seo, hero, problem, howItWorks, benefits, example, audience, plans, faq, personalisedDemo, finalCta } = homepageContent
+const { seo, hero, problem, howItWorks, connectionChoice, benefits, example, audience, plans, faq, personalisedDemo, finalCta } = homepageContent
 
 export const metadata: Metadata = {
   title: absolutePageTitle(seo.title),
@@ -178,6 +179,34 @@ export default function Home() {
             <span>{howItWorks.note}</span>
           </p>
         </section>
+
+        {telloyaManagedBusinessNumberEnabled() ? (
+          <section className={styles.connection} aria-labelledby="connection-title">
+            <div className={styles.sectionHeader}>
+              <div>
+                <Eyebrow>{connectionChoice.eyebrow}</Eyebrow>
+                <h2 id="connection-title">{connectionChoice.title}</h2>
+              </div>
+              <p>{connectionChoice.lead}</p>
+            </div>
+            <div className={styles.connectionGrid}>
+              {connectionChoice.options.map((option) => (
+                <article key={option.title} className={styles.connectionCard}>
+                  <h3>{option.title}</h3>
+                  <p>{option.text}</p>
+                </article>
+              ))}
+            </div>
+            <p className={styles.connectionPrice}>{connectionChoice.price}</p>
+            <Link href={connectionChoice.href} className={styles.primaryCta}>
+              {connectionChoice.cta} <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+            <p className={styles.processNote}>
+              <Check size={16} aria-hidden="true" />
+              <span>{connectionChoice.note}</span>
+            </p>
+          </section>
+        ) : null}
 
         <section className={styles.benefits} aria-labelledby="benefits-title">
           <div className={styles.sectionHeader}>

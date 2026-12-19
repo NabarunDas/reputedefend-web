@@ -1,8 +1,9 @@
 /**
  * Canonical Telloya pricing configuration
- * 
+ *
  * This is the single source of truth for all Telloya plan prices,
- * minute allowances, and Relaunch Guard add-on pricing.
+ * minute allowances, Relaunch Guard add-on pricing, and Managed
+ * Business Number add-on pricing.
  */
 
 export type TelloyaPlanTier = "basic" | "growth" | "pro" | "custom"
@@ -26,6 +27,14 @@ export interface OveragePolicy {
   pricePerMinuteGbp: number
   requiresOptIn: boolean
   requiresSpendingCap: boolean
+}
+
+export interface ManagedBusinessNumberAddon {
+  monthlyPriceGbp: number
+  routingMinutesPerPeriod: number
+  name: string
+  description: string
+  infoPath: string
 }
 
 /**
@@ -71,6 +80,18 @@ export const relaunchGuardAddon: RelaunchGuardAddon = {
 } as const
 
 /**
+ * Optional dedicated UK business number with Telloya-managed mobile routing.
+ * Independent of Relaunch Guard. One per standard subscription.
+ */
+export const managedBusinessNumberAddon: ManagedBusinessNumberAddon = {
+  monthlyPriceGbp: 9.99,
+  routingMinutesPerPeriod: 1000,
+  name: "Managed Business Number",
+  description: "Dedicated UK business number that rings the customer's existing mobile first",
+  infoPath: "/business-number",
+} as const
+
+/**
  * Overage and additional usage policy
  */
 export const overagePolicy: OveragePolicy = {
@@ -83,7 +104,7 @@ export const overagePolicy: OveragePolicy = {
  * Core capabilities shared across all plans
  */
 export const coreTelloyaCapabilities = [
-  "AI answering for eligible forwarded missed calls",
+  "AI answering for eligible missed calls",
   "Business-specific greeting and configuration",
   "Conversational enquiry collection",
   "Caller contact and service requirements",
@@ -98,14 +119,31 @@ export function getPlanByTier(tier: TelloyaPlanTier): TelloyaPlan | undefined {
   return telloyaPlans.find((p) => p.tier === tier)
 }
 
+function poundsToPence(pounds: number): number {
+  return Math.round(pounds * 100)
+}
+
 /**
- * Calculate combined monthly price for a fixed plan plus Guard add-on
+ * Calculate combined monthly price for a fixed plan plus optional add-ons.
+ * Guard is per location. Managed Business Number is 0 or 1 per subscription.
  */
 export function calculateCombinedPrice(
   planPriceGbp: number,
-  guardLocations: number
+  guardLocations: number,
+  managedBusinessNumber = false,
 ): number {
-  return planPriceGbp + relaunchGuardAddon.pricePerLocationGbp * guardLocations
+  return calculateCombinedPricePence(planPriceGbp, guardLocations, managedBusinessNumber) / 100
+}
+
+export function calculateCombinedPricePence(
+  planPriceGbp: number,
+  guardLocations: number,
+  managedBusinessNumber = false,
+): number {
+  const plan = poundsToPence(planPriceGbp)
+  const guard = poundsToPence(relaunchGuardAddon.pricePerLocationGbp) * guardLocations
+  const managed = managedBusinessNumber ? poundsToPence(managedBusinessNumberAddon.monthlyPriceGbp) : 0
+  return plan + guard + managed
 }
 
 /**
@@ -146,5 +184,10 @@ export const commercialCopy = {
   voiceProvider:
     "These are configuration preferences, not guaranteed offerings. Available combinations depend on the selected voice provider and technical compatibility.",
   international:
-    "Conditional forwarding, number provisioning and available voices depend on the customer's provider and location.",
+    "Number provisioning, available voices, and how Telloya connects to your telephone service depend on the customer's provider and location.",
+  managedNumberPriceBasis:
+    `Optional Managed Business Number costs ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month.`,
+  managedNumberRouting:
+    `${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes are included each monthly billing period. Routing minutes remaining at period end expire.`,
+  managedNumberIndependence: "Relaunch Guard remains a separate optional add-on.",
 } as const

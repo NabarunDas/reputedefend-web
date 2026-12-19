@@ -3,9 +3,12 @@ import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { howItWorksContent } from "@/lib/content"
+import { homepageContent } from "@/lib/content"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import styles from "./how-it-works.module.css"
 
 const { seo, hero, journey, experience, setup, limitations, cta } = howItWorksContent
+const connectionChoice = homepageContent.connectionChoice
 
 export const metadata: Metadata = {
   title: absolutePageTitle(seo.title),
@@ -71,6 +74,31 @@ export default function HowItWorks() {
             </Link>
           </div>
         </section>
+
+        {telloyaManagedBusinessNumberEnabled() ? (
+          <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="connection-title">
+            <div className={styles.sectionHeader}>
+              <h2 id="connection-title" className={styles.sectionTitle}>
+                {connectionChoice.title}
+              </h2>
+              <p className={styles.sectionLead}>{connectionChoice.lead}</p>
+            </div>
+            <div className={styles.setupGrid}>
+              {connectionChoice.options.map((option) => (
+                <article key={option.title} className={styles.setupCard}>
+                  <h3>{option.title}</h3>
+                  <p>{option.text}</p>
+                </article>
+              ))}
+            </div>
+            <p className={styles.setupNote}>{connectionChoice.price}. {connectionChoice.note}</p>
+            <p className={styles.setupNote}>
+              <Link className={styles.exampleLink} href={connectionChoice.href}>
+                {connectionChoice.cta} <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            </p>
+          </section>
+        ) : null}
 
         {/* Setup */}
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="setup-title">

@@ -62,6 +62,17 @@ describe("Telloya premium offer email", () => {
     expect(telloyaOfferFromDisplay("other@example.com")).toBe("other@example.com")
   })
 
+  it("adds Managed Business Number only when the add-on is in the offer", () => {
+    const withAddon = composeTelloyaOfferEmail({
+      ...sample,
+      managedNumberText: "Managed Business Number included at £9.99 / month with 1,000 mobile routing minutes",
+      totalPrice: "£58.99",
+    })
+    expect(withAddon?.html).toContain("Managed Business Number")
+    expect(withAddon?.html).toContain("£58.99")
+    expect(composeTelloyaOfferEmail(sample)?.html).not.toContain("Managed Business Number")
+  })
+
   it("keeps draft estimates non-actionable and refuses untrusted review links", () => {
     const draft = composeTelloyaOfferEmail({ ...sample, draftEstimate: true, reviewHref: null })
     expect(draft?.subject).toContain("[Draft estimate]")

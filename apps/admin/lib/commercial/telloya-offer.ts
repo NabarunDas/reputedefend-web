@@ -16,6 +16,8 @@ export type TelloyaOfferVersion = {
   includedMinutes: number | null
   guardLocations: number
   guardAmountPence: number
+  managedBusinessNumber: boolean
+  managedAmountPence: number
   monthlyTotalPence: number | null
   voiceLocations: number
   phoneNumbers: number
@@ -36,6 +38,7 @@ export type TelloyaOfferInput = {
   amountPence: number | null
   includedMinutes: number | null
   guardLocations: number
+  managedBusinessNumber?: boolean
   voiceLocations: number
   phoneNumbers: number
   overageOptIn: boolean
@@ -95,8 +98,10 @@ export function prepareTelloyaOffer(existing: TelloyaOfferVersion[], input: Tell
   const blockers = blockersFor(input)
   const planCode = input.planCode as TelloyaPlanCode
   const guardAmountPence = Number.isInteger(input.guardLocations) && input.guardLocations >= 0 ? input.guardLocations * telloyaGuardLocationPence : 0
+  const managedBusinessNumber = input.managedBusinessNumber === true
+  const managedAmountPence = managedBusinessNumber ? 999 : 0
   const priced = input.amountPence !== null && !blockers.includes("price_not_approved") && !blockers.includes("custom_requires_owner_approval") && !blockers.includes("invalid_guard_locations")
-  const monthlyTotalPence = priced && input.amountPence !== null ? input.amountPence + guardAmountPence : null
+  const monthlyTotalPence = priced && input.amountPence !== null ? input.amountPence + guardAmountPence + managedAmountPence : null
   const terms = {
     planCode,
     planVersionId: input.planVersionId,
@@ -104,6 +109,8 @@ export function prepareTelloyaOffer(existing: TelloyaOfferVersion[], input: Tell
     includedMinutes: input.includedMinutes,
     guardLocations: input.guardLocations,
     guardAmountPence,
+    managedBusinessNumber,
+    managedAmountPence,
     monthlyTotalPence,
     voiceLocations: input.voiceLocations,
     phoneNumbers: input.phoneNumbers,
@@ -131,6 +138,8 @@ export function prepareTelloyaOffer(existing: TelloyaOfferVersion[], input: Tell
     includedMinutes: input.includedMinutes,
     guardLocations: input.guardLocations,
     guardAmountPence,
+    managedBusinessNumber,
+    managedAmountPence,
     monthlyTotalPence,
     voiceLocations: input.voiceLocations,
     phoneNumbers: input.phoneNumbers,

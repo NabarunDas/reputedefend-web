@@ -16,12 +16,14 @@ export function ConnectionForm({
   locations,
   summaries = [],
   recordView = false,
+  connectionMethod = "existing_forwarding",
 }: {
   reference: string
   businessName: string
   locations: readonly ConnectionLocation[]
   summaries?: readonly TestSummary[]
   recordView?: boolean
+  connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
 }) {
   const actionable = locations.filter(location => location.stage === "ready" || location.stage === "guide_acknowledged" || location.stage === "failed" || location.stage === "confirmed")
   const [locationId, setLocationId] = useState(actionable[0]?.locationId ?? locations[0]?.locationId ?? "")
@@ -46,6 +48,18 @@ export function ConnectionForm({
     void markTestSummaryViewed(reference, shownLocation, shownSummary)
   }, [recordView, reference, shownLocation, shownSummary])
   if (!place) return null
+  if (connectionMethod === "managed_business_number") {
+    return (
+      <form className="setup-form" aria-labelledby="managed-connection-title">
+        <h1 id="managed-connection-title">Managed business number</h1>
+        <p>Calls will ring your existing mobile first. You do not need to configure call forwarding.</p>
+        <p>Telloya assigns and configures the dedicated business number. This page will show that number when it is ready, and will confirm when the connection has been verified.</p>
+        <p>Advertise the new business number. Callers must dial it to use Telloya routing. Calls to your original mobile are not intercepted.</p>
+        {place.e164 ? <p>Assigned business number: {place.e164}</p> : <p>Awaiting Telloya number allocation and configuration.</p>}
+        {place.checkStatus === "verified" ? <p role="status">The managed connection has been verified.</p> : null}
+      </form>
+    )
+  }
   const assistance = providerConnectionAssistance(place.carrierName)
   const guideShared = place.guideShared === true && !place.e164
   const assistedOnly = Boolean(place.carrierName?.trim()) && (assistance.unsupported || (assistance.needsAssistance && !guideShared))

@@ -20,11 +20,12 @@ export const metadata: Metadata = {
 export default async function EnquirePage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string | string[]; product?: string | string[]; intent?: string | string[] }>
+  searchParams: Promise<{ plan?: string | string[]; product?: string | string[]; intent?: string | string[]; connection?: string | string[] }>
 }) {
   const capabilities = getEnquiryCapabilities()
   const params = await searchParams
   const intentParam = Array.isArray(params.intent) ? params.intent[0] : params.intent
+  const connectionParam = Array.isArray(params.connection) ? params.connection[0] : params.connection
   const initialRequestIntent = intentParam === "personalised-demo" ? "personalised-demo" : ""
   const demoRequest = initialRequestIntent === "personalised-demo"
   
@@ -36,6 +37,10 @@ export default async function EnquirePage({
   
   let initialPlanTier: "" | "basic" | "growth" | "pro" | "custom" = ""
   let initialGuardInterested = false
+  const initialConnectionPreference = capabilities.managedBusinessNumberEnabled
+    && (connectionParam === "managed" || connectionParam === "existing" || connectionParam === "unsure")
+    ? connectionParam
+    : ""
   
   // New plan parameter takes precedence
   if (planParam === "basic" || planParam === "growth" || planParam === "pro" || planParam === "custom") {
@@ -69,7 +74,13 @@ export default async function EnquirePage({
 
       <div className={styles.main}>
         <div className={styles.formColumn}>
-          <TelloyaEnquiryForm capabilities={capabilities} initialPlanTier={initialPlanTier} initialGuardInterested={initialGuardInterested} initialRequestIntent={initialRequestIntent} />
+          <TelloyaEnquiryForm
+            capabilities={capabilities}
+            initialPlanTier={initialPlanTier}
+            initialGuardInterested={initialGuardInterested}
+            initialRequestIntent={initialRequestIntent}
+            initialConnectionPreference={initialConnectionPreference}
+          />
           <aside className={styles.aside}>
             <section className={styles.process} aria-labelledby="next-title">
               <h2 id="next-title">What happens next</h2>
@@ -109,7 +120,7 @@ export default async function EnquirePage({
                     </li>
                     <li>
                       <span className={styles.step} aria-hidden="true">4</span>
-                      <p>If you go ahead — We agree your greeting and questions, then help you test call forwarding.</p>
+                      <p>If you go ahead — We agree your greeting and questions, then help you test the agreed connection.</p>
                     </li>
                   </>
                 )}

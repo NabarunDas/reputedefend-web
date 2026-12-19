@@ -144,12 +144,15 @@ describe("Telloya activation controls over HTTP", () => {
   })
 
   it("reports that a customer release stays closed", async () => {
-    mocks.rpc.mockResolvedValue({
-      status: "denied",
-      reason: "live_constraint_present",
-      live: false,
-      activationPermitted: false,
-      requirements: draftPreview().requirements,
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(false)
+      return Promise.resolve({
+        status: "denied",
+        reason: "live_constraint_present",
+        live: false,
+        activationPermitted: false,
+        requirements: draftPreview().requirements,
+      })
     })
     const response = await POST(req({
       operation: "release",
@@ -163,5 +166,45 @@ describe("Telloya activation controls over HTTP", () => {
       live: false,
       activationPermitted: false,
     })
+  })
+
+  it("does not activate when managed verification is outstanding", async () => {
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(true)
+      return Promise.resolve({ status: "live", live: true })
+    })
+    const response = await POST(req({
+      operation: "release",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      reason: "managed_connection_unverified",
+      live: false,
+      activationPermitted: false,
+    })
+    expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_telloya_activation_command_v1")).toBe(false)
+  })
+
+  it("does not swallow a managed verification error and proceed", async () => {
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.reject(new Error("missing rpc"))
+      return Promise.resolve({ status: "live", live: true })
+    })
+    const response = await POST(req({
+      operation: "evaluate",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+    }))
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({
+      reason: "managed_connection_unverified",
+      live: false,
+      activationPermitted: false,
+    })
+    expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_telloya_activation_command_v1")).toBe(false)
   })
 })

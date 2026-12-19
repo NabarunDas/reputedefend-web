@@ -184,7 +184,9 @@ type SetupActionInput = Pick<SetupQueueItem,
   | "forwardingProgress"
   | "testProgress"
   | "demonstrationProgress"
->
+> & {
+  connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
+}
 
 const recoveryHref = "/telloya/setup"
 
@@ -272,7 +274,7 @@ function laterAction(item: SetupActionInput): SetupAction {
   if (!allocationRecorded(item)) {
     return described("register_number", "number", "number", "Register the telephone number", "Register the number that already exists. Allocation is not proof of a live service.")
   }
-  if (!forwardingRecorded(item)) {
+  if (item.connectionMethod !== "managed_business_number" && !forwardingRecorded(item)) {
     const progress = item.forwardingProgress
     const explanation = progress
       ? `${progress.sharedCount} of ${progress.locationCount} locations have shared forwarding instructions. The rest stay outstanding. Sharing them does not turn forwarding on.`
@@ -335,7 +337,15 @@ function laterAction(item: SetupActionInput): SetupAction {
     }
     return described("record_demonstration", "demonstration", "demonstrate", "Customer demonstration", "The internal conversation test is recorded. Arrange the demonstration, record that it happened, and ask the customer to approve this published configuration.")
   }
-  return described("telephone_connection", "connection", "connection", "Telephone connection verification", "Customer approval is recorded for the current configuration. The customer configures forwarding with their own telephone provider. That confirmation is not the technical check, and this step does not turn the receptionist on.")
+  return described(
+    "telephone_connection",
+    "connection",
+    "connection",
+    item.connectionMethod === "managed_business_number" ? "Managed routing verification" : "Telephone connection verification",
+    item.connectionMethod === "managed_business_number"
+      ? "Customer approval is recorded. Verify that the assigned business number rings the destination mobile and that unaccepted calls reach the AI receptionist. Do not record a call-forwarding test. This step does not turn the receptionist on."
+      : "Customer approval is recorded for the current configuration. The customer configures forwarding with their own telephone provider. That confirmation is not the technical check, and this step does not turn the receptionist on.",
+  )
 }
 
 function unsupported(item: SetupActionInput, explanation: string): SetupAction {
@@ -378,9 +388,10 @@ export function setupActionLabel(item: SetupActionInput): string {
 }
 
 /** First incomplete checklist step. Used only when the next-action phrase is not a known command. */
-export function stageFromChecklist(item: Pick<SetupQueueItem, "checklist" | "forwardingProgress">): SetupStageId | null {
+export function stageFromChecklist(item: Pick<SetupQueueItem, "checklist" | "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"] }): SetupStageId | null {
   for (const id of setupStageOrder) {
     if (id === "forwarding") {
+      if (item.connectionMethod === "managed_business_number") continue
       if (checklistState(item, "number") !== "complete") continue
       if (forwardingState(item) === "complete") continue
       return "forwarding"
@@ -441,7 +452,9 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
         const progress = item.connectionProgress
         const verified = !!progress && progress.locationCount > 0 && progress.verifiedCount === progress.locationCount
         state = verified ? "complete" : "pending"
-        note = verified ? "Telephone forwarding is verified for every location." : "Telephone forwarding is not verified, so this stage stays outstanding."
+        note = item.connectionMethod === "managed_business_number"
+          ? (verified ? "Managed routing is verified for every location." : "Managed routing is not verified, so this stage stays outstanding.")
+          : (verified ? "Telephone forwarding is verified for every location." : "Telephone forwarding is not verified, so this stage stays outstanding.")
       } else if (checklist === "complete" || forwarding === "complete") {
         state = "complete"
         note = noteFor(id, item, "complete")
@@ -491,19 +504,21 @@ function checklistState(item: Pick<SetupQueueItem, "checklist">, id: SetupStageI
   return step.state === "complete" ? "complete" : "planned"
 }
 
-function forwardingState(item: Pick<SetupQueueItem, "forwardingProgress">): "complete" | "pending" | "unavailable" {
+function forwardingState(item: Pick<SetupQueueItem, "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"] }): "complete" | "pending" | "unavailable" {
+  if (item.connectionMethod === "managed_business_number") return "complete"
   const progress = item.forwardingProgress
   if (!progress) return "unavailable"
   if (progress.locationCount > 0 && progress.sharedCount === progress.locationCount) return "complete"
   return "pending"
 }
 
-function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgress">, state: SetupStageState): string {
+function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"] }, state: SetupStageState): string {
   if (id === "payment" && state === "complete") return "Initial settlement is verified."
   if (id === "preferences" && state === "complete") return "Business preferences are confirmed."
   if (id === "configuration" && state === "complete") return "Receptionist configuration is recorded."
   if (id === "number" && state === "complete") return "A telephone number is recorded. It is not yet the live answering number."
   if (id === "forwarding") {
+    if (item.connectionMethod === "managed_business_number") return "Call forwarding is not used for Managed Business Number."
     if (state === "complete") return "Preliminary forwarding guidance is shared. Sharing it does not verify the connection or turn forwarding on."
     if (!item.forwardingProgress) return "Forwarding has not been recorded."
     return `${item.forwardingProgress.sharedCount} of ${item.forwardingProgress.locationCount} locations have shared instructions.`

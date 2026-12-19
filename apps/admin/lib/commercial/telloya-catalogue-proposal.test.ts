@@ -29,6 +29,8 @@ describe("Telloya catalogue proposal", () => {
       proMinor: 12000,
       proMinutes: 500,
       guardLocationMinor: 999,
+      managedBusinessNumberMinor: 999,
+      managedBusinessNumberRoutingMinutes: 1000,
       overagePerMinuteMinor: 25,
     })
     expect(telloyaCatalogueProposal.currency).toBe("GBP")
@@ -61,6 +63,12 @@ describe("Telloya catalogue proposal", () => {
     expect(telloyaProposedMonthlyMinor("GROWTH", 1)).toBe(8899)
     expect(telloyaProposedMonthlyMinor("GROWTH", 2)).toBe(9898)
     expect(telloyaProposedMonthlyMinor("PRO", 1)).toBe(12999)
+    expect(telloyaProposedMonthlyMinor("BASIC", 0, true)).toBe(5899)
+    expect(telloyaProposedMonthlyMinor("GROWTH", 0, true)).toBe(8899)
+    expect(telloyaProposedMonthlyMinor("PRO", 0, true)).toBe(12999)
+    expect(telloyaProposedMonthlyMinor("BASIC", 1, true)).toBe(6898)
+    expect(telloyaProposedMonthlyMinor("GROWTH", 1, true)).toBe(9898)
+    expect(telloyaProposedMonthlyMinor("PRO", 1, true)).toBe(13998)
     expect(() => telloyaProposedMonthlyMinor("GROWTH", 1.5)).toThrow(/whole number/)
     expect(telloyaUnapprovedCustomRehearsal).toMatchObject({
       status: "NOT AN APPROVED PRICE",
@@ -115,7 +123,7 @@ describe("Telloya catalogue proposal", () => {
     expect(migrations).toContain("20261106140000_telloya_standard_location_cap_v1.sql")
     expect(migrations).not.toContain("proposed-location-number-constraint.sql")
     expect(migrations).toContain("20261106120000_admin_commercial_verify_agent_test_call_v1.sql")
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql"])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,

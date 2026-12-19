@@ -3,11 +3,12 @@ import Link from "next/link"
 import { ArrowUpRight, Check } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { pricingContent } from "@/lib/content"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import { formatGbpPrice, formatMinutes } from "@/lib/pricing"
 import { ComparisonScroller } from "./comparison-scroller"
 import styles from "./pricing.module.css"
 
-const { seo, hero, currency, plans, standardIncludes, guard, comparison, overage, setup, international, faq, cta } = pricingContent
+const { seo, hero, currency, plans, standardIncludes, guard, managedNumber, comparison, overage, setup, international, faq, cta } = pricingContent
 
 export const metadata: Metadata = {
   title: absolutePageTitle(seo.title),
@@ -146,6 +147,54 @@ export default function Pricing() {
             </p>
           </div>
         </section>
+
+        {telloyaManagedBusinessNumberEnabled() ? (
+          <section className={`${styles.sectionWrap} ${styles.section} ${styles.guardSection}`} aria-labelledby="managed-number-title">
+            <div className={styles.sectionHeader}>
+              <p className={styles.eyebrow}>{managedNumber.eyebrow}</p>
+              <h2 id="managed-number-title" className={styles.sectionTitle}>
+                {managedNumber.title}
+              </h2>
+              <p className={styles.sectionLead}>{managedNumber.lead}</p>
+            </div>
+            <div className={styles.guardContent}>
+              <div className={styles.guardPricing}>
+                <div className={styles.guardPrice}>
+                  {formatGbpPrice(managedNumber.monthlyPriceGbp)}<span className={styles.guardPricePeriod}>/month additional</span>
+                </div>
+                <ul className={styles.guardFeatures}>
+                  {managedNumber.features.map((feature) => (
+                    <li key={feature}>
+                      <Check size={16} aria-hidden="true" />
+                      <span>{feature}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className={styles.guardExamplesNote}>{managedNumber.exhaustion}</p>
+                <Link href={managedNumber.infoPath} className={styles.guardLink}>
+                  Learn more about Managed Business Number
+                </Link>
+                <Link href={managedNumber.enquireHref} className={styles.planCta} style={{ marginTop: 16 }}>
+                  {managedNumber.enquireCta} <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+              </div>
+              <div className={styles.guardExamples}>
+                <h3>With a managed number</h3>
+                <div className={styles.guardExamplesList}>
+                  {managedNumber.examples.map((example) => (
+                    <div key={example.plan} className={styles.guardExample}>
+                      <div className={styles.guardExamplePlan}>{example.plan}</div>
+                      <div className={styles.guardExampleCalc}>
+                        {formatGbpPrice(example.telloyaPrice)} + {formatGbpPrice(example.addonPrice)} = <strong>{formatGbpPrice(example.combinedPrice)}/month</strong>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className={styles.guardExamplesNote}>{managedNumber.note}</p>
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         {/* Comparison Table */}
         <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="comparison-title">

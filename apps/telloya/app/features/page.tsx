@@ -3,9 +3,10 @@ import Link from "next/link"
 import { ArrowUpRight, PhoneIncoming, MessageSquare, CheckCircle2 } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { featureStatusPresentation, featuresContent } from "@/lib/content"
+import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import styles from "./features.module.css"
 
-const { seo, hero, workflow, features, technical, future, cta } = featuresContent
+const { seo, hero, workflow, features, technical, future, managedRouting, cta } = featuresContent
 const workflowIcons = [PhoneIncoming, MessageSquare, CheckCircle2] as const
 
 export const metadata: Metadata = {
@@ -126,6 +127,20 @@ export default function Features() {
           </div>
           <p className={styles.futureNote}>{future.note}</p>
         </section>
+
+        {telloyaManagedBusinessNumberEnabled() ? (
+          <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="managed-routing-title">
+            <div className={styles.sectionHeader}>
+              <h2 id="managed-routing-title" className={styles.sectionTitle}>
+                {managedRouting.title}
+              </h2>
+              <p className={styles.sectionLead}>{managedRouting.lead}</p>
+            </div>
+            <Link className={styles.ctaSecondary} href={managedRouting.href}>
+              {managedRouting.cta} <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </section>
+        ) : null}
 
         {/* CTA */}
         <div className={styles.sectionWrap}>

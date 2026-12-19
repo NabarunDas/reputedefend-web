@@ -29,6 +29,7 @@ describe("parseTelloyaOfferDraftCommand", () => {
       guardLocationIds: [],
       overageOptIn: true,
       overageCapPence: 4000,
+      proposedManagedBusinessNumber: false,
       notes: "Owner prefers Growth with two Guard sites.",
     })
   })

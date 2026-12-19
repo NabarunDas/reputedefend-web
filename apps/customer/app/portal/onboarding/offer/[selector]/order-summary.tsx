@@ -112,6 +112,17 @@ export function OrderSummary({
             <dd>{offer.conditions.guardUnitMinor != null ? "Not included" : "Not part of this offer"}</dd>
           </div>
         )}
+        {offer.conditions.managedBusinessNumberIncluded && offer.conditions.managedBusinessNumberMinor != null ? (
+          <div>
+            <dt>Managed Business Number</dt>
+            <dd>
+              {pounds(offer.conditions.managedBusinessNumberMinor)}
+              {offer.conditions.managedRoutingMinutes
+                ? ` · ${offer.conditions.managedRoutingMinutes.toLocaleString("en-GB")} mobile routing minutes`
+                : ""}
+            </dd>
+          </div>
+        ) : null}
         {offer.taxBehaviour === "EXCLUSIVE" && offer.taxMinor != null ? (
           <div>
             <dt>Applicable tax</dt>

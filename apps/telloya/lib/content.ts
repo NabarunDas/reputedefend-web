@@ -54,8 +54,8 @@ export const homepageContent = {
     secondaryHref: "#telloya-film",
     compatibility:
       "Keep your existing number when your provider supports missed or unanswered-call forwarding. Your provider may charge for that feature. Compatibility is checked before a service is agreed.",
-    illustrationNote:
-      "The display is an illustrative example. 020 7946 0123 is a fictional UK number. It is not a live dashboard and it does not create follow-up tasks.",
+    illustrationNote: "Illustrative example — not a live dashboard.",
+    illustrationNumberNote: "020 7946 0123 is a fictional UK number.",
   },
   problem: {
     eyebrow: "The missed-call challenge",

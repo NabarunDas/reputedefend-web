@@ -1,4 +1,5 @@
 import "server-only"
+import { applyTelloyaInlineLogo, type TelloyaEmailInlineLogoAttachment } from "../../../../lib/email/telloya-inline-logo"
 import { communicationsSendEnabled } from "./gate"
 import { canRegisterLiveProvider, resolveProviderMode, type EnvMap } from "../jobs/config"
 
@@ -30,6 +31,7 @@ export type ResendEmailPayload = {
   html?: string
   replyTo?: string
   headers?: Record<string, string>
+  attachments?: [TelloyaEmailInlineLogoAttachment]
 }
 
 export type ResendSendOptions = {
@@ -115,14 +117,16 @@ export function createResendMailProvider(
       const headers: Record<string, string> = {}
       if (message.inReplyTo) headers["In-Reply-To"] = message.inReplyTo
       if (message.referencesHeader) headers.References = message.referencesHeader
+      const logo = applyTelloyaInlineLogo(message.html || "")
       const payload: ResendEmailPayload = {
         from: message.from || from,
         to: message.to,
         subject: message.subject,
         text: message.text,
-        html: message.html || undefined,
+        html: logo.html || undefined,
         ...(message.replyTo ? { replyTo: message.replyTo } : {}),
         ...(Object.keys(headers).length ? { headers } : {}),
+        ...(logo.attachments ? { attachments: logo.attachments } : {}),
       }
       const options: ResendSendOptions = { idempotencyKey: message.idempotencyKey }
       try {

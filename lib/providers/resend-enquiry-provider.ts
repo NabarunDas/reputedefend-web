@@ -1,4 +1,5 @@
 import { Resend } from "resend"
+import { applyTelloyaInlineLogo, type TelloyaEmailInlineLogoAttachment } from "../email/telloya-inline-logo"
 import type { EnquiryEmailMessage, EnquiryProvider, EnquiryProviderResult } from "../enquiry-provider"
 
 export type ResendEmailPayload = {
@@ -8,6 +9,7 @@ export type ResendEmailPayload = {
   subject: string
   text: string
   html: string
+  attachments?: [TelloyaEmailInlineLogoAttachment]
 }
 
 export type ResendEmailOptions = {
@@ -31,6 +33,7 @@ async function sendWithResend(apiKey: string, payload: ResendEmailPayload, optio
     subject: payload.subject,
     text: payload.text,
     html: payload.html,
+    ...(payload.attachments ? { attachments: payload.attachments } : {}),
   }, options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : undefined)
 }
 
@@ -41,13 +44,15 @@ export function createResendEnquiryProvider(
   return {
     async send(message: EnquiryEmailMessage): Promise<EnquiryProviderResult> {
       try {
+        const logo = applyTelloyaInlineLogo(message.html)
         const payload: ResendEmailPayload = {
           from: message.from,
           to: message.to,
           replyTo: message.replyTo,
           subject: message.subject,
           text: message.text,
-          html: message.html,
+          html: logo.html,
+          ...(logo.attachments ? { attachments: logo.attachments } : {}),
         }
         const options = message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : undefined
         const sent = client

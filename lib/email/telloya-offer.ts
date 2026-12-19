@@ -5,17 +5,17 @@
  * stored MIME parts. This module is the layout source used by Admin preview and
  * by App-side queue composition so the preview matches the outgoing snapshot.
  *
- * Logo: approved Connected T lockup email PNG on telloya.com (measured 360×177 asset,
- * 180×88 display) with alt/text “Telloya” fallback when images are blocked. Do not
- * embed Preview URLs. Publish/verify the static PNG before approving V2 mail.
+ * Logo: approved Connected T lockup email PNG (measured 360×177 asset, 180×88 display)
+ * inlined as cid:telloya-logo at send time. Alt/text “Telloya” remains when images
+ * are blocked. Do not embed Preview URLs or fetch telloya.com from mail clients.
  */
 import {
   brandColors as telloyaColors,
   brandName as telloyaName,
   brandSiteUrl as telloyaSiteUrl,
   brandTagline as telloyaTagline,
+  telloyaEmailLogoCid,
   telloyaEmailLogoDisplay,
-  telloyaEmailLogoUrl,
 } from "../../apps/telloya/lib/brand"
 import { publicLegalDisclosure } from "../legal"
 import {
@@ -78,7 +78,7 @@ function telloyaBrand(): CustomerEmailBrand {
     name: telloyaName,
     tagline: `${telloyaTagline} — operated by ProfileRelaunch Ltd`,
     siteUrl: telloyaSiteUrl,
-    logoUrl: telloyaEmailLogoUrl,
+    logoUrl: telloyaEmailLogoCid,
     logoWidth: telloyaEmailLogoDisplay.width,
     logoHeight: telloyaEmailLogoDisplay.height,
     referenceLabel: "Enquiry",

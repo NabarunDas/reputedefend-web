@@ -17,7 +17,7 @@ The approved original source is retained in the delivered brand archive
 ## Current website assets
 
 - `telloya-connected-t-lockup.webp` — transparent, exact approved wordmark and emblem **with original source-extracted golden reflection beneath the T**; active website header/footer, dark backgrounds
-- `telloya-connected-t-lockup-email.png` — email-compatible PNG derived from the approved lockup without redesign (measured source 1416×695; asset 360×177; display 180×88). Public URL: `https://telloya.com/brand/telloya-connected-t-lockup-email.png`
+- `telloya-connected-t-lockup-email.png` — email-compatible PNG derived from the approved lockup without redesign (measured source 1416×695; asset 360×177; display 180×88). Outgoing customer mail inlines this file as `cid:telloya-logo` so Gmail does not fetch the unpublished/protected marketing host. Canonical website path remains `/brand/telloya-connected-t-lockup-email.png`.
 - `telloya-connected-t-lockup-dark.webp` — same exact contours with dark text for light backgrounds
 - `telloya-connected-t-icon.webp` — transparent standalone 3D T, extracted without redrawing
 - `telloya-icon-16.png`, `telloya-icon-32.png` — dark-emerald favicon derivatives
@@ -54,10 +54,10 @@ unchanged.
 
 ## Email asset deployment order
 
-No hosted database writes. Publish the static PNG with the Telloya marketing app before approving the V2 offer template for new queues:
+No hosted database writes. Do not make telloya.com public for mail clients.
 
-1. Merge this repository change (PNG under `apps/telloya/public/brand/`).
-2. Deploy Telloya marketing so `https://telloya.com/brand/telloya-connected-t-lockup-email.png` is served.
-3. Verify with an HTTPS GET: status 200, `Content-Type: image/png`, body length matches the committed file (37858 bytes for the current asset).
-4. Only then approve the V2 `TELLOYA_OFFER` DRAFT catalogue row and enable new offer mail.
-5. Do not embed Vercel Preview URLs. Until step 3 succeeds, the email keeps the text/alt “Telloya” fallback when the image is unavailable or blocked.
+1. Keep the approved PNG under `apps/telloya/public/brand/`.
+2. Compose customer HTML with `cid:telloya-logo`. Resend attaches the PNG at send time.
+3. SQL-stored snapshots that still name `https://telloya.com/brand/telloya-connected-t-lockup-email.png` are rewritten to the same CID at send.
+4. Do not embed Vercel Preview URLs. The header keeps the text/alt “Telloya” fallback when the recipient blocks images.
+5. The public marketing URL is not required for mail delivery.

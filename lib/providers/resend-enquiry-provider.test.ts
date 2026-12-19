@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
+import { telloyaEmailLogoCid } from "../../apps/telloya/lib/brand"
 import { createResendEnquiryProvider } from "@/lib/providers/resend-enquiry-provider"
 import type { EnquiryEmailMessage } from "@/lib/enquiry-provider"
+import { telloyaEmailLogoAttachment } from "@/lib/email/telloya-inline-logo"
 
 const message: EnquiryEmailMessage = {
   kind: "internal",
@@ -45,6 +47,37 @@ describe("createResendEnquiryProvider", () => {
     const send = vi.fn(async () => ({ data: null, error: { message: "invalid from" } }))
     const provider = createResendEnquiryProvider("re_test_key", { emails: { send } })
     await expect(provider.send(message)).resolves.toEqual({ ok: false, reason: "rejected" })
+  })
+
+  it("inlines the Telloya logo as a CID attachment and leaves ProfileRelaunch mail untouched", async () => {
+    const send = vi.fn(async () => ({ data: { id: "email_logo" }, error: null }))
+    const provider = createResendEnquiryProvider("re_test_key", { emails: { send } })
+    const ack: EnquiryEmailMessage = {
+      ...message,
+      kind: "customer-ack",
+      from: "Telloya <from@example.com>",
+      html: `<img src="https://telloya.com/brand/telloya-connected-t-lockup-email.png" alt="Telloya" /><p>Telloya</p>`,
+    }
+    await expect(provider.send(ack)).resolves.toEqual({ ok: true, id: "email_logo" })
+    expect(send).toHaveBeenCalledWith({
+      from: ack.from,
+      to: ack.to,
+      replyTo: ack.replyTo,
+      subject: ack.subject,
+      text: ack.text,
+      html: `<img src="${telloyaEmailLogoCid}" alt="Telloya" /><p>Telloya</p>`,
+      attachments: [telloyaEmailLogoAttachment()],
+    })
+    send.mockClear()
+    await provider.send(message)
+    expect(send).toHaveBeenCalledWith({
+      from: message.from,
+      to: message.to,
+      replyTo: message.replyTo,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    })
   })
 
   it("treats a thrown client error as failure without leaking the exception", async () => {

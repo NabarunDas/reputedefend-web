@@ -58,6 +58,15 @@ describe("client boundary", () => {
     expect(clientComponents.filter(file => /process\.env/.test(read(file))).map(relative)).toEqual([])
   })
 
+  it("does not evaluate the Managed Business Number flag inside a client component", () => {
+    // TELLOYA_MANAGED_BUSINESS_NUMBER_ENABLED is not NEXT_PUBLIC_. A client
+    // call to telloyaManagedBusinessNumberEnabled() fails closed even when
+    // the Admin deployment has the flag enabled.
+    expect(
+      clientComponents.filter(file => /telloyaManagedBusinessNumberEnabled/.test(read(file))).map(relative),
+    ).toEqual([])
+  })
+
   it("publishes nothing through NEXT_PUBLIC_, anywhere in the workspace", () => {
     expect(allSources.filter(file => readsVariable(read(file), "NEXT_PUBLIC_[A-Z0-9_]*")).map(relative)).toEqual([])
   })

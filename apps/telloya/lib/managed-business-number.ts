@@ -29,7 +29,7 @@ export const managedBusinessNumberAddon = {
 } as const
 
 export const managedBusinessNumberExhaustionCopy =
-  "If you use all your included mobile routing minutes, incoming calls will go directly to your Telloya AI receptionist for the remainder of your billing period, subject to your AI receptionist allowance."
+  "Once all included mobile routing minutes are exhausted, incoming calls go directly to your Telloya AI receptionist for the remainder of your billing period, subject to your AI receptionist allowance."
 
 export const managedBusinessNumberAdvertiseCopy =
   "Callers must dial the new managed business number to benefit from Telloya's routing. Calls made directly to the original mobile are not intercepted."

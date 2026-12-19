@@ -98,6 +98,11 @@ describe("Managed Business Number marketing flag", () => {
     const details = question.closest("details")
     expect(details).not.toBeNull()
     fireEvent.click(question)
+    expect(within(details as HTMLElement).getByText(homepageContent.faq.managedNetworkQuestion.a)).toBeInTheDocument()
+    expect(homepageContent.faq.managedNetworkQuestion.a).toContain(
+      formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp),
+    )
+    expect(homepageContent.faq.managedNetworkQuestion.a).toMatch(/subject to your AI receptionist allowance/)
     expect(within(details as HTMLElement).getByRole("link", { name: "Explore Managed Business Number" })).toHaveAttribute("href", "/business-number")
     expect(screen.getByText(homepageContent.faq.managedPhoneNumberAnswer)).toBeInTheDocument()
   })

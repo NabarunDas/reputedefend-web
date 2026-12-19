@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import PrivacyPage from "@/app/privacy/page"
 import TermsPage from "@/app/terms/page"
 import { Footer } from "@/components/footer"
-import { demonstrationPrivacyNote, vatStatement, websiteTerms } from "@/lib/legal-notices"
+import { demonstrationPrivacyNote, privacyNotice, vatStatement, websiteTerms } from "@/lib/legal-notices"
 import { telloyaPlans } from "@/lib/pricing"
 
 afterEach(() => cleanup())
@@ -71,6 +71,23 @@ describe("Telloya website terms and privacy notice", () => {
     expect(text).not.toMatch(/Draft for legal review|a proposed basis for review/)
     expect(screen.getByRole("link", { name: "profilerelaunch.com/privacy" })).toHaveAttribute("href", "https://profilerelaunch.com/privacy")
     expect(text).not.toMatch(/has not been verified|completely unverified|10 minutes|contractual opt-out|no-training|we do not record|deleted within|UK Addendum is the only/i)
+  })
+
+  it("includes connection preference in the enquiry information collected", () => {
+    const collected = privacyNotice.sections.find((section) => section.id === "collected")
+    const list = collected?.blocks.find((block) => block.kind === "list")
+    expect(list && list.kind === "list" ? list.items : []).toEqual(
+      expect.arrayContaining([
+        "whether you are interested in optional Relaunch Guard, and how many Guard locations",
+        "your preferred way to connect Telloya, including a Managed Business Number, when that option is shown",
+        "whether your telephone provider supports call forwarding, when that question is asked",
+      ]),
+    )
+
+    render(<PrivacyPage />)
+    const text = document.body.textContent ?? ""
+    expect(text).toMatch(/preferred way to connect Telloya, including a Managed Business Number, when that option is shown/)
+    expect(text).toMatch(/whether your telephone provider supports call forwarding, when that question is asked/)
   })
 
   it("links the footer to the Telloya notices and keeps the company privacy notice", () => {

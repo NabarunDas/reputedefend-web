@@ -4,18 +4,25 @@ import { ArrowUpRight, Check } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { pricingContent } from "@/lib/content"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
-import { pricingFaqQuestions, pricingStandardSetupDescription } from "@/lib/managed-marketing"
+import {
+  pricingFaqQuestions,
+  pricingSeoDescription,
+  pricingStandardSetupDescription,
+} from "@/lib/managed-marketing"
 import { formatGbpPrice, formatMinutes } from "@/lib/pricing"
 import { ComparisonScroller } from "./comparison-scroller"
 import styles from "./pricing.module.css"
 
 const { seo, hero, currency, plans, standardIncludes, guard, managedNumber, comparison, overage, setup, international, faq, cta } = pricingContent
 
-export const metadata: Metadata = {
-  title: absolutePageTitle(seo.title),
-  description: seo.description,
-  alternates: { canonical: "/pricing" },
-  ...pageSocialMetadata({ title: seo.title, description: seo.description, path: "/pricing" }),
+export function generateMetadata(): Metadata {
+  const description = pricingSeoDescription()
+  return {
+    title: absolutePageTitle(seo.title),
+    description,
+    alternates: { canonical: "/pricing" },
+    ...pageSocialMetadata({ title: seo.title, description, path: "/pricing" }),
+  }
 }
 
 export default function Pricing() {
@@ -95,7 +102,7 @@ export default function Pricing() {
             </ul>
             <p className={styles.standardIncludesNote}>{standardIncludes.note}</p>
             <p className={styles.standardIncludesNote}>
-              {setup.points[0]?.description} Extra minutes are opt-in at the published per-minute rate with a spending cap you set. What happens if included minutes or that cap are used up is confirmed in the subscription agreement, not on this page.
+              {setup.points[0]?.description} Extra AI receptionist minutes are opt-in at the published per-minute rate with a spending cap you set. What happens if included AI receptionist minutes or that cap are used up is confirmed in the subscription agreement, not on this page.
             </p>
           </div>
         </section>

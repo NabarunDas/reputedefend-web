@@ -309,7 +309,7 @@ describe("Marketing Claims", () => {
     const pricingFaq = contentModule.pricingContent.faq.questions
     
     // Verify that any form references include appropriate limitations
-    const overageQuestion = pricingFaq.find(q => q.q.includes("exceed my minutes"))
+    const overageQuestion = pricingFaq.find(q => q.q.includes("exceed my AI receptionist minutes"))
     expect(overageQuestion).toBeDefined()
     expect(overageQuestion?.a).toContain("enquiry form does not authorise")
   })

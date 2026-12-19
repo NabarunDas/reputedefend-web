@@ -26,6 +26,8 @@ describe("Telloya social profile registry", () => {
       "X",
     ])
     expect(registrySource).not.toMatch(/tiktok/i)
+    expect(footerSocialSource).toContain("verifiedSocialProfiles")
+    expect(footerSocialSource).not.toMatch(/visibleSocialProfiles|showPendingSocialProfiles/)
     expect(footerSocialSource).not.toMatch(/tiktok/i)
     expect(iconsSource).not.toMatch(/tiktok/i)
     expect(iconsSource).not.toMatch(/twitter bird|twitter\.com/i)

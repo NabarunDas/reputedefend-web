@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { absolutePageTitle, pageTitle, socialShareImage, titleTemplate } from "@/lib/brand"
+import { businessNumberRobots, closedIndexingRobots, openIndexingRobots } from "@/lib/managed-marketing"
 import { metadata as homeMetadata } from "@/app/page"
 import { generateMetadata as generateHowMetadata } from "@/app/how-it-works/page"
 import { metadata as featuresMetadata } from "@/app/features/page"
 import { metadata as industriesMetadata } from "@/app/industries/page"
-import { metadata as pricingMetadata } from "@/app/pricing/page"
+import { generateMetadata as generatePricingMetadata } from "@/app/pricing/page"
+import { generateMetadata as generateBusinessNumberMetadata } from "@/app/business-number/page"
 import { metadata as enquireMetadata } from "@/app/enquire/page"
 import { metadata as cookiesMetadata } from "@/app/cookies/page"
 import { metadata as demoMetadata } from "@/app/demo/page"
@@ -13,6 +17,8 @@ import { metadata as notFoundMetadata } from "@/app/not-found"
 import { metadata as callForwardingMetadata } from "@/app/call-forwarding/page"
 
 const howMetadata = generateHowMetadata()
+const pricingMetadata = generatePricingMetadata()
+const businessNumberMetadata = generateBusinessNumberMetadata()
 
 function documentTitle(title: unknown, template = titleTemplate) {
   if (typeof title === "string") return template.replace("%s", title)
@@ -30,6 +36,7 @@ describe("Telloya document titles", () => {
       featuresMetadata.title,
       industriesMetadata.title,
       pricingMetadata.title,
+      businessNumberMetadata.title,
       enquireMetadata.title,
       cookiesMetadata.title,
       demoMetadata.title,
@@ -54,8 +61,20 @@ describe("Telloya document titles", () => {
     expect(notFoundMetadata.robots).toEqual({ index: false, follow: false, noarchive: true })
   })
 
+  it("keeps the business-number page out of the index until the site is public and the add-on is enabled", () => {
+    expect(businessNumberMetadata.robots).toEqual(closedIndexingRobots)
+    expect(businessNumberRobots(false, true)).toEqual(closedIndexingRobots)
+    expect(businessNumberRobots(true, false)).toEqual(closedIndexingRobots)
+    expect(businessNumberRobots(true, true)).toEqual(openIndexingRobots)
+    const source = readFileSync(resolve(process.cwd(), "app/business-number/page.tsx"), "utf8")
+    expect(source).toContain("generateMetadata")
+    expect(source).toContain("isSitePublic()")
+    expect(source).toContain("businessNumberRobots")
+    expect(source).toContain("telloyaManagedBusinessNumberEnabled()")
+  })
+
   it("keeps the approved share image on pages that set their own social title", () => {
-    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata, callForwardingMetadata]
+    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata, callForwardingMetadata, businessNumberMetadata]
     for (const metadata of pages) {
       const twitter = metadata.twitter
       expect(metadata.openGraph?.images).toEqual([socialShareImage])
@@ -65,7 +84,7 @@ describe("Telloya document titles", () => {
   })
 
   it("gives every public page a unique title, description and canonical path", () => {
-    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata, callForwardingMetadata]
+    const pages = [homeMetadata, howMetadata, featuresMetadata, industriesMetadata, pricingMetadata, enquireMetadata, cookiesMetadata, demoMetadata, guardMetadata, callForwardingMetadata, businessNumberMetadata]
     const titles = pages.map((metadata) => documentTitle(metadata.title))
     const descriptions = pages.map((metadata) => metadata.description)
     expect(new Set(titles).size).toBe(pages.length)
@@ -79,6 +98,7 @@ describe("Telloya document titles", () => {
     expect(featuresMetadata.alternates).toEqual({ canonical: "/features" })
     expect(industriesMetadata.alternates).toEqual({ canonical: "/industries" })
     expect(pricingMetadata.alternates).toEqual({ canonical: "/pricing" })
+    expect(businessNumberMetadata.alternates).toEqual({ canonical: "/business-number" })
     expect(enquireMetadata.alternates).toEqual({ canonical: "/enquire" })
     expect(cookiesMetadata.alternates).toEqual({ canonical: "/cookies" })
     expect(demoMetadata.alternates).toEqual({ canonical: "/demo" })

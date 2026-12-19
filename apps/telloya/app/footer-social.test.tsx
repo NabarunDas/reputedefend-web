@@ -55,19 +55,16 @@ describe("Follow Telloya footer group", () => {
     }
   })
 
-  it("shows unavailable Instagram on preview and development without a visible Pending label", () => {
+  it("does not render non-clickable social placeholders on preview or development", () => {
     for (const environment of ["preview", "development"]) {
       const { container, unmount } = render(<Footer deploymentEnvironment={environment} />)
-      const controls = socialControls(container)
       expect(socialLinks(container)).toHaveLength(4)
-      expect(pendingTreatments(container)).toHaveLength(1)
-      expect(controls).toHaveLength(5)
-      expect(new Set(controls.map((node) => node.className))).toEqual(new Set(["footer-social-control"]))
-      expect(screen.getByRole("img", { name: socialPendingLabel("Instagram") })).toBeInTheDocument()
+      expect(pendingTreatments(container)).toHaveLength(0)
+      expect(socialControls(container)).toHaveLength(4)
+      expect(screen.queryByRole("img", { name: socialPendingLabel("Instagram") })).not.toBeInTheDocument()
       expect(container.querySelector('a[href*="instagram"]')).toBeNull()
       expect(container.innerHTML).not.toContain("https://www.instagram.com/telloyauk/")
       expect(container.textContent).not.toMatch(/Pending/)
-      expect(container.querySelector("span.footer-social-control svg[aria-hidden='true']")).toBeInTheDocument()
       unmount()
     }
   })
@@ -75,7 +72,7 @@ describe("Follow Telloya footer group", () => {
   it("keeps decorative icons hidden from the accessibility tree", () => {
     const { container } = render(<Footer deploymentEnvironment="preview" />)
     const icons = container.querySelectorAll(".footer-social svg")
-    expect(icons).toHaveLength(5)
+    expect(icons).toHaveLength(4)
     for (const icon of icons) {
       expect(icon).toHaveAttribute("aria-hidden", "true")
       expect(icon).toHaveAttribute("focusable", "false")

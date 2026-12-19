@@ -33,7 +33,7 @@ describe("Telloya enquiry form commercial labels", () => {
     expect(screen.queryByRole("spinbutton", { name: /Proposed monthly cap/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Optional details" }))
     expect(screen.queryByRole("spinbutton", { name: /Proposed monthly cap/ })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("checkbox", { name: /Interested in additional minutes/ }))
+    fireEvent.click(screen.getByRole("checkbox", { name: /Interested in additional AI receptionist minutes/ }))
     const cap = screen.getByRole("spinbutton", { name: /Proposed monthly cap/ }) as HTMLInputElement
     expect(cap).toBeRequired()
     expect(cap.labels?.[0]?.textContent ?? "").not.toMatch(/Optional/)
@@ -67,6 +67,16 @@ describe("Telloya enquiry advertised monthly totals", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Keep my existing telephone number/ }))
     expect(screen.getByText("£49 (Basic £49)")).toBeInTheDocument()
     expect(screen.queryByText("Managed Business Number")).not.toBeInTheDocument()
+  })
+
+  it("explains that Guard pricing needs a location quantity", () => {
+    render(<TelloyaEnquiryForm capabilities={mbnEnabled} initialPlanTier="basic" />)
+    fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
+    expect(screen.getByRole("status")).toHaveTextContent(/Guard pricing needs the number of locations/)
+    expect(screen.getByText(/Advertised monthly total: £49 \(Basic £49\)/)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ }), { target: { value: "1" } })
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    expect(screen.getByText(/Advertised monthly total: £58\.99 \(Basic £49 \+ Guard £9\.99 × 1\)/)).toBeInTheDocument()
   })
 
   it("adds one Guard location only to £58.99", () => {
@@ -195,7 +205,7 @@ describe("Telloya short enquiry journey", () => {
   it("asks for Guard locations only after interest, and keeps the count when editing the service", () => {
     renderEnabled("pro")
     expect(screen.queryByRole("spinbutton", { name: /How many locations need Guard protection/ })).not.toBeInTheDocument()
-    expect(screen.getByText(/£120 per month and includes 500 minutes\/month/)).toBeInTheDocument()
+    expect(screen.getByText(/£120 per month and includes 500 AI minutes\/month/)).toBeInTheDocument()
     expect(screen.getByText(/We'll confirm pricing and compatibility with you before you decide whether to proceed/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole("checkbox", { name: /Add Relaunch Guard monitoring/ }))
     const locations = screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ })
@@ -365,6 +375,7 @@ describe("Telloya short enquiry journey", () => {
     const css = readFileSync(resolve(process.cwd(), "components/telloya-enquiry-form.module.css"), "utf8")
     expect(css).toMatch(/@media \(max-width: 480px\)/)
     expect(css).toMatch(/flex-direction:\s*column-reverse/)
+    expect(css).toMatch(/\.progress,\s*\.stepTitle,\s*\.summary \{\s*scroll-margin-top:\s*128px/)
     renderEnabled("")
     const progress = screen.getByRole("progressbar")
     expect(progress).toHaveAttribute("aria-valuemin", "1")
@@ -438,7 +449,7 @@ describe("Telloya short enquiry journey", () => {
     fireEvent.click(screen.getByRole("button", { name: "Optional details" }))
     expect(screen.getByText(/Interest is not authorisation to charge/i)).toBeInTheDocument()
     expect(screen.getByText(/customer-defined monthly spending cap/i)).toBeInTheDocument()
-    expect(screen.getByRole("checkbox", { name: /Interested in additional minutes/ })).not.toBeChecked()
+    expect(screen.getByRole("checkbox", { name: /Interested in additional AI receptionist minutes/ })).not.toBeChecked()
   })
 })
 
@@ -505,7 +516,7 @@ describe("Telloya progressive enquiry journey", () => {
     expect(summary).toHaveTextContent("Please enter your business name.")
     expect(summary).toHaveTextContent("Please confirm you have read the privacy notice.")
     fireEvent.click(screen.getByRole("button", { name: "Optional details" }))
-    expect(screen.queryByRole("checkbox", { name: /Interested in additional minutes/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("checkbox", { name: /Interested in additional AI receptionist minutes/ })).not.toBeInTheDocument()
   })
 
   it.each(["basic", "growth", "pro", "custom"] as const)("opens %s from a pricing preselection on the detailed pathway", (tier) => {
@@ -545,7 +556,7 @@ describe("Telloya progressive enquiry journey", () => {
     fireEvent.change(screen.getByRole("spinbutton", { name: /How many locations need Guard protection/ }), { target: { value: "2" } })
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
     fireEvent.click(screen.getByRole("button", { name: "Optional details" }))
-    fireEvent.click(screen.getByRole("checkbox", { name: /Interested in additional minutes/ }))
+    fireEvent.click(screen.getByRole("checkbox", { name: /Interested in additional AI receptionist minutes/ }))
     fireEvent.change(screen.getByRole("spinbutton", { name: /Proposed monthly cap/ }), { target: { value: "40" } })
     fillContact()
     fireEvent.click(screen.getByRole("button", { name: /Back/ }))
@@ -561,7 +572,7 @@ describe("Telloya progressive enquiry journey", () => {
     expect(screen.getByText("Help me choose")).toBeInTheDocument()
     expect(screen.queryByText("£79 per month, indicative")).not.toBeInTheDocument()
     expect(screen.getByRole("textbox", { name: /current phone setup/ })).toBeInTheDocument()
-    expect(screen.queryByRole("checkbox", { name: /Interested in additional minutes/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("checkbox", { name: /Interested in additional AI receptionist minutes/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Submit enquiry" }))
     await screen.findByRole("heading", { name: "Your enquiry is in!" })
     expect(screen.getByText("We've received your enquiry. Our team will review the details and get in touch.")).toBeInTheDocument()

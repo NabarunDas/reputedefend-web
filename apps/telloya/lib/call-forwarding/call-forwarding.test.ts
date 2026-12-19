@@ -188,6 +188,10 @@ describe("Call forwarding support CTA", () => {
     expect(supportCta.description).toMatch(/alternative telephone connection options/)
     expect(supportCta.note).toBe("Alternative connection options are subject to availability and compatibility.")
     expect(`${supportCta.heading} ${supportCta.description} ${supportCta.note}`.toLowerCase()).not.toMatch(/twilio|asterisk|\bsip\b|currently available/)
+    expect(callForwardingLanding.managedAlternative.heading).toBe("Unable to forward your calls? There's another way.")
+    expect(callForwardingLanding.managedAlternative.cta).toBe("Explore Managed Business Number")
+    expect(callForwardingLanding.managedAlternative.href).toBe("/business-number")
+    expect(callForwardingLanding.managedAlternative.note).toMatch(/does not override/)
   })
 })
 

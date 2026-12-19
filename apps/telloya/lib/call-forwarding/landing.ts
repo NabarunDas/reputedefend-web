@@ -70,4 +70,14 @@ export const callForwardingLanding = {
     href: "/enquire",
     note: "Alternative connection options are subject to availability and compatibility.",
   },
+  managedAlternative: {
+    heading: "Unable to forward your calls? There's another way.",
+    body:
+      "Telloya can provide a dedicated UK business number that rings your existing mobile first. If you cannot answer, Telloya can handle the enquiry. No call forwarding configuration is required.",
+    priceLabel: "Optional add-on",
+    cta: "Explore Managed Business Number",
+    href: "/business-number",
+    note:
+      "This does not override your telephone provider's terms, and it does not guarantee compatibility. We'll confirm what is possible before a service is agreed.",
+  },
 } as const

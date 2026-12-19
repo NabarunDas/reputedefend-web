@@ -36,14 +36,14 @@ describe("homepage pricing period", () => {
 
     expect(within(cards[0]).getByText("£49")).toBeInTheDocument()
     expect(within(cards[0]).getByText("/month")).toBeInTheDocument()
-    expect(within(cards[0]).getByText("120 minutes/month")).toBeInTheDocument()
+    expect(within(cards[0]).getByText("120 AI minutes/month")).toBeInTheDocument()
     expect(within(cards[1]).getByText("£79")).toBeInTheDocument()
     expect(within(cards[1]).getByText("/month")).toBeInTheDocument()
-    expect(within(cards[1]).getByText("300 minutes/month")).toBeInTheDocument()
+    expect(within(cards[1]).getByText("300 AI minutes/month")).toBeInTheDocument()
     expect(within(cards[1]).getByText("Recommended")).toBeInTheDocument()
     expect(within(cards[2]).getByText("£120")).toBeInTheDocument()
     expect(within(cards[2]).getByText("/month")).toBeInTheDocument()
-    expect(within(cards[2]).getByText("500 minutes/month")).toBeInTheDocument()
+    expect(within(cards[2]).getByText("500 AI minutes/month")).toBeInTheDocument()
 
     expect(within(cards[3]).getByText("By quotation")).toBeInTheDocument()
     expect(within(cards[3]).getByText("Allowance by quotation")).toBeInTheDocument()
@@ -167,7 +167,7 @@ describe("pricing page presentation", () => {
     expect(within(table).getAllByRole("cell", { name: "Planned" })).toHaveLength(3)
     expect(within(table).getAllByRole("cell", { name: "Request" })).toHaveLength(3)
     expect(within(table).getByRole("rowheader", { name: "Monthly price" }).closest("tr")?.textContent).toBe("Monthly price£49£79£120")
-    expect(within(table).getByRole("rowheader", { name: "Included minutes/month" }).closest("tr")?.textContent).toBe("Included minutes/month120300500")
+    expect(within(table).getByRole("rowheader", { name: "Included AI minutes/month" }).closest("tr")?.textContent).toBe("Included AI minutes/month120300500")
     expect(within(table).getByRole("rowheader", { name: "Operating locations" }).closest("tr")?.textContent).toBe("Operating locations111")
     expect(within(table).getByRole("rowheader", { name: "Receptionist numbers" }).closest("tr")?.textContent).toBe("Receptionist numbers111")
 

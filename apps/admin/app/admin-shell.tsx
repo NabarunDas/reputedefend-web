@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AdminNav } from "./admin-nav"
+import { EnquiryLineProvider, useEnquiryLine } from "./admin-enquiry-line"
 import { breadcrumbsFor, workspaceForPath } from "./admin-nav-model"
 import { SignOut } from "./sign-out"
 
@@ -45,7 +46,15 @@ function useNarrowDrawer() {
 }
 
 export function AdminShell({ children, environment = null }: { children: ReactNode; environment?: "DEV" | null }) {
+  return <EnquiryLineProvider>
+    <AdminShellFrame environment={environment}>{children}</AdminShellFrame>
+  </EnquiryLineProvider>
+}
+
+function AdminShellFrame({ children, environment = null }: { children: ReactNode; environment?: "DEV" | null }) {
   const pathname = usePathname()
+  const enquiryLine = useEnquiryLine()
+  const navContext = enquiryLine ? { enquiryLine } : {}
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const collapsed = useSyncExternalStore(subscribeCollapsed, collapsedSidebar, () => false)
   const open = menuPath === pathname
@@ -119,8 +128,8 @@ export function AdminShell({ children, environment = null }: { children: ReactNo
   }
 
   const backgroundInert = narrow && open ? true : undefined
-  const workspace = workspaceForPath(pathname)
-  const crumbs = breadcrumbsFor(pathname)
+  const workspace = workspaceForPath(pathname, navContext)
+  const crumbs = breadcrumbsFor(pathname, navContext)
   return <div className={`admin-shell${open ? " is-nav-open" : ""}${collapsed ? " is-sidebar-collapsed" : ""}`} data-workspace={workspace}>
     <header className="admin-header">
       <button

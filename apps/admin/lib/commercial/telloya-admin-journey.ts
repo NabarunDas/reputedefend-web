@@ -38,6 +38,7 @@ export type TelloyaJourneySnapshot = {
   source?: string
   requestIntent?: string
   planTier?: string
+  connectionPreference?: string
   guardLocationCount?: number
   assigned?: boolean
   nextAction?: string
@@ -120,7 +121,7 @@ export function telloyaJourneyProgress(input: TelloyaJourneySnapshot): TelloyaJo
   return {
     telloya: true,
     planLabel: telloyaPlanInterestLabel(input.planTier),
-    requestLabel: input.requestIntent === "personalised-demo" ? "Personalised live demonstration" : "General enquiry",
+    requestLabel: input.requestIntent === "personalised-demo" ? "Personalised live demonstration" : "Telloya enquiry",
     current,
     next,
     owner: input.assigned ? "Assigned administrator" : "Unassigned",

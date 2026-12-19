@@ -368,6 +368,39 @@ button, input, textarea, select { font: inherit; }
 }
 .panel.workspace { padding: 1.35rem; }
 
+.enquiry-facts { margin: 0; }
+.enquiry-requirements dl,
+.enquiry-facts { grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: .55rem 1.15rem; }
+.enquiry-requirements h3 { margin: 1.15rem 0 .55rem; }
+.enquiry-requirements h3:first-of-type { margin-top: .85rem; }
+.enquiry-requirements dl,
+.panel .enquiry-facts { margin-bottom: 0; }
+.enquiry-requirements .muted { display: block; font-weight: 500; margin-top: .2rem; }
+.telloya-journey-stages {
+  list-style: none;
+  margin: 0 0 1.15rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.25rem, 1fr));
+  gap: .45rem;
+}
+.telloya-journey-stage { min-width: 0; }
+.telloya-journey-step {
+  display: flex;
+  gap: .65rem;
+  align-items: flex-start;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  padding: .65rem .7rem;
+}
+.telloya-journey-stage.is-current .telloya-journey-step {
+  border-color: var(--green);
+  box-shadow: inset 3px 0 0 var(--green);
+}
+.telloya-journey-stage.is-upcoming .telloya-journey-step { background: color-mix(in srgb, var(--paper) 65%, var(--surface)); }
+.telloya-journey-step strong { display: block; overflow-wrap: anywhere; }
 .telloya-offer-calculator { margin: 1.15rem 0 1.35rem; }
 .telloya-offer-calculator > label { display: block; margin: 0 0 .85rem; }
 .telloya-offer-calculator select { width: min(100%, 22rem); }
@@ -1441,6 +1474,7 @@ a.kpi-card:hover, .lob-card a:hover { color: var(--green-dark); }
   .kpi-grid, .entity-meta, .dashboard-kpis { grid-template-columns: 1fr; }
   .entity-header { flex-direction: column; }
   .header-crumbs { flex-basis: auto; min-width: 0; }
+  .telloya-journey-stages { grid-template-columns: 1fr; }
 }
 
 /* --- Visual finish ------------------------------------------------------- */

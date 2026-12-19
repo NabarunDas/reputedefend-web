@@ -43,7 +43,7 @@ describe("Telloya enquiry interest in Admin", () => {
   it("shows the selected plan, Guard interest and optional details without treating them as a purchase", () => {
     render(<TelloyaEnquiryInterest payload={payload} enquiryRef="TY-26-ABCDEF" />)
     expect(screen.getByText("TY-26-ABCDEF")).toBeTruthy()
-    expect(screen.getByText("General enquiry")).toBeTruthy()
+    expect(screen.getByText("Telloya enquiry")).toBeTruthy()
     expect(screen.getByText(/No personalised-demonstration request was recorded/)).toBeTruthy()
     expect(screen.getByText("Growth")).toBeTruthy()
     expect(screen.getByText(/not an approved offer/i)).toBeTruthy()
@@ -57,9 +57,10 @@ describe("Telloya enquiry interest in Admin", () => {
     expect(screen.getByText("Acknowledged")).toBeTruthy()
     expect(screen.getByText("Mobile")).toBeTruthy()
     expect(screen.getByText("Calls while on site")).toBeTruthy()
-    expect(screen.getByText("female")).toBeTruthy()
+    expect(screen.getByText("Female")).toBeTruthy()
     expect(screen.getByText("British")).toBeTruthy()
     expect(screen.getByText("English")).toBeTruthy()
+    expect(screen.getByText("Professional")).toBeTruthy()
     expect(screen.getByText("Weekday mornings")).toBeTruthy()
     expect(screen.getByText("Ask for the boiler make and whether they have a service plan.")).toBeTruthy()
     expect(screen.getByText(/does not book a demonstration or provision an agent/i)).toBeTruthy()
@@ -97,7 +98,7 @@ describe("Telloya enquiry interest in Admin", () => {
     expect(screen.getByText("Personalised live demonstration")).toBeTruthy()
     expect(screen.getByText(/not a confirmed booking and it does not provision an agent/i)).toBeTruthy()
     expect(screen.getByText("Ask for the boiler make and whether they have a service plan.")).toBeTruthy()
-    expect(screen.queryByText("General enquiry")).toBeNull()
+    expect(screen.queryByText("Telloya enquiry")).toBeNull()
   })
 
   it("names a missing plan as still to be confirmed", () => {

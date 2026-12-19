@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 import { TelloyaJourney } from "./telloya-journey"
@@ -10,8 +10,17 @@ afterEach(() => cleanup())
 describe("Telloya journey panel", () => {
   it("shows a missing plan as still to be confirmed", () => {
     render(<TelloyaJourney snapshot={{ source: "telloya" }} />)
-    expect(screen.getByText((_, node) => node?.tagName === "P" && node.textContent === "General enquiry · Plan to be confirmed")).toBeTruthy()
-    expect(screen.getByText("Demo · current")).toBeTruthy()
+    expect(screen.getByText((_, node) => node?.tagName === "P" && node.textContent === "Telloya enquiry · Plan to be confirmed")).toBeTruthy()
+    const tracker = screen.getByRole("list", { name: "Telloya progress" })
+    expect(["Enquiry", "Demo", "Quote", "Offer Sent", "Customer Response", "Agreement", "Payment", "Setup", "Active"].every(label => within(tracker).getByText(label))).toBe(true)
+    expect(tracker.className).toContain("telloya-journey-stages")
+    expect(tracker.querySelectorAll("li")).toHaveLength(9)
+    expect(screen.getByText("Current")).toBeTruthy()
+    expect(screen.getAllByText("Completed").length).toBe(1)
+    expect(screen.getAllByText("Upcoming").length).toBe(7)
+    expect(tracker.querySelector("a,button")).toBeNull()
+    expect(tracker.querySelector('[aria-current="step"]')?.textContent).toContain("Demo")
+    expect(tracker.querySelector('[aria-current="step"]')?.textContent).toContain("Current")
     expect(screen.getByText(/Mark the demonstration booked/)).toBeTruthy()
     expect(screen.getByText(/Mark demo booked and Complete demo stay closed until/)).toBeTruthy()
     expect(screen.getByText(/TELLOYA_ADMIN_JOURNEY_ENABLED/)).toBeTruthy()
@@ -26,8 +35,13 @@ describe("Telloya journey panel", () => {
 
   it("shows a labelled catalogue illustration for Growth and two Guard locations", () => {
     render(<TelloyaJourney snapshot={{ source: "telloya", planTier: "growth", guardLocationCount: 2 }} />)
+    expect(screen.getByText(/Growth base plan: £79\/month/)).toBeTruthy()
+    expect(screen.getByText(/Managed Business Number: optional £9.99\/month if selected in the commercial offer/)).toBeTruthy()
+    expect(screen.getByText(/Customer preference does not constitute acceptance or authorise a charge/)).toBeTruthy()
     expect(screen.getByText(/Illustrative monthly total £98.98/)).toBeTruthy()
+    expect(screen.getByText(/Managed Business Number is not included in this total/)).toBeTruthy()
     expect(screen.getByText(/not an approved offer/)).toBeTruthy()
+    expect(screen.queryByText(/£88.99/)).toBeNull()
   })
 
   it("shows the authenticated booking form when the demonstration record is ready", () => {
@@ -64,7 +78,7 @@ describe("Telloya journey panel", () => {
       emailQueued: false,
       paymentStatus: "none",
     }} />)
-    expect(screen.getByText("Quote · current")).toBeTruthy()
+    expect(screen.getByRole("list", { name: "Telloya progress" }).querySelector('[aria-current="step"]')?.textContent).toContain("Quote")
     expect(screen.getByText(/Approve & Send Offer/)).toBeTruthy()
     expect(screen.queryByText("Demo · current")).toBeNull()
     expect(screen.getByText("Booked for 12 November 2026 at 10:00 (Europe/London).")).toBeTruthy()
@@ -143,9 +157,17 @@ describe("Telloya journey panel", () => {
       paymentStatus: "paid",
       provisionState: "FORWARDING_REQUIRED",
     }} />)
-    expect(screen.getByText("Setup · current")).toBeTruthy()
+    expect(screen.getByRole("list", { name: "Telloya progress" }).querySelector('[aria-current="step"]')?.textContent).toContain("Setup")
     expect(screen.getByText(/Record forwarding instructions/)).toBeTruthy()
     expect(screen.getAllByText(/Going live stays blocked/).length).toBeGreaterThan(0)
+  })
+
+  it("does not add Managed Business Number to the illustrative total when the customer expressed interest", () => {
+    render(<TelloyaJourney snapshot={{ source: "telloya", planTier: "growth", connectionPreference: "managed" }} />)
+    expect(screen.getByText(/Growth base plan: £79\/month/)).toBeTruthy()
+    expect(screen.getByText(/Illustrative monthly total £79.00/)).toBeTruthy()
+    expect(screen.getByText(/Managed Business Number is not included in this total/)).toBeTruthy()
+    expect(screen.queryByText(/£88.99/)).toBeNull()
   })
 
   it("stays off a legacy enquiry", () => {

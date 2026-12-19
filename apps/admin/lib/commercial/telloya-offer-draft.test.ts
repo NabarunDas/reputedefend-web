@@ -125,6 +125,7 @@ describe("Telloya offer draft calculator", () => {
     expect(estimateTelloyaDraft({ planTier: "growth", proposedGuardQuantity: -3 }).proposedGuardQuantity).toBe(0)
     expect(estimateTelloyaDraft({ planTier: "growth", proposedGuardQuantity: 99 }).proposedGuardQuantity).toBe(50)
     expect(emptyTelloyaOfferDraft("growth").planTier).toBe("growth")
+    expect(emptyTelloyaOfferDraft("growth").proposedManagedBusinessNumber).toBe(false)
   })
 
   it("prefers confirmed Guard location ids over a proposed quantity", () => {

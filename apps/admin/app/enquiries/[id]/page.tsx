@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { SetEnquiryLine } from "../../admin-enquiry-line"
 import { requireStaff } from "@/lib/require-staff"
 import { getEnquiry, getInvitationMail, getOnboarding, getTelloyaDemo, getTelloyaDemoAuthorityStatus, getTelloyaOffer, getTelloyaOfferDraft } from "@/lib/enquiries/queries"
 import { invitationDispatchEnabled } from "@/lib/commercial/invitation-dispatch"
@@ -6,6 +7,7 @@ import { loadBusinessPurchaserReadiness } from "@/lib/commercial/purchaser-readi
 import { buildTelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-context"
 import { unavailableQuoteReadiness } from "@/lib/case-journey/quote-readiness"
 import { enquiryStates, emailStates } from "@/lib/enquiries/model"
+import { humanCountryLabel, isTelloyaEnquiry, leftoverTelloyaDetails, telloyaEnquiryKindLabel } from "@/lib/enquiries/telloya-presentation"
 import { ukDate } from "@/lib/admin/activity"
 import { safeWebUrl } from "@/lib/records/model"
 import { TriageForm, ConversionForm } from "../forms"
@@ -45,25 +47,33 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   const telloyaOfferFirst = Boolean(salesWorkspace && demoStatus === "COMPLETED")
   /** Telloya sales journey is primary; the Product→… wizard stays available only as advanced recovery. */
   const demoteLegacyOnboarding = telloyaSource
+  const telloyaLine = isTelloyaEnquiry(p)
+  const kindLabel = telloyaEnquiryKindLabel(p)
+  const leftoverDetails = telloyaLine ? leftoverTelloyaDetails(p.details, p) : p.details
   const needsAttestation = demoStatus === "COMPLETED"
     && (authorityStatus === "missing" || authorityStatus === null)
     && !(onboarding.supported && onboarding.membership === "verified")
   return <section className="page">
-    <Link className="back-link" href="/enquiries">Back to enquiries</Link>
+    {telloyaLine ? <SetEnquiryLine line="telloya" /> : <SetEnquiryLine line="recovery" />}
+    <Link className="back-link" href={telloyaLine ? "/telloya/pipeline" : "/enquiries"}>
+      {telloyaLine ? "Back to sales pipeline" : "Back to enquiries"}
+    </Link>
     <PageHeader 
-      title={e.enquiryRef || p.subject || "General enquiry"} 
-      description={<>{e.enquiryRef && `${p.subject || "General enquiry"} · `}{enquiryStates[e.status]} · {e.assigned ? "Assigned to administrator" : "Unassigned"} · {ukDate(e.createdAt)}</>} 
+      title={e.enquiryRef || p.subject || kindLabel} 
+      description={<>{e.enquiryRef && `${kindLabel} · `}{enquiryStates[e.status]} · {e.assigned ? "Assigned to administrator" : "Unassigned"} · {ukDate(e.createdAt)}</>} 
     />
     <section className="panel">
-      <dl>
+      <h2>Contact and business</h2>
+      <dl className="enquiry-facts">
         <dt>Name</dt><dd>{p.fullName}</dd>
         <dt>Email</dt><dd>{p.email || "Not recorded"}</dd>
         <dt>Phone</dt><dd>{p.phone || "Not recorded"}</dd>
         <dt>Business</dt><dd>{p.businessName || "Not recorded"}</dd>
-        {p.country && <><dt>Country</dt><dd>{p.country}</dd></>}
-        {p.source === "telloya" && p.trade && <><dt>Trade or service</dt><dd>{p.trade}</dd></>}
+        {p.country && <><dt>Country</dt><dd>{humanCountryLabel(p.country)}</dd></>}
+        {telloyaLine && p.trade && <><dt>Trade or service</dt><dd>{p.trade}</dd></>}
+        {telloyaLine && p.locations?.trim() && <><dt>Location note</dt><dd>{p.locations}</dd></>}
       </dl>
-      <p className="preserve-lines">{p.details}</p>
+      {leftoverDetails ? <p className="preserve-lines">{leftoverDetails}</p> : null}
       {([["Website", p.websiteUrl], ["Business Profile", p.businessProfileUrl], ["Review", p.reviewUrl]] as const).map(([label, value]) => { const url = safeWebUrl(value); return url ? <p key={label}><a href={url} target="_blank" rel="noopener noreferrer">Open {label} (new tab)</a></p> : null })}
     </section>
     <TelloyaEnquiryInterest payload={p} enquiryRef={e.enquiryRef} enquiryId={e.id} version={e.version} />
@@ -71,6 +81,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       source: p.source,
       requestIntent: p.requestIntent,
       planTier: p.planTier,
+      connectionPreference: p.connectionPreference,
       guardLocationCount: p.guardLocationCount,
       assigned: e.assigned,
       nextAction: e.nextAction,

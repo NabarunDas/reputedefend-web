@@ -2,6 +2,7 @@
 import React from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { EnquiryLineProvider } from "./admin-enquiry-line"
 import { AdminNav } from "./admin-nav"
 import {
   activeNavGroup,
@@ -228,5 +229,46 @@ describe("what the sidebar renders", () => {
     expect(workspaceForPath("/workspace/preview")).toBe("overview")
     expect(workspaceForPath("/workspace/preview/telloya")).toBe("telloya")
     expect(workspaceForPath("/workspace/preview/finance")).toBe("shared")
+  })
+
+  it("keeps Telloya selected for a Telloya enquiry from source and product, not the URL prefix", () => {
+    const pathname = "/enquiries/22222222-2222-4222-8222-222222222222"
+    const context = { enquiryLine: "telloya" as const }
+    expect(workspaceForPath(pathname, context)).toBe("telloya")
+    expect(matchingNavLinks(pathname, adminNavigation, context).map(item => item.accessibleName ?? item.label)).toEqual(["Sales pipeline"])
+    expect(breadcrumbsFor(pathname, context).map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "Telloya",
+      "Sales pipeline",
+      "Enquiry",
+    ])
+    expect(breadcrumbsFor(pathname, context).find(crumb => crumb.label === "Sales pipeline")?.href).toBe("/telloya/pipeline")
+    render(<EnquiryLineProvider initial="telloya"><AdminNav pathname={pathname} /></EnquiryLineProvider>)
+    const current = currentLinks()
+    expect(current).toHaveLength(1)
+    expect(current[0]).toHaveAccessibleName("Sales pipeline")
+    expect(current[0]).toHaveAttribute("href", "/telloya/pipeline")
+    expect(screen.getByText("Telloya", { selector: ".admin-nav-group-label" })).toBeVisible()
+    expect(screen.queryByText("ProfileRelaunch", { selector: ".admin-nav-group-label" })).toBeNull()
+  })
+
+  it("keeps ProfileRelaunch navigation for other enquiry records", () => {
+    const pathname = "/enquiries/11111111-1111-4111-8111-111111111111"
+    expect(workspaceForPath(pathname)).toBe("recovery")
+    expect(workspaceForPath(pathname, { enquiryLine: "recovery" })).toBe("recovery")
+    expect(matchingNavLinks(pathname).map(item => item.accessibleName ?? item.label)).toEqual(["ProfileRelaunch enquiries"])
+    expect(breadcrumbsFor(pathname).map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "ProfileRelaunch",
+      "ProfileRelaunch enquiries",
+    ])
+    expect(breadcrumbsFor(pathname, { enquiryLine: "recovery" }).map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "ProfileRelaunch",
+      "ProfileRelaunch enquiries",
+    ])
+    render(<AdminNav pathname={pathname} />)
+    expect(currentLinks()[0]).toHaveAccessibleName("ProfileRelaunch enquiries")
+    expect(screen.getByText("ProfileRelaunch", { selector: ".admin-nav-group-label" })).toBeVisible()
   })
 })

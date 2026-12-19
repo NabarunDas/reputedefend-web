@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react"
 import Link from "next/link"
+import { useEnquiryLine } from "./admin-enquiry-line"
 import {
   activeNavGroup,
   linksIn,
@@ -10,6 +11,7 @@ import {
   workspaceHomes,
   type NavGroup,
   type NavLink,
+  type NavMatchContext,
   type NavSubgroup,
 } from "./admin-nav-model"
 
@@ -26,7 +28,12 @@ const lineOfBusiness = new Set(["recovery", "guard", "telloya"])
  * link and never the current page. Exactly one child link carries
  * `aria-current`, and only when its own match rule says so.
  */
+function navContext(enquiryLine: ReturnType<typeof useEnquiryLine>): NavMatchContext {
+  return enquiryLine ? { enquiryLine } : {}
+}
+
 export function AdminNav({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  const context = navContext(useEnquiryLine())
   return <nav className="admin-nav" aria-label="Admin workspace">
     <ul className="admin-nav-list">
       {adminNavigation.map(entry => <Fragment key={entry.kind === "link" ? entry.href : entry.id}>
@@ -34,19 +41,19 @@ export function AdminNav({ pathname, onNavigate }: { pathname: string; onNavigat
         {entry.kind === "group" && entry.id === "customers" ? <li className="admin-nav-section"><p>Shared services</p></li> : null}
         <li className="admin-nav-item">
           {entry.kind === "link"
-            ? <NavAnchor link={entry} pathname={pathname} onNavigate={onNavigate} />
+            ? <NavAnchor link={entry} pathname={pathname} context={context} onNavigate={onNavigate} />
             : lineOfBusiness.has(entry.id)
-              ? <LobRow key={`${entry.id}:${pathname}`} group={entry} pathname={pathname} onNavigate={onNavigate} />
-              : <NavDisclosure key={`${entry.id}:${pathname}`} group={entry} pathname={pathname} onNavigate={onNavigate} />}
+              ? <LobRow key={`${entry.id}:${pathname}`} group={entry} pathname={pathname} context={context} onNavigate={onNavigate} />
+              : <NavDisclosure key={`${entry.id}:${pathname}`} group={entry} pathname={pathname} context={context} onNavigate={onNavigate} />}
         </li>
       </Fragment>)}
     </ul>
   </nav>
 }
 
-function LobRow({ group, pathname, onNavigate }: { group: NavGroup; pathname: string; onNavigate?: () => void }) {
+function LobRow({ group, pathname, context, onNavigate }: { group: NavGroup; pathname: string; context: NavMatchContext; onNavigate?: () => void }) {
   const home = workspaceHomes[group.id as keyof typeof workspaceHomes]
-  if (workspaceForPath(pathname) !== group.id) {
+  if (workspaceForPath(pathname, context) !== group.id) {
     return <Link href={home} className="admin-nav-link is-area" onClick={onNavigate}>
       <NavIcon id={group.id} />
       {group.label}
@@ -54,16 +61,16 @@ function LobRow({ group, pathname, onNavigate }: { group: NavGroup; pathname: st
   }
   return <div className={`admin-nav-group is-${group.weight} is-active is-static`}>
     <p className="admin-nav-group-label"><NavIcon id={group.id} />{group.label}</p>
-    <NavGroupChildren group={group} pathname={pathname} onNavigate={onNavigate} />
+    <NavGroupChildren group={group} pathname={pathname} context={context} onNavigate={onNavigate} />
   </div>
 }
 
-function NavAnchor({ link, pathname, onNavigate, nested = false }: { link: NavLink; pathname: string; onNavigate?: () => void; nested?: boolean }) {
+function NavAnchor({ link, pathname, context, onNavigate, nested = false }: { link: NavLink; pathname: string; context: NavMatchContext; onNavigate?: () => void; nested?: boolean }) {
   return <Link
     href={link.href}
     className={nested ? "admin-nav-link is-nested" : `admin-nav-link is-${link.weight}`}
     aria-label={link.accessibleName}
-    aria-current={link.match(pathname) ? "page" : undefined}
+    aria-current={link.match(pathname, context) ? "page" : undefined}
     onClick={onNavigate}
   >
     {nested ? null : <NavIcon id={link.href} />}
@@ -71,19 +78,19 @@ function NavAnchor({ link, pathname, onNavigate, nested = false }: { link: NavLi
   </Link>
 }
 
-function NavDisclosure({ group, pathname, onNavigate }: { group: NavGroup; pathname: string; onNavigate?: () => void }) {
-  const active = linksIn(group).some(item => item.match(pathname))
-  const openWithWorkspace = lineOfBusiness.has(group.id) && workspaceForPath(pathname) === group.id
+function NavDisclosure({ group, pathname, context, onNavigate }: { group: NavGroup; pathname: string; context: NavMatchContext; onNavigate?: () => void }) {
+  const active = linksIn(group).some(item => item.match(pathname, context))
+  const openWithWorkspace = lineOfBusiness.has(group.id) && workspaceForPath(pathname, context) === group.id
   if (active || openWithWorkspace) {
     return <div className={`admin-nav-group is-${group.weight} is-active is-static`}>
       <p className="admin-nav-group-label"><NavIcon id={group.id} />{group.label}</p>
-      <NavGroupChildren group={group} pathname={pathname} onNavigate={onNavigate} />
+      <NavGroupChildren group={group} pathname={pathname} context={context} onNavigate={onNavigate} />
     </div>
   }
-  return <InactiveNavGroup group={group} pathname={pathname} onNavigate={onNavigate} />
+  return <InactiveNavGroup group={group} pathname={pathname} context={context} onNavigate={onNavigate} />
 }
 
-function InactiveNavGroup({ group, pathname, onNavigate }: { group: NavGroup; pathname: string; onNavigate?: () => void }) {
+function InactiveNavGroup({ group, pathname, context, onNavigate }: { group: NavGroup; pathname: string; context: NavMatchContext; onNavigate?: () => void }) {
   const [open, setOpen] = useState(false)
   return <details className={`admin-nav-group is-${group.weight}`} open={open}>
     <summary onClick={event => {
@@ -93,29 +100,29 @@ function InactiveNavGroup({ group, pathname, onNavigate }: { group: NavGroup; pa
       <NavIcon id={group.id} />
       {group.label}
     </summary>
-    <NavGroupChildren group={group} pathname={pathname} onNavigate={onNavigate} />
+    <NavGroupChildren group={group} pathname={pathname} context={context} onNavigate={onNavigate} />
   </details>
 }
 
-function NavGroupChildren({ group, pathname, onNavigate }: { group: NavGroup; pathname: string; onNavigate?: () => void }) {
+function NavGroupChildren({ group, pathname, context, onNavigate }: { group: NavGroup; pathname: string; context: NavMatchContext; onNavigate?: () => void }) {
   if (group.children.every(child => child.kind === "link")) {
     return <ul className="admin-nav-children">
       {group.children.map(child => child.kind === "link" && <li key={child.href}>
-        <NavAnchor link={child} pathname={pathname} onNavigate={onNavigate} nested />
+        <NavAnchor link={child} pathname={pathname} context={context} onNavigate={onNavigate} nested />
       </li>)}
     </ul>
   }
   return <>
-    {group.children.map(child => child.kind === "subgroup" && <NavSubgroupView key={child.label} subgroup={child} pathname={pathname} onNavigate={onNavigate} />)}
+    {group.children.map(child => child.kind === "subgroup" && <NavSubgroupView key={child.label} subgroup={child} pathname={pathname} context={context} onNavigate={onNavigate} />)}
   </>
 }
 
-function NavSubgroupView({ subgroup, pathname, onNavigate }: { subgroup: NavSubgroup; pathname: string; onNavigate?: () => void }) {
+function NavSubgroupView({ subgroup, pathname, context, onNavigate }: { subgroup: NavSubgroup; pathname: string; context: NavMatchContext; onNavigate?: () => void }) {
   return <div className="admin-nav-subgroup">
     <p className="admin-nav-subgroup-label">{subgroup.label}</p>
     <ul className="admin-nav-children">
       {subgroup.children.map(child => <li key={child.href}>
-        <NavAnchor link={child} pathname={pathname} onNavigate={onNavigate} nested />
+        <NavAnchor link={child} pathname={pathname} context={context} onNavigate={onNavigate} nested />
       </li>)}
     </ul>
   </div>

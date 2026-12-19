@@ -16,6 +16,7 @@ import {
   telloyaCustomerAcknowledgementSubject,
   telloyaCustomerAcknowledgementText,
   telloyaCustomerAcknowledgementHtml,
+  telloyaCustomerFromAddress,
   telloyaInternalNotificationSubject,
   telloyaInternalNotificationText,
   telloyaInternalNotificationHtml,
@@ -115,12 +116,12 @@ const telloyaEmailBuilder: CustomEmailBuilder = {
     
     return {
       kind: "customer-ack",
-      from: formattedFromAddress(config.fromEmail),
+      from: telloyaCustomerFromAddress(config.fromEmail),
       to: data.email,
       replyTo: config.fromEmail,
       subject: telloyaCustomerAcknowledgementSubject(ref, requestIntent),
-      text: telloyaCustomerAcknowledgementText(ref, requestIntent),
-      html: telloyaCustomerAcknowledgementHtml(ref, requestIntent),
+      text: telloyaCustomerAcknowledgementText(ref, requestIntent, data.fullName),
+      html: telloyaCustomerAcknowledgementHtml(ref, requestIntent, data.fullName),
     }
   },
 }

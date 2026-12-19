@@ -38,6 +38,10 @@ export const managedBusinessNumberAdvertiseCopy =
  * Fail-closed public release control. Exactly "true" enables Managed Business
  * Number marketing, enquiry questions, Admin composer, and Customer surfaces.
  * Absent, empty, or any other value keeps the existing MVP journey unchanged.
+ *
+ * Evaluate on the server and pass the boolean into client components.
+ * TELLOYA_MANAGED_BUSINESS_NUMBER_ENABLED is not NEXT_PUBLIC_, so a client
+ * call fails closed even when the deployment flag is true.
  */
 export function telloyaManagedBusinessNumberEnabled(
   env: Record<string, string | undefined> = process.env,

@@ -16,12 +16,14 @@ import { OnboardingPanel } from "../onboarding"
 import { TelloyaEnquiryInterest } from "../telloya-interest"
 import { TelloyaJourney } from "../telloya-journey"
 import { TelloyaOfferWorkspace } from "../telloya-offer-workspace"
+import { telloyaManagedBusinessNumberEnabled } from "../../../../telloya/lib/managed-business-number"
 import { Badge, PageHeader } from "../../ui"
 
 export const metadata = { title: "Enquiry" }
 export default async function Enquiry({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff(); const { id } = await params, e = await getEnquiry(id), onboarding = await getOnboarding(id), p = e.payload
   const dispatchEnabled = invitationDispatchEnabled()
+  const managedBusinessNumberEnabled = telloyaManagedBusinessNumberEnabled()
   const demo = p.source === "telloya" ? await getTelloyaDemo(id) : { availability: "closed" as const }
   const offer = p.source === "telloya" ? await getTelloyaOffer(id) : { availability: "closed" as const }
   const draft = p.source === "telloya" ? await getTelloyaOfferDraft(id, p.planTier) : { availability: "closed" as const }
@@ -106,6 +108,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       purchaserReadiness={purchaserReadiness}
       businessName={p.businessName}
       country={p.country}
+      managedBusinessNumberEnabled={managedBusinessNumberEnabled}
     />}
     <section className="panel">
       <h2>Email status</h2>

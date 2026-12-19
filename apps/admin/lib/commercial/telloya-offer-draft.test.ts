@@ -32,6 +32,31 @@ describe("Telloya offer draft calculator", () => {
     expect(estimate.quotationRequired).toBe(false)
   })
 
+  it("prices Growth with Managed Business Number only when Admin selects it", () => {
+    expect(estimateTelloyaDraft({ planTier: "growth", proposedGuardQuantity: 0 }).monthlyTotalPence).toBe(7900)
+    expect(estimateTelloyaDraft({ planTier: "growth", proposedGuardQuantity: 0 }).totalLabel).toBe("£79.00 / month")
+    expect(estimateTelloyaDraft({
+      planTier: "growth",
+      proposedGuardQuantity: 0,
+      proposedManagedBusinessNumber: true,
+    }).monthlyTotalPence).toBe(8899)
+    expect(estimateTelloyaDraft({
+      planTier: "growth",
+      proposedGuardQuantity: 0,
+      proposedManagedBusinessNumber: true,
+    }).totalLabel).toBe("£88.99 / month")
+    expect(estimateTelloyaDraft({
+      planTier: "growth",
+      proposedGuardQuantity: 1,
+      proposedManagedBusinessNumber: true,
+    }).monthlyTotalPence).toBe(9898)
+    expect(estimateTelloyaDraft({
+      planTier: "growth",
+      proposedGuardQuantity: 1,
+      proposedManagedBusinessNumber: true,
+    }).totalLabel).toBe("£98.98 / month")
+  })
+
   it("keeps Basic and Pro on the marketing catalogue and prices Custom from an entered amount", () => {
     expect(estimateTelloyaDraft({ planTier: "basic", proposedGuardQuantity: 0 }).monthlyTotalPence).toBe(4900)
     expect(estimateTelloyaDraft({ planTier: "pro", proposedGuardQuantity: 1 }).monthlyTotalPence).toBe(12999)

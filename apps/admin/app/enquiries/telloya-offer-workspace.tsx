@@ -22,7 +22,6 @@ import {
   type TelloyaOfferDraftSelection,
 } from "@/lib/commercial/telloya-offer-draft"
 import { formatGbpPence } from "@/lib/commercial/telloya-offer"
-import { telloyaManagedBusinessNumberEnabled } from "../../../telloya/lib/managed-business-number"
 import {
   purchaserStatusLabel,
   type QuoteReadiness,
@@ -80,6 +79,7 @@ export function TelloyaOfferWorkspace({
   purchaserReadiness,
   businessName = "",
   country = "",
+  managedBusinessNumberEnabled = false,
 }: {
   enquiryId: string
   workspace: TelloyaSalesWorkspace
@@ -89,6 +89,7 @@ export function TelloyaOfferWorkspace({
   purchaserReadiness: QuoteReadiness
   businessName?: string
   country?: string
+  managedBusinessNumberEnabled?: boolean
 }) {
   const router = useRouter()
   const key = useRef(newKey())
@@ -536,7 +537,7 @@ export function TelloyaOfferWorkspace({
         </details>
       </>}
 
-      {telloyaManagedBusinessNumberEnabled() ? <>
+      {managedBusinessNumberEnabled ? <>
         <h3>Telephone connection</h3>
         <p className="muted">Existing number remains the default. Managed Business Number requires explicit selection and costs {formatGbpPence(telloyaDraftPricingFacts.managedBusinessNumberPence)} / month with {telloyaDraftPricingFacts.managedBusinessNumberRoutingMinutes.toLocaleString("en-GB")} included mobile routing minutes. Enquiry preference is shown above and is not this selection.</p>
         <fieldset disabled={draftLocked}>

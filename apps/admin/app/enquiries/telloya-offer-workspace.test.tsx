@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import React from "react"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -625,5 +628,106 @@ describe("Telloya offer workspace", () => {
     fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "growth" } })
     fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
     expect(screen.getByText("£88.99 / month")).toBeTruthy()
+  })
+
+  it("hides telephone connection radios when Managed Business Number is disabled", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled={false}
+    />)
+    expect(screen.queryByRole("heading", { name: "Telephone connection" })).toBeNull()
+    expect(screen.queryByRole("radio", { name: /Existing number/ })).toBeNull()
+    expect(screen.queryByRole("radio", { name: /Managed Business Number/ })).toBeNull()
+    expect(screen.getByText("£79.00 / month")).toBeTruthy()
+  })
+
+  it("shows both telephone options with existing number as the default when the flag is on", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+    />)
+    expect(screen.getByRole("heading", { name: "Telephone connection" })).toBeTruthy()
+    expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole("radio", { name: /Managed Business Number/ }) as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByText("£79.00 / month")).toBeTruthy()
+    expect(screen.getByText(/Enquiry preference is shown above and is not this selection/)).toBeTruthy()
+  })
+
+  it("prices Growth with Managed Business Number and one Guard location", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{
+        ...onboarding,
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+      }}
+      draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+    />)
+    expect(screen.getByText("£79.00 / month")).toBeTruthy()
+    fireEvent.click(screen.getByRole("radio", { name: /Managed Business Number/ }))
+    expect(screen.getByText("£88.99 / month")).toBeTruthy()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
+    expect(screen.getByText("£98.98 / month")).toBeTruthy()
+  })
+
+  it("saves and reloads the Managed Business Number selection", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ message: "Draft offer estimate saved. This is not an official commercial offer and does not record customer consent.", version: 1 }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+    />)
+    fireEvent.click(screen.getByRole("radio", { name: /Managed Business Number/ }))
+    expect(screen.getByText("£88.99 / month")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/enquiries/telloya-offer-draft", expect.objectContaining({
+      method: "POST",
+    })))
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))
+    expect(body.proposedManagedBusinessNumber).toBe(true)
+    cleanup()
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel({ version: 1, proposedManagedBusinessNumber: true })}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+    />)
+    expect((screen.getByRole("radio", { name: /Managed Business Number/ }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByText("£88.99 / month")).toBeTruthy()
+  })
+
+  it("evaluates the Managed Business Number flag on the enquiry page and passes it as a prop", () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const page = readFileSync(join(here, "[id]", "page.tsx"), "utf8")
+    const workspaceSource = readFileSync(join(here, "telloya-offer-workspace.tsx"), "utf8")
+    expect(page).toContain("telloyaManagedBusinessNumberEnabled()")
+    expect(page).toContain("managedBusinessNumberEnabled={managedBusinessNumberEnabled}")
+    expect(workspaceSource).not.toContain("telloyaManagedBusinessNumberEnabled")
+    expect(workspaceSource).toContain("managedBusinessNumberEnabled")
   })
 })

@@ -20,6 +20,12 @@ import { TelloyaStreamPlayer } from "@/components/telloya-stream-player"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { homepageContent } from "@/lib/content"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
+import {
+  homepageFaqQuestions,
+  homepageHeroCompatibility,
+  homepageHowItWorksSteps,
+  homepagePlansLead,
+} from "@/lib/managed-marketing"
 import styles from "./homepage.module.css"
 
 const { seo, hero, problem, howItWorks, connectionChoice, benefits, example, audience, plans, faq, personalisedDemo, finalCta } = homepageContent
@@ -89,6 +95,10 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
 }
 
 export default function Home() {
+  const managedEnabled = telloyaManagedBusinessNumberEnabled()
+  const howItWorksSteps = homepageHowItWorksSteps(managedEnabled)
+  const faqQuestions = homepageFaqQuestions(managedEnabled)
+
   return (
     <div className={`${styles.page} telloya-cinematic-home`}>
       <section className={styles.hero} aria-labelledby="home-title">
@@ -100,7 +110,7 @@ export default function Home() {
             <em>{hero.headlineEmphasis}</em>
           </h1>
           <p className={styles.heroSubtitle}>{hero.supporting}</p>
-          <p className={styles.heroCompatibility}>{hero.compatibility}</p>
+          <p className={styles.heroCompatibility}>{homepageHeroCompatibility(managedEnabled)}</p>
           <div className={styles.heroActions}>
             <Link className={styles.primaryCta} href={hero.primaryHref}>
               {hero.primaryCta} <ArrowUpRight size={19} aria-hidden="true" />
@@ -166,7 +176,7 @@ export default function Home() {
             <p>{howItWorks.lead}</p>
           </div>
           <ol className={styles.processSteps}>
-            {howItWorks.steps.map((step) => (
+            {howItWorksSteps.map((step) => (
               <li key={step.number}>
                 <span className={styles.stepNum}>{step.number}</span>
                 <h3>{step.title}</h3>
@@ -180,7 +190,7 @@ export default function Home() {
           </p>
         </section>
 
-        {telloyaManagedBusinessNumberEnabled() ? (
+        {managedEnabled ? (
           <section className={styles.connection} aria-labelledby="connection-title">
             <div className={styles.sectionHeader}>
               <div>
@@ -282,7 +292,7 @@ export default function Home() {
         <section className={styles.plans} aria-labelledby="plans-title">
           <div className={styles.sectionHeader}>
             <div><Eyebrow>{plans.eyebrow}</Eyebrow><h2 id="plans-title">Four plans <em>to fit your needs.</em></h2></div>
-            <p>{plans.lead}</p>
+            <p>{homepagePlansLead(managedEnabled)}</p>
           </div>
           <div className={styles.planGrid}>
             {plans.tiers.map((tier) => (
@@ -301,6 +311,33 @@ export default function Home() {
               </article>
             ))}
           </div>
+          {managedEnabled ? (
+            <article className={`${styles.planCard} ${styles.managedPlanCard}`}>
+              <div className={styles.planPricing}>
+                <div className={styles.planPrice}>
+                  {plans.managedNumber.price}
+                  <span className={styles.planPricePeriod}>{plans.managedNumber.pricePeriod}</span>
+                </div>
+                <div className={styles.planMinutes}>{plans.managedNumber.label}</div>
+              </div>
+              <h3>{plans.managedNumber.name}</h3>
+              <p>{plans.managedNumber.description}</p>
+              <ul className={styles.planFeatureList}>
+                {plans.managedNumber.features.map((feature) => (
+                  <li key={feature}>
+                    <Check size={16} aria-hidden="true" />
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+              {plans.managedNumber.notes.map((note) => (
+                <p key={note} className={styles.planSupportNote}>{note}</p>
+              ))}
+              <Link href={plans.managedNumber.href} className={styles.planLink}>
+                {plans.managedNumber.cta} <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            </article>
+          ) : null}
           <div className={styles.planGuard}>
             <div className={styles.planGuardContent}>
               <h3>{plans.guard.name}</h3>
@@ -314,8 +351,16 @@ export default function Home() {
 
         <section className={styles.faq} aria-labelledby="faq-title">
           <div><Eyebrow>{faq.eyebrow}</Eyebrow><h2 id="faq-title">Good questions. <em>Clear answers.</em></h2></div>
-          <div className={styles.faqList}>{faq.questions.map(({ q, a }) => (
-            <details key={q}><summary>{q}<span aria-hidden="true">+</span></summary><p>{a}</p></details>
+          <div className={styles.faqList}>{faqQuestions.map(({ q, a, href, cta }) => (
+            <details key={q}>
+              <summary>{q}<span aria-hidden="true">+</span></summary>
+              <p>{a}</p>
+              {href && cta ? (
+                <Link href={href} className={styles.faqLink}>
+                  {cta} <ArrowRight size={17} aria-hidden="true" />
+                </Link>
+              ) : null}
+            </details>
           ))}</div>
         </section>
 

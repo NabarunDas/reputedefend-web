@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { absolutePageTitle, pageTitle, socialShareImage, titleTemplate } from "@/lib/brand"
 import { metadata as homeMetadata } from "@/app/page"
-import { metadata as howMetadata } from "@/app/how-it-works/page"
+import { generateMetadata as generateHowMetadata } from "@/app/how-it-works/page"
 import { metadata as featuresMetadata } from "@/app/features/page"
 import { metadata as industriesMetadata } from "@/app/industries/page"
 import { metadata as pricingMetadata } from "@/app/pricing/page"
@@ -11,6 +11,8 @@ import { metadata as demoMetadata } from "@/app/demo/page"
 import { metadata as guardMetadata } from "@/app/relaunch-guard/page"
 import { metadata as notFoundMetadata } from "@/app/not-found"
 import { metadata as callForwardingMetadata } from "@/app/call-forwarding/page"
+
+const howMetadata = generateHowMetadata()
 
 function documentTitle(title: unknown, template = titleTemplate) {
   if (typeof title === "string") return template.replace("%s", title)

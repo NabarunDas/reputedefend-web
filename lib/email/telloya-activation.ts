@@ -3,7 +3,7 @@
  * The template stays DRAFT until a separate approval. This composer does not send mail.
  */
 import { createHash } from "node:crypto"
-import { telloyaEmailLogoDisplay, telloyaEmailLogoUrl } from "../../apps/telloya/lib/brand"
+import { telloyaEmailLogoCid, telloyaEmailLogoDisplay } from "../../apps/telloya/lib/brand"
 import { renderCustomerEmail } from "./customer-message"
 
 export type TelloyaActivationPreviewFields = {
@@ -41,7 +41,7 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
       name: "Telloya",
       tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
       siteUrl: "https://telloya.com",
-      logoUrl: telloyaEmailLogoUrl,
+      logoUrl: telloyaEmailLogoCid,
       logoWidth: telloyaEmailLogoDisplay.width,
       logoHeight: telloyaEmailLogoDisplay.height,
       headerTone: "dark",

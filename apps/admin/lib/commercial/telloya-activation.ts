@@ -8,6 +8,7 @@ import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { renderTelloyaActivationConfirmation, telloyaActivationFingerprint } from "../../../../lib/email/telloya-activation"
+import { telloyaEmailHtmlForBrowserPreview } from "../../../../lib/email/telloya-inline-logo"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
@@ -90,7 +91,7 @@ export async function adminTelloyaActivation(request: NextRequest) {
         return NextResponse.json({
           message: "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
           ...preview,
-          html: rendered.html,
+          html: telloyaEmailHtmlForBrowserPreview(rendered.html),
           text: rendered.text,
           subject: rendered.subject,
           queued: false,

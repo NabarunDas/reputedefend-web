@@ -5,6 +5,7 @@ import {
   composeTelloyaOfferEmail,
   type TelloyaOfferEmailInput,
 } from "../../../../lib/email/telloya-offer"
+import { telloyaEmailHtmlForBrowserPreview } from "../../../../lib/email/telloya-inline-logo"
 import { backend, tokenHash, validToken } from "../auth/backend"
 import { authConfig, sessionCookie } from "../auth/config"
 import { adminCommandOriginError } from "../auth/command-origin"
@@ -314,7 +315,7 @@ export async function telloyaOfferCommand(request: NextRequest) {
         // Prefer the shared TS composer so Admin preview matches App-queued MIME parts.
         const subject = shared?.subject ?? result.subject ?? ""
         const text = shared?.text ?? result.text ?? ""
-        const html = shared?.html ?? result.html ?? ""
+        const html = telloyaEmailHtmlForBrowserPreview(shared?.html ?? result.html ?? "")
         return reply(
           draftEstimate
             ? "Illustrative draft — not an approved offer; no email sent."

@@ -8,8 +8,8 @@ import {
   brandName as telloyaName,
   brandSiteUrl as telloyaSiteUrl,
   brandTagline as telloyaTagline,
+  telloyaEmailLogoCid,
   telloyaEmailLogoDisplay,
-  telloyaEmailLogoUrl,
 } from "../../apps/telloya/lib/brand"
 import { publicLegalDisclosure } from "../legal"
 import { renderCustomerEmail, type CustomerEmailBrand } from "./customer-message"
@@ -47,7 +47,7 @@ function telloyaBrand(): CustomerEmailBrand {
     name: telloyaName,
     tagline: `${telloyaTagline} — operated by ProfileRelaunch Ltd`,
     siteUrl: telloyaSiteUrl,
-    logoUrl: telloyaEmailLogoUrl,
+    logoUrl: telloyaEmailLogoCid,
     logoWidth: telloyaEmailLogoDisplay.width,
     logoHeight: telloyaEmailLogoDisplay.height,
     colors: {

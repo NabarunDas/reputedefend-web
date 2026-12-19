@@ -70,8 +70,9 @@ export const telloyaSocialProfiles = [
 export type RegisteredSocialProfile = (typeof telloyaSocialProfiles)[number]
 
 /**
- * Pending profiles appear only on known non-production Telloya hosts.
- * Production, unset, and unknown environments fail closed.
+ * Pending profiles remain in this registry until ownership is confirmed.
+ * The public footer renders verified profile links only, with no placeholders.
+ * Production, unset, and unknown environments fail closed for any other use.
  */
 export function showPendingSocialProfiles(deploymentEnvironment?: string) {
   const lane = deploymentEnvironment?.trim()

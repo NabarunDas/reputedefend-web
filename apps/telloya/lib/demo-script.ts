@@ -20,6 +20,8 @@ export const demoPageCopy = {
   eyebrow: "See Telloya in action",
   title: "See how Telloya works",
   lead: "From missed call to meaningful follow-up.",
+  exploreExampleCta: "Explore the interactive example",
+  exploreExampleHref: "#demo-walkthrough",
   filmNote: "Illustrative demonstration featuring fictional characters and enquiries.",
   walkthroughTitle: "Explore the conversation step by step",
   walkthroughHeadline: "You take the calls you can. Telloya takes the ones you can't.",

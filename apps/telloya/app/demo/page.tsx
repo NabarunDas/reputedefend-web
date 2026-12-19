@@ -39,6 +39,9 @@ export default function DemoPage() {
             {demoPageCopy.title}
           </h1>
           <p className={styles.heroLead}>{demoPageCopy.lead}</p>
+          <a className={styles.inPageCta} href={demoPageCopy.exploreExampleHref}>
+            {demoPageCopy.exploreExampleCta}
+          </a>
         </div>
         <div className={styles.film}>
           <TelloyaStreamPlayer
@@ -66,7 +69,7 @@ export default function DemoPage() {
       </section>
 
       <div className={styles.body}>
-        <section className={styles.walkthrough} aria-labelledby="walkthrough-title">
+        <section id="demo-walkthrough" className={styles.walkthrough} aria-labelledby="walkthrough-title">
           <h2 id="walkthrough-title" className={styles.walkthroughTitle}>{demoPageCopy.walkthroughTitle}</h2>
           <DemoExperience managedEnabled={telloyaManagedBusinessNumberEnabled()} />
         </section>

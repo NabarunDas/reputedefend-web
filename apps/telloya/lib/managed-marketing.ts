@@ -62,6 +62,22 @@ export function howItWorksSeoDescription(
   return enabled ? howItWorksContent.seo.descriptionWithManaged : howItWorksContent.seo.description
 }
 
+export function pricingSeoDescription(
+  enabled = telloyaManagedBusinessNumberEnabled(),
+): string {
+  return enabled ? pricingContent.seo.descriptionWithManaged : pricingContent.seo.description
+}
+
+export const closedIndexingRobots = { index: false, follow: false, noarchive: true } as const
+export const openIndexingRobots = { index: true, follow: true } as const
+
+export function businessNumberRobots(
+  enabled = telloyaManagedBusinessNumberEnabled(),
+  publicSite = false,
+) {
+  return enabled && publicSite ? openIndexingRobots : closedIndexingRobots
+}
+
 export function howItWorksJourneySteps(
   enabled = telloyaManagedBusinessNumberEnabled(),
 ) {

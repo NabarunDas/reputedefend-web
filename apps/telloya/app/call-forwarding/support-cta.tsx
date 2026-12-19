@@ -2,6 +2,7 @@ import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { callForwardingLanding } from "@/lib/call-forwarding"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
+import { formatGbpPrice, managedBusinessNumberAddon } from "@/lib/pricing"
 import styles from "./call-forwarding.module.css"
 
 export function CallForwardingSupportCta({
@@ -12,25 +13,31 @@ export function CallForwardingSupportCta({
   headingId: string
 }) {
   const copy = callForwardingLanding.supportCta
-  const managed = telloyaManagedBusinessNumberEnabled()
-  const href = managed ? "/enquire?connection=managed" : copy.href
-  const cta = managed ? "Ask about a business number" : copy.cta
-  const description = managed
-    ? `${copy.description} A dedicated managed business number can ring your existing mobile first without call forwarding.`
-    : copy.description
+  const alternative = callForwardingLanding.managedAlternative
+  const managed = telloyaManagedBusinessNumberEnabled() && prominence === "prominent"
+  const heading = managed ? alternative.heading : copy.heading
+  const description = managed ? alternative.body : copy.description
+  const href = managed ? alternative.href : copy.href
+  const cta = managed ? alternative.cta : copy.cta
+  const note = managed ? alternative.note : copy.note
   return (
     <section
       className={prominence === "prominent" ? `${styles.supportCta} ${styles.supportCtaProminent}` : styles.supportCta}
       aria-labelledby={headingId}
     >
       <h2 id={headingId} className={styles.supportCtaTitle}>
-        {copy.heading}
+        {heading}
       </h2>
       <p className={styles.supportCtaDescription}>{description}</p>
+      {managed ? (
+        <p className={styles.supportCtaPrice}>
+          {alternative.priceLabel}: {formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)}/month additional.
+        </p>
+      ) : null}
       <Link className={styles.ctaButton} href={href}>
         {cta} <ArrowUpRight size={18} aria-hidden="true" />
       </Link>
-      <p className={styles.supportCtaNote}>{copy.note}</p>
+      <p className={styles.supportCtaNote}>{note}</p>
     </section>
   )
 }

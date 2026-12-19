@@ -157,7 +157,7 @@ export function formatGbpPrice(amount: number): string {
  * Format minute allowance for display
  */
 export function formatMinutes(minutes: number): string {
-  return `${minutes} minutes/month`
+  return `${minutes} AI minutes/month`
 }
 
 /**

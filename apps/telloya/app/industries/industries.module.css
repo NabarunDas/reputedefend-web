@@ -46,6 +46,51 @@
   text-align: center;
 }
 
+.businessNumberWrap {
+  width: min(1100px, calc(100% - 64px));
+  margin: 28px auto 0;
+}
+
+.businessNumberCallout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 32px 36px;
+  border: 1px solid rgba(196, 254, 162, .31);
+  border-radius: 34px;
+  background: linear-gradient(120deg, rgba(13, 87, 54, .67), rgba(7, 53, 37, .82));
+  box-shadow: inset 0 1px rgba(238, 255, 224, .11), 0 24px 75px rgba(0, 0, 0, .24);
+}
+
+.businessNumberTitle {
+  scroll-margin-top: 96px;
+  max-width: 22ch;
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.7rem, 2.8vw, 2.45rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -.04em;
+  color: #fffdf6;
+  text-wrap: balance;
+}
+
+.businessNumberLead {
+  max-width: 62ch;
+  margin: 0;
+  color: #d5e7d4;
+  font-size: 1.02rem;
+  line-height: 1.62;
+}
+
+.businessNumberActions {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 4px;
+}
+
 /* Industry header with icon */
 .industryHeader {
   position: relative;
@@ -361,8 +406,13 @@
     margin-top: 60px;
     padding: 26px 18px;
   }
+  .businessNumberCallout {
+    padding: 24px 20px;
+    border-radius: 24px;
+  }
   .ctaButton,
-  .ctaSecondary { width: 100%; }
+  .ctaSecondary,
+  .businessNumberActions .ctaButton { width: 100%; }
 }
 
 /* Hero base styles */

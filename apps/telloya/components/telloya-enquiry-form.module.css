@@ -117,6 +117,12 @@
   max-width: 42rem;
 }
 
+.progress,
+.stepTitle,
+.summary {
+  scroll-margin-top: 128px;
+}
+
 .progressLabel {
   font-size: 13px;
   font-weight: 700;

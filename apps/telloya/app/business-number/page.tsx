@@ -3,15 +3,20 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { businessNumberOverview as copy } from "@/lib/business-number-overview"
+import { isSitePublic } from "@/lib/config"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
+import { businessNumberRobots } from "@/lib/managed-marketing"
 import styles from "./business-number.module.css"
 
-export const metadata: Metadata = {
-  title: absolutePageTitle(copy.seo.title),
-  description: copy.seo.description,
-  alternates: { canonical: "/business-number" },
-  ...pageSocialMetadata({ title: copy.seo.title, description: copy.seo.description, path: "/business-number" }),
-  robots: telloyaManagedBusinessNumberEnabled() ? undefined : { index: false, follow: false },
+export function generateMetadata(): Metadata {
+  const description = copy.seo.description
+  return {
+    title: absolutePageTitle(copy.seo.title),
+    description,
+    alternates: { canonical: "/business-number" },
+    ...pageSocialMetadata({ title: copy.seo.title, description, path: "/business-number" }),
+    robots: businessNumberRobots(telloyaManagedBusinessNumberEnabled(), isSitePublic()),
+  }
 }
 
 export default function BusinessNumberPage() {

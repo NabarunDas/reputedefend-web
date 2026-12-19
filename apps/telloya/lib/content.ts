@@ -115,7 +115,7 @@ export const homepageContent = {
     options: [
       {
         title: "Keep your existing number",
-        text: "Connect Telloya using your provider's call forwarding service.",
+        text: "Connect Telloya using your provider's call forwarding service. Your telephone provider may charge for that feature.",
       },
       {
         title: "Call forwarding not available?",
@@ -182,9 +182,9 @@ export const homepageContent = {
     eyebrow: "Service plans",
     title: "Four plans to fit your business",
     lead:
-      "Basic, Growth and Pro share the same receptionist capabilities and differ by included minutes. Each standard plan includes one operating location and one receptionist number. Optional Relaunch Guard is priced separately.",
+      "Basic, Growth and Pro share the same receptionist capabilities and differ by included AI receptionist minutes. Each standard plan includes one operating location and one receptionist number. Optional Relaunch Guard is priced separately.",
     leadWithManaged:
-      "Basic, Growth and Pro share the same receptionist capabilities and differ by included minutes. Each standard plan includes one operating location and one receptionist number. Optional Managed Business Number and Relaunch Guard are separate optional add-ons.",
+      "Basic, Growth and Pro share the same receptionist capabilities and differ by included AI receptionist minutes. Each standard plan includes one operating location and one receptionist number. Managed Business Number and Relaunch Guard are optional add-ons priced separately.",
     tiers: telloyaPlans.map(p => ({
       name: p.name,
       price: p.monthlyPriceGbp !== null ? formatGbpPrice(p.monthlyPriceGbp) : "By quotation",
@@ -195,7 +195,7 @@ export const homepageContent = {
         : p.tier === "growth"
         ? "Recommended plan for growing businesses. Includes one operating location and one receptionist number."
         : p.tier === "pro"
-        ? "Higher included minutes for busier call volumes. Includes one operating location and one receptionist number."
+        ? "Higher included AI receptionist minutes for busier call volumes. Includes one operating location and one receptionist number."
         : "A separate quotation when you need more than one operating location or receptionist number.",
       popular: p.popular ?? false,
       cta: "View pricing",
@@ -235,7 +235,7 @@ export const homepageContent = {
     questions: [
       {
         q: "How does call forwarding work?",
-        a: "Telloya is designed to use conditional forwarding of unanswered calls. Whether a provider offers that feature depends on the customer's telephone provider and location. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
+        a: "Telloya is designed to use conditional forwarding of unanswered calls. Whether a provider offers that feature depends on the customer's telephone provider and location. Your telephone provider may charge for forwarded calls. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
       },
       {
         q: "Do I need to change my phone number?",
@@ -263,7 +263,7 @@ export const homepageContent = {
       },
     ],
     managedForwardingAnswer:
-      "One connection option is conditional forwarding of unanswered calls from your existing number. Whether a provider offers that feature depends on the customer's telephone provider and location. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
+      "One connection option is conditional forwarding of unanswered calls from your existing number. Whether a provider offers that feature depends on the customer's telephone provider and location. Your telephone provider may charge for forwarded calls. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
     managedNetworkQuestion: {
       q: "What if my mobile network doesn't support call forwarding?",
       a: `No problem. With Telloya's optional Managed Business Number, you receive a dedicated UK business number that rings your existing mobile first. If you cannot answer, your AI receptionist handles the call. Available for an additional ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month, without needing to configure call forwarding.`,
@@ -312,7 +312,7 @@ export const howItWorksContent = {
         description:
           "When configured with your telephone provider, unanswered calls can be forwarded to Telloya's service number.",
         detail:
-          "Conditional forwarding depends on the customer's telephone provider and location. It is not offered by every provider or in every country. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
+          "Conditional forwarding depends on the customer's telephone provider and location. It is not offered by every provider or in every country. Your telephone provider may charge for forwarded calls. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
       },
       {
         number: "03",
@@ -351,7 +351,7 @@ export const howItWorksContent = {
       description:
         "Unanswered calls can be forwarded from your existing number, or callers can dial a dedicated Telloya business number that rings your mobile first.",
       detail:
-        "Conditional forwarding depends on the customer's telephone provider and location. A managed business number is an optional alternative when forwarding is unavailable or you want a dedicated UK number. Compatibility is checked before a service is agreed.",
+        "Conditional forwarding depends on the customer's telephone provider and location. Your telephone provider may charge for forwarded calls. A managed business number is an optional alternative when forwarding is unavailable or you want a dedicated UK number. Compatibility is checked before a service is agreed.",
     },
   },
   experience: {
@@ -385,7 +385,7 @@ export const howItWorksContent = {
       {
         title: "Configure forwarding rules",
         description:
-          "You'll set your phone to forward unanswered calls to Telloya's service number. This typically involves a provider-specific code or online setting.",
+          "You'll set your phone to forward unanswered calls to Telloya's service number. This typically involves a provider-specific code or online setting. Your telephone provider may charge for forwarded calls.",
       },
       {
         title: "Test the service",
@@ -407,7 +407,7 @@ export const howItWorksContent = {
         {
           title: "Existing number",
           description:
-            "We check whether your telephone provider supports unanswered-call forwarding, then you configure that forwarding so missed calls can reach Telloya.",
+            "We check whether your telephone provider supports unanswered-call forwarding, then you configure that forwarding so missed calls can reach Telloya. Your telephone provider may charge for forwarded calls.",
         },
         {
           title: "Dedicated business number",
@@ -592,7 +592,7 @@ export const featuresContent = {
   managedRouting: {
     title: "Optional managed call routing",
     lead:
-      "Standard Telloya uses your existing number with call forwarding where your provider supports it. Managed Business Number is an optional add-on that provides a dedicated UK number, rings your existing mobile first, and lets Telloya answer when the call is not accepted.",
+      "Standard Telloya uses your existing number with call forwarding where your provider supports it. Your telephone provider may charge for forwarded calls. Managed Business Number is an optional add-on that provides a dedicated UK number, rings your existing mobile first, and lets Telloya answer when the call is not accepted.",
     href: "/business-number",
     cta: "Learn about Managed Business Number",
   },
@@ -812,12 +812,14 @@ export const pricingContent = {
     title: "Pricing – Telloya AI Receptionist",
     description:
       `Telloya AI receptionist plans from ${formatGbpPrice(telloyaPlans[0].monthlyPriceGbp!)}/month. Basic, Growth, Pro and Custom plans with optional Relaunch Guard profile monitoring add-on.`,
+    descriptionWithManaged:
+      `Telloya AI receptionist plans from ${formatGbpPrice(telloyaPlans[0].monthlyPriceGbp!)}/month. Basic, Growth, Pro and Custom, with optional Relaunch Guard and Managed Business Number add-ons.`,
   },
   hero: {
     eyebrow: "Pricing",
     title: "Choose your plan",
     lead:
-      `Standard plans share the same core capabilities and differ mainly by included monthly minutes. A standard plan covers one operating location and one receptionist telephone number. Custom is for requirements outside a standard plan. ${commercialCopy.extraReceptionist}`,
+      `Standard plans share the same core capabilities and differ mainly by included monthly AI receptionist minutes. A standard plan covers one operating location and one receptionist telephone number. Custom is for requirements outside a standard plan. ${commercialCopy.extraReceptionist}`,
   },
   currency: {
     note: `Published prices are in GBP. ${vatStatement} Settlement currency and other payment terms are confirmed before you proceed. This page does not offer local-currency checkout or conversion.`,
@@ -836,9 +838,9 @@ export const pricingContent = {
       ? "For higher call volumes"
       : "Tailored to your requirements",
     description: plan.tier === "basic"
-      ? "The same core capabilities as Growth and Pro, sized for a smaller monthly minute allowance."
+      ? "The same core capabilities as Growth and Pro, sized for a smaller monthly AI receptionist minute allowance."
       : plan.tier === "growth"
-      ? "The same core capabilities as Basic and Pro, with more included minutes."
+      ? "The same core capabilities as Basic and Pro, with more included AI receptionist minutes."
       : plan.tier === "pro"
       ? "The same core capabilities as Basic and Growth, for businesses with higher call volumes."
       : "A separate quotation for more than one operating location or receptionist number, or for a minute allowance outside the standard plans.",
@@ -926,17 +928,17 @@ export const pricingContent = {
         withGuardPrice: calculateCombinedPrice(p.monthlyPriceGbp!, 1, true),
       })),
     note:
-      "Callers must dial the new managed business number. Direct calls to the original mobile are not intercepted. Routing minutes remaining at the end of a billing period expire. There are no routing overage charges in this release.",
+      "Callers must dial the new managed business number. Direct calls to the original mobile are not intercepted. Routing minutes remaining at the end of a billing period expire. There are no additional mobile routing overage charges.",
   },
   comparison: {
     eyebrow: "Compare plans",
     title: "Features and allowances",
-    lead: `Basic, Growth and Pro share the same receptionist allowance: ${commercialCopy.standardEntitlement} Choose a standard plan by the included monthly minutes. ${commercialCopy.extraReceptionist}`,
+    lead: `Basic, Growth and Pro share the same receptionist allowance: ${commercialCopy.standardEntitlement} Choose a standard plan by the included monthly AI receptionist minutes. ${commercialCopy.extraReceptionist}`,
     table: {
       headers: ["Feature", "Basic", "Growth", "Pro"],
       rows: [
         ["Monthly price", formatGbpPrice(telloyaPlans[0].monthlyPriceGbp!), formatGbpPrice(telloyaPlans[1].monthlyPriceGbp!), formatGbpPrice(telloyaPlans[2].monthlyPriceGbp!)],
-        ["Included minutes/month", telloyaPlans[0].minutesPerMonth!.toString(), telloyaPlans[1].minutesPerMonth!.toString(), telloyaPlans[2].minutesPerMonth!.toString()],
+        ["Included AI minutes/month", telloyaPlans[0].minutesPerMonth!.toString(), telloyaPlans[1].minutesPerMonth!.toString(), telloyaPlans[2].minutesPerMonth!.toString()],
         ["Missed-call answering", true, true, true],
         ["Enquiry collection", true, true, true],
         ["Lead summaries", true, true, true],
@@ -952,7 +954,7 @@ export const pricingContent = {
   },
   overage: {
     eyebrow: "Additional usage",
-    title: "Extra minutes",
+    title: "Extra AI receptionist minutes",
     lead:
       `If you need more AI call minutes beyond your monthly allowance, you can opt in to additional usage at ${formatGbpPrice(overagePolicy.pricePerMinuteGbp)} per minute.`,
     points: [
@@ -1002,11 +1004,11 @@ export const pricingContent = {
     title: "Pricing questions",
     questions: [
       {
-        q: "What's included in the monthly minutes?",
-        a: "The minute allowance covers time Telloya spends actively handling calls. This includes greeting the caller, collecting enquiry details, and wrapping up the conversation. Whether hold, transfer, ringing or failed calls count, and how minutes are rounded, is confirmed in the subscription agreement — not on this page.",
+        q: "What's included in the AI receptionist minutes?",
+        a: "The AI receptionist minute allowance covers time Telloya spends actively handling calls. This includes greeting the caller, collecting enquiry details, and wrapping up the conversation. Whether hold, transfer, ringing or failed calls count, and how minutes are rounded, is confirmed in the subscription agreement — not on this page.",
       },
       {
-        q: "What happens if I exceed my minutes?",
+        q: "What happens if I exceed my AI receptionist minutes?",
         a: `By default, extra minutes are not charged. ${commercialCopy.overageOptIn} ${commercialCopy.overageEnquiry} What happens to answering if the included minutes or a spending cap are used up is confirmed in the subscription agreement. This page does not state that calls stop or continue. This enquiry form does not authorise automatic billing.`,
       },
       {

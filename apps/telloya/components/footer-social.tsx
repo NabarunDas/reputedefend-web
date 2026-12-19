@@ -1,12 +1,12 @@
 import { SocialPlatformIcon } from "@/components/social-icons"
 import {
   socialLinkLabel,
-  socialPendingLabel,
-  visibleSocialProfiles,
+  verifiedSocialProfiles,
 } from "@/lib/social-profiles"
 
 export function FooterSocial({ deploymentEnvironment }: { deploymentEnvironment?: string }) {
-  const profiles = visibleSocialProfiles(deploymentEnvironment)
+  void deploymentEnvironment
+  const profiles = verifiedSocialProfiles()
 
   return (
     <nav className="footer-social" aria-labelledby="footer-social-heading">
@@ -16,21 +16,15 @@ export function FooterSocial({ deploymentEnvironment }: { deploymentEnvironment?
       <ul className="footer-social-list">
         {profiles.map((profile) => (
           <li key={profile.id}>
-            {profile.status === "verified" ? (
-              <a
-                className="footer-social-control"
-                href={profile.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={socialLinkLabel(profile.name)}
-              >
-                <SocialPlatformIcon id={profile.id} />
-              </a>
-            ) : (
-              <span className="footer-social-control" role="img" aria-label={socialPendingLabel(profile.name)}>
-                <SocialPlatformIcon id={profile.id} />
-              </span>
-            )}
+            <a
+              className="footer-social-control"
+              href={profile.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={socialLinkLabel(profile.name)}
+            >
+              <SocialPlatformIcon id={profile.id} />
+            </a>
           </li>
         ))}
       </ul>

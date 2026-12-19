@@ -71,7 +71,7 @@ export const businessNumberOverview = {
     ],
     unused: "Routing minutes remaining at the end of a billing period expire.",
     exhaustion: managedBusinessNumberExhaustionCopy,
-    overage: "There are no additional mobile routing charges in this release. Exhausted routing minutes do not create a routing overage bill.",
+    overage: "There are no additional mobile routing overage charges. Exhausted routing minutes do not create a routing overage bill.",
   },
   minutes: {
     title: "Routing minutes and AI minutes are different",

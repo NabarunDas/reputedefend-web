@@ -533,6 +533,12 @@
   margin: 0;
 }
 
+.supportCtaPrice {
+  margin: 0;
+  color: #d7ff9d;
+  font-weight: 750;
+}
+
 .supportCtaNote {
   margin: 0;
   max-width: 540px;

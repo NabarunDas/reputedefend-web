@@ -229,6 +229,7 @@ export function TelloyaEnquiryForm({
   const [copySuccess, setCopySuccess] = useState(false)
   const [receiptEmailStatus, setReceiptEmailStatus] = useState<"sent" | "suppressed" | "unavailable" | "">("")
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const progressRef = useRef<HTMLDivElement>(null)
   const summaryRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
   const formId = useId()
@@ -240,9 +241,20 @@ export function TelloyaEnquiryForm({
 
   useEffect(() => {
     if (focusKey === 0) return
-    if (focusWhat.current === "success") successRef.current?.focus()
-    else if (focusWhat.current === "summary") summaryRef.current?.focus()
-    else headingRef.current?.focus()
+    const heading = headingRef.current
+    const summary = summaryRef.current
+    const success = successRef.current
+    const reveal = (element: HTMLElement | null) => {
+      if (!element) return
+      element.focus({ preventScroll: true })
+      if (typeof element.scrollIntoView === "function") {
+        element.scrollIntoView({ block: "start" })
+      }
+    }
+    if (focusWhat.current === "success") reveal(success)
+    else if (focusWhat.current === "summary") reveal(summary)
+    else reveal(progressRef.current ?? heading)
+    if (focusWhat.current === "heading") heading?.focus({ preventScroll: true })
   }, [focusKey])
 
   function requestFocus(target: "heading" | "summary" | "success") {
@@ -712,7 +724,7 @@ export function TelloyaEnquiryForm({
 
   return (
     <form className={styles.form} onSubmit={submitEnquiry} noValidate aria-busy={status === "loading"}>
-      {!demoRequest && <div className={styles.progress}>
+      {!demoRequest && <div ref={progressRef} className={styles.progress}>
         <p className={styles.progressLabel} id={`${formId}-progress`}>Step {step} of 2</p>
         <div className={styles.progressTrack} role="progressbar" aria-valuemin={1} aria-valuemax={2} aria-valuenow={step} aria-labelledby={`${formId}-progress`}>
           <span style={{ width: `${(step / 2) * 100}%` }} />
@@ -875,6 +887,11 @@ export function TelloyaEnquiryForm({
                   </span>
                 </label>
                 <p className={styles.sectionNote}>{commercialCopy.guardPriceBasis} {commercialCopy.guardOnly} Selecting Guard records interest only.</p>
+                {values.guardInterested && !includeGuard && (
+                  <p className={styles.sectionNote} role="status">
+                    Guard pricing needs the number of locations. Enter how many locations to include Guard in the advertised monthly total.
+                  </p>
+                )}
                 {values.guardInterested && (
                   <Field id={`${formId}-guardLocationCount`} label="How many locations need Guard protection?" error={errors.guardLocationCount}>
                     <input
@@ -977,6 +994,11 @@ export function TelloyaEnquiryForm({
                   </span>
                 </label>
                 <p className={styles.sectionNote}>{commercialCopy.guardPriceBasis} {commercialCopy.guardOnly} Selecting Guard records interest only.</p>
+                {values.guardInterested && !includeGuard && (
+                  <p className={styles.sectionNote} role="status">
+                    Guard pricing needs the number of locations. Enter how many locations to show the advertised Guard amount.
+                  </p>
+                )}
                 {values.guardInterested && (
                   <Field id={`${formId}-guardLocationCount`} label="How many locations need Guard protection?" error={errors.guardLocationCount}>
                     <input
@@ -1016,7 +1038,7 @@ export function TelloyaEnquiryForm({
                     <ReviewItem label="Price" value={`${formatGbpPrice(selectedPlan.monthlyPriceGbp)} per month, advertised price`} />
                   )}
                   {selectedPlan?.minutesPerMonth != null && (
-                    <ReviewItem label="Included minutes" value={formatMinutes(selectedPlan.minutesPerMonth)} />
+                    <ReviewItem label="Included AI minutes" value={formatMinutes(selectedPlan.minutesPerMonth)} />
                   )}
                   {values.guardInterested && (
                     <ReviewItem label="Relaunch Guard" value={`Yes (${values.guardLocationCount || 0} locations)`} />
@@ -1270,11 +1292,11 @@ export function TelloyaEnquiryForm({
                   onChange={(e) => update("overageInterested", e.target.checked)}
                 />
                 <span>
-                  Interested in additional minutes at {formatGbpPrice(overagePolicy.pricePerMinuteGbp)}/minute if the plan allowance is exceeded. Interest is not authorisation to charge. A customer-defined monthly spending cap is required before any overage can be agreed.
+                  Interested in additional AI receptionist minutes at {formatGbpPrice(overagePolicy.pricePerMinuteGbp)}/minute if the plan allowance is exceeded. Interest is not authorisation to charge. A customer-defined monthly spending cap is required before any overage can be agreed.
                 </span>
               </label>
               {values.overageInterested && (
-                <Field id={`${formId}-overageMonthlyCapGbp`} label="Proposed monthly cap (£)" error={errors.overageMonthlyCapGbp} hint="Required when you are interested in additional minutes. This does not authorise billing.">
+                <Field id={`${formId}-overageMonthlyCapGbp`} label="Proposed monthly cap (£)" error={errors.overageMonthlyCapGbp} hint="Required when you are interested in additional AI receptionist minutes. This does not authorise billing.">
                   <input
                     name="overageMonthlyCapGbp"
                     type="number"

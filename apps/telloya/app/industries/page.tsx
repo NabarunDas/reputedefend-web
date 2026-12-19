@@ -41,13 +41,19 @@ export default function Industries() {
       <div className={styles.body}>
         <p className={styles.exampleNotice} role="note">{exampleNotice}</p>
         {telloyaManagedBusinessNumberEnabled() ? (
-          <section className={styles.industrySection} aria-labelledby="business-number-use">
-            <h2 id="business-number-use">{businessNumber.title}</h2>
-            <p>{businessNumber.lead}</p>
-            <Link className={styles.ctaSecondary} href={businessNumber.href}>
-              {businessNumber.cta} <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-          </section>
+          <div className={styles.businessNumberWrap}>
+            <section className={styles.businessNumberCallout} aria-labelledby="business-number-use">
+              <h2 id="business-number-use" className={styles.businessNumberTitle}>
+                {businessNumber.title}
+              </h2>
+              <p className={styles.businessNumberLead}>{businessNumber.lead}</p>
+              <div className={styles.businessNumberActions}>
+                <Link className={styles.ctaButton} href={businessNumber.href}>
+                  {businessNumber.cta} <ArrowUpRight size={18} aria-hidden="true" />
+                </Link>
+              </div>
+            </section>
+          </div>
         ) : null}
         {/* Industries */}
         {industries.map((industry, index) => {

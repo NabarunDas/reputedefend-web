@@ -49,11 +49,11 @@ export const businessNumberOverview = {
       },
       {
         title: "Your existing mobile rings first",
-        text: "You can press 1 to accept the call. You do not configure call forwarding on the mobile.",
+        text: "While routing minutes remain available, you can press 1 to accept the call. You do not configure call forwarding on the mobile.",
       },
       {
         title: "Telloya answers if the call is not accepted",
-        text: "Unanswered, declined, or unaccepted calls go to your AI receptionist, using your existing AI minute allowance.",
+        text: "Unanswered, declined or unaccepted calls are handled by the AI receptionist, subject to its allowance.",
       },
     ],
     note: managedBusinessNumberAdvertiseCopy,
@@ -64,7 +64,7 @@ export const businessNumberOverview = {
     items: [
       "One dedicated UK business number, replacing the standard included receptionist number",
       `${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes each monthly billing period`,
-      "Calls ring your existing mobile first",
+      "Calls ring your existing mobile first, while routing minutes remain available",
       "Telloya answers when the call is not accepted",
       "No call forwarding configuration required",
       "AI receptionist minutes remain separate and unchanged",
@@ -79,7 +79,7 @@ export const businessNumberOverview = {
       "Mobile routing minutes count carrier-billable time while a caller is connected through to your mobile. They reset on your subscription billing date.",
     ai: "AI receptionist minutes count time Telloya spends handling the call. They follow your plan allowance and the existing authorised overage policy.",
     boundary:
-      "Using routing minutes does not use AI minutes, and using AI minutes does not use routing minutes. When routing minutes are used, later calls in that period go directly to Telloya, subject to your remaining AI allowance.",
+      "Mobile routing minutes and AI receptionist minutes are counted separately. Once all included mobile routing minutes are exhausted, later calls in that period go directly to the AI receptionist, subject to your remaining AI receptionist allowance.",
   },
   advertising: {
     title: "Advertise the new number",

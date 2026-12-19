@@ -107,7 +107,7 @@ describe("benefit-first feature status", () => {
     expect(screen.queryByText("Demonstrated in proof of concept")).not.toBeInTheDocument()
     expect(screen.queryByText(/Preliminary testing/i)).not.toBeInTheDocument()
     expect(screen.getByText("Telloya asks useful questions and records the details the caller shares.")).toBeInTheDocument()
-    expect(screen.getByText(/A customer dashboard is planned and is not live/i)).toBeInTheDocument()
+    expect(screen.getByText(/Call history, enquiry summaries and minute usage visibility are planned enhancements to the customer portal/i)).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Usage visibility" })).not.toBeInTheDocument()
   })
 })

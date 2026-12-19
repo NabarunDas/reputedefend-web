@@ -102,7 +102,7 @@ export default function Pricing() {
             </ul>
             <p className={styles.standardIncludesNote}>{standardIncludes.note}</p>
             <p className={styles.standardIncludesNote}>
-              {setup.points[0]?.description} Extra AI receptionist minutes are opt-in at the published per-minute rate with a spending cap you set. What happens if included AI receptionist minutes or that cap are used up is confirmed in the subscription agreement, not on this page.
+              {setup.points[0]?.description} Extra AI receptionist minutes are opt-in at the published per-minute rate with a spending cap you set. What happens if included AI receptionist minutes or that cap are used up is confirmed in the subscription agreement.
             </p>
           </div>
         </section>

@@ -33,6 +33,7 @@ export const personalisedDemoOffer = {
 } as const
 import { getCustomerPortalHref } from "@/lib/customer-portal"
 import { vatStatement } from "./legal-notices"
+import { managedBusinessNumberExhaustionCopy } from "./managed-business-number"
 import { telloyaPlans, relaunchGuardAddon, managedBusinessNumberAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, standardEntitlement, commercialCopy, coreTelloyaCapabilities } from "./pricing"
 
 // Homepage content
@@ -53,9 +54,9 @@ export const homepageContent = {
     secondaryCta: "Watch the demo",
     secondaryHref: "#telloya-film",
     compatibility:
-      "Keep your existing number when your provider supports missed or unanswered-call forwarding. Your provider may charge for that feature. Compatibility is checked before a service is agreed.",
+      "Keep your existing number when your provider supports missed or unanswered-call forwarding. Your telephone provider may charge for forwarded calls. Compatibility is checked before a service is agreed.",
     compatibilityWithManaged:
-      "Keep your existing number when your provider supports missed or unanswered-call forwarding, or ask about a dedicated business number. Your provider may charge for that feature. Compatibility is checked before a service is agreed.",
+      "Keep your existing number when your provider supports missed or unanswered-call forwarding, or ask about a dedicated business number. Your telephone provider may charge for forwarded calls. Compatibility is checked before a service is agreed.",
     illustrationNote: "Illustrative example — not a live dashboard.",
     illustrationNumberNote: "020 7946 0123 is a fictional UK number.",
   },
@@ -115,7 +116,7 @@ export const homepageContent = {
     options: [
       {
         title: "Keep your existing number",
-        text: "Connect Telloya using your provider's call forwarding service. Your telephone provider may charge for that feature.",
+        text: "Connect Telloya using your provider's call forwarding service. Your telephone provider may charge for forwarded calls.",
       },
       {
         title: "Call forwarding not available?",
@@ -196,7 +197,7 @@ export const homepageContent = {
         ? "Recommended plan for growing businesses. Includes one operating location and one receptionist number."
         : p.tier === "pro"
         ? "Higher included AI receptionist minutes for busier call volumes. Includes one operating location and one receptionist number."
-        : "A separate quotation when you need more than one operating location or receptionist number.",
+        : "A tailored quotation for businesses that need additional locations, receptionist numbers or a minute allowance beyond our standard plans.",
       popular: p.popular ?? false,
       cta: "View pricing",
       href: `/pricing#plan-${p.tier}`,
@@ -216,7 +217,7 @@ export const homepageContent = {
         "Ideal if your network doesn't support call forwarding or you want a dedicated business number.",
       features: [
         "Dedicated UK business number",
-        "Calls ring your existing mobile first",
+        "Calls ring your existing mobile first, while routing minutes remain available",
         "AI receptionist answers when you cannot",
         `${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes per month`,
         "No call forwarding configuration required",
@@ -266,7 +267,7 @@ export const homepageContent = {
       "One connection option is conditional forwarding of unanswered calls from your existing number. Whether a provider offers that feature depends on the customer's telephone provider and location. Your telephone provider may charge for forwarded calls. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
     managedNetworkQuestion: {
       q: "What if my mobile network doesn't support call forwarding?",
-      a: `No problem. With Telloya's optional Managed Business Number, you receive a dedicated UK business number that rings your existing mobile first. If you cannot answer, your AI receptionist handles the call. Available for an additional ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month, without needing to configure call forwarding.`,
+      a: `Telloya offers another option. With our optional Managed Business Number, you receive a dedicated UK business number that rings your existing mobile first. If you cannot answer, your AI receptionist can take the call, subject to your AI receptionist allowance. Available for an additional ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month, without needing to configure call forwarding.`,
       cta: "Explore Managed Business Number",
       href: managedBusinessNumberAddon.infoPath,
     },
@@ -328,7 +329,7 @@ export const howItWorksContent = {
         description:
           "The questions are agreed with you during setup and can differ between businesses. Telloya then collects the details that help you assess the enquiry.",
         detail:
-          "That can include contact details, the type of work, location, a description of the problem and a preferred callback time. If something is unclear, Telloya asks a follow-up, and it saves what the caller has shared if they need to end the call.",
+          "That can include contact details, the type of work, location, a description of the problem and a preferred callback time. Telloya can ask follow-up questions and capture the details shared by the caller.",
       },
       {
         number: "05",
@@ -380,7 +381,7 @@ export const howItWorksContent = {
       {
         title: "Check provider compatibility",
         description:
-          "Support varies by provider and country. We can help check whether your current provider can forward unanswered calls. This page does not list carriers as supported. Provider-by-provider notes live in the Call Forwarding Help Centre, and compatibility is still confirmed before a service starts.",
+          "Support varies by provider and country. We can help check whether your current provider can forward unanswered calls. Provider-by-provider notes live in the Call Forwarding Help Centre. Compatibility is still confirmed before a service starts.",
       },
       {
         title: "Configure forwarding rules",
@@ -578,8 +579,8 @@ export const featuresContent = {
       },
       {
         title: "Customer call history",
-        description: "See past calls, lead summaries and minute use in one place. A customer dashboard is planned and is not live.",
-        timeline: "Planned, not live",
+        description: "Call history, enquiry summaries and minute usage visibility are planned enhancements to the customer portal.",
+        timeline: "Planned",
       },
       {
         title: "Advanced call routing",
@@ -843,7 +844,7 @@ export const pricingContent = {
       ? "The same core capabilities as Basic and Pro, with more included AI receptionist minutes."
       : plan.tier === "pro"
       ? "The same core capabilities as Basic and Growth, for businesses with higher call volumes."
-      : "A separate quotation for more than one operating location or receptionist number, or for a minute allowance outside the standard plans.",
+      : "A tailored quotation for businesses that need additional locations, receptionist numbers or a minute allowance beyond our standard plans.",
     features: plan.tier === "custom"
       ? [
           "Operating locations by quotation",
@@ -911,13 +912,12 @@ export const pricingContent = {
     features: [
       "Dedicated UK business number",
       `${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes per month`,
-      "Calls ring the customer's existing mobile first",
+      "Calls ring the customer's existing mobile first, while routing minutes remain available",
       "Telloya answers when the call is not accepted",
       "No call forwarding configuration required",
       "AI receptionist minutes remain separate",
     ],
-    exhaustion:
-      "If you use all your included mobile routing minutes, incoming calls will go directly to your Telloya AI receptionist for the remainder of your billing period, subject to your AI receptionist allowance.",
+    exhaustion: managedBusinessNumberExhaustionCopy,
     examples: telloyaPlans
       .filter(p => p.monthlyPriceGbp !== null)
       .map(p => ({
@@ -933,7 +933,7 @@ export const pricingContent = {
   comparison: {
     eyebrow: "Compare plans",
     title: "Features and allowances",
-    lead: `Basic, Growth and Pro share the same receptionist allowance: ${commercialCopy.standardEntitlement} Choose a standard plan by the included monthly AI receptionist minutes. ${commercialCopy.extraReceptionist}`,
+    lead: `Basic, Growth and Pro share the same core receptionist features. ${commercialCopy.standardEntitlement} Choose your plan based on the monthly AI receptionist minutes you need. ${commercialCopy.extraReceptionist}`,
     table: {
       headers: ["Feature", "Basic", "Growth", "Pro"],
       rows: [
@@ -950,7 +950,7 @@ export const pricingContent = {
       ],
     },
     customNote:
-      "Custom is quoted separately when you need more than one operating location or receptionist number, or a minute allowance outside Basic, Growth and Pro. It is not a fourth column on this comparison.",
+      "Custom is quoted separately when you need more than one operating location or receptionist number, or a minute allowance outside Basic, Growth and Pro.",
   },
   overage: {
     eyebrow: "Additional usage",
@@ -995,7 +995,7 @@ export const pricingContent = {
     title: "International availability",
     points: [
       commercialCopy.international,
-      "This page does not list countries, carriers or languages as currently available",
+      "Countries, carriers and languages are confirmed before a service starts. They are not listed here as currently available",
     ],
     note:
       "Telloya is marketed internationally. A service can proceed only where the customer's telephone provider, number provisioning and voice options are compatible. Compatibility is confirmed before a service starts.",
@@ -1005,11 +1005,11 @@ export const pricingContent = {
     questions: [
       {
         q: "What's included in the AI receptionist minutes?",
-        a: "The AI receptionist minute allowance covers time Telloya spends actively handling calls. This includes greeting the caller, collecting enquiry details, and wrapping up the conversation. Whether hold, transfer, ringing or failed calls count, and how minutes are rounded, is confirmed in the subscription agreement — not on this page.",
+        a: "The AI receptionist minute allowance covers time Telloya spends actively handling calls. This includes greeting the caller, collecting enquiry details, and wrapping up the conversation. Whether hold, transfer, ringing or failed calls count, and how minutes are rounded, is confirmed in the subscription agreement.",
       },
       {
         q: "What happens if I exceed my AI receptionist minutes?",
-        a: `By default, extra minutes are not charged. ${commercialCopy.overageOptIn} ${commercialCopy.overageEnquiry} What happens to answering if the included minutes or a spending cap are used up is confirmed in the subscription agreement. This page does not state that calls stop or continue. This enquiry form does not authorise automatic billing.`,
+        a: `By default, extra minutes are not charged. ${commercialCopy.overageOptIn} ${commercialCopy.overageEnquiry} What happens to answering if the included AI receptionist minutes or a spending cap are used up is confirmed in the subscription agreement. This enquiry form does not authorise automatic billing.`,
       },
       {
         q: "Can I cancel my subscription?",
@@ -1034,12 +1034,12 @@ export const pricingContent = {
       },
       {
         q: "What happens when my mobile routing minutes run out?",
-        a: `Your Managed Business Number includes ${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes per billing period. Once these are used, incoming calls go directly to your Telloya AI receptionist for the remainder of that billing period, subject to your AI receptionist allowance. There are no additional mobile routing overage charges. Routing minutes remaining at period end expire.`,
+        a: `Your Managed Business Number includes ${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes per billing period. ${managedBusinessNumberExhaustionCopy} There are no additional mobile routing overage charges. Routing minutes remaining at period end expire.`,
         managedOnly: true,
       },
       {
         q: "Where is Telloya available?",
-        a: `Telloya is marketed internationally. ${commercialCopy.international} Compatibility is confirmed before a service starts. This page does not list countries or carriers as available.`,
+        a: `Telloya is marketed internationally. ${commercialCopy.international} Compatibility is confirmed before a service starts. Countries and carriers are not listed here as currently available.`,
       },
       {
         q: "What currencies are supported?",

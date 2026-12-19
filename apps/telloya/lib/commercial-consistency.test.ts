@@ -65,6 +65,12 @@ describe("approved commercial offer", () => {
     expect(marketing).toContain(commercialCopy.extraReceptionist)
     expect(marketing).toContain(commercialCopy.standardSetup)
     expect(marketing).toContain(commercialCopy.complexSetup)
+    expect(pricingContent.comparison.lead).toMatch(/core receptionist features/)
+    expect(pricingContent.comparison.lead).toContain(commercialCopy.standardEntitlement)
+    expect(pricingContent.comparison.lead).toContain(commercialCopy.extraReceptionist)
+    expect(pricingContent.comparison.customNote).not.toMatch(/fourth column/)
+    expect(marketing).not.toMatch(/charge for that feature/)
+    expect(marketing).not.toMatch(/This page does not state/)
   })
 
   it("prices Guard independently of receptionist entitlements", () => {
@@ -90,7 +96,8 @@ describe("international and voice wording", () => {
     expect(marketing).not.toMatch(/Most UK providers|UK telephone providers|UK-only|outside the UK/i)
     expect(marketing).toContain(commercialCopy.international)
     expect(pricingContent.currency.note).toMatch(/does not offer local-currency checkout or conversion/i)
-    expect(pricingContent.international.points.join(" ")).toMatch(/does not list countries, carriers or languages/i)
+    expect(pricingContent.international.points.join(" ")).toMatch(/countries, carriers and languages are confirmed before a service starts/i)
+    expect(pricingContent.international.points.join(" ")).toMatch(/not listed here as currently available/i)
     expect(marketing).not.toMatch(/local currency|exchange rate|at checkout/i)
   })
 
@@ -100,7 +107,8 @@ describe("international and voice wording", () => {
     expect(marketing).not.toMatch(/Retell|OpenAI|GPT-|Anthropic|in partnership with/i)
     expect(featuresContent.future.items.map((item) => item.title)).not.toContain("Multi-language support")
     const history = featuresContent.future.items.find((item) => item.title === "Customer call history")
-    expect(history?.description).toMatch(/not live/i)
+    expect(history?.description).toMatch(/planned enhancements to the customer portal/i)
+    expect(history?.description).not.toMatch(/\bis live\b|available now/i)
   })
 })
 
@@ -108,8 +116,8 @@ describe("capability boundaries", () => {
   it("keeps call history planned and does not promise emergency dispatch or successful answering", () => {
     expect(featuresContent.features.map((feature) => feature.title as string)).not.toContain("Usage visibility")
     const history = featuresContent.future.items.find((item) => item.title === "Customer call history")
-    expect(history?.description).toMatch(/planned/i)
-    expect(history?.description).toMatch(/not live/i)
+    expect(history?.description).toMatch(/planned enhancements to the customer portal/i)
+    expect(history?.description).not.toMatch(/\bis live\b|available now/i)
     expect(marketing).not.toMatch(/Never miss a boiler|Handle emergency calls|dispatch an engineer or provide an emergency response is included/i)
     expect(industriesContent.hero.lead).toMatch(/You assess the enquiry and decide what happens next/i)
     expect(industriesContent.industries.map((industry) => industry.tagline).join(" ")).not.toMatch(/Never miss|emergency calls/i)

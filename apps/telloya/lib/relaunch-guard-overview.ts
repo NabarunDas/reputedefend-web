@@ -17,7 +17,7 @@ export const relaunchGuardOverview = {
     title: "Two different services",
     telloya: {
       title: "Telloya",
-      text: "Telloya is a missed-call AI receptionist. It is designed to answer eligible forwarded calls, collect the enquiry, and send a lead summary.",
+      text: "Telloya is an AI receptionist designed to handle eligible unanswered business calls, collect enquiry details and provide a lead summary through the connection method agreed with your business.",
     },
     guard: {
       title: "Relaunch Guard",

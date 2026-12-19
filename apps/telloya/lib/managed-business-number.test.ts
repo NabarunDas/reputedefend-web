@@ -4,6 +4,7 @@ import {
   enquiryPreferenceToConnectionMethod,
   managedBusinessNumberAddon,
   managedBusinessNumberChargePence,
+  managedBusinessNumberExhaustionCopy,
   parseConnectionQueryParam,
   telloyaManagedBusinessNumberEnabled,
   telloyaMonthlyTotalPence,
@@ -15,6 +16,9 @@ describe("Managed Business Number catalogue", () => {
     expect(managedBusinessNumberAddon.monthlyPricePence).toBe(999)
     expect(managedBusinessNumberAddon.routingMinutesPerPeriod).toBe(1000)
     expect(managedBusinessNumberAddon.quantityPerSubscription).toBe(1)
+    expect(managedBusinessNumberExhaustionCopy).toMatch(/Once all included mobile routing minutes are exhausted/)
+    expect(managedBusinessNumberExhaustionCopy).toMatch(/subject to your AI receptionist allowance/)
+    expect(managedBusinessNumberExhaustionCopy).not.toMatch(/If you use all/)
   })
 
   it("matches the agreed Basic, Growth and Pro validation table", () => {

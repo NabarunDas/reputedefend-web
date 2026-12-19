@@ -15,8 +15,10 @@ describe("Telloya capability claims", () => {
     expect(featuresContent.features.map((feature) => feature.title as string)).not.toContain("Usage visibility")
     expect(featuresContent.features.every((feature) => feature.stage === "demonstrated")).toBe(true)
     const history = featuresContent.future.items.find((item) => item.title === "Customer call history")
-    expect(history?.description).toMatch(/planned/i)
-    expect(history?.description).toMatch(/not live/i)
+    expect(history?.description).toBe(
+      "Call history, enquiry summaries and minute usage visibility are planned enhancements to the customer portal.",
+    )
+    expect(history?.description).not.toMatch(/\bis live\b|available now/i)
     expect(history?.timeline).toMatch(/Planned/)
 
     for (const plan of pricingContent.plans) {
@@ -40,6 +42,12 @@ describe("Telloya capability claims", () => {
     expect(homepageContent.hero.headlineLead).toBe("Don't Let Missed Calls")
     expect(homepageContent.hero.headlineEmphasis).toBe("Cost You Customers.")
     expect(`${homepageContent.hero.headlineLead} ${homepageContent.hero.headlineEmphasis}`).not.toContain("Never Misses a Call")
+  })
+
+  it("does not claim caller details are saved if a conversation ends early", () => {
+    const collection = howItWorksContent.journey.steps.find((step) => step.number === "04")
+    expect(collection?.detail).toMatch(/Telloya can ask follow-up questions and capture the details shared by the caller/)
+    expect(collection?.detail).not.toMatch(/saves what the caller has shared if they need to end the call/)
   })
 })
 

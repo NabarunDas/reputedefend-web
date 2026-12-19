@@ -51,7 +51,7 @@ describe("Telloya Stream player", () => {
     expect(screen.getByRole("heading", { level: 1, name: "See how Telloya works" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Explore the conversation step by step" })).toBeInTheDocument()
     expect(document.querySelector("img[src='/demo/telloya-film-poster.webp']")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Start the sample" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "See what happens next" })).toBeEnabled()
     expect(screen.getByText("Featured demonstration")).toBeInTheDocument()
     expect(screen.getByText("Click to play the demonstration video")).toBeInTheDocument()
     expect(screen.getByText("Illustrative demonstration featuring fictional characters and enquiries.")).toBeInTheDocument()

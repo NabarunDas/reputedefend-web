@@ -108,6 +108,65 @@
   margin-bottom: 8px;
 }
 
+.experience { min-width: 0; }
+
+.methodTabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 20px;
+}
+
+.methodTab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 108px;
+  min-width: 0;
+  text-align: left;
+  border-radius: 22px;
+  padding: 16px 18px;
+  color: #e7f3e4;
+  background: rgba(4, 28, 22, .55);
+  border: 1px solid rgba(198, 242, 188, .18);
+  cursor: pointer;
+}
+
+.methodTabActive {
+  color: #082316;
+  background: linear-gradient(150deg, #d8ffaf 0%, #b8fb78 100%);
+  border-color: #ddffc3;
+  box-shadow: 0 10px 28px rgba(176, 244, 175, .18);
+}
+
+.methodTabLabel {
+  font-weight: 800;
+  font-size: 1.02rem;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+}
+
+.methodTabSupport {
+  color: inherit;
+  opacity: .82;
+  font-size: .9rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.walkthroughHeadline {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.35rem, 2vw, 1.85rem);
+  font-weight: 500;
+  letter-spacing: -.03em;
+  line-height: 1.2;
+  color: #c5ef9d;
+  margin: 4px 0 12px;
+  text-wrap: balance;
+}
+
 .walkthroughLead {
   max-width: 40rem;
   margin-bottom: 14px;
@@ -201,12 +260,80 @@
 }
 
 .sceneKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: #b9ec8a;
   font-size: .75rem;
   font-weight: 800;
   letter-spacing: .12em;
   text-transform: uppercase;
   margin-bottom: 8px;
+}
+
+.decisionRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.decisionAnswer,
+.decisionBusy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  min-width: 0;
+  border-radius: 18px;
+  padding: 12px 14px;
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.25;
+  cursor: pointer;
+  text-wrap: balance;
+}
+
+.decisionAnswer {
+  color: #082316;
+  background: linear-gradient(150deg, #d8ffaf 0%, #b8fb78 100%);
+  border: 1px solid #ddffc3;
+}
+
+.decisionBusy {
+  color: #f4ffe8;
+  background: rgba(8, 40, 28, .7);
+  border: 1px solid rgba(218, 255, 198, .45);
+}
+
+.beat > .primaryControl { margin-top: 18px; }
+
+.dedicatedNotes {
+  margin-top: 18px;
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(198, 242, 188, .16);
+  background: rgba(0, 0, 0, .18);
+}
+
+.dedicatedNotesTitle {
+  color: #c9ff9a;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.dedicatedNotes ul {
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: grid;
+  gap: 8px;
+  color: #c5d7c8;
+  font-size: .82rem;
+  line-height: 1.45;
 }
 
 .sceneTitle {
@@ -297,6 +424,9 @@
 
 .page :is(a, button, h3):focus-visible,
 .controls button:focus,
+.methodTab:focus-visible,
+.decisionAnswer:focus-visible,
+.decisionBusy:focus-visible,
 .summary .sceneTitle:focus {
   outline: 3px solid #d9ff94;
   outline-offset: 4px;
@@ -448,6 +578,9 @@
   .hero { padding: 96px 0 24px; }
   .heroTitle { font-size: clamp(2.15rem, 9vw, 2.8rem); }
   .walkthrough { padding: 20px 14px 16px; }
+  .methodTabs,
+  .decisionRow { grid-template-columns: 1fr; }
+  .methodTab { min-height: 0; }
   .stages { display: flex; flex-wrap: wrap; }
   .stages li { padding: 6px 10px; }
   .summaryList div { grid-template-columns: 1fr; gap: 4px; }
@@ -455,7 +588,9 @@
   .primaryControl,
   .secondaryControl,
   .primaryLink,
-  .secondaryLink { width: 100%; }
+  .secondaryLink,
+  .decisionAnswer,
+  .decisionBusy { width: 100%; }
   .beat, .summary { min-height: 0; padding: 18px; }
 }
 

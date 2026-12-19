@@ -8,18 +8,36 @@ import { isSitePublic } from "@/lib/config"
 import { getEnquiryCapabilities } from "@/lib/enquiry-contract"
 import {
   DEMO_DISCLOSURE,
+  DEMO_INITIAL_FRAME,
+  DEMO_RECEPTION_COUNT,
   DEMO_SCRIPT_VERSION,
   DEMO_SUMMARY_INDEX,
+  canAdvanceDemoFrame,
+  demoAnsweredCopy,
   demoBeats,
+  demoDecisionCopy,
+  demoDedicatedCall,
+  demoDedicatedConnect,
+  demoDedicatedNotes,
+  demoExistingCall,
   demoLead,
+  demoMethodTabs,
+  demoMissedCopy,
   demoPageCopy,
+  demoPreambleSteps,
+  demoProgressLabel,
+  demoReceptionBeats,
   demoLiveStatus,
+  nextDemoFrame,
   nextDemoPosition,
+  previousDemoFrame,
   previousDemoPosition,
 } from "@/lib/demo-script"
+import { formatGbpPrice, managedBusinessNumberAddon } from "@/lib/pricing"
 import HomePage from "@/app/page"
 import HowItWorks from "@/app/how-it-works/page"
 import DemoPage from "@/app/demo/page"
+import { DemoExperience } from "@/app/demo/demo-player"
 
 const demoDir = resolve(process.cwd(), "app/demo")
 
@@ -29,6 +47,30 @@ afterEach(() => {
 
 function renderedText() {
   return document.body.textContent ?? ""
+}
+
+function clickSeeNext() {
+  fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.seeNext }))
+}
+
+function clickNextStep() {
+  fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.nextStep }))
+}
+
+function openExistingRing() {
+  clickSeeNext()
+}
+
+function openDedicatedRing() {
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(demoMethodTabs.dedicated.label) }))
+  clickSeeNext()
+  clickSeeNext()
+}
+
+function walkReceptionToSummary() {
+  fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.busy }))
+  clickNextStep()
+  for (let step = 0; step < DEMO_RECEPTION_COUNT; step += 1) clickNextStep()
 }
 
 describe("demo script transitions", () => {
@@ -58,6 +100,22 @@ describe("demo script transitions", () => {
     expect(demoLiveStatus(-1)).toMatch(/Sample ready/)
     expect(demoLiveStatus(DEMO_SUMMARY_INDEX)).toMatch(/Lead summary/)
   })
+
+  it("gives the dedicated number journey an extra connection step", () => {
+    expect(demoPreambleSteps("existing").map((step) => step.id)).toEqual(["call", "ring"])
+    expect(demoPreambleSteps("dedicated").map((step) => step.id)).toEqual(["call", "connect", "ring"])
+    expect(nextDemoFrame("existing", DEMO_INITIAL_FRAME)).toEqual({ kind: "preamble", step: "ring" })
+    expect(nextDemoFrame("dedicated", DEMO_INITIAL_FRAME)).toEqual({ kind: "preamble", step: "connect" })
+    expect(canAdvanceDemoFrame("existing", { kind: "preamble", step: "ring" })).toBe(false)
+    expect(nextDemoFrame("existing", { kind: "answered" })).toBeNull()
+    expect(previousDemoFrame("dedicated", { kind: "preamble", step: "ring" })).toEqual({ kind: "preamble", step: "connect" })
+    expect(previousDemoFrame("existing", { kind: "missed" })).toEqual({ kind: "preamble", step: "ring" })
+    expect(demoProgressLabel("existing", { kind: "preamble", step: "call" })).toBe("Step 1 of 10")
+    expect(demoProgressLabel("dedicated", { kind: "preamble", step: "connect" })).toBe("Step 2 of 11")
+    expect(demoMethodTabs.dedicated.support).toContain(formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp))
+    expect(demoDedicatedCall.title).toMatch(/dedicated business number/)
+    expect(demoDedicatedConnect.body).toMatch(/No call forwarding configuration/)
+  })
 })
 
 describe("/demo illustrative sample", () => {
@@ -85,64 +143,56 @@ describe("/demo illustrative sample", () => {
     expect(screen.queryByRole("heading", { name: "See whether Telloya fits the way you work" })).not.toBeInTheDocument()
     expect(document.querySelector("[data-script-version]")).toHaveAttribute("data-script-version", DEMO_SCRIPT_VERSION)
     expect(renderedText()).not.toMatch(/does not record audio|without audio|silent/i)
+    expect(screen.getByText(demoPageCopy.walkthroughHeadline)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: demoExistingCall.title })).toBeInTheDocument()
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+    expect(screen.queryByText(demoMethodTabs.dedicated.label)).not.toBeInTheDocument()
+    expect(screen.queryByText(/£9\.99\/month additional/)).not.toBeInTheDocument()
   })
 
-  it("starts, advances, goes back, replays, and opens the lead summary", () => {
+  it("lets the owner answer or pass the existing-number call to Telloya", () => {
     render(<DemoPage />)
-    const start = screen.getByRole("button", { name: "Start the sample" })
-    const next = screen.getByRole("button", { name: "Next step" })
-    const previous = screen.getByRole("button", { name: "Previous step" })
-    const replay = screen.getByRole("button", { name: "Replay from the beginning" })
-    expect(start).toBeEnabled()
-    expect(next).toBeDisabled()
+    const seeNext = screen.getByRole("button", { name: demoDecisionCopy.seeNext })
+    const previous = screen.getByRole("button", { name: demoDecisionCopy.previousStep })
+    const replay = screen.getByRole("button", { name: demoDecisionCopy.replay })
+    expect(seeNext).toBeEnabled()
     expect(previous).toBeDisabled()
     expect(replay).toBeDisabled()
-    expect(screen.queryByText(demoBeats[0].kind === "scene" ? demoBeats[0].title : "")).not.toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 10")).toBeInTheDocument()
 
-    fireEvent.click(start)
-    expect(start).toBeDisabled()
-    expect(next).toHaveFocus()
-    expect(screen.getByRole("heading", { name: "A customer calls during a job" })).toBeInTheDocument()
-    expect(screen.getByText("Step 1 of 8")).toBeInTheDocument()
+    openExistingRing()
+    expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.answer })).toHaveFocus()
+    expect(screen.queryByRole("button", { name: demoDecisionCopy.nextStep })).not.toBeInTheDocument()
 
-    fireEvent.click(next)
-    expect(screen.getByRole("heading", { name: "The unanswered call is forwarded" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.answer }))
+    expect(screen.getByRole("heading", { name: "You're connected to your customer" })).toBeInTheDocument()
+    expect(screen.getAllByText(/Telloya's AI receptionist does not intervene/).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.exploreBusy }))
+    expect(screen.getByRole("heading", { name: demoMissedCopy.existing.title })).toBeInTheDocument()
+    expect(screen.getAllByText(demoMissedCopy.existing.body).length).toBeGreaterThan(0)
+
     fireEvent.click(previous)
-    expect(screen.getByRole("heading", { name: "A customer calls during a job" })).toBeInTheDocument()
-
+    expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
     fireEvent.click(replay)
-    expect(start).toBeEnabled()
-    expect(start).toHaveFocus()
-    expect(screen.queryByRole("heading", { name: "A customer calls during a job" })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole("button", { name: "View the lead summary" }))
-    expect(screen.getByRole("heading", { name: "Lead summary for Hartley Plumbing" })).toHaveFocus()
-    expect(screen.getByText(demoLead.serviceRequested)).toBeInTheDocument()
-    expect(screen.getByText(demoLead.problem)).toBeInTheDocument()
-    expect(screen.getByText(demoLead.approximateLocation)).toBeInTheDocument()
-    expect(screen.getByText(demoLead.callbackNumberStatus)).toBeInTheDocument()
-    expect(screen.getByText(demoLead.preferredCallbackWindow)).toBeInTheDocument()
-    expect(next).toBeDisabled()
-
-    fireEvent.click(previous)
-    expect(screen.queryByRole("heading", { name: "Lead summary for Hartley Plumbing" })).not.toBeInTheDocument()
-    const closing = demoBeats[DEMO_SUMMARY_INDEX - 1]
-    expect(closing.kind).toBe("line")
-    if (closing.kind === "line") expect(screen.getByText(closing.text)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: demoExistingCall.title })).toBeInTheDocument()
+    expect(seeNext).toBeEnabled()
   })
 
-  it("reaches the same summary by stepping through the fixed script", () => {
+  it("reaches the same summary through the existing-number receptionist path", () => {
     render(<DemoPage />)
-    fireEvent.click(screen.getByRole("button", { name: "Start the sample" }))
-    const next = screen.getByRole("button", { name: "Next step" })
-    for (let step = 0; step < DEMO_SUMMARY_INDEX; step += 1) fireEvent.click(next)
+    openExistingRing()
+    walkReceptionToSummary()
+    expect(screen.getByRole("heading", { name: "Lead summary for Hartley Plumbing" })).toBeInTheDocument()
     expect(screen.getByText("Kitchen tap dripping into the sink")).toBeInTheDocument()
     expect(renderedText()).toMatch(/No visit is booked/)
     expect(renderedText()).not.toMatch(/appointment confirmed|booking confirmed|visit confirmed/i)
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.previousStep }))
+    expect(screen.getByText(demoReceptionBeats[DEMO_RECEPTION_COUNT - 1].text)).toBeInTheDocument()
   })
 
   it("keeps every spoken line fictional, static, and free of a telephone number", () => {
-    const published = JSON.stringify({ demoBeats, demoLead, DEMO_DISCLOSURE })
+    const published = JSON.stringify({ demoBeats, demoLead, DEMO_DISCLOSURE, demoReceptionBeats })
     expect(published).toMatch(/Alex Rowan/)
     expect(published).toMatch(/Hartley Plumbing/)
     expect(published).toMatch(/dripping/)
@@ -152,12 +202,12 @@ describe("/demo illustrative sample", () => {
     expect(published).not.toMatch(/recording|transcript|call history|usage tracking|Retell|Twilio|Stripe|Supabase/i)
 
     render(<DemoPage />)
-    fireEvent.click(screen.getByRole("button", { name: "Start the sample" }))
-    const next = screen.getByRole("button", { name: "Next step" })
-    for (const beat of demoBeats) {
-      const expected = beat.kind === "scene" ? beat.title : beat.text
-      expect(screen.getByText(expected)).toBeInTheDocument()
-      fireEvent.click(next)
+    openExistingRing()
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.busy }))
+    clickNextStep()
+    for (const beat of demoReceptionBeats) {
+      expect(screen.getByText(beat.text)).toBeInTheDocument()
+      clickNextStep()
     }
   })
 
@@ -170,8 +220,8 @@ describe("/demo illustrative sample", () => {
     }) as typeof fetch
     try {
       const { container } = render(<DemoPage />)
-      fireEvent.click(screen.getByRole("button", { name: "Start the sample" }))
-      fireEvent.click(screen.getByRole("button", { name: "View the lead summary" }))
+      clickSeeNext()
+      fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.viewSummary }))
       expect(calls).toEqual([])
       expect(container.querySelector("form, input, textarea, select")).toBeNull()
     } finally {
@@ -187,25 +237,17 @@ describe("/demo illustrative sample", () => {
 
   it("exposes named controls, moves focus, and accepts arrow keys", () => {
     render(<DemoPage />)
-    const names = [
-      "Start the sample",
-      "Next step",
-      "Previous step",
-      "Replay from the beginning",
-      "View the lead summary",
-    ]
-    for (const name of names) {
-      const button = screen.getByRole("button", { name })
-      expect(button).toHaveAttribute("type", "button")
+    for (const name of [demoDecisionCopy.seeNext, demoDecisionCopy.previousStep, demoDecisionCopy.replay, demoDecisionCopy.viewSummary]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("type", "button")
     }
     const player = screen.getByRole("region", { name: "Sample conversation" })
     fireEvent.keyDown(player, { key: "ArrowRight" })
-    expect(screen.getByRole("heading", { name: "A customer calls during a job" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Next step" })).toHaveFocus()
-    fireEvent.keyDown(screen.getByRole("button", { name: "Next step" }), { key: "ArrowRight" })
-    expect(screen.getByRole("heading", { name: "The unanswered call is forwarded" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.answer })).toHaveFocus()
+    fireEvent.keyDown(player, { key: "ArrowRight" })
+    expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
     fireEvent.keyDown(player, { key: "ArrowLeft" })
-    expect(screen.getByRole("heading", { name: "A customer calls during a job" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: demoExistingCall.title })).toBeInTheDocument()
   })
 
   it("keeps the sample readable when motion is reduced", () => {
@@ -230,6 +272,60 @@ describe("/demo illustrative sample", () => {
     expect(css).toMatch(/flex-direction:\s*column/)
     expect(css).toMatch(/min-height:\s*44px/)
     expect(css).toMatch(/:focus-visible/)
+    expect(css).toMatch(/\.methodTabs/)
+    expect(css).toMatch(/\.decisionRow/)
+    expect(css).toMatch(/grid-template-columns:\s*1fr/)
+  })
+})
+
+describe("demo connection-method journeys", () => {
+  it("shows both tabs and dedicated notes only when the feature flag is passed in", () => {
+    const { unmount } = render(<DemoExperience />)
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+    expect(screen.queryByText(demoMethodTabs.dedicated.support)).not.toBeInTheDocument()
+    expect(screen.queryByText(demoDedicatedNotes[0])).not.toBeInTheDocument()
+    unmount()
+
+    render(<DemoExperience managedEnabled />)
+    expect(screen.getByRole("tab", { name: new RegExp(demoMethodTabs.existing.label) })).toHaveAttribute("aria-selected", "true")
+    expect(screen.getByRole("tab", { name: new RegExp(demoMethodTabs.dedicated.label) })).toHaveAttribute("aria-selected", "false")
+    expect(screen.getByText(demoMethodTabs.dedicated.support)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(demoMethodTabs.dedicated.label) }))
+    expect(screen.getByRole("heading", { name: demoDedicatedCall.title })).toBeInTheDocument()
+    expect(screen.getByText(demoDedicatedNotes[0])).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes`))).toBeInTheDocument()
+  })
+
+  it("restarts when switching tabs mid-conversation", () => {
+    render(<DemoExperience managedEnabled />)
+    openExistingRing()
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.busy }))
+    clickNextStep()
+    expect(screen.getByText(demoReceptionBeats[0].text)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("tab", { name: new RegExp(demoMethodTabs.dedicated.label) }))
+    expect(screen.getByRole("heading", { name: demoDedicatedCall.title })).toBeInTheDocument()
+    expect(screen.queryByText(demoReceptionBeats[0].text)).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.seeNext })).toBeEnabled()
+  })
+
+  it("walks the dedicated number answer and receptionist paths", () => {
+    render(<DemoExperience managedEnabled />)
+    openDedicatedRing()
+    expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
+    expect(screen.getByText("Step 3 of 11")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.answer }))
+    expect(screen.getAllByText(demoAnsweredCopy.dedicated.body).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.exploreBusy }))
+    expect(screen.getAllByText(demoMissedCopy.dedicated.body).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.previousStep }))
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.busy }))
+    clickNextStep()
+    for (const beat of demoReceptionBeats) {
+      expect(screen.getByText(beat.text)).toBeInTheDocument()
+      clickNextStep()
+    }
+    expect(screen.getByRole("heading", { name: "Lead summary for Hartley Plumbing" })).toBeInTheDocument()
+    expect(screen.getByText("Telloya connects")).toBeInTheDocument()
   })
 })
 

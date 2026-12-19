@@ -3,7 +3,7 @@ import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { TelloyaStreamPlayer } from "@/components/telloya-stream-player"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
-import { DEMO_DISCLOSURE, demoPageCopy } from "@/lib/demo-script"
+import { demoPageCopy } from "@/lib/demo-script"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import { DemoExperience } from "./demo-player"
 import styles from "./demo.module.css"
@@ -68,12 +68,7 @@ export default function DemoPage() {
       <div className={styles.body}>
         <section className={styles.walkthrough} aria-labelledby="walkthrough-title">
           <h2 id="walkthrough-title" className={styles.walkthroughTitle}>{demoPageCopy.walkthroughTitle}</h2>
-          <p className={styles.walkthroughLead}>{demoPageCopy.walkthroughLead}</p>
-          <p id="demo-disclosure" className={styles.disclosure} role="note">
-            {DEMO_DISCLOSURE}
-          </p>
-          <p className={styles.fiction}>{demoPageCopy.fictionNote}</p>
-          <DemoExperience />
+          <DemoExperience managedEnabled={telloyaManagedBusinessNumberEnabled()} />
         </section>
 
         <section className={styles.ctaSection} aria-labelledby="personalised-demo-title">

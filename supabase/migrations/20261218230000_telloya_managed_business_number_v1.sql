@@ -1973,6 +1973,11 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.telloya_managed_number_setup_command_v1(text, uuid, uuid, integer, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telloya_managed_number_setup_command_v1(text, uuid, uuid, integer, jsonb)
+  TO service_role;
+
 CREATE OR REPLACE FUNCTION public.telloya_enquiry_connection_discussion_v1(
   p_token text,
   p_request uuid,
@@ -2383,7 +2388,10 @@ ALTER TABLE public.commercial_offer_acceptances
 ALTER FUNCTION public.customer_portal_connection_v1(text, text)
   RENAME TO customer_portal_connection_standard_v1;
 
-REVOKE ALL ON FUNCTION public.customer_portal_connection_standard_v1(text, text)
+ALTER FUNCTION public.customer_portal_connection_standard_v1(text, text)
+  SET SCHEMA admin_private;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_connection_standard_v1(text, text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION public.customer_portal_connection_v1(
@@ -2411,7 +2419,7 @@ DECLARE
   locations jsonb;
   managed boolean;
 BEGIN
-  result := public.customer_portal_connection_standard_v1(p_token_hash, p_selector);
+  result := admin_private.customer_portal_connection_standard_v1(p_token_hash, p_selector);
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
     RETURN result;
@@ -2559,7 +2567,10 @@ GRANT EXECUTE ON FUNCTION public.customer_portal_connection_v1(text, text)
 ALTER FUNCTION public.customer_portal_save_connection_v1(text, uuid, jsonb)
   RENAME TO customer_portal_save_connection_standard_v1;
 
-REVOKE ALL ON FUNCTION public.customer_portal_save_connection_standard_v1(text, uuid, jsonb)
+ALTER FUNCTION public.customer_portal_save_connection_standard_v1(text, uuid, jsonb)
+  SET SCHEMA admin_private;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_save_connection_standard_v1(text, uuid, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION public.customer_portal_save_connection_v1(
@@ -2598,7 +2609,7 @@ BEGIN
   THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'managed_business_number', 'live', false, 'forwardingVerified', false);
   END IF;
-  RETURN public.customer_portal_save_connection_standard_v1(p_token_hash, p_request, p_payload);
+  RETURN admin_private.customer_portal_save_connection_standard_v1(p_token_hash, p_request, p_payload);
 END;
 $$;
 
@@ -2610,7 +2621,10 @@ GRANT EXECUTE ON FUNCTION public.customer_portal_save_connection_v1(text, uuid, 
 ALTER FUNCTION public.customer_portal_forwarding_confirmation_v1(text, uuid, jsonb)
   RENAME TO customer_portal_forwarding_confirmation_standard_v1;
 
-REVOKE ALL ON FUNCTION public.customer_portal_forwarding_confirmation_standard_v1(text, uuid, jsonb)
+ALTER FUNCTION public.customer_portal_forwarding_confirmation_standard_v1(text, uuid, jsonb)
+  SET SCHEMA admin_private;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_forwarding_confirmation_standard_v1(text, uuid, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION public.customer_portal_forwarding_confirmation_v1(
@@ -2649,7 +2663,7 @@ BEGIN
   THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'managed_business_number', 'live', false, 'forwardingVerified', false);
   END IF;
-  RETURN public.customer_portal_forwarding_confirmation_standard_v1(p_token_hash, p_request, p_payload);
+  RETURN admin_private.customer_portal_forwarding_confirmation_standard_v1(p_token_hash, p_request, p_payload);
 END;
 $$;
 
@@ -2724,7 +2738,10 @@ REVOKE ALL ON FUNCTION admin_private.commercial_activation_readiness_standard_v1
 ALTER FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
   RENAME TO admin_telloya_activation_command_mvp_v1;
 
-REVOKE ALL ON FUNCTION public.admin_telloya_activation_command_mvp_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
+ALTER FUNCTION public.admin_telloya_activation_command_mvp_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
+  SET SCHEMA admin_private;
+
+REVOKE ALL ON FUNCTION admin_private.admin_telloya_activation_command_mvp_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION public.admin_telloya_activation_command_v1(
@@ -2753,7 +2770,7 @@ BEGIN
       'activationPermitted', false
     );
   END IF;
-  RETURN public.admin_telloya_activation_command_mvp_v1(
+  RETURN admin_private.admin_telloya_activation_command_mvp_v1(
     p_token, p_request, p_subscription, p_location, p_version, p_environment, p_operation, p_payload
   );
 END;

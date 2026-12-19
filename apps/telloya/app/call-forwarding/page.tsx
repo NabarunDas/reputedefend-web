@@ -7,6 +7,7 @@ import {
   landingJsonLd,
   listDirectoryCards,
 } from "@/lib/call-forwarding"
+import { callForwardingUnsupportedPoints } from "@/lib/managed-marketing"
 import { ProviderDirectory } from "./directory"
 import { CallForwardingSupportCta } from "./support-cta"
 import styles from "./call-forwarding.module.css"
@@ -78,7 +79,7 @@ export default function CallForwardingHelpCentre() {
             <p className={styles.sectionLead}>{unsupported.lead}</p>
           </div>
           <ul className={styles.plainList}>
-            {unsupported.points.map((point) => <li key={point}>{point}</li>)}
+            {callForwardingUnsupportedPoints(unsupported.points, unsupported.managedPoint).map((point) => <li key={point}>{point}</li>)}
           </ul>
           <CallForwardingSupportCta prominence="prominent" headingId="support-cta-title" />
         </section>

@@ -2,22 +2,35 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
-import { howItWorksContent } from "@/lib/content"
-import { homepageContent } from "@/lib/content"
+import { homepageContent, howItWorksContent } from "@/lib/content"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
+import {
+  howItWorksJourneySteps,
+  howItWorksLimitationPoints,
+  howItWorksSeoDescription,
+  howItWorksSetup,
+} from "@/lib/managed-marketing"
 import styles from "./how-it-works.module.css"
 
 const { seo, hero, journey, experience, setup, limitations, cta } = howItWorksContent
 const connectionChoice = homepageContent.connectionChoice
 
-export const metadata: Metadata = {
-  title: absolutePageTitle(seo.title),
-  description: seo.description,
-  alternates: { canonical: "/how-it-works" },
-  ...pageSocialMetadata({ title: seo.title, description: seo.description, path: "/how-it-works" }),
+export function generateMetadata(): Metadata {
+  const description = howItWorksSeoDescription()
+  return {
+    title: absolutePageTitle(seo.title),
+    description,
+    alternates: { canonical: "/how-it-works" },
+    ...pageSocialMetadata({ title: seo.title, description, path: "/how-it-works" }),
+  }
 }
 
 export default function HowItWorks() {
+  const managedEnabled = telloyaManagedBusinessNumberEnabled()
+  const journeySteps = howItWorksJourneySteps(managedEnabled)
+  const setupCopy = howItWorksSetup(managedEnabled)
+  const limitationCopy = howItWorksLimitationPoints(managedEnabled)
+
   return (
     <div className={styles.page}>
       {/* Hero */}
@@ -41,7 +54,7 @@ export default function HowItWorks() {
             <p className={styles.sectionLead}>{journey.title}</p>
           </div>
           <div className={styles.journeySteps}>
-            {journey.steps.map((step) => (
+            {journeySteps.map((step) => (
               <article key={step.number} className={styles.stepCard}>
                 <div className={styles.stepNumber}>{step.number}</div>
                 <h3 className={styles.stepTitle}>{step.title}</h3>
@@ -75,7 +88,7 @@ export default function HowItWorks() {
           </div>
         </section>
 
-        {telloyaManagedBusinessNumberEnabled() ? (
+        {managedEnabled ? (
           <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="connection-title">
             <div className={styles.sectionHeader}>
               <h2 id="connection-title" className={styles.sectionTitle}>
@@ -107,7 +120,7 @@ export default function HowItWorks() {
             <h2 id="setup-title" className={styles.sectionTitle}>
               Simple setup, <em>powerful results.</em>
             </h2>
-            <p className={styles.sectionLead}>{setup.lead}</p>
+            <p className={styles.sectionLead}>{setupCopy.lead}</p>
           </div>
           <div className={styles.setupGrid}>
             {setup.steps.map((step, index) => (
@@ -117,7 +130,7 @@ export default function HowItWorks() {
               </article>
             ))}
           </div>
-          <p className={styles.setupNote}>{setup.note}</p>
+          <p className={styles.setupNote}>{setupCopy.note}</p>
           <p className={styles.setupNote}>
             <Link className={styles.exampleLink} href={setup.helpCentre.href}>
               {setup.helpCentre.label} <ArrowUpRight size={16} aria-hidden="true" />
@@ -132,11 +145,11 @@ export default function HowItWorks() {
             <h2 id="limitations-title" className={styles.sectionTitle}>
               {limitations.heading} <em>{limitations.headingEmphasis}</em>
             </h2>
-            <p className={styles.sectionLead}>{limitations.lead}</p>
+            <p className={styles.sectionLead}>{limitationCopy.lead}</p>
           </div>
           <div className={styles.limitationsBox}>
             <ul className={styles.limitationsList}>
-              {limitations.points.map((point, index) => (
+              {limitationCopy.points.map((point, index) => (
                 <li key={index}>{point}</li>
               ))}
             </ul>

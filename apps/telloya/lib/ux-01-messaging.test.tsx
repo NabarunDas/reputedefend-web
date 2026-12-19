@@ -69,7 +69,7 @@ describe("how Telloya works section", () => {
     expect(screen.queryByText(/does not automatically confirm appointments or guarantee callbacks/i)).not.toBeInTheDocument()
     for (const title of [
       "Customer calls your business",
-      "Telloya receives the unanswered call",
+      "Missed call forwarded to Telloya",
       "Telloya speaks with the caller",
       "You receive the details",
     ]) {

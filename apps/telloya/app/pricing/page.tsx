@@ -4,6 +4,7 @@ import { ArrowUpRight, Check } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { pricingContent } from "@/lib/content"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
+import { pricingFaqQuestions, pricingStandardSetupDescription } from "@/lib/managed-marketing"
 import { formatGbpPrice, formatMinutes } from "@/lib/pricing"
 import { ComparisonScroller } from "./comparison-scroller"
 import styles from "./pricing.module.css"
@@ -18,6 +19,10 @@ export const metadata: Metadata = {
 }
 
 export default function Pricing() {
+  const managedEnabled = telloyaManagedBusinessNumberEnabled()
+  const faqQuestions = pricingFaqQuestions(managedEnabled)
+  const setupDescription = pricingStandardSetupDescription(managedEnabled)
+
   return (
     <div className={styles.page}>
       {/* Hero */}
@@ -148,7 +153,7 @@ export default function Pricing() {
           </div>
         </section>
 
-        {telloyaManagedBusinessNumberEnabled() ? (
+        {managedEnabled ? (
           <section className={`${styles.sectionWrap} ${styles.section} ${styles.guardSection}`} aria-labelledby="managed-number-title">
             <div className={styles.sectionHeader}>
               <p className={styles.eyebrow}>{managedNumber.eyebrow}</p>
@@ -268,10 +273,10 @@ export default function Pricing() {
             </h2>
           </div>
           <div className={styles.setupGrid}>
-            {setup.points.map((point) => (
+            {setup.points.map((point, index) => (
               <article key={point.title} className={styles.setupCard}>
                 <h3>{point.title}</h3>
-                <p>{point.description}</p>
+                <p>{index === 0 ? setupDescription : point.description}</p>
               </article>
             ))}
           </div>
@@ -304,7 +309,7 @@ export default function Pricing() {
             </h2>
           </div>
           <div className={styles.faqList}>
-            {faq.questions.map((item) => (
+            {faqQuestions.map((item) => (
               <article key={item.q} className={styles.faqItem}>
                 <h3 className={styles.faqQuestion}>{item.q}</h3>
                 <p className={styles.faqAnswer}>{item.a}</p>

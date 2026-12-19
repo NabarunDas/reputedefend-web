@@ -309,6 +309,13 @@
 .planCard > p {color:#b4cdbb; font-size:.91rem; line-height:1.55; flex-grow:1; margin-top:4px; }
 .planLink {display:inline-flex; align-items:center; gap:10px; color:#c9ff9a; font-weight:700; font-size:.92rem; border-bottom:1px solid rgba(193,250,148,.38); padding-bottom:6px; margin-top:auto; transition:all .2s ease; }
 .planLink:hover {color:#d9ff94; border-color:rgba(193,250,148,.55); }
+.planLink:focus-visible {outline:3px solid #c0fc81; outline-offset:4px; border-radius:2px;}
+.managedPlanCard {max-width:1080px; margin:22px auto 0; }
+.managedPlanCard .planPrice {white-space:normal;}
+.planFeatureList {display:flex; flex-direction:column; gap:8px; margin:8px 0 4px; padding:0; list-style:none; }
+.planFeatureList li {display:flex; align-items:flex-start; gap:10px; color:#d7ead6; font-size:.91rem; line-height:1.5; }
+.planFeatureList svg {flex-shrink:0; margin-top:3px; color:#c9ff9a; }
+.planSupportNote {color:rgba(244,248,239,.75); font-size:.87rem; line-height:1.55; font-style:italic; margin:0; flex-grow:0 !important; }
 .planGuard {max-width:1080px; margin:42px auto 0; padding:32px 38px; border:1px solid rgba(199,250,190,.22); border-radius:22px; background:linear-gradient(145deg,rgba(11,97,60,.28),rgba(4,36,28,.48)); }
 .planGuardContent {display:flex; flex-direction:column; gap:8px; }
 .planGuardContent h3 {font-family:Georgia,"Times New Roman",serif; font-size:1.75rem; font-weight:500; color:#fffdf6; letter-spacing:-.03em; }
@@ -322,7 +329,10 @@
 .faqList summary::-webkit-details-marker {display:none;}
 .faqList summary span {color:#c9ff9a;font-size:1.45rem;transition:transform .2s;}
 .faqList details[open] summary span {transform:rotate(45deg);}
-.faqList details p {color:#b5cdbc;line-height:1.7;padding:0 25px 18px 0;}
+.faqList details p {color:#b5cdbc;line-height:1.7;padding:0 25px 12px 0;}
+.faqLink {display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;color:#c9ff9a;font-weight:700;font-size:.95rem;border-bottom:1px solid rgba(193,250,148,.38);padding-bottom:4px;}
+.faqLink:hover {color:#d9ff94;border-color:rgba(193,250,148,.55);}
+.faqLink:focus-visible {outline:3px solid #c0fc81;outline-offset:4px;border-radius:2px;}
 .finalCta {isolation:isolate; display:flex;align-items:center;justify-content:space-between;gap:40px; border:1px solid rgba(196,254,162,.33);border-radius:34px;min-height:220px;padding:38px 49px;overflow:hidden;background:linear-gradient(120deg,rgba(13,87,54,.69),rgba(7,53,37,.84)); box-shadow:inset 0 1px rgba(238,255,224,.12),0 25px 80px rgba(0,0,0,.25);}
 .finalGlow {position:absolute;inset:-50%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse 38% 32% at 50% 55%,rgba(165,255,139,.15),transparent);}
 .finalCopy {max-width:760px;}
@@ -385,7 +395,7 @@
   .benefitGrid{grid-template-columns:1fr;}.benefitCard{min-height:unset;padding:24px;}.benefitIcon{margin-bottom:15px;}
   .leadCard{padding:22px;}.leadCard dl div{grid-template-columns:75px 1fr;font-size:.83rem;gap:12px;}
   .industryGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.industryTile{min-height:150px;}.industryArt{height:105px;}
-  .planGrid{grid-template-columns:1fr; max-width:600px;}.planCard{padding:28px;} .planGuard{padding:28px;}
+  .planGrid{grid-template-columns:1fr; max-width:600px;}.planCard{padding:28px;} .managedPlanCard{max-width:600px;padding:28px;} .planGuard{padding:28px;}
   .demoInvite,.finalCta{padding:28px 24px;border-radius:23px;}
   .demoInvite .primaryCta{width:100%;}
 }

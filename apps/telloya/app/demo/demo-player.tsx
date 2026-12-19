@@ -125,6 +125,12 @@ export function DemoExperience({ managedEnabled = false }: { managedEnabled?: bo
     setFrame({ kind: "missed" })
   }
 
+  function returnToRing() {
+    pendingFocus.current = "answer"
+    summaryOrigin.current = null
+    setFrame({ kind: "preamble", step: "ring" })
+  }
+
   function showSummary() {
     pendingFocus.current = "summary"
     summaryOrigin.current = framesEqual(frame, { kind: "summary" }) ? summaryOrigin.current : frame
@@ -283,7 +289,7 @@ export function DemoExperience({ managedEnabled = false }: { managedEnabled?: bo
               </h3>
               <p className={styles.sceneBody}>{outcomeCopy.body}</p>
               {onAnswered ? (
-                <button ref={exploreRef} type="button" className={styles.primaryControl} onClick={chooseBusy}>
+                <button ref={exploreRef} type="button" className={styles.primaryControl} onClick={returnToRing}>
                   {demoDecisionCopy.exploreBusy}
                 </button>
               ) : null}
@@ -351,9 +357,11 @@ export function DemoExperience({ managedEnabled = false }: { managedEnabled?: bo
             <button type="button" className={styles.secondaryControl} onClick={replay} disabled={atStart}>
               {demoDecisionCopy.replay}
             </button>
-            <button type="button" className={styles.secondaryControl} onClick={showSummary} disabled={onSummary}>
-              {demoDecisionCopy.viewSummary}
-            </button>
+            {onAnswered ? null : (
+              <button type="button" className={styles.secondaryControl} onClick={showSummary} disabled={onSummary}>
+                {demoDecisionCopy.viewSummary}
+              </button>
+            )}
           </div>
         </div>
       </section>

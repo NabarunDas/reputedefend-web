@@ -73,6 +73,18 @@ function walkReceptionToSummary() {
   for (let step = 0; step < DEMO_RECEPTION_COUNT; step += 1) clickNextStep()
 }
 
+function expectRingDecision() {
+  expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: demoDecisionCopy.answer })).toBeEnabled()
+  expect(screen.getByRole("button", { name: demoDecisionCopy.busy })).toBeEnabled()
+}
+
+function expectAnsweredBranchWithoutSummary() {
+  expect(screen.getByRole("heading", { name: "You're connected to your customer" })).toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: demoDecisionCopy.viewSummary })).not.toBeInTheDocument()
+  expect(screen.queryByRole("heading", { name: "Lead summary for Hartley Plumbing" })).not.toBeInTheDocument()
+}
+
 describe("demo script transitions", () => {
   it("uses a business-first virtual receptionist and keeps the fiction note on the walkthrough", () => {
     const greeting = demoBeats.find((beat) => beat.id === "greet")
@@ -166,14 +178,19 @@ describe("/demo illustrative sample", () => {
     expect(screen.queryByRole("button", { name: demoDecisionCopy.nextStep })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.answer }))
-    expect(screen.getByRole("heading", { name: "You're connected to your customer" })).toBeInTheDocument()
+    expectAnsweredBranchWithoutSummary()
     expect(screen.getAllByText(/Telloya's AI receptionist does not intervene/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.exploreBusy }))
+    expectRingDecision()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.answer })).toHaveFocus()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.viewSummary })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.busy }))
     expect(screen.getByRole("heading", { name: demoMissedCopy.existing.title })).toBeInTheDocument()
     expect(screen.getAllByText(demoMissedCopy.existing.body).length).toBeGreaterThan(0)
 
     fireEvent.click(previous)
-    expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
+    expectRingDecision()
     fireEvent.click(replay)
     expect(screen.getByRole("heading", { name: demoExistingCall.title })).toBeInTheDocument()
     expect(seeNext).toBeEnabled()
@@ -308,16 +325,28 @@ describe("demo connection-method journeys", () => {
     expect(screen.getByRole("button", { name: demoDecisionCopy.seeNext })).toBeEnabled()
   })
 
+  it("hides the lead summary after answering on the existing-number tab and returns to the ring decision", () => {
+    render(<DemoExperience managedEnabled />)
+    openExistingRing()
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.answer }))
+    expectAnsweredBranchWithoutSummary()
+    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.exploreBusy }))
+    expectRingDecision()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.answer })).toHaveFocus()
+  })
+
   it("walks the dedicated number answer and receptionist paths", () => {
     render(<DemoExperience managedEnabled />)
     openDedicatedRing()
     expect(screen.getByRole("heading", { name: "Your mobile rings" })).toBeInTheDocument()
     expect(screen.getByText("Step 3 of 11")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.answer }))
+    expectAnsweredBranchWithoutSummary()
     expect(screen.getAllByText(demoAnsweredCopy.dedicated.body).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.exploreBusy }))
-    expect(screen.getAllByText(demoMissedCopy.dedicated.body).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.previousStep }))
+    expectRingDecision()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.answer })).toHaveFocus()
+    expect(screen.getByRole("button", { name: demoDecisionCopy.viewSummary })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: demoDecisionCopy.busy }))
     clickNextStep()
     for (const beat of demoReceptionBeats) {

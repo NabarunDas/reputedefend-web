@@ -40,6 +40,7 @@ export type ManagedRoutingUsageEvent = {
   billableSeconds: number
   startedAt: string
   endedAt: string
+  callId: string | null
 }
 
 export function parseManagedRoutingUsageEvent(value: unknown): ManagedRoutingUsageEvent | null {
@@ -52,6 +53,11 @@ export function parseManagedRoutingUsageEvent(value: unknown): ManagedRoutingUsa
   if (typeof row.startedAt !== "string" || Number.isNaN(Date.parse(row.startedAt))) return null
   if (typeof row.endedAt !== "string" || Number.isNaN(Date.parse(row.endedAt))) return null
   if (Date.parse(row.endedAt) < Date.parse(row.startedAt)) return null
+  let callId: string | null = null
+  if (row.callId != null) {
+    if (typeof row.callId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(row.callId)) return null
+    callId = row.callId
+  }
   return {
     eventId: row.eventId,
     subscriptionId: row.subscriptionId.toLowerCase(),
@@ -59,6 +65,7 @@ export function parseManagedRoutingUsageEvent(value: unknown): ManagedRoutingUsa
     billableSeconds: row.billableSeconds,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
+    callId,
   }
 }
 

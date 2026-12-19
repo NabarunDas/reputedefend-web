@@ -34,6 +34,7 @@ The wholesale SIP/Asterisk layer posts one JSON body per completed mobile-routin
   "eventId": "evt_unique_id",
   "subscriptionId": "uuid",
   "numberE164": "+44...",
+  "callId": "call_unique_id",
   "billableSeconds": 61,
   "startedAt": "2026-12-18T10:00:00.000Z",
   "endedAt": "2026-12-18T10:01:01.000Z"
@@ -44,29 +45,31 @@ Headers:
 
 - `content-type: application/json`
 - `x-telloya-routing-signature`: hex SHA-256 HMAC of the raw body using `TELLOYA_MANAGED_ROUTING_INGEST_SECRET`
-- `x-telloya-period-start` / `x-telloya-period-end`: ISO timestamps for the subscription billing period
 
-Retries with the same `eventId` and payload return success with `duplicate: true`. A same `eventId` with a different payload returns 409. Billable minutes are `ceil(seconds / 60)` and are independent of Retell AI minutes.
+Billing periods are taken from `commercial_subscriptions.current_period_start` / `current_period_end`. HTTP period headers are not accepted. The optional `callId` settles the matching reservation.
+
+Retries with the same `eventId` and payload return success with `duplicate: true`. A same `eventId` with a different payload returns 409. Billable minutes are `ceil(seconds / 60)` and are independent of Retell AI minutes. There is no routing overage charge.
 
 The same HMAC authenticates `POST /api/telloya/managed-routing/decision` with:
 
 ```json
 {
   "numberE164": "+44...",
-  "reservationId": "rsv_optional_id",
+  "callId": "call_unique_id",
   "reserveMinutes": 1
 }
 ```
 
-The response names `ring_mobile` or `ai_receptionist`, never asks the PBX to tear down an already connected human call, and may include the verified destination mobile.
+The database binds each reservation to that call, subscription, assigned number and authoritative billing period. A retry of the same `callId` continues an already connected human call and never asks the PBX to tear it down. The response names `ring_mobile` or `ai_receptionist` and may include the verified destination mobile.
 
 ## Routing decision the PBX must honour
 
-1. Confirm the subscription has a managed-number row.
-2. Sum persisted minutes plus open reservations for the current billing period.
-3. If remaining allowance exists, ring the verified destination mobile. Pass through the original caller identity. If the mobile is not accepted (including voicemail incorrectly answering), send the caller to the existing AI receptionist.
+1. Confirm the assigned number belongs to an accepted, paid, active, non-suspended Managed Business Number subscription with verified destination routing.
+2. Sum persisted minutes plus unexpired open reservations for the subscription's current billing period.
+3. If remaining allowance exists, reserve minutes atomically and ring the verified destination mobile. Pass through the original caller identity. If the mobile is not accepted (including voicemail incorrectly answering), send the caller to the existing AI receptionist.
 4. If no remaining allowance, skip the mobile and send the caller to the AI receptionist. Do not generate additional mobile routing charges.
-5. Do not disconnect an already connected human call.
+5. Do not disconnect an already connected human call. An open reservation for the same `callId` continues to ring the mobile.
+6. On usage ingest, settle the matching reservation against the assigned number and subscription. Abandoned reservations expire and stop occupying allowance. A new billing period starts used and reserved minutes at zero.
 
 ## Out of scope for this repository
 

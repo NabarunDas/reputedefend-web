@@ -30,17 +30,13 @@ export async function POST(request: NextRequest) {
   if (typeof parsed.numberE164 !== "string" || !/^\+[1-9]\d{7,14}$/.test(parsed.numberE164)) {
     return reply("Invalid decision request.", 400)
   }
-  const periodStart = request.headers.get("x-telloya-period-start")
-  const periodEnd = request.headers.get("x-telloya-period-end")
-  if (!periodStart || !periodEnd || Number.isNaN(Date.parse(periodStart)) || Number.isNaN(Date.parse(periodEnd))) {
-    return reply("Billing period headers are required.", 400)
+  if (typeof parsed.callId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(parsed.callId)) {
+    return reply("Invalid decision request.", 400)
   }
   try {
     const result = await backend().rpc<Record<string, unknown>>("telloya_managed_routing_decision_v1", {
       p_number_e164: parsed.numberE164,
-      p_period_start: periodStart,
-      p_period_end: periodEnd,
-      p_reservation_id: typeof parsed.reservationId === "string" ? parsed.reservationId : null,
+      p_call_id: parsed.callId,
       p_reserve_minutes: typeof parsed.reserveMinutes === "number" ? parsed.reserveMinutes : 1,
     })
     if (result?.status === "ready") {

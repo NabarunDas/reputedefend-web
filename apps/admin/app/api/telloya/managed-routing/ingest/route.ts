@@ -31,11 +31,6 @@ export async function POST(request: NextRequest) {
   }
   const event = parseManagedRoutingUsageEvent(parsed)
   if (!event) return reply("Invalid usage event.", 400)
-  const periodStart = request.headers.get("x-telloya-period-start")
-  const periodEnd = request.headers.get("x-telloya-period-end")
-  if (!periodStart || !periodEnd || Number.isNaN(Date.parse(periodStart)) || Number.isNaN(Date.parse(periodEnd))) {
-    return reply("Billing period headers are required.", 400)
-  }
   try {
     const result = await backend().rpc<{ status?: string; duplicate?: boolean; minutes?: number }>(
       "telloya_managed_routing_ingest_v1",
@@ -46,8 +41,7 @@ export async function POST(request: NextRequest) {
         p_billable_seconds: event.billableSeconds,
         p_started_at: event.startedAt,
         p_ended_at: event.endedAt,
-        p_period_start: periodStart,
-        p_period_end: periodEnd,
+        p_call_id: event.callId,
       },
     )
     if (result?.status === "success") {

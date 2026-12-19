@@ -60,6 +60,34 @@ describe("parseCommercialReceiptDocument", () => {
     expect(parseCommercialReceiptDocument(readyBody({ paymentScope: "refund" }), selector)).toBeNull()
   })
 
+  it("accepts itemised accepted-offer lines that sum to the receipt total", () => {
+    const parsed = parseCommercialReceiptDocument(readyBody({
+      amountMinor: 6898,
+      lines: [
+        { description: "Telloya Basic", amountMinor: 4900 },
+        { description: "Managed Business Number", detail: "1,000 mobile routing minutes", amountMinor: 999 },
+        { description: "Relaunch Guard", detail: "1 location", amountMinor: 999 },
+      ],
+    }), selector)
+    expect(parsed).toMatchObject({ amountMinor: 6898 })
+    expect(parsed && typeof parsed === "object" && "lines" in parsed ? parsed.lines : null).toEqual([
+      { description: "Telloya Basic", detail: null, amountMinor: 4900 },
+      { description: "Managed Business Number", detail: "1,000 mobile routing minutes", amountMinor: 999 },
+      { description: "Relaunch Guard", detail: "1 location", amountMinor: 999 },
+    ])
+    expect(parseCommercialReceiptDocument(readyBody({
+      amountMinor: 5899,
+      lines: [
+        { description: "Telloya Basic", amountMinor: 4900 },
+        { description: "Managed Business Number", amountMinor: 999 },
+      ],
+    }), selector)).not.toBeNull()
+    expect(parseCommercialReceiptDocument(readyBody({
+      amountMinor: 5899,
+      lines: [{ description: "Telloya Basic", amountMinor: 4900 }],
+    }), selector)).toBeNull()
+  })
+
   it("accepts a non-VAT receipt when taxAmountMinor is null", () => {
     const parsed = parseCommercialReceiptDocument(readyBody(), selector)
     expect(parsed).toMatchObject({

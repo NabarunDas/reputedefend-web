@@ -42,6 +42,7 @@ export type ConnectionView =
       locations: ConnectionLocation[]
       summaries: TestSummary[]
       connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
+      managedSetupStatus?: "pending" | "configured" | "verified" | "live" | null
     }
 
 const SIGN_IN = "Sign in again to continue."
@@ -52,7 +53,10 @@ function reply(message: string, http = 401) {
   return NextResponse.json({ message }, { status: http, headers: privateResponseHeaders })
 }
 
-function parseLocation(value: unknown): ConnectionLocation | null {
+function parseLocation(
+  value: unknown,
+  connectionMethod: "existing_forwarding" | "managed_business_number" | "unknown" = "existing_forwarding",
+): ConnectionLocation | null {
   if (!value || typeof value !== "object") return null
   const row = value as Record<string, unknown>
   if (typeof row.locationId !== "string" || typeof row.locationName !== "string") return null
@@ -65,9 +69,17 @@ function parseLocation(value: unknown): ConnectionLocation | null {
   const releaseId = typeof row.releaseId === "string" && isUuid(row.releaseId) ? row.releaseId : null
   const guideShared = row.guideShared === true
   const guideAcknowledged = row.guideAcknowledged === true || row.stage === "guide_acknowledged"
-  if (guideShared && (e164 != null || releaseId != null || (row.stage !== "ready" && row.stage !== "guide_acknowledged"))) return null
-  if (row.stage === "guide_acknowledged" && (!guideShared || row.customerConfirmed === true)) return null
-  if (!guideShared && (row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
+  const managed = connectionMethod === "managed_business_number"
+  if (managed) {
+    if (guideShared || row.stage === "guide_acknowledged" || row.stage === "confirmed") return null
+    if (row.forwardingLabel != null) return null
+    if (releaseId != null) return null
+    if (row.customerConfirmed === true) return null
+  } else {
+    if (guideShared && (e164 != null || releaseId != null || (row.stage !== "ready" && row.stage !== "guide_acknowledged"))) return null
+    if (row.stage === "guide_acknowledged" && (!guideShared || row.customerConfirmed === true)) return null
+    if (!guideShared && (row.stage === "ready" || row.stage === "confirmed" || row.stage === "failed") && releaseId == null) return null
+  }
   if ((row.stage === "before_acceptance" || row.stage === "waiting_for_telloya") && releaseId != null) return null
   return {
     locationId: row.locationId,
@@ -101,18 +113,24 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
     if (row.status !== "ready" || !Array.isArray(row.locations) || row.live !== false || row.forwardingVerified !== false) {
       return { status: "unavailable" }
     }
-    const locations = row.locations.map(parseLocation)
-    if (locations.some(location => location == null)) return { status: "unavailable" }
     const connectionMethod = row.connectionMethod === "managed_business_number" || row.connectionMethod === "existing_forwarding" || row.connectionMethod === "unknown"
       ? row.connectionMethod
       : "unknown"
+    const locations = row.locations.map(location => parseLocation(location, connectionMethod))
+    if (locations.some(location => location == null)) return { status: "unavailable" }
+    const managedSetupStatus = row.managedSetupStatus === "pending" || row.managedSetupStatus === "configured" || row.managedSetupStatus === "verified" || row.managedSetupStatus === "live"
+      ? row.managedSetupStatus
+      : null
     return {
       status: "ready",
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       locations: locations as ConnectionLocation[],
-      summaries: await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[]), false),
+      summaries: connectionMethod === "managed_business_number"
+        ? []
+        : await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[]), false),
       connectionMethod,
+      managedSetupStatus,
     }
   } catch {
     return { status: "unavailable" }

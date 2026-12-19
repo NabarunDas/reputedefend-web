@@ -23,21 +23,41 @@ CREATE TABLE IF NOT EXISTS admin_private.commercial_offer_managed_number (
 CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_number_setup (
   subscription_id uuid PRIMARY KEY REFERENCES public.commercial_subscriptions(id) ON DELETE CASCADE,
   preferred_dialling_area text NOT NULL DEFAULT '' CHECK (char_length(preferred_dialling_area) <= 80),
-  destination_mobile_e164 text NULL CHECK (destination_mobile_e164 IS NULL OR destination_mobile_e164 ~ '^\+[1-9][0-9]{7,14}$'),
-  assigned_number_e164 text NULL CHECK (assigned_number_e164 IS NULL OR assigned_number_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  destination_mobile_e164 text NULL CHECK (destination_mobile_e164 IS NULL OR destination_mobile_e164 ~ '^\+447[0-9]{9}$'),
+  assigned_number_e164 text NULL CHECK (assigned_number_e164 IS NULL OR assigned_number_e164 ~ '^\+44[1-9][0-9]{8,9}$'),
   provider_allocation_ref text NOT NULL DEFAULT '' CHECK (char_length(provider_allocation_ref) <= 128),
   configuration_status text NOT NULL DEFAULT 'pending' CHECK (configuration_status IN ('pending', 'configured')),
   test_result text NOT NULL DEFAULT 'pending' CHECK (test_result IN ('pending', 'passed', 'failed')),
+  destination_verified boolean NOT NULL DEFAULT false,
   actor_id uuid NOT NULL,
   record_version integer NOT NULL DEFAULT 1 CHECK (record_version > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT telloya_managed_number_setup_no_loop CHECK (
+    assigned_number_e164 IS NULL
+    OR destination_mobile_e164 IS NULL
+    OR assigned_number_e164 IS DISTINCT FROM destination_mobile_e164
+  ),
+  CONSTRAINT telloya_managed_number_setup_verified_shape CHECK (
+    destination_verified = false
+    OR (
+      configuration_status = 'configured'
+      AND test_result = 'passed'
+      AND assigned_number_e164 IS NOT NULL
+      AND destination_mobile_e164 IS NOT NULL
+    )
+  )
 );
+
+CREATE UNIQUE INDEX telloya_managed_number_assigned_unique_idx
+  ON admin_private.telloya_managed_number_setup (assigned_number_e164)
+  WHERE assigned_number_e164 IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_usage (
   event_id text PRIMARY KEY CHECK (char_length(event_id) BETWEEN 8 AND 128),
   subscription_id uuid NOT NULL REFERENCES public.commercial_subscriptions(id) ON DELETE CASCADE,
   number_e164 text NOT NULL CHECK (number_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  call_id text NULL CHECK (call_id IS NULL OR char_length(call_id) BETWEEN 8 AND 128),
   billing_period_start timestamptz NOT NULL,
   billing_period_end timestamptz NOT NULL,
   billable_seconds integer NOT NULL CHECK (billable_seconds >= 0 AND billable_seconds <= 86400),
@@ -53,12 +73,25 @@ CREATE INDEX IF NOT EXISTS telloya_managed_routing_usage_subscription_period_idx
   ON admin_private.telloya_managed_routing_usage (subscription_id, billing_period_start);
 
 CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_reservations (
-  reservation_id text PRIMARY KEY CHECK (char_length(reservation_id) BETWEEN 8 AND 128),
+  id uuid PRIMARY KEY DEFAULT extensions.gen_random_uuid(),
+  call_id text NOT NULL CHECK (char_length(call_id) BETWEEN 8 AND 128),
   subscription_id uuid NOT NULL REFERENCES public.commercial_subscriptions(id) ON DELETE CASCADE,
+  number_e164 text NOT NULL CHECK (number_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  billing_period_start timestamptz NOT NULL,
+  billing_period_end timestamptz NOT NULL,
   reserved_minutes integer NOT NULL CHECK (reserved_minutes >= 1 AND reserved_minutes <= 180),
+  state text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'released', 'consumed')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  released_at timestamptz NULL
+  expires_at timestamptz NOT NULL,
+  released_at timestamptz NULL,
+  settled_event_id text NULL,
+  CONSTRAINT telloya_managed_routing_reservations_period CHECK (billing_period_end > billing_period_start),
+  CONSTRAINT telloya_managed_routing_reservations_call UNIQUE (subscription_id, call_id)
 );
+
+CREATE INDEX telloya_managed_routing_reservations_open_idx
+  ON admin_private.telloya_managed_routing_reservations (subscription_id, billing_period_start)
+  WHERE state = 'open';
 
 ALTER TABLE admin_private.commercial_offer_managed_number ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_private.telloya_managed_number_setup ENABLE ROW LEVEL SECURITY;
@@ -158,8 +191,12 @@ AS $$
     AND usage.billing_period_end = p_period_end;
 $$;
 
+DROP FUNCTION IF EXISTS admin_private.telloya_managed_routing_reserved_minutes_v1(uuid);
+
 CREATE OR REPLACE FUNCTION admin_private.telloya_managed_routing_reserved_minutes_v1(
-  p_subscription uuid
+  p_subscription uuid,
+  p_period_start timestamptz,
+  p_period_end timestamptz
 ) RETURNS integer
 LANGUAGE sql
 STABLE
@@ -168,7 +205,10 @@ AS $$
   SELECT coalesce(sum(reservation.reserved_minutes), 0)::integer
   FROM admin_private.telloya_managed_routing_reservations reservation
   WHERE reservation.subscription_id = p_subscription
-    AND reservation.released_at IS NULL;
+    AND reservation.billing_period_start = p_period_start
+    AND reservation.billing_period_end = p_period_end
+    AND reservation.state = 'open'
+    AND reservation.expires_at > pg_catalog.now();
 $$;
 
 CREATE OR REPLACE FUNCTION admin_private.telloya_managed_connection_ready_v1(p_subscription uuid)
@@ -185,13 +225,16 @@ AS $$
     WHERE managed.subscription_id = p_subscription
       AND setup.configuration_status = 'configured'
       AND setup.test_result = 'passed'
+      AND setup.destination_verified
       AND setup.assigned_number_e164 IS NOT NULL
       AND setup.destination_mobile_e164 IS NOT NULL
+      AND setup.assigned_number_e164 IS DISTINCT FROM setup.destination_mobile_e164
+      AND setup.destination_mobile_e164 ~ '^\+447[0-9]{9}$'
   );
 $$;
 
 REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_used_minutes_v1(uuid, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_reserved_minutes_v1(uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_reserved_minutes_v1(uuid, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION admin_private.telloya_managed_connection_ready_v1(uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION admin_private.commercial_offer_classify_v1(p_customer uuid, p_subscription uuid)
@@ -1364,6 +1407,7 @@ BEGIN
     tax_amount_minor, cadence, subscription_record_version, recurring_consent_at,
     plan_tier, included_minutes, minutes_rollover, base_amount_minor,
     guard_included, guard_unit_amount_minor, guard_quantity,
+    managed_business_number_included, managed_business_number_amount_minor, managed_routing_minutes,
     overage_permitted, overage_rate_minor, overage_opt_in, overage_cap_minor, overage_consent_at,
     conditions_id, conditions_record_version, confirmations,
     email_snapshot, actor_customer_id, auth_user_id
@@ -1403,6 +1447,18 @@ BEGIN
     coalesce((classified -> 'conditions' ->> 'guardIncluded')::boolean, false),
     locked_conditions.guard_unit_amount_minor,
     coalesce((classified -> 'conditions' ->> 'guardQuantity')::integer, 0),
+    EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub.id
+    ),
+    CASE WHEN EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub.id
+    ) THEN 999 ELSE NULL END,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub.id
+    ) THEN 1000 ELSE NULL END,
     locked_conditions.overage_rate_minor IS NOT NULL,
     locked_conditions.overage_rate_minor,
     overage_opt_in,
@@ -1441,65 +1497,8 @@ GRANT EXECUTE ON FUNCTION public.telloya_prepare_offer_from_draft_v1(text, uuid,
 REVOKE ALL ON FUNCTION public.customer_portal_commercial_offer_command_v1(text, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.customer_portal_commercial_offer_command_v1(text, uuid, text, jsonb) TO service_role;
 
-CREATE OR REPLACE FUNCTION public.telloya_managed_routing_ingest_v1(
-  p_event_id text,
-  p_subscription uuid,
-  p_number_e164 text,
-  p_billable_seconds integer,
-  p_started_at timestamptz,
-  p_ended_at timestamptz,
-  p_period_start timestamptz,
-  p_period_end timestamptz
-) RETURNS jsonb
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-DECLARE
-  minutes integer;
-  existing admin_private.telloya_managed_routing_usage;
-BEGIN
-  IF p_event_id IS NULL OR char_length(p_event_id) < 8 OR char_length(p_event_id) > 128
-    OR p_subscription IS NULL
-    OR p_number_e164 IS NULL OR p_number_e164 !~ '^\+[1-9][0-9]{7,14}$'
-    OR p_billable_seconds IS NULL OR p_billable_seconds < 0 OR p_billable_seconds > 86400
-    OR p_started_at IS NULL OR p_ended_at IS NULL OR p_ended_at < p_started_at
-    OR p_period_start IS NULL OR p_period_end IS NULL OR p_period_end <= p_period_start
-  THEN
-    RETURN jsonb_build_object('status', 'invalid');
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
-    WHERE managed.subscription_id = p_subscription
-  ) THEN
-    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number');
-  END IF;
-  minutes := ceil(p_billable_seconds::numeric / 60.0)::integer;
-  SELECT * INTO existing FROM admin_private.telloya_managed_routing_usage WHERE event_id = p_event_id;
-  IF existing.event_id IS NOT NULL THEN
-    IF existing.subscription_id IS DISTINCT FROM p_subscription
-      OR existing.number_e164 IS DISTINCT FROM p_number_e164
-      OR existing.billable_seconds IS DISTINCT FROM p_billable_seconds
-    THEN
-      RETURN jsonb_build_object('status', 'conflict');
-    END IF;
-    RETURN jsonb_build_object('status', 'success', 'duplicate', true, 'minutes', existing.billable_minutes);
-  END IF;
-  INSERT INTO admin_private.telloya_managed_routing_usage (
-    event_id, subscription_id, number_e164, billing_period_start, billing_period_end,
-    billable_seconds, billable_minutes, started_at, ended_at
-  ) VALUES (
-    p_event_id, p_subscription, p_number_e164, p_period_start, p_period_end,
-    p_billable_seconds, minutes, p_started_at, p_ended_at
-  );
-  RETURN jsonb_build_object('status', 'success', 'duplicate', false, 'minutes', minutes);
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, text, integer, timestamptz, timestamptz, timestamptz, timestamptz)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, text, integer, timestamptz, timestamptz, timestamptz, timestamptz)
-  TO service_role;
+DROP FUNCTION IF EXISTS public.telloya_managed_routing_ingest_v1(text, uuid, text, integer, timestamptz, timestamptz, timestamptz, timestamptz);
+DROP FUNCTION IF EXISTS public.telloya_managed_routing_decision_v1(text, timestamptz, timestamptz, text, integer);
 
 CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_warnings (
   subscription_id uuid NOT NULL REFERENCES public.commercial_subscriptions(id) ON DELETE CASCADE,
@@ -1512,6 +1511,63 @@ CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_warnings (
 ALTER TABLE admin_private.telloya_managed_routing_warnings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE admin_private.telloya_managed_routing_warnings FROM PUBLIC, anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION admin_private.telloya_managed_routing_eligibility_v1(p_subscription uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  sub public.commercial_subscriptions;
+BEGIN
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  IF sub.id IS NULL THEN
+    RETURN 'missing_subscription';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+    WHERE managed.subscription_id = p_subscription
+  ) THEN
+    RETURN 'not_managed_number';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.commercial_offer_acceptances acceptance
+    WHERE acceptance.subscription_id = p_subscription
+  ) THEN
+    RETURN 'not_accepted';
+  END IF;
+  IF sub.state IS DISTINCT FROM 'ACTIVE' THEN
+    RETURN 'not_active';
+  END IF;
+  IF sub.current_period_start IS NULL OR sub.current_period_end IS NULL OR sub.current_period_end <= pg_catalog.now() THEN
+    RETURN 'period_closed';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM public.service_provisions provision
+    JOIN public.product_entitlements entitlement ON entitlement.id = provision.entitlement_id
+    WHERE entitlement.commercial_subscription_id = p_subscription
+      AND provision.state = 'SUSPENDED'
+  ) THEN
+    RETURN 'suspended';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM admin_private.telloya_activation_controls control
+    WHERE control.subscription_id = p_subscription
+      AND control.state = 'suspended'
+  ) THEN
+    RETURN 'suspended';
+  END IF;
+  IF NOT admin_private.telloya_managed_connection_ready_v1(p_subscription) THEN
+    RETURN 'connection_unverified';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_eligibility_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.telloya_managed_routing_ingest_v1(
   p_event_id text,
   p_subscription uuid,
@@ -1519,8 +1575,7 @@ CREATE OR REPLACE FUNCTION public.telloya_managed_routing_ingest_v1(
   p_billable_seconds integer,
   p_started_at timestamptz,
   p_ended_at timestamptz,
-  p_period_start timestamptz,
-  p_period_end timestamptz
+  p_call_id text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -1529,6 +1584,11 @@ AS $$
 DECLARE
   minutes integer;
   existing admin_private.telloya_managed_routing_usage;
+  sub public.commercial_subscriptions;
+  setup admin_private.telloya_managed_number_setup;
+  reservation admin_private.telloya_managed_routing_reservations;
+  period_start timestamptz;
+  period_end timestamptz;
   used integer;
 BEGIN
   IF p_event_id IS NULL OR char_length(p_event_id) < 8 OR char_length(p_event_id) > 128
@@ -1536,9 +1596,14 @@ BEGIN
     OR p_number_e164 IS NULL OR p_number_e164 !~ '^\+[1-9][0-9]{7,14}$'
     OR p_billable_seconds IS NULL OR p_billable_seconds < 0 OR p_billable_seconds > 86400
     OR p_started_at IS NULL OR p_ended_at IS NULL OR p_ended_at < p_started_at
-    OR p_period_start IS NULL OR p_period_end IS NULL OR p_period_end <= p_period_start
+    OR (p_call_id IS NOT NULL AND (char_length(p_call_id) < 8 OR char_length(p_call_id) > 128))
   THEN
     RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
+  IF sub.id IS NULL THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'missing_subscription');
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM admin_private.commercial_offer_managed_number managed
@@ -1546,46 +1611,98 @@ BEGIN
   ) THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number');
   END IF;
+
+  SELECT * INTO setup
+  FROM admin_private.telloya_managed_number_setup
+  WHERE subscription_id = p_subscription
+  FOR UPDATE;
+  IF setup.assigned_number_e164 IS DISTINCT FROM p_number_e164 THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'number_mismatch');
+  END IF;
+
   minutes := ceil(p_billable_seconds::numeric / 60.0)::integer;
   SELECT * INTO existing FROM admin_private.telloya_managed_routing_usage WHERE event_id = p_event_id;
   IF existing.event_id IS NOT NULL THEN
     IF existing.subscription_id IS DISTINCT FROM p_subscription
       OR existing.number_e164 IS DISTINCT FROM p_number_e164
       OR existing.billable_seconds IS DISTINCT FROM p_billable_seconds
+      OR existing.call_id IS DISTINCT FROM p_call_id
     THEN
       RETURN jsonb_build_object('status', 'conflict');
     END IF;
     RETURN jsonb_build_object('status', 'success', 'duplicate', true, 'minutes', existing.billable_minutes);
   END IF;
+
+  IF p_call_id IS NOT NULL THEN
+    SELECT * INTO reservation
+    FROM admin_private.telloya_managed_routing_reservations
+    WHERE subscription_id = p_subscription
+      AND call_id = p_call_id
+    FOR UPDATE;
+  END IF;
+
+  IF reservation.id IS NOT NULL THEN
+    IF reservation.number_e164 IS DISTINCT FROM p_number_e164 THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'number_mismatch');
+    END IF;
+    period_start := reservation.billing_period_start;
+    period_end := reservation.billing_period_end;
+  ELSE
+    IF sub.current_period_start IS NULL OR sub.current_period_end IS NULL THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'period_closed');
+    END IF;
+    period_start := sub.current_period_start;
+    period_end := sub.current_period_end;
+  END IF;
+
   INSERT INTO admin_private.telloya_managed_routing_usage (
-    event_id, subscription_id, number_e164, billing_period_start, billing_period_end,
+    event_id, subscription_id, number_e164, call_id, billing_period_start, billing_period_end,
     billable_seconds, billable_minutes, started_at, ended_at
   ) VALUES (
-    p_event_id, p_subscription, p_number_e164, p_period_start, p_period_end,
+    p_event_id, p_subscription, p_number_e164, p_call_id, period_start, period_end,
     p_billable_seconds, minutes, p_started_at, p_ended_at
   );
-  used := admin_private.telloya_managed_routing_used_minutes_v1(p_subscription, p_period_start, p_period_end);
+
+  IF reservation.id IS NOT NULL AND reservation.state = 'open' THEN
+    UPDATE admin_private.telloya_managed_routing_reservations
+    SET state = 'consumed',
+        released_at = pg_catalog.now(),
+        settled_event_id = p_event_id
+    WHERE id = reservation.id
+      AND state = 'open';
+  END IF;
+
+  used := admin_private.telloya_managed_routing_used_minutes_v1(p_subscription, period_start, period_end);
   IF used >= 800 THEN
     INSERT INTO admin_private.telloya_managed_routing_warnings (
       subscription_id, billing_period_start, threshold, used_minutes
-    ) VALUES (p_subscription, p_period_start, 'warn_80', used)
+    ) VALUES (p_subscription, period_start, 'warn_80', used)
     ON CONFLICT DO NOTHING;
   END IF;
   IF used >= 1000 THEN
     INSERT INTO admin_private.telloya_managed_routing_warnings (
       subscription_id, billing_period_start, threshold, used_minutes
-    ) VALUES (p_subscription, p_period_start, 'exhausted_100', used)
+    ) VALUES (p_subscription, period_start, 'exhausted_100', used)
     ON CONFLICT DO NOTHING;
   END IF;
-  RETURN jsonb_build_object('status', 'success', 'duplicate', false, 'minutes', minutes, 'usedMinutes', used);
+  RETURN jsonb_build_object(
+    'status', 'success',
+    'duplicate', false,
+    'minutes', minutes,
+    'usedMinutes', used,
+    'overageCharged', false
+  );
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, text, integer, timestamptz, timestamptz, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, text, integer, timestamptz, timestamptz, text)
+  TO service_role;
+
 CREATE OR REPLACE FUNCTION public.telloya_managed_routing_decision_v1(
   p_number_e164 text,
-  p_period_start timestamptz,
-  p_period_end timestamptz,
-  p_reservation_id text DEFAULT NULL,
+  p_call_id text,
   p_reserve_minutes integer DEFAULT 1
 ) RETURNS jsonb
 LANGUAGE plpgsql
@@ -1595,46 +1712,113 @@ AS $$
 DECLARE
   managed admin_private.commercial_offer_managed_number;
   setup admin_private.telloya_managed_number_setup;
+  sub public.commercial_subscriptions;
+  existing admin_private.telloya_managed_routing_reservations;
   used integer;
   reserved integer;
   remaining integer;
+  inserted integer;
   decision text;
+  reason text;
+  eligibility text;
 BEGIN
   IF p_number_e164 IS NULL OR p_number_e164 !~ '^\+[1-9][0-9]{7,14}$'
-    OR p_period_start IS NULL OR p_period_end IS NULL OR p_period_end <= p_period_start
+    OR p_call_id IS NULL OR char_length(p_call_id) < 8 OR char_length(p_call_id) > 128
+    OR p_reserve_minutes IS NULL OR p_reserve_minutes < 1 OR p_reserve_minutes > 180
   THEN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
-  SELECT offer.* INTO managed
-  FROM admin_private.commercial_offer_managed_number offer
-  JOIN admin_private.telloya_managed_number_setup recorded
-    ON recorded.subscription_id = offer.subscription_id
+
+  SELECT recorded.* INTO setup
+  FROM admin_private.telloya_managed_number_setup recorded
   WHERE recorded.assigned_number_e164 = p_number_e164
-  LIMIT 1;
-  IF managed.subscription_id IS NULL THEN
+  FOR UPDATE;
+  IF setup.subscription_id IS NULL THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number', 'decision', 'ai_receptionist');
   END IF;
-  SELECT * INTO setup FROM admin_private.telloya_managed_number_setup WHERE subscription_id = managed.subscription_id;
-  used := admin_private.telloya_managed_routing_used_minutes_v1(managed.subscription_id, p_period_start, p_period_end);
-  reserved := admin_private.telloya_managed_routing_reserved_minutes_v1(managed.subscription_id);
+
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = setup.subscription_id FOR UPDATE;
+  SELECT * INTO managed FROM admin_private.commercial_offer_managed_number WHERE subscription_id = setup.subscription_id;
+  IF managed.subscription_id IS NULL OR sub.id IS NULL THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number', 'decision', 'ai_receptionist');
+  END IF;
+
+  SELECT * INTO existing
+  FROM admin_private.telloya_managed_routing_reservations
+  WHERE subscription_id = sub.id
+    AND call_id = p_call_id
+  FOR UPDATE;
+
+  IF existing.id IS NOT NULL AND existing.state = 'open' THEN
+    RETURN jsonb_build_object(
+      'status', 'ready',
+      'decision', 'ring_mobile',
+      'reason', 'connected_call_continues',
+      'subscriptionId', sub.id,
+      'destinationMobileE164', setup.destination_mobile_e164,
+      'usedMinutes', admin_private.telloya_managed_routing_used_minutes_v1(sub.id, existing.billing_period_start, existing.billing_period_end),
+      'reservedMinutes', admin_private.telloya_managed_routing_reserved_minutes_v1(sub.id, existing.billing_period_start, existing.billing_period_end),
+      'includedMinutes', managed.routing_minutes,
+      'disconnectConnectedCall', false
+    );
+  END IF;
+
+  eligibility := admin_private.telloya_managed_routing_eligibility_v1(sub.id);
+  IF eligibility IS NOT NULL THEN
+    RETURN jsonb_build_object(
+      'status', 'ready',
+      'decision', 'ai_receptionist',
+      'reason', eligibility,
+      'subscriptionId', sub.id,
+      'destinationMobileE164', setup.destination_mobile_e164,
+      'usedMinutes', 0,
+      'reservedMinutes', 0,
+      'includedMinutes', managed.routing_minutes,
+      'disconnectConnectedCall', false
+    );
+  END IF;
+
+  IF setup.assigned_number_e164 IS DISTINCT FROM p_number_e164
+    OR NOT setup.destination_verified
+    OR setup.destination_mobile_e164 IS NULL
+  THEN
+    RETURN jsonb_build_object(
+      'status', 'ready',
+      'decision', 'ai_receptionist',
+      'reason', 'connection_unverified',
+      'subscriptionId', sub.id,
+      'disconnectConnectedCall', false
+    );
+  END IF;
+
+  used := admin_private.telloya_managed_routing_used_minutes_v1(sub.id, sub.current_period_start, sub.current_period_end);
+  reserved := admin_private.telloya_managed_routing_reserved_minutes_v1(sub.id, sub.current_period_start, sub.current_period_end);
   remaining := managed.routing_minutes - used - reserved;
-  IF remaining > 0 THEN
+  IF remaining >= p_reserve_minutes THEN
     decision := 'ring_mobile';
-    IF p_reservation_id IS NOT NULL AND char_length(p_reservation_id) BETWEEN 8 AND 128
-      AND p_reserve_minutes IS NOT NULL AND p_reserve_minutes BETWEEN 1 AND 180
-    THEN
-      INSERT INTO admin_private.telloya_managed_routing_reservations (
-        reservation_id, subscription_id, reserved_minutes
-      ) VALUES (p_reservation_id, managed.subscription_id, p_reserve_minutes)
-      ON CONFLICT (reservation_id) DO NOTHING;
+    reason := 'allowance_available';
+    INSERT INTO admin_private.telloya_managed_routing_reservations (
+      call_id, subscription_id, number_e164, billing_period_start, billing_period_end,
+      reserved_minutes, state, expires_at
+    ) VALUES (
+      p_call_id, sub.id, p_number_e164, sub.current_period_start, sub.current_period_end,
+      p_reserve_minutes, 'open', pg_catalog.now() + interval '15 minutes'
+    )
+    ON CONFLICT (subscription_id, call_id) DO NOTHING;
+    GET DIAGNOSTICS inserted = ROW_COUNT;
+    IF inserted > 0 THEN
+      reserved := reserved + p_reserve_minutes;
     END IF;
   ELSE
     decision := 'ai_receptionist';
+    reason := 'routing_exhausted_ai_available';
   END IF;
+
   RETURN jsonb_build_object(
     'status', 'ready',
     'decision', decision,
-    'subscriptionId', managed.subscription_id,
+    'reason', reason,
+    'subscriptionId', sub.id,
     'destinationMobileE164', setup.destination_mobile_e164,
     'usedMinutes', used,
     'reservedMinutes', reserved,
@@ -1644,10 +1828,11 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.telloya_managed_routing_decision_v1(text, timestamptz, timestamptz, text, integer)
+REVOKE ALL ON FUNCTION public.telloya_managed_routing_decision_v1(text, text, integer)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_decision_v1(text, timestamptz, timestamptz, text, integer)
+GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_decision_v1(text, text, integer)
   TO service_role;
+
 
 CREATE OR REPLACE FUNCTION public.telloya_managed_number_setup_command_v1(
   p_token text,
@@ -1669,7 +1854,9 @@ DECLARE
   assigned text;
   allocation_ref text;
   configuration text;
-  test_result text;
+  recorded_test text;
+  dest_verified boolean;
+  details_changed boolean;
 BEGIN
   actor := admin_private.telloya_admin_demo_actor_v1(p_token);
   IF actor IS NULL THEN
@@ -1686,7 +1873,7 @@ BEGIN
   ) THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number');
   END IF;
-  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
   IF sub.id IS NULL THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'missing');
   END IF;
@@ -1695,57 +1882,96 @@ BEGIN
   assigned := nullif(p_payload ->> 'assignedNumberE164', '');
   allocation_ref := coalesce(p_payload ->> 'providerAllocationRef', '');
   configuration := coalesce(p_payload ->> 'configurationStatus', 'pending');
-  test_result := coalesce(p_payload ->> 'testResult', 'pending');
+  recorded_test := coalesce(p_payload ->> 'testResult', 'pending');
   IF char_length(area) > 80
     OR char_length(allocation_ref) > 128
-    OR (destination IS NOT NULL AND destination !~ '^\+[1-9][0-9]{7,14}$')
-    OR (assigned IS NOT NULL AND assigned !~ '^\+[1-9][0-9]{7,14}$')
+    OR (destination IS NOT NULL AND destination !~ '^\+447[0-9]{9}$')
+    OR (assigned IS NOT NULL AND assigned !~ '^\+44[1-9][0-9]{8,9}$')
     OR configuration NOT IN ('pending', 'configured')
-    OR test_result NOT IN ('pending', 'passed', 'failed')
+    OR recorded_test NOT IN ('pending', 'passed', 'failed')
   THEN
     RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF assigned IS NOT NULL AND destination IS NOT NULL AND assigned = destination THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'routing_loop');
   END IF;
   IF configuration = 'configured' AND (assigned IS NULL OR destination IS NULL) THEN
     RETURN jsonb_build_object('status', 'invalid', 'reason', 'configuration_requires_numbers');
   END IF;
-  IF test_result = 'passed' AND (configuration IS DISTINCT FROM 'configured' OR assigned IS NULL OR destination IS NULL) THEN
+  IF recorded_test = 'passed' AND (configuration IS DISTINCT FROM 'configured' OR assigned IS NULL OR destination IS NULL) THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'verification_incomplete');
   END IF;
-  SELECT * INTO current FROM admin_private.telloya_managed_number_setup WHERE subscription_id = p_subscription;
+  IF assigned IS NOT NULL AND EXISTS (
+    SELECT 1 FROM admin_private.telloya_managed_number_setup other
+    WHERE other.subscription_id IS DISTINCT FROM p_subscription
+      AND (
+        other.assigned_number_e164 = assigned
+        OR other.destination_mobile_e164 = assigned
+      )
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'duplicate_allocation');
+  END IF;
+  IF destination IS NOT NULL AND EXISTS (
+    SELECT 1 FROM admin_private.telloya_managed_number_setup other
+    WHERE other.subscription_id IS DISTINCT FROM p_subscription
+      AND other.assigned_number_e164 = destination
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'routing_loop');
+  END IF;
+
+  SELECT * INTO current FROM admin_private.telloya_managed_number_setup WHERE subscription_id = p_subscription FOR UPDATE;
+  dest_verified := false;
   IF current.subscription_id IS NULL THEN
     IF p_expected_version IS DISTINCT FROM 0 THEN
       RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    INSERT INTO admin_private.telloya_managed_number_setup (
-      subscription_id, preferred_dialling_area, destination_mobile_e164, assigned_number_e164,
-      provider_allocation_ref, configuration_status, test_result, actor_id, record_version
-    ) VALUES (
-      p_subscription, area, destination, assigned, allocation_ref, configuration, test_result, actor, 1
-    );
-    RETURN jsonb_build_object('status', 'success', 'recordVersion', 1);
+    dest_verified := (recorded_test = 'passed');
+    BEGIN
+      INSERT INTO admin_private.telloya_managed_number_setup (
+        subscription_id, preferred_dialling_area, destination_mobile_e164, assigned_number_e164,
+        provider_allocation_ref, configuration_status, test_result, destination_verified, actor_id, record_version
+      ) VALUES (
+        p_subscription, area, destination, assigned, allocation_ref, configuration, recorded_test, dest_verified, actor, 1
+      );
+    EXCEPTION WHEN unique_violation THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'duplicate_allocation');
+    END;
+    RETURN jsonb_build_object('status', 'success', 'recordVersion', 1, 'destinationVerified', dest_verified);
   END IF;
   IF current.record_version IS DISTINCT FROM p_expected_version THEN
     RETURN jsonb_build_object('status', 'conflict');
   END IF;
-  UPDATE admin_private.telloya_managed_number_setup
-  SET preferred_dialling_area = area,
-      destination_mobile_e164 = destination,
-      assigned_number_e164 = assigned,
-      provider_allocation_ref = allocation_ref,
-      configuration_status = configuration,
-      test_result = test_result,
-      actor_id = actor,
-      record_version = current.record_version + 1,
-      updated_at = now()
-  WHERE subscription_id = p_subscription;
-  RETURN jsonb_build_object('status', 'success', 'recordVersion', current.record_version + 1);
+  details_changed := current.destination_mobile_e164 IS DISTINCT FROM destination
+    OR current.assigned_number_e164 IS DISTINCT FROM assigned
+    OR current.provider_allocation_ref IS DISTINCT FROM allocation_ref;
+  IF details_changed THEN
+    IF recorded_test = 'passed' THEN
+      RETURN jsonb_build_object('status', 'denied', 'reason', 'verification_stale');
+    END IF;
+    recorded_test := CASE WHEN recorded_test = 'failed' THEN 'failed' ELSE 'pending' END;
+    dest_verified := false;
+  ELSE
+    dest_verified := (recorded_test = 'passed');
+  END IF;
+  BEGIN
+    UPDATE admin_private.telloya_managed_number_setup
+    SET preferred_dialling_area = area,
+        destination_mobile_e164 = destination,
+        assigned_number_e164 = assigned,
+        provider_allocation_ref = allocation_ref,
+        configuration_status = configuration,
+        test_result = recorded_test,
+        destination_verified = dest_verified,
+        actor_id = actor,
+        record_version = current.record_version + 1,
+        updated_at = now()
+    WHERE subscription_id = p_subscription;
+  EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'duplicate_allocation');
+  END;
+  RETURN jsonb_build_object('status', 'success', 'recordVersion', current.record_version + 1, 'destinationVerified', dest_verified);
 END;
 $$;
-
-REVOKE ALL ON FUNCTION public.telloya_managed_number_setup_command_v1(text, uuid, uuid, integer, jsonb)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.telloya_managed_number_setup_command_v1(text, uuid, uuid, integer, jsonb)
-  TO service_role;
 
 CREATE OR REPLACE FUNCTION public.telloya_enquiry_connection_discussion_v1(
   p_token text,
@@ -1977,7 +2203,12 @@ BEGIN
     ELSE admin_private.telloya_managed_routing_used_minutes_v1(selected.subscription_id, selected.period_start, selected.period_end)
   END;
   status_label := CASE
-    WHEN setup.test_result = 'passed' AND setup.configuration_status = 'configured' THEN 'connected'
+    WHEN setup.destination_verified
+      AND EXISTS (
+        SELECT 1 FROM admin_private.telloya_location_operational_releases release
+        WHERE release.subscription_id = selected.subscription_id
+          AND release.revoked_at IS NULL
+      ) THEN 'connected'
     WHEN setup.configuration_status = 'configured' THEN 'configured'
     ELSE 'pending'
   END;
@@ -2093,7 +2324,8 @@ BEGIN
       'assignedNumberE164', NULL,
       'providerAllocationRef', '',
       'configurationStatus', 'pending',
-      'testResult', 'pending'
+      'testResult', 'pending',
+      'destinationVerified', false
     );
   END IF;
   RETURN jsonb_build_object(
@@ -2104,7 +2336,8 @@ BEGIN
     'assignedNumberE164', setup.assigned_number_e164,
     'providerAllocationRef', setup.provider_allocation_ref,
     'configurationStatus', setup.configuration_status,
-    'testResult', setup.test_result
+    'testResult', setup.test_result,
+    'destinationVerified', setup.destination_verified
   );
 END;
 $$;
@@ -2113,5 +2346,632 @@ REVOKE ALL ON FUNCTION public.telloya_managed_number_setup_v1(text, uuid)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.telloya_managed_number_setup_v1(text, uuid)
   TO service_role;
+
+ALTER TABLE public.commercial_offer_acceptances
+  ADD COLUMN IF NOT EXISTS managed_business_number_included boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS managed_business_number_amount_minor integer,
+  ADD COLUMN IF NOT EXISTS managed_routing_minutes integer;
+
+ALTER TABLE public.commercial_offer_acceptances
+  DROP CONSTRAINT IF EXISTS commercial_offer_acceptances_price_composition;
+
+ALTER TABLE public.commercial_offer_acceptances
+  ADD CONSTRAINT commercial_offer_acceptances_price_composition CHECK (
+    base_amount_minor
+    + CASE WHEN guard_included THEN guard_unit_amount_minor * guard_quantity ELSE 0 END
+    + CASE WHEN managed_business_number_included THEN managed_business_number_amount_minor ELSE 0 END
+    = amount_minor
+  );
+
+ALTER TABLE public.commercial_offer_acceptances
+  DROP CONSTRAINT IF EXISTS commercial_offer_acceptances_managed_shape;
+
+ALTER TABLE public.commercial_offer_acceptances
+  ADD CONSTRAINT commercial_offer_acceptances_managed_shape CHECK (
+    (
+      managed_business_number_included = false
+      AND managed_business_number_amount_minor IS NULL
+      AND managed_routing_minutes IS NULL
+    )
+    OR (
+      managed_business_number_included = true
+      AND managed_business_number_amount_minor = 999
+      AND managed_routing_minutes = 1000
+    )
+  );
+
+ALTER FUNCTION public.customer_portal_connection_v1(text, text)
+  RENAME TO customer_portal_connection_standard_v1;
+
+REVOKE ALL ON FUNCTION public.customer_portal_connection_standard_v1(text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.customer_portal_connection_v1(
+  p_token_hash text,
+  p_selector text
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+  sess jsonb;
+  customer uuid;
+  sub public.commercial_subscriptions;
+  membership text;
+  setup admin_private.telloya_managed_number_setup;
+  assigned text;
+  masked text;
+  check_status text;
+  stage text;
+  setup_status text;
+  business_name text;
+  locations jsonb;
+  managed boolean;
+BEGIN
+  result := public.customer_portal_connection_standard_v1(p_token_hash, p_selector);
+  sess := admin_private.customer_portal_session_v1(p_token_hash);
+  IF sess IS NULL THEN
+    RETURN result;
+  END IF;
+  BEGIN
+    customer := (sess ->> 'customerId')::uuid;
+  EXCEPTION WHEN invalid_text_representation THEN
+    RETURN result;
+  END;
+  SELECT * INTO sub
+  FROM public.commercial_subscriptions
+  WHERE public_ref = p_selector
+    AND customer_id = customer
+    AND grant_kind = 'BILLABLE'
+  LIMIT 1;
+  IF sub.id IS NULL THEN
+    RETURN result;
+  END IF;
+  SELECT membership.status INTO membership
+  FROM public.business_memberships membership
+  WHERE membership.customer_id = customer
+    AND membership.business_id = sub.business_id;
+  IF membership IS DISTINCT FROM 'verified' THEN
+    RETURN result;
+  END IF;
+  managed := EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number offer
+    WHERE offer.subscription_id = sub.id
+  );
+  IF NOT managed THEN
+    IF result IS NULL OR result ->> 'status' IS DISTINCT FROM 'ready' THEN
+      RETURN result;
+    END IF;
+    RETURN result || jsonb_build_object(
+      'connectionMethod', 'existing_forwarding',
+      'managedSetupStatus', NULL
+    );
+  END IF;
+  IF sub.state NOT IN ('ACTIVE', 'PAST_DUE', 'PAUSED', 'CANCEL_AT_PERIOD_END') THEN
+    RETURN result;
+  END IF;
+  SELECT * INTO setup FROM admin_private.telloya_managed_number_setup WHERE subscription_id = sub.id;
+  assigned := setup.assigned_number_e164;
+  masked := CASE
+    WHEN setup.destination_mobile_e164 IS NULL THEN NULL
+    ELSE regexp_replace(setup.destination_mobile_e164, '[0-9](?=[0-9]{4})', '*', 'g')
+  END;
+  check_status := CASE
+    WHEN setup.destination_verified THEN 'verified'
+    WHEN setup.test_result = 'failed' THEN 'failed'
+    WHEN setup.configuration_status = 'configured' THEN 'pending'
+    ELSE 'not_started'
+  END;
+  stage := CASE
+    WHEN assigned IS NULL THEN 'waiting_for_telloya'
+    ELSE 'ready'
+  END;
+  setup_status := CASE
+    WHEN EXISTS (
+      SELECT 1 FROM admin_private.telloya_location_operational_releases release
+      WHERE release.subscription_id = sub.id
+        AND release.revoked_at IS NULL
+    ) AND setup.destination_verified THEN 'live'
+    WHEN setup.destination_verified THEN 'verified'
+    WHEN setup.configuration_status = 'configured' THEN 'configured'
+    ELSE 'pending'
+  END;
+  SELECT display_name INTO business_name FROM public.businesses WHERE id = sub.business_id;
+  IF result IS NOT NULL AND result ->> 'status' = 'ready' AND jsonb_typeof(result -> 'locations') = 'array' THEN
+    SELECT coalesce(jsonb_agg(
+      (place.item - 'forwardingLabel' - 'carrierName' - 'serviceName' - 'guideShared' - 'guideAcknowledged')
+      || jsonb_build_object(
+        'e164', CASE WHEN assigned IS NULL THEN NULL ELSE assigned END,
+        'releaseId', NULL,
+        'stage', stage,
+        'forwardingLabel', NULL,
+        'carrierName', NULL,
+        'serviceName', NULL,
+        'guideShared', false,
+        'guideAcknowledged', false,
+        'checkStatus', check_status,
+        'existingNumberMasked', masked,
+        'customerConfirmed', false,
+        'instructionsAvailable', false,
+        'verified', false,
+        'live', false
+      )
+    ), '[]'::jsonb)
+    INTO locations
+    FROM jsonb_array_elements(coalesce(result -> 'locations', '[]'::jsonb)) AS place(item);
+  ELSE
+    SELECT coalesce(jsonb_agg(
+      jsonb_build_object(
+        'locationId', location.id,
+        'locationName', coalesce(nullif(btrim(location.location_name), ''), 'Selected location'),
+        'configurationVersion', 1,
+        'e164', CASE WHEN assigned IS NULL THEN NULL ELSE assigned END,
+        'releaseId', NULL,
+        'stage', stage,
+        'forwardingLabel', NULL,
+        'carrierName', NULL,
+        'serviceName', NULL,
+        'guideShared', false,
+        'guideAcknowledged', false,
+        'checkStatus', check_status,
+        'existingNumberMasked', masked,
+        'customerConfirmed', false,
+        'instructionsAvailable', false,
+        'verified', false,
+        'live', false,
+        'withdrawn', false
+      ) ORDER BY location.id
+    ), '[]'::jsonb)
+    INTO locations
+    FROM public.onboarding_requests request
+    JOIN admin_private.onboarding_request_locations selected
+      ON selected.onboarding_request_id = request.id
+    JOIN public.locations location
+      ON location.id = selected.location_id
+     AND location.business_id = sub.business_id
+    WHERE request.commercial_subscription_id = sub.id
+      AND request.customer_id = customer
+      AND request.business_id = sub.business_id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'reference', sub.public_ref,
+    'businessName', coalesce(nullif(btrim(business_name), ''), 'Your business'),
+    'locations', locations,
+    'live', false,
+    'forwardingVerified', false,
+    'activationPermitted', false,
+    'connectionMethod', 'managed_business_number',
+    'managedSetupStatus', setup_status
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.customer_portal_connection_v1(text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_connection_v1(text, text)
+  TO service_role;
+
+ALTER FUNCTION public.customer_portal_save_connection_v1(text, uuid, jsonb)
+  RENAME TO customer_portal_save_connection_standard_v1;
+
+REVOKE ALL ON FUNCTION public.customer_portal_save_connection_standard_v1(text, uuid, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.customer_portal_save_connection_v1(
+  p_token_hash text,
+  p_request uuid,
+  p_payload jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  sess jsonb;
+  customer uuid;
+  selector text;
+  sub_id uuid;
+BEGIN
+  sess := admin_private.customer_portal_session_v1(p_token_hash);
+  IF sess IS NULL THEN
+    RETURN NULL;
+  END IF;
+  customer := (sess ->> 'customerId')::uuid;
+  selector := p_payload ->> 'reference';
+  SELECT subscription.id INTO sub_id
+  FROM public.commercial_subscriptions subscription
+  WHERE subscription.public_ref = selector
+    AND subscription.customer_id = customer
+    AND subscription.grant_kind = 'BILLABLE'
+  LIMIT 1;
+  IF sub_id IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub_id
+    )
+  THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'managed_business_number', 'live', false, 'forwardingVerified', false);
+  END IF;
+  RETURN public.customer_portal_save_connection_standard_v1(p_token_hash, p_request, p_payload);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.customer_portal_save_connection_v1(text, uuid, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_save_connection_v1(text, uuid, jsonb)
+  TO service_role;
+
+ALTER FUNCTION public.customer_portal_forwarding_confirmation_v1(text, uuid, jsonb)
+  RENAME TO customer_portal_forwarding_confirmation_standard_v1;
+
+REVOKE ALL ON FUNCTION public.customer_portal_forwarding_confirmation_standard_v1(text, uuid, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.customer_portal_forwarding_confirmation_v1(
+  p_token_hash text,
+  p_request uuid,
+  p_payload jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  sess jsonb;
+  customer uuid;
+  selector text;
+  sub_id uuid;
+BEGIN
+  sess := admin_private.customer_portal_session_v1(p_token_hash);
+  IF sess IS NULL THEN
+    RETURN NULL;
+  END IF;
+  customer := (sess ->> 'customerId')::uuid;
+  selector := coalesce(p_payload ->> 'reference', p_payload ->> 'selector');
+  SELECT subscription.id INTO sub_id
+  FROM public.commercial_subscriptions subscription
+  WHERE subscription.public_ref = selector
+    AND subscription.customer_id = customer
+    AND subscription.grant_kind = 'BILLABLE'
+  LIMIT 1;
+  IF sub_id IS NOT NULL
+    AND EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub_id
+    )
+  THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'managed_business_number', 'live', false, 'forwardingVerified', false);
+  END IF;
+  RETURN public.customer_portal_forwarding_confirmation_standard_v1(p_token_hash, p_request, p_payload);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.customer_portal_forwarding_confirmation_v1(text, uuid, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_forwarding_confirmation_v1(text, uuid, jsonb)
+  TO service_role;
+
+ALTER FUNCTION admin_private.commercial_activation_readiness_v1(uuid)
+  RENAME TO commercial_activation_readiness_standard_v1;
+
+CREATE FUNCTION admin_private.commercial_activation_readiness_v1(p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+  req jsonb;
+  rewritten jsonb := '[]'::jsonb;
+  item jsonb;
+  managed boolean;
+  ready boolean;
+BEGIN
+  result := admin_private.commercial_activation_readiness_standard_v1(p_subscription);
+  managed := EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number offer
+    WHERE offer.subscription_id = p_subscription
+  );
+  IF NOT managed THEN
+    RETURN result;
+  END IF;
+  ready := admin_private.telloya_managed_connection_ready_v1(p_subscription);
+  FOR item IN SELECT jsonb_array_elements(coalesce(result -> 'requirements', '[]'::jsonb))
+  LOOP
+    IF item ->> 'id' = 'forwarding_verified' THEN
+      item := jsonb_build_object(
+        'id', 'managed_connection',
+        'label', 'Managed routing verification',
+        'status', CASE WHEN ready THEN 'met' ELSE 'outstanding' END,
+        'explanation', CASE
+          WHEN ready THEN 'The assigned business number and destination mobile are recorded and verified. Call forwarding is not used.'
+          ELSE 'Managed Business Number verification is outstanding. A forwarding test is not a substitute. Live answering stays off.'
+        END
+      );
+    ELSIF item ->> 'id' = 'safe_instruction' THEN
+      item := item || jsonb_build_object(
+        'status', 'met',
+        'explanation', 'Managed Business Number does not use customer call-forwarding instructions.'
+      );
+    ELSIF item ->> 'id' = 'business_number' THEN
+      item := item || jsonb_build_object(
+        'status', CASE WHEN ready THEN 'met' ELSE 'outstanding' END,
+        'explanation', CASE
+          WHEN ready THEN 'The dedicated managed business number is assigned. Callers must dial that number.'
+          ELSE 'The dedicated managed business number is not yet assigned and verified.'
+        END
+      );
+    END IF;
+    rewritten := rewritten || jsonb_build_array(item);
+  END LOOP;
+  RETURN result || jsonb_build_object('requirements', rewritten);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.commercial_activation_readiness_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION admin_private.commercial_activation_readiness_standard_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+ALTER FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
+  RENAME TO admin_telloya_activation_command_mvp_v1;
+
+REVOKE ALL ON FUNCTION public.admin_telloya_activation_command_mvp_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.admin_telloya_activation_command_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid,
+  p_location uuid,
+  p_version integer,
+  p_environment text,
+  p_operation text,
+  p_payload jsonb DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF p_operation IN ('evaluate', 'release')
+    AND admin_private.telloya_managed_activation_blocked_v1(p_subscription)
+  THEN
+    RETURN jsonb_build_object(
+      'status', 'denied',
+      'reason', 'managed_connection_unverified',
+      'live', false,
+      'activationPermitted', false
+    );
+  END IF;
+  RETURN public.admin_telloya_activation_command_mvp_v1(
+    p_token, p_request, p_subscription, p_location, p_version, p_environment, p_operation, p_payload
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
+  TO service_role;
+
+ALTER FUNCTION admin_private.commercial_forwarding_projection_v1(uuid)
+  RENAME TO commercial_forwarding_projection_standard_v1;
+
+CREATE FUNCTION admin_private.commercial_forwarding_projection_v1(p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+  setup admin_private.telloya_managed_number_setup;
+  assigned text;
+  locations jsonb;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+    WHERE managed.subscription_id = p_subscription
+  ) THEN
+    RETURN admin_private.commercial_forwarding_projection_standard_v1(p_subscription);
+  END IF;
+  result := admin_private.commercial_forwarding_projection_standard_v1(p_subscription);
+  SELECT * INTO setup FROM admin_private.telloya_managed_number_setup WHERE subscription_id = p_subscription;
+  assigned := setup.assigned_number_e164;
+  SELECT coalesce(jsonb_agg(
+    loc || jsonb_build_object(
+      'e164', assigned,
+      'forwardingMode', NULL,
+      'forwardingLabel', NULL,
+      'carrierKnown', false,
+      'carrierName', NULL,
+      'instruction', NULL,
+      'notice', 'Telloya assigns and configures this business number. You do not need to set up call forwarding.',
+      'connectionEvidence', CASE
+        WHEN setup.destination_verified THEN 'verified'
+        WHEN assigned IS NOT NULL THEN 'allocated'
+        ELSE 'waiting'
+      END,
+      'status', CASE WHEN assigned IS NOT NULL THEN 'shared' ELSE 'needed' END
+    )
+  ), '[]'::jsonb)
+  INTO locations
+  FROM jsonb_array_elements(coalesce(result -> 'customer' -> 'locations', '[]'::jsonb)) AS loc;
+  RETURN result
+    || jsonb_build_object(
+      'complete', assigned IS NOT NULL AND setup.destination_verified,
+      'customer', jsonb_build_object(
+        'state', CASE
+          WHEN setup.destination_verified THEN 'shared'
+          WHEN assigned IS NOT NULL THEN 'partial'
+          ELSE 'needed'
+        END,
+        'sharedCount', CASE WHEN assigned IS NOT NULL THEN coalesce((result -> 'customer' ->> 'locationCount')::integer, 0) ELSE 0 END,
+        'locationCount', coalesce((result -> 'customer' ->> 'locationCount')::integer, 0),
+        'locations', locations
+      )
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.commercial_forwarding_projection_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION admin_private.commercial_forwarding_projection_standard_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.customer_portal_commercial_receipt_v1(
+  p_token_hash text,
+  p_selector text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  sess jsonb;
+  customer uuid;
+  evidence public.commercial_payment_evidence;
+  sub public.commercial_subscriptions;
+  acceptance public.commercial_offer_acceptances;
+  business_name text;
+  bill_to_email text := NULL;
+  provider_transaction_ref text := NULL;
+  initial_evidence_id uuid;
+  payment_scope text;
+  lines jsonb := '[]'::jsonb;
+  plan_label text;
+BEGIN
+  sess := admin_private.customer_portal_session_v1(p_token_hash);
+  IF sess IS NULL OR (sess ->> 'customerId') IS NULL THEN
+    RETURN NULL;
+  END IF;
+  customer := (sess ->> 'customerId')::uuid;
+  IF p_selector IS NULL OR p_selector !~ '^cm-[a-f0-9]{64}$' THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  SELECT evidence_row.* INTO evidence
+  FROM public.commercial_payment_evidence evidence_row
+  WHERE admin_private.customer_portal_commercial_receipt_selector_v1(evidence_row.id) = p_selector;
+  IF evidence.id IS NULL THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = evidence.subscription_id;
+  IF sub.id IS NULL OR sub.customer_id IS DISTINCT FROM customer THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.business_memberships membership
+    WHERE membership.customer_id = customer
+      AND membership.business_id = sub.business_id
+      AND membership.status = 'verified'
+  ) THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  SELECT * INTO acceptance
+  FROM public.commercial_offer_acceptances
+  WHERE subscription_id = sub.id
+    AND customer_id = customer
+    AND business_id = sub.business_id;
+  IF acceptance.id IS NULL
+    OR acceptance.amount_minor IS DISTINCT FROM evidence.amount_minor
+    OR evidence.currency IS DISTINCT FROM 'GBP'
+    OR sub.state NOT IN ('ACTIVE', 'PAST_DUE', 'PAUSED', 'CANCEL_AT_PERIOD_END', 'CANCELED', 'ENDED')
+  THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  SELECT evidence_row.id INTO initial_evidence_id
+  FROM public.commercial_payment_evidence evidence_row
+  WHERE evidence_row.subscription_id = sub.id
+    AND evidence_row.amount_minor = acceptance.amount_minor
+    AND evidence_row.currency = 'GBP'
+  ORDER BY evidence_row.created_at ASC, evidence_row.id ASC
+  LIMIT 1;
+  payment_scope := CASE
+    WHEN initial_evidence_id IS NOT DISTINCT FROM evidence.id THEN 'initial_settlement'
+    ELSE 'renewal_settlement'
+  END;
+
+  SELECT display_name INTO business_name FROM public.businesses WHERE id = sub.business_id;
+  SELECT nullif(btrim(customers.email), '') INTO bill_to_email
+  FROM public.customers customers
+  WHERE customers.id = customer;
+
+  SELECT receipt.provider_object_id INTO provider_transaction_ref
+  FROM admin_private.stripe_event_receipts receipt
+  WHERE receipt.provider_event_id = evidence.provider_event_id
+    AND receipt.provider_object_id ~ '^in_[A-Za-z0-9]+$';
+
+  plan_label := CASE
+    WHEN acceptance.product_code = 'COMPLETE' THEN 'Complete'
+    WHEN acceptance.plan_tier IS NOT NULL THEN 'Telloya ' || acceptance.plan_tier
+    ELSE 'Telloya'
+  END;
+  lines := jsonb_build_array(
+    jsonb_build_object('description', plan_label, 'detail', NULL, 'amountMinor', acceptance.base_amount_minor)
+  );
+  IF acceptance.guard_included THEN
+    lines := lines || jsonb_build_array(
+      jsonb_build_object(
+        'description', 'Relaunch Guard',
+        'detail', acceptance.guard_quantity::text || CASE WHEN acceptance.guard_quantity = 1 THEN ' location' ELSE ' locations' END,
+        'amountMinor', acceptance.guard_unit_amount_minor * acceptance.guard_quantity
+      )
+    );
+  END IF;
+  IF acceptance.managed_business_number_included THEN
+    lines := lines || jsonb_build_array(
+      jsonb_build_object(
+        'description', 'Managed Business Number',
+        'detail', '1,000 mobile routing minutes',
+        'amountMinor', acceptance.managed_business_number_amount_minor
+      )
+    );
+  END IF;
+
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'selector', p_selector,
+    'transactionRef', admin_private.customer_portal_commercial_transaction_ref_v1(evidence.id, evidence.created_at),
+    'providerTransactionRef', provider_transaction_ref,
+    'offerRef', sub.public_ref,
+    'product', CASE acceptance.product_code WHEN 'COMPLETE' THEN 'Complete' ELSE 'Telloya' END,
+    'planTier', acceptance.plan_tier,
+    'businessName', coalesce(nullif(btrim(business_name), ''), 'Your business'),
+    'billToEmail', bill_to_email,
+    'amountMinor', evidence.amount_minor,
+    'currency', evidence.currency,
+    'cadence', acceptance.cadence,
+    'taxBehaviour', acceptance.tax_behaviour,
+    'taxAmountMinor', acceptance.tax_amount_minor,
+    'paidAt', evidence.created_at,
+    'periodStart', evidence.period_start,
+    'periodEnd', evidence.period_end,
+    'paymentScope', payment_scope,
+    'lines', lines
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.customer_portal_commercial_receipt_v1(text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_commercial_receipt_v1(text, text)
+  TO service_role;
+
 
 COMMIT;

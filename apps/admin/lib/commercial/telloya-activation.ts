@@ -155,8 +155,19 @@ export async function adminTelloyaActivation(request: NextRequest) {
             { live: false, activationPermitted: false, reason: "managed_connection_unverified" },
           )
         }
+        if (blocked !== false) {
+          return reply(
+            "Managed Business Number verification could not be confirmed. Live answering stays off.",
+            503,
+            { live: false, activationPermitted: false, reason: "managed_connection_unverified" },
+          )
+        }
       } catch {
-        // Source-only RPC is absent until the managed-number migration is applied.
+        return reply(
+          "Managed Business Number verification could not be confirmed. Live answering stays off.",
+          503,
+          { live: false, activationPermitted: false, reason: "managed_connection_unverified" },
+        )
       }
     }
 

@@ -403,6 +403,23 @@ export const howItWorksContent = {
       title: "How you connect Telloya",
       lead:
         "You can keep your existing number with call forwarding where your provider supports it, or use an optional dedicated business number. Availability and the setup steps depend on the connection method you agree.",
+      steps: [
+        {
+          title: "Existing number",
+          description:
+            "We check whether your telephone provider supports unanswered-call forwarding, then you configure that forwarding so missed calls can reach Telloya.",
+        },
+        {
+          title: "Dedicated business number",
+          description:
+            "Telloya arranges a dedicated UK business number and connects it to the mobile you already use. You do not need to configure call forwarding.",
+        },
+        {
+          title: "Test the agreed connection",
+          description:
+            "Whichever method you agree, a test call can be arranged before a service is treated as ready. Sending an enquiry does not start the service or that test.",
+        },
+      ],
       note:
         "We provide setup guidance for the connection method you agree. If call forwarding is not supported or does not work reliably, a managed business number can be discussed as an alternative.",
     },

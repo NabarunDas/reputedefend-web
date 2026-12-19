@@ -123,8 +123,8 @@ export default function HowItWorks() {
             <p className={styles.sectionLead}>{setupCopy.lead}</p>
           </div>
           <div className={styles.setupGrid}>
-            {setup.steps.map((step, index) => (
-              <article key={index} className={styles.setupCard}>
+            {setupCopy.steps.map((step) => (
+              <article key={step.title} className={styles.setupCard}>
                 <h3>{step.title}</h3>
                 <p>{step.description}</p>
               </article>

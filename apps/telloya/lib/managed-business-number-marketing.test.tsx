@@ -116,9 +116,28 @@ describe("Managed Business Number marketing flag", () => {
     render(<HowItWorksPage />)
     expect(screen.getByRole("heading", { name: "Missed call forwarding activates" })).toBeInTheDocument()
     expect(screen.getByText(howItWorksContent.setup.lead)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Check provider compatibility" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Configure forwarding rules" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Test the service" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Existing number" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Dedicated business number" })).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: homepageContent.connectionChoice.title })).not.toBeInTheDocument()
     expect(howItWorksSeoDescription(false)).toBe(howItWorksContent.seo.description)
     expect(howItWorksSeoDescription(true)).toBe(howItWorksContent.seo.descriptionWithManaged)
+  })
+
+  it("distinguishes both connection methods in How It Works setup when the flag is on", () => {
+    enabled.mockReturnValue(true)
+    render(<HowItWorksPage />)
+    expect(screen.getByText(howItWorksContent.setup.withManaged.lead)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Existing number" })).toBeInTheDocument()
+    expect(screen.getByText(/check whether your telephone provider supports unanswered-call forwarding/i)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Dedicated business number" })).toBeInTheDocument()
+    expect(screen.getByText(/Telloya arranges a dedicated UK business number and connects it to the mobile you already use/)).toBeInTheDocument()
+    expect(screen.getByText(/You do not need to configure call forwarding/)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Test the agreed connection" })).toBeInTheDocument()
+    expect(screen.getByText(/Whichever method you agree, a test call can be arranged/)).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Configure forwarding rules" })).not.toBeInTheDocument()
   })
 
   it("keeps the footer, sitemap and call-forwarding landing free of a disabled Business Number page", () => {

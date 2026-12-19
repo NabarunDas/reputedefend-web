@@ -81,6 +81,7 @@ export function howItWorksSetup(
       title: howItWorksContent.setup.title,
       lead: howItWorksContent.setup.lead,
       note: howItWorksContent.setup.note,
+      steps: howItWorksContent.setup.steps,
     }
   }
   return howItWorksContent.setup.withManaged

@@ -6,7 +6,7 @@ describe("Telloya admin journey progress", () => {
     const general = telloyaJourneyProgress({ source: "telloya" })
     const demo = telloyaJourneyProgress({ source: "telloya", requestIntent: "personalised-demo", planTier: "growth" })
     expect(general?.planLabel).toBe("Plan to be confirmed")
-    expect(general?.requestLabel).toBe("General enquiry")
+    expect(general?.requestLabel).toBe("Telloya enquiry")
     expect(general?.current).toBe("demo")
     expect(demo?.requestLabel).toBe("Personalised live demonstration")
     expect(demo?.planLabel).toBe("Growth")

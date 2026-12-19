@@ -1,9 +1,17 @@
 import { formatUkDateTime } from "@/lib/admin/activity"
-import { telloyaJourneyProgress, type TelloyaJourneySnapshot, type TelloyaOfferProgress, type TelloyaSetupProgress } from "@/lib/commercial/telloya-admin-journey"
+import { telloyaJourneyProgress, telloyaPlanInterestLabel, type TelloyaJourneySnapshot, type TelloyaOfferProgress, type TelloyaSetupProgress } from "@/lib/commercial/telloya-admin-journey"
 import { formatGbpPence, previewTelloyaOffer } from "@/lib/commercial/telloya-offer"
 import { telloyaSetupChecklist, type TelloyaSetupStep } from "@/lib/commercial/telloya-setup"
+import { formatGbpPrice, managedBusinessNumberAddon } from "../../../telloya/lib/pricing"
+import { Notice } from "../ui"
 import { TelloyaDemoForm, type TelloyaDemoHandoffPrefill } from "./telloya-demo-form"
 import { TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
+
+const STAGE_STATUS_LABELS = {
+  complete: "Completed",
+  current: "Current",
+  upcoming: "Upcoming",
+} as const
 
 function demoWhenLabel(iso: string | null, timezone: string): string | null {
   if (!iso) return null
@@ -74,15 +82,29 @@ export function TelloyaJourney({ snapshot, demo = { availability: "closed" }, of
   const bookedLabel = demo.availability === "ready" ? demoWhenLabel(demo.scheduledAt, demo.timezone) : null
   const completedLabel = demo.availability === "ready" ? demoWhenLabel(demo.completedAt, demo.timezone) : null
   const demoZone = demo.availability === "ready" && demo.timezone ? ` (${demo.timezone})` : ""
+  const planInterest = telloyaPlanInterestLabel(snapshot.planTier)
+  const managedPrice = formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)
   return <section className="panel" aria-labelledby="telloya-journey-title">
     <h2 id="telloya-journey-title">Telloya progress</h2>
     <p>{progress.requestLabel} · {progress.planLabel}</p>
-    <ol aria-label="Telloya progress">
-      {progress.stages.map(stage => <li key={stage.id} aria-current={stage.state === "current" ? "step" : undefined}>
-        {stage.label}{stage.state === "current" ? " · current" : stage.state === "complete" ? " · done" : ""}
+    <ol className="telloya-journey-stages" aria-label="Telloya progress">
+      {progress.stages.map((stage, index) => <li
+        key={stage.id}
+        className={`setup-stage telloya-journey-stage is-${stage.state}`}
+        aria-current={stage.state === "current" ? "step" : undefined}
+      >
+        <div className="telloya-journey-step">
+          <span className="setup-stage-index" aria-hidden="true">{stage.state === "complete" ? "✓" : index + 1}</span>
+          <span>
+            <strong>{stage.label}</strong>
+            <span className="setup-stage-state">{STAGE_STATUS_LABELS[stage.state]}</span>
+          </span>
+        </div>
       </li>)}
     </ol>
-    <p><strong>Next step.</strong> {progress.next}</p>
+    <Notice tone="info">
+      <p><strong>Next step.</strong> {progress.next}</p>
+    </Notice>
     <p>{progress.owner} · {progress.followUp}</p>
     <h3>Offline demonstration</h3>
     <p>Status starts at not booked. A completed demonstration is recorded only after it has actually finished. This does not book, place, or provision a Retell demonstration.</p>
@@ -99,8 +121,13 @@ export function TelloyaJourney({ snapshot, demo = { availability: "closed" }, of
       <h3>Offer preview</h3>
       <p>Preview / test only, not available to customers</p>
       <p>Catalogue display only. This is not an approved offer, and Send stays closed until an approved plan, service agreement, and tax treatment exist.</p>
+      {preview?.planAmountPence != null
+        ? <p>{planInterest} base plan: {formatGbpPrice((preview.planAmountPence ?? 0) / 100)}/month.</p>
+        : null}
+      <p>Managed Business Number: optional {managedPrice}/month if selected in the commercial offer.</p>
+      <p>Customer preference does not constitute acceptance or authorise a charge.</p>
       {preview?.monthlyTotalPence !== null && preview?.monthlyTotalPence !== undefined
-        ? <p>Illustrative monthly total {formatGbpPence(preview.monthlyTotalPence)} for {preview.planCode}, including {formatGbpPence(preview.guardAmountPence)} for {preview.guardLocations} Guard locations. One voice location and one number. Overage is off.</p>
+        ? <p>Illustrative monthly total {formatGbpPence(preview.monthlyTotalPence)} for {preview.planCode}, including {formatGbpPence(preview.guardAmountPence)} for {preview.guardLocations} Guard locations. One voice location and one number. Overage is off. Managed Business Number is not included in this total.</p>
         : <p>No illustrative total is available until a plan is confirmed.</p>}
       <TelloyaOfferActions offer={offer} />
       {offer.availability !== "ready" && <p><button type="button" disabled>Send offer</button></p>}

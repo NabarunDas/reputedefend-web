@@ -76,11 +76,12 @@ describe("Telloya internal email builder path", () => {
 
     const message = builder!.buildInternal(persisted!, config, new Date("2026-11-03T12:00:00Z"), "TY-26-ABCDEF")
     expect(message.kind).toBe("internal")
+    expect(message.from).toBe("ProfileRelaunch <from@example.com>")
     expect(message.text).toContain("Selected Plan: Custom")
     expect(message.text).toContain("Relaunch Guard: Interested (2 locations)")
     expect(message.text).toContain("Monthly minutes: 10000")
     expect(message.text).toContain("Need <script>alert('xss')</script> & CRM")
-    expect(message.text).toContain("Voice preference: female")
+    expect(message.text).toContain("Voice preference: Female")
     expect(message.text).toContain("Accent: British")
     expect(message.text).toContain("Interested in additional minutes (cap: £75/month)")
 
@@ -96,6 +97,24 @@ describe("Telloya internal email builder path", () => {
     expect(message.html).toContain("Polish &lt;b&gt;and&lt;/b&gt; Romanian")
     expect(message.html).not.toContain("<script>")
     expect(message.html).not.toContain("<b>and</b>")
+    expect(message.html).toContain("Contact details")
+    expect(message.html).toContain("Business information")
+    expect(message.html).toContain("Plan interest")
+    expect(message.html).toContain("Demonstration requirements")
+    expect(message.text).toContain("Contact details")
+    expect(message.text).toContain("United Kingdom")
+    expect(message.html).toContain("United Kingdom")
+
+    const buildCustomerAck = builder?.buildCustomerAck
+    if (!buildCustomerAck) throw new Error("missing customer acknowledgement builder")
+    const ack = buildCustomerAck(persisted!, config, "TY-26-ABCDEF")
+    expect(ack.from).toBe("Telloya <from@example.com>")
+    expect(ack.replyTo).toBe("from@example.com")
+    expect(ack.text).toContain("Hello Ada,")
+    expect(ack.html).toContain("Hello Ada,")
+    expect(ack.html).toContain("The Telloya Team")
+    expect(ack.html).toContain("telloya.com/brand/telloya-connected-t-lockup-email.png")
+    expect(ack.html).not.toContain("<script>")
   })
 
   it("marks a lead only when storage reports a newly created valid TY enquiry", async () => {

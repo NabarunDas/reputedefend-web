@@ -164,7 +164,7 @@ describe("workspace accessibility invariants", () => {
     const nav = read(new URL("app/admin-nav.tsx", adminRoot).pathname)
     const model = read(new URL("app/admin-nav-model.ts", adminRoot).pathname)
     expect(nav).toMatch(/aria-label="Admin workspace"/)
-    expect(nav).toMatch(/aria-current=\{link\.match\(pathname\) \? "page" : undefined\}/)
+    expect(nav).toMatch(/aria-current=\{link\.match\(pathname, context\) \? "page" : undefined\}/)
     expect(nav.match(/aria-current=/g)).toHaveLength(1)
     expect(nav).not.toMatch(/<summary[^>]*aria-current/)
     expect(model).toMatch(/function guardOverview/)

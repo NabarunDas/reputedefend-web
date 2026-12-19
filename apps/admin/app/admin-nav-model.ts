@@ -10,7 +10,13 @@
  * may open a page. A path still has one current destination.
  */
 
-export type NavMatch = (pathname: string) => boolean
+export type EnquiryLine = "telloya" | "recovery" | "guard"
+
+export type NavMatchContext = {
+  enquiryLine?: EnquiryLine | null
+}
+
+export type NavMatch = (pathname: string, context?: NavMatchContext) => boolean
 
 export type NavLink = {
   kind: "link"
@@ -75,6 +81,11 @@ function businessSettings(pathname: string): boolean {
   return section(pathname, "/settings") && !section(pathname, "/settings/templates")
 }
 
+/** A Telloya or ProfileRelaunch enquiry record, not the queue or the new-enquiry form. */
+export function enquiryRecordPath(pathname: string): boolean {
+  return /^\/enquiries\/(?!new(?:\/|$))[^/]+$/.test(pathname)
+}
+
 /** A shortcut into a page another link already owns. It never takes aria-current. */
 const shortcut: NavMatch = () => false
 
@@ -95,7 +106,13 @@ export const adminNavigation: readonly NavEntry[] = [
     weight: "area",
     children: [
       link("/recovery", "Overview", "utility", pathname => pathname === "/recovery", "ProfileRelaunch overview"),
-      link("/enquiries", "Enquiries", "utility", pathname => section(pathname, "/enquiries"), "ProfileRelaunch enquiries"),
+      link(
+        "/enquiries",
+        "Enquiries",
+        "utility",
+        (pathname, context) => section(pathname, "/enquiries") && !(enquiryRecordPath(pathname) && context?.enquiryLine === "telloya"),
+        "ProfileRelaunch enquiries",
+      ),
       link("/cases", "Active cases", "utility"),
       link("/recovery/completed", "Completed cases", "utility"),
     ],
@@ -120,7 +137,12 @@ export const adminNavigation: readonly NavEntry[] = [
     weight: "area",
     children: [
       link("/telloya", "Overview", "utility", pathname => pathname === "/telloya", "Telloya overview"),
-      link("/telloya/pipeline", "Sales pipeline", "utility"),
+      link(
+        "/telloya/pipeline",
+        "Sales pipeline",
+        "utility",
+        (pathname, context) => section(pathname, "/telloya/pipeline") || (enquiryRecordPath(pathname) && context?.enquiryLine === "telloya"),
+      ),
       link(
         "/telloya/setup",
         "Customer setup",
@@ -200,15 +222,23 @@ export function allNavLinks(entries: readonly NavEntry[] = adminNavigation): Nav
 }
 
 /** The links that own this path. A section anchor does not own the page it sits on. */
-export function matchingNavLinks(pathname: string, entries: readonly NavEntry[] = adminNavigation): NavLink[] {
-  return allNavLinks(entries).filter(item => item.match(pathname))
+export function matchingNavLinks(
+  pathname: string,
+  entries: readonly NavEntry[] = adminNavigation,
+  context: NavMatchContext = {},
+): NavLink[] {
+  return allNavLinks(entries).filter(item => item.match(pathname, context))
 }
 
-export function activeNavGroup(pathname: string, entries: readonly NavEntry[] = adminNavigation): NavGroup | undefined {
-  return entries.find((entry): entry is NavGroup => entry.kind === "group" && linksIn(entry).some(item => item.match(pathname)))
+export function activeNavGroup(
+  pathname: string,
+  entries: readonly NavEntry[] = adminNavigation,
+  context: NavMatchContext = {},
+): NavGroup | undefined {
+  return entries.find((entry): entry is NavGroup => entry.kind === "group" && linksIn(entry).some(item => item.match(pathname, context)))
 }
 
-export function workspaceForPath(pathname: string): WorkspaceId {
+export function workspaceForPath(pathname: string, context: NavMatchContext = {}): WorkspaceId {
   if (section(pathname, "/workspace/preview")) {
     if (section(pathname, "/workspace/preview/telloya")) return "telloya"
     if (section(pathname, "/workspace/preview/recovery")) return "recovery"
@@ -216,6 +246,7 @@ export function workspaceForPath(pathname: string): WorkspaceId {
     if (pathname === "/workspace/preview") return "overview"
     return "shared"
   }
+  if (enquiryRecordPath(pathname) && context.enquiryLine === "telloya") return "telloya"
   if (pathname === "/recovery" || section(pathname, "/recovery") || section(pathname, "/enquiries") || section(pathname, "/cases")) return "recovery"
   if (section(pathname, "/guard")) return "guard"
   if (
@@ -227,7 +258,7 @@ export function workspaceForPath(pathname: string): WorkspaceId {
   return "shared"
 }
 
-export function breadcrumbsFor(pathname: string): Array<{ href: string; label: string }> {
+export function breadcrumbsFor(pathname: string, context: NavMatchContext = {}): Array<{ href: string; label: string }> {
   const crumbs: Array<{ href: string; label: string }> = [{ href: "/", label: "Business overview" }]
   if (pathname === "/") return crumbs
   if (pathname === "/search") {
@@ -261,11 +292,12 @@ export function breadcrumbsFor(pathname: string): Array<{ href: string; label: s
     if (label) crumbs.push({ href: pathname, label })
     return crumbs
   }
-  const match = matchingNavLinks(pathname)[0]
-  const group = activeNavGroup(pathname)
-  if (group) crumbs.push({ href: linksIn(group).find(item => item.match(item.href))?.href ?? match?.href ?? group.id, label: group.label })
+  const match = matchingNavLinks(pathname, adminNavigation, context)[0]
+  const group = activeNavGroup(pathname, adminNavigation, context)
+  if (group) crumbs.push({ href: linksIn(group).find(item => item.match(item.href, context))?.href ?? match?.href ?? group.id, label: group.label })
   if (match && match.href !== crumbs[crumbs.length - 1]?.href) crumbs.push({ href: match.href, label: match.accessibleName ?? match.label })
   if (section(pathname, "/cases") && pathname !== "/cases") crumbs.push({ href: pathname, label: "Case" })
+  if (enquiryRecordPath(pathname) && context.enquiryLine === "telloya") crumbs.push({ href: pathname, label: "Enquiry" })
   if (section(pathname, "/telloya/setup") && pathname !== "/telloya/setup") crumbs.push({ href: pathname, label: "Customer" })
   if (section(pathname, "/guard/checks") && pathname !== "/guard/checks") crumbs.push({ href: pathname, label: "Check" })
   if (section(pathname, "/guard/alerts") && pathname !== "/guard/alerts") crumbs.push({ href: pathname, label: "Alert" })

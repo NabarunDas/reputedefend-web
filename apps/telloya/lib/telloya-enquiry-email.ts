@@ -3,9 +3,58 @@
  * Extends existing enquiry email infrastructure with Telloya-specific templates
  */
 
-import { brandName } from "@/lib/brand"
-import { renderCustomerEmail } from "@shared/email/customer-message"
+import {
+  brandColors as telloyaColors,
+  brandName,
+  telloyaEmailLogoDisplay,
+  telloyaEmailLogoUrl,
+} from "@/lib/brand"
+import { countryLabel } from "@shared/countries"
+import { renderCustomerEmail, type CustomerEmailBrand } from "@shared/email/customer-message"
 import { escapeHtml } from "@shared/enquiry-email"
+
+const FIRST_NAME = /^[A-Za-z][A-Za-z'-]{1,39}$/
+
+/** First token of a personal name when it is a plausible given name. */
+export function telloyaGreetingName(fullName: string | undefined | null): string | null {
+  const first = (fullName ?? "").trim().split(/\s+/)[0] ?? ""
+  return FIRST_NAME.test(first) ? first : null
+}
+
+export function telloyaCustomerGreeting(fullName?: string | null): string {
+  const name = telloyaGreetingName(fullName)
+  return name ? `Hello ${name},` : "Hello,"
+}
+
+/** Display name Telloya, same verified mailbox. Do not use for ProfileRelaunch mail. */
+export function telloyaCustomerFromAddress(fromEmail: string): string {
+  const mailbox = fromEmail.includes("<")
+    ? fromEmail.replace(/^[\s\S]*<([^>]+)>[\s\S]*$/, "$1").trim()
+    : fromEmail.trim()
+  return `Telloya <${mailbox || fromEmail.trim()}>`
+}
+
+function telloyaAcknowledgementBrand(): CustomerEmailBrand {
+  return {
+    name: "Telloya",
+    tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
+    siteUrl: "https://telloya.com",
+    logoUrl: telloyaEmailLogoUrl,
+    logoWidth: telloyaEmailLogoDisplay.width,
+    logoHeight: telloyaEmailLogoDisplay.height,
+    referenceLabel: "Your reference",
+    colors: {
+      forest: telloyaColors.forest,
+      green: telloyaColors.green,
+      paper: telloyaColors.paper,
+      muted: telloyaColors.muted,
+      mist: telloyaColors.mist,
+      headerBackground: telloyaColors.forest,
+      headerForeground: "#FFFFFF",
+    },
+    headerTone: "dark",
+  }
+}
 
 function brandedSubject(rest: string) {
   return `[${brandName}] ${rest}`
@@ -22,41 +71,38 @@ function isPersonalisedDemo(requestIntent: string | undefined) {
 
 const personalisedDemoBoundary = "Requesting a demonstration does not confirm an appointment."
 
-export function telloyaCustomerAcknowledgement(ref: string, requestIntent?: string) {
+export function telloyaCustomerAcknowledgement(ref: string, requestIntent?: string, customerName?: string | null) {
   const personalisedDemo = isPersonalisedDemo(requestIntent)
+  const greeting = telloyaCustomerGreeting(customerName)
   return renderCustomerEmail({
     title: personalisedDemo ? "Your demo request is in!" : "Your enquiry is in!",
     blocks: personalisedDemo
       ? [
-          { type: "paragraph", text: "Hello," },
+          { type: "paragraph", text: greeting },
           { type: "paragraph", text: "We've received your request for a personalised Telloya demonstration." },
           { type: "heading", text: "What happens next?" },
           { type: "paragraph", text: "We'll review your requirements and get in touch to arrange your personalised demo call." },
           { type: "paragraph", text: personalisedDemoBoundary },
           { type: "paragraph", text: "Kind regards," },
+          { type: "paragraph", text: "The Telloya Team" },
         ]
       : [
-          { type: "paragraph", text: "Hello," },
+          { type: "paragraph", text: greeting },
           { type: "paragraph", text: "Thanks for your interest in Telloya. We've received your enquiry and will review your requirements. Our team will get in touch to discuss the next steps." },
           { type: "paragraph", text: "Kind regards," },
+          { type: "paragraph", text: "The Telloya Team" },
         ],
     caseRef: ref,
-    brand: {
-      name: "Telloya",
-      tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
-      siteUrl: "https://telloya.com",
-      logoUrl: null,
-      referenceLabel: "Your reference",
-    },
+    brand: telloyaAcknowledgementBrand(),
   })
 }
 
-export function telloyaCustomerAcknowledgementText(ref: string, requestIntent?: string) {
-  return telloyaCustomerAcknowledgement(ref, requestIntent)?.text ?? ""
+export function telloyaCustomerAcknowledgementText(ref: string, requestIntent?: string, customerName?: string | null) {
+  return telloyaCustomerAcknowledgement(ref, requestIntent, customerName)?.text ?? ""
 }
 
-export function telloyaCustomerAcknowledgementHtml(ref: string, requestIntent?: string) {
-  return telloyaCustomerAcknowledgement(ref, requestIntent)?.html ?? ""
+export function telloyaCustomerAcknowledgementHtml(ref: string, requestIntent?: string, customerName?: string | null) {
+  return telloyaCustomerAcknowledgement(ref, requestIntent, customerName)?.html ?? ""
 }
 
 interface TelloyaEnquiryData {
@@ -115,179 +161,62 @@ function planTierLabel(tier: string | undefined): string {
   return tier
 }
 
+function voicePreferenceLabel(value: string | undefined): string {
+  if (value === "female") return "Female"
+  if (value === "male") return "Male"
+  if (value === "no-preference") return "No preference"
+  return value ?? ""
+}
+
+function speakingStyleLabel(value: string | undefined): string {
+  if (value === "friendly") return "Friendly"
+  if (value === "professional") return "Professional"
+  if (value === "calm") return "Calm"
+  if (value === "no-preference") return "No preference"
+  return value ?? ""
+}
+
 const planConsultation = "Not selected — consultation required"
 const planConsultationNextAction = "Contact the customer to discuss requirements and recommend a suitable Telloya plan."
 
-export function telloyaInternalNotificationText(data: TelloyaEnquiryData, ref: string, submittedAt: Date) {
-  const lines = [
-    `Enquiry Reference: ${ref}`,
-    `Source: Telloya Marketing`,
-    `Product Interest: ${productLabel(data.product)}`,
-  ]
+type NotificationRow = { label: string; value: string }
 
-  if (isPersonalisedDemo(data.requestIntent)) {
-    lines.push(`Request: Personalised live demonstration. The team reviews the requirements, arranges a time and provides the demonstration telephone number. ${personalisedDemoBoundary}`)
-  }
-
-  if (data.planTier) {
-    lines.push(`Selected Plan: ${planTierLabel(data.planTier)}. Customer interest only. This is not an approved offer.`)
-  } else {
-    lines.push(`Plan selection: ${planConsultation}`)
-    lines.push(`Next action: ${planConsultationNextAction}`)
-  }
-
-  if (data.guardInterested) {
-    const locations = data.guardLocationCount ? ` (${data.guardLocationCount} locations)` : ""
-    lines.push(`Relaunch Guard: Interested${locations}. This is not a Guard purchase and it is not the Complete bundle.`)
-  }
-
+function connectionRows(data: TelloyaEnquiryData): NotificationRow[] {
+  const rows: NotificationRow[] = []
   if (data.connectionPreference === "managed") {
-    lines.push("Connection preference: Dedicated business number (Managed Business Number). Customer interest only. This is not a charge and it is not an approved offer.")
+    rows.push({ label: "Connection preference", value: "Dedicated business number (Managed Business Number). Customer interest only. This is not a charge and it is not an approved offer." })
   } else if (data.connectionPreference === "existing") {
-    lines.push("Connection preference: Keep existing telephone number with call forwarding. Included in the standard plan.")
+    rows.push({ label: "Connection preference", value: "Keep existing telephone number with call forwarding. Included in the standard plan." })
   } else if (data.connectionPreference === "unsure") {
-    lines.push("Connection preference: Not sure — help the customer choose.")
+    rows.push({ label: "Connection preference", value: "Not sure — help the customer choose." })
   }
   if (data.forwardingSupport === "no") {
-    lines.push("Forwarding support: No, or the customer has experienced problems. Managed Business Number may be a suitable alternative. Do not select the paid add-on automatically.")
+    rows.push({ label: "Forwarding support", value: "No, or the customer has experienced problems. Managed Business Number may be a suitable alternative. Do not select the paid add-on automatically." })
   } else if (data.forwardingSupport === "yes") {
-    lines.push("Forwarding support: Yes.")
+    rows.push({ label: "Forwarding support", value: "Yes." })
   } else if (data.forwardingSupport === "unsure") {
-    lines.push("Forwarding support: Not sure.")
+    rows.push({ label: "Forwarding support", value: "Not sure." })
   }
-
-  lines.push("")
-  lines.push(`Name: ${data.fullName}`)
-  lines.push(`Email: ${data.email}`)
-  lines.push(`Phone: ${data.phone}`)
-  lines.push("")
-  lines.push(`Business: ${data.businessName}`)
-  lines.push(`Trade: ${data.trade}`)
-  lines.push(`Country: ${data.country}`)
-
-  if (data.locations) {
-    lines.push(`Locations: ${data.locations}`)
-  }
-
-  if (data.websiteUrl) {
-    lines.push(`Website: ${data.websiteUrl}`)
-  }
-
-  // Custom plan requirements
-  if (data.planTier === "custom") {
-    lines.push("")
-    lines.push("Custom Plan Requirements:")
-    if (data.customMonthlyMinutes) lines.push(`  Monthly minutes: ${data.customMonthlyMinutes}`)
-    if (data.customMonthlyCalls) lines.push(`  Monthly calls: ${data.customMonthlyCalls}`)
-    if (data.customPhoneNumbers) lines.push(`  Phone numbers: ${data.customPhoneNumbers}`)
-    if (data.customLocations) lines.push(`  Locations: ${data.customLocations}`)
-    if (data.customLanguages) lines.push(`  Languages: ${data.customLanguages}`)
-    if (data.customRequirements) {
-      lines.push(`  Additional requirements:\n  ${data.customRequirements.replaceAll("\n", "\n  ")}`)
-    }
-  }
-
-  // Voice preferences
-  if (data.voicePreference || data.voiceAccent || data.primaryLanguage || data.speakingStyle || data.additionalLanguages) {
-    lines.push("")
-    lines.push("Voice & Language Preferences:")
-    if (data.voicePreference) lines.push(`  Voice preference: ${data.voicePreference}`)
-    if (data.voiceAccent) lines.push(`  Accent: ${data.voiceAccent}`)
-    if (data.primaryLanguage) lines.push(`  Primary language: ${data.primaryLanguage}`)
-    if (data.speakingStyle) lines.push(`  Speaking style: ${data.speakingStyle}`)
-    if (data.additionalLanguages) lines.push(`  Additional languages: ${data.additionalLanguages}`)
-  }
-
-  // Overage interest
-  if (data.overageInterested) {
-    const cap = data.overageMonthlyCapGbp ? ` (cap: £${data.overageMonthlyCapGbp}/month)` : ""
-    lines.push("")
-    lines.push(`Interested in additional minutes${cap}. This proposed cap does not authorise overage billing.`)
-  }
-
-  lines.push("")
-
-  if (data.missedCallProblem) {
-    lines.push(`Missed Call Requirements:\n${data.missedCallProblem}`)
-    lines.push("")
-  }
-
-  if (data.phoneSetup) {
-    lines.push(`Phone Setup:\n${data.phoneSetup}`)
-    lines.push("")
-  }
-
-  if (data.contactPreference) {
-    lines.push(`Contact Preference:\n${data.contactPreference}`)
-    lines.push("")
-  }
-
-  if (data.receptionistQuestions) {
-    lines.push(`Receptionist questions:\n${data.receptionistQuestions}`)
-    lines.push("This does not book a demonstration or provision an agent.")
-    lines.push("")
-  }
-
-  lines.push(`Submitted: ${submittedAt.toISOString()}`)
-
-  return lines.join("\n")
+  return rows
 }
 
-export function telloyaInternalNotificationHtml(data: TelloyaEnquiryData, ref: string, submittedAt: Date) {
-  const rows = [
-    { label: "Enquiry Reference", value: ref },
-    { label: "Source", value: "Telloya Marketing" },
+function planInterestRows(data: TelloyaEnquiryData): NotificationRow[] {
+  const rows: NotificationRow[] = [
     { label: "Product Interest", value: productLabel(data.product) },
   ]
-
   if (isPersonalisedDemo(data.requestIntent)) {
-    rows.push({ label: "Request", value: `Personalised live demonstration. ${personalisedDemoBoundary}` })
+    rows.push({ label: "Request", value: `Personalised live demonstration. The team reviews the requirements, arranges a time and provides the demonstration telephone number. ${personalisedDemoBoundary}` })
   }
-
   if (data.planTier) {
     rows.push({ label: "Selected Plan", value: `${planTierLabel(data.planTier)}. Customer interest only. This is not an approved offer.` })
   } else {
     rows.push({ label: "Plan selection", value: planConsultation })
     rows.push({ label: "Next action", value: planConsultationNextAction })
   }
-
   if (data.guardInterested) {
     const locations = data.guardLocationCount ? ` (${data.guardLocationCount} locations)` : ""
     rows.push({ label: "Relaunch Guard", value: `Interested${locations}. This is not a Guard purchase and it is not the Complete bundle.` })
   }
-  if (data.connectionPreference === "managed") {
-    rows.push({ label: "Connection preference", value: "Dedicated business number. Customer interest only. This is not a charge." })
-  } else if (data.connectionPreference === "existing") {
-    rows.push({ label: "Connection preference", value: "Keep existing telephone number." })
-  } else if (data.connectionPreference === "unsure") {
-    rows.push({ label: "Connection preference", value: "Not sure — help the customer choose." })
-  }
-  if (data.forwardingSupport === "no") {
-    rows.push({ label: "Forwarding support", value: "No, or problems experienced. Managed Business Number may be a suitable alternative." })
-  } else if (data.forwardingSupport === "yes") {
-    rows.push({ label: "Forwarding support", value: "Yes." })
-  } else if (data.forwardingSupport === "unsure") {
-    rows.push({ label: "Forwarding support", value: "Not sure." })
-  }
-
-  rows.push(
-    { label: "Name", value: data.fullName },
-    { label: "Email", value: data.email },
-    { label: "Phone", value: data.phone },
-    { label: "Business", value: data.businessName },
-    { label: "Trade", value: data.trade },
-    { label: "Country", value: data.country },
-  )
-
-  if (data.locations) {
-    rows.push({ label: "Locations", value: data.locations })
-  }
-
-  if (data.websiteUrl) {
-    rows.push({ label: "Website", value: data.websiteUrl })
-  }
-
-  // Custom plan requirements
   if (data.planTier === "custom") {
     const customParts: string[] = []
     if (data.customMonthlyMinutes) customParts.push(`Monthly minutes: ${data.customMonthlyMinutes}`)
@@ -296,52 +225,92 @@ export function telloyaInternalNotificationHtml(data: TelloyaEnquiryData, ref: s
     if (data.customLocations) customParts.push(`Locations: ${data.customLocations}`)
     if (data.customLanguages) customParts.push(`Languages: ${data.customLanguages}`)
     if (data.customRequirements) customParts.push(`Additional requirements:\n${data.customRequirements}`)
-    if (customParts.length) {
-      rows.push({ label: "Custom Plan Requirements", value: customParts.join("\n") })
-    }
+    if (customParts.length) rows.push({ label: "Custom Plan Requirements", value: customParts.join("\n") })
   }
+  if (data.overageInterested) {
+    const cap = data.overageMonthlyCapGbp ? ` (cap: £${data.overageMonthlyCapGbp}/month)` : ""
+    rows.push({ label: "Additional Minutes Interest", value: `Interested in additional minutes${cap}. This proposed cap does not authorise overage billing.` })
+  }
+  return rows
+}
 
-  // Voice preferences
+function contactRows(data: TelloyaEnquiryData): NotificationRow[] {
+  return [
+    { label: "Name", value: data.fullName },
+    { label: "Email", value: data.email },
+    { label: "Phone", value: data.phone },
+  ]
+}
+
+function businessRows(data: TelloyaEnquiryData): NotificationRow[] {
+  const rows: NotificationRow[] = [
+    { label: "Business", value: data.businessName },
+    { label: "Trade", value: data.trade },
+    { label: "Country", value: countryLabel(data.country) || data.country },
+  ]
+  if (data.locations) rows.push({ label: "Locations", value: data.locations })
+  if (data.websiteUrl) rows.push({ label: "Website", value: data.websiteUrl })
+  return rows
+}
+
+function demonstrationRows(data: TelloyaEnquiryData): NotificationRow[] {
+  const rows: NotificationRow[] = []
   if (data.voicePreference || data.voiceAccent || data.primaryLanguage || data.speakingStyle || data.additionalLanguages) {
     const voiceParts: string[] = []
-    if (data.voicePreference) voiceParts.push(`Voice: ${data.voicePreference}`)
+    if (data.voicePreference) voiceParts.push(`Voice preference: ${voicePreferenceLabel(data.voicePreference)}`)
     if (data.voiceAccent) voiceParts.push(`Accent: ${data.voiceAccent}`)
     if (data.primaryLanguage) voiceParts.push(`Primary language: ${data.primaryLanguage}`)
-    if (data.speakingStyle) voiceParts.push(`Speaking style: ${data.speakingStyle}`)
+    if (data.speakingStyle) voiceParts.push(`Speaking style: ${speakingStyleLabel(data.speakingStyle)}`)
     if (data.additionalLanguages) voiceParts.push(`Additional languages: ${data.additionalLanguages}`)
     rows.push({ label: "Voice & Language Preferences", value: voiceParts.join("\n") })
   }
-
-  // Overage interest
-  if (data.overageInterested) {
-    const cap = data.overageMonthlyCapGbp ? ` (cap: £${data.overageMonthlyCapGbp}/month)` : ""
-    rows.push({ label: "Additional Minutes Interest", value: `Yes${cap}. This proposed cap does not authorise overage billing.` })
-  }
-
-  if (data.missedCallProblem) {
-    rows.push({ label: "Missed Call Requirements", value: data.missedCallProblem })
-  }
-
-  if (data.phoneSetup) {
-    rows.push({ label: "Phone Setup", value: data.phoneSetup })
-  }
-
-  if (data.contactPreference) {
-    rows.push({ label: "Contact Preference", value: data.contactPreference })
-  }
-
+  if (data.missedCallProblem) rows.push({ label: "Missed Call Requirements", value: data.missedCallProblem })
+  if (data.phoneSetup) rows.push({ label: "Phone Setup", value: data.phoneSetup })
+  if (data.contactPreference) rows.push({ label: "Contact Preference", value: data.contactPreference })
   if (data.receptionistQuestions) {
     rows.push({
       label: "Receptionist questions",
       value: `${data.receptionistQuestions}\nThis does not book a demonstration or provision an agent.`,
     })
   }
+  return rows
+}
 
-  rows.push({ label: "Submitted", value: submittedAt.toISOString() })
+function appendTextSection(lines: string[], title: string, rows: NotificationRow[]) {
+  if (rows.length === 0) return
+  lines.push(title)
+  for (const row of rows) {
+    const value = row.value.includes("\n") ? `${row.label}:\n${row.value}` : `${row.label}: ${row.value}`
+    lines.push(value)
+  }
+  lines.push("")
+}
 
+export function telloyaInternalNotificationText(data: TelloyaEnquiryData, ref: string, submittedAt: Date) {
+  const lines: string[] = [
+    `Enquiry Reference: ${ref}`,
+    "Source: Telloya Marketing",
+    "",
+  ]
+  appendTextSection(lines, "Contact details", contactRows(data))
+  appendTextSection(lines, "Business information", businessRows(data))
+  appendTextSection(lines, "Plan interest", planInterestRows(data))
+  appendTextSection(lines, "Connection preference", connectionRows(data))
+  appendTextSection(lines, "Demonstration requirements", demonstrationRows(data))
+  lines.push(`Submitted: ${submittedAt.toISOString()}`)
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n")
+}
+
+function htmlSection(title: string, rows: NotificationRow[]): string {
+  if (rows.length === 0) return ""
   const items = rows
-    .map((row) => `<p><strong>${escapeHtml(row.label)}</strong><br>${escapeHtml(row.value).replaceAll("\n", "<br>")}</p>`)
+    .map((row) => `<p style="margin:0 0 12px 0;"><strong>${escapeHtml(row.label)}</strong><br>${escapeHtml(row.value).replaceAll("\n", "<br>")}</p>`)
     .join("")
+  return `<h2 style="margin:20px 0 8px 0;font-size:16px;line-height:1.4;">${escapeHtml(title)}</h2>${items}`
+}
 
-  return `<div>${items}</div>`
+export function telloyaInternalNotificationHtml(data: TelloyaEnquiryData, ref: string, submittedAt: Date) {
+  const header = `<p style="margin:0 0 12px 0;"><strong>Enquiry Reference</strong><br>${escapeHtml(ref)}</p><p style="margin:0 0 12px 0;"><strong>Source</strong><br>Telloya Marketing</p>`
+  const submitted = `<p style="margin:20px 0 0 0;"><strong>Submitted</strong><br>${escapeHtml(submittedAt.toISOString())}</p>`
+  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;max-width:640px;">${header}${htmlSection("Contact details", contactRows(data))}${htmlSection("Business information", businessRows(data))}${htmlSection("Plan interest", planInterestRows(data))}${htmlSection("Connection preference", connectionRows(data))}${htmlSection("Demonstration requirements", demonstrationRows(data))}${submitted}</div>`
 }

@@ -47,11 +47,14 @@ export function mergePortalChromeDecision(current: PortalChromeDecision, next: P
 export function isTelloyaAppPath(pathname: string | null): boolean {
   return pathname === "/portal/telloya"
     || !!pathname?.startsWith("/portal/telloya/")
-    || pathname === "/portal/onboarding"
-    || pathname === "/portal/onboarding/visual"
-    || !!pathname?.startsWith("/portal/onboarding/offer/")
     || pathname === "/portal/onboarding/setup"
     || !!pathname?.startsWith("/portal/onboarding/setup/")
+}
+
+function isTelloyaJourneyPath(pathname: string | null): boolean {
+  return pathname === "/portal/onboarding"
+    || pathname === "/portal/onboarding/visual"
+    || !!pathname?.startsWith("/portal/onboarding/offer/")
 }
 
 /** Telloya header and compact footer. A shared query alone does not qualify. */
@@ -61,6 +64,7 @@ export function telloyaWorkspaceChrome(
   entitled: boolean,
 ): boolean {
   if (isTelloyaAppPath(pathname)) return true
+  if (isTelloyaJourneyPath(pathname) && product === "telloya") return true
   if (!pathname || !isSharedPortalPath(pathname)) return false
   if (pathname.includes("/visual") && product === "telloya") return true
   return product === "telloya" && entitled
@@ -95,6 +99,7 @@ function sameUrl(snapshot: PortalChromeDecision, pathname: string, requested: Po
  */
 export function isExplicitNonTelloya(pathname: string, requested: PortalProductContext | null) {
   if (isTelloyaAppPath(pathname)) return false
+  if (isTelloyaJourneyPath(pathname)) return requested !== "telloya"
   if (isSharedPortalPath(pathname)) return requested !== "telloya"
   return true
 }

@@ -33,7 +33,7 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
     if (workspace) {
       return { key: product.key, name: product.name, kind: "open", href: workspace.href, note: null }
     }
-    const progress = product.actions.find(action => action.href === "/portal/onboarding")
+    const progress = product.actions.find(action => action.kind === "track_progress")
     if (product.group === "unconfirmed" || product.status === "unavailable") {
       return {
         key: product.key,
@@ -68,12 +68,15 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
 export function currentProductKey(pathname: string, product?: string | null): ProductKey | null {
   if (isSharedPortalPath(pathname)) return parseProductContext(product)
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"
+  if (pathname === "/portal/telloya" || pathname.startsWith("/portal/telloya/")) return "telloya"
+  if (pathname.startsWith("/portal/onboarding/setup")) return "telloya"
   if (
-    pathname === "/portal/telloya"
-    || pathname.startsWith("/portal/telloya/")
-    || pathname === "/portal/onboarding"
-    || pathname.startsWith("/portal/onboarding/")
-  ) return "telloya"
+    pathname === "/portal/onboarding"
+    || pathname === "/portal/onboarding/visual"
+    || pathname.startsWith("/portal/onboarding/offer/")
+  ) {
+    return parseProductContext(product) === "telloya" ? "telloya" : null
+  }
   if (
     pathname === "/portal/recovery"
     || pathname.startsWith("/portal/recovery/")

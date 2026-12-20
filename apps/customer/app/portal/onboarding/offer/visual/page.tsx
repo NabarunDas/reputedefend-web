@@ -7,16 +7,23 @@ import {
   telloyaHostedApprovedAgreementTitle,
   telloyaHostedApprovedAgreementVersionRef,
 } from "../../../../../../../lib/commercial/telloya-hosted-approved-agreement"
+import {
+  telloyaProposedAgreementBody,
+  telloyaProposedAgreementCancellation,
+  telloyaProposedAgreementConfirmations,
+  telloyaProposedAgreementTitle,
+  telloyaProposedAgreementVersionRef,
+} from "../../../../../../../lib/commercial/telloya-proposed-connection-agreement"
 import { OfferView } from "../[selector]/offer-view"
 
 /**
  * Local visual QA surface for the commercial offer acceptance experience.
  * Available only while Next is running in development. Not linked from the app.
- * Uses the hosted DEV TELLOYA-REVIEW-2026-11-28-B snapshot (not live customer data).
+ * Historic ready/mbn states use hosted -B. connection/connection-mbn use approved -C.
  */
 export const metadata = { title: "Offer visual" }
 
-type State = "ready" | "mbn" | "guard" | "accepted" | "paid" | "blocked" | "expired" | "superseded"
+type State = "ready" | "mbn" | "connection" | "connection-mbn" | "guard" | "accepted" | "paid" | "blocked" | "expired" | "superseded"
 
 function fixture(state: State): ReadyOffer | AcceptedOffer | {
   status: "withdrawn" | "expired" | "superseded"
@@ -62,21 +69,36 @@ function fixture(state: State): ReadyOffer | AcceptedOffer | {
     nextStep: "Accept the agreement to record this offer. Payment and service setup follow separately.",
   }
 
-  if (state === "mbn") {
+  if (state === "mbn" || state === "connection" || state === "connection-mbn") {
+    const connection = state === "connection" || state === "connection-mbn"
+    const managed = state === "mbn" || state === "connection-mbn"
     return {
       ...ready,
-      offerRef: "VC-26-T49EBU",
-      services: ["Telloya", "Managed Business Number"],
-      priceMinor: 8899,
-      totalMinor: 8899,
+      offerRef: managed ? "VC-26-T49EBU" : ready.offerRef,
+      services: managed ? ["Telloya", "Managed Business Number"] : ["Telloya"],
+      priceMinor: managed ? 8899 : ready.priceMinor,
+      totalMinor: managed ? 8899 : ready.totalMinor,
+      agreement: connection
+        ? {
+          title: telloyaProposedAgreementTitle,
+          body: telloyaProposedAgreementBody,
+          cancellation: telloyaProposedAgreementCancellation,
+          versionRef: telloyaProposedAgreementVersionRef,
+          confirmations: telloyaProposedAgreementConfirmations.map(item => ({ ...item })),
+        }
+        : ready.agreement,
       conditions: {
         ...ready.conditions,
-        tier: "Growth",
-        includedMinutes: 300,
-        baseAmountMinor: 7900,
-        managedBusinessNumberIncluded: true,
-        managedBusinessNumberMinor: 999,
-        managedRoutingMinutes: 1000,
+        ...(managed
+          ? {
+            tier: "Growth",
+            includedMinutes: 300,
+            baseAmountMinor: 7900,
+            managedBusinessNumberIncluded: true,
+            managedBusinessNumberMinor: 999,
+            managedRoutingMinutes: 1000,
+          }
+          : {}),
       },
     }
   }
@@ -145,6 +167,8 @@ export default async function OfferVisualPage({
     || requested === "paid"
     || requested === "blocked"
     || requested === "mbn"
+    || requested === "connection"
+    || requested === "connection-mbn"
     || requested === "guard"
     || requested === "expired"
     || requested === "superseded"
@@ -153,9 +177,9 @@ export default async function OfferVisualPage({
   return (
     <OfferView
       offer={fixture(state)}
-      acceptEnabled={state === "ready" || state === "mbn" || state === "guard"}
+      acceptEnabled={state === "ready" || state === "mbn" || state === "connection" || state === "connection-mbn" || state === "guard"}
       paymentAction={state === "accepted"}
-      amendmentEnabled={state === "ready" || state === "mbn" || state === "guard"}
+      amendmentEnabled={state === "ready" || state === "mbn" || state === "connection" || state === "connection-mbn" || state === "guard"}
     />
   )
 }

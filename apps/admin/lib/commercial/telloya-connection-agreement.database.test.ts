@@ -1,0 +1,229 @@
+/**
+ * PGlite rehearsal of the owner-approved Telloya connection agreement.
+ * Applies 20261220210000 in this disposable database only. Does not apply
+ * SQL to DEV or Production. Does not rewrite historic issued offers.
+ */
+import { randomUUID } from "node:crypto"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { PGlite } from "@electric-sql/pglite"
+import {
+  telloyaHostedApprovedAgreementBody,
+  telloyaHostedApprovedAgreementCancellation,
+  telloyaHostedApprovedAgreementConfirmations,
+  telloyaHostedApprovedAgreementTitle,
+  telloyaHostedApprovedAgreementVersionRef,
+} from "../../../../lib/commercial/telloya-hosted-approved-agreement"
+import {
+  telloyaProposedAgreementBody,
+  telloyaProposedAgreementConfirmations,
+  telloyaProposedAgreementVersionRef,
+} from "../../../../lib/commercial/telloya-proposed-connection-agreement"
+import { applyChain, applyUpgrade, preparePlatform } from "../recovery/harness"
+import { pendingMigrations } from "../recovery/manifest"
+
+const db = new PGlite()
+const actor = "c12c2020-0000-4000-8000-20261220000a"
+const customer = "c12c2020-0000-4000-8000-20261220000b"
+const business = "c12c2020-0000-4000-8000-20261220000c"
+const location = "c12c2020-0000-4000-8000-20261220000d"
+const historicPlan = "c12c2020-0000-4000-8000-20261220000e"
+const completePlan = "c12c2020-0000-4000-8000-20261220000f"
+const historicSub = "c12c2020-0000-4000-8000-202612200010"
+const hostedConfirmations = JSON.stringify(telloyaHostedApprovedAgreementConfirmations.map(item => ({ ...item })))
+
+async function rows<T>(sql: string, params: unknown[] = []) {
+  return (await db.query<T>(sql, params)).rows
+}
+
+beforeAll(async () => {
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261220210000_telloya_connection_agreement_v1.sql")
+  expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
+  expect(pendingMigrations().at(-1)?.containsDataChange).toBe(true)
+  await preparePlatform(db)
+  await applyChain(db, { through: "20261220200000" })
+  await db.exec(`
+    insert into auth.users(id, email, email_confirmed_at) values
+      ('${actor}', 'actor.connection@example.test', now()),
+      ('${customer}', 'alex.connection@example.test', now());
+    insert into public.customers(id, full_name, email) values
+      ('${customer}', 'Alex Baker', 'alex.connection@example.test');
+    insert into public.businesses(id, display_name) values ('${business}', 'Harbour Bakery');
+    insert into public.locations(id, business_id, country, location_name)
+      values ('${location}', '${business}', 'GB', 'High Street');
+    insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
+      values ('${customer}', '${business}', 'verified', now(), '${actor}', 'Mailbox already proved for connection agreement tests.');
+    insert into public.product_catalogue(code, name, kind, status) values
+      ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT'),
+      ('COMPLETE', 'Complete', 'BUNDLE', 'DRAFT')
+    on conflict (code) do nothing;
+  `)
+  await db.query(
+    `insert into public.commercial_agreement_versions(
+      product_code, version_ref, title, body_text, cancellation_text, content_hash,
+      required_confirmations, status, approved_by, approved_at
+    ) values (
+      'TELLOYA', $1, $2, $3, $4,
+      admin_private.commercial_agreement_hash_v1('TELLOYA', $1, $2, $3, $4, $5::jsonb),
+      $5::jsonb, 'APPROVED', $6, now()
+    )`,
+    [
+      telloyaHostedApprovedAgreementVersionRef,
+      telloyaHostedApprovedAgreementTitle,
+      telloyaHostedApprovedAgreementBody,
+      telloyaHostedApprovedAgreementCancellation,
+      hostedConfirmations,
+      actor,
+    ],
+  )
+  await db.query(
+    `insert into public.plan_versions(
+      id, product_code, version_number, tier_code, status, effective_from, billing_cadence, currency,
+      amount_minor, tax_behaviour, terms_ref
+    ) values ($1, 'TELLOYA', 1, 'BASIC', 'DRAFT', now() - interval '1 day', 'MONTH', 'GBP', 4900, 'NOT_APPLICABLE', $2)`,
+    [historicPlan, telloyaHostedApprovedAgreementVersionRef],
+  )
+  await db.query(
+    `insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope)
+     values ($1, 'TELLOYA', 1, 'LOCATION')`,
+    [historicPlan],
+  )
+  await db.query(
+    `insert into public.commercial_plan_conditions(
+      id, plan_version_id, tier_code, tier_label, included_minutes, minutes_rollover,
+      base_amount_minor, guard_unit_amount_minor, overage_rate_minor, content_hash,
+      status, approved_by, approved_at
+    ) values (
+      $1, $2, 'BASIC', 'Basic', 120, false, 4900, 999, 25,
+      admin_private.commercial_plan_conditions_hash_v1('BASIC', 120, false, 4900, 999, 25),
+      'APPROVED', $3, now()
+    )`,
+    [randomUUID(), historicPlan, actor],
+  )
+  await db.query(
+    `update public.plan_versions set status = 'APPROVED', approved_by = $2, approved_at = now() where id = $1`,
+    [historicPlan, actor],
+  )
+  await db.query(
+    `insert into public.plan_versions(
+      id, product_code, version_number, tier_code, status, effective_from, billing_cadence, currency,
+      amount_minor, tax_behaviour, terms_ref
+    ) values ($1, 'COMPLETE', 1, 'GROWTH', 'DRAFT', now() - interval '1 day', 'MONTH', 'GBP', 8899, 'NOT_APPLICABLE', 'COMPLETE-TEST-1')`,
+    [completePlan],
+  )
+  await db.query(
+    `insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope) values
+      ($1, 'TELLOYA', 1, 'LOCATION'),
+      ($1, 'GUARD', 1, 'LOCATION')`,
+    [completePlan],
+  )
+  await db.query(
+    `update public.plan_versions set status = 'APPROVED', approved_by = $2, approved_at = now() where id = $1`,
+    [completePlan, actor],
+  )
+  await db.query(
+    `insert into public.commercial_subscriptions(
+      id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+      amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref
+    ) values ($1, 'VC-26-W6WUPJ', $2, $3, 'VOICE', $4, 'BILLABLE', 'DRAFT', 4900, 'GBP', 'NOT_APPLICABLE', 'MONTH', $5)`,
+    [historicSub, customer, business, historicPlan, telloyaHostedApprovedAgreementVersionRef],
+  )
+  await db.query(`update public.commercial_subscriptions set state = 'OFFERED' where id = $1`, [historicSub])
+  const upgrade = await applyUpgrade(db, "20261220200000")
+  expect(upgrade.head).toBe("20261220210000")
+}, 300000)
+
+afterAll(async () => {
+  await db.close()
+})
+
+describe("Telloya connection agreement adoption", () => {
+  it("inserts -C, clones live Telloya plans, and leaves historic offers and Complete untouched", async () => {
+    const agreements = await rows<{ version_ref: string; status: string; body_text: string }>(
+      `select version_ref, status, body_text
+       from public.commercial_agreement_versions
+       where product_code = 'TELLOYA' and version_ref in ($1, $2)
+       order by version_ref`,
+      [telloyaHostedApprovedAgreementVersionRef, telloyaProposedAgreementVersionRef],
+    )
+    expect(agreements).toHaveLength(2)
+    expect(agreements[0]).toMatchObject({
+      version_ref: telloyaHostedApprovedAgreementVersionRef,
+      status: "APPROVED",
+    })
+    expect(agreements[0].body_text).toBe(telloyaHostedApprovedAgreementBody)
+    expect(agreements[1]).toMatchObject({
+      version_ref: telloyaProposedAgreementVersionRef,
+      status: "APPROVED",
+    })
+    expect(agreements[1].body_text).toBe(telloyaProposedAgreementBody)
+
+    const confirmations = await rows<{ required_confirmations: unknown }>(
+      `select required_confirmations from public.commercial_agreement_versions
+       where version_ref = $1`,
+      [telloyaProposedAgreementVersionRef],
+    )
+    expect(confirmations[0].required_confirmations).toEqual(
+      telloyaProposedAgreementConfirmations.map(item => ({ ...item })),
+    )
+
+    const historic = await rows<{ terms_ref: string; plan_version_id: string; state: string }>(
+      `select terms_ref, plan_version_id::text, state from public.commercial_subscriptions where id = $1`,
+      [historicSub],
+    )
+    expect(historic[0]).toEqual({
+      terms_ref: telloyaHostedApprovedAgreementVersionRef,
+      plan_version_id: historicPlan,
+      state: "OFFERED",
+    })
+
+    const closed = await rows<{ terms_ref: string; effective_to: string | null }>(
+      `select terms_ref, effective_to::text from public.plan_versions where id = $1`,
+      [historicPlan],
+    )
+    expect(closed[0].terms_ref).toBe(telloyaHostedApprovedAgreementVersionRef)
+    expect(closed[0].effective_to).not.toBeNull()
+
+    const live = await rows<{ terms_ref: string; tier_code: string; status: string }>(
+      `select terms_ref, tier_code, status from public.plan_versions
+       where product_code = 'TELLOYA' and status = 'APPROVED'
+         and (effective_to is null or effective_to > now())
+       order by tier_code`,
+    )
+    expect(live).toEqual([
+      { terms_ref: telloyaProposedAgreementVersionRef, tier_code: "BASIC", status: "APPROVED" },
+    ])
+
+    const complete = await rows<{ terms_ref: string; effective_to: string | null }>(
+      `select terms_ref, effective_to::text from public.plan_versions where id = $1`,
+      [completePlan],
+    )
+    expect(complete[0].terms_ref).toBe("COMPLETE-TEST-1")
+    expect(complete[0].effective_to).toBeNull()
+  })
+
+  it("is idempotent and does not rewrite already issued subscriptions", async () => {
+    const first = await rows<{ value: { status: string; versionRef: string; clonedPlans: number } }>(
+      `select admin_private.telloya_adopt_connection_agreement_v1() as value`,
+    )
+    expect(first[0].value).toMatchObject({
+      status: "ok",
+      versionRef: telloyaProposedAgreementVersionRef,
+      clonedPlans: 0,
+    })
+    const historic = await rows<{ terms_ref: string; plan_version_id: string }>(
+      `select terms_ref, plan_version_id::text from public.commercial_subscriptions where id = $1`,
+      [historicSub],
+    )
+    expect(historic[0]).toEqual({
+      terms_ref: telloyaHostedApprovedAgreementVersionRef,
+      plan_version_id: historicPlan,
+    })
+    const liveCount = await rows<{ count: number }>(
+      `select count(*)::int as count from public.plan_versions
+       where product_code = 'TELLOYA' and terms_ref = $1 and status = 'APPROVED'
+         and (effective_to is null or effective_to > now())`,
+      [telloyaProposedAgreementVersionRef],
+    )
+    expect(liveCount[0].count).toBe(1)
+  })
+})

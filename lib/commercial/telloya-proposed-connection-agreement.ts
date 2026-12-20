@@ -4,9 +4,10 @@
  * Baseline: lib/commercial/telloya-hosted-approved-agreement.ts, captured from
  * public.commercial_agreement_versions on profilerelaunch-dev on 2026-12-20.
  * Amend only sections 2, 3, 4, 5 and 8. Cancellation, refund, privacy,
- * liability and unrelated terms stay as hosted. This is not an approved
- * agreement. Do not insert it as APPROVED, do not change the live -B row, and
- * do not alter already accepted offers.
+ * liability and unrelated terms stay as hosted. Owner-approved wording. The
+ * versioned migration inserts this as APPROVED for new offers only. Do not
+ * apply that migration from this change. Do not change the live -B row. Do
+ * not alter already issued or accepted offers.
  */
 
 import {
@@ -16,8 +17,8 @@ import {
   telloyaHostedApprovedAgreementTitle,
 } from "./telloya-hosted-approved-agreement"
 
-export const telloyaProposedAgreementStatus = "PROPOSED_FOR_OWNER_APPROVAL" as const
-export const telloyaProposedAgreementVersionRef = "TELLOYA-REVIEW-2026-12-20-CONNECTION-PROPOSED"
+export const telloyaProposedAgreementStatus = "APPROVED" as const
+export const telloyaProposedAgreementVersionRef = "TELLOYA-REVIEW-2026-12-20-C"
 export const telloyaProposedAgreementTitle = telloyaHostedApprovedAgreementTitle
 export const telloyaProposedAgreementCancellation = telloyaHostedApprovedAgreementCancellation
 

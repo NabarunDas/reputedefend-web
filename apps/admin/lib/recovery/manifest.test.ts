@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261220200000_customer_offer_eligibility_managed_number_v1.sql")
-    expect(migrationHead.version).toBe("20261220200000")
+    expect(migrationHead.filename).toBe("20261220210000_telloya_connection_agreement_v1.sql")
+    expect(migrationHead.version).toBe("20261220210000")
     expect(migrationHead.appliedToDev).toBe(false)
     const lifecycleSql = readFileSync(new URL("20261214120000_commercial_subscription_lifecycle_reads_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(lifecycleSql)).toBe(33275)
@@ -77,8 +77,12 @@ describe("the migration chain manifest", () => {
     expect(createHash("md5").update(handoverSql).digest("hex")).toBe("2235ba113bdfd0c5f81c7d10fd755a43")
     expect(createHash("sha256").update(handoverSql).digest("hex")).toBe("eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
+    const connectionAgreementSql = readFileSync(new URL("20261220210000_telloya_connection_agreement_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(connectionAgreementSql)).toBe(19915)
+    expect(createHash("md5").update(connectionAgreementSql).digest("hex")).toBe("7a90aac49663a1f483da1fbdcc0fde09")
+    expect(createHash("sha256").update(connectionAgreementSql).digest("hex")).toBe("9262c781454b776473ed841906b8cc2c83a2136759ef9e818acf7cb76edb5424")
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261015230000_dev_stripe_one_shot_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261019163645_admin_journey_05_assessment_dev_v1.sql")?.appliedToDev).toBe(true)
@@ -91,7 +95,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -255,7 +259,7 @@ describe("the migration chain manifest", () => {
       probe: "admin_private.commercial_connection_sync_readiness_v1",
     })
     expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
-    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
+    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(true)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261209160000_telloya_voice_operations_v1.sql")?.verification).toEqual({
       category: "Telloya voice operations",
@@ -297,9 +301,13 @@ describe("the migration chain manifest", () => {
       category: "Telloya offer mail Managed Business Number",
       probe: "public.telloya_offer_mail_readiness_v1",
     })
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+    expect(findMigration("20261220200000_customer_offer_eligibility_managed_number_v1.sql")?.verification).toEqual({
       category: "Customer offer eligibility Managed Business Number",
       probe: "public.customer_portal_invitation_offer_ref_v1",
+    })
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya connection agreement",
+      probe: "admin_private.telloya_adopt_connection_agreement_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",
@@ -763,6 +771,7 @@ describe("the migration chain manifest", () => {
       "20261204200000",
       "20261205010000",
       "20261208180000",
+      "20261220210000",
     ])
   })
 

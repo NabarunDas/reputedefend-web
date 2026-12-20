@@ -1,8 +1,8 @@
-# Proposed Telloya connection agreement — owner approval required
+# Telloya connection agreement — owner-approved, source-only
 
-Status: **PROPOSED_FOR_OWNER_APPROVAL**. Not in force. Do not insert as `APPROVED`. Do not change `TELLOYA-REVIEW-2026-11-28-B`. Do not alter already accepted offers. Do not weaken required consent on live offers.
+Status: **APPROVED** as `TELLOYA-REVIEW-2026-12-20-C`. Source-only until applied. Do not apply `20261220210000_telloya_connection_agreement_v1.sql` to DEV or Production from this change. Do not change `TELLOYA-REVIEW-2026-11-28-B`. Do not alter already issued or accepted offers.
 
-Live customers continue to accept the hosted 28 November 2026 agreement, including `forwarding_duty`. The proposal page and server-side confirmation validation still require the exact approved keys until a replacement is approved and named on a **new** issued offer.
+Historic customers continue to accept the hosted 28 November 2026 agreement, including the exact `forwarding_duty` confirmation. Connection-specific consent (`connection_duty`) is used only after this file is applied **and** a **new** issued offer is bound to `-C`.
 
 ## Baseline
 
@@ -18,17 +18,28 @@ Authoritative source: hosted DEV `public.commercial_agreement_versions` row `TEL
 
 In-repo snapshot: `lib/commercial/telloya-hosted-approved-agreement.ts`. This is **not** the structural render fixture in `telloya-approved-agreement-fixture.ts`.
 
-## Proposed version
+## Approved version
 
-- `version_ref`: `TELLOYA-REVIEW-2026-12-20-CONNECTION-PROPOSED`
-- One draft covering both connection methods named on an offer:
+- `version_ref`: `TELLOYA-REVIEW-2026-12-20-C`
+- One agreement covering both connection methods named on an offer:
   - customer's existing number using call forwarding
   - Telloya Managed Business Number at £9.99/month, including 1,000 mobile routing minutes
 - Amended sections only: **2, 3, 4, 5 and 8**
 - Unchanged: formation (1), cancellation and refunds (6), availability (7), privacy (9), confidentiality (10), liability (11), law (12)
 - Wording: `lib/commercial/telloya-proposed-connection-agreement.ts`
+- Migration: `supabase/migrations/20261220210000_telloya_connection_agreement_v1.sql` (`containsDataChange: true`, `appliedToDev: false`)
 
-Proposed confirmation keys (not live): `business_authority`, `recurring_payment`, `connection_duty`. Live `-B` keys stay `business_authority`, `recurring_payment`, `forwarding_duty`.
+Approved confirmation keys: `business_authority`, `recurring_payment`, `connection_duty`. Live `-B` keys stay `business_authority`, `recurring_payment`, `forwarding_duty`.
+
+## What the migration does when applied later
+
+1. Widens confirmation labels to 10–280 characters so `connection_duty` can be stored.
+2. Inserts `-C` as `APPROVED` if that `version_ref` is missing.
+3. Closes currently effective Telloya plans that still name `-B` and clones them onto `-C`.
+4. Leaves issued subscriptions on their snapshotted `terms_ref` and `plan_version_id`.
+5. Does not rewrite Complete/Recovery plans.
+
+New Telloya offers created after a later apply bind to `-C` because live catalogue plans name that `terms_ref`. Acceptance posts `connection_duty` from that exact label. Historic `-B` offers still post `forwarding_duty` from that exact label.
 
 ## Exact old-versus-new wording
 
@@ -126,6 +137,6 @@ Each pair is a single replacement in the hosted body.
 
 ## Unchanged (not re-asked)
 
-Cancellation and refunds (section 6), privacy (section 9), liability (section 11), law and remaining terms (section 12), formation (section 1), availability (section 7), confidentiality (section 10), and the hosted confirmation keys on live offers.
+Cancellation and refunds (section 6), privacy (section 9), liability (section 11), law and remaining terms (section 12), formation (section 1), availability (section 7), confidentiality (section 10), and the hosted confirmation keys on live `-B` offers.
 
-A replacement may be published only after owner approval and a later additive migration that names the approved version on **new** offers. This package does not apply that migration.
+This package does not apply the migration. It does not change Production, issued offers, or the live `-B` row.

@@ -21,20 +21,15 @@ export function selectPortalShell(pathname: string, hub: boolean, product?: stri
     return "account"
   }
   if (pathname === "/portal/telloya" || pathname.startsWith("/portal/telloya/")) return "telloya"
+  if (pathname.startsWith("/portal/onboarding/setup")) return "telloya"
   if (
     pathname === "/portal/onboarding"
-    || pathname.startsWith("/portal/onboarding/")
+    || pathname === "/portal/onboarding/visual"
+    || pathname.startsWith("/portal/onboarding/offer/")
   ) {
-    if (
-      pathname.startsWith("/portal/onboarding/offer/")
-      || pathname.startsWith("/portal/onboarding/setup")
-      || pathname === "/portal/onboarding"
-      || pathname === "/portal/onboarding/visual"
-    ) {
-      return "telloya"
-    }
-    return "onboarding"
+    return parseProductContext(product) === "telloya" ? "telloya" : "onboarding"
   }
+  if (pathname.startsWith("/portal/onboarding/")) return "onboarding"
   return "recovery"
 }
 

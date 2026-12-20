@@ -66,6 +66,8 @@ describe("commercial payment return view", () => {
     expect(view.paragraphs.join(" ")).toMatch(/don't start another payment/i)
     expect(view.paragraphs.join(" ")).not.toMatch(/payment successful|£49|cs_|evt_/i)
     expect(view.autoAdvanceHref).toBeNull()
+    expect(view.links.some(link => link.href === "/portal/onboarding?product=telloya")).toBe(true)
+    expect(view.links.some(link => link.href === "/portal/onboarding/offer/VC-26-W6WUPJ?product=telloya")).toBe(true)
   })
 
   it("shows cancelled soft hint without inventing settlement", () => {

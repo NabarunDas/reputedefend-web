@@ -124,7 +124,7 @@ function PortalChromeFrame({
     || pathname === "/portal/onboarding/visual"
     || presentation.shellPath === "/portal/onboarding"
     || presentation.shellPath === "/portal/onboarding/visual"
-  const compactTelloyaChrome = offerProposal || journeyProgress
+  const compactTelloyaChrome = telloyaShell && (offerProposal || journeyProgress)
   const visualFixture = visualFixturePath(pathname)
   const navState: TelloyaNavState = {
     phase: presentation.phase,

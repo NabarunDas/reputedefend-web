@@ -3,10 +3,13 @@ import { selectPortalShell, workspaceHeading } from "./portal-shell"
 
 describe("portal shells", () => {
   it("keeps setup progress out of the Recovery navigation", () => {
-    expect(selectPortalShell("/portal/onboarding", true)).toBe("telloya")
+    expect(selectPortalShell("/portal/onboarding", true)).toBe("onboarding")
+    expect(selectPortalShell("/portal/onboarding", true, "telloya")).toBe("telloya")
     expect(selectPortalShell("/portal/onboarding", false)).toBe("legacy")
     expect(workspaceHeading("/portal/onboarding", "telloya")).toEqual({ product: "Telloya", destination: "Setup progress" })
-    expect(selectPortalShell("/portal/onboarding/offer/VC-26-W6WUPJ", true)).toBe("telloya")
+    expect(workspaceHeading("/portal/onboarding", "onboarding")).toEqual({ product: null, destination: "Setup progress" })
+    expect(selectPortalShell("/portal/onboarding/offer/VC-26-W6WUPJ", true)).toBe("onboarding")
+    expect(selectPortalShell("/portal/onboarding/offer/VC-26-W6WUPJ", true, "telloya")).toBe("telloya")
     expect(workspaceHeading("/portal/onboarding/offer/VC-26-W6WUPJ", "telloya")).toEqual({ product: "Telloya", destination: "Your offer" })
     expect(selectPortalShell("/portal/onboarding/setup", true)).toBe("telloya")
     expect(selectPortalShell("/portal/recovery", true)).toBe("recovery")

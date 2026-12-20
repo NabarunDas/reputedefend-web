@@ -49,18 +49,18 @@ describe("My Products offer links", () => {
     vi.stubEnv("CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED", "true")
     const open = presentProducts(sources)
     expect(open[2].actions).toEqual(expect.arrayContaining([
-      { label: "Review your offer · Harbour Bakery", href: "/portal/onboarding/offer/VC-26-AB2347", kind: "review_offer" },
+      { label: "Review your offer · Harbour Bakery", href: "/portal/onboarding/offer/VC-26-AB2347?product=telloya", kind: "review_offer" },
       { label: "View accepted offer · North Yard", href: "/portal/onboarding/offer/VC-26-CD5678", kind: "view_accepted_offer" },
-      { label: "View progress", href: "/portal/onboarding", kind: "track_progress" },
+      { label: "View progress", href: "/portal/onboarding?product=telloya", kind: "track_progress" },
     ]))
     expect(open[2].actions[0]).toEqual({
       label: "Review your offer · Harbour Bakery",
-      href: "/portal/onboarding/offer/VC-26-AB2347",
+      href: "/portal/onboarding/offer/VC-26-AB2347?product=telloya",
       kind: "review_offer",
     })
     expect(hubPriorityActions(open)[0]).toEqual({
       label: "Review your offer · Harbour Bakery",
-      href: "/portal/onboarding/offer/VC-26-AB2347",
+      href: "/portal/onboarding/offer/VC-26-AB2347?product=telloya",
       kind: "review_offer",
     })
     expect(open[0].actions.map(action => action.href).join(" ")).not.toContain("/portal/onboarding/offer/")
@@ -82,7 +82,7 @@ describe("My Products offer links", () => {
     })
     expect(open[2].actions[0]).toEqual({
       label: "Review your offer",
-      href: "/portal/onboarding/offer/VC-26-AB2347",
+      href: "/portal/onboarding/offer/VC-26-AB2347?product=telloya",
       kind: "review_offer",
     })
   })

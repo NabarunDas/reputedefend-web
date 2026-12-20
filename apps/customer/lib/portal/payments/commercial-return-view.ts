@@ -1,9 +1,13 @@
 import { formatMoney } from "../../../../../lib/money"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { OFFER_REF } from "../onboarding/offer-types"
-import { withProductContext } from "../product-context"
+import { telloyaJourneyHref, withProductContext } from "../product-context"
 import type { CommercialPaymentConfirmation } from "./commercial-confirmation"
 import type { PaymentReturnLink, PaymentReturnView } from "./return-view"
+
+function journeyHref(product: "Telloya" | "Complete", href: string) {
+  return product === "Telloya" ? telloyaJourneyHref(href) : href
+}
 
 export type CommercialReturnHint = "success" | "cancelled" | null
 
@@ -126,7 +130,7 @@ export function commercialPaymentReturnView(
   const amountLabel = money(confirmation.amountMinor, confirmation.currency)
   const offerLinks = (extra: PaymentReturnLink[] = []): PaymentReturnLink[] => [
     ...extra,
-    { href: `/portal/onboarding/offer/${confirmation.offerRef}`, label: "View accepted offer" },
+    { href: journeyHref(confirmation.product, `/portal/onboarding/offer/${confirmation.offerRef}`), label: "View accepted offer" },
     { href: "/portal/products", label: "Open My Products" },
   ]
 
@@ -166,8 +170,8 @@ export function commercialPaymentReturnView(
           : []),
         ...(confirmation.setupEligible
           ? [{ href: "/portal/onboarding/setup", label: "Continue setup" }]
-          : [{ href: "/portal/onboarding", label: "Open setup progress" }]),
-        { href: `/portal/onboarding/offer/${confirmation.offerRef}`, label: "View accepted offer" },
+          : [{ href: journeyHref(confirmation.product, "/portal/onboarding"), label: "Open setup progress" }]),
+        { href: journeyHref(confirmation.product, `/portal/onboarding/offer/${confirmation.offerRef}`), label: "View accepted offer" },
         { href: confirmation.product === "Telloya" ? "/portal/payments?product=telloya" : "/portal/payments", label: "Open billing" },
       ],
       refresh: false,
@@ -191,7 +195,7 @@ export function commercialPaymentReturnView(
         "Checkout was cancelled before a payment was confirmed. Nothing has been recorded as paid for this attempt.",
         "You can return to your accepted offer when you are ready. If a payment already succeeded in Checkout, do not start another one — refresh this page instead.",
       ],
-      links: offerLinks([{ href: `/portal/onboarding/offer/${confirmation.offerRef}`, label: "Return to accepted offer" }]),
+      links: offerLinks([{ href: journeyHref(confirmation.product, `/portal/onboarding/offer/${confirmation.offerRef}`), label: "Return to accepted offer" }]),
       refresh: true,
       offerRef: confirmation.offerRef,
       amountLabel,
@@ -209,7 +213,7 @@ export function commercialPaymentReturnView(
       "This usually finishes within a few minutes. You will not be charged again for a payment that has already succeeded.",
     ],
     links: offerLinks([
-      { href: "/portal/onboarding", label: "Open setup progress" },
+      { href: journeyHref(confirmation.product, "/portal/onboarding"), label: "Open setup progress" },
       { href: "/portal/payments", label: "Open billing" },
     ]),
     refresh: true,

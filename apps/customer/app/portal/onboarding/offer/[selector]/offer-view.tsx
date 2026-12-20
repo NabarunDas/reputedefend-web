@@ -9,6 +9,7 @@ import {
 import { ContinueToSecurePayment } from "./payment-form"
 import { BusinessProfileCard, IncludedServicesCard } from "./offer-profile-cards"
 import { OfferReadyAcceptSection } from "./offer-ready-accept-section"
+import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { OrderSummary } from "./order-summary"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
@@ -270,7 +271,11 @@ export function OfferView({
       )}
 
       <p className="onboarding-links">
-        <a className="portal-button secondary" href="/portal/onboarding">Your Telloya journey</a>
+        {offer.product === "Telloya" ? (
+          <a className="portal-button secondary" href={telloyaJourneyHref("/portal/onboarding")}>Your Telloya journey</a>
+        ) : (
+          <a className="portal-button secondary" href="/portal/onboarding">Your setup progress</a>
+        )}
         <a className="portal-button secondary" href="/portal/products">Back to My Products</a>
       </p>
     </div>

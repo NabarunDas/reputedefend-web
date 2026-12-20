@@ -134,7 +134,7 @@ describe("Telloya product journey", () => {
     }))[2]
     expect(unpaid.actions[0]).toEqual({
       label: "Complete payment",
-      href: "/portal/onboarding/offer/VC-26-AB2347",
+      href: "/portal/onboarding/offer/VC-26-AB2347?product=telloya",
       kind: "complete_payment",
     })
     const checking = presentProducts(sources({
@@ -148,7 +148,7 @@ describe("Telloya product journey", () => {
     const beforeOffer = presentProducts(sources({
       onboarding: { status: "ready", requests: [request({ offerRef: null, offerState: null, stage: "under_review", statusLabel: "Under review" })] },
     }))[2]
-    expect(beforeOffer.actions).toEqual([{ label: "View progress", href: "/portal/onboarding", kind: "track_progress" }])
+    expect(beforeOffer.actions).toEqual([{ label: "View progress", href: "/portal/onboarding?product=telloya", kind: "track_progress" }])
     expect(telloyaLegacyDestination({
       requests: [request(), request({ offerRef: "VC-26-CD5678", offerState: "eligible", businessName: "North Yard" })],
       services: [service()],

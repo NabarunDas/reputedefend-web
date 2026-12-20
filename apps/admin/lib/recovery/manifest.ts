@@ -2710,6 +2710,23 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_invitation_offer_ref_v1",
     },
   },
+  {
+    // Owner-approved Telloya connection agreement TELLOYA-REVIEW-2026-12-20-C.
+    // Inserts the approved row and retargets currently effective Telloya
+    // plans that still name TELLOYA-REVIEW-2026-11-28-B. Issued offers keep
+    // their snapshotted terms. Not applied on DEV. Do not apply to Production.
+    version: "20261220210000",
+    filename: "20261220210000_telloya_connection_agreement_v1.sql",
+    step: "Telloya connection agreement",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: true,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya connection agreement",
+      probe: "admin_private.telloya_adopt_connection_agreement_v1",
+    },
+  },
 ]
 
 /**
@@ -2722,13 +2739,13 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261213210000` (entry 159). Repository migration head is
- * `20261220200000`. `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000` and `20261220200000` are not applied on DEV.
+ * `20261220210000`. `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000`, `20261220200000` and `20261220210000` are not applied on DEV.
  * Do not apply it to DEV or Production. `20261213210000` was applied once and must not be replayed. `20261213000000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212230000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212150000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261211210000` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
- * pendingMigrations() contains `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000` and `20261220200000`. `20261211160000` was applied once and
+ * pendingMigrations() contains `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000`, `20261220200000` and `20261220210000`. `20261211160000` was applied once and
  * must not be replayed. `20261210140000`, `20261210120000`,
  * `20261209160000`, and `20261209140000` are applied on DEV and must not be
  * replayed. Do not apply them to Production. Earlier notes that called

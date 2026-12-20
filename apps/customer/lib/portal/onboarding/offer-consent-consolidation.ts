@@ -1,77 +1,107 @@
 /**
- * Optional UI consolidation for the exact approved Telloya confirmation set.
+ * Optional UI consolidation for the exact confirmation set on the assigned
+ * Telloya agreement. Maps two visible checkboxes onto the payload keys that
+ * agreement requires. Fallback is the original per-confirmation controls.
  *
- * Maps two visible checkboxes onto the existing accept payload fields without
- * inventing consent for unknown versions, keys, labels, products, or cadences.
- * Fallback is the original per-confirmation controls.
+ * Historic TELLOYA-REVIEW-2026-11-28-B offers keep forwarding_duty with that
+ * agreement's exact label. Connection-specific consent (connection_duty) is
+ * only used when TELLOYA-REVIEW-2026-12-20-C is assigned to the offer.
  */
 
 import {
   telloyaHostedApprovedAgreementConfirmations,
   telloyaHostedApprovedAgreementVersionRef,
 } from "../../../../../lib/commercial/telloya-hosted-approved-agreement"
+import {
+  telloyaProposedAgreementConfirmations,
+  telloyaProposedAgreementVersionRef,
+} from "../../../../../lib/commercial/telloya-proposed-connection-agreement"
 import type { ReadyOffer } from "./offer-types"
 
-export type ConsolidatedConsentKeys = {
-  businessAuthority: "business_authority"
-  forwardingDuty: "forwarding_duty"
-  recurringPayment: "recurring_payment"
-}
-
-const APPROVED = telloyaHostedApprovedAgreementConfirmations
+const HOSTED = telloyaHostedApprovedAgreementConfirmations
+const CONNECTION = telloyaProposedAgreementConfirmations
 
 function confirmationMatches(
   items: ReadyOffer["agreement"]["confirmations"],
-  key: (typeof APPROVED)[number]["key"],
-  label: (typeof APPROVED)[number]["label"],
+  key: string,
+  label: string,
 ): boolean {
   return items.some(item => item.key === key && item.label === label)
 }
 
-/**
- * Returns a consolidated UX plan only when the offer carries the exact
- * approved Telloya confirmation set and monthly cadence. Otherwise null
- * (render each required confirmation explicitly).
- */
-export function connectionDutyCopy(managedBusinessNumber: boolean): string {
-  return managedBusinessNumber
-    ? "I understand Telloya will provide a dedicated business number and I do not configure call forwarding with my telephone provider."
-    : "I also agree to forward calls only when Telloya asks me to."
+function exactSet(
+  items: ReadyOffer["agreement"]["confirmations"],
+  expected: readonly { key: string; label: string }[],
+): boolean {
+  if (items.length !== expected.length) return false
+  const keys = new Set(items.map(item => item.key))
+  if (keys.size !== expected.length) return false
+  for (const item of expected) {
+    if (!keys.has(item.key) || !confirmationMatches(items, item.key, item.label)) return false
+  }
+  return true
 }
 
-export function consolidateOfferConsents(offer: ReadyOffer): {
-  mode: "telloya-approved-b"
-  keys: ConsolidatedConsentKeys
-  businessName: string
-  managedBusinessNumber: boolean
-} | null {
+export type ConsolidatedConsent =
+  | {
+      mode: "telloya-approved-b"
+      keys: {
+        businessAuthority: "business_authority"
+        connectionKey: "forwarding_duty"
+        recurringPayment: "recurring_payment"
+      }
+      businessName: string
+      connectionLabel: string
+    }
+  | {
+      mode: "telloya-connection-c"
+      keys: {
+        businessAuthority: "business_authority"
+        connectionKey: "connection_duty"
+        recurringPayment: "recurring_payment"
+      }
+      businessName: string
+      connectionLabel: string
+    }
+
+/**
+ * Returns a consolidated UX plan only when the offer carries an exact known
+ * Telloya confirmation set and monthly cadence. Otherwise null.
+ */
+export function consolidateOfferConsents(offer: ReadyOffer): ConsolidatedConsent | null {
   if (offer.product !== "Telloya") return null
-  if (offer.agreement.versionRef !== telloyaHostedApprovedAgreementVersionRef) return null
   if (!offer.recurring || offer.cadence !== "MONTH") return null
 
   const items = offer.agreement.confirmations
-  if (items.length !== APPROVED.length) return null
-  for (const expected of APPROVED) {
-    if (!confirmationMatches(items, expected.key, expected.label)) return null
+  if (offer.agreement.versionRef === telloyaHostedApprovedAgreementVersionRef && exactSet(items, HOSTED)) {
+    const forwarding = HOSTED.find(item => item.key === "forwarding_duty")
+    if (!forwarding) return null
+    return {
+      mode: "telloya-approved-b",
+      keys: {
+        businessAuthority: "business_authority",
+        connectionKey: "forwarding_duty",
+        recurringPayment: "recurring_payment",
+      },
+      businessName: offer.businessName,
+      connectionLabel: forwarding.label,
+    }
   }
-  // Reject unexpected extra keys under a matching length (order-independent).
-  const keys = new Set(items.map(item => item.key))
-  if (keys.size !== APPROVED.length) return null
-  for (const expected of APPROVED) {
-    if (!keys.has(expected.key)) return null
+  if (offer.agreement.versionRef === telloyaProposedAgreementVersionRef && exactSet(items, CONNECTION)) {
+    const connection = CONNECTION.find(item => item.key === "connection_duty")
+    if (!connection) return null
+    return {
+      mode: "telloya-connection-c",
+      keys: {
+        businessAuthority: "business_authority",
+        connectionKey: "connection_duty",
+        recurringPayment: "recurring_payment",
+      },
+      businessName: offer.businessName,
+      connectionLabel: connection.label,
+    }
   }
-
-  return {
-    mode: "telloya-approved-b",
-    keys: {
-      businessAuthority: "business_authority",
-      forwardingDuty: "forwarding_duty",
-      recurringPayment: "recurring_payment",
-    },
-    businessName: offer.businessName,
-    managedBusinessNumber: offer.conditions.managedBusinessNumberIncluded === true
-      || offer.services.includes("Managed Business Number"),
-  }
+  return null
 }
 
 export function cadencePhrase(cadence: ReadyOffer["cadence"]): "month" | "year" | null {

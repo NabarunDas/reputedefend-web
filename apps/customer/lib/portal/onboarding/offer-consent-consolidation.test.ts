@@ -4,8 +4,11 @@ import {
   telloyaHostedApprovedAgreementVersionRef,
 } from "../../../../../lib/commercial/telloya-hosted-approved-agreement"
 import {
+  telloyaProposedAgreementConfirmations,
+  telloyaProposedAgreementVersionRef,
+} from "../../../../../lib/commercial/telloya-proposed-connection-agreement"
+import {
   cadencePhrase,
-  connectionDutyCopy,
   consolidateOfferConsents,
   overageCapExampleMinutes,
   overageRateLabel,
@@ -49,25 +52,61 @@ const telloyaReady: ReadyOffer = {
   nextStep: "Accept the agreement.",
 }
 
+const forwardingLabel = telloyaHostedApprovedAgreementConfirmations.find(item => item.key === "forwarding_duty")!.label
+const connectionLabel = telloyaProposedAgreementConfirmations.find(item => item.key === "connection_duty")!.label
+
 describe("consolidateOfferConsents", () => {
-  it("consolidates only the exact approved Telloya confirmation set", () => {
+  it("keeps historic -B offers on the exact forwarding_duty label for both connection methods", () => {
     expect(consolidateOfferConsents(telloyaReady)).toEqual({
       mode: "telloya-approved-b",
       keys: {
         businessAuthority: "business_authority",
-        forwardingDuty: "forwarding_duty",
+        connectionKey: "forwarding_duty",
         recurringPayment: "recurring_payment",
       },
       businessName: "Harbour Bakery",
-      managedBusinessNumber: false,
+      connectionLabel: forwardingLabel,
     })
-    expect(connectionDutyCopy(false)).toMatch(/forward calls only when Telloya asks/)
-    expect(connectionDutyCopy(true)).toMatch(/do not configure call forwarding/)
     expect(consolidateOfferConsents({
       ...telloyaReady,
       services: ["Telloya", "Managed Business Number"],
       conditions: { ...telloyaReady.conditions, managedBusinessNumberIncluded: true },
-    })?.managedBusinessNumber).toBe(true)
+    })).toEqual({
+      mode: "telloya-approved-b",
+      keys: {
+        businessAuthority: "business_authority",
+        connectionKey: "forwarding_duty",
+        recurringPayment: "recurring_payment",
+      },
+      businessName: "Harbour Bakery",
+      connectionLabel: forwardingLabel,
+    })
+  })
+
+  it("uses connection_duty only when the assigned agreement is TELLOYA-REVIEW-2026-12-20-C", () => {
+    const connectionOffer: ReadyOffer = {
+      ...telloyaReady,
+      agreement: {
+        ...telloyaReady.agreement,
+        versionRef: telloyaProposedAgreementVersionRef,
+        confirmations: telloyaProposedAgreementConfirmations.map(item => ({ ...item })),
+      },
+    }
+    expect(consolidateOfferConsents(connectionOffer)).toEqual({
+      mode: "telloya-connection-c",
+      keys: {
+        businessAuthority: "business_authority",
+        connectionKey: "connection_duty",
+        recurringPayment: "recurring_payment",
+      },
+      businessName: "Harbour Bakery",
+      connectionLabel,
+    })
+    expect(consolidateOfferConsents({
+      ...connectionOffer,
+      services: ["Telloya", "Managed Business Number"],
+      conditions: { ...connectionOffer.conditions, managedBusinessNumberIncluded: true },
+    })?.keys.connectionKey).toBe("connection_duty")
   })
 
   it("falls back when the product, version, cadence, or labels differ", () => {

@@ -70,6 +70,9 @@ describe("commercial offer presentation", () => {
     expect(screen.getAllByText("Relaunch Guard is not active.").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Additional usage not authorised").length).toBeGreaterThan(0)
     expect(screen.getByText(/Accepting it is not available from this page yet/)).toBeTruthy()
+    expect(screen.queryByText(/existing number with call forwarding/)).toBeNull()
+    expect(screen.queryByText(/Telloya Managed Business Number/)).toBeNull()
+    expect(screen.getByRole("link", { name: "Your setup progress" })).toHaveAttribute("href", "/portal/onboarding")
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
     expect(document.body.innerHTML).not.toMatch(/amount_minor|subscriptionId|contentHash|stripe|trial|discount/i)
 
@@ -204,6 +207,7 @@ describe("commercial offer presentation", () => {
     render(<OfferView offer={telloya} acceptEnabled amendmentEnabled={false} />)
     expect(screen.queryByText("Need a different version?")).toBeNull()
     expect(screen.getByRole("link", { name: "Request changes" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Your Telloya journey" })).toHaveAttribute("href", "/portal/onboarding?product=telloya")
     expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy()
     expect(screen.getByText(/If something on this offer should change, send a request/)).toBeTruthy()
     expect(screen.getByText(/existing number with call forwarding/)).toBeTruthy()

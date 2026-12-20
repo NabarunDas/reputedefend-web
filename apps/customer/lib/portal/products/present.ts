@@ -3,6 +3,7 @@ import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "
 import type { OnboardingRead, OnboardingRequestView } from "@/lib/portal/onboarding/types"
 import { telloyaWorkspaceEnabled } from "@/lib/portal/telloya/flag"
 import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
+import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { discoverAction, requestAccessAction } from "./enquiry"
 
 /**
@@ -141,7 +142,7 @@ export type TelloyaServiceRead =
   | { status: "ready"; services: readonly TelloyaServiceRecord[] }
   | { status: "unavailable" }
 
-const PROGRESS_HREF = "/portal/onboarding"
+const PROGRESS_HREF = telloyaJourneyHref("/portal/onboarding")
 const SETUP_HREF = "/portal/onboarding/setup"
 const WORKSPACE_HREF = "/portal/telloya"
 const GUARD_PACKAGE_STEP = "Included in your package. Monitoring setup is pending."
@@ -543,7 +544,9 @@ function offerActions(requests: readonly OnboardingRequestView[]): ProductAction
             : ""
       return {
         label: `Review your offer${place}`,
-        href: `/portal/onboarding/offer/${request.offerRef}`,
+        href: request.product === "Telloya"
+          ? telloyaJourneyHref(`/portal/onboarding/offer/${request.offerRef}`)
+          : `/portal/onboarding/offer/${request.offerRef}`,
         kind: "review_offer" as const,
       }
     }),
@@ -557,7 +560,9 @@ function offerActions(requests: readonly OnboardingRequestView[]): ProductAction
             : ""
       return {
         label: `View accepted offer${place}`,
-        href: `/portal/onboarding/offer/${request.offerRef}`,
+        href: request.product === "Telloya"
+          ? telloyaJourneyHref(`/portal/onboarding/offer/${request.offerRef}`)
+          : `/portal/onboarding/offer/${request.offerRef}`,
         kind: "view_accepted_offer" as const,
       }
     }),
@@ -648,7 +653,7 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
 }
 
 function offerReference(href: string): string | null {
-  const match = href.match(/\/portal\/onboarding\/offer\/(VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})$/)
+  const match = href.match(/\/portal\/onboarding\/offer\/(VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})(?:\?|$)/)
   return match?.[1] ?? null
 }
 

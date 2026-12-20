@@ -149,7 +149,7 @@ describe("My Products commercial read", () => {
     expect(open.products[2].statusLabel).toBe("Request in progress")
     expect(open.products[2].group).toBe("yours")
     expect(open.products[2].statusLabel).not.toBe("Active")
-    expect(open.products[2].actions).toEqual([{ label: "View progress", href: "/portal/onboarding", kind: "track_progress" }])
+    expect(open.products[2].actions).toEqual([{ label: "View progress", href: "/portal/onboarding?product=telloya", kind: "track_progress" }])
   })
 
   it("does not turn a missing or unreadable onboarding read into Not subscribed", async () => {

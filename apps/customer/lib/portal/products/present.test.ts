@@ -15,9 +15,9 @@ const openGuard = { label: "Open dashboard", href: "/portal/guard", kind: "open_
 const exploreRecovery = [learnMore, assessment]
 const exploreGuard = [learnMore, guardEnquiry]
 const exploreTelloya = [telloyaLearnMore, telloyaEmail]
-const trackSetup = { label: "View progress", href: "/portal/onboarding", kind: "track_progress" as const }
-const viewProgress = { label: "View progress", href: "/portal/onboarding", kind: "track_progress" as const }
-const viewPrevious = { label: "View previous request", href: "/portal/onboarding", kind: "track_progress" as const }
+const trackSetup = { label: "View progress", href: "/portal/onboarding?product=telloya", kind: "track_progress" as const }
+const viewProgress = { label: "View progress", href: "/portal/onboarding?product=telloya", kind: "track_progress" as const }
+const viewPrevious = { label: "View previous request", href: "/portal/onboarding?product=telloya", kind: "track_progress" as const }
 
 function row(overrides: Partial<CustomerCaseRow> = {}): CustomerCaseRow {
   return {

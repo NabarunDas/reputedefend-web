@@ -81,7 +81,7 @@ describe("Telloya journey page", () => {
       .find(step => step.textContent?.includes("Offer accepted"))
     expect(accepted).toBeTruthy()
     expect(screen.getByRole("link", { name: "View accepted offer" }).getAttribute("href"))
-      .toBe("/portal/onboarding/offer/VC-26-W6WUPJ")
+      .toBe("/portal/onboarding/offer/VC-26-W6WUPJ?product=telloya")
     expect(document.body.innerHTML).not.toMatch(/Continue to secure payment|Pay now|checkout/)
   })
 
@@ -153,7 +153,7 @@ describe("Telloya journey page", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Your offer is ready" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Review your offer" })).toHaveAttribute(
       "href",
-      "/portal/onboarding/offer/VC-26-T49EBU",
+      "/portal/onboarding/offer/VC-26-T49EBU?product=telloya",
     )
     expect(screen.queryByText(/There is nothing to accept or pay/)).toBeNull()
     expect(screen.queryByText("Offer prepared")).toBeNull()

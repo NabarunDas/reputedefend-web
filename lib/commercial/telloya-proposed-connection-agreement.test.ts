@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   telloyaHostedApprovedAgreementBody,
@@ -10,6 +11,7 @@ import {
   telloyaProposedAgreementConfirmations,
   telloyaProposedAgreementReplacements,
   telloyaProposedAgreementStatus,
+  telloyaProposedAgreementTitle,
   telloyaProposedAgreementVersionRef,
 } from "./telloya-proposed-connection-agreement"
 
@@ -29,7 +31,8 @@ describe("proposed Telloya connection agreement", () => {
       "recurring_payment",
       "forwarding_duty",
     ])
-    expect(telloyaProposedAgreementStatus).toBe("PROPOSED_FOR_OWNER_APPROVAL")
+    expect(telloyaProposedAgreementStatus).toBe("APPROVED")
+    expect(telloyaProposedAgreementVersionRef).toBe("TELLOYA-REVIEW-2026-12-20-C")
     expect(telloyaProposedAgreementVersionRef).not.toBe(telloyaHostedApprovedAgreementVersionRef)
     expect(telloyaProposedAgreementConfirmations.map(item => item.key)).toEqual([
       "business_authority",
@@ -69,5 +72,24 @@ describe("proposed Telloya connection agreement", () => {
     expect(telloyaProposedAgreementBody).toContain("do not purchase additional mobile routing minutes and do not increase the mobile routing allowance")
     expect(telloyaProposedAgreementBody).toContain("add or remove Managed Business Number")
     expect(telloyaProposedAgreementReplacements).toHaveLength(9)
+  })
+
+  it("matches the unapplied versioned migration body, keys, and confirmation labels", () => {
+    const sql = readFileSync(new URL("../../supabase/migrations/20261220210000_telloya_connection_agreement_v1.sql", import.meta.url), "utf8")
+    const body = sql.slice(
+      sql.indexOf("$telloya_c_body$") + "$telloya_c_body$".length,
+      sql.indexOf("$telloya_c_body$", sql.indexOf("$telloya_c_body$") + 1),
+    )
+    const confirmJson = sql.slice(
+      sql.indexOf("$telloya_c_confirm$") + "$telloya_c_confirm$".length,
+      sql.indexOf("$telloya_c_confirm$", sql.indexOf("$telloya_c_confirm$") + 1),
+    )
+    expect(sql).toContain("-- Additive repository source only. Not applied to DEV. Not applied to Production.")
+    expect(sql).toContain("TELLOYA-REVIEW-2026-12-20-C")
+    expect(sql).toContain("'APPROVED'")
+    expect(body).toBe(telloyaProposedAgreementBody)
+    expect(JSON.parse(confirmJson)).toEqual(telloyaProposedAgreementConfirmations.map(item => ({ ...item })))
+    expect(telloyaProposedAgreementConfirmations[2].label).toHaveLength(248)
+    expect(telloyaProposedAgreementTitle).toBe("Telloya — Paid Service Agreement")
   })
 })

@@ -266,29 +266,47 @@ describe("shared portal product context", () => {
     expect(phase).not.toHaveBeenCalled()
   })
 
-  it("hides the portal Account panel above a commercial proposal so the site header is the only account navigation", () => {
+  it("hides the portal Account panel above a Telloya proposal and keeps it on Complete", () => {
     nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
-    nav.search = ""
-    const { container } = renderChrome(decision({
+    nav.search = "product=telloya"
+    const telloya = renderChrome(decision({
       pathname: "/portal/onboarding/offer/VC-26-T49EBU",
+      product: "telloya",
     }), <p>Proposal</p>)
-    expect(container.querySelector(".portal-bar")).toBeNull()
-    expect(container.querySelector(".is-offer-proposal")).toBeTruthy()
+    expect(telloya.container.querySelector(".portal-bar")).toBeNull()
+    expect(telloya.container.querySelector(".is-offer-proposal")).toBeTruthy()
     expect(screen.queryByRole("link", { name: "Account" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull()
+
+    cleanup()
+    nav.search = ""
+    const complete = renderChrome(decision({
+      pathname: "/portal/onboarding/offer/VC-26-T49EBU",
+    }), <p>Complete proposal</p>)
+    expect(complete.container.querySelector(".portal-bar")).toBeTruthy()
+    expect(complete.container.querySelector(".is-offer-proposal")).toBeTruthy()
   })
 
-  it("hides the portal Account panel on the Telloya journey so the site header is the only account navigation", () => {
+  it("hides the portal Account panel on the Telloya journey and keeps it on Complete progress", () => {
     nav.pathname = "/portal/onboarding"
-    nav.search = ""
-    const { container } = renderChrome(decision({
+    nav.search = "product=telloya"
+    const telloya = renderChrome(decision({
       pathname: "/portal/onboarding",
+      product: "telloya",
     }), <p>Journey</p>)
-    expect(container.querySelector(".portal-bar")).toBeNull()
-    expect(container.querySelector(".is-journey-progress")).toBeTruthy()
+    expect(telloya.container.querySelector(".portal-bar")).toBeNull()
+    expect(telloya.container.querySelector(".is-journey-progress")).toBeTruthy()
     expect(screen.queryByRole("link", { name: "Account" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull()
+
+    cleanup()
+    nav.search = ""
+    const complete = renderChrome(decision({
+      pathname: "/portal/onboarding",
+    }), <p>Complete journey</p>)
+    expect(complete.container.querySelector(".portal-bar")).toBeTruthy()
+    expect(complete.container.querySelector(".is-journey-progress")).toBeTruthy()
   })
 })

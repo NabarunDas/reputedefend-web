@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation"
 import { useId, useRef, useState, type FormEvent } from "react"
 import {
   cadencePhrase,
-  connectionDutyCopy,
   consolidateOfferConsents,
   overageCapExampleMinutes,
   overageRateLabel,
@@ -76,13 +75,13 @@ export function AcceptOfferForm({
     return parseCapMinor(cap)
   }
 
-  function buildConfirmations(authority: boolean, forwarding: boolean, recurringPayment: boolean): Record<string, boolean> {
+  function buildConfirmations(authority: boolean, connection: boolean, recurringPayment: boolean): Record<string, boolean> {
     if (!consolidation) {
       return Object.fromEntries(requiredConfirmations.map(item => [item.key, checked[item.key] === true]))
     }
     return {
       [consolidation.keys.businessAuthority]: authority,
-      [consolidation.keys.forwardingDuty]: forwarding,
+      [consolidation.keys.connectionKey]: connection,
       [consolidation.keys.recurringPayment]: recurringPayment,
     }
   }
@@ -219,9 +218,11 @@ export function AcceptOfferForm({
       <div className="offer-accept-intro">
         <h2>Accept this offer</h2>
         <p>
-          This proposal uses {managedNumber
-            ? "a Telloya Managed Business Number"
-            : "your existing number with call forwarding"}.
+          {offer.product === "Telloya"
+            ? `This proposal uses ${managedNumber
+              ? "a Telloya Managed Business Number"
+              : "your existing number with call forwarding"}. `
+            : null}
           Acceptance records this offer only. It does not take a payment or start the service.
           Secure payment and setup are separate steps after acceptance.
         </p>
@@ -328,7 +329,7 @@ export function AcceptOfferForm({
               <span>
                 I accept the service agreement, including cancellation terms, and confirm I am authorised to accept it for {consolidation.businessName}.
                 {" "}
-                <span className="offer-check-secondary">{connectionDutyCopy(consolidation.managedBusinessNumber)}</span>
+                <span className="offer-check-secondary">{consolidation.connectionLabel}</span>
               </span>
             </label>
             <label className="offer-check">

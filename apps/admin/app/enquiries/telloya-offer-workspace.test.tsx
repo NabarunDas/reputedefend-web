@@ -851,6 +851,25 @@ describe("Telloya offer workspace", () => {
     expect(screen.getByRole("button", { name: "Preview email" })).toHaveProperty("disabled", false)
   })
 
+  it("keeps a failed email preview error visible when no current preview is shown", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ message: "We couldn’t preview the offer email." }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+    />)
+    fireEvent.click(screen.getByRole("button", { name: "Preview email" }))
+    await waitFor(() => expect(screen.getByText("We couldn’t preview the offer email.")).toBeTruthy())
+    expect(screen.queryByRole("region", { name: "Offer email preview" })).toBeNull()
+  })
+
   it("includes Managed Business Number in the official saved-draft total", () => {
     render(<TelloyaOfferWorkspace
       enquiryId={enquiryId}

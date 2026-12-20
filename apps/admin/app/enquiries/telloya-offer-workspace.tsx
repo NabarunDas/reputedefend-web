@@ -841,7 +841,7 @@ export function TelloyaOfferWorkspace({
       {previewOutdated && <p className="notice notice-warning" role="status">Unsaved calculator changes make this preview outdated. Update the draft, then preview again.</p>}
       {preview && !previewCurrent && !previewOutdated && <p className="notice notice-warning" role="status">The stored email preview is outdated. Preview again to see the current composition.</p>}
       <p><button type="button" onClick={() => void previewEmail()} disabled={previewBusy || persistedDraft.version < 1 || previewOutdated}>Preview email</button></p>
-      {previewMessage && previewCurrent && <p className="muted" role="status">{previewMessage}</p>}
+      {previewMessage && (previewCurrent || !preview) && <p className="muted" role="status">{previewMessage}</p>}
       {previewCurrent && preview && <div className="email-preview notice" role="region" aria-label="Offer email preview">
         {preview.previewMode === "draft_estimate"
           ? <p role="status"><strong>Illustrative draft — not an approved offer; no email sent</strong></p>

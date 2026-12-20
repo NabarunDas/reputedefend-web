@@ -18,10 +18,6 @@ function isLoginGatewayPath(pathname: string | null) {
   return pathname === "/login" || !!pathname?.startsWith("/login/")
 }
 
-function isOfferProposalPath(pathname: string | null) {
-  return !!pathname?.startsWith("/portal/onboarding/offer/")
-}
-
 export function CustomerHeader({
   accountName = null,
   initialPathname = null,
@@ -56,7 +52,7 @@ export function CustomerHeader({
     return () => window.removeEventListener("pageshow", onPageShow)
   }, [])
 
-  if (loginGateway || isOfferProposalPath(pathname)) return null
+  if (loginGateway) return null
 
   const headerClass = [
     "customer-header",

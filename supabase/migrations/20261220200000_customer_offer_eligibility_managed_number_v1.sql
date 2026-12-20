@@ -2,12 +2,19 @@ BEGIN;
 -- Forward migration: customer onboarding eligibility reuses
 -- admin_private.commercial_offer_classify_v1 so Managed Business Number
 -- amounts are not rejected by the legacy plan-only / base-plus-Guard check.
--- Also includes Managed Business Number in offer services, and stops treating
+-- Also includes Managed Business Number in offer services, stops treating
 -- an administrator free-text note that mentions Managed Business Number as a
--- composed add-on row. Source-only until applied to DEV.
--- Do not edit or replay 20261103120000, 20261202200000, 20261218230000, or
--- 20261220190000. Does not change catalogue prices, Stripe, telephony, DEV
--- offer rows, or approved agreements.
+-- composed add-on row, binds invitation continue to the redeemed request,
+-- and accepts both the old and corrected Managed Business Number email
+-- wording in body_reason. Source-only until applied to DEV.
+-- Apply this SQL before deploying the Customer application that calls
+-- public.customer_portal_invitation_offer_ref_v1. Application-first is safe
+-- for invitation continue (it fails closed to /portal) but email queueing
+-- that still stores the old wording needs this body_reason change before a
+-- later resend or validation of those rows. Do not apply to Production in
+-- this change. Do not edit or replay 20261103120000, 20261202200000,
+-- 20261218230000, or 20261220190000. Does not change catalogue prices,
+-- Stripe, telephony, DEV offer rows, or approved agreements.
 
 CREATE OR REPLACE FUNCTION admin_private.telloya_offer_managed_display_v1(p_managed_text text)
 RETURNS text
@@ -339,7 +346,9 @@ BEGIN
        OR position('>Managed Business Number</td>' IN p_html) > 0 THEN
       RETURN 'managed_number';
     END IF;
-  ELSIF position(v_managed_display IN p_text) = 0 OR position(v_managed_display IN p_html) = 0 THEN
+  ELSIF (position(v_managed_display IN p_text) = 0 AND position(p_managed_text IN p_text) = 0)
+     OR (position(v_managed_display IN p_html) = 0 AND position(p_managed_text IN p_html) = 0)
+  THEN
     RETURN 'managed_number';
   END IF;
   IF position('Telloya — a ProfileRelaunch company' IN p_text) = 0
@@ -665,5 +674,84 @@ $$;
 
 REVOKE ALL ON FUNCTION admin_private.customer_portal_onboarding_status_v1(text)
   FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_invitation_offer_ref_v1(
+  p_token_hash text,
+  p_invitation_hash text
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  sess admin_private.customer_portal_sessions;
+  invitation admin_private.onboarding_invitations;
+  req public.onboarding_requests;
+  classified jsonb;
+BEGIN
+  IF p_token_hash IS NULL OR p_token_hash !~ '^[a-f0-9]{64}$'
+     OR p_invitation_hash IS NULL OR p_invitation_hash !~ '^[a-f0-9]{64}$'
+  THEN
+    RETURN NULL;
+  END IF;
+  SELECT * INTO sess
+  FROM admin_private.customer_portal_sessions
+  WHERE token_hash = p_token_hash
+    AND revoked_at IS NULL
+    AND expires_at > now()
+    AND last_activity_at IS NOT NULL
+    AND last_activity_at + interval '30 minutes' > now();
+  IF sess.token_hash IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT * INTO invitation
+  FROM admin_private.onboarding_invitations
+  WHERE token_hash = p_invitation_hash
+    AND customer_id = sess.customer_id
+    AND consumed_at IS NOT NULL
+    AND revoked_at IS NULL;
+  IF invitation.token_hash IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT * INTO req
+  FROM public.onboarding_requests
+  WHERE id = invitation.onboarding_request_id
+    AND customer_id = sess.customer_id;
+  IF req.id IS NULL OR req.commercial_subscription_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+  classified := admin_private.commercial_offer_classify_v1(sess.customer_id, req.commercial_subscription_id);
+  IF classified->>'kind' IS DISTINCT FROM 'eligible'
+     OR classified->>'offerRef' IS NULL
+     OR classified->>'offerRef' !~ '^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$'
+  THEN
+    RETURN NULL;
+  END IF;
+  RETURN jsonb_build_object('offerRef', classified->>'offerRef');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_invitation_offer_ref_v1(text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.customer_portal_invitation_offer_ref_v1(
+  p_token_hash text,
+  p_invitation_hash text
+) RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT admin_private.customer_portal_invitation_offer_ref_v1(p_token_hash, p_invitation_hash);
+$$;
+
+COMMENT ON FUNCTION public.customer_portal_invitation_offer_ref_v1(text, text) IS
+  'Read-only. Returns the eligible public offer reference bound to a redeemed invitation for the current portal session. Does not accept an offer, collect money, or activate a service.';
+
+REVOKE ALL ON FUNCTION public.customer_portal_invitation_offer_ref_v1(text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_invitation_offer_ref_v1(text, text) TO service_role;
 
 COMMIT;

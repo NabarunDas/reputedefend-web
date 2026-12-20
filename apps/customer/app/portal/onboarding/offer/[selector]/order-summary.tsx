@@ -1,5 +1,6 @@
 import { overageRateLabel } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { AcceptedOffer, PricedOffer, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+import { MANAGED_NUMBER_ALLOWANCES, MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
 
@@ -141,8 +142,7 @@ export function OrderSummary({
       <p className="offer-summary-note">{taxLine(offer)}</p>
       {offer.conditions.managedBusinessNumberIncluded ? (
         <p className="offer-summary-note">
-          Optional extra AI receptionist minutes do not purchase additional mobile routing minutes.
-          Once the mobile routing allowance is exhausted, calls route directly to the AI receptionist.
+          {MANAGED_NUMBER_ALLOWANCES} {MANAGED_NUMBER_HOW_CALLS_ROUTE}
         </p>
       ) : null}
       {offer.conditions.guardIncluded || offer.conditions.guardUnitMinor != null ? (

@@ -266,7 +266,7 @@ describe("shared portal product context", () => {
     expect(phase).not.toHaveBeenCalled()
   })
 
-  it("does not duplicate Telloya navigation above a commercial proposal", () => {
+  it("hides the portal Account panel above a commercial proposal so the site header is the only account navigation", () => {
     nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
     nav.search = ""
     const { container } = renderChrome(decision({

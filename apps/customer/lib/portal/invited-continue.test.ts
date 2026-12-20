@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { INVITED_CONTINUE_PORTAL, invitedContinueFromRequests, invitedContinuePath } from "./invited-continue"
+import {
+  INVITED_CONTINUE_PORTAL,
+  invitedContinueFromInvitation,
+  invitedContinuePath,
+  offerContinuePathFromRef,
+  offerContinueRefFromPath,
+} from "./invited-continue"
 import type { OnboardingRequestView } from "./onboarding/types"
 
 function request(overrides: Partial<OnboardingRequestView> = {}): OnboardingRequestView {
@@ -33,14 +39,25 @@ describe("invited continue destination", () => {
     expect(invitedContinuePath(undefined)).toBe(INVITED_CONTINUE_PORTAL)
   })
 
-  it("opens a single eligible offer and otherwise stays on My Products", () => {
-    expect(invitedContinueFromRequests([request()])).toBe("/portal/onboarding/offer/VC-26-T49EBU")
-    expect(invitedContinueFromRequests([
-      request(),
-      request({ offerRef: "VC-26-AB2347", businessName: "North Yard" }),
-    ])).toBe(INVITED_CONTINUE_PORTAL)
-    expect(invitedContinueFromRequests([request({ offerState: "accepted" })])).toBe(INVITED_CONTINUE_PORTAL)
-    expect(invitedContinueFromRequests([request({ offerRef: null, offerState: null })])).toBe(INVITED_CONTINUE_PORTAL)
-    expect(invitedContinueFromRequests([])).toBe(INVITED_CONTINUE_PORTAL)
+  it("opens the eligible offer bound to the redeemed invitation, including when the customer has another offer", () => {
+    const bakery = request()
+    const yard = request({ offerRef: "VC-26-AB2347", businessName: "North Yard" })
+    expect(invitedContinueFromInvitation([bakery, yard], "VC-26-AB2347")).toBe("/portal/onboarding/offer/VC-26-AB2347")
+    expect(invitedContinueFromInvitation([bakery, yard], "VC-26-T49EBU")).toBe("/portal/onboarding/offer/VC-26-T49EBU")
+    expect(invitedContinueFromInvitation([bakery], "VC-26-T49EBU")).toBe("/portal/onboarding/offer/VC-26-T49EBU")
+    expect(invitedContinueFromInvitation([bakery, yard], "VC-26-ZZZZZZ")).toBe(INVITED_CONTINUE_PORTAL)
+    expect(invitedContinueFromInvitation([bakery], null)).toBe(INVITED_CONTINUE_PORTAL)
+    expect(invitedContinueFromInvitation([request({ offerState: "accepted" })], "VC-26-T49EBU")).toBe(INVITED_CONTINUE_PORTAL)
+    expect(invitedContinueFromInvitation([request({ offerRef: null, offerState: null })], "VC-26-T49EBU")).toBe(INVITED_CONTINUE_PORTAL)
+    expect(invitedContinueFromInvitation([], "VC-26-T49EBU")).toBe(INVITED_CONTINUE_PORTAL)
+  })
+
+  it("reads an offer reference only from an allowlisted proposal path", () => {
+    expect(offerContinueRefFromPath("/portal/onboarding/offer/VC-26-T49EBU")).toBe("VC-26-T49EBU")
+    expect(offerContinueRefFromPath("/portal/onboarding/offer/visual")).toBeNull()
+    expect(offerContinueRefFromPath("/portal/onboarding/offer/VC-26-T49EBU/extra")).toBeNull()
+    expect(offerContinueRefFromPath("/portal")).toBeNull()
+    expect(offerContinuePathFromRef("VC-26-T49EBU")).toBe("/portal/onboarding/offer/VC-26-T49EBU")
+    expect(offerContinuePathFromRef("not-an-offer")).toBe(INVITED_CONTINUE_PORTAL)
   })
 })

@@ -2690,11 +2690,14 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Forward-only customer onboarding eligibility that reuses
-    // commercial_offer_classify_v1, plus Managed Business Number services and
-    // email display. Not applied on DEV. Do not apply it until the owner
-    // approves this file. It does not change catalogue prices, Stripe,
-    // telephony, DEV offer rows, or approved agreements. Do not replay
-    // 20261103120000, 20261202200000, 20261218230000, or 20261220190000.
+    // commercial_offer_classify_v1, plus Managed Business Number services,
+    // invitation-bound offer continue, and dual-wording email validation.
+    // Apply SQL before the Customer application that calls
+    // public.customer_portal_invitation_offer_ref_v1. Not applied on DEV.
+    // Do not apply it until the owner approves this file. It does not change
+    // catalogue prices, Stripe, telephony, DEV offer rows, or approved
+    // agreements. Do not replay 20261103120000, 20261202200000,
+    // 20261218230000, or 20261220190000.
     version: "20261220200000",
     filename: "20261220200000_customer_offer_eligibility_managed_number_v1.sql",
     step: "Customer offer eligibility Managed Business Number",
@@ -2704,7 +2707,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     safeToReplay: false,
     verification: {
       category: "Customer offer eligibility Managed Business Number",
-      probe: "public.customer_portal_onboarding_status_v1",
+      probe: "public.customer_portal_invitation_offer_ref_v1",
     },
   },
 ]

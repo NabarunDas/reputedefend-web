@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from "next/server"
 import { ACTION_UNAVAILABLE, isPublicRead, privateResponseHeaders } from "./lib/access"
 import { actionSessionFromToken } from "./lib/backend"
 import { sessionCookie } from "./lib/config"
-import { invitedLoginAvailable, portalAvailable, portalSessionCookieName } from "./lib/portal/config"
+import {
+  invitedLoginAvailable,
+  PORTAL_PENDING_SECONDS,
+  portalAvailable,
+  portalContinueCookieName,
+  portalCookieOptions,
+  portalSessionCookieName,
+} from "./lib/portal/config"
+import { offerContinueRefFromPath } from "./lib/portal/invited-continue"
 import { parseProductContext } from "./lib/portal/product-context"
 import { portalSessionFromToken } from "./lib/portal/session"
 
@@ -30,6 +38,17 @@ function redirectTo(request: NextRequest, pathname: string, search = "") {
   destination.pathname = pathname
   destination.search = search
   return NextResponse.redirect(destination, 303)
+}
+
+function redirectToLogin(request: NextRequest, search = "") {
+  const response = redirectTo(request, "/login", search)
+  const offerRef = offerContinueRefFromPath(request.nextUrl.pathname)
+  if (!offerRef) return response
+  response.cookies.set(portalContinueCookieName(), offerRef, {
+    ...portalCookieOptions(),
+    maxAge: PORTAL_PENDING_SECONDS,
+  })
+  return response
 }
 
 function portalTokenShape(token: string | undefined): token is string {
@@ -114,7 +133,7 @@ export async function proxy(request: NextRequest) {
     const portalToken = request.cookies.get(portalSessionCookieName())?.value
     if (!portalOn) response = redirectTo(request, "/")
     else if (await portalSessionFromToken(portalToken)) response = proceed(request)
-    else response = redirectTo(request, "/login", portalTokenShape(portalToken) ? "?ended=security" : "")
+    else response = redirectToLogin(request, portalTokenShape(portalToken) ? "?ended=security" : "")
   } else if (portalMutation || portalRead) {
     if (!portalOn) response = NextResponse.json({ message: ACTION_UNAVAILABLE }, { status: 404 })
     else if (await portalSessionFromToken(request.cookies.get(portalSessionCookieName())?.value)) response = proceed(request)

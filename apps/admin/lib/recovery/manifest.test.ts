@@ -299,7 +299,7 @@ describe("the migration chain manifest", () => {
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
       category: "Customer offer eligibility Managed Business Number",
-      probe: "public.customer_portal_onboarding_status_v1",
+      probe: "public.customer_portal_invitation_offer_ref_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

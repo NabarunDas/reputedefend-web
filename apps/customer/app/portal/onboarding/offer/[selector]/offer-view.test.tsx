@@ -282,7 +282,9 @@ describe("commercial offer presentation", () => {
     expect(screen.getAllByText(/1,000 mobile routing minutes/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/300 AI receptionist minutes each month/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/do not purchase additional mobile routing minutes/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/route directly to the AI receptionist/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Your existing mobile rings first/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/If you cannot answer, Telloya answers/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/route directly to the AI receptionist, subject to your AI receptionist minutes/).length).toBeGreaterThan(0)
 
     cleanup()
     const { offerVersion: _offerVersion, ...priced } = telloya

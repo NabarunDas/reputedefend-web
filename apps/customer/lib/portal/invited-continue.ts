@@ -1,9 +1,11 @@
 /**
- * Server-validated destination after invitation authentication.
+ * Server-validated destination after authentication.
  *
  * The client may only follow `/portal` or one offer path whose selector
  * matches the issued public reference. Anything else falls back to `/portal`.
- * This is not a redirect parameter from the invitation token or query string.
+ * Invitation continue is bound to the redeemed invitation's onboarding
+ * request. Returning-customer continue is bound to a proxy-set offer
+ * reference, then re-checked against that customer's eligible offers.
  */
 import { OFFER_REF } from "./onboarding/offer-types"
 import type { OnboardingRequestView } from "./onboarding/types"
@@ -20,12 +22,27 @@ export function invitedContinuePath(value: unknown): string {
   return value
 }
 
-export function invitedContinueFromRequests(requests: readonly OnboardingRequestView[]): string {
-  const eligible = requests.filter(request =>
+export function offerContinueRefFromPath(pathname: string): string | null {
+  const match = OFFER_CONTINUE.exec(pathname)
+  if (!match || !OFFER_REF.test(match[1])) return null
+  return match[1]
+}
+
+export function offerContinuePathFromRef(value: unknown): string {
+  if (typeof value !== "string" || !OFFER_REF.test(value)) return INVITED_CONTINUE_PORTAL
+  return `/portal/onboarding/offer/${value}`
+}
+
+/** The eligible offer for one known public reference, not whichever single offer exists. */
+export function invitedContinueFromInvitation(
+  requests: readonly OnboardingRequestView[],
+  offerRef: string | null,
+): string {
+  if (!offerRef || !OFFER_REF.test(offerRef)) return INVITED_CONTINUE_PORTAL
+  const match = requests.find(request =>
     request.offerState === "eligible"
-    && request.offerRef
-    && OFFER_REF.test(request.offerRef)
+    && request.offerRef === offerRef
   )
-  if (eligible.length !== 1 || !eligible[0].offerRef) return INVITED_CONTINUE_PORTAL
-  return `/portal/onboarding/offer/${eligible[0].offerRef}`
+  if (!match?.offerRef) return INVITED_CONTINUE_PORTAL
+  return `/portal/onboarding/offer/${match.offerRef}`
 }

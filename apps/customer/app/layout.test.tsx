@@ -253,7 +253,7 @@ describe("customer layout", () => {
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
   })
 
-  it("hides the site header above a commercial proposal so the offer sits higher", () => {
+  it("keeps one compact branded header with Account and Sign out on a commercial proposal", () => {
     nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
     const { container } = render(
       <PortalChromeProvider decision={{
@@ -268,8 +268,11 @@ describe("customer layout", () => {
         <CustomerHeader initialPathname="/portal/onboarding/offer/VC-26-T49EBU" />
       </PortalChromeProvider>,
     )
-    expect(container.querySelector("header")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Account menu" })).toBeNull()
+    expect(container.querySelector("header.customer-header")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
+    expect(screen.getByRole("menuitem", { name: "Account" }).getAttribute("href")).toMatch(/^\/portal\/account/)
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()
   })
 
   it("hides the marketing header and uses a compact footer on login routes", () => {

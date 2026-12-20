@@ -19,6 +19,7 @@ import {
   PORTAL_SESSION_SECONDS,
   invitedLoginAvailable,
   portalAvailable,
+  portalContinueCookieName,
   portalCookieOptions,
   portalInviteCookieName,
   portalPendingCookieName,
@@ -27,7 +28,7 @@ import {
 import { productsHubEnabled } from "./products-hub"
 import { commercialOfferReadEnabled, onboardingStatusReadEnabled } from "./onboarding/flag"
 import { parseOnboardingStatus } from "./onboarding/types"
-import { INVITED_CONTINUE_PORTAL, invitedContinueFromRequests, invitedContinuePath } from "./invited-continue"
+import { INVITED_CONTINUE_PORTAL, invitedContinueFromInvitation, offerContinuePathFromRef } from "./invited-continue"
 import { portalSessionFromToken, type PortalSession } from "./session"
 
 const refused = (http = 401) =>
@@ -98,12 +99,18 @@ function withPending(response: NextResponse, pending: string) {
   return response
 }
 
+function clearContinueCookie(response: NextResponse) {
+  const options = portalCookieOptions()
+  response.cookies.set(portalContinueCookieName(), "", { ...options, maxAge: 0 })
+  return response
+}
+
 function clearPortalCookies(response: NextResponse) {
   const options = portalCookieOptions()
   response.cookies.set(portalSessionCookieName(), "", { ...options, maxAge: 0 })
   response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
   response.cookies.set(portalInviteCookieName(), "", { ...options, maxAge: 0 })
-  return response
+  return clearContinueCookie(response)
 }
 
 type LoginStart = { status?: string; email?: string; customerId?: string }
@@ -205,11 +212,18 @@ export async function verifyLogin(request: NextRequest) {
     if (finished.status !== "ok") return verifyDenied()
     const session = await service.rpc<Record<string, unknown> | null>("customer_portal_session_v1", { p_token_hash: tokenHash(token) })
     if (!session) return verifyDenied()
-    const response = NextResponse.json({ status: "ok" }, { headers: privateResponseHeaders })
+    const continuePath = await returningOfferContinuePath(
+      tokenHash(token),
+      request.cookies.get(portalContinueCookieName())?.value,
+    )
+    const payload = continuePath === INVITED_CONTINUE_PORTAL
+      ? { status: "ok" }
+      : { status: "ok", continuePath }
+    const response = NextResponse.json(payload, { headers: privateResponseHeaders })
     const options = portalCookieOptions()
     response.cookies.set(portalSessionCookieName(), token, { ...options, maxAge: PORTAL_SESSION_SECONDS })
     response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
-    return response
+    return clearContinueCookie(response)
   } catch { return verifyDenied() }
 }
 
@@ -225,7 +239,7 @@ function withInvite(response: NextResponse, pending: string, invitationHash: str
   const options = portalCookieOptions()
   response.cookies.set(portalPendingCookieName(), pending, { ...options, maxAge: PORTAL_PENDING_SECONDS })
   response.cookies.set(portalInviteCookieName(), invitationHash, { ...options, maxAge: PORTAL_PENDING_SECONDS })
-  return response
+  return clearContinueCookie(response)
 }
 
 function invitedCookies(request: NextRequest) {
@@ -310,7 +324,7 @@ export async function verifyInvitedLogin(request: NextRequest) {
     if (finished.status !== "ok") return invitedVerifyDenied()
     const session = await service.rpc<Record<string, unknown> | null>("customer_portal_session_v1", { p_token_hash: tokenHash(token) })
     if (!session) return invitedVerifyDenied()
-    const continuePath = await invitedOfferContinuePath(tokenHash(token))
+    const continuePath = await invitedOfferContinuePath(tokenHash(token), cookies.invitationHash)
     const payload = continuePath === INVITED_CONTINUE_PORTAL
       ? { status: "ok" }
       : { status: "ok", continuePath }
@@ -319,11 +333,31 @@ export async function verifyInvitedLogin(request: NextRequest) {
     response.cookies.set(portalSessionCookieName(), token, { ...options, maxAge: PORTAL_SESSION_SECONDS })
     response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
     response.cookies.set(portalInviteCookieName(), "", { ...options, maxAge: 0 })
-    return response
+    return clearContinueCookie(response)
   } catch { return invitedVerifyDenied() }
 }
 
-async function invitedOfferContinuePath(sessionHash: string): Promise<string> {
+async function invitedOfferContinuePath(sessionHash: string, invitationHash: string): Promise<string> {
+  if (!productsHubEnabled() || !onboardingStatusReadEnabled() || !commercialOfferReadEnabled()) {
+    return INVITED_CONTINUE_PORTAL
+  }
+  try {
+    const bound = await backend().rpc<{ offerRef?: string } | null>("customer_portal_invitation_offer_ref_v1", {
+      p_token_hash: sessionHash,
+      p_invitation_hash: invitationHash,
+    })
+    const row = await backend().rpc<unknown>("customer_portal_onboarding_status_v1", { p_token_hash: sessionHash })
+    const parsed = parseOnboardingStatus(row)
+    if (!parsed) return INVITED_CONTINUE_PORTAL
+    return invitedContinueFromInvitation(parsed.requests, bound?.offerRef ?? null)
+  } catch {
+    return INVITED_CONTINUE_PORTAL
+  }
+}
+
+async function returningOfferContinuePath(sessionHash: string, offerRef: unknown): Promise<string> {
+  const path = offerContinuePathFromRef(offerRef)
+  if (path === INVITED_CONTINUE_PORTAL) return INVITED_CONTINUE_PORTAL
   if (!productsHubEnabled() || !onboardingStatusReadEnabled() || !commercialOfferReadEnabled()) {
     return INVITED_CONTINUE_PORTAL
   }
@@ -331,7 +365,7 @@ async function invitedOfferContinuePath(sessionHash: string): Promise<string> {
     const row = await backend().rpc<unknown>("customer_portal_onboarding_status_v1", { p_token_hash: sessionHash })
     const parsed = parseOnboardingStatus(row)
     if (!parsed) return INVITED_CONTINUE_PORTAL
-    return invitedContinuePath(invitedContinueFromRequests(parsed.requests))
+    return invitedContinueFromInvitation(parsed.requests, typeof offerRef === "string" ? offerRef : null)
   } catch {
     return INVITED_CONTINUE_PORTAL
   }

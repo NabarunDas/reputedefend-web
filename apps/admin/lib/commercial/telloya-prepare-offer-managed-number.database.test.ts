@@ -786,4 +786,37 @@ describe("Telloya prepare-offer Managed Business Number", () => {
       "not-a-staff-token", invited.customer_id,
     ])).toMatchObject({ status: "unauthorized" })
   })
+
+  it("accepts queued offer bodies that still use the pre-display Managed Business Number wording", async () => {
+    const managed = "Managed Business Number included at £9.99 / month with 1,000 mobile routing minutes"
+    const href = `${developOrigin}/portal/onboarding/offer/VC-26-T49EBU`
+    const composed = (await db.query<{ value: { subject: string; text: string; html: string } }>(
+      `select admin_private.telloya_offer_compose_v1(
+        'TY-26-2MJESY', 'Alex', 'Growth', '300 AI receptionist minutes',
+        '£79.00', 'Not included', '£88.99', null, false, $1, $2
+      ) as value`,
+      [href, managed],
+    )).rows[0].value
+    expect(composed.text).toContain("Included at £9.99")
+    expect(composed.text).not.toContain("Managed Business Number included at")
+    const oldText = composed.text.replaceAll("Included at £9.99", "Managed Business Number included at £9.99")
+    const oldHtml = composed.html.replaceAll("Included at £9.99", "Managed Business Number included at £9.99")
+    expect(oldText).toContain("Managed Business Number included at £9.99")
+    const accepted = (await db.query<{ value: string | null }>(
+      `select admin_private.telloya_offer_body_reason_v1(
+        'TY-26-2MJESY', 'Growth', '300 AI receptionist minutes',
+        '£79.00', 'Not included', '£88.99', $1, $2, $3, $4, $5
+      ) as value`,
+      [href, composed.subject, oldText, oldHtml, managed],
+    )).rows[0].value
+    expect(accepted).toBeNull()
+    const current = (await db.query<{ value: string | null }>(
+      `select admin_private.telloya_offer_body_reason_v1(
+        'TY-26-2MJESY', 'Growth', '300 AI receptionist minutes',
+        '£79.00', 'Not included', '£88.99', $1, $2, $3, $4, $5
+      ) as value`,
+      [href, composed.subject, composed.text, composed.html, managed],
+    )).rows[0].value
+    expect(current).toBeNull()
+  })
 })

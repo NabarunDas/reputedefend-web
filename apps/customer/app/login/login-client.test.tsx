@@ -7,9 +7,11 @@ import { LoginClient } from "./login-client"
 
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 const replaceDocument = vi.hoisted(() => vi.fn())
+const replaceContinue = vi.hoisted(() => vi.fn())
 vi.mock("next/navigation", () => ({ useRouter: () => router }))
 vi.mock("@/lib/portal/account/document", () => ({
   replaceAuthenticatedDocument: replaceDocument,
+  replaceInvitedContinueDocument: replaceContinue,
 }))
 vi.mock("next/image", () => ({
   default: ({ alt, src, className }: { alt?: string; src: string; className?: string }) => (
@@ -25,6 +27,7 @@ beforeEach(() => {
   fetchMock.mockReset()
   router.push.mockReset()
   replaceDocument.mockReset()
+  replaceContinue.mockReset()
   window.localStorage.clear()
   window.sessionStorage.clear()
 })
@@ -239,9 +242,24 @@ describe("portal login OTP slots", () => {
     fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledTimes(1))
     expect(replaceDocument).toHaveBeenCalledWith("portal")
+    expect(replaceContinue).not.toHaveBeenCalled()
     expect(router.push).not.toHaveBeenCalled()
     expect(screen.getByRole("heading", { name: "You're signed in" })).toBeTruthy()
     expect(screen.getByText("Opening your customer space.")).toBeTruthy()
     expect(verifyCalls()).toHaveLength(1)
+  })
+
+  it("opens the server-validated proposal after ordinary OTP when the destination is returned", async () => {
+    const code = await openCodeScreen()
+    fireEvent.change(code, { target: { value: "12345678" } })
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "ok", continuePath: "/portal/onboarding/offer/VC-26-T49EBU" }),
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
+    await waitFor(() => expect(replaceContinue).toHaveBeenCalledTimes(1))
+    expect(replaceContinue).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-T49EBU")
+    expect(replaceDocument).not.toHaveBeenCalled()
   })
 })

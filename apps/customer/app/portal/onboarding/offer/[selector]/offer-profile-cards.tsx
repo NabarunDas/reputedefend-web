@@ -1,5 +1,6 @@
 import Image from "next/image"
 import type { AcceptedOffer, CommercialOfferRead, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+import { MANAGED_NUMBER_ALLOWANCES, MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
 type LimitedOffer = ShownOffer | Extract<
@@ -206,9 +207,7 @@ export function IncludedServicesCard({ offer }: { offer: ShownOffer }) {
       </ul>
       {managed ? (
         <p className="offer-service-note">
-          AI receptionist minutes and mobile routing minutes are separate allowances.
-          Calls ring your existing mobile first while mobile routing minutes remain.
-          Once that allowance is exhausted, calls route directly to the AI receptionist.
+          {MANAGED_NUMBER_ALLOWANCES} {MANAGED_NUMBER_HOW_CALLS_ROUTE}
         </p>
       ) : null}
     </section>

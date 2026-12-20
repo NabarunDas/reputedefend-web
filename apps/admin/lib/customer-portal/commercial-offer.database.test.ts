@@ -130,10 +130,12 @@ async function offer(options: {
   managed?: boolean
   state?: string
   replica?: boolean
+  planReplica?: boolean
 }) {
   const product = options.product ?? "TELLOYA"
   const terms = options.terms ?? `${product}-TERMS-${options.ref.slice(-4)}`
   const quantity = Math.max(options.locations?.length ?? (product === "COMPLETE" ? 1 : 2), 1)
+  if (options.planReplica) await db.exec("set local session_replication_role = replica")
   const planId = await plan({
     product,
     cadence: options.cadence,
@@ -142,6 +144,7 @@ async function offer(options: {
     approve: options.approvePlan !== false && !options.replica,
     limit: product === "COMPLETE" ? 1 : quantity,
   })
+  if (options.planReplica) await db.exec("set local session_replication_role = origin")
   if (options.agreementStatus !== "none") {
     await agreement(product, terms, options.agreementStatus ?? "APPROVED")
   }
@@ -358,6 +361,12 @@ describe("customer commercial offer acceptance", () => {
               has_function_privilege('service_role', 'public.customer_portal_commercial_offer_command_v1(text, uuid, text, jsonb)', 'EXECUTE') as service_ok`,
     )
     expect(commandPrivilege[0]).toEqual({ anon_ok: false, service_ok: true })
+    const invitationPrivilege = await rows<{ anon_ok: boolean; auth_ok: boolean; service_ok: boolean }>(
+      `select has_function_privilege('anon', 'public.customer_portal_invitation_offer_ref_v1(text, text)', 'EXECUTE') as anon_ok,
+              has_function_privilege('authenticated', 'public.customer_portal_invitation_offer_ref_v1(text, text)', 'EXECUTE') as auth_ok,
+              has_function_privilege('service_role', 'public.customer_portal_invitation_offer_ref_v1(text, text)', 'EXECUTE') as service_ok`,
+    )
+    expect(invitationPrivilege[0]).toEqual({ anon_ok: false, auth_ok: false, service_ok: true })
   })
 
   it("shows one customer's eligible Telloya and Complete offers, and hides another customer's offer", async () => {
@@ -696,6 +705,95 @@ describe("customer commercial offer acceptance", () => {
       },
     })
     expect(await read(samSession, prepared.ref)).toEqual({ status: "unavailable" })
+  })
+
+  it("binds invitation continue to the redeemed request when the customer has another eligible offer", async () => {
+    const bakeryOffer = await offer({
+      ref: "VC-26-T49EBU",
+      amount: 8899,
+      managed: true,
+      locations: [high],
+    })
+    const yardOffer = await offer({
+      ref: "VC-26-YARD7Y",
+      amount: 8899,
+      managed: true,
+      business: yard,
+      locations: [yardLoc],
+      planReplica: true,
+    })
+    const invitationHash = hash(token())
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.onboarding_invitations(
+         token_hash, onboarding_request_id, email_snapshot, customer_id, expires_at
+       ) values ($1, $2, 'alex.onboarding@example.com', $3, now() + interval '7 days')`,
+      [invitationHash, yardOffer.request, alex],
+    )
+    await db.query(
+      `update admin_private.onboarding_invitations
+       set consumed_at = now(), mailbox_proved_at = now()
+       where token_hash = $1`,
+      [invitationHash],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [alexSession, invitationHash],
+    )).toEqual({ offerRef: "VC-26-YARD7Y" })
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [samSession, invitationHash],
+    )).toBeNull()
+    expect(JSON.stringify(await rpc("customer_portal_onboarding_status_v1", [alexSession]))).toContain(bakeryOffer.ref)
+  })
+
+  it("does not bind a redeemed invitation that is unrelated to a commercial proposal", async () => {
+    const request = randomUUID()
+    const invitationHash = hash(token())
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.onboarding_requests(
+        id, customer_id, business_id, email_snapshot, product_code, plan_family, state
+      ) values ($1, $2, $3, 'alex.onboarding@example.com', 'TELLOYA', 'VOICE', 'RECEIVED')`,
+      [request, alex, pendingShop],
+    )
+    await db.query(
+      `insert into admin_private.onboarding_invitations(
+         token_hash, onboarding_request_id, email_snapshot, customer_id, expires_at
+       ) values ($1, $2, 'alex.onboarding@example.com', $3, now() + interval '7 days')`,
+      [invitationHash, request, alex],
+    )
+    await db.query(
+      `update admin_private.onboarding_invitations
+       set consumed_at = now(), mailbox_proved_at = now()
+       where token_hash = $1`,
+      [invitationHash],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [alexSession, invitationHash],
+    )).toBeNull()
+    const eligible = await offer({
+      ref: "VC-26-UNUSEY",
+      amount: 8899,
+      managed: true,
+      locations: [high],
+    })
+    const unusedHash = hash(token())
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.onboarding_invitations(
+         token_hash, onboarding_request_id, email_snapshot, customer_id, expires_at
+       ) values ($1, $2, 'alex.onboarding@example.com', $3, now() + interval '7 days')`,
+      [unusedHash, eligible.request, alex],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [alexSession, unusedHash],
+    )).toBeNull()
   })
 
   it("keeps unverified membership, withdrawn, expired, and other-customer offers undiscoverable", async () => {

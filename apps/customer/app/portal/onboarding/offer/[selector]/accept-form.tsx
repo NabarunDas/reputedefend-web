@@ -9,6 +9,7 @@ import {
   overageRateLabel,
 } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+import { MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
 
 function money(minor: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -236,7 +237,7 @@ export function AcceptOfferForm({
             Extra AI receptionist minutes are {overageRateLabel(offer.conditions.overageRateMinor)} per minute.
             Only charged for additional AI receptionist minutes you actually use, up to a limit you set.
             {offer.conditions.managedBusinessNumberIncluded
-              ? " This does not purchase additional mobile routing minutes. Once the mobile routing allowance is exhausted, calls route directly to the AI receptionist."
+              ? ` This does not purchase additional mobile routing minutes. ${MANAGED_NUMBER_HOW_CALLS_ROUTE}`
               : ""}
           </p>
           <div className="offer-overage-choices" role="radiogroup" aria-labelledby={overageGroupId}>

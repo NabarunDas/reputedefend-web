@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { EnquiryPayload } from "./model"
 import {
   generatedTelloyaDetailsSummary,
+  humanAgreedConnectionMethod,
   humanConnectionPreference,
   humanCountryLabel,
   humanSpeakingStyle,
@@ -10,6 +11,7 @@ import {
   isTelloyaEnquiry,
   leftoverTelloyaDetails,
   operatingLocationPrefill,
+  telephoneConnectionAgreementCopy,
   telloyaEnquiryKindLabel,
 } from "./telloya-presentation"
 
@@ -53,6 +55,16 @@ describe("Telloya enquiry presentation helpers", () => {
     expect(operatingLocationPrefill("", "")).toBe("Primary location")
     expect(humanConnectionPreference("managed")).toBe("Dedicated business number")
     expect(humanConnectionPreference("existing")).toBe("Keep existing telephone number")
+    expect(humanAgreedConnectionMethod("managed_business_number")).toBe("Dedicated business number")
+    expect(humanAgreedConnectionMethod("existing_forwarding")).toBe("Keep existing telephone number")
+    expect(humanAgreedConnectionMethod("")).toBe("")
+    expect(telephoneConnectionAgreementCopy({
+      connectionPreference: "managed",
+    })).toBe("Connection method not yet agreed. Initial enquiry preference: Dedicated business number.")
+    expect(telephoneConnectionAgreementCopy({
+      agreedConnectionMethod: "existing_forwarding",
+      connectionPreference: "managed",
+    })).toBe("Customer agreed connection method: Keep existing telephone number.")
   })
 
   it("shows human-readable voice, style and country values", () => {

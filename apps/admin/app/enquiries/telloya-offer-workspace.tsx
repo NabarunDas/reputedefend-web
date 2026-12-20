@@ -26,7 +26,7 @@ import {
   purchaserStatusLabel,
   type QuoteReadiness,
 } from "@/lib/case-journey/quote-readiness"
-import { humanConnectionPreference, operatingLocationPrefill } from "@/lib/enquiries/telloya-presentation"
+import { operatingLocationPrefill, telephoneConnectionAgreementCopy } from "@/lib/enquiries/telloya-presentation"
 import { CommandForm, Reason } from "../records/forms"
 import { PurchaserForm } from "../commercial/purchaser-form"
 import { TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
@@ -82,6 +82,7 @@ export function TelloyaOfferWorkspace({
   country = "",
   locationHint = "",
   connectionPreference,
+  agreedConnectionMethod,
   managedBusinessNumberEnabled = false,
 }: {
   enquiryId: string
@@ -94,6 +95,7 @@ export function TelloyaOfferWorkspace({
   country?: string
   locationHint?: string
   connectionPreference?: string
+  agreedConnectionMethod?: string
   managedBusinessNumberEnabled?: boolean
 }) {
   const router = useRouter()
@@ -117,6 +119,8 @@ export function TelloyaOfferWorkspace({
     recipient: string | null
     previewMode: "draft_estimate" | "approved_offer"
     sendable: boolean
+    againstDraftVersion: number
+    againstOfferVersion: number
   } | null>(null)
   const previewKey = useRef(newKey())
   const supported = onboarding.supported ? onboarding : null
@@ -220,7 +224,22 @@ export function TelloyaOfferWorkspace({
       : `Official offer total ${pounds(total)} per month. ${parts.join(" plus ")}.`
   }
   const issuedOffer = offerReady
+  const offerVersion = offer.availability === "ready" ? offer.version : 0
+  const previewMatchesVersions = preview != null
+    && preview.againstDraftVersion === persistedDraft.version
+    && preview.againstOfferVersion === offerVersion
   const previewOutdated = unsavedChanges && persistedDraft.version > 0
+  const previewCurrent = previewMatchesVersions && !unsavedChanges
+
+  useEffect(() => {
+    setPreview(current => {
+      if (!current) return current
+      if (current.againstDraftVersion !== persistedDraft.version || current.againstOfferVersion !== offerVersion) {
+        return null
+      }
+      return current
+    })
+  }, [persistedDraft.version, offerVersion])
 
   useEffect(() => {
     if (!workspace.needsReconciliation) return
@@ -336,6 +355,8 @@ export function TelloyaOfferWorkspace({
         recipient: typeof body.recipient === "string" ? body.recipient : null,
         previewMode,
         sendable: false,
+        againstDraftVersion: persistedDraft.version,
+        againstOfferVersion: offer.availability === "ready" ? offer.version : 0,
       })
       setPreviewMessage(
         typeof body.message === "string"
@@ -394,6 +415,8 @@ export function TelloyaOfferWorkspace({
       }
       setDraft(saved)
       setPersistedDraft(saved)
+      setPreview(null)
+      setPreviewMessage(null)
       setDraftMessage(typeof body.message === "string" ? body.message : "Draft saved.")
       router.refresh()
     } catch {
@@ -586,7 +609,7 @@ export function TelloyaOfferWorkspace({
       {managedBusinessNumberEnabled ? <>
         <h3>Telephone connection</h3>
         <p>
-          Customer agreed preference: {humanConnectionPreference(connectionPreference)}.
+          {telephoneConnectionAgreementCopy({ agreedConnectionMethod, connectionPreference })}
           {" "}Existing number remains the default. Chargeable Managed Business Number requires this explicit selection and is not taken from the enquiry preference.
         </p>
         <fieldset disabled={draftLocked}>
@@ -826,9 +849,10 @@ export function TelloyaOfferWorkspace({
         ? "Read-only composition from the issued offer. Preview does not queue or send email."
         : "Read-only composition from the last saved draft. Preview does not queue or send email."}</p>
       {previewOutdated && <p className="notice notice-warning" role="status">Unsaved calculator changes make this preview outdated. Update the draft, then preview again.</p>}
+      {preview && !previewCurrent && !previewOutdated && <p className="notice notice-warning" role="status">The stored email preview is outdated. Preview again to see the current composition.</p>}
       <p><button type="button" onClick={() => void previewEmail()} disabled={previewBusy || persistedDraft.version < 1 || previewOutdated}>Preview email</button></p>
-      {previewMessage && <p className="muted" role="status">{previewMessage}</p>}
-      {preview && <div className="email-preview notice" role="region" aria-label="Offer email preview">
+      {previewMessage && previewCurrent && <p className="muted" role="status">{previewMessage}</p>}
+      {previewCurrent && preview && <div className="email-preview notice" role="region" aria-label="Offer email preview">
         {preview.previewMode === "draft_estimate"
           ? <p role="status"><strong>Illustrative draft — not an approved offer; no email sent</strong></p>
           : <p role="status">Approved-offer composition preview. Nothing was queued or sent.</p>}

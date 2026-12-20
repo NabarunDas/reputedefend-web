@@ -58,9 +58,13 @@ export function TelloyaDemoForm({
     needsAttestation: false,
   }
 
+  const formKey = `demo-${status}-${version}`
+
   if (status === "COMPLETED") {
     if (!pref.needsAttestation) return null
     return <CommandForm
+      key={formKey}
+      resetKey={formKey}
       endpoint="demo"
       actionUrl="/api/enquiries/demo"
       submitLabel="Confirm offer details from completed demo"
@@ -89,6 +93,8 @@ export function TelloyaDemoForm({
   const next = status === "NOT_BOOKED" ? "BOOKED" : "COMPLETED"
   if (next === "BOOKED") {
     return <CommandForm
+      key={formKey}
+      resetKey={formKey}
       endpoint="demo"
       actionUrl="/api/enquiries/demo"
       submitLabel="Mark demo booked"
@@ -112,6 +118,8 @@ export function TelloyaDemoForm({
   }
 
   return <CommandForm
+    key={formKey}
+    resetKey={formKey}
     endpoint="demo"
     actionUrl="/api/enquiries/demo"
     submitLabel="Complete demo & confirm offer details"

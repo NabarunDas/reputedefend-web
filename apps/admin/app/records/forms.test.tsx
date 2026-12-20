@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 const navigation=vi.hoisted(()=>({push:vi.fn(),refresh:vi.fn()}))
 vi.mock("next/navigation",()=>({useRouter:()=>navigation}))
-import { RecordForm, MembershipForm, VerifyContactForm } from "./forms"
+import { CommandForm, RecordForm, MembershipForm, VerifyContactForm } from "./forms"
 const id="22222222-2222-4222-8222-222222222222", business="33333333-3333-4333-8333-333333333333"
 const fetchMock=vi.fn()
 beforeEach(()=>{vi.stubGlobal("fetch",fetchMock);fetchMock.mockReset();navigation.push.mockReset();navigation.refresh.mockReset()})
@@ -34,6 +34,20 @@ describe("record forms",()=>{
   expect(container.querySelector("fieldset")?.disabled).toBe(true)
   fireEvent.submit(container.querySelector("form")!)
   expect(fetchMock).toHaveBeenCalledTimes(1)
+ })
+ it("resets CommandForm when resetKey changes after success and keeps RecordForm locked without one",async()=>{
+  fetchMock.mockResolvedValue({ok:true,status:200,json:async()=>({message:"Saved",id})})
+  const command=render(<CommandForm endpoint="demo" actionUrl="/api/enquiries/demo" resetKey="demo-NOT_BOOKED-0" payload={()=>({status:"BOOKED"})} submitLabel="Mark demo booked" />)
+  fireEvent.submit(command.container.querySelector("form")!)
+  await waitFor(()=>expect(command.container.querySelector("fieldset")?.disabled).toBe(true))
+  command.rerender(<CommandForm endpoint="demo" actionUrl="/api/enquiries/demo" resetKey="demo-BOOKED-1" payload={()=>({status:"COMPLETED"})} submitLabel="Complete demo" />)
+  expect(command.container.querySelector("fieldset")?.disabled).toBe(false)
+  cleanup()
+  const record=render(<RecordForm entity="business" record={{id:business,name:"Business",version:1,website:""}} />)
+  fireEvent.submit(record.container.querySelector("form")!)
+  await waitFor(()=>expect(record.container.querySelector("fieldset")?.disabled).toBe(true))
+  record.rerender(<RecordForm entity="business" record={{id:business,name:"Business",version:2,website:""}} />)
+  expect(record.container.querySelector("fieldset")?.disabled).toBe(true)
  })
  it("refreshes after a successful save and only offers Reload record when the outcome is uncertain",async()=>{
   fetchMock.mockResolvedValue({ok:true,status:200,json:async()=>({message:"Saved",id})})

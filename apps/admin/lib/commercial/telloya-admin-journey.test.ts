@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { telloyaJourneyProgress, telloyaPlanInterestLabel } from "./telloya-admin-journey"
+import {
+  enquiryFollowUpCopy,
+  persistedTelloyaJourney,
+  telloyaJourneyProgress,
+  telloyaPlanInterestLabel,
+} from "./telloya-admin-journey"
 
 describe("Telloya admin journey progress", () => {
   it("uses the same admin flow for a general enquiry and a personalised demonstration", () => {
@@ -79,6 +84,63 @@ describe("Telloya admin journey progress", () => {
       nextAction: "Call the owner on Tuesday about the shopfront photos.",
     })
     expect(authored?.followUp).toContain("shopfront photos")
+  })
+})
+
+describe("persisted Telloya journey overlay", () => {
+  const paidOffer = {
+    availability: "ready" as const,
+    state: "ACTIVE",
+    amendments: [] as { status: string }[],
+    emailQueued: true,
+    agreementAccepted: true,
+    paymentStatus: "paid" as const,
+    provisionState: "FORWARDING_REQUIRED",
+  }
+  const completedDemo = { availability: "ready" as const, status: "COMPLETED" as const }
+
+  it("keeps the banner and progress tracker on the same stage after payment", () => {
+    const snapshot = persistedTelloyaJourney({ source: "telloya" }, completedDemo, paidOffer)
+    const progress = telloyaJourneyProgress(snapshot)
+    expect(progress?.current).toBe("setup")
+    const incomplete = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      offerStatus: "accepted",
+    })
+    expect(incomplete?.current).toBe("agreement")
+    expect(progress?.current).not.toBe(incomplete?.current)
+  })
+})
+
+describe("enquiry follow-up copy", () => {
+  const formatDate = (iso: string) => `uk:${iso}`
+
+  it("preserves ProfileRelaunch and Relaunch Guard next-action text", () => {
+    expect(enquiryFollowUpCopy({
+      telloya: false,
+      nextAction: "Call the owner about the shopfront photos.",
+      nextActionAt: "2026-12-22T09:00:00.000Z",
+      formatDate,
+    })).toBe("Call the owner about the shopfront photos. · uk:2026-12-22T09:00:00.000Z")
+    expect(enquiryFollowUpCopy({
+      telloya: false,
+      nextAction: "",
+      formatDate,
+    })).toBe("No next action recorded.")
+  })
+
+  it("keeps Telloya follow-up on administrator-authored notes", () => {
+    expect(enquiryFollowUpCopy({
+      telloya: true,
+      nextAction: "Mark the demonstration booked after it is arranged offline.",
+      formatDate,
+    })).toBe("No administrator follow-up recorded.")
+    expect(enquiryFollowUpCopy({
+      telloya: true,
+      nextAction: "Call the owner on Tuesday about the shopfront photos.",
+      formatDate,
+    })).toContain("shopfront photos")
   })
 })
 

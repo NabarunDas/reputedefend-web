@@ -51,6 +51,61 @@ export type TelloyaJourneySnapshot = {
   setupStatus?: TelloyaSetupProgress
 }
 
+export type TelloyaJourneyDemoRecord =
+  | { availability: "closed" | "unavailable" }
+  | { availability: "ready"; status: TelloyaDemoStatus }
+
+export type TelloyaJourneyOfferRecord =
+  | { availability: "closed" | "unavailable" | "no_offer" }
+  | {
+      availability: "ready"
+      state: string
+      amendments: { status: string }[]
+      emailQueued?: boolean
+      agreementAccepted?: boolean
+      paymentStatus?: TelloyaPaymentProgress | "failed"
+      provisionState?: string | null
+    }
+
+const ACCEPTED_OFFER_STATES = new Set(["ACCEPTED", "PAYMENT_PENDING", "ACTIVE", "PAUSED", "PAST_DUE", "CANCEL_AT_PERIOD_END"])
+const PAID_OFFER_STATES = new Set(["ACTIVE", "PAUSED", "PAST_DUE", "CANCEL_AT_PERIOD_END"])
+
+export function telloyaSetupProgress(state: string | null | undefined): TelloyaSetupProgress {
+  if (state === "LIVE") return "active"
+  if (state === "READY_FOR_PROVIDER_VERIFICATION") return "ready"
+  if (state === "TEST_REQUIRED" || state === "AWAITING_CONFIRMATION") return "testing"
+  if (state && state !== "NOT_STARTED") return "preparing"
+  return "none"
+}
+
+/** Overlay recorded demo and offer facts onto the enquiry snapshot. Banner and journey must share this. */
+export function persistedTelloyaJourney(
+  snapshot: TelloyaJourneySnapshot,
+  demo: TelloyaJourneyDemoRecord,
+  offer: TelloyaJourneyOfferRecord,
+): TelloyaJourneySnapshot {
+  const next: TelloyaJourneySnapshot = { ...snapshot }
+  if (demo.availability === "ready") next.demoStatus = demo.status
+  if (offer.availability !== "ready") return next
+  const accepted = ACCEPTED_OFFER_STATES.has(offer.state)
+  const offerStatus: TelloyaOfferProgress = offer.amendments.some(item => item.status === "REQUESTED")
+    ? "amendment"
+    : offer.state === "DRAFT"
+      ? "draft"
+      : offer.state === "OFFERED"
+        ? offer.emailQueued ? "sent" : "prepared"
+        : accepted
+          ? "accepted"
+          : "none"
+  next.offerStatus = offerStatus
+  next.agreementAccepted = offer.agreementAccepted ?? accepted
+  next.paymentStatus = offer.paymentStatus === "failed"
+    ? "failed"
+    : offer.paymentStatus ?? (PAID_OFFER_STATES.has(offer.state) ? "paid" : offer.state === "PAYMENT_PENDING" ? "verifying" : "none")
+  next.setupStatus = telloyaSetupProgress(offer.provisionState)
+  return next
+}
+
 export type TelloyaJourneyProgress = {
   telloya: boolean
   planLabel: string
@@ -104,6 +159,20 @@ export function telloyaAdministratorFollowUp(
   const lower = text.toLowerCase()
   if (WORKFLOW_PROMPTS.some(prompt => lower === prompt || lower.startsWith(prompt))) return null
   return nextActionAt ? `${text} · ${nextActionAt}` : text
+}
+
+export function enquiryFollowUpCopy(input: {
+  telloya: boolean
+  nextAction?: string
+  nextActionAt?: string | null
+  formatDate: (iso: string) => string
+}): string {
+  if (input.telloya) {
+    return telloyaAdministratorFollowUp(input.nextAction, input.nextActionAt)
+      ?? "No administrator follow-up recorded."
+  }
+  const action = input.nextAction || "No next action recorded."
+  return input.nextActionAt ? `${action} · ${input.formatDate(input.nextActionAt)}` : action
 }
 
 export function telloyaJourneyProgress(input: TelloyaJourneySnapshot): TelloyaJourneyProgress | null {

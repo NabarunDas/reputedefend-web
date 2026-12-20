@@ -1,14 +1,24 @@
 "use client"
-import { useState, useRef, type FormEvent, type ReactNode } from "react"
+import { useEffect, useState, useRef, type FormEvent, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { recordPath, type Entity, type Membership, type RecordItem } from "@/lib/records/model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "@/lib/admin/reauth-copy"
-export function CommandForm({ endpoint, payload, children, destination, actionUrl, submitLabel = "Save", submitName, submitClass }: { endpoint: string; payload: (form: FormData) => unknown; children?: ReactNode; destination?: (id: string) => string; actionUrl?: string; submitLabel?: string; submitName?: string; submitClass?: string }) {
+export function CommandForm({ endpoint, payload, children, destination, actionUrl, submitLabel = "Save", submitName, submitClass, resetKey }: { endpoint: string; payload: (form: FormData) => unknown; children?: ReactNode; destination?: (id: string) => string; actionUrl?: string; submitLabel?: string; submitName?: string; submitClass?: string; resetKey?: string | number }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("")
   const [uncertain, setUncertain] = useState(false)
   const [completed, setCompleted] = useState(false)
   const commandKey = useRef<string | null>(null)
+  const previousResetKey = useRef(resetKey)
   const router = useRouter()
+  useEffect(() => {
+    if (Object.is(previousResetKey.current, resetKey)) return
+    previousResetKey.current = resetKey
+    setBusy(false)
+    setMessage("")
+    setUncertain(false)
+    setCompleted(false)
+    commandKey.current = null
+  }, [resetKey])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || uncertain || completed) return

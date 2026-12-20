@@ -16,7 +16,7 @@ import { OnboardingPanel } from "../onboarding"
 import { TelloyaEnquiryInterest } from "../telloya-interest"
 import { TelloyaJourney, TelloyaStageBanner } from "../telloya-journey"
 import { TelloyaOfferWorkspace } from "../telloya-offer-workspace"
-import { telloyaJourneyProgress } from "@/lib/commercial/telloya-admin-journey"
+import { enquiryFollowUpCopy, persistedTelloyaJourney, telloyaJourneyProgress } from "@/lib/commercial/telloya-admin-journey"
 import { telloyaManagedBusinessNumberEnabled } from "../../../../telloya/lib/managed-business-number"
 import { Badge, PageHeader } from "../../ui"
 
@@ -57,36 +57,28 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   const needsAttestation = demoStatus === "COMPLETED"
     && (authorityStatus === "missing" || authorityStatus === null)
     && !(onboarding.supported && onboarding.membership === "verified")
-  const offerStatus = offer.availability === "ready"
-    ? (offer.amendments.some(item => item.status === "REQUESTED")
-      ? "amendment" as const
-      : offer.state === "DRAFT"
-        ? "draft" as const
-        : offer.state === "OFFERED"
-          ? (offer.emailQueued ? "sent" as const : "prepared" as const)
-          : ["ACCEPTED", "PAYMENT_PENDING", "ACTIVE", "PAUSED", "PAST_DUE", "CANCEL_AT_PERIOD_END"].includes(offer.state)
-            ? "accepted" as const
-            : "none" as const)
-    : "none" as const
-  const stageProgress = telloyaJourneyProgress({
+  const journeySnapshot = {
     source: p.source,
     requestIntent: p.requestIntent,
     planTier: p.planTier,
     connectionPreference: p.connectionPreference,
+    guardLocationCount: p.guardLocationCount,
     assigned: e.assigned,
     nextAction: e.nextAction,
     nextActionAt: e.nextActionAt,
-    demoStatus: demoStatus ?? undefined,
-    offerStatus,
     purchaserStatus: telloyaSource && onboarding.supported && onboarding.request?.businessId
       ? purchaserReadiness.status
       : undefined,
-  })
+  }
+  const stageProgress = telloyaJourneyProgress(persistedTelloyaJourney(journeySnapshot, demo, offer))
   const locationNote = (p.locations || "").trim()
   const usableLocationNote = locationNote && !isNumericLocationCount(locationNote) ? locationNote : ""
-  const adminFollowUp = stageProgress?.followUp && stageProgress.followUp !== "No follow-up deadline recorded."
-    ? stageProgress.followUp
-    : null
+  const followUpCopy = enquiryFollowUpCopy({
+    telloya: telloyaSource,
+    nextAction: e.nextAction,
+    nextActionAt: e.nextActionAt,
+    formatDate: ukDate,
+  })
   return <section className="page">
     {telloyaLine ? <SetEnquiryLine line="telloya" /> : <SetEnquiryLine line="recovery" />}
     <Link className="back-link" href={telloyaLine ? "/telloya/pipeline" : "/enquiries"}>
@@ -113,19 +105,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       {([["Business Profile", p.businessProfileUrl], ["Review", p.reviewUrl]] as const).map(([label, value]) => { const url = safeWebUrl(value); return url ? <p key={label}><a href={url} target="_blank" rel="noopener noreferrer">Open {label} (new tab)</a></p> : null })}
     </section>
     <TelloyaEnquiryInterest payload={p} enquiryRef={e.enquiryRef} enquiryId={e.id} version={e.version} />
-    <TelloyaJourney snapshot={{
-      source: p.source,
-      requestIntent: p.requestIntent,
-      planTier: p.planTier,
-      connectionPreference: p.connectionPreference,
-      guardLocationCount: p.guardLocationCount,
-      assigned: e.assigned,
-      nextAction: e.nextAction,
-      nextActionAt: e.nextActionAt,
-      purchaserStatus: telloyaSource && onboarding.supported && onboarding.request?.businessId
-        ? purchaserReadiness.status
-        : undefined,
-    }} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} demoHandoff={{
+    <TelloyaJourney snapshot={journeySnapshot} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} demoHandoff={{
       businessName: p.businessName || "",
       locationHint: usableLocationNote,
       country: p.country || "United Kingdom",
@@ -145,6 +125,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       country={p.country}
       locationHint={usableLocationNote}
       connectionPreference={p.connectionPreference}
+      agreedConnectionMethod={p.agreedConnectionMethod}
       managedBusinessNumberEnabled={managedBusinessNumberEnabled}
     />}
     <section className="panel">
@@ -154,7 +135,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
     </section>
     <section className="panel">
       <h2>Follow-up</h2>
-      <p>{adminFollowUp || "No administrator follow-up recorded."}</p>
+      <p>{followUpCopy}</p>
       {e.status !== "converted" && <TriageForm key={e.version} enquiry={e} />}
     </section>
     {onboarding.supported && demoteLegacyOnboarding && <details className="panel">

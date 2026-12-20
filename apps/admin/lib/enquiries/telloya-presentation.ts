@@ -86,6 +86,23 @@ export function humanConnectionPreference(value: string | undefined | null): str
   return "Not recorded"
 }
 
+/** Recorded discussion outcome. Distinct from enquiry `connectionPreference`. */
+export function humanAgreedConnectionMethod(value: string | undefined | null): string {
+  const trimmed = (value ?? "").trim().toLowerCase()
+  if (trimmed === "managed_business_number") return "Dedicated business number"
+  if (trimmed === "existing_forwarding") return "Keep existing telephone number"
+  return ""
+}
+
+export function telephoneConnectionAgreementCopy(input: {
+  agreedConnectionMethod?: string | null
+  connectionPreference?: string | null
+}): string {
+  const agreed = humanAgreedConnectionMethod(input.agreedConnectionMethod)
+  if (agreed) return `Customer agreed connection method: ${agreed}.`
+  return `Connection method not yet agreed. Initial enquiry preference: ${humanConnectionPreference(input.connectionPreference)}.`
+}
+
 /**
  * Rebuild the generated details summary stored for a Telloya enquiry.
  * Structured fields already present this information in Admin.

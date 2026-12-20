@@ -3,7 +3,8 @@ import React from "react"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
-import { TelloyaJourney } from "./telloya-journey"
+import { persistedTelloyaJourney, telloyaJourneyProgress } from "@/lib/commercial/telloya-admin-journey"
+import { TelloyaJourney, TelloyaStageBanner } from "./telloya-journey"
 
 afterEach(() => cleanup())
 
@@ -170,6 +171,39 @@ describe("Telloya journey panel", () => {
     expect(screen.getByText(/Illustrative monthly total £79.00/)).toBeTruthy()
     expect(screen.getByText(/Managed Business Number is not included in this total/)).toBeTruthy()
     expect(screen.queryByText(/£88.99/)).toBeNull()
+  })
+
+  it("shows the same current stage on the banner and progress tracker after payment", () => {
+    const demo = {
+      availability: "ready" as const,
+      enquiryId: "22222222-2222-4222-8222-222222222222",
+      status: "COMPLETED" as const,
+      version: 2,
+      scheduledAt: null,
+      completedAt: "2026-11-12T11:00:00.000Z",
+      timezone: "Europe/London",
+    }
+    const offer = {
+      availability: "ready" as const,
+      subscriptionId: "33333333-3333-4333-8333-333333333333",
+      offerRef: "VC-26-ABCDEF",
+      state: "ACTIVE",
+      version: 4,
+      amendments: [],
+      emailQueued: true,
+      agreementAccepted: true,
+      paymentStatus: "paid" as const,
+      provisionState: "FORWARDING_REQUIRED",
+    }
+    const progress = telloyaJourneyProgress(persistedTelloyaJourney({ source: "telloya" }, demo, offer))
+    expect(progress?.current).toBe("setup")
+    render(<>
+      <TelloyaStageBanner progress={progress!} />
+      <TelloyaJourney snapshot={{ source: "telloya" }} demo={demo} offer={offer} />
+    </>)
+    expect(screen.getByRole("heading", { level: 2, name: "Setup" })).toBeTruthy()
+    expect(screen.getByRole("list", { name: "Telloya progress" }).querySelector('[aria-current="step"]')?.textContent).toContain("Setup")
+    expect(screen.queryByRole("heading", { level: 2, name: "Agreement" })).toBeNull()
   })
 
   it("stays off a legacy enquiry", () => {

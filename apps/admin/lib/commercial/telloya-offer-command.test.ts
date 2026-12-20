@@ -100,6 +100,39 @@ describe("Telloya offer HTTP command", () => {
     expect(mocks.rpc.mock.calls[0][1].p_token).toMatch(/^[a-f0-9]{64}$/)
   })
 
+  it("composes preview from saved-draft composeFields including Managed Business Number", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      status: "ready",
+      previewMode: "draft_estimate",
+      subject: "SQL subject",
+      text: "SQL text £79.00",
+      html: "<p>SQL html £79.00</p>",
+      composeFields: {
+        enquiryRef: "TY-26-Z8MUE7",
+        customerName: "Alex",
+        planLabel: "Growth",
+        minutesText: "300 AI receptionist minutes",
+        basePrice: "£79.00",
+        guardText: "not included",
+        managedNumberText: "Managed Business Number included at £9.99 / month with 1,000 mobile routing minutes",
+        totalPrice: "£88.99",
+        customNotes: "",
+        draftEstimate: true,
+        reviewHref: null,
+      },
+    })
+    const response = await POST(req({ operation: "preview", enquiryId }))
+    const body = await response.json()
+    expect(response.status).toBe(200)
+    expect(body.subject).toContain("[Draft estimate]")
+    expect(body.html).toContain("£88.99")
+    expect(body.html).toContain("Managed Business Number")
+    expect(body.html).toContain("1,000 mobile routing minutes")
+    expect(body.html).toContain("300 AI receptionist minutes")
+    expect(body.text).toContain("Recurring monthly total: £88.99")
+    expect(body.html).not.toContain("SQL html")
+  })
+
   it("previews without CUSTOMER_ORIGIN and still does not send", async () => {
     vi.stubEnv("CUSTOMER_ORIGIN", "")
     mocks.rpc.mockResolvedValueOnce({

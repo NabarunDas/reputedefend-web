@@ -35,6 +35,18 @@ describe("record forms",()=>{
   fireEvent.submit(container.querySelector("form")!)
   expect(fetchMock).toHaveBeenCalledTimes(1)
  })
+ it("refreshes after a successful save and only offers Reload record when the outcome is uncertain",async()=>{
+  fetchMock.mockResolvedValue({ok:true,status:200,json:async()=>({message:"Saved",id})})
+  const {container}=render(<RecordForm entity="business" record={{id:business,name:"Business",version:1,website:""}} />)
+  fireEvent.submit(container.querySelector("form")!)
+  await waitFor(()=>expect(navigation.refresh).toHaveBeenCalled())
+  expect(screen.queryByRole("button",{name:"Reload record"})).toBeNull()
+  cleanup()
+  fetchMock.mockResolvedValue({ok:false,status:500,json:async()=>({message:"Uncertain"})})
+  const retry=render(<RecordForm entity="business" record={{id:business,name:"Business",version:1,website:""}} />)
+  fireEvent.submit(retry.container.querySelector("form")!)
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Reload record"})).toBeTruthy())
+ })
  it("starts new relationships pending and requires an explicit confirmation",()=>{
   render(<MembershipForm customerId={id} businessId={business} />)
   expect((screen.getByLabelText("Relationship status") as HTMLSelectElement).value).toBe("pending")

@@ -55,6 +55,31 @@ describe("Telloya admin journey progress", () => {
     expect(paid?.current).toBe("setup")
     expect(paid?.next).toMatch(/Going live stays blocked/)
   })
+
+  it("makes missing purchaser verification the quote-stage next action", () => {
+    const progress = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      purchaserStatus: "missing",
+    })
+    expect(progress?.current).toBe("quote")
+    expect(progress?.next).toMatch(/purchasing establishment/)
+  })
+
+  it("hides stale workflow prompts from administrator follow-up", () => {
+    const stale = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      nextAction: "Mark the demonstration booked after it is arranged offline.",
+    })
+    expect(stale?.followUp).toBe("No follow-up deadline recorded.")
+    const authored = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      nextAction: "Call the owner on Tuesday about the shopfront photos.",
+    })
+    expect(authored?.followUp).toContain("shopfront photos")
+  })
 })
 
 describe("Telloya plan interest label", () => {

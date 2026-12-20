@@ -76,6 +76,12 @@ describe("buildTelloyaSalesWorkspace", () => {
     expect(workspace?.customerSummary).toContain("Alex Owner")
     expect(workspace?.businessSummary).toContain("Owner Yard")
     expect(workspace?.voiceLocationSummary).toContain("London workshop")
+    expect(buildTelloyaSalesWorkspace({
+      payload: payload({ locations: "1" }),
+      demoStatus: "COMPLETED",
+      onboarding: classifyView,
+      offer: { availability: "no_offer" },
+    })?.voiceLocationSummary).not.toBe("1")
     expect(workspace?.guardInterestSummary).toMatch(/Unticked until Admin chooses/)
     expect(workspace?.illustrativeMonthly).toMatch(/illustrative catalogue total/)
     expect(workspace?.needsReconciliation).toBe(true)

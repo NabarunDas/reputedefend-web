@@ -181,7 +181,7 @@ export function estimateTelloyaDraft(input: {
     summaryLines.push("Enter a Custom monthly amount to calculate the draft total.")
   } else if (planAmountPence !== null) {
     summaryLines.push(`${plan?.name ?? "Plan"} ${formatGbpPence(planAmountPence)} / month`)
-    if (includedMinutes != null) summaryLines.push(`${includedMinutes} included minutes`)
+    if (includedMinutes != null) summaryLines.push(`${includedMinutes} AI receptionist minutes`)
     else if (customApprovalRequired) summaryLines.push("Included minutes still to confirm for Custom")
   }
   if (quantity > 0) {

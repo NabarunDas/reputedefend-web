@@ -7,15 +7,16 @@ import { loadBusinessPurchaserReadiness } from "@/lib/commercial/purchaser-readi
 import { buildTelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-context"
 import { unavailableQuoteReadiness } from "@/lib/case-journey/quote-readiness"
 import { enquiryStates, emailStates } from "@/lib/enquiries/model"
-import { humanCountryLabel, isTelloyaEnquiry, leftoverTelloyaDetails, telloyaEnquiryKindLabel } from "@/lib/enquiries/telloya-presentation"
+import { humanCountryLabel, isNumericLocationCount, isTelloyaEnquiry, leftoverTelloyaDetails, telloyaEnquiryKindLabel } from "@/lib/enquiries/telloya-presentation"
 import { ukDate } from "@/lib/admin/activity"
 import { safeWebUrl } from "@/lib/records/model"
 import { EnquiryWebsiteRow } from "../enquiry-website"
 import { TriageForm, ConversionForm } from "../forms"
 import { OnboardingPanel } from "../onboarding"
 import { TelloyaEnquiryInterest } from "../telloya-interest"
-import { TelloyaJourney } from "../telloya-journey"
+import { TelloyaJourney, TelloyaStageBanner } from "../telloya-journey"
 import { TelloyaOfferWorkspace } from "../telloya-offer-workspace"
+import { telloyaJourneyProgress } from "@/lib/commercial/telloya-admin-journey"
 import { telloyaManagedBusinessNumberEnabled } from "../../../../telloya/lib/managed-business-number"
 import { Badge, PageHeader } from "../../ui"
 
@@ -56,6 +57,36 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   const needsAttestation = demoStatus === "COMPLETED"
     && (authorityStatus === "missing" || authorityStatus === null)
     && !(onboarding.supported && onboarding.membership === "verified")
+  const offerStatus = offer.availability === "ready"
+    ? (offer.amendments.some(item => item.status === "REQUESTED")
+      ? "amendment" as const
+      : offer.state === "DRAFT"
+        ? "draft" as const
+        : offer.state === "OFFERED"
+          ? (offer.emailQueued ? "sent" as const : "prepared" as const)
+          : ["ACCEPTED", "PAYMENT_PENDING", "ACTIVE", "PAUSED", "PAST_DUE", "CANCEL_AT_PERIOD_END"].includes(offer.state)
+            ? "accepted" as const
+            : "none" as const)
+    : "none" as const
+  const stageProgress = telloyaJourneyProgress({
+    source: p.source,
+    requestIntent: p.requestIntent,
+    planTier: p.planTier,
+    connectionPreference: p.connectionPreference,
+    assigned: e.assigned,
+    nextAction: e.nextAction,
+    nextActionAt: e.nextActionAt,
+    demoStatus: demoStatus ?? undefined,
+    offerStatus,
+    purchaserStatus: telloyaSource && onboarding.supported && onboarding.request?.businessId
+      ? purchaserReadiness.status
+      : undefined,
+  })
+  const locationNote = (p.locations || "").trim()
+  const usableLocationNote = locationNote && !isNumericLocationCount(locationNote) ? locationNote : ""
+  const adminFollowUp = stageProgress?.followUp && stageProgress.followUp !== "No follow-up deadline recorded."
+    ? stageProgress.followUp
+    : null
   return <section className="page">
     {telloyaLine ? <SetEnquiryLine line="telloya" /> : <SetEnquiryLine line="recovery" />}
     <Link className="back-link" href={telloyaLine ? "/telloya/pipeline" : "/enquiries"}>
@@ -65,6 +96,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       title={e.enquiryRef || p.subject || kindLabel} 
       description={<>{e.enquiryRef && `${kindLabel} · `}{enquiryStates[e.status]} · {e.assigned ? "Assigned to administrator" : "Unassigned"} · {ukDate(e.createdAt)}</>} 
     />
+    {stageProgress && <TelloyaStageBanner progress={stageProgress} />}
     <section className="panel">
       <h2>Contact and business</h2>
       <dl className="enquiry-facts">
@@ -74,7 +106,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
         <dt>Business</dt><dd>{p.businessName || "Not recorded"}</dd>
         {p.country && <><dt>Country</dt><dd>{humanCountryLabel(p.country)}</dd></>}
         {telloyaLine && p.trade && <><dt>Trade or service</dt><dd>{p.trade}</dd></>}
-        {telloyaLine && p.locations?.trim() && <><dt>Location note</dt><dd>{p.locations}</dd></>}
+        {telloyaLine && usableLocationNote && <><dt>Location note</dt><dd>{usableLocationNote}</dd></>}
         <EnquiryWebsiteRow value={p.websiteUrl} />
       </dl>
       {leftoverDetails ? <p className="preserve-lines">{leftoverDetails}</p> : null}
@@ -90,9 +122,12 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       assigned: e.assigned,
       nextAction: e.nextAction,
       nextActionAt: e.nextActionAt,
+      purchaserStatus: telloyaSource && onboarding.supported && onboarding.request?.businessId
+        ? purchaserReadiness.status
+        : undefined,
     }} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} demoHandoff={{
       businessName: p.businessName || "",
-      locationHint: (p.locations || "").trim(),
+      locationHint: usableLocationNote,
       country: p.country || "United Kingdom",
       representativeName: p.fullName || "",
       contactVerified: onboarding.supported ? onboarding.contactVerified : false,
@@ -108,6 +143,8 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       purchaserReadiness={purchaserReadiness}
       businessName={p.businessName}
       country={p.country}
+      locationHint={usableLocationNote}
+      connectionPreference={p.connectionPreference}
       managedBusinessNumberEnabled={managedBusinessNumberEnabled}
     />}
     <section className="panel">
@@ -117,7 +154,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
     </section>
     <section className="panel">
       <h2>Follow-up</h2>
-      <p>{e.nextAction || "No next action recorded."}{e.nextActionAt && <> · {ukDate(e.nextActionAt)}</>}</p>
+      <p>{adminFollowUp || "No administrator follow-up recorded."}</p>
       {e.status !== "converted" && <TriageForm key={e.version} enquiry={e} />}
     </section>
     {onboarding.supported && demoteLegacyOnboarding && <details className="panel">

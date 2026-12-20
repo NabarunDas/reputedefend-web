@@ -104,6 +104,8 @@ describe("Telloya journey panel", () => {
     />)
     expect(screen.getByText(/Save or review the personalised quote/)).toBeTruthy()
     expect(screen.getByText(/personalised offer workspace below/)).toBeTruthy()
+    expect(screen.getByText("Completed demonstration")).toBeTruthy()
+    expect(screen.getByText("Setup history")).toBeTruthy()
     expect(screen.queryByText(/Illustrative monthly total/)).toBeNull()
     expect(screen.queryByRole("button", { name: "Send offer" })).toBeNull()
   })

@@ -71,6 +71,14 @@ describe("Telloya premium offer email", () => {
     })
     expect(withAddon?.html).toContain("Managed Business Number")
     expect(withAddon?.html).toContain("£58.99")
+    expect(withAddon?.html).toContain("1,000 mobile routing minutes")
+    expect(withAddon?.text).toContain("Managed Business Number")
+    expect(composeTelloyaOfferEmail({
+      ...sample,
+      minutesText: "300 AI receptionist minutes",
+      managedNumberText: "Managed Business Number included at £9.99 / month with 1,000 mobile routing minutes",
+      totalPrice: "£88.99",
+    })?.text).toContain("Included minutes: 300 AI receptionist minutes")
     expect(composeTelloyaOfferEmail(sample)?.html).not.toContain("Managed Business Number")
   })
 

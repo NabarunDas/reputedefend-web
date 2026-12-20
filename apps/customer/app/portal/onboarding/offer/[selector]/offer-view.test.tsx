@@ -65,7 +65,7 @@ describe("commercial offer presentation", () => {
     expect(screen.getAllByText(/Recurring/).length).toBeGreaterThan(0)
     expect(screen.getAllByText("Applicable tax is not charged on this offer.").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Growth").length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/300 minutes each month/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/300 AI receptionist minutes each month/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Unused minutes do not roll over/).length).toBeGreaterThan(0)
     expect(screen.getAllByText("Relaunch Guard is not active.").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Additional usage not authorised").length).toBeGreaterThan(0)
@@ -259,6 +259,28 @@ describe("commercial offer presentation", () => {
     expect(screen.queryByText(/Relaunch Guard ·/)).toBeNull()
     expect(screen.getAllByText("Not included").length).toBeGreaterThan(0)
     expect(screen.getAllByText("£79.00 per month").length).toBeGreaterThan(0)
+
+    cleanup()
+    render(<OfferView offer={{
+      ...telloya,
+      conditions: {
+        ...ready.conditions,
+        baseAmountMinor: 7900,
+        guardIncluded: false,
+        guardUnitMinor: 999,
+        guardQuantity: 0,
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      },
+      priceMinor: 8899,
+      totalMinor: 8899,
+      guardLocations: [],
+    }} acceptEnabled={false} />)
+    expect(screen.getAllByText("£88.99 per month").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Managed Business Number").length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/1,000 mobile routing minutes/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/300 AI receptionist minutes each month/).length).toBeGreaterThan(0)
 
     cleanup()
     const { offerVersion: _offerVersion, ...priced } = telloya

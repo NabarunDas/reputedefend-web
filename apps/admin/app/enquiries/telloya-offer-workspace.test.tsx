@@ -660,7 +660,8 @@ describe("Telloya offer workspace", () => {
     expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByRole("radio", { name: /Managed Business Number/ }) as HTMLInputElement).checked).toBe(false)
     expect(screen.getByText("£79.00 / month")).toBeTruthy()
-    expect(screen.getByText(/Enquiry preference is shown above and is not this selection/)).toBeTruthy()
+    expect(screen.getByText(/Customer agreed preference: Not recorded/)).toBeTruthy()
+    expect(screen.getByText(/Chargeable Managed Business Number requires this explicit selection/)).toBeTruthy()
   })
 
   it("prices Growth with Managed Business Number and one Guard location", () => {
@@ -727,7 +728,92 @@ describe("Telloya offer workspace", () => {
     const workspaceSource = readFileSync(join(here, "telloya-offer-workspace.tsx"), "utf8")
     expect(page).toContain("telloyaManagedBusinessNumberEnabled()")
     expect(page).toContain("managedBusinessNumberEnabled={managedBusinessNumberEnabled}")
+    expect(page).toContain("connectionPreference={p.connectionPreference}")
+    expect(page).toContain("locationHint={usableLocationNote}")
+    expect(page).toContain("TelloyaStageBanner")
     expect(workspaceSource).not.toContain("telloyaManagedBusinessNumberEnabled")
     expect(workspaceSource).toContain("managedBusinessNumberEnabled")
+  })
+
+  it("shows the customer connection preference next to the quotation selector", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
+      connectionPreference="managed"
+      managedBusinessNumberEnabled
+    />)
+    expect(screen.getByText(/Customer agreed preference: Dedicated business number/)).toBeTruthy()
+    expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it("marks an issued offer and disables preview while unsaved changes make it outdated", () => {
+    const { rerender } = render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [], onboardingStep: "next" })}
+      offer={{
+        availability: "ready",
+        subscriptionId: "33333333-3333-4333-8333-333333333333",
+        offerRef: "VC-26-ABCDEF",
+        state: "OFFERED",
+        version: 1,
+        amendments: [],
+        emailQueued: true,
+      }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByText(/Issued offer/)).toBeTruthy()
+    rerender(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+    />)
+    expect(screen.getByText(/Editable draft/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "basic" } })
+    expect(screen.getByText(/email preview is outdated/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Preview email" })).toHaveProperty("disabled", true)
+  })
+
+  it("includes Managed Business Number in the official saved-draft total", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({
+        needsReconciliation: false,
+        exceptions: [],
+        blockers: [],
+        sendable: true,
+        primaryLabel: "Approve & Send Offer",
+        onboardingStep: "next",
+      })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1, proposedManagedBusinessNumber: true })}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByText(/Official offer total £88\.99 per month/)).toBeTruthy()
+    expect(screen.getAllByText(/Managed Business Number £9\.99/).length).toBeGreaterThan(0)
   })
 })

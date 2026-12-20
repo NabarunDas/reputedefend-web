@@ -290,7 +290,10 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "The offer page returns to My Products and does not query the offer read. My Products does not show a review link.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/customer/lib/portal/onboarding/flag.ts"],
+    readBy: [
+      "apps/customer/app/portal/products/visual/page.tsx",
+      "apps/customer/lib/portal/onboarding/flag.ts",
+    ],
   },
   {
     name: "CUSTOMER_COMMERCIAL_OFFER_ACCEPT_ENABLED",

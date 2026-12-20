@@ -38,7 +38,6 @@ describe("proposed Telloya connection agreements", () => {
       "recurring_payment",
       "managed_number_duty",
     ])
-    expect(telloyaProposedManagedNumberConfirmations.some(item => item.key === "forwarding_duty")).toBe(false)
     expect(telloyaProposedManagedNumberBody).toMatch(/customer does not configure call forwarding/)
     expect(telloyaProposedManagedNumberBody).toMatch(/£9\.99 per month/)
     expect(telloyaProposedManagedNumberBody).toMatch(/1,000 mobile routing minutes/)

@@ -232,16 +232,6 @@ export function TelloyaOfferWorkspace({
   const previewCurrent = previewMatchesVersions && !unsavedChanges
 
   useEffect(() => {
-    setPreview(current => {
-      if (!current) return current
-      if (current.againstDraftVersion !== persistedDraft.version || current.againstOfferVersion !== offerVersion) {
-        return null
-      }
-      return current
-    })
-  }, [persistedDraft.version, offerVersion])
-
-  useEffect(() => {
     if (!workspace.needsReconciliation) return
     let active = true
     void (async () => {

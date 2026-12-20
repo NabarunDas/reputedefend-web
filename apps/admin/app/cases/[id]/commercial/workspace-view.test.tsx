@@ -15,6 +15,9 @@ vi.mock("next/link", () => ({
     return <a href={href} {...props}>{children}</a>
   },
 }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}))
 
 const CASE_ID = "55555555-5555-4555-8555-555555555555"
 const QUOTE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"

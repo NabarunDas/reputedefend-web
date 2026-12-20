@@ -26,6 +26,9 @@ vi.mock("next/link", () => ({
     return <a href={href} {...props}>{children}</a>
   },
 }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}))
 
 import CaseCommercialPage from "./page"
 

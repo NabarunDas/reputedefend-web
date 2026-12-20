@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { telloyaEmailLogoAttachment } from "../../../../lib/email/telloya-inline-logo"
 import { createIdempotentMailProvider, createResendMailProvider, resolveMailProvider, type ResendEmailPayload, type ResendSendOptions } from "./mail"
 
 describe("outgoing mail adapters", () => {
@@ -57,6 +58,29 @@ describe("outgoing mail adapters", () => {
     expect(calls[0].payload).not.toHaveProperty("headers")
     expect(calls[0].options).toEqual({ idempotencyKey: "send-email:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:v1" })
     expect(JSON.stringify(result)).not.toMatch(/re_secret/)
+  })
+
+  it("attaches the Telloya logo inline when queued HTML still points at telloya.com", async () => {
+    const calls: Array<{ payload: ResendEmailPayload; options?: ResendSendOptions }> = []
+    const provider = createResendMailProvider("re_secret", "ops@example.com", {
+      emails: {
+        send: async (payload, options) => {
+          calls.push({ payload, options })
+          return { data: { id: "msg_logo" }, error: null }
+        },
+      },
+    })
+    const html = '<img src="https://telloya.com/brand/telloya-connected-t-lockup-email.png" alt="Telloya" /><p>Telloya</p>'
+    await provider.send({
+      idempotencyKey: "send-email:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb:v1",
+      to: "alex@example.com",
+      subject: "S",
+      text: "T",
+      html,
+    })
+    expect(calls[0].payload.html).toContain('src="cid:telloya-logo"')
+    expect(calls[0].payload.html).not.toContain("telloya.com/brand/")
+    expect(calls[0].payload.attachments).toEqual([telloyaEmailLogoAttachment()])
   })
 
   it("treats an explicit 429 as a retryable rejection", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { telloyaEmailLogoUrl } from "./brand"
+import { telloyaEmailLogoCid } from "./brand"
 import {
   telloyaCustomerAcknowledgementHtml,
   telloyaCustomerAcknowledgementSubject,
@@ -49,8 +49,12 @@ describe("Telloya customer acknowledgement", () => {
     expect(html).toContain("Hello,")
     expect(html).toContain("Kind regards,")
     expect(html).toContain("The Telloya Team")
-    expect(html).toContain(telloyaEmailLogoUrl)
+    expect(html).toContain(telloyaEmailLogoCid)
     expect(html).toContain('alt="Telloya"')
+    expect(html).toContain('width="180"')
+    expect(html).toContain('height="88"')
+    expect(html).toMatch(/<img[^>]+alt="Telloya"[^>]*>[\s\S]*?>Telloya<\/p>/)
+    expect(html).not.toContain("telloya.com/brand/")
     expect(html).toContain(`Your reference: ${reference}`)
     expect(html).toContain("telloya.com")
     expect(html).toContain("email-container")
@@ -77,7 +81,7 @@ describe("Telloya customer acknowledgement", () => {
     expect(html).toContain("Your enquiry is in!")
     expect(html).toContain(`Your reference: ${reference}`)
     expect(html).toContain("ProfileRelaunch Ltd")
-    expect(html).toContain(telloyaEmailLogoUrl)
+    expect(html).toContain(telloyaEmailLogoCid)
     expect(html).toContain('alt="Telloya"')
     expect(text).toContain("Hello,")
     expect(text).toContain("The Telloya Team")

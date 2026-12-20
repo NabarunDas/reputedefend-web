@@ -6,8 +6,8 @@
 import {
   brandColors as telloyaColors,
   brandName,
+  telloyaEmailLogoCid,
   telloyaEmailLogoDisplay,
-  telloyaEmailLogoUrl,
 } from "@/lib/brand"
 import { countryLabel } from "@shared/countries"
 import { renderCustomerEmail, type CustomerEmailBrand } from "@shared/email/customer-message"
@@ -39,7 +39,7 @@ function telloyaAcknowledgementBrand(): CustomerEmailBrand {
     name: "Telloya",
     tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
     siteUrl: "https://telloya.com",
-    logoUrl: telloyaEmailLogoUrl,
+    logoUrl: telloyaEmailLogoCid,
     logoWidth: telloyaEmailLogoDisplay.width,
     logoHeight: telloyaEmailLogoDisplay.height,
     referenceLabel: "Your reference",

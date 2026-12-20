@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { renderCustomerEmail } from "./customer-message"
-import { telloyaEmailLogoDisplay, telloyaEmailLogoUrl } from "../../apps/telloya/lib/brand"
+import { telloyaEmailLogoCid, telloyaEmailLogoDisplay } from "../../apps/telloya/lib/brand"
 
 /** Success subject. Used only for a verified successful controlled direct test. */
 export const TELLOYA_TEST_SUCCESS_SUBJECT = "Your Telloya receptionist test was successful"
@@ -117,7 +117,7 @@ export function renderTelloyaControlledTestNotice(fields: TelloyaTestNoticeField
       name: "Telloya",
       tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
       siteUrl: "https://telloya.com",
-      logoUrl: telloyaEmailLogoUrl,
+      logoUrl: telloyaEmailLogoCid,
       logoWidth: telloyaEmailLogoDisplay.width,
       logoHeight: telloyaEmailLogoDisplay.height,
       headerTone: "dark",

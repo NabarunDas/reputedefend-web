@@ -31,7 +31,11 @@ export const operatorSiteUrl = "https://profilerelaunch.com"
 // Email display size keeps ~180px width for the 600px container; PNG asset is 2×.
 export const logoSize = { width: 1416, height: 695 } as const
 export const telloyaEmailLogoPath = "/brand/telloya-connected-t-lockup-email.png" as const
+/** Public marketing URL. Do not use in outgoing mail while telloya.com is unpublished or protected. */
 export const telloyaEmailLogoUrl = `https://telloya.com${telloyaEmailLogoPath}` as const
+/** Resend inline Content-ID. Customer HTML uses this so Gmail does not fetch telloya.com. */
+export const telloyaEmailLogoContentId = "telloya-logo" as const
+export const telloyaEmailLogoCid = `cid:${telloyaEmailLogoContentId}` as const
 export const telloyaEmailLogoDisplay = { width: 180, height: 88 } as const
 export const telloyaEmailLogoAsset = { width: 360, height: 177 } as const
 

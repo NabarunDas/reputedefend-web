@@ -20,6 +20,7 @@ import {
   testNoticeLifecycleLabel,
   type TestNoticeLifecycle,
 } from "./test-notice-command"
+import { telloyaEmailHtmlForBrowserPreview } from "../../../../lib/email/telloya-inline-logo"
 
 const reply = (message: string, status: number) =>
   NextResponse.json({ message }, { status, headers: privateResponseHeaders })
@@ -304,7 +305,7 @@ export async function adminTelephoneTest(request: NextRequest) {
           message: rendered
             ? `Preview only. Nothing was sent. ${template}. ${allowlist}. ${dispatch}.${draft}`
             : `This summary is not a verified successful direct test, so the success notice is not offered. Nothing was sent. ${template}. ${allowlist}. ${dispatch}.`,
-          html: rendered?.html ?? null,
+          html: rendered ? telloyaEmailHtmlForBrowserPreview(rendered.html) : null,
           subject: rendered?.subject ?? null,
           recipient: row.recipient ?? null,
           recipientAllowlisted: row.recipientAllowlisted === true,

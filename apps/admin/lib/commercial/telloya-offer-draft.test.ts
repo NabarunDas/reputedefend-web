@@ -218,8 +218,62 @@ describe("Telloya offer draft calculator", () => {
       { code: "purchaser", label: "Verified purchasing establishment", ready: false },
       { code: "location", label: "Confirmed operating location", ready: false },
       { code: "offer", label: "Official offer prepared", ready: false },
+      { code: "application_mail", label: "Application mail configuration", ready: false },
       { code: "mail", label: "Offer email controls approved", ready: false },
+      { code: "recipient", label: "DEV offer recipient authorised", ready: false },
     ])
+    expect(draftChecklist({
+      termsConfigured: true,
+      catalogueConfigured: true,
+      membershipVerified: true,
+      purchaserVerified: true,
+      selectedLocations: 1,
+      offerReady: true,
+      mailReady: false,
+      applicationMailConfigured: true,
+      recipientAuthorised: false,
+    }).find(item => item.code === "mail")).toEqual({ code: "mail", label: "Offer email controls approved", ready: false })
+    expect(draftChecklist({
+      termsConfigured: true,
+      catalogueConfigured: true,
+      membershipVerified: true,
+      purchaserVerified: true,
+      selectedLocations: 1,
+      offerReady: true,
+      mailReady: false,
+      applicationMailConfigured: true,
+      recipientAuthorised: false,
+    }).find(item => item.code === "application_mail")).toEqual({
+      code: "application_mail",
+      label: "Application mail configuration",
+      ready: true,
+    })
+    expect(draftChecklist({
+      termsConfigured: true,
+      catalogueConfigured: true,
+      membershipVerified: true,
+      purchaserVerified: true,
+      selectedLocations: 1,
+      offerReady: false,
+      mailReady: true,
+      applicationMailConfigured: false,
+      recipientAuthorised: true,
+    }).find(item => item.code === "mail")).toEqual({ code: "mail", label: "Offer email controls approved", ready: true })
+    expect(draftChecklist({
+      termsConfigured: true,
+      catalogueConfigured: true,
+      membershipVerified: true,
+      purchaserVerified: true,
+      selectedLocations: 1,
+      offerReady: false,
+      mailReady: true,
+      applicationMailConfigured: false,
+      recipientAuthorised: true,
+    }).find(item => item.code === "recipient")).toEqual({
+      code: "recipient",
+      label: "DEV offer recipient authorised",
+      ready: true,
+    })
     expect(draftChecklist({
       termsConfigured: false,
       catalogueConfigured: false,

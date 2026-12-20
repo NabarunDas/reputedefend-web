@@ -830,13 +830,18 @@ describe("COM-14A commercial eligibility gate", () => {
       legalName: "Current Bakery Ltd",
       evidenceType: "OTHER",
       evidenceReference: originalEvidence,
-      verificationStatus: "VERIFIED",
+      verificationStatus: "VERIFIED" as const,
     }
     const request = key()
     const created = await rpc("admin_record_business_establishment_v1", [adminToken, request, original])
     expect(created).toMatchObject({ status: "success", verificationStatus: "VERIFIED", countryCode: "GB" })
     const createdId = created?.id
     expect(createdId).toBeTruthy()
+    const createdOutcome = purchaserCommandMessage(original, created ?? {})
+    expect(createdOutcome.httpStatus).toBe(200)
+    expect(createdOutcome.message).toMatch(/verification succeeded/)
+    expect(createdOutcome.message).toMatch(/will refresh/)
+    expect(createdOutcome.message).not.toMatch(/were not saved/)
 
     async function rows(businessId: string) {
       return db.query<{ legal_name: string; evidence_reference: string; verification_status: string }>(
@@ -877,12 +882,15 @@ describe("COM-14A commercial eligibility gate", () => {
     for (const payload of submissions) {
       const returned = await rpc("admin_record_business_establishment_v1", [adminToken, key(), payload])
       expect(returned).toMatchObject({ status: "success", id: createdId, verificationStatus: "VERIFIED", countryCode: "GB" })
-      const outcome = purchaserCommandMessage(payload, returned ?? {})
+      const outcome = purchaserCommandMessage(payload, { ...(returned ?? {}), existingVerified: returned?.id === createdId })
       expect(outcome.message).not.toContain(payload.legalName)
       expect(outcome.message).not.toMatch(/new purchasing-establishment note/)
       if (payload.verificationStatus === "VERIFIED") {
         expect(outcome.httpStatus).toBe(200)
-        expect(outcome.message).toMatch(/does not confirm that the name or evidence/)
+        expect(outcome.message).toMatch(/already the current record/)
+        expect(outcome.message).toMatch(/were not saved/)
+        expect(outcome.message).toMatch(/will refresh/)
+        expect(outcome.message).not.toMatch(/verification succeeded/)
       } else {
         expect(outcome.httpStatus).toBe(409)
         expect(outcome.message).toMatch(/was not saved/)

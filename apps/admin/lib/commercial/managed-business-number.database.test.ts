@@ -255,6 +255,8 @@ beforeAll(async () => {
     "20261218230000_telloya_managed_business_number_v1.sql",
     "20261219180000_telloya_enquiry_connection_preference_v1.sql",
     "20261220120000_telloya_offer_email_managed_number_v1.sql",
+    "20261220180000_telloya_prepare_offer_managed_number_v1.sql",
+    "20261220190000_telloya_offer_mail_managed_number_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)

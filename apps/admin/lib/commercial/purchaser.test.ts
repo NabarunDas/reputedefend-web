@@ -47,8 +47,11 @@ describe("purchaser establishment capture", () => {
     expect(built.payload.evidenceReference).toMatch(/^Purchaser is a limited company\. /)
     const outcome = purchaserCommandMessage(built.payload, { status: "success", verificationStatus: "VERIFIED", countryCode: "GB" })
     expect(outcome.httpStatus).toBe(200)
-    expect(outcome.message).toMatch(/already the current record/)
-    expect(outcome.message).toMatch(/does not confirm that the name or evidence/)
+    expect(outcome.message).toMatch(/verification succeeded/)
+    expect(outcome.message).toMatch(/will refresh/)
+    expect(outcome.message).not.toMatch(/already the current record/)
+    expect(outcome.message).not.toMatch(/were not saved/)
+    expect(outcome.message).not.toMatch(/does not confirm that the name or evidence/)
     expect(outcome.message).toMatch(/Not applicable/)
     expect(outcome.message).toMatch(/advertised total/)
     expect(outcome.message).not.toMatch(/VAT charged|including VAT/)
@@ -87,7 +90,9 @@ describe("purchaser establishment capture", () => {
     if (!abroad.ok) return
     expect(abroad.payload.countryCode).toBe("IE")
     const outcome = purchaserCommandMessage(abroad.payload, { status: "success", verificationStatus: "VERIFIED", countryCode: "IE" })
-    expect(outcome.message).toMatch(/does not confirm that the name or evidence/)
+    expect(outcome.message).toMatch(/verification succeeded/)
+    expect(outcome.message).toMatch(/will refresh/)
+    expect(outcome.message).not.toMatch(/were not saved/)
     expect(outcome.message).toMatch(/does not by itself clear a binding quote/)
   })
 
@@ -131,9 +136,17 @@ describe("purchaser establishment capture", () => {
     const verified = buildPurchaserRecord(input({ outcome: "verified", confirmed: true, legalName: "Replacement Name Ltd" }))
     expect(verified.ok).toBe(true)
     if (!verified.ok) return
-    const sameStatus = purchaserCommandMessage(verified.payload, { status: "success", verificationStatus: "VERIFIED", countryCode: "GB" })
+    const sameStatus = purchaserCommandMessage(verified.payload, {
+      status: "success",
+      verificationStatus: "VERIFIED",
+      countryCode: "GB",
+      existingVerified: true,
+    })
     expect(sameStatus.httpStatus).toBe(200)
-    expect(sameStatus.message).toMatch(/does not confirm that the name or evidence/)
+    expect(sameStatus.message).toMatch(/already the current record/)
+    expect(sameStatus.message).toMatch(/were not saved/)
+    expect(sameStatus.message).toMatch(/will refresh/)
+    expect(sameStatus.message).not.toMatch(/verification succeeded/)
     expect(sameStatus.message).not.toContain("Replacement Name Ltd")
     const replay = purchaserCommandMessage(built.payload, { status: "replay", countryCode: "GB" })
     expect(replay.httpStatus).toBe(200)

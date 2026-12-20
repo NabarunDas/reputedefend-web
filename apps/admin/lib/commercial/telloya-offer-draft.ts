@@ -259,6 +259,8 @@ export function draftChecklist(input: {
   selectedLocations: number
   offerReady: boolean
   mailReady?: boolean
+  applicationMailConfigured?: boolean
+  recipientAuthorised?: boolean
 }): { code: string; label: string; ready: boolean }[] {
   return [
     { code: "catalogue", label: "Approved Telloya plan catalogue", ready: input.catalogueConfigured },
@@ -267,7 +269,9 @@ export function draftChecklist(input: {
     { code: "purchaser", label: "Verified purchasing establishment", ready: input.purchaserVerified },
     { code: "location", label: "Confirmed operating location", ready: input.selectedLocations > 0 },
     { code: "offer", label: "Official offer prepared", ready: input.offerReady },
+    { code: "application_mail", label: "Application mail configuration", ready: input.applicationMailConfigured === true },
     { code: "mail", label: "Offer email controls approved", ready: input.mailReady === true },
+    { code: "recipient", label: "DEV offer recipient authorised", ready: input.recipientAuthorised === true },
   ]
 }
 

@@ -1,5 +1,6 @@
 "use client"
 import { useRef, useState, type FormEvent } from "react"
+import { useRouter } from "next/navigation"
 import { evidenceTypeLabels, purchaserTypeChoices, type PurchaserType } from "@/lib/commercial/purchaser"
 
 /**
@@ -19,6 +20,7 @@ export function PurchaserForm({
   listingCountry?: string | null
   guided?: boolean
 }) {
+  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [uncertain, setUncertain] = useState(false)
@@ -64,7 +66,10 @@ export function PurchaserForm({
       })
       const result = await response.json() as { message?: string }
       setMessage(result.message || "The purchasing establishment could not be confirmed.")
-      if (response.ok) setDone(true)
+      if (response.ok) {
+        setDone(true)
+        router.refresh()
+      }
       else if (response.status >= 500 || response.status === 409) setUncertain(true)
       else key.current = null
     } catch {

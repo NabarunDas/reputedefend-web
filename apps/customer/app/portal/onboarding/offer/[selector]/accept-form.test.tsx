@@ -78,7 +78,7 @@ afterEach(() => {
 })
 
 function chooseYesExtraMinutes() {
-  fireEvent.click(screen.getByRole("radio", { name: /Yes, allow extra minutes/ }))
+  fireEvent.click(screen.getByRole("radio", { name: /Yes, allow extra AI receptionist minutes/ }))
 }
 
 function chooseNoThanks() {

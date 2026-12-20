@@ -301,6 +301,101 @@ describe("invited portal login routes", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer")
   })
 
+  it("returns a server-validated offer destination after invited authentication", async () => {
+    vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_ONBOARDING_STATUS_READ_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED", "true")
+    const invitation = hash(token)
+    const cookie = `${portalPendingCookieName()}=${pending}; ${portalInviteCookieName()}=${invitation}`
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_invited_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_invited_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId, email: "alex@example.com" }
+      if (name === "customer_portal_onboarding_status_v1") {
+        return {
+          requests: [{
+            product: "Telloya",
+            stage: "awaiting_customer",
+            statusLabel: "Your offer is ready",
+            waitingFor: "you",
+            customerActionRequired: true,
+            businessName: "Harbour Bakery",
+            locations: ["High Street"],
+            completed: ["Request received", "Under review", "Offer recorded"],
+            nextStep: "Review the offer. Accepting it is a separate step. It does not take a payment or start the service.",
+            receivedAt: "2026-12-20T09:00:00.000Z",
+            updatedAt: "2026-12-20T09:30:00.000Z",
+            offerRef: "VC-26-T49EBU",
+            offerState: "eligible",
+          }],
+        }
+      }
+      return { status: "unavailable" }
+    })
+    state.verifyOtp.mockResolvedValue(confirmedUser())
+    const response = await verifyPost(req("/api/portal/auth/invite/verify", { code: "12345678" }, { cookie }))
+    const body = await response.json()
+    expect(response.status).toBe(200)
+    expect(body).toEqual({ status: "ok", continuePath: "/portal/onboarding/offer/VC-26-T49EBU" })
+    expect(state.rpc.mock.calls.map(call => call[0])).toEqual([
+      "customer_portal_attempt_invited_otp_v1",
+      "customer_portal_finish_invited_otp_v1",
+      "customer_portal_session_v1",
+      "customer_portal_onboarding_status_v1",
+    ])
+    expect(JSON.stringify(body)).not.toMatch(/alex@example.com|Bakery|customerId/)
+    expect(JSON.stringify(body)).not.toContain(token)
+
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_invited_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_invited_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId }
+      if (name === "customer_portal_onboarding_status_v1") {
+        return {
+          requests: [{
+            product: "Telloya",
+            stage: "offer_preparation",
+            statusLabel: "Offer prepared",
+            waitingFor: "us",
+            customerActionRequired: false,
+            businessName: "Harbour Bakery",
+            locations: ["High Street"],
+            completed: ["Offer recorded"],
+            nextStep: "An offer has been prepared. There is nothing to accept or pay on this page.",
+            receivedAt: "2026-12-20T09:00:00.000Z",
+            updatedAt: "2026-12-20T09:30:00.000Z",
+            offerRef: null,
+            offerState: null,
+          }],
+        }
+      }
+      return { status: "unavailable" }
+    })
+    const fallback = await verifyPost(req("/api/portal/auth/invite/verify", { code: "12345678" }, { cookie }))
+    expect(await fallback.json()).toEqual({ status: "ok" })
+
+    vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "")
+    vi.stubEnv("CUSTOMER_ONBOARDING_STATUS_READ_ENABLED", "")
+    vi.stubEnv("CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED", "")
+    state.rpc.mockClear()
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_invited_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_invited_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId, email: "alex@example.com" }
+      if (name === "customer_portal_onboarding_status_v1") {
+        throw new Error("onboarding status must not be read when flags are off")
+      }
+      return { status: "unavailable" }
+    })
+    const flaggedOff = await verifyPost(req("/api/portal/auth/invite/verify", { code: "12345678" }, { cookie }))
+    expect(await flaggedOff.json()).toEqual({ status: "ok" })
+    expect(state.rpc.mock.calls.map(call => call[0])).toEqual([
+      "customer_portal_attempt_invited_otp_v1",
+      "customer_portal_finish_invited_otp_v1",
+      "customer_portal_session_v1",
+    ])
+  })
+
   it("keeps an ordinary verify call on the ordinary finish function", async () => {
     state.rpc.mockImplementation(async (name: string) => {
       if (name === "customer_portal_attempt_otp_v1") return { status: "ok", email: "alex@example.com", customerId }

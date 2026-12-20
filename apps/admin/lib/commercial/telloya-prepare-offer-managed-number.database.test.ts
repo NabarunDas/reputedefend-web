@@ -4,7 +4,7 @@
  * subscription fixtures. No hosted apply, live email, Stripe, Retell, or
  * telephony writes.
  */
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
@@ -67,6 +67,7 @@ beforeAll(async () => {
     "20261220120000_telloya_offer_email_managed_number_v1.sql",
     "20261220180000_telloya_prepare_offer_managed_number_v1.sql",
     "20261220190000_telloya_offer_mail_managed_number_v1.sql",
+    "20261220200000_customer_offer_eligibility_managed_number_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -204,25 +205,50 @@ async function saveGrowthDraft(input: {
   enquiryId: string
   managed: boolean
   guardIds: string[]
+  tier?: "basic" | "growth" | "pro"
+  notes?: string
+  customRequirements?: string
 }) {
   const saved = await rpc<Record<string, unknown>>("telloya_offer_draft_command_v1", [
     token, randomUUID(), "save", {
       enquiryId: input.enquiryId,
       expectedVersion: 0,
-      planTier: "growth",
+      planTier: input.tier ?? "growth",
       customAmountPence: null,
       customIncludedMinutes: null,
-      customRequirements: "",
+      customRequirements: input.customRequirements ?? "",
       proposedGuardQuantity: input.guardIds.length,
       guardLocationIds: input.guardIds,
       proposedManagedBusinessNumber: input.managed,
       overageOptIn: false,
       overageCapPence: null,
-      notes: "Growth quotation for issuance coverage.",
+      notes: input.notes ?? "Growth quotation for issuance coverage.",
     },
   ])
   expect(saved).toMatchObject({ status: "success", version: 1 })
   return saved
+}
+
+async function customerOnboardingStatus(email: string) {
+  const authId = randomUUID()
+  await db.query(
+    "insert into auth.users(id, email, email_confirmed_at) values ($1, $2, now())",
+    [authId, email],
+  )
+  const pending = createHash("sha256").update(`${email}-pending`).digest("hex")
+  const started = await rpc<{ status: string }>("customer_portal_begin_login_v1", [email, pending])
+  expect(started.status).toBe("ok")
+  const confirmed = await rpc<{ status: string }>("customer_portal_confirm_otp_sent_v1", [pending])
+  expect(confirmed.status).toBe("ok")
+  const sessionHash = createHash("sha256").update(`${email}-session`).digest("hex")
+  const finished = await rpc<{ status: string }>("customer_portal_finish_otp_v1", [
+    pending, sessionHash, authId, email,
+  ])
+  expect(finished.status).toBe("ok")
+  return rpc<{ requests: Array<Record<string, unknown>> } | null>(
+    "customer_portal_onboarding_status_v1",
+    [sessionHash],
+  )
 }
 
 async function issuedOffer(subscriptionId: string) {
@@ -327,7 +353,21 @@ describe("Telloya prepare-offer Managed Business Number", () => {
       })
       if (item.managed) {
         expect(String(composed.managedNumberText)).toContain("1,000 mobile routing minutes")
+        expect(String(preview.text)).toContain("Managed Business Number: Included at")
+        expect(String(preview.text)).not.toContain("Managed Business Number: Managed Business Number")
+      } else {
+        expect(String(preview.text)).not.toContain("\nManaged Business Number: ")
       }
+      const status = await customerOnboardingStatus(item.email)
+      expect(status?.requests).toEqual(expect.arrayContaining([expect.objectContaining({
+        product: "Telloya",
+        stage: "awaiting_customer",
+        statusLabel: "Your offer is ready",
+        waitingFor: "you",
+        customerActionRequired: true,
+        offerState: "eligible",
+      })]))
+      expect(JSON.stringify(status)).not.toMatch(/There is nothing to accept or pay/)
     }
     expect((await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
@@ -399,6 +439,54 @@ describe("Telloya prepare-offer Managed Business Number", () => {
     expect((await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
     ))[0].n).toBe(0)
+  })
+
+  it("does not reject an existing-number offer because a free-text note mentions Managed Business Number", async () => {
+    const opened = await readyEnquiry("issue.growth.note.mbn@example.test")
+    await saveGrowthDraft({
+      enquiryId: opened.enquiryId,
+      managed: false,
+      guardIds: [],
+      notes: "Customer asked about Managed Business Number but will keep the existing number.",
+      customRequirements: "Discussed Managed Business Number; remaining on existing-number forwarding.",
+    })
+    const prepared = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), opened.enquiryId, 1, reason,
+    ])
+    expect(prepared).toMatchObject({ status: "success", amountMinor: 7900 })
+    const preview = await rpc<Record<string, unknown>>("telloya_offer_preview_v1", [
+      token, opened.enquiryId, "",
+    ])
+    expect(preview).toMatchObject({ status: "ready", sendable: false })
+    expect(String(preview.text)).not.toContain("\nManaged Business Number: ")
+    expect(String(preview.html)).not.toContain(">Managed Business Number</td>")
+  })
+
+  it("issues Basic existing-number and Pro Managed Business Number through the real command", async () => {
+    const basic = await readyEnquiry("issue.basic.existing@example.test")
+    await saveGrowthDraft({ enquiryId: basic.enquiryId, managed: false, guardIds: [], tier: "basic" })
+    const basicOffer = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), basic.enquiryId, 1, reason,
+    ])
+    expect(basicOffer).toMatchObject({ status: "success", amountMinor: 4900 })
+    const basicStatus = await customerOnboardingStatus("issue.basic.existing@example.test")
+    expect(basicStatus?.requests).toEqual(expect.arrayContaining([expect.objectContaining({
+      offerState: "eligible",
+      statusLabel: "Your offer is ready",
+      customerActionRequired: true,
+    })]))
+
+    const pro = await readyEnquiry("issue.pro.mbn@example.test")
+    await saveGrowthDraft({ enquiryId: pro.enquiryId, managed: true, guardIds: [pro.guardId], tier: "pro" })
+    const proOffer = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), pro.enquiryId, 1, reason,
+    ])
+    expect(proOffer).toMatchObject({ status: "success", amountMinor: 13998 })
+    const proStatus = await customerOnboardingStatus("issue.pro.mbn@example.test")
+    expect(proStatus?.requests).toEqual(expect.arrayContaining([expect.objectContaining({
+      offerState: "eligible",
+      statusLabel: "Your offer is ready",
+    })]))
   })
 
   it("leaves the existing-number journey unchanged when Managed Business Number is not selected", async () => {

@@ -191,22 +191,22 @@ function bannerCopy(request: OnboardingRequestView): { tone: "action" | "pending
   return { tone: "pending", text: request.nextStep }
 }
 
-function offerAction(request: OnboardingRequestView): { href: string; label: string } | null {
-  if (!commercialOfferReadEnabled() || !request.offerRef || !request.offerState) return null
+function offerAction(request: OnboardingRequestView, offerRead = commercialOfferReadEnabled()): { href: string; label: string } | null {
+  if (!offerRead || !request.offerRef || !request.offerState) return null
   if (request.offerState === "eligible") {
-    return { href: `/portal/onboarding/offer/${request.offerRef}`, label: "Review offer" }
+    return { href: `/portal/onboarding/offer/${request.offerRef}`, label: "Review your offer" }
   }
   return { href: `/portal/onboarding/offer/${request.offerRef}`, label: "View accepted offer" }
 }
 
-function RequestProgress({ request }: { request: OnboardingRequestView }) {
+function RequestProgress({ request, offerRead }: { request: OnboardingRequestView; offerRead: boolean }) {
   const closed = request.stage === "declined" || request.stage === "closed"
   const setupPending = request.stage === "service_setup"
     && request.nextStep === "Payment is recorded. Service setup has not started."
     && !request.completed.includes("Service setup recorded")
   const steps = presentSteps(request)
   const banner = bannerCopy(request)
-  const action = offerAction(request)
+  const action = offerAction(request, offerRead)
   const received = when(request.receivedAt)
   const updated = when(request.updatedAt)
   const heading = setupPending
@@ -279,7 +279,13 @@ export function OnboardingUnavailable() {
   )
 }
 
-export function OnboardingView({ requests }: { requests: readonly OnboardingRequestView[] }) {
+export function OnboardingView({
+  requests,
+  offerRead = commercialOfferReadEnabled(),
+}: {
+  requests: readonly OnboardingRequestView[]
+  offerRead?: boolean
+}) {
   return (
     <div className="onboarding-page">
       <div className="onboarding-milestone">
@@ -309,7 +315,11 @@ export function OnboardingView({ requests }: { requests: readonly OnboardingRequ
       {requests.length === 0 ? (
         <StateBanner tone="neutral">There is no Telloya or Complete setup request on this account.</StateBanner>
       ) : requests.map(request => (
-        <RequestProgress key={`${request.product}-${request.businessName ?? "account"}-${request.receivedAt}`} request={request} />
+        <RequestProgress
+          key={`${request.product}-${request.businessName ?? "account"}-${request.receivedAt}`}
+          request={request}
+          offerRead={offerRead}
+        />
       ))}
       <section className="onboarding-help" aria-labelledby="onboarding-help">
         <h2 id="onboarding-help">Need help?</h2>

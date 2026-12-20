@@ -265,4 +265,15 @@ describe("shared portal product context", () => {
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
     expect(phase).not.toHaveBeenCalled()
   })
+
+  it("does not duplicate Telloya navigation above a commercial proposal", () => {
+    nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
+    nav.search = ""
+    const { container } = renderChrome(decision({
+      pathname: "/portal/onboarding/offer/VC-26-T49EBU",
+    }), <p>Proposal</p>)
+    expect(container.querySelector(".portal-bar")).toBeNull()
+    expect(container.querySelector(".is-offer-proposal")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Account" })).toBeNull()
+  })
 })

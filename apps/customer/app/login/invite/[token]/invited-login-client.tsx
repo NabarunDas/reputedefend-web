@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { replaceAuthenticatedDocument } from "@/lib/portal/account/document"
+import { replaceInvitedContinueDocument } from "@/lib/portal/account/document"
+import { INVITED_CONTINUE_PORTAL, invitedContinuePath } from "@/lib/portal/invited-continue"
 import { INVITED_LOGIN_MESSAGE, INVITED_LOGIN_UNAVAILABLE, PORTAL_UNAVAILABLE, PORTAL_VERIFY_ERROR } from "@/lib/portal/email"
 import { CUSTOMER_OTP_PATTERN } from "@/lib/otp"
 import { OtpInput } from "../../otp-input"
@@ -12,7 +13,11 @@ async function postJson(path: string, body: Record<string, unknown>) {
     body: JSON.stringify(body),
     credentials: "same-origin",
   })
-  const payload = await response.json().catch(() => null) as { message?: string; status?: string } | null
+  const payload = await response.json().catch(() => null) as {
+    message?: string
+    status?: string
+    continuePath?: string
+  } | null
   return { ok: response.ok, status: response.status, payload }
 }
 
@@ -37,6 +42,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
   const [error, setError] = useState(preview?.error ?? "")
   const [pending, setPending] = useState<"" | "send" | "resend" | "verify">(preview?.pending ?? "")
   const [resendIn, setResendIn] = useState(preview?.resendIn ?? 0)
+  const [continuePath, setContinuePath] = useState(INVITED_CONTINUE_PORTAL)
   const codeInput = useRef<HTMLInputElement>(null)
   const busy = pending !== ""
 
@@ -46,8 +52,8 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
 
   useEffect(() => {
     if (phase !== "done" || preview) return
-    replaceAuthenticatedDocument("portal")
-  }, [phase, preview])
+    replaceInvitedContinueDocument(continuePath)
+  }, [continuePath, phase, preview])
 
   useEffect(() => {
     if (preview || resendIn <= 0) return
@@ -109,6 +115,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
         setError(PORTAL_VERIFY_ERROR)
         return
       }
+      setContinuePath(invitedContinuePath(result.payload.continuePath))
       setPhase("done")
     } catch {
       setError(PORTAL_VERIFY_ERROR)

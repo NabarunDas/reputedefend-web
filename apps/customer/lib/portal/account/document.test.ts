@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { authenticatedDocumentPath, expiredPortalLoginPath, replaceAuthenticatedDocument, replaceExpiredPortalDocument } from "./document"
+import { authenticatedDocumentPath, expiredPortalLoginPath, replaceAuthenticatedDocument, replaceExpiredPortalDocument, replaceInvitedContinueDocument } from "./document"
 
 describe("authenticated document boundary", () => {
   it("replaces the current document with the portal or the login page", () => {
@@ -14,7 +14,15 @@ describe("authenticated document boundary", () => {
     expect(authenticatedDocumentPath("portal")).toBe("/portal")
     expect(authenticatedDocumentPath("login")).toBe("/login")
     expect(expiredPortalLoginPath()).toBe("/login?ended=security")
-    expect(navigate.mock.calls).toEqual([["/portal"], ["/login"], ["/login?ended=security"]])
+    replaceInvitedContinueDocument("/portal/onboarding/offer/VC-26-T49EBU", navigate)
+    replaceInvitedContinueDocument("/portal/account", navigate)
+    expect(navigate.mock.calls).toEqual([
+      ["/portal"],
+      ["/login"],
+      ["/login?ended=security"],
+      ["/portal/onboarding/offer/VC-26-T49EBU"],
+      ["/portal"],
+    ])
   })
 
   it("keeps identity on the server document instead of the client router or storage", () => {
@@ -30,7 +38,7 @@ describe("authenticated document boundary", () => {
     expect(documentSource).toContain("window.location.reload()")
     expect(documentSource).not.toMatch(/localStorage|sessionStorage|router/)
     expect(login).toContain('replaceAuthenticatedDocument("portal")')
-    expect(invited).toContain('replaceAuthenticatedDocument("portal")')
+    expect(invited).toContain("replaceInvitedContinueDocument(continuePath)")
     expect(login).not.toMatch(/router\.(push|replace)|localStorage|sessionStorage/)
     expect(invited).not.toMatch(/router\.(push|replace)|localStorage|sessionStorage/)
     expect(signOut).toContain('replaceAuthenticatedDocument("login")')

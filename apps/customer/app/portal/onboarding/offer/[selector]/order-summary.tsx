@@ -24,10 +24,10 @@ function taxLine(offer: ShownOffer) {
 }
 
 function minutesLine(offer: ShownOffer) {
-  if (offer.conditions.includedMinutes == null) return "Included minutes are quoted individually for this offer."
+  if (offer.conditions.includedMinutes == null) return "AI receptionist minutes are quoted individually for this offer."
   const rollover = offer.conditions.minutesRollover
-    ? "Unused minutes roll over."
-    : "Unused minutes do not roll over."
+    ? "Unused AI receptionist minutes roll over."
+    : "Unused AI receptionist minutes do not roll over."
   return `${offer.conditions.includedMinutes} AI receptionist minutes each month. ${rollover}`
 }
 
@@ -94,7 +94,7 @@ export function OrderSummary({
           <dd>{cadenceLabel(offer.cadence)} · {offer.recurring ? "Recurring" : "One-time"}</dd>
         </div>
         <div>
-          <dt>Included minutes</dt>
+          <dt>AI receptionist minutes</dt>
           <dd>{minutesLine(offer)}</dd>
         </div>
         <div>
@@ -139,6 +139,12 @@ export function OrderSummary({
         </div>
       </dl>
       <p className="offer-summary-note">{taxLine(offer)}</p>
+      {offer.conditions.managedBusinessNumberIncluded ? (
+        <p className="offer-summary-note">
+          Optional extra AI receptionist minutes do not purchase additional mobile routing minutes.
+          Once the mobile routing allowance is exhausted, calls route directly to the AI receptionist.
+        </p>
+      ) : null}
       {offer.conditions.guardIncluded || offer.conditions.guardUnitMinor != null ? (
         <p className="offer-summary-note">Relaunch Guard is not active.</p>
       ) : null}

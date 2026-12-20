@@ -24,6 +24,10 @@ import {
   portalPendingCookieName,
   portalSessionCookieName,
 } from "./config"
+import { productsHubEnabled } from "./products-hub"
+import { commercialOfferReadEnabled, onboardingStatusReadEnabled } from "./onboarding/flag"
+import { parseOnboardingStatus } from "./onboarding/types"
+import { INVITED_CONTINUE_PORTAL, invitedContinueFromRequests, invitedContinuePath } from "./invited-continue"
 import { portalSessionFromToken, type PortalSession } from "./session"
 
 const refused = (http = 401) =>
@@ -306,13 +310,31 @@ export async function verifyInvitedLogin(request: NextRequest) {
     if (finished.status !== "ok") return invitedVerifyDenied()
     const session = await service.rpc<Record<string, unknown> | null>("customer_portal_session_v1", { p_token_hash: tokenHash(token) })
     if (!session) return invitedVerifyDenied()
-    const response = invitedJson({ status: "ok" }, 200)
+    const continuePath = await invitedOfferContinuePath(tokenHash(token))
+    const payload = continuePath === INVITED_CONTINUE_PORTAL
+      ? { status: "ok" }
+      : { status: "ok", continuePath }
+    const response = invitedJson(payload, 200)
     const options = portalCookieOptions()
     response.cookies.set(portalSessionCookieName(), token, { ...options, maxAge: PORTAL_SESSION_SECONDS })
     response.cookies.set(portalPendingCookieName(), "", { ...options, maxAge: 0 })
     response.cookies.set(portalInviteCookieName(), "", { ...options, maxAge: 0 })
     return response
   } catch { return invitedVerifyDenied() }
+}
+
+async function invitedOfferContinuePath(sessionHash: string): Promise<string> {
+  if (!productsHubEnabled() || !onboardingStatusReadEnabled() || !commercialOfferReadEnabled()) {
+    return INVITED_CONTINUE_PORTAL
+  }
+  try {
+    const row = await backend().rpc<unknown>("customer_portal_onboarding_status_v1", { p_token_hash: sessionHash })
+    const parsed = parseOnboardingStatus(row)
+    if (!parsed) return INVITED_CONTINUE_PORTAL
+    return invitedContinuePath(invitedContinueFromRequests(parsed.requests))
+  } catch {
+    return INVITED_CONTINUE_PORTAL
+  }
 }
 
 export async function signOutPortal(request: NextRequest) {

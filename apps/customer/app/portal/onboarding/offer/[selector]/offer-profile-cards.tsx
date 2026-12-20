@@ -151,13 +151,41 @@ function serviceItems(offer: ShownOffer): ServiceItem[] {
       })
       continue
     }
+    if (service === "Managed Business Number") {
+      const routing = offer.conditions.managedRoutingMinutes
+      items.push({
+        key: "Managed Business Number",
+        name: "Managed Business Number",
+        detail: routing
+          ? `${routing.toLocaleString("en-GB")} mobile routing minutes each month`
+          : "Dedicated UK business number",
+        mark: "plain",
+      })
+      continue
+    }
     items.push({ key: service, name: service, detail: null, mark: "plain" })
+  }
+  if (
+    offer.conditions.managedBusinessNumberIncluded
+    && !items.some(item => item.key === "Managed Business Number")
+  ) {
+    const routing = offer.conditions.managedRoutingMinutes
+    items.push({
+      key: "Managed Business Number",
+      name: "Managed Business Number",
+      detail: routing
+        ? `${routing.toLocaleString("en-GB")} mobile routing minutes each month`
+        : "Dedicated UK business number",
+      mark: "plain",
+    })
   }
   return items
 }
 
 export function IncludedServicesCard({ offer }: { offer: ShownOffer }) {
   const items = serviceItems(offer)
+  const managed = offer.conditions.managedBusinessNumberIncluded === true
+    || offer.services.includes("Managed Business Number")
   return (
     <section className="offer-panel offer-services-card" aria-labelledby="offer-services">
       <h2 id="offer-services">Included services</h2>
@@ -176,6 +204,13 @@ export function IncludedServicesCard({ offer }: { offer: ShownOffer }) {
           </li>
         ))}
       </ul>
+      {managed ? (
+        <p className="offer-service-note">
+          AI receptionist minutes and mobile routing minutes are separate allowances.
+          Calls ring your existing mobile first while mobile routing minutes remain.
+          Once that allowance is exhausted, calls route directly to the AI receptionist.
+        </p>
+      ) : null}
     </section>
   )
 }

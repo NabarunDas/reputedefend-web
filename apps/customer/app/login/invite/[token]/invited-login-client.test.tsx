@@ -7,8 +7,10 @@ import { INVITED_LOGIN_MESSAGE, INVITED_LOGIN_UNAVAILABLE } from "@/lib/portal/e
 import { InvitedLoginClient } from "./invited-login-client"
 
 const replaceDocument = vi.hoisted(() => vi.fn())
+const replaceContinue = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/portal/account/document", () => ({
   replaceAuthenticatedDocument: replaceDocument,
+  replaceInvitedContinueDocument: replaceContinue,
 }))
 
 const fetchMock = vi.fn()
@@ -18,6 +20,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock)
   fetchMock.mockReset()
   replaceDocument.mockReset()
+  replaceContinue.mockReset()
 })
 afterEach(() => {
   cleanup()
@@ -62,11 +65,41 @@ describe("invited login screen", () => {
     fireEvent.change(screen.getByLabelText("Eight-digit code"), { target: { value: "12345678" } })
     fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
     expect(await screen.findByRole("heading", { name: "You're signed in" })).toBeTruthy()
-    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("portal"))
+    await waitFor(() => expect(replaceContinue).toHaveBeenCalledWith("/portal"))
     expect(fetchMock).toHaveBeenLastCalledWith("/api/portal/auth/invite/verify", expect.objectContaining({
       body: JSON.stringify({ code: "12345678" }),
     }))
     expect(document.body.textContent).not.toMatch(/alex@example.com|Bakery/)
+  })
+
+  it("follows only a server-validated eligible offer destination", async () => {
+    fetchMock
+      .mockImplementationOnce(() => jsonResponse({ message: INVITED_LOGIN_MESSAGE }))
+      .mockImplementationOnce(() => jsonResponse({
+        status: "ok",
+        continuePath: "/portal/onboarding/offer/VC-26-T49EBU",
+      }))
+    render(<InvitedLoginClient token={token} />)
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }))
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Eight-digit code"), { target: { value: "12345678" } })
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
+    await waitFor(() => expect(replaceContinue).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-T49EBU"))
+
+    cleanup()
+    replaceContinue.mockReset()
+    fetchMock
+      .mockImplementationOnce(() => jsonResponse({ message: INVITED_LOGIN_MESSAGE }))
+      .mockImplementationOnce(() => jsonResponse({
+        status: "ok",
+        continuePath: "/portal/account",
+      }))
+    render(<InvitedLoginClient token={token} />)
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }))
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Eight-digit code"), { target: { value: "12345678" } })
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
+    await waitFor(() => expect(replaceContinue).toHaveBeenCalledWith("/portal"))
   })
 
   it("shows the same unavailable message when the invitation cannot be used", async () => {

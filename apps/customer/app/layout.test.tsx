@@ -253,6 +253,25 @@ describe("customer layout", () => {
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
   })
 
+  it("hides the site header above a commercial proposal so the offer sits higher", () => {
+    nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
+    const { container } = render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/onboarding/offer/VC-26-T49EBU",
+        requestedProduct: null,
+        telloyaResolved: false,
+        telloyaEntitled: false,
+        phase: "unknown",
+        setupReferences: [],
+        dashboardPreview: false,
+      }}>
+        <CustomerHeader initialPathname="/portal/onboarding/offer/VC-26-T49EBU" />
+      </PortalChromeProvider>,
+    )
+    expect(container.querySelector("header")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Account menu" })).toBeNull()
+  })
+
   it("hides the marketing header and uses a compact footer on login routes", () => {
     nav.pathname = "/login"
     headerPath.value = "/login"

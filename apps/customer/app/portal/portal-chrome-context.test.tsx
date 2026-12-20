@@ -265,4 +265,15 @@ describe("shared portal product context", () => {
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
     expect(phase).not.toHaveBeenCalled()
   })
+
+  it("hides the portal Account panel above a commercial proposal so the site header is the only account navigation", () => {
+    nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
+    nav.search = ""
+    const { container } = renderChrome(decision({
+      pathname: "/portal/onboarding/offer/VC-26-T49EBU",
+    }), <p>Proposal</p>)
+    expect(container.querySelector(".portal-bar")).toBeNull()
+    expect(container.querySelector(".is-offer-proposal")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Account" })).toBeNull()
+  })
 })

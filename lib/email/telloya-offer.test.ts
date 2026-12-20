@@ -70,9 +70,12 @@ describe("Telloya premium offer email", () => {
       totalPrice: "£58.99",
     })
     expect(withAddon?.html).toContain("Managed Business Number")
+    expect(withAddon?.html).toContain("Included at £9.99 / month with 1,000 mobile routing minutes")
+    expect(withAddon?.html).not.toContain("Managed Business Number included at")
     expect(withAddon?.html).toContain("£58.99")
     expect(withAddon?.html).toContain("1,000 mobile routing minutes")
-    expect(withAddon?.text).toContain("Managed Business Number")
+    expect(withAddon?.text).toContain("Managed Business Number: Included at £9.99 / month with 1,000 mobile routing minutes")
+    expect(withAddon?.text).not.toContain("Managed Business Number: Managed Business Number")
     expect(composeTelloyaOfferEmail({
       ...sample,
       minutesText: "300 AI receptionist minutes",

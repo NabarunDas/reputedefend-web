@@ -173,7 +173,7 @@ describe("My Products", () => {
         requests: [{
           product: "Telloya",
           stage: "awaiting_customer",
-          statusLabel: "Offer prepared",
+          statusLabel: "Your offer is ready",
           waitingFor: "you",
           customerActionRequired: true,
           businessName: "ABC Plumbing",
@@ -193,6 +193,8 @@ describe("My Products", () => {
     expect(telloya.querySelector('img.products-hero-lockup')).toHaveAttribute("src", "/brand/telloya-connected-t-lockup.webp")
     expect(screen.getAllByRole("link", { name: "Review your offer" })).toHaveLength(1)
     expect(screen.getByRole("link", { name: "Review your offer" })).toHaveAttribute("href", "/portal/onboarding/offer/VC-26-W6WUPJ")
+    expect(screen.getByRole("link", { name: "Review your offer" }).className).toBe("products-action")
+    expect(screen.getByText("Your offer is ready")).toBeTruthy()
     expect(screen.getAllByRole("link", { name: "View progress" })).toHaveLength(1)
     expect(screen.getByRole("link", { name: "View progress" })).toHaveAttribute("href", "/portal/onboarding")
     expect(screen.queryByText("There is no Telloya workspace to open yet.")).toBeNull()

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { customerBackendConfig, customerConfig } from "@/lib/config"
-import { invitedLoginAvailable, portalAvailable, portalCookieOptions, portalInviteCookieName, portalPendingCookieName, portalSessionCookieName } from "./config"
+import { invitedLoginAvailable, portalAvailable, portalContinueCookieName, portalCookieOptions, portalInviteCookieName, portalPendingCookieName, portalSessionCookieName } from "./config"
 import { productsHubEnabled } from "./products-hub"
 import { onboardingStatusReadEnabled } from "./onboarding/flag"
 import { productsReadEnabled } from "./products-read"
@@ -83,11 +83,13 @@ describe("portal feature gate", () => {
     expect(portalSessionCookieName()).toBe("pr-portal-dev")
     expect(portalPendingCookieName()).toBe("pr-portal-pending-dev")
     expect(portalInviteCookieName()).toBe("pr-portal-invite-dev")
+    expect(portalContinueCookieName()).toBe("pr-portal-continue-dev")
     expect(portalCookieOptions()).toEqual({ httpOnly: true, secure: false, sameSite: "strict", path: "/" })
     vi.stubEnv("NODE_ENV", "production")
     expect(portalSessionCookieName()).toBe("__Host-pr-portal")
     expect(portalPendingCookieName()).toBe("__Host-pr-portal-pending")
     expect(portalInviteCookieName()).toBe("__Host-pr-portal-invite")
+    expect(portalContinueCookieName()).toBe("__Host-pr-portal-continue")
     expect(portalCookieOptions()).toEqual({ httpOnly: true, secure: true, sameSite: "strict", path: "/" })
     expect(portalCookieOptions()).not.toHaveProperty("domain")
   })

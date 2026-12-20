@@ -137,7 +137,7 @@ function fixture(state: State, review = false) {
       requests: [{
         product: "Telloya",
         stage: "awaiting_customer",
-        statusLabel: "Offer prepared",
+        statusLabel: "Your offer is ready",
         waitingFor: "you",
         customerActionRequired: true,
         businessName: "ABC Plumbing",
@@ -153,6 +153,17 @@ function fixture(state: State, review = false) {
   })
 }
 
+function withVisualOfferRead<T>(run: () => T): T {
+  if (process.env.NODE_ENV === "production") return run()
+  const previous = process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED
+  process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED = "true"
+  try {
+    return run()
+  } finally {
+    process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED = previous
+  }
+}
+
 export default async function ProductsVisualPage({
   searchParams,
 }: {
@@ -164,6 +175,10 @@ export default async function ProductsVisualPage({
   const state: State = requested === "multi" || requested === "empty" || requested === "paid" || requested === "active"
     ? requested
     : "prospect"
-  // Prospect and active CTAs need the offer-read and workspace flags in the Next process env.
-  return <ProductsView products={fixture(state, params.review === "1")} accountName="Alex Owner" />
+  return (
+    <ProductsView
+      products={withVisualOfferRead(() => fixture(state, params.review === "1"))}
+      accountName="Alex Owner"
+    />
+  )
 }

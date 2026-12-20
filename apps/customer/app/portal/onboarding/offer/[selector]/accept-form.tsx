@@ -9,6 +9,7 @@ import {
   overageRateLabel,
 } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+import { MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
 
 function money(minor: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -223,18 +224,21 @@ export function AcceptOfferForm({
 
       {offer.conditions.overagePermitted && offer.conditions.overageRateMinor != null ? (
         <fieldset className="offer-accept-group offer-accept-optional" aria-labelledby={overageGroupId}>
-          <legend id={overageGroupId}>Would you like extra minutes?</legend>
+          <legend id={overageGroupId}>Would you like extra AI receptionist minutes?</legend>
           <p className="offer-overage-lead">
             {offer.conditions.includedMinutes != null
-              ? `${offer.conditions.includedMinutes} minutes are included each ${period === "year" ? "year" : "month"}. `
+              ? `${offer.conditions.includedMinutes} AI receptionist minutes are included each ${period === "year" ? "year" : "month"}. `
               : null}
             {offer.conditions.minutesRollover
-              ? "Unused minutes roll over. "
+              ? "Unused AI receptionist minutes roll over. "
               : offer.conditions.includedMinutes != null
-                ? "Unused minutes do not roll over. "
+                ? "Unused AI receptionist minutes do not roll over. "
                 : null}
-            Extra minutes are {overageRateLabel(offer.conditions.overageRateMinor)} per minute.
-            Only charged for additional minutes you actually use, up to a limit you set.
+            Extra AI receptionist minutes are {overageRateLabel(offer.conditions.overageRateMinor)} per minute.
+            Only charged for additional AI receptionist minutes you actually use, up to a limit you set.
+            {offer.conditions.managedBusinessNumberIncluded
+              ? ` This does not purchase additional mobile routing minutes. ${MANAGED_NUMBER_HOW_CALLS_ROUTE}`
+              : ""}
           </p>
           <div className="offer-overage-choices" role="radiogroup" aria-labelledby={overageGroupId}>
             <label className={`offer-overage-choice${overageChoice === "no" ? " is-selected" : ""}`}>
@@ -266,8 +270,8 @@ export function AcceptOfferForm({
                 }}
               />
               <span>
-                <strong>Yes, allow extra minutes</strong>
-                <span className="offer-overage-choice-detail">Pay only for extra minutes used</span>
+                <strong>Yes, allow extra AI receptionist minutes</strong>
+                <span className="offer-overage-choice-detail">Pay only for extra AI receptionist minutes used</span>
               </span>
             </label>
           </div>

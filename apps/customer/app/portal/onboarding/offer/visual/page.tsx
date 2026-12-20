@@ -16,7 +16,7 @@ import { OfferView } from "../[selector]/offer-view"
  */
 export const metadata = { title: "Offer visual" }
 
-type State = "ready" | "accepted" | "paid" | "blocked"
+type State = "ready" | "mbn" | "accepted" | "paid" | "blocked"
 
 function fixture(state: State): ReadyOffer | AcceptedOffer | {
   status: "withdrawn"
@@ -60,6 +60,25 @@ function fixture(state: State): ReadyOffer | AcceptedOffer | {
       overageRateMinor: 25,
     },
     nextStep: "Accept the agreement to record this offer. Payment and service setup follow separately.",
+  }
+
+  if (state === "mbn") {
+    return {
+      ...ready,
+      offerRef: "VC-26-T49EBU",
+      services: ["Telloya", "Managed Business Number"],
+      priceMinor: 8899,
+      totalMinor: 8899,
+      conditions: {
+        ...ready.conditions,
+        tier: "Growth",
+        includedMinutes: 300,
+        baseAmountMinor: 7900,
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      },
+    }
   }
 
   if (state === "blocked") {
@@ -106,13 +125,15 @@ export default async function OfferVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const requested = params.state
-  const state: State = requested === "accepted" || requested === "paid" || requested === "blocked" ? requested : "ready"
+  const state: State = requested === "accepted" || requested === "paid" || requested === "blocked" || requested === "mbn"
+    ? requested
+    : "ready"
   return (
     <OfferView
       offer={fixture(state)}
-      acceptEnabled={state === "ready"}
+      acceptEnabled={state === "ready" || state === "mbn"}
       paymentAction={state === "accepted"}
-      amendmentEnabled={state === "ready"}
+      amendmentEnabled={state === "ready" || state === "mbn"}
     />
   )
 }

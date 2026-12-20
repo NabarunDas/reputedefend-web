@@ -1,3 +1,5 @@
+import { invitedContinuePath } from "../invited-continue"
+
 export type AuthenticatedDocument = "portal" | "login"
 
 const paths = {
@@ -26,6 +28,14 @@ export function replaceAuthenticatedDocument(
   navigate: (path: string) => void = defaultNavigate,
 ) {
   navigate(authenticatedDocumentPath(target))
+}
+
+/** Invitation sign-in may continue to one server-validated offer path. */
+export function replaceInvitedContinueDocument(
+  path: string,
+  navigate: (path: string) => void = defaultNavigate,
+) {
+  navigate(invitedContinuePath(path))
 }
 
 export function replaceExpiredPortalDocument(navigate: (path: string) => void = defaultNavigate) {

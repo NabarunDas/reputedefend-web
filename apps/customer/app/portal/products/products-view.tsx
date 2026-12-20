@@ -96,10 +96,10 @@ function ActionLink({
 }
 
 function TelloyaHero({ product }: { product: ProductCard }) {
-  const primary = product.actions.find(action => action.kind === "view_setup")
-    ?? product.actions.find(action => action.kind === "open_workspace")
+  const primary = product.actions.find(action => action.kind === "review_offer")
     ?? product.actions.find(action => action.kind === "complete_payment")
-    ?? product.actions.find(action => action.kind === "review_offer")
+    ?? product.actions.find(action => action.kind === "view_setup")
+    ?? product.actions.find(action => action.kind === "open_workspace")
     ?? product.actions[0]
   const secondary = product.actions.filter(action => action !== primary)
   return (

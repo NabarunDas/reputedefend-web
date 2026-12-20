@@ -118,6 +118,8 @@ function PortalChromeFrame({
   const telloyaShared = telloyaShell && isSharedPortalPath(presentation.shellPath)
   const telloyaApp = telloyaShell && (isTelloyaOperationalPath(presentation.shellPath) || telloyaSetup || telloyaShared)
   const launcher = shell === "launcher"
+  const offerProposal = pathname.startsWith("/portal/onboarding/offer/")
+    || presentation.shellPath.startsWith("/portal/onboarding/offer/")
   const visualFixture = visualFixturePath(pathname)
   const navState: TelloyaNavState = {
     phase: presentation.phase,
@@ -277,8 +279,11 @@ function PortalChromeFrame({
   }
 
   return (
-    <div className={launcher ? "portal-shell portal-shell-launcher" : telloyaShell ? "portal-shell portal-shell-telloya" : "portal-shell"}>
-      {launcher ? null : (
+    <div className={[
+      launcher ? "portal-shell portal-shell-launcher" : telloyaShell ? "portal-shell portal-shell-telloya" : "portal-shell",
+      offerProposal ? "is-offer-proposal" : "",
+    ].filter(Boolean).join(" ")}>
+      {launcher || offerProposal ? null : (
         <div className="portal-bar">
           <div className="portal-context">
             <div className="portal-context-copy">

@@ -11,7 +11,7 @@ vi.mock("../../lib/portal/session", () => ({ portalSessionFromToken: sessions.po
 
 import { customerFacingPath, proxy } from "../../proxy"
 import { sessionCookie } from "@/lib/config"
-import { portalSessionCookieName } from "./config"
+import { portalContinueCookieName, portalSessionCookieName } from "./config"
 import { PORTAL_NAV_HREFS, PORTAL_ROUTES, type PortalRoute } from "./route-inventory"
 
 const customerRoot = new URL("../..", import.meta.url)
@@ -175,6 +175,16 @@ describe("customer portal route inventory", () => {
       expect((await ask(path, "POST", both)).status).toBe(404)
       vi.stubEnv("CUSTOMER_PORTAL_ENABLED", "true")
     }
+  })
+
+  it("keeps a signed-out proposal destination in a host-only continue cookie", async () => {
+    const unsigned = await ask("/portal/onboarding/offer/VC-26-T49EBU")
+    expect(unsigned.status).toBe(303)
+    expect(unsigned.headers.get("location")).toBe(`${origin}/login`)
+    expect(unsigned.headers.getSetCookie().join("\n")).toContain(`${portalContinueCookieName()}=VC-26-T49EBU`)
+    const home = await ask("/portal")
+    expect(home.headers.get("location")).toBe(`${origin}/login`)
+    expect(home.headers.getSetCookie().join("\n")).not.toContain(`${portalContinueCookieName()}=`)
   })
 
   it("matches the proxy behaviour recorded for every classified route", async () => {

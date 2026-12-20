@@ -41,7 +41,7 @@ function fixture(state: State): readonly OnboardingRequestView[] {
     businessName: "ABC Plumbing",
     locations: ["Workshop"],
     stage: state === "action" ? "awaiting_customer" : "offer_preparation",
-    statusLabel: state === "action" ? "Offer ready for you" : "Offer in preparation",
+    statusLabel: state === "action" ? "Your offer is ready" : "Offer in preparation",
     waitingFor: state === "action" ? "you" : "us",
     nextStep: state === "action"
       ? "Review and accept your Telloya offer when you are ready."
@@ -68,5 +68,5 @@ export default async function OnboardingVisualPage({
   const state: State = requested === "empty" || requested === "waiting" || requested === "accepted"
     ? requested
     : "action"
-  return <OnboardingView requests={fixture(state)} />
+  return <OnboardingView requests={fixture(state)} offerRead />
 }

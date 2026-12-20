@@ -8,7 +8,7 @@ function request(overrides: Partial<OnboardingRequestView> = {}): OnboardingRequ
   return {
     product: "Telloya",
     stage: "offer_preparation",
-    statusLabel: "Offer prepared",
+    statusLabel: "Your offer is ready",
     waitingFor: "you",
     customerActionRequired: true,
     businessName: "Harbour Bakery",

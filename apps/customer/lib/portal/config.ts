@@ -33,6 +33,11 @@ export function portalInviteCookieName() {
   return process.env.NODE_ENV === "production" ? "__Host-pr-portal-invite" : "pr-portal-invite-dev"
 }
 
+/** Allowlisted offer reference kept across signed-out OTP. Never a client-supplied path. */
+export function portalContinueCookieName() {
+  return process.env.NODE_ENV === "production" ? "__Host-pr-portal-continue" : "pr-portal-continue-dev"
+}
+
 export function portalCookieOptions() {
   return {
     httpOnly: true as const,

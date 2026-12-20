@@ -131,12 +131,32 @@ describe("Telloya journey page", () => {
     expect(screen.queryByText("Harbour Bakery")).toBeNull()
     expect(screen.getByText("North Yard")).toBeTruthy()
     expect(screen.getByText(/Your offer is ready to review/)).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Review offer" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Review your offer" })).toBeTruthy()
     const telloya = screen.getByText("Telloya").closest("article")
     const review = [...(telloya?.querySelectorAll(".onboarding-step") ?? [])].find(step => step.textContent?.includes("Under review"))
     expect(review?.className).toContain("is-upcoming")
     expect(review?.getAttribute("aria-current")).toBeNull()
     expect(document.body.innerHTML).not.toMatch(/Pay now|checkout/)
+  })
+
+  it("names an eligible issued offer for customer review", () => {
+    render(<OnboardingView requests={[request({
+      stage: "awaiting_customer",
+      statusLabel: "Your offer is ready",
+      waitingFor: "you",
+      customerActionRequired: true,
+      nextStep: "Review the offer. Accepting it is a separate step. It does not take a payment or start the service.",
+      completed: ["Request received", "Under review", "Offer recorded"],
+      offerRef: "VC-26-T49EBU",
+      offerState: "eligible",
+    })]} />)
+    expect(screen.getByRole("heading", { level: 2, name: "Your offer is ready" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Review your offer" })).toHaveAttribute(
+      "href",
+      "/portal/onboarding/offer/VC-26-T49EBU",
+    )
+    expect(screen.queryByText(/There is nothing to accept or pay/)).toBeNull()
+    expect(screen.queryByText("Offer prepared")).toBeNull()
   })
 
   it("names a prepared offer and a recorded payment without a payment action", () => {

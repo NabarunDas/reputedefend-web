@@ -3624,6 +3624,17 @@ button.guided-submit { margin: 0.25rem 0 0; }
   box-sizing: border-box;
 }
 
+.portal-shell-telloya.is-offer-proposal .portal-private {
+  padding-top: 0.35rem;
+}
+
+.offer-service-note {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
 .offer-hero {
   display: grid;
   gap: 1rem;

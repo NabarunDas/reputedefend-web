@@ -66,7 +66,7 @@ describe("commercial offer presentation", () => {
     expect(screen.getAllByText("Applicable tax is not charged on this offer.").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Growth").length).toBeGreaterThan(0)
     expect(screen.getAllByText(/300 AI receptionist minutes each month/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Unused minutes do not roll over/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Unused AI receptionist minutes do not roll over/).length).toBeGreaterThan(0)
     expect(screen.getAllByText("Relaunch Guard is not active.").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Additional usage not authorised").length).toBeGreaterThan(0)
     expect(screen.getByText(/Accepting it is not available from this page yet/)).toBeTruthy()
@@ -82,7 +82,7 @@ describe("commercial offer presentation", () => {
     for (const box of boxes) expect((box as HTMLInputElement).checked).toBe(false)
     expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy()
     expect(screen.getByText("No payment is taken at this step.")).toBeTruthy()
-    fireEvent.click(screen.getByRole("radio", { name: /Yes, allow extra minutes/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /Yes, allow extra AI receptionist minutes/ }))
     expect(screen.getByRole("textbox", { name: "Maximum additional monthly spend" })).toBeTruthy()
     expect(screen.getByDisplayValue("")).toBeTruthy()
     expect(screen.getByText("Agreement version COMPLETE-TERMS-1")).toBeTruthy()
@@ -281,6 +281,10 @@ describe("commercial offer presentation", () => {
     expect(screen.getAllByText("Managed Business Number").length).toBeGreaterThan(0)
     expect(screen.getAllByText(/1,000 mobile routing minutes/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/300 AI receptionist minutes each month/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/do not purchase additional mobile routing minutes/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Your existing mobile rings first/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/If you cannot answer, Telloya answers/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/route directly to the AI receptionist, subject to your AI receptionist minutes/).length).toBeGreaterThan(0)
 
     cleanup()
     const { offerVersion: _offerVersion, ...priced } = telloya

@@ -1,7 +1,8 @@
 "use client"
 import Image from "next/image"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import { replaceAuthenticatedDocument } from "@/lib/portal/account/document"
+import { replaceAuthenticatedDocument, replaceInvitedContinueDocument } from "@/lib/portal/account/document"
+import { INVITED_CONTINUE_PORTAL, invitedContinuePath } from "@/lib/portal/invited-continue"
 import { brandLogoLight, brandName, marketingOrigin } from "@/lib/brand"
 import { PORTAL_EMAIL_INVALID, PORTAL_UNAVAILABLE, PORTAL_VERIFY_ERROR, normalizePortalEmail, portalLoginNotice } from "@/lib/portal/email"
 import { CUSTOMER_OTP_PATTERN } from "@/lib/otp"
@@ -14,7 +15,11 @@ async function postJson(path: string, body: Record<string, unknown>) {
     body: JSON.stringify(body),
     credentials: "same-origin",
   })
-  const payload = await response.json().catch(() => null) as { message?: string; status?: string } | null
+  const payload = await response.json().catch(() => null) as {
+    message?: string
+    status?: string
+    continuePath?: string
+  } | null
   return { ok: response.ok, status: response.status, payload }
 }
 
@@ -40,6 +45,7 @@ export function LoginClient({ preview, sessionEnded = false }: {
   const [error, setError] = useState(preview?.error ?? "")
   const [pending, setPending] = useState<"" | "send" | "resend" | "verify">(preview?.pending ?? "")
   const [resendIn, setResendIn] = useState(preview?.resendIn ?? 0)
+  const [continuePath, setContinuePath] = useState(INVITED_CONTINUE_PORTAL)
   const codeInput = useRef<HTMLInputElement>(null)
   const busy = pending !== ""
 
@@ -49,8 +55,9 @@ export function LoginClient({ preview, sessionEnded = false }: {
 
   useEffect(() => {
     if (phase !== "done" || preview) return
-    replaceAuthenticatedDocument("portal")
-  }, [phase, preview])
+    if (continuePath === INVITED_CONTINUE_PORTAL) replaceAuthenticatedDocument("portal")
+    else replaceInvitedContinueDocument(continuePath)
+  }, [continuePath, phase, preview])
 
   useEffect(() => {
     if (preview || resendIn <= 0) return
@@ -114,6 +121,7 @@ export function LoginClient({ preview, sessionEnded = false }: {
         setError(PORTAL_VERIFY_ERROR)
         return
       }
+      setContinuePath(invitedContinuePath(result.payload.continuePath))
       setPhase("done")
     } catch {
       setError(PORTAL_VERIFY_ERROR)

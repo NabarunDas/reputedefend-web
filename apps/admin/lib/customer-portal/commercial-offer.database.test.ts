@@ -127,12 +127,15 @@ async function offer(options: {
   agreementStatus?: "APPROVED" | "DRAFT" | "none"
   conditions?: "none"
   overage?: number | null
+  managed?: boolean
   state?: string
   replica?: boolean
+  planReplica?: boolean
 }) {
   const product = options.product ?? "TELLOYA"
   const terms = options.terms ?? `${product}-TERMS-${options.ref.slice(-4)}`
   const quantity = Math.max(options.locations?.length ?? (product === "COMPLETE" ? 1 : 2), 1)
+  if (options.planReplica) await db.exec("set local session_replication_role = replica")
   const planId = await plan({
     product,
     cadence: options.cadence,
@@ -141,6 +144,7 @@ async function offer(options: {
     approve: options.approvePlan !== false && !options.replica,
     limit: product === "COMPLETE" ? 1 : quantity,
   })
+  if (options.planReplica) await db.exec("set local session_replication_role = origin")
   if (options.agreementStatus !== "none") {
     await agreement(product, terms, options.agreementStatus ?? "APPROVED")
   }
@@ -188,10 +192,11 @@ async function offer(options: {
       [request, location],
     )
   }
+  const managedCharge = options.managed ? 999 : 0
   const amount = options.amount ?? 4900
   const guardQuantity = product === "COMPLETE" ? 1 : 0
   const guardUnit = guardQuantity > 0 ? 999 : null
-  const base = amount - (guardUnit ?? 0) * guardQuantity
+  const base = amount - (guardUnit ?? 0) * guardQuantity - managedCharge
   const commercial = {
     tier: "Growth",
     includedMinutes: 300,
@@ -202,6 +207,14 @@ async function offer(options: {
     guardQuantity,
     overagePermitted: options.overage !== null,
     overageRateMinor: options.overage === undefined ? 25 : options.overage,
+  }
+  if (options.managed) {
+    await db.query(
+      `insert into admin_private.commercial_offer_managed_number(
+        subscription_id, amount_minor, routing_minutes, connection_method
+      ) values ($1, 999, 1000, 'managed_business_number')`,
+      [subscription],
+    )
   }
   if (options.conditions !== "none") {
     await db.query(
@@ -348,6 +361,12 @@ describe("customer commercial offer acceptance", () => {
               has_function_privilege('service_role', 'public.customer_portal_commercial_offer_command_v1(text, uuid, text, jsonb)', 'EXECUTE') as service_ok`,
     )
     expect(commandPrivilege[0]).toEqual({ anon_ok: false, service_ok: true })
+    const invitationPrivilege = await rows<{ anon_ok: boolean; auth_ok: boolean; service_ok: boolean }>(
+      `select has_function_privilege('anon', 'public.customer_portal_invitation_offer_ref_v1(text, text)', 'EXECUTE') as anon_ok,
+              has_function_privilege('authenticated', 'public.customer_portal_invitation_offer_ref_v1(text, text)', 'EXECUTE') as auth_ok,
+              has_function_privilege('service_role', 'public.customer_portal_invitation_offer_ref_v1(text, text)', 'EXECUTE') as service_ok`,
+    )
+    expect(invitationPrivilege[0]).toEqual({ anon_ok: false, auth_ok: false, service_ok: true })
   })
 
   it("shows one customer's eligible Telloya and Complete offers, and hides another customer's offer", async () => {
@@ -641,5 +660,179 @@ describe("customer commercial offer acceptance", () => {
     )
     expect(stored[0]).toEqual({ permitted: false, opt: false, cap: null, rate: null })
     expect((await sideEffects()).payments).toBe(0)
+  })
+
+  it("lets the authenticated owner discover an eligible Growth Managed Business Number offer", async () => {
+    const prepared = await offer({
+      ref: "VC-26-T49EBU",
+      amount: 8899,
+      managed: true,
+      locations: [high],
+    })
+    const classifiedDirect = (await db.query<{ value: Record<string, unknown> }>(
+      "select admin_private.commercial_offer_classify_v1($1, $2) as value",
+      [alex, prepared.subscription],
+    )).rows[0].value
+    expect(classifiedDirect).toMatchObject({
+      kind: "eligible",
+      offerRef: "VC-26-T49EBU",
+      productCode: "TELLOYA",
+    })
+    const seen = await rpc<{ requests: Array<Record<string, unknown>> } | null>(
+      "customer_portal_onboarding_status_v1",
+      [alexSession],
+    )
+    expect(seen?.requests).toEqual(expect.arrayContaining([expect.objectContaining({
+      product: "Telloya",
+      stage: "awaiting_customer",
+      statusLabel: "Your offer is ready",
+      waitingFor: "you",
+      customerActionRequired: true,
+      offerRef: "VC-26-T49EBU",
+      offerState: "eligible",
+      nextStep: "Review the offer. Accepting it is a separate step. It does not take a payment or start the service.",
+    })]))
+    expect(JSON.stringify(seen)).not.toMatch(/There is nothing to accept or pay/)
+    const offerRead = await read(alexSession, prepared.ref)
+    expect(offerRead).toMatchObject({
+      status: "ready",
+      priceMinor: 8899,
+      services: ["Telloya", "Managed Business Number"],
+      conditions: {
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      },
+    })
+    expect(await read(samSession, prepared.ref)).toEqual({ status: "unavailable" })
+  })
+
+  it("binds invitation continue to the redeemed request when the customer has another eligible offer", async () => {
+    const bakeryOffer = await offer({
+      ref: "VC-26-T49EBU",
+      amount: 8899,
+      managed: true,
+      locations: [high],
+    })
+    const yardOffer = await offer({
+      ref: "VC-26-YARD7Y",
+      amount: 8899,
+      managed: true,
+      business: yard,
+      locations: [yardLoc],
+      planReplica: true,
+    })
+    const invitationHash = hash(token())
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.onboarding_invitations(
+         token_hash, onboarding_request_id, email_snapshot, customer_id, expires_at
+       ) values ($1, $2, 'alex.onboarding@example.com', $3, now() + interval '7 days')`,
+      [invitationHash, yardOffer.request, alex],
+    )
+    await db.query(
+      `update admin_private.onboarding_invitations
+       set consumed_at = now(), mailbox_proved_at = now()
+       where token_hash = $1`,
+      [invitationHash],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [alexSession, invitationHash],
+    )).toEqual({ offerRef: "VC-26-YARD7Y" })
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [samSession, invitationHash],
+    )).toBeNull()
+    expect(JSON.stringify(await rpc("customer_portal_onboarding_status_v1", [alexSession]))).toContain(bakeryOffer.ref)
+  })
+
+  it("does not bind a redeemed invitation that is unrelated to a commercial proposal", async () => {
+    const request = randomUUID()
+    const invitationHash = hash(token())
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.onboarding_requests(
+        id, customer_id, business_id, email_snapshot, product_code, plan_family, state
+      ) values ($1, $2, $3, 'alex.onboarding@example.com', 'TELLOYA', 'VOICE', 'RECEIVED')`,
+      [request, alex, pendingShop],
+    )
+    await db.query(
+      `insert into admin_private.onboarding_invitations(
+         token_hash, onboarding_request_id, email_snapshot, customer_id, expires_at
+       ) values ($1, $2, 'alex.onboarding@example.com', $3, now() + interval '7 days')`,
+      [invitationHash, request, alex],
+    )
+    await db.query(
+      `update admin_private.onboarding_invitations
+       set consumed_at = now(), mailbox_proved_at = now()
+       where token_hash = $1`,
+      [invitationHash],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [alexSession, invitationHash],
+    )).toBeNull()
+    const eligible = await offer({
+      ref: "VC-26-UNUSEY",
+      amount: 8899,
+      managed: true,
+      locations: [high],
+    })
+    const unusedHash = hash(token())
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into admin_private.onboarding_invitations(
+         token_hash, onboarding_request_id, email_snapshot, customer_id, expires_at
+       ) values ($1, $2, 'alex.onboarding@example.com', $3, now() + interval '7 days')`,
+      [unusedHash, eligible.request, alex],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await rpc<{ offerRef?: string } | null>(
+      "customer_portal_invitation_offer_ref_v1",
+      [alexSession, unusedHash],
+    )).toBeNull()
+  })
+
+  it("keeps unverified membership, withdrawn, expired, and other-customer offers undiscoverable", async () => {
+    const pending = await offer({
+      ref: "VC-26-PEND9Y",
+      business: pendingShop,
+      locations: [],
+      amount: 8899,
+      managed: true,
+      replica: true,
+    })
+    const withdrawn = await offer({ ref: "VC-26-WTHD2Y", amount: 7900, locations: [high] })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(`update public.onboarding_requests set state = 'CLOSED' where id = $1`, [withdrawn.request])
+    await db.query(
+      `update public.plan_versions set status = 'RETIRED', retired_by = $2, retired_at = now() where terms_ref = $1`,
+      [withdrawn.terms, actor],
+    )
+    await db.exec("set local session_replication_role = origin")
+    const expired = await offer({ ref: "VC-26-EXPR2Y", amount: 7900, business: yard, locations: [yardLoc] })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `update public.plan_versions set effective_to = now() - interval '1 minute' where terms_ref = $1`,
+      [expired.terms],
+    )
+    await db.exec("set local session_replication_role = origin")
+    const status = await rpc<{ requests: Array<Record<string, unknown>> } | null>(
+      "customer_portal_onboarding_status_v1",
+      [alexSession],
+    )
+    const byRef = new Map((status?.requests ?? []).map(item => [item.offerRef, item]))
+    expect(byRef.get("VC-26-PEND9Y")).toBeUndefined()
+    expect(byRef.get(withdrawn.ref)?.offerState ?? null).not.toBe("eligible")
+    expect(byRef.get(expired.ref)?.offerState ?? null).not.toBe("eligible")
+    expect(JSON.stringify(status)).not.toContain("VC-26-PEND9Y")
+    expect(await read(alexSession, pending.ref)).toMatchObject({ status: "unavailable", reason: "authority" })
+    expect(await read(alexSession, withdrawn.ref)).toMatchObject({ status: "withdrawn" })
+    expect(await read(alexSession, expired.ref)).toMatchObject({ status: "expired" })
+    expect(await read(samSession, withdrawn.ref)).toEqual({ status: "unavailable" })
+    expect(await read(samSession, expired.ref)).toEqual({ status: "unavailable" })
   })
 })

@@ -108,7 +108,7 @@ export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): Telloya
   const basePrice = input.basePrice.trim()
   const guardText = input.guardText.trim()
   const totalPrice = input.totalPrice.trim()
-  const managedNumberText = input.managedNumberText?.trim() || ""
+  const managedNumberText = managedNumberDisplay(input.managedNumberText)
   if (![planLabel, minutesText, basePrice, guardText, totalPrice].every(value => value.length > 0 && value.length <= 200)) {
     return null
   }
@@ -184,6 +184,16 @@ export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): Telloya
     composerVersion: 2,
     composerContract: TELLOYA_OFFER_COMPOSER_CONTRACT_V2,
   }
+}
+
+const MANAGED_NUMBER_PREFIX = "Managed Business Number included at "
+
+function managedNumberDisplay(value?: string | null): string {
+  const trimmed = value?.trim() || ""
+  if (!trimmed) return ""
+  return trimmed.startsWith(MANAGED_NUMBER_PREFIX)
+    ? `Included at ${trimmed.slice(MANAGED_NUMBER_PREFIX.length)}`
+    : trimmed
 }
 
 /** Branded From display for the verified support mailbox. Stored sender stays the mailbox only. */

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { calculateCombinedPrice, telloyaPlans } from "./pricing"
 import {
@@ -54,6 +56,26 @@ describe("Managed Business Number catalogue", () => {
     expect(telloyaManagedBusinessNumberEnabled({ TELLOYA_MANAGED_BUSINESS_NUMBER_ENABLED: "TRUE" })).toBe(false)
     expect(telloyaManagedBusinessNumberEnabled({ TELLOYA_MANAGED_BUSINESS_NUMBER_ENABLED: "1" })).toBe(false)
     expect(telloyaManagedBusinessNumberEnabled({ TELLOYA_MANAGED_BUSINESS_NUMBER_ENABLED: "true" })).toBe(true)
+  })
+
+  it("does not evaluate the release flag inside a Telloya client component", () => {
+    const walk = (directory: string): string[] => {
+      const found: string[] = []
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name)
+        if (entry.isDirectory()) found.push(...walk(path))
+        else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) found.push(path)
+      }
+      return found
+    }
+    const leaking = ["app", "components"].flatMap(walk)
+      .filter(file => !file.includes(".test."))
+      .filter(file => {
+        const source = readFileSync(file, "utf8")
+        return /^(?:"use client"|'use client')/.test(source.trimStart())
+          && /telloyaManagedBusinessNumberEnabled/.test(source)
+      })
+    expect(leaking).toEqual([])
   })
 
   it("maps enquiry URL preselection without treating it as a charge", () => {

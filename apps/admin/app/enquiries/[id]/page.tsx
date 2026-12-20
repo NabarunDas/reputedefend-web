@@ -18,9 +18,8 @@ import { TelloyaJourney, TelloyaStageBanner } from "../telloya-journey"
 import { TelloyaOfferWorkspace } from "../telloya-offer-workspace"
 import { enquiryFollowUpCopy, persistedTelloyaJourney, telloyaJourneyProgress } from "@/lib/commercial/telloya-admin-journey"
 import { telloyaManagedBusinessNumberEnabled } from "../../../../telloya/lib/managed-business-number"
-import { communicationsSendEnabled } from "@/lib/communications/gate"
-import { confirmedReplyMailbox } from "@/lib/communications/brand-email"
-import { mailFromAddress } from "@/lib/communications/mail"
+import { loadTelloyaOfferMailFacts } from "@/lib/commercial/telloya-offer-mail-readiness-command"
+import { offerEmailControlsApproved } from "@/lib/commercial/telloya-offer-mail-readiness"
 import { Badge, PageHeader } from "../../ui"
 
 export const metadata = { title: "Enquiry" }
@@ -28,12 +27,15 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   await requireStaff(); const { id } = await params, e = await getEnquiry(id), onboarding = await getOnboarding(id), p = e.payload
   const dispatchEnabled = invitationDispatchEnabled()
   const managedBusinessNumberEnabled = telloyaManagedBusinessNumberEnabled()
-  const offerMailReady = communicationsSendEnabled() && mailFromAddress() != null && confirmedReplyMailbox() != null
-  const demo = p.source === "telloya" ? await getTelloyaDemo(id) : { availability: "closed" as const }
-  const offer = p.source === "telloya" ? await getTelloyaOffer(id) : { availability: "closed" as const }
-  const draft = p.source === "telloya" ? await getTelloyaOfferDraft(id, p.planTier) : { availability: "closed" as const }
-  const demoStatus = demo.availability === "ready" ? demo.status : null
   const telloyaSource = p.source === "telloya"
+  const offerMailFacts = telloyaSource
+    ? await loadTelloyaOfferMailFacts()
+    : null
+  const offerMailReady = offerMailFacts ? offerEmailControlsApproved(offerMailFacts) : false
+  const demo = telloyaSource ? await getTelloyaDemo(id) : { availability: "closed" as const }
+  const offer = telloyaSource ? await getTelloyaOffer(id) : { availability: "closed" as const }
+  const draft = telloyaSource ? await getTelloyaOfferDraft(id, p.planTier) : { availability: "closed" as const }
+  const demoStatus = demo.availability === "ready" ? demo.status : null
   const authorityStatus = telloyaSource && demoStatus === "COMPLETED"
     ? await getTelloyaDemoAuthorityStatus(id)
     : null
@@ -132,6 +134,8 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       agreedConnectionMethod={p.agreedConnectionMethod}
       managedBusinessNumberEnabled={managedBusinessNumberEnabled}
       mailReady={offerMailReady}
+      applicationMailConfigured={offerMailFacts?.applicationMailConfigured === true}
+      recipientAuthorised={offerMailFacts?.recipientAuthorised === true}
     />}
     <section className="panel">
       <h2>Email status</h2>

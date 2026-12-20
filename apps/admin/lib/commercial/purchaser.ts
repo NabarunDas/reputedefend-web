@@ -179,6 +179,8 @@ export type EstablishmentCommandResult = {
   reason?: unknown
   verificationStatus?: unknown
   countryCode?: unknown
+  /** Set by the HTTP layer from the current verified row, not by the command JSON. */
+  existingVerified?: boolean
 }
 
 const storedStatuses = ["PENDING", "VERIFIED", "REJECTED"] as const
@@ -227,16 +229,19 @@ export function purchaserCommandMessage(payload: PurchaserPayload, result: Estab
       }
     }
     const country = typeof result.countryCode === "string" ? result.countryCode : ""
-    const kept = "Purchasing establishment verification succeeded. This page will refresh so the next required action is shown without a manual reload. A verified purchasing establishment is already the current record for this country. This response does not confirm that the name or evidence on this form was stored. Review the business record before offering."
+    const refresh = "This page will refresh so the next required action is shown without a manual reload."
+    const verified = result.existingVerified === true
+      ? `A verified purchasing establishment is already the current record for this country. The submitted name and evidence were not saved. ${refresh} Review the business record before offering.`
+      : `Purchasing establishment verification succeeded. ${refresh}`
     if (country === "GB") {
       return {
         httpStatus: 200,
-        message: `${kept} While ProfileRelaunch is not VAT-registered, set the internal tax record to Not applicable. The customer price stays the advertised total. The offer command still decides.`,
+        message: `${verified} While ProfileRelaunch is not VAT-registered, set the internal tax record to Not applicable. The customer price stays the advertised total. The offer command still decides.`,
       }
     }
     return {
       httpStatus: 200,
-      message: `${kept} A country other than the United Kingdom does not by itself clear a binding quote.`,
+      message: `${verified} A country other than the United Kingdom does not by itself clear a binding quote.`,
     }
   }
   const message = establishmentFailureMessage(result.status, result.reason)

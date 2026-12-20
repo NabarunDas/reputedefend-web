@@ -68,7 +68,7 @@ describe("business establishment origin", () => {
       const response = await recordBusinessEstablishment(req(permitted))
       expect(response.status).toBe(200)
     }
-    expect(mocks.rpc).toHaveBeenCalledTimes(4)
+    expect(mocks.rpc).toHaveBeenCalledTimes(6)
     const saved = mocks.rpc.mock.calls.find(call => call[0] === "admin_record_business_establishment_v1")
     expect(saved?.[1].p_payload.evidenceReference).toMatch(/^Purchaser is a sole trader\. /)
     expect(saved?.[1].p_payload.verificationStatus).toBe("VERIFIED")
@@ -222,6 +222,7 @@ describe("business establishment origin", () => {
   it("does not claim changed verified details were stored", async () => {
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "admin_session_v1") return { userId: "11111111-1111-4111-8111-111111111111", createdAt: new Date().toISOString() }
+      if (name === "admin_business_purchaser_readiness_v1") return { status: "verified", countryCode: "GB" }
       if (name === "admin_record_business_establishment_v1") return { status: "success", verificationStatus: "VERIFIED", countryCode: "GB" }
       return null
     })
@@ -233,8 +234,26 @@ describe("business establishment origin", () => {
     expect(response.status).toBe(200)
     const body = await response.json() as { message?: string }
     expect(body.message).toMatch(/already the current record/)
-    expect(body.message).toMatch(/does not confirm that the name or evidence/)
+    expect(body.message).toMatch(/were not saved/)
+    expect(body.message).toMatch(/will refresh/)
+    expect(body.message).not.toMatch(/verification succeeded/)
     expect(body.message).not.toContain("Replacement Name Ltd")
+  })
+
+  it("reports a newly verified record without claiming the name was not saved", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_session_v1") return { userId: "11111111-1111-4111-8111-111111111111", createdAt: new Date().toISOString() }
+      if (name === "admin_business_purchaser_readiness_v1") return { status: "missing" }
+      if (name === "admin_record_business_establishment_v1") return { status: "success", verificationStatus: "VERIFIED", countryCode: "GB" }
+      return null
+    })
+    const response = await recordBusinessEstablishment(req(deployment))
+    expect(response.status).toBe(200)
+    const body = await response.json() as { message?: string }
+    expect(body.message).toMatch(/verification succeeded/)
+    expect(body.message).toMatch(/will refresh/)
+    expect(body.message).not.toMatch(/already the current record/)
+    expect(body.message).not.toMatch(/were not saved/)
   })
 
   it("reports an idempotent retry without describing a new save", async () => {

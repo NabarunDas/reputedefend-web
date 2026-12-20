@@ -49,10 +49,22 @@ export async function recordBusinessEstablishment(request: NextRequest) {
     const start=session?.createdAt?Date.parse(session.createdAt):NaN
     if(!session?.userId||!Number.isFinite(start)||start>Date.now()+60000||Date.now()-start>PURCHASER_SIGN_IN_WINDOW_MS)
       return reply("Your 30-minute security window has expired. Sign out and sign in again to record the purchasing establishment.",403)
+    let existingVerified = false
+    try {
+      const prior = await store.rpc<{ status?: string; countryCode?: string } | null>("admin_business_purchaser_readiness_v1", {
+        p_token: hash,
+        p_business: payload.businessId,
+      })
+      existingVerified = prior?.status === "verified"
+        && typeof prior.countryCode === "string"
+        && prior.countryCode === payload.countryCode
+    } catch {
+      existingVerified = false
+    }
     const result=await store.rpc<EstablishmentCommandResult>("admin_record_business_establishment_v1",{
       p_token:hash,p_request:key,p_payload:payload
     })
-    const outcome=purchaserCommandMessage(payload,result??{})
+    const outcome=purchaserCommandMessage(payload,{...(result??{}), existingVerified})
     return reply(outcome.message,outcome.httpStatus)
   }catch{return reply("Could not confirm the record. Reload before retrying.",503)}
 }

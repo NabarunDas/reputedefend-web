@@ -85,6 +85,8 @@ export function TelloyaOfferWorkspace({
   agreedConnectionMethod,
   managedBusinessNumberEnabled = false,
   mailReady = false,
+  applicationMailConfigured = false,
+  recipientAuthorised = false,
 }: {
   enquiryId: string
   workspace: TelloyaSalesWorkspace
@@ -99,6 +101,8 @@ export function TelloyaOfferWorkspace({
   agreedConnectionMethod?: string
   managedBusinessNumberEnabled?: boolean
   mailReady?: boolean
+  applicationMailConfigured?: boolean
+  recipientAuthorised?: boolean
 }) {
   const router = useRouter()
   const key = useRef(newKey())
@@ -161,8 +165,16 @@ export function TelloyaOfferWorkspace({
     selectedLocations: selectedLocations.length,
     offerReady,
     mailReady,
+    applicationMailConfigured,
+    recipientAuthorised,
   })
-  const incompleteChecklist = checklist.filter(item => !item.ready && item.code !== "offer" && item.code !== "mail")
+  const incompleteChecklist = checklist.filter(item =>
+    !item.ready
+    && item.code !== "offer"
+    && item.code !== "mail"
+    && item.code !== "application_mail"
+    && item.code !== "recipient"
+  )
   const coveredBlockerCodes = new Set(
     incompleteChecklist.flatMap(item =>
       telloyaChecklistCoveredBlockers[item.code as keyof typeof telloyaChecklistCoveredBlockers] ?? [],
@@ -231,9 +243,13 @@ export function TelloyaOfferWorkspace({
     : canResumeApproveSend
       ? "Approve & Send Offer to queue the personalised email. The commercial offer is already prepared. Queued does not mean delivered."
       : canApproveSend
-        ? mailReady
+        ? mailReady && applicationMailConfigured && recipientAuthorised
           ? "Approve & Send Offer. It prepares the commercial offer and queues the personalised email. Queued does not mean delivered."
-          : "Approve & Send can prepare the commercial offer. Offer email controls are not approved yet, so the customer email cannot queue until those controls are ready."
+          : mailReady
+            ? applicationMailConfigured
+              ? "Approve & Send can prepare the commercial offer. DEV recipient authorisation is not confirmed for this customer, so the customer email cannot queue."
+              : "Approve & Send can prepare the commercial offer. Application mail configuration is not ready, so the customer email cannot queue yet."
+            : "Approve & Send can prepare the commercial offer. Offer email controls are not approved yet, so the customer email cannot queue until those controls are ready."
         : quoteSavedBlocked
           ? null
           : !draftSavedClean && persistedDraft.version > 0 && unsavedChanges

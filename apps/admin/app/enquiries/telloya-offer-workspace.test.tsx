@@ -410,7 +410,9 @@ describe("Telloya offer workspace", () => {
     expect(checklist?.textContent).toMatch(/✓ Verified purchasing establishment/)
     expect(checklist?.textContent).toMatch(/○ Confirmed operating location/)
     expect(checklist?.textContent).toMatch(/○ Official offer prepared/)
+    expect(checklist?.textContent).toMatch(/○ Application mail configuration/)
     expect(checklist?.textContent).toMatch(/○ Offer email controls approved/)
+    expect(checklist?.textContent).toMatch(/○ DEV offer recipient authorised/)
 
     expect(screen.getByText("£79.00 / month")).toBeTruthy()
     expect(screen.getByText(/Enquiry Guard interest is not a chargeable selection/)).toBeTruthy()
@@ -923,10 +925,13 @@ describe("Telloya offer workspace", () => {
         approvedPlans: [growthPlan],
       }}
       mailReady={false}
+      applicationMailConfigured
     />)
     const checklist = screen.getByRole("heading", { name: "Before this can be sent" }).parentElement
     expect(checklist?.textContent).toMatch(/✓ Official offer prepared/)
+    expect(checklist?.textContent).toMatch(/✓ Application mail configuration/)
     expect(checklist?.textContent).toMatch(/○ Offer email controls approved/)
+    expect(checklist?.textContent).toMatch(/○ DEV offer recipient authorised/)
     unmount()
     render(<TelloyaOfferWorkspace
       enquiryId={enquiryId}
@@ -943,10 +948,14 @@ describe("Telloya offer workspace", () => {
         approvedPlans: [growthPlan],
       }}
       mailReady
+      applicationMailConfigured
+      recipientAuthorised
     />)
     const mailReadyChecklist = screen.getByRole("heading", { name: "Before this can be sent" }).parentElement
     expect(mailReadyChecklist?.textContent).toMatch(/○ Official offer prepared/)
+    expect(mailReadyChecklist?.textContent).toMatch(/✓ Application mail configuration/)
     expect(mailReadyChecklist?.textContent).toMatch(/✓ Offer email controls approved/)
+    expect(mailReadyChecklist?.textContent).toMatch(/✓ DEV offer recipient authorised/)
     expect(screen.getByText(/Next required action/)).toBeTruthy()
     expect(screen.getByRole("button", { name: "Approve & Send Offer" })).toBeTruthy()
   })

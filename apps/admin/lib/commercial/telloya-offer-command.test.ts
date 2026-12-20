@@ -442,7 +442,9 @@ describe("Telloya offer HTTP command", () => {
     }))
     expect(response.status).toBe(503)
     const text = await response.text()
-    expect(text).toContain("could not be recorded from the saved draft")
+    expect(text).toContain("We could not confirm whether the offer was prepared")
+    expect(text).toContain("Reload the enquiry to check its current status before retrying")
+    expect(text).not.toContain("Nothing was issued")
     expect(text).not.toMatch(/subscription_id|not-null|commercial_offer_managed_number|violates/i)
   })
 

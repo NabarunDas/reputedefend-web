@@ -379,7 +379,7 @@ export async function telloyaOfferCommand(request: NextRequest) {
           p_reason: reason,
         })
       } catch {
-        return reply("The offer could not be recorded from the saved draft. Nothing was issued. Reload the enquiry and try again.", 503)
+        return reply("We could not confirm whether the offer was prepared. Reload the enquiry to check its current status before retrying.", 503)
       }
       if (prepared.status !== "success" || !prepared.subscriptionId || !Number.isInteger(prepared.version)) {
         const denial = mapPrepareDenial(prepared.status, prepared.reason)

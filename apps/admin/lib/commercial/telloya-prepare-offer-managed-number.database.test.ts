@@ -11,16 +11,23 @@ import { applyChain, preparePlatform } from "../recovery/harness"
 import { pendingMigrations } from "../recovery/manifest"
 import { settleDevSendEmailClaim, type DevSendClaim } from "../communications/dev-send"
 import { createIdempotentMailProvider } from "../communications/mail"
+import { prepareCustomerInvitationLink } from "../communications/link"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import { installTelloyaCatalogueFixture } from "./telloya-catalogue.fixture"
 import {
   offerEmailControlsApproved,
 } from "./telloya-offer-mail-readiness"
 
+const linkEnv = {
+  COMMUNICATIONS_LINK_SECRET: "r9-17-invitation-link-secret-32chars",
+  COMMUNICATIONS_LINK_KEY_VERSION: "1",
+}
+
 const db = new PGlite()
 const admin = "c01c0000-0000-4000-8000-00000000a101"
 const token = "cf".repeat(32)
 const reason = "Approve the saved Growth quotation after the offline demo."
+const demoEvidence = "Admin-attested business authority after completed offline demonstration."
 const developOrigin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
 
 const signatures: Record<string, string[]> = {
@@ -59,6 +66,7 @@ beforeAll(async () => {
     "20261219180000_telloya_enquiry_connection_preference_v1.sql",
     "20261220120000_telloya_offer_email_managed_number_v1.sql",
     "20261220180000_telloya_prepare_offer_managed_number_v1.sql",
+    "20261220190000_telloya_offer_mail_managed_number_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -74,7 +82,12 @@ afterAll(async () => {
   await db.close()
 })
 
-async function readyEnquiry(email: string) {
+function invitationHashes(requestId: string) {
+  return [1, 2, 3].map(generation => prepareCustomerInvitationLink(requestId, generation, linkEnv, 1)!.tokenHash)
+}
+
+async function readyEnquiry(email: string, options: { verified?: boolean } = {}) {
+  const verified = options.verified !== false
   const payload = {
     fullName: "Alex Owner",
     email,
@@ -106,22 +119,27 @@ async function readyEnquiry(email: string) {
   expect((await rpc<Record<string, unknown>>("telloya_sales_context_command_v1", [
     token, randomUUID(), "bootstrap", { enquiryId },
   ])).status).toBe("success")
-  let current = (await rows<{ record_version: number; customer_id: string; business_id: string }>(
-    `select record_version, customer_id, business_id from public.onboarding_requests
+  let current = (await rows<{ id: string; record_version: number; customer_id: string; business_id: string }>(
+    `select id, record_version, customer_id, business_id from public.onboarding_requests
      where enquiry_id = $1 and state not in ('CLOSED','DECLINED')`,
     [enquiryId],
   ))[0]
-  await db.query(
-    `insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence)
-     values ($1, 'email', $2, $3, $4)`,
-    [current.customer_id, email, admin, reason],
-  )
+  if (verified) {
+    await db.query(
+      `insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence)
+       values ($1, 'email', $2, $3, $4)`,
+      [current.customer_id, email, admin, reason],
+    )
+  }
   const membershipVersion = (await rows<{ record_version: number }>(
     `select record_version from public.business_memberships where customer_id = $1 and business_id = $2`,
     [current.customer_id, current.business_id],
   ))[0].record_version
   expect((await rpc<Record<string, unknown>>("admin_membership_save_v1", [
-    token, current.customer_id, current.business_id, membershipVersion, "verified", reason, randomUUID(),
+    token, current.customer_id, current.business_id, membershipVersion,
+    verified ? "verified" : "pending",
+    verified ? reason : demoEvidence,
+    randomUUID(),
   ])).status).toBe("success")
   expect((await rpc<Record<string, unknown>>("telloya_sales_context_command_v1", [
     token, randomUUID(), "create_location", {
@@ -135,8 +153,8 @@ async function readyEnquiry(email: string) {
      values ($1, 'Guard annex', 'United Kingdom') returning id`,
     [current.business_id],
   )).rows[0].id
-  current = (await rows<{ record_version: number; customer_id: string; business_id: string }>(
-    `select record_version, customer_id, business_id from public.onboarding_requests
+  current = (await rows<{ id: string; record_version: number; customer_id: string; business_id: string }>(
+    `select id, record_version, customer_id, business_id from public.onboarding_requests
      where enquiry_id = $1 and state not in ('CLOSED','DECLINED')`,
     [enquiryId],
   ))[0]
@@ -496,67 +514,25 @@ describe("Telloya prepare-offer Managed Business Number", () => {
     ))[0].n).toBe(0)
   })
 
-  it("queues the approved offer email with mocked delivery and rejects a duplicate send", async () => {
-    // telloya_offer_mail_v1 still totals plan + Guard only. A matching Growth
-    // offer exercises the approved queue, replay, and mocked delivery path.
-    const email = "issue.growth.mail@example.test"
-    const opened = await readyEnquiry(email)
-    await saveGrowthDraft({ enquiryId: opened.enquiryId, managed: false, guardIds: [] })
-    const prepared = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
-      token, randomUUID(), opened.enquiryId, 1, reason,
-    ])
-    expect(prepared).toMatchObject({ status: "success", amountMinor: 7900 })
-
-    const mailDisabled = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
-      token, randomUUID(), prepared.subscriptionId, prepared.version, developOrigin,
-    ])
-    expect(mailDisabled).toMatchObject({ status: "mail_disabled" })
-    await enableMail()
-    expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
-      token, randomUUID(), prepared.subscriptionId, prepared.version, developOrigin,
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
-    await provisionTestRecipient(email, opened.customer_id)
-    expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
-      token, randomUUID(), prepared.subscriptionId, prepared.version, developOrigin,
-    ])).toMatchObject({ status: "template_unapproved" })
-    await approveTemplate()
-
-    const listed = await rpc<{ approved?: { key?: string; templateKey?: string }[] }>("admin_template_list_v1", [token])
-    const mailEnabled = (await rows<{ mail_enabled: boolean }>(
-      "select coalesce(control.mail_enabled, false) as mail_enabled from admin_private.telloya_offer_mail_control as control limit 1",
-    ))[0]?.mail_enabled === true
-    const recipientAuthorised = (await rows<{ permitted: boolean }>(
-      `select admin_private.telloya_offer_mail_test_recipient_permitted_v1($1, admin_private.normalize_email_v1($2)) as permitted`,
-      [opened.customer_id, email],
-    ))[0].permitted
-    expect(offerEmailControlsApproved({
-      applicationMailConfigured: false,
-      mailEnabled,
-      templateApproved: (listed.approved ?? []).some(row => (row.key ?? row.templateKey) === "TELLOYA_OFFER"),
-      recipientAuthorised,
-    })).toBe(true)
-
-    const queued = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
-      token, randomUUID(), prepared.subscriptionId, prepared.version, developOrigin,
-    ])
+  async function queueAndDeliver(input: {
+    subscriptionId: unknown
+    version: unknown
+    hashes?: string[]
+  }) {
+    const mailArgs = () => [
+      token, randomUUID(), input.subscriptionId, input.version, developOrigin,
+      ...(input.hashes ? [input.hashes] : []),
+    ]
+    const queued = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", mailArgs())
     expect(queued).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
     const communicationId = String(queued.communicationId)
-    expect((await rows<{ n: number }>(
-      `select count(*)::int as n from public.communications
-       where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER' and lifecycle is distinct from 'CANCELLED'`,
-      [prepared.subscriptionId],
-    ))[0].n).toBe(1)
-
-    const replay = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
-      token, randomUUID(), prepared.subscriptionId, prepared.version, developOrigin,
-    ])
+    const replay = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", mailArgs())
     expect(replay).toMatchObject({ status: "replay", communicationId, deliveryStatus: "NONE" })
     expect((await rows<{ n: number }>(
       `select count(*)::int as n from public.communications
        where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER' and lifecycle is distinct from 'CANCELLED'`,
-      [prepared.subscriptionId],
+      [input.subscriptionId],
     ))[0].n).toBe(1)
-
     const claimed = await rpc<DevSendClaim>("dev_mail_dispatch_claim_telloya_offer_v1", [
       communicationId, developOrigin,
     ])
@@ -567,8 +543,7 @@ describe("Telloya prepare-offer Managed Business Number", () => {
       claim: claimed,
       provider,
       env: {
-        COMMUNICATIONS_LINK_SECRET: "r9-17-invitation-link-secret-32chars",
-        COMMUNICATIONS_LINK_KEY_VERSION: "1",
+        ...linkEnv,
         COMMUNICATIONS_SEND_ENABLED: "true",
       },
     })).toBe("succeeded")
@@ -577,17 +552,150 @@ describe("Telloya prepare-offer Managed Business Number", () => {
       "select delivery_status from public.communications where id = $1",
       [communicationId],
     ))[0].delivery_status).toBe("PROVIDER_ACCEPTED")
+    const afterDelivery = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", mailArgs())
+    expect(afterDelivery).toMatchObject({ status: "replay", communicationId })
+    return communicationId
+  }
 
-    const afterDelivery = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
+  it("queues every Growth combination through mocked delivery with matching amounts", async () => {
+    await enableMail()
+    await approveTemplate()
+    const cases: {
+      email: string
+      managed: boolean
+      guard: boolean
+      amount: number
+      total: string
+    }[] = [
+      { email: "issue.growth.mail.only@example.test", managed: false, guard: false, amount: 7900, total: "£79.00" },
+      { email: "issue.growth.mail.mbn@example.test", managed: true, guard: false, amount: 8899, total: "£88.99" },
+      { email: "issue.growth.mail.guard@example.test", managed: false, guard: true, amount: 8899, total: "£88.99" },
+      { email: "issue.growth.mail.both@example.test", managed: true, guard: true, amount: 9898, total: "£98.98" },
+    ]
+    for (const item of cases) {
+      const opened = await readyEnquiry(item.email)
+      await saveGrowthDraft({
+        enquiryId: opened.enquiryId,
+        managed: item.managed,
+        guardIds: item.guard ? [opened.guardId] : [],
+      })
+      const prepared = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
+        token, randomUUID(), opened.enquiryId, 1, reason,
+      ])
+      expect(prepared).toMatchObject({ status: "success", amountMinor: item.amount })
+      const composed = await rpc<Record<string, unknown>>("telloya_offer_compose_context_v1", [
+        token, prepared.subscriptionId, developOrigin,
+      ])
+      expect(composed).toMatchObject({
+        status: "ready",
+        totalPrice: item.total,
+        basePrice: "£79.00",
+      })
+      await provisionTestRecipient(item.email, opened.customer_id)
+      const beforeReadiness = (await rows<{ n: number }>(
+        "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
+      ))[0].n
+      const readiness = await rpc<Record<string, unknown>>("telloya_offer_mail_readiness_v1", [
+        token, opened.customer_id,
+      ])
+      expect(readiness).toMatchObject({
+        status: "success",
+        mailEnabled: true,
+        templateApproved: true,
+        recipientAuthorised: true,
+      })
+      expect((await rows<{ n: number }>(
+        "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
+      ))[0].n).toBe(beforeReadiness)
+      expect(offerEmailControlsApproved({
+        applicationMailConfigured: false,
+        mailEnabled: true,
+        templateApproved: true,
+        recipientAuthorised: true,
+        unavailable: false,
+      })).toBe(true)
+      const communicationId = await queueAndDeliver({
+        subscriptionId: prepared.subscriptionId,
+        version: prepared.version,
+      })
+      const stored = (await rows<{ body_text: string; body_html: string }>(
+        "select body_text, body_html from public.communications where id = $1",
+        [communicationId],
+      ))[0]
+      expect(stored.body_text).toContain(item.total)
+      expect(stored.body_html).toContain(item.total)
+      expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
+      if (item.managed) {
+        expect(stored.body_text).toContain("Managed Business Number")
+        expect(stored.body_text).toContain("£9.99")
+        expect(stored.body_text).toContain("1,000 mobile routing minutes")
+        expect(stored.body_html).toContain("Managed Business Number")
+        expect(stored.body_html).toContain("£9.99")
+        expect(stored.body_html).toContain("1,000 mobile routing minutes")
+      } else if (!item.guard) {
+        expect(stored.body_text).not.toContain("Managed Business Number")
+        expect(stored.body_html).not.toContain("Managed Business Number")
+      } else {
+        expect(stored.body_text).not.toContain("Managed Business Number")
+        expect(stored.body_html).not.toContain("Managed Business Number")
+      }
+    }
+  })
+
+  it("queues the unverified-customer invitation path and rejects an unauthorised recipient", async () => {
+    await enableMail()
+    await approveTemplate()
+    const invited = await readyEnquiry("issue.growth.mail.invite@example.test", { verified: false })
+    await saveGrowthDraft({ enquiryId: invited.enquiryId, managed: true, guardIds: [] })
+    const prepared = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), invited.enquiryId, 1, reason,
+    ])
+    expect(prepared).toMatchObject({ status: "success", amountMinor: 8899 })
+    await provisionTestRecipient("issue.growth.mail.invite@example.test", invited.customer_id)
+    const missingHashes = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), prepared.subscriptionId, prepared.version, developOrigin,
     ])
-    expect(afterDelivery).toMatchObject({ status: "replay", communicationId })
+    expect(missingHashes).toMatchObject({ status: "denied", reason: "invitation_hashes" })
+    const communicationId = await queueAndDeliver({
+      subscriptionId: prepared.subscriptionId,
+      version: prepared.version,
+      hashes: invitationHashes(invited.id),
+    })
+    const stored = (await rows<{ body_text: string; body_html: string }>(
+      "select body_text, body_html from public.communications where id = $1",
+      [communicationId],
+    ))[0]
+    expect(stored.body_text).toContain("£88.99")
+    expect(stored.body_text).toContain("Managed Business Number")
+    expect(stored.body_text).toContain("1,000 mobile routing minutes")
+    expect(stored.body_html).toContain("£88.99")
+    expect(stored.body_html).toContain(`${developOrigin}/login/invite/ready`)
+
+    const blocked = await readyEnquiry("issue.growth.mail.blocked@example.test")
+    await saveGrowthDraft({ enquiryId: blocked.enquiryId, managed: true, guardIds: [blocked.guardId] })
+    const blockedOffer = await rpc<Record<string, unknown>>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), blocked.enquiryId, 1, reason,
+    ])
+    expect(blockedOffer).toMatchObject({ status: "success", amountMinor: 9898 })
+    const beforeBlocked = (await rows<{ n: number }>(
+      `select count(*)::int as n from public.communications
+       where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER'`,
+      [blockedOffer.subscriptionId],
+    ))[0].n
+    expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
+      token, randomUUID(), blockedOffer.subscriptionId, blockedOffer.version, developOrigin,
+    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
     expect((await rows<{ n: number }>(
       `select count(*)::int as n from public.communications
-       where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER' and lifecycle is distinct from 'CANCELLED'`,
-      [prepared.subscriptionId],
-    ))[0].n).toBe(1)
-
-    await db.query("delete from admin_private.telloya_offer_mail_control")
+       where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER'`,
+      [blockedOffer.subscriptionId],
+    ))[0].n).toBe(beforeBlocked)
+    const missingCustomer = await rpc<Record<string, unknown>>("telloya_offer_mail_readiness_v1", [
+      token, "00000000-0000-4000-8000-00000000f099",
+    ])
+    expect(missingCustomer).toMatchObject({ status: "unavailable" })
+    expect(await rpc<Record<string, unknown>>("telloya_offer_mail_readiness_v1", [
+      "not-a-staff-token", invited.customer_id,
+    ])).toMatchObject({ status: "unauthorized" })
   })
 })

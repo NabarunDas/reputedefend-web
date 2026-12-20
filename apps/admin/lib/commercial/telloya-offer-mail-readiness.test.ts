@@ -13,12 +13,14 @@ describe("Telloya offer email readiness facts", () => {
       mailEnabled: false,
       templateApproved: false,
       recipientAuthorised: true,
+      unavailable: false,
     })).toBe(false)
     expect(offerEmailControlsApproved({
       applicationMailConfigured: false,
       mailEnabled: true,
       templateApproved: true,
       recipientAuthorised: false,
+      unavailable: false,
     })).toBe(true)
   })
 
@@ -28,10 +30,12 @@ describe("Telloya offer email readiness facts", () => {
       mailEnabled: true,
       templateApproved: true,
       recipientAuthorised: false,
+      unavailable: false,
     }
     expect(offerEmailControlsApproved(ready)).toBe(true)
     expect(offerEmailControlsApproved({ ...ready, mailEnabled: false })).toBe(false)
     expect(offerEmailControlsApproved({ ...ready, templateApproved: false })).toBe(false)
+    expect(offerEmailControlsApproved({ ...ready, unavailable: true })).toBe(false)
     expect(offerEmailControlsApproved(emptyTelloyaOfferMailFacts())).toBe(false)
   })
 

@@ -9,6 +9,7 @@ export type TelloyaOfferMailFacts = {
   mailEnabled: boolean
   templateApproved: boolean
   recipientAuthorised: boolean
+  unavailable: boolean
 }
 
 const closedFacts: TelloyaOfferMailFacts = {
@@ -16,6 +17,7 @@ const closedFacts: TelloyaOfferMailFacts = {
   mailEnabled: false,
   templateApproved: false,
   recipientAuthorised: false,
+  unavailable: true,
 }
 
 export function emptyTelloyaOfferMailFacts(): TelloyaOfferMailFacts {
@@ -23,7 +25,7 @@ export function emptyTelloyaOfferMailFacts(): TelloyaOfferMailFacts {
 }
 
 export function offerEmailControlsApproved(facts: TelloyaOfferMailFacts): boolean {
-  return facts.mailEnabled === true && facts.templateApproved === true
+  return facts.unavailable !== true && facts.mailEnabled === true && facts.templateApproved === true
 }
 
 export function approvedTelloyaOfferTemplateListed(listed: unknown): boolean {

@@ -29,7 +29,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   const managedBusinessNumberEnabled = telloyaManagedBusinessNumberEnabled()
   const telloyaSource = p.source === "telloya"
   const offerMailFacts = telloyaSource
-    ? await loadTelloyaOfferMailFacts()
+    ? await loadTelloyaOfferMailFacts(onboarding.supported ? onboarding.request?.customerId : null)
     : null
   const offerMailReady = offerMailFacts ? offerEmailControlsApproved(offerMailFacts) : false
   const demo = telloyaSource ? await getTelloyaDemo(id) : { availability: "closed" as const }

@@ -897,4 +897,57 @@ describe("Telloya offer workspace", () => {
     expect(screen.getByText(/Official offer total £88\.99 per month/)).toBeTruthy()
     expect(screen.getAllByText(/Managed Business Number £9\.99/).length).toBeGreaterThan(0)
   })
+
+  it("derives offer email control readiness from mail controls, not from an existing offer", () => {
+    const readyOffer = {
+      availability: "ready" as const,
+      subscriptionId: "44444444-4444-4444-8444-444444444444",
+      offerRef: "VC-26-OFFER1",
+      state: "OFFERED",
+      version: 1,
+      amendments: [],
+      emailQueued: false,
+    }
+    const { unmount } = render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [], blockers: [] })}
+      offer={readyOffer}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+      mailReady={false}
+    />)
+    const checklist = screen.getByRole("heading", { name: "Before this can be sent" }).parentElement
+    expect(checklist?.textContent).toMatch(/✓ Official offer prepared/)
+    expect(checklist?.textContent).toMatch(/○ Offer email controls approved/)
+    unmount()
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [], blockers: [] })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+      mailReady
+    />)
+    const mailReadyChecklist = screen.getByRole("heading", { name: "Before this can be sent" }).parentElement
+    expect(mailReadyChecklist?.textContent).toMatch(/○ Official offer prepared/)
+    expect(mailReadyChecklist?.textContent).toMatch(/✓ Offer email controls approved/)
+    expect(screen.getByText(/Next required action/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Approve & Send Offer" })).toBeTruthy()
+  })
 })

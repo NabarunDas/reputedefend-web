@@ -221,6 +221,24 @@ describe("Telloya offer draft calculator", () => {
       { code: "mail", label: "Offer email controls approved", ready: false },
     ])
     expect(draftChecklist({
+      termsConfigured: true,
+      catalogueConfigured: true,
+      membershipVerified: true,
+      purchaserVerified: true,
+      selectedLocations: 1,
+      offerReady: true,
+      mailReady: false,
+    }).find(item => item.code === "mail")).toEqual({ code: "mail", label: "Offer email controls approved", ready: false })
+    expect(draftChecklist({
+      termsConfigured: true,
+      catalogueConfigured: true,
+      membershipVerified: true,
+      purchaserVerified: true,
+      selectedLocations: 1,
+      offerReady: false,
+      mailReady: true,
+    }).find(item => item.code === "mail")).toEqual({ code: "mail", label: "Offer email controls approved", ready: true })
+    expect(draftChecklist({
       termsConfigured: false,
       catalogueConfigured: false,
       membershipVerified: false,

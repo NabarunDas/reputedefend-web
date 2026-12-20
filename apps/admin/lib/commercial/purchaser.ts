@@ -227,7 +227,7 @@ export function purchaserCommandMessage(payload: PurchaserPayload, result: Estab
       }
     }
     const country = typeof result.countryCode === "string" ? result.countryCode : ""
-    const kept = "A verified purchasing establishment is already the current record for this country. This response does not confirm that the name or evidence on this form was stored. Review the business record before offering."
+    const kept = "Purchasing establishment verification succeeded. This page will refresh so the next required action is shown without a manual reload. A verified purchasing establishment is already the current record for this country. This response does not confirm that the name or evidence on this form was stored. Review the business record before offering."
     if (country === "GB") {
       return {
         httpStatus: 200,

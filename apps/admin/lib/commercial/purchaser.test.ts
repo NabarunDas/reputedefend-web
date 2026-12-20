@@ -47,6 +47,8 @@ describe("purchaser establishment capture", () => {
     expect(built.payload.evidenceReference).toMatch(/^Purchaser is a limited company\. /)
     const outcome = purchaserCommandMessage(built.payload, { status: "success", verificationStatus: "VERIFIED", countryCode: "GB" })
     expect(outcome.httpStatus).toBe(200)
+    expect(outcome.message).toMatch(/verification succeeded/)
+    expect(outcome.message).toMatch(/will refresh/)
     expect(outcome.message).toMatch(/already the current record/)
     expect(outcome.message).toMatch(/does not confirm that the name or evidence/)
     expect(outcome.message).toMatch(/Not applicable/)

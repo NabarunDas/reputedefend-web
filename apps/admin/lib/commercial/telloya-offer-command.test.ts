@@ -416,6 +416,36 @@ describe("Telloya offer HTTP command", () => {
     expect(mocks.rpc.mock.calls[0][0]).toBe("telloya_prepare_offer_from_draft_v1")
   })
 
+  it("maps prepare denied/offer_persist without database internals", async () => {
+    mocks.rpc.mockResolvedValueOnce({ status: "denied", reason: "offer_persist" })
+    const response = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }))
+    expect(response.status).toBe(409)
+    const text = await response.text()
+    expect(text).toContain("could not be recorded from the saved draft")
+    expect(text).toContain("Nothing was issued")
+    expect(text).not.toMatch(/subscription_id|not-null|commercial_offer_managed_number|violates/i)
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it("hides thrown prepare failures from staff", async () => {
+    mocks.rpc.mockRejectedValueOnce(new Error('null value in column "subscription_id" of relation "commercial_offer_managed_number" violates not-null constraint'))
+    const response = await POST(req({
+      operation: "approve_send",
+      enquiryId,
+      expectedDraftVersion: 1,
+      reason: "Customer confirmed Growth after the offline demo.",
+    }))
+    expect(response.status).toBe(503)
+    const text = await response.text()
+    expect(text).toContain("could not be recorded from the saved draft")
+    expect(text).not.toMatch(/subscription_id|not-null|commercial_offer_managed_number|violates/i)
+  })
+
   it.each([
     ["unresolved_establishment", "Purchaser details need verification"],
     ["conflicting_establishment", "Purchaser details need verification"],

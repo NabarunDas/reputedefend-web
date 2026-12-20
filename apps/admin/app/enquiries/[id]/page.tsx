@@ -18,6 +18,9 @@ import { TelloyaJourney, TelloyaStageBanner } from "../telloya-journey"
 import { TelloyaOfferWorkspace } from "../telloya-offer-workspace"
 import { enquiryFollowUpCopy, persistedTelloyaJourney, telloyaJourneyProgress } from "@/lib/commercial/telloya-admin-journey"
 import { telloyaManagedBusinessNumberEnabled } from "../../../../telloya/lib/managed-business-number"
+import { communicationsSendEnabled } from "@/lib/communications/gate"
+import { confirmedReplyMailbox } from "@/lib/communications/brand-email"
+import { mailFromAddress } from "@/lib/communications/mail"
 import { Badge, PageHeader } from "../../ui"
 
 export const metadata = { title: "Enquiry" }
@@ -25,6 +28,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   await requireStaff(); const { id } = await params, e = await getEnquiry(id), onboarding = await getOnboarding(id), p = e.payload
   const dispatchEnabled = invitationDispatchEnabled()
   const managedBusinessNumberEnabled = telloyaManagedBusinessNumberEnabled()
+  const offerMailReady = communicationsSendEnabled() && mailFromAddress() != null && confirmedReplyMailbox() != null
   const demo = p.source === "telloya" ? await getTelloyaDemo(id) : { availability: "closed" as const }
   const offer = p.source === "telloya" ? await getTelloyaOffer(id) : { availability: "closed" as const }
   const draft = p.source === "telloya" ? await getTelloyaOfferDraft(id, p.planTier) : { availability: "closed" as const }
@@ -127,6 +131,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       connectionPreference={p.connectionPreference}
       agreedConnectionMethod={p.agreedConnectionMethod}
       managedBusinessNumberEnabled={managedBusinessNumberEnabled}
+      mailReady={offerMailReady}
     />}
     <section className="panel">
       <h2>Email status</h2>

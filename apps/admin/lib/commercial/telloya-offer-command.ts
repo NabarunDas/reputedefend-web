@@ -152,6 +152,9 @@ function mapPrepareDenial(status: string, reason?: string): { message: string; c
   if (status === "denied" && reason === "custom_incomplete") return { message: "Custom amount and included minutes must be saved before approving the offer.", code: 409 }
   if (status === "denied" && reason === "custom_mismatch") return { message: "The approved Custom plan no longer matches the saved draft.", code: 409 }
   if (status === "denied" && reason === "offer_mismatch") return { message: "The linked commercial offer no longer matches the saved draft.", code: 409 }
+  if (status === "denied" && reason === "offer_persist") {
+    return { message: "The offer could not be recorded from the saved draft. Nothing was issued. Reload the enquiry and try again.", code: 409 }
+  }
   if (status === "denied") return { message: "This offer cannot be approved from the saved draft.", code: 403 }
   return null
 }
@@ -244,6 +247,7 @@ export async function telloyaOfferCommand(request: NextRequest) {
   if (!validToken(token)) return reply("Please sign in again.", 401)
   if (!isUuid(key)) return reply("Reload the form and try again.", 400)
   if (!telloyaDemoWriteAvailable()) return reply("Offer changes stay off. The admin journey flag is not enabled.", 403)
+  let operation = ""
   try {
     const reader = request.body?.getReader()
     const decoder = new TextDecoder()
@@ -257,6 +261,7 @@ export async function telloyaOfferCommand(request: NextRequest) {
     }
     raw += decoder.decode()
     const body = JSON.parse(raw) as Record<string, unknown>
+    operation = typeof body.operation === "string" ? body.operation : ""
     if (body.operation === "revision") {
       const decision = body.decision
       if (!isUuid(body.amendmentId) || !Number.isInteger(body.expectedVersion) || (decision !== "REVISED" && decision !== "NOTED" && decision !== "DECLINED")) {
@@ -350,20 +355,32 @@ export async function telloyaOfferCommand(request: NextRequest) {
       if (!Number.isInteger(body.expectedDraftVersion) || (body.expectedDraftVersion as number) < 1) {
         return reply("Save the quote draft before approving the offer.", 400)
       }
-      const prepared = await backend().rpc<{
+      let prepared: {
         status: string
         reason?: string
         subscriptionId?: string
         version?: number
         existing?: boolean
         onboardingRequestId?: string
-      }>("telloya_prepare_offer_from_draft_v1", {
-        p_token: tokenHash(token),
-        p_request: key,
-        p_enquiry: body.enquiryId,
-        p_expected_draft_version: body.expectedDraftVersion,
-        p_reason: reason,
-      })
+      }
+      try {
+        prepared = await backend().rpc<{
+          status: string
+          reason?: string
+          subscriptionId?: string
+          version?: number
+          existing?: boolean
+          onboardingRequestId?: string
+        }>("telloya_prepare_offer_from_draft_v1", {
+          p_token: tokenHash(token),
+          p_request: key,
+          p_enquiry: body.enquiryId,
+          p_expected_draft_version: body.expectedDraftVersion,
+          p_reason: reason,
+        })
+      } catch {
+        return reply("The offer could not be recorded from the saved draft. Nothing was issued. Reload the enquiry and try again.", 503)
+      }
       if (prepared.status !== "success" || !prepared.subscriptionId || !Number.isInteger(prepared.version)) {
         const denial = mapPrepareDenial(prepared.status, prepared.reason)
         if (denial) return reply(denial.message, denial.code)

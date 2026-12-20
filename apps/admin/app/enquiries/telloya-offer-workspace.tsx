@@ -26,6 +26,7 @@ import {
   purchaserStatusLabel,
   type QuoteReadiness,
 } from "@/lib/case-journey/quote-readiness"
+import { operatingLocationPrefill, telephoneConnectionAgreementCopy } from "@/lib/enquiries/telloya-presentation"
 import { CommandForm, Reason } from "../records/forms"
 import { PurchaserForm } from "../commercial/purchaser-form"
 import { TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
@@ -79,6 +80,9 @@ export function TelloyaOfferWorkspace({
   purchaserReadiness,
   businessName = "",
   country = "",
+  locationHint = "",
+  connectionPreference,
+  agreedConnectionMethod,
   managedBusinessNumberEnabled = false,
 }: {
   enquiryId: string
@@ -89,6 +93,9 @@ export function TelloyaOfferWorkspace({
   purchaserReadiness: QuoteReadiness
   businessName?: string
   country?: string
+  locationHint?: string
+  connectionPreference?: string
+  agreedConnectionMethod?: string
   managedBusinessNumberEnabled?: boolean
 }) {
   const router = useRouter()
@@ -112,6 +119,8 @@ export function TelloyaOfferWorkspace({
     recipient: string | null
     previewMode: "draft_estimate" | "approved_offer"
     sendable: boolean
+    againstDraftVersion: number
+    againstOfferVersion: number
   } | null>(null)
   const previewKey = useRef(newKey())
   const supported = onboarding.supported ? onboarding : null
@@ -198,11 +207,29 @@ export function TelloyaOfferWorkspace({
   let officialSummary = "Choose an approved version to see the official offer total."
   if (matchedApproved && matchedApproved.amountMinor !== null) {
     const guards = matchedApproved.guardAddonUnitMinor === 999 ? persistedDraft.guardLocationIds.length : 0
-    const total = matchedApproved.amountMinor + (matchedApproved.guardAddonUnitMinor ?? 0) * guards
-    officialSummary = guards === 0
+    const guardAmount = (matchedApproved.guardAddonUnitMinor ?? 0) * guards
+    const managedAmount = persistedDraft.proposedManagedBusinessNumber
+      ? telloyaDraftPricingFacts.managedBusinessNumberPence
+      : 0
+    const total = matchedApproved.amountMinor + guardAmount + managedAmount
+    const parts = [`Telloya ${pounds(matchedApproved.amountMinor)}`]
+    if (guards > 0) {
+      parts.push(`Relaunch Guard ${pounds(guardAmount)} for ${guards} location${guards === 1 ? "" : "s"}`)
+    }
+    if (managedAmount > 0) {
+      parts.push(`Managed Business Number ${pounds(managedAmount)}`)
+    }
+    officialSummary = parts.length === 1
       ? `Official offer total ${pounds(total)} per month for Telloya alone.`
-      : `Official offer total ${pounds(total)} per month. Telloya ${pounds(matchedApproved.amountMinor)} plus Relaunch Guard ${pounds((matchedApproved.guardAddonUnitMinor ?? 0) * guards)} for ${guards} location${guards === 1 ? "" : "s"}.`
+      : `Official offer total ${pounds(total)} per month. ${parts.join(" plus ")}.`
   }
+  const issuedOffer = offerReady
+  const offerVersion = offer.availability === "ready" ? offer.version : 0
+  const previewMatchesVersions = preview != null
+    && preview.againstDraftVersion === persistedDraft.version
+    && preview.againstOfferVersion === offerVersion
+  const previewOutdated = unsavedChanges && persistedDraft.version > 0
+  const previewCurrent = previewMatchesVersions && !unsavedChanges
 
   useEffect(() => {
     if (!workspace.needsReconciliation) return
@@ -318,6 +345,8 @@ export function TelloyaOfferWorkspace({
         recipient: typeof body.recipient === "string" ? body.recipient : null,
         previewMode,
         sendable: false,
+        againstDraftVersion: persistedDraft.version,
+        againstOfferVersion: offer.availability === "ready" ? offer.version : 0,
       })
       setPreviewMessage(
         typeof body.message === "string"
@@ -376,6 +405,8 @@ export function TelloyaOfferWorkspace({
       }
       setDraft(saved)
       setPersistedDraft(saved)
+      setPreview(null)
+      setPreviewMessage(null)
       setDraftMessage(typeof body.message === "string" ? body.message : "Draft saved.")
       router.refresh()
     } catch {
@@ -388,6 +419,13 @@ export function TelloyaOfferWorkspace({
   return <section className="panel workspace" aria-labelledby="telloya-offer-workspace-title">
     <p className="eyebrow">Telloya offer</p>
     <h2 id="telloya-offer-workspace-title">Personalised offer workspace</h2>
+    <p role="status">
+      {issuedOffer
+        ? "Issued offer. The saved draft is locked. Preview and queued email use this issued offer."
+        : persistedDraft.version > 0
+          ? "Editable draft. Preview uses the last saved draft, not unsaved calculator changes."
+          : "Editable draft. Save a draft before previewing or issuing an offer."}
+    </p>
     <dl>
       <dt>Customer</dt><dd>{workspace.customerSummary}</dd>
       <dt>Business</dt><dd>{workspace.businessSummary}</dd>
@@ -404,6 +442,27 @@ export function TelloyaOfferWorkspace({
         Demo attestation is recorded. Approve &amp; Send includes Customer Portal access in the offer email.
         Mailbox proof and membership finalisation happen when the customer signs in — no separate invitation step.
       </p>
+    )}
+
+    {request?.businessId && (purchaserReadiness.status === "missing" || purchaserReadiness.status === "pending" || purchaserReadiness.status === "conflicting" || (purchaserReadiness.status === "verified" && !purchaserOfferReady)) && (
+      <div className="notice notice-warning" role="status">
+        <h3>Purchasing establishment</h3>
+        <p><strong>Next required action.</strong> {purchaserReadiness.status === "missing"
+          ? "Record and verify the purchasing establishment before issuing a binding offer. Do not infer it from the service location, listing country, or enquiry country."
+          : purchaserReadiness.status === "pending"
+            ? "A saved note is not a verified purchasing establishment. Verify the purchaser before Approve & Send. Existing accepted offers recover payment readiness once verification is recorded — do not reissue the offer for that alone."
+            : purchaserReadiness.status === "conflicting"
+              ? "Purchasing records need review. Resolve the conflicting establishment before Approve & Send."
+              : "Purchaser country or seller VAT is not eligible for a binding Telloya offer yet. Resolve commercial eligibility before Approve & Send."}</p>
+        {showPurchaserForm && (
+          <PurchaserForm
+            businessId={request.businessId}
+            businessName={usableBusinesses.find(item => item.id === request.businessId)?.name || businessName || "Business"}
+            customerName={supported?.customer?.name}
+            guided
+          />
+        )}
+      </div>
     )}
 
     {supported && request && supported.step === "business" && usableBusinesses.length > 0 && <div>
@@ -452,7 +511,7 @@ export function TelloyaOfferWorkspace({
         locationName: form.get("locationName"),
         country: form.get("country"),
       })}>
-        <label>Location name<input name="locationName" required maxLength={200} defaultValue={businessName || "Primary location"} /></label>
+        <label>Location name<input name="locationName" required maxLength={200} defaultValue={operatingLocationPrefill(locationHint, businessName)} /></label>
         <label>Country<input name="country" required maxLength={100} defaultValue={country || "United Kingdom"} /></label>
       </CommandForm>
     </div>}
@@ -539,7 +598,10 @@ export function TelloyaOfferWorkspace({
 
       {managedBusinessNumberEnabled ? <>
         <h3>Telephone connection</h3>
-        <p className="muted">Existing number remains the default. Managed Business Number requires explicit selection and costs {formatGbpPence(telloyaDraftPricingFacts.managedBusinessNumberPence)} / month with {telloyaDraftPricingFacts.managedBusinessNumberRoutingMinutes.toLocaleString("en-GB")} included mobile routing minutes. Enquiry preference is shown above and is not this selection.</p>
+        <p>
+          {telephoneConnectionAgreementCopy({ agreedConnectionMethod, connectionPreference })}
+          {" "}Existing number remains the default. Chargeable Managed Business Number requires this explicit selection and is not taken from the enquiry preference.
+        </p>
         <fieldset disabled={draftLocked}>
           <legend className="sr-only">Telephone connection</legend>
           <label className="checkbox">
@@ -647,13 +709,18 @@ export function TelloyaOfferWorkspace({
         />
       </label>
 
+      <details>
+        <summary>Commercial safeguards</summary>
+        <p>Draft calculator changes are not customer consent and do not create an official offer. Enquiry connection preference and Guard interest are not chargeable selections. Overage still needs authenticated customer opt-in and a spending cap. Approve &amp; Send queues email only after the recorded gates pass; it does not send automatically or create a subscription.</p>
+      </details>
+
       <div className="notice" role="status">
         <p><strong>Draft estimate</strong></p>
         <ul>{estimate.summaryLines.map(line => <li key={line}>{line}</li>)}</ul>
         <p><strong>{estimate.totalLabel}</strong></p>
       </div>
 
-      {unsavedChanges && persistedDraft.version > 0 && <p className="notice notice-warning" role="status">Unsaved changes. Update the draft before preparing an official offer.</p>}
+      {unsavedChanges && persistedDraft.version > 0 && <p className="notice notice-warning" role="status">Unsaved changes. The email preview is outdated until you update the draft. Update the draft before preparing an official offer.</p>}
       {!draftLocked && <p>
         <button
           type="button"
@@ -668,48 +735,22 @@ export function TelloyaOfferWorkspace({
       {draftMessage && <p className="muted" role="status">{draftMessage}</p>}
     </div>
 
-    {request?.businessId && <div>
-      <h3>Purchasing establishment</h3>
-      <p>{purchaserStatusLabel(purchaserReadiness)}</p>
-      {purchaserOfferReady && purchaserReadiness.legalName && purchaserReadiness.countryLabel && (
-        <p className="muted" role="status">
-          Verified purchaser {purchaserReadiness.legalName} · {purchaserReadiness.countryLabel}. Binding offers stay closed until this record and seller VAT remain eligible for Checkout.
-        </p>
-      )}
-      {purchaserReadiness.status === "pending" && (
-        <p className="notice notice-warning" role="status">
-          A saved note is not a verified purchasing establishment. Verify the purchaser before Approve &amp; Send. Existing accepted offers recover payment readiness once verification is recorded — do not reissue the offer for that alone.
-        </p>
-      )}
-      {purchaserReadiness.status === "missing" && (
-        <p className="notice notice-warning" role="status">
-          Record and verify the purchasing establishment before issuing a binding offer. Do not infer it from the service location, listing country, or enquiry country.
-        </p>
-      )}
-      {purchaserReadiness.status === "conflicting" && (
-        <p className="notice notice-warning" role="status">
-          Purchasing records need review. Resolve the conflicting establishment before Approve &amp; Send.
-        </p>
-      )}
-      {purchaserReadiness.status === "verified" && !purchaserOfferReady && (
-        <p className="notice notice-warning" role="status">
-          Purchaser country or seller VAT is not eligible for a binding Telloya offer yet. Resolve commercial eligibility before Approve &amp; Send.
-        </p>
-      )}
-      {purchaserReadiness.status === "unavailable" && (
-        <p className="notice notice-warning" role="status">
-          Purchasing verification could not be confirmed. Reload this enquiry before continuing.
-        </p>
-      )}
-      {showPurchaserForm && (
-        <PurchaserForm
-          businessId={request.businessId}
-          businessName={usableBusinesses.find(item => item.id === request.businessId)?.name || businessName || "Business"}
-          customerName={supported?.customer?.name}
-          guided
-        />
-      )}
-    </div>}
+    {request?.businessId && purchaserOfferReady && (
+      <div>
+        <h3>Purchasing establishment</h3>
+        <p>{purchaserStatusLabel(purchaserReadiness)}</p>
+        {purchaserReadiness.legalName && purchaserReadiness.countryLabel && (
+          <p className="muted" role="status">
+            Verified purchaser {purchaserReadiness.legalName} · {purchaserReadiness.countryLabel}. Binding offers stay closed until this record and seller VAT remain eligible for Checkout.
+          </p>
+        )}
+      </div>
+    )}
+    {request?.businessId && purchaserReadiness.status === "unavailable" && (
+      <p className="notice notice-warning" role="status">
+        Purchasing verification could not be confirmed. Reload this enquiry before continuing.
+      </p>
+    )}
 
     <div>
       <h3>Before this can be sent</h3>
@@ -794,10 +835,14 @@ export function TelloyaOfferWorkspace({
 
     <div>
       <h3>Preview email</h3>
-      <p className="muted">Read-only composition from the saved draft or linked offer. Preview does not queue or send email.</p>
-      <p><button type="button" onClick={() => void previewEmail()} disabled={previewBusy || persistedDraft.version < 1}>Preview email</button></p>
-      {previewMessage && <p className="muted" role="status">{previewMessage}</p>}
-      {preview && <div className="email-preview notice" role="region" aria-label="Offer email preview">
+      <p className="muted">{issuedOffer
+        ? "Read-only composition from the issued offer. Preview does not queue or send email."
+        : "Read-only composition from the last saved draft. Preview does not queue or send email."}</p>
+      {previewOutdated && <p className="notice notice-warning" role="status">Unsaved calculator changes make this preview outdated. Update the draft, then preview again.</p>}
+      {preview && !previewCurrent && !previewOutdated && <p className="notice notice-warning" role="status">The stored email preview is outdated. Preview again to see the current composition.</p>}
+      <p><button type="button" onClick={() => void previewEmail()} disabled={previewBusy || persistedDraft.version < 1 || previewOutdated}>Preview email</button></p>
+      {previewMessage && (previewCurrent || !preview) && <p className="muted" role="status">{previewMessage}</p>}
+      {previewCurrent && preview && <div className="email-preview notice" role="region" aria-label="Offer email preview">
         {preview.previewMode === "draft_estimate"
           ? <p role="status"><strong>Illustrative draft — not an approved offer; no email sent</strong></p>
           : <p role="status">Approved-offer composition preview. Nothing was queued or sent.</p>}

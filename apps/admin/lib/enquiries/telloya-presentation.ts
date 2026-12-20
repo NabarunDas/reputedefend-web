@@ -62,6 +62,47 @@ export function humanCountryLabel(value: string | undefined | null): string {
   return countryLabel(trimmed)
 }
 
+/** Enquiry `locations` is sometimes a count such as "1", not a place name. */
+export function isNumericLocationCount(value: string | undefined | null): boolean {
+  return /^\d+$/.test((value ?? "").trim())
+}
+
+export function operatingLocationPrefill(
+  locationHint: string | undefined | null,
+  businessName: string | undefined | null,
+): string {
+  const hint = (locationHint ?? "").trim()
+  if (hint && !isNumericLocationCount(hint)) return hint
+  const business = (businessName ?? "").trim()
+  if (business) return business
+  return "Primary location"
+}
+
+export function humanConnectionPreference(value: string | undefined | null): string {
+  const trimmed = (value ?? "").trim().toLowerCase()
+  if (trimmed === "managed") return "Dedicated business number"
+  if (trimmed === "existing") return "Keep existing telephone number"
+  if (trimmed === "unsure") return "Not sure — help me choose"
+  return "Not recorded"
+}
+
+/** Recorded discussion outcome. Distinct from enquiry `connectionPreference`. */
+export function humanAgreedConnectionMethod(value: string | undefined | null): string {
+  const trimmed = (value ?? "").trim().toLowerCase()
+  if (trimmed === "managed_business_number") return "Dedicated business number"
+  if (trimmed === "existing_forwarding") return "Keep existing telephone number"
+  return ""
+}
+
+export function telephoneConnectionAgreementCopy(input: {
+  agreedConnectionMethod?: string | null
+  connectionPreference?: string | null
+}): string {
+  const agreed = humanAgreedConnectionMethod(input.agreedConnectionMethod)
+  if (agreed) return `Customer agreed connection method: ${agreed}.`
+  return `Connection method not yet agreed. Initial enquiry preference: ${humanConnectionPreference(input.connectionPreference)}.`
+}
+
 /**
  * Rebuild the generated details summary stored for a Telloya enquiry.
  * Structured fields already present this information in Admin.

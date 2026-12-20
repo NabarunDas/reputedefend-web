@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest"
 import type { EnquiryPayload } from "./model"
 import {
   generatedTelloyaDetailsSummary,
+  humanAgreedConnectionMethod,
+  humanConnectionPreference,
   humanCountryLabel,
   humanSpeakingStyle,
   humanVoicePreference,
+  isNumericLocationCount,
   isTelloyaEnquiry,
   leftoverTelloyaDetails,
+  operatingLocationPrefill,
+  telephoneConnectionAgreementCopy,
   telloyaEnquiryKindLabel,
 } from "./telloya-presentation"
 
@@ -40,6 +45,26 @@ describe("Telloya enquiry presentation helpers", () => {
     expect(telloyaEnquiryKindLabel(telloya)).toBe("Telloya enquiry")
     expect(telloyaEnquiryKindLabel({ source: "contact", product: undefined, subject: "Google listing" })).toBe("Google listing")
     expect(telloyaEnquiryKindLabel({ source: "phone", product: undefined, subject: "" })).toBe("General enquiry")
+  })
+
+  it("does not use a location count as an operating location name", () => {
+    expect(isNumericLocationCount("1")).toBe(true)
+    expect(isNumericLocationCount("London workshop")).toBe(false)
+    expect(operatingLocationPrefill("1", "Owner Yard")).toBe("Owner Yard")
+    expect(operatingLocationPrefill("London workshop", "Owner Yard")).toBe("London workshop")
+    expect(operatingLocationPrefill("", "")).toBe("Primary location")
+    expect(humanConnectionPreference("managed")).toBe("Dedicated business number")
+    expect(humanConnectionPreference("existing")).toBe("Keep existing telephone number")
+    expect(humanAgreedConnectionMethod("managed_business_number")).toBe("Dedicated business number")
+    expect(humanAgreedConnectionMethod("existing_forwarding")).toBe("Keep existing telephone number")
+    expect(humanAgreedConnectionMethod("")).toBe("")
+    expect(telephoneConnectionAgreementCopy({
+      connectionPreference: "managed",
+    })).toBe("Connection method not yet agreed. Initial enquiry preference: Dedicated business number.")
+    expect(telephoneConnectionAgreementCopy({
+      agreedConnectionMethod: "existing_forwarding",
+      connectionPreference: "managed",
+    })).toBe("Customer agreed connection method: Keep existing telephone number.")
   })
 
   it("shows human-readable voice, style and country values", () => {

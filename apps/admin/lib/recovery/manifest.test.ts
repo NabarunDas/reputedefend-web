@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261219180000_telloya_enquiry_connection_preference_v1.sql")
-    expect(migrationHead.version).toBe("20261219180000")
+    expect(migrationHead.filename).toBe("20261220120000_telloya_offer_email_managed_number_v1.sql")
+    expect(migrationHead.version).toBe("20261220120000")
     expect(migrationHead.appliedToDev).toBe(false)
     const lifecycleSql = readFileSync(new URL("20261214120000_commercial_subscription_lifecycle_reads_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(lifecycleSql)).toBe(33275)
@@ -91,7 +91,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -281,9 +281,13 @@ describe("the migration chain manifest", () => {
       category: "Telloya Managed Business Number",
       probe: "admin_private.commercial_offer_managed_number",
     })
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+    expect(findMigration("20261219180000_telloya_enquiry_connection_preference_v1.sql")?.verification).toEqual({
       category: "Telloya enquiry connection preference",
       probe: "admin_private.valid_enquiry_v1",
+    })
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya offer email Managed Business Number",
+      probe: "public.telloya_offer_preview_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

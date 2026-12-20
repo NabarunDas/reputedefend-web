@@ -28,7 +28,7 @@ function minutesLine(offer: ShownOffer) {
   const rollover = offer.conditions.minutesRollover
     ? "Unused minutes roll over."
     : "Unused minutes do not roll over."
-  return `${offer.conditions.includedMinutes} minutes each month. ${rollover}`
+  return `${offer.conditions.includedMinutes} AI receptionist minutes each month. ${rollover}`
 }
 
 function totalWithCadence(offer: ShownOffer) {

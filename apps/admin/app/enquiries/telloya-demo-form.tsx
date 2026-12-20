@@ -1,4 +1,5 @@
 "use client"
+import { operatingLocationPrefill } from "@/lib/enquiries/telloya-presentation"
 import { CommandForm } from "../records/forms"
 
 export type TelloyaDemoHandoffPrefill = {
@@ -20,7 +21,7 @@ function OfferDetailsFields({ pref }: { pref: TelloyaDemoHandoffPrefill }) {
   return <fieldset>
     <legend>Offer details confirmed at demo completion</legend>
     <p className="muted">Business from the enquiry: {pref.businessName || "Not recorded"}</p>
-    <label>Primary operating location<input name="locationName" required maxLength={200} defaultValue={pref.locationHint || pref.businessName || "Primary location"} /></label>
+    <label>Primary operating location<input name="locationName" required maxLength={200} defaultValue={operatingLocationPrefill(pref.locationHint, pref.businessName)} /></label>
     <label>Country<input name="country" required maxLength={100} defaultValue={pref.country || "United Kingdom"} /></label>
     <label>Representative name<input name="representativeName" required maxLength={200} defaultValue={pref.representativeName} /></label>
     <label>Representative role<input name="representativeRole" required maxLength={120} placeholder="e.g. Owner, Director" /></label>
@@ -57,9 +58,13 @@ export function TelloyaDemoForm({
     needsAttestation: false,
   }
 
+  const formKey = `demo-${status}-${version}`
+
   if (status === "COMPLETED") {
     if (!pref.needsAttestation) return null
     return <CommandForm
+      key={formKey}
+      resetKey={formKey}
       endpoint="demo"
       actionUrl="/api/enquiries/demo"
       submitLabel="Confirm offer details from completed demo"
@@ -88,6 +93,8 @@ export function TelloyaDemoForm({
   const next = status === "NOT_BOOKED" ? "BOOKED" : "COMPLETED"
   if (next === "BOOKED") {
     return <CommandForm
+      key={formKey}
+      resetKey={formKey}
       endpoint="demo"
       actionUrl="/api/enquiries/demo"
       submitLabel="Mark demo booked"
@@ -111,6 +118,8 @@ export function TelloyaDemoForm({
   }
 
   return <CommandForm
+    key={formKey}
+    resetKey={formKey}
     endpoint="demo"
     actionUrl="/api/enquiries/demo"
     submitLabel="Complete demo & confirm offer details"

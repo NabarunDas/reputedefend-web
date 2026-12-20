@@ -29,7 +29,7 @@ const commercial = (operation: string, payload: object, version: number, key = r
   rpc<Record<string, unknown>>("admin_commercial_command_v1", [token, key, operation, payload, version])
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql"])
   expect(findMigration("20261112210000_telloya_offer_draft_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: false,
@@ -514,6 +514,72 @@ describe("Telloya offer draft persistence", () => {
       [enquiryId],
     )).toHaveLength(1)
     expect(await rows(`select 1 from public.communications where channel = 'EMAIL' and lifecycle = 'QUEUED'`)).toEqual([])
+  })
+
+  it("previews Growth add-on combinations from the saved draft, including Managed Business Number", async () => {
+    const cases: {
+      email: string
+      managed: boolean
+      guard: number
+      total: string
+      expectManaged: boolean
+    }[] = [
+      { email: "preview.growth.only@example.test", managed: false, guard: 0, total: "£79.00", expectManaged: false },
+      { email: "preview.growth.mbn@example.test", managed: true, guard: 0, total: "£88.99", expectManaged: true },
+      { email: "preview.growth.guard@example.test", managed: false, guard: 1, total: "£88.99", expectManaged: false },
+      { email: "preview.growth.both@example.test", managed: true, guard: 1, total: "£98.98", expectManaged: true },
+    ]
+    for (const item of cases) {
+      const enquiryId = await telloyaEnquiry(item.email)
+      const saved = await rpc<Record<string, unknown>>("telloya_offer_draft_command_v1", [
+        token, randomUUID(), "save", {
+          enquiryId,
+          expectedVersion: 0,
+          planTier: "growth",
+          customAmountPence: null,
+          customIncludedMinutes: null,
+          customRequirements: "",
+          proposedGuardQuantity: item.guard,
+          guardLocationIds: [],
+          proposedManagedBusinessNumber: item.managed,
+          overageOptIn: false,
+          overageCapPence: null,
+          notes: "",
+        },
+      ])
+      expect(saved).toMatchObject({ status: "success", version: 1 })
+      const preview = await rpc<Record<string, unknown>>("telloya_offer_preview_v1", [
+        token, enquiryId, "",
+      ])
+      expect(preview).toMatchObject({
+        status: "ready",
+        previewOnly: true,
+        previewMode: "draft_estimate",
+        sendable: false,
+      })
+      const fields = preview.composeFields as Record<string, unknown>
+      expect(fields.planLabel).toBe("Growth")
+      expect(fields.basePrice).toBe("£79.00")
+      expect(fields.totalPrice).toBe(item.total)
+      expect(String(fields.minutesText)).toContain("300")
+      expect(String(fields.minutesText)).toContain("AI receptionist minutes")
+      if (item.expectManaged) {
+        expect(String(fields.managedNumberText)).toContain("Managed Business Number")
+        expect(String(fields.managedNumberText)).toContain("£9.99")
+        expect(String(fields.managedNumberText)).toContain("1,000 mobile routing minutes")
+      } else {
+        expect(fields.managedNumberText == null || fields.managedNumberText === "").toBe(true)
+      }
+      if (item.guard === 1) {
+        expect(String(fields.guardText)).toContain("1 location")
+        expect(String(fields.guardText)).toContain("£9.99")
+      } else {
+        expect(fields.guardText).toBe("not included")
+      }
+    }
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
+    ))[0].n).toBe(0)
   })
 
   it("declares enquiry cascade deletes for draft and audit retention", () => {

@@ -7,15 +7,16 @@ import { loadBusinessPurchaserReadiness } from "@/lib/commercial/purchaser-readi
 import { buildTelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-context"
 import { unavailableQuoteReadiness } from "@/lib/case-journey/quote-readiness"
 import { enquiryStates, emailStates } from "@/lib/enquiries/model"
-import { humanCountryLabel, isTelloyaEnquiry, leftoverTelloyaDetails, telloyaEnquiryKindLabel } from "@/lib/enquiries/telloya-presentation"
+import { humanCountryLabel, isNumericLocationCount, isTelloyaEnquiry, leftoverTelloyaDetails, telloyaEnquiryKindLabel } from "@/lib/enquiries/telloya-presentation"
 import { ukDate } from "@/lib/admin/activity"
 import { safeWebUrl } from "@/lib/records/model"
 import { EnquiryWebsiteRow } from "../enquiry-website"
 import { TriageForm, ConversionForm } from "../forms"
 import { OnboardingPanel } from "../onboarding"
 import { TelloyaEnquiryInterest } from "../telloya-interest"
-import { TelloyaJourney } from "../telloya-journey"
+import { TelloyaJourney, TelloyaStageBanner } from "../telloya-journey"
 import { TelloyaOfferWorkspace } from "../telloya-offer-workspace"
+import { enquiryFollowUpCopy, persistedTelloyaJourney, telloyaJourneyProgress } from "@/lib/commercial/telloya-admin-journey"
 import { telloyaManagedBusinessNumberEnabled } from "../../../../telloya/lib/managed-business-number"
 import { Badge, PageHeader } from "../../ui"
 
@@ -56,6 +57,28 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
   const needsAttestation = demoStatus === "COMPLETED"
     && (authorityStatus === "missing" || authorityStatus === null)
     && !(onboarding.supported && onboarding.membership === "verified")
+  const journeySnapshot = {
+    source: p.source,
+    requestIntent: p.requestIntent,
+    planTier: p.planTier,
+    connectionPreference: p.connectionPreference,
+    guardLocationCount: p.guardLocationCount,
+    assigned: e.assigned,
+    nextAction: e.nextAction,
+    nextActionAt: e.nextActionAt,
+    purchaserStatus: telloyaSource && onboarding.supported && onboarding.request?.businessId
+      ? purchaserReadiness.status
+      : undefined,
+  }
+  const stageProgress = telloyaJourneyProgress(persistedTelloyaJourney(journeySnapshot, demo, offer))
+  const locationNote = (p.locations || "").trim()
+  const usableLocationNote = locationNote && !isNumericLocationCount(locationNote) ? locationNote : ""
+  const followUpCopy = enquiryFollowUpCopy({
+    telloya: telloyaSource,
+    nextAction: e.nextAction,
+    nextActionAt: e.nextActionAt,
+    formatDate: ukDate,
+  })
   return <section className="page">
     {telloyaLine ? <SetEnquiryLine line="telloya" /> : <SetEnquiryLine line="recovery" />}
     <Link className="back-link" href={telloyaLine ? "/telloya/pipeline" : "/enquiries"}>
@@ -65,6 +88,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       title={e.enquiryRef || p.subject || kindLabel} 
       description={<>{e.enquiryRef && `${kindLabel} · `}{enquiryStates[e.status]} · {e.assigned ? "Assigned to administrator" : "Unassigned"} · {ukDate(e.createdAt)}</>} 
     />
+    {stageProgress && <TelloyaStageBanner progress={stageProgress} />}
     <section className="panel">
       <h2>Contact and business</h2>
       <dl className="enquiry-facts">
@@ -74,25 +98,16 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
         <dt>Business</dt><dd>{p.businessName || "Not recorded"}</dd>
         {p.country && <><dt>Country</dt><dd>{humanCountryLabel(p.country)}</dd></>}
         {telloyaLine && p.trade && <><dt>Trade or service</dt><dd>{p.trade}</dd></>}
-        {telloyaLine && p.locations?.trim() && <><dt>Location note</dt><dd>{p.locations}</dd></>}
+        {telloyaLine && usableLocationNote && <><dt>Location note</dt><dd>{usableLocationNote}</dd></>}
         <EnquiryWebsiteRow value={p.websiteUrl} />
       </dl>
       {leftoverDetails ? <p className="preserve-lines">{leftoverDetails}</p> : null}
       {([["Business Profile", p.businessProfileUrl], ["Review", p.reviewUrl]] as const).map(([label, value]) => { const url = safeWebUrl(value); return url ? <p key={label}><a href={url} target="_blank" rel="noopener noreferrer">Open {label} (new tab)</a></p> : null })}
     </section>
     <TelloyaEnquiryInterest payload={p} enquiryRef={e.enquiryRef} enquiryId={e.id} version={e.version} />
-    <TelloyaJourney snapshot={{
-      source: p.source,
-      requestIntent: p.requestIntent,
-      planTier: p.planTier,
-      connectionPreference: p.connectionPreference,
-      guardLocationCount: p.guardLocationCount,
-      assigned: e.assigned,
-      nextAction: e.nextAction,
-      nextActionAt: e.nextActionAt,
-    }} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} demoHandoff={{
+    <TelloyaJourney snapshot={journeySnapshot} demo={demo} offer={offer} offerFirst={telloyaOfferFirst} demoHandoff={{
       businessName: p.businessName || "",
-      locationHint: (p.locations || "").trim(),
+      locationHint: usableLocationNote,
       country: p.country || "United Kingdom",
       representativeName: p.fullName || "",
       contactVerified: onboarding.supported ? onboarding.contactVerified : false,
@@ -108,6 +123,9 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
       purchaserReadiness={purchaserReadiness}
       businessName={p.businessName}
       country={p.country}
+      locationHint={usableLocationNote}
+      connectionPreference={p.connectionPreference}
+      agreedConnectionMethod={p.agreedConnectionMethod}
       managedBusinessNumberEnabled={managedBusinessNumberEnabled}
     />}
     <section className="panel">
@@ -117,7 +135,7 @@ export default async function Enquiry({ params }: { params: Promise<{ id: string
     </section>
     <section className="panel">
       <h2>Follow-up</h2>
-      <p>{e.nextAction || "No next action recorded."}{e.nextActionAt && <> · {ukDate(e.nextActionAt)}</>}</p>
+      <p>{followUpCopy}</p>
       {e.status !== "converted" && <TriageForm key={e.version} enquiry={e} />}
     </section>
     {onboarding.supported && demoteLegacyOnboarding && <details className="panel">

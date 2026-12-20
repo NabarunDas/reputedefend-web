@@ -233,9 +233,11 @@ export function buildTelloyaSalesWorkspace(input: {
     || input.payload.businessName
     || "Business details from the enquiry"
 
+  const locationNote = input.payload.locations?.trim() ?? ""
+  const usableLocationNote = locationNote && !/^\d+$/.test(locationNote) ? locationNote : ""
   const voiceLocationSummary = selectedLocations.length > 0
     ? selectedLocations.map(item => `${item.name || "Location"} · ${item.country}`).join("; ")
-    : input.payload.locations?.trim() || input.payload.country || "Proposed location needs confirmation"
+    : usableLocationNote || input.payload.country || "Proposed location needs confirmation"
 
   const guardCount = input.payload.guardLocationCount
   const guardInterestSummary = input.payload.guardInterested

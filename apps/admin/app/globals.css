@@ -406,6 +406,8 @@ button, input, textarea, select { font: inherit; }
 }
 .telloya-journey-stage.is-upcoming .telloya-journey-step { background: color-mix(in srgb, var(--paper) 65%, var(--surface)); }
 .telloya-journey-step strong { display: block; overflow-wrap: anywhere; }
+.telloya-stage-banner { margin-bottom: 1.15rem; }
+.telloya-stage-banner h2 { margin-bottom: .35rem; }
 .telloya-offer-calculator { margin: 1.15rem 0 1.35rem; }
 .telloya-offer-calculator > label { display: block; margin: 0 0 .85rem; }
 .telloya-offer-calculator select { width: min(100%, 22rem); }

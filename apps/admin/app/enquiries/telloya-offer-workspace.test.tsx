@@ -660,7 +660,8 @@ describe("Telloya offer workspace", () => {
     expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByRole("radio", { name: /Managed Business Number/ }) as HTMLInputElement).checked).toBe(false)
     expect(screen.getByText("£79.00 / month")).toBeTruthy()
-    expect(screen.getByText(/Enquiry preference is shown above and is not this selection/)).toBeTruthy()
+    expect(screen.getByText(/Connection method not yet agreed. Initial enquiry preference: Not recorded/)).toBeTruthy()
+    expect(screen.getByText(/Chargeable Managed Business Number requires this explicit selection/)).toBeTruthy()
   })
 
   it("prices Growth with Managed Business Number and one Guard location", () => {
@@ -727,7 +728,173 @@ describe("Telloya offer workspace", () => {
     const workspaceSource = readFileSync(join(here, "telloya-offer-workspace.tsx"), "utf8")
     expect(page).toContain("telloyaManagedBusinessNumberEnabled()")
     expect(page).toContain("managedBusinessNumberEnabled={managedBusinessNumberEnabled}")
+    expect(page).toContain("connectionPreference={p.connectionPreference}")
+    expect(page).toContain("agreedConnectionMethod={p.agreedConnectionMethod}")
+    expect(page).toContain("persistedTelloyaJourney")
+    expect(page).toContain("enquiryFollowUpCopy")
+    expect(page).toContain("locationHint={usableLocationNote}")
+    expect(page).toContain("TelloyaStageBanner")
     expect(workspaceSource).not.toContain("telloyaManagedBusinessNumberEnabled")
     expect(workspaceSource).toContain("managedBusinessNumberEnabled")
+  })
+
+  it("shows the customer connection preference next to the quotation selector", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
+      connectionPreference="managed"
+      managedBusinessNumberEnabled
+    />)
+    expect(screen.getByText(/Connection method not yet agreed. Initial enquiry preference: Dedicated business number/)).toBeTruthy()
+    expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it("shows the recorded agreement, not the initial enquiry preference", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel()}
+      purchaserReadiness={verifiedPurchaser}
+      connectionPreference="managed"
+      agreedConnectionMethod="existing_forwarding"
+      managedBusinessNumberEnabled
+    />)
+    expect(screen.getByText(/Customer agreed connection method: Keep existing telephone number/)).toBeTruthy()
+    expect(screen.queryByText(/Initial enquiry preference: Dedicated business number/)).toBeNull()
+    expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it("marks an issued offer and disables preview while unsaved changes make it outdated", () => {
+    const { rerender } = render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [], onboardingStep: "next" })}
+      offer={{
+        availability: "ready",
+        subscriptionId: "33333333-3333-4333-8333-333333333333",
+        offerRef: "VC-26-ABCDEF",
+        state: "OFFERED",
+        version: 1,
+        amendments: [],
+        emailQueued: true,
+      }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByText(/Issued offer/)).toBeTruthy()
+    rerender(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+    />)
+    expect(screen.getByText(/Editable draft/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "basic" } })
+    expect(screen.getByText(/email preview is outdated/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Preview email" })).toHaveProperty("disabled", true)
+  })
+
+  it("invalidates a generated email preview after the saved draft version changes", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          message: "Email preview ready. Nothing was queued or sent.",
+          previewMode: "draft_estimate",
+          subject: "Stale Growth quotation",
+          text: "Stale Growth quotation £79.00",
+          html: "<p>Stale Growth quotation £79.00</p>",
+          recipient: "alex@example.com",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          message: "Draft offer estimate saved. This is not an official commercial offer and does not record customer consent.",
+          version: 2,
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+    />)
+    fireEvent.click(screen.getByRole("button", { name: "Preview email" }))
+    await waitFor(() => expect(screen.getByRole("region", { name: "Offer email preview" })).toBeTruthy())
+    expect(screen.getByTitle("Telloya draft estimate email preview")).toBeTruthy()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Propose overage in the offer/ }))
+    expect(screen.getByText(/email preview is outdated/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Update draft" }))
+    await waitFor(() => expect(screen.getByText(/Draft offer estimate saved/)).toBeTruthy())
+    expect(screen.queryByRole("region", { name: "Offer email preview" })).toBeNull()
+    expect(screen.queryByTitle("Telloya draft estimate email preview")).toBeNull()
+    expect(screen.queryByText(/email preview is outdated/)).toBeNull()
+    expect(screen.getByRole("button", { name: "Preview email" })).toHaveProperty("disabled", false)
+  })
+
+  it("keeps a failed email preview error visible when no current preview is shown", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ message: "We couldn’t preview the offer email." }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{ ...onboarding, locations: [] }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+    />)
+    fireEvent.click(screen.getByRole("button", { name: "Preview email" }))
+    await waitFor(() => expect(screen.getByText("We couldn’t preview the offer email.")).toBeTruthy())
+    expect(screen.queryByRole("region", { name: "Offer email preview" })).toBeNull()
+  })
+
+  it("includes Managed Business Number in the official saved-draft total", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({
+        needsReconciliation: false,
+        exceptions: [],
+        blockers: [],
+        sendable: true,
+        primaryLabel: "Approve & Send Offer",
+        onboardingStep: "next",
+      })}
+      offer={{ availability: "no_offer" }}
+      draft={draftPanel({ version: 1, proposedManagedBusinessNumber: true })}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByText(/Official offer total £88\.99 per month/)).toBeTruthy()
+    expect(screen.getAllByText(/Managed Business Number £9\.99/).length).toBeGreaterThan(0)
   })
 })

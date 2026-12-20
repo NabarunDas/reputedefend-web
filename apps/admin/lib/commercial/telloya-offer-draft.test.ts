@@ -55,6 +55,13 @@ describe("Telloya offer draft calculator", () => {
       proposedGuardQuantity: 1,
       proposedManagedBusinessNumber: true,
     }).totalLabel).toBe("£98.98 / month")
+    const withNumber = estimateTelloyaDraft({
+      planTier: "growth",
+      proposedGuardQuantity: 0,
+      proposedManagedBusinessNumber: true,
+    })
+    expect(withNumber.summaryLines.some(line => line.includes("300 AI receptionist minutes"))).toBe(true)
+    expect(withNumber.summaryLines.some(line => line.includes("1,000 mobile routing minutes"))).toBe(true)
   })
 
   it("keeps Basic and Pro on the marketing catalogue and prices Custom from an entered amount", () => {

@@ -253,6 +253,28 @@ describe("customer layout", () => {
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
   })
 
+  it("keeps one compact branded header with Account and Sign out on the Telloya journey", () => {
+    nav.pathname = "/portal/onboarding"
+    const { container } = render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/onboarding",
+        requestedProduct: null,
+        telloyaResolved: false,
+        telloyaEntitled: false,
+        phase: "unknown",
+        setupReferences: [],
+        dashboardPreview: false,
+      }}>
+        <CustomerHeader initialPathname="/portal/onboarding" />
+      </PortalChromeProvider>,
+    )
+    expect(container.querySelector("header.customer-header")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
+    expect(screen.getByRole("menuitem", { name: "Account" }).getAttribute("href")).toMatch(/^\/portal\/account/)
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()
+  })
+
   it("keeps one compact branded header with Account and Sign out on a commercial proposal", () => {
     nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
     const { container } = render(

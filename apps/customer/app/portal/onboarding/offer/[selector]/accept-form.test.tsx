@@ -198,6 +198,7 @@ describe("AcceptOfferForm", () => {
 
     expect(screen.getAllByRole("checkbox")).toHaveLength(2)
     expect(screen.queryByLabelText(/I accept the agreement shown above/)).toBeNull()
+    expect(screen.getByText(/This proposal uses your existing number with call forwarding/)).toBeTruthy()
     expect(screen.getByText(/forward calls only when Telloya asks me to/)).toBeTruthy()
     expect(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/)).toBeTruthy()
 
@@ -219,6 +220,32 @@ describe("AcceptOfferForm", () => {
         overageOptIn: false,
         overageCapMinor: null,
       },
+    })
+  })
+
+  it("uses Managed Business Number acceptance wording without changing live confirmation keys", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
+    render(<AcceptOfferForm offer={{
+      ...telloyaOffer,
+      services: ["Telloya", "Managed Business Number"],
+      conditions: {
+        ...telloyaOffer.conditions,
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      },
+    }} />)
+    expect(screen.getByText(/This proposal uses a Telloya Managed Business Number/)).toBeTruthy()
+    expect(screen.getByText(/do not configure call forwarding with my telephone provider/)).toBeTruthy()
+    expect(screen.queryByText(/I also agree to forward calls only when Telloya asks me to/)).toBeNull()
+    fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
+    fireEvent.click(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).confirmations).toEqual({
+      business_authority: true,
+      forwarding_duty: true,
+      recurring_payment: true,
     })
   })
 

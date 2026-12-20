@@ -157,6 +157,9 @@ describe("Telloya journey page", () => {
     )
     expect(screen.queryByText(/There is nothing to accept or pay/)).toBeNull()
     expect(screen.queryByText("Offer prepared")).toBeNull()
+    expect(screen.queryByRole("link", { name: "Account" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull()
   })
 
   it("names a prepared offer and a recorded payment without a payment action", () => {

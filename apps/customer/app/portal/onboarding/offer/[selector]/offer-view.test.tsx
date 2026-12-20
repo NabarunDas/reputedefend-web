@@ -199,16 +199,20 @@ describe("commercial offer presentation", () => {
     }
   })
 
-  it("shows request-changes only when Telloya amendments are enabled", () => {
+  it("keeps Request changes visible and secondary while Accept offer stays primary", () => {
     const telloya = { ...ready, product: "Telloya" as const, services: ["Telloya"] }
     render(<OfferView offer={telloya} acceptEnabled amendmentEnabled={false} />)
     expect(screen.queryByText("Need a different version?")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Request changes" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy()
+    expect(screen.getByText(/If something on this offer should change, send a request/)).toBeTruthy()
+    expect(screen.getByText(/existing number with call forwarding/)).toBeTruthy()
 
     cleanup()
     render(<OfferView offer={telloya} acceptEnabled amendmentEnabled />)
-    expect(screen.getByText("Need a different version?")).toBeTruthy()
+    expect(screen.queryByText("Need a different version?")).toBeNull()
     expect(screen.getByRole("button", { name: "Request changes" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy()
   })
 
   it("shows Telloya locations separately from paid Guard locations and the combined monthly amount", () => {
@@ -281,10 +285,13 @@ describe("commercial offer presentation", () => {
     expect(screen.getAllByText("Managed Business Number").length).toBeGreaterThan(0)
     expect(screen.getAllByText(/1,000 mobile routing minutes/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/300 AI receptionist minutes each month/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/do not purchase additional mobile routing minutes/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Your existing mobile rings first/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/If you cannot answer, Telloya answers/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/route directly to the AI receptionist, subject to your AI receptionist minutes/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Managed Business Number").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Managed Business Number").length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Your existing mobile rings first/)).toBeTruthy()
+    expect(screen.getByText(/If you cannot answer, Telloya answers/)).toBeTruthy()
+    expect(screen.getByText(/route directly to the AI receptionist, subject to your AI receptionist minutes/)).toBeTruthy()
+    expect(screen.getByText(/do not purchase additional mobile routing minutes/)).toBeTruthy()
+    expect(document.body.textContent?.match(/Your existing mobile rings first/g)?.length).toBe(1)
 
     cleanup()
     const { offerVersion: _offerVersion, ...priced } = telloya

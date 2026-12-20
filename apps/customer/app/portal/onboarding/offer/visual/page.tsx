@@ -1,25 +1,25 @@
 import { notFound } from "next/navigation"
 import type { AcceptedOffer, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 import {
-  telloyaApprovedAgreementBody,
-  telloyaApprovedAgreementCancellation,
-  telloyaApprovedAgreementConfirmations,
-  telloyaApprovedAgreementTitle,
-  telloyaApprovedAgreementVersionRef,
-} from "../../../../../../../lib/commercial/telloya-approved-agreement-fixture"
+  telloyaHostedApprovedAgreementBody,
+  telloyaHostedApprovedAgreementCancellation,
+  telloyaHostedApprovedAgreementConfirmations,
+  telloyaHostedApprovedAgreementTitle,
+  telloyaHostedApprovedAgreementVersionRef,
+} from "../../../../../../../lib/commercial/telloya-hosted-approved-agreement"
 import { OfferView } from "../[selector]/offer-view"
 
 /**
  * Local visual QA surface for the commercial offer acceptance experience.
  * Available only while Next is running in development. Not linked from the app.
- * Uses the TELLOYA-REVIEW-2026-11-28-B structural fixture (not live customer data).
+ * Uses the hosted DEV TELLOYA-REVIEW-2026-11-28-B snapshot (not live customer data).
  */
 export const metadata = { title: "Offer visual" }
 
-type State = "ready" | "mbn" | "accepted" | "paid" | "blocked"
+type State = "ready" | "mbn" | "guard" | "accepted" | "paid" | "blocked" | "expired" | "superseded"
 
 function fixture(state: State): ReadyOffer | AcceptedOffer | {
-  status: "withdrawn"
+  status: "withdrawn" | "expired" | "superseded"
   offerRef: string
   product: "Telloya"
   businessName: string
@@ -42,11 +42,11 @@ function fixture(state: State): ReadyOffer | AcceptedOffer | {
     cadence: "MONTH",
     recurring: true,
     agreement: {
-      title: telloyaApprovedAgreementTitle,
-      body: telloyaApprovedAgreementBody,
-      cancellation: telloyaApprovedAgreementCancellation,
-      versionRef: telloyaApprovedAgreementVersionRef,
-      confirmations: telloyaApprovedAgreementConfirmations.map(item => ({ ...item })),
+      title: telloyaHostedApprovedAgreementTitle,
+      body: telloyaHostedApprovedAgreementBody,
+      cancellation: telloyaHostedApprovedAgreementCancellation,
+      versionRef: telloyaHostedApprovedAgreementVersionRef,
+      confirmations: telloyaHostedApprovedAgreementConfirmations.map(item => ({ ...item })),
     },
     conditions: {
       tier: "Basic",
@@ -81,9 +81,25 @@ function fixture(state: State): ReadyOffer | AcceptedOffer | {
     }
   }
 
-  if (state === "blocked") {
+  if (state === "guard") {
     return {
-      status: "withdrawn",
+      ...ready,
+      services: ["Telloya", "Relaunch Guard"],
+      priceMinor: 5899,
+      totalMinor: 5899,
+      locations: ["Workshop"],
+      guardLocations: [{ locationId: "33333333-3333-4333-8333-333333333333", locationName: "Workshop" }],
+      conditions: {
+        ...ready.conditions,
+        guardIncluded: true,
+        guardQuantity: 1,
+      },
+    }
+  }
+
+  if (state === "blocked" || state === "expired" || state === "superseded") {
+    return {
+      status: state === "blocked" ? "withdrawn" : state,
       offerRef: ready.offerRef,
       product: "Telloya",
       businessName: ready.businessName,
@@ -125,15 +141,21 @@ export default async function OfferVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const requested = params.state
-  const state: State = requested === "accepted" || requested === "paid" || requested === "blocked" || requested === "mbn"
+  const state: State = requested === "accepted"
+    || requested === "paid"
+    || requested === "blocked"
+    || requested === "mbn"
+    || requested === "guard"
+    || requested === "expired"
+    || requested === "superseded"
     ? requested
     : "ready"
   return (
     <OfferView
       offer={fixture(state)}
-      acceptEnabled={state === "ready" || state === "mbn"}
+      acceptEnabled={state === "ready" || state === "mbn" || state === "guard"}
       paymentAction={state === "accepted"}
-      amendmentEnabled={state === "ready" || state === "mbn"}
+      amendmentEnabled={state === "ready" || state === "mbn" || state === "guard"}
     />
   )
 }

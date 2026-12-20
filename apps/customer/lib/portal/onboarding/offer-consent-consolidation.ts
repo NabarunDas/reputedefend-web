@@ -7,9 +7,9 @@
  */
 
 import {
-  telloyaApprovedAgreementConfirmations,
-  telloyaApprovedAgreementVersionRef,
-} from "../../../../../lib/commercial/telloya-approved-agreement-fixture"
+  telloyaHostedApprovedAgreementConfirmations,
+  telloyaHostedApprovedAgreementVersionRef,
+} from "../../../../../lib/commercial/telloya-hosted-approved-agreement"
 import type { ReadyOffer } from "./offer-types"
 
 export type ConsolidatedConsentKeys = {
@@ -18,7 +18,7 @@ export type ConsolidatedConsentKeys = {
   recurringPayment: "recurring_payment"
 }
 
-const APPROVED = telloyaApprovedAgreementConfirmations
+const APPROVED = telloyaHostedApprovedAgreementConfirmations
 
 function confirmationMatches(
   items: ReadyOffer["agreement"]["confirmations"],
@@ -33,13 +33,20 @@ function confirmationMatches(
  * approved Telloya confirmation set and monthly cadence. Otherwise null
  * (render each required confirmation explicitly).
  */
+export function connectionDutyCopy(managedBusinessNumber: boolean): string {
+  return managedBusinessNumber
+    ? "I understand Telloya will provide a dedicated business number and I do not configure call forwarding with my telephone provider."
+    : "I also agree to forward calls only when Telloya asks me to."
+}
+
 export function consolidateOfferConsents(offer: ReadyOffer): {
   mode: "telloya-approved-b"
   keys: ConsolidatedConsentKeys
   businessName: string
+  managedBusinessNumber: boolean
 } | null {
   if (offer.product !== "Telloya") return null
-  if (offer.agreement.versionRef !== telloyaApprovedAgreementVersionRef) return null
+  if (offer.agreement.versionRef !== telloyaHostedApprovedAgreementVersionRef) return null
   if (!offer.recurring || offer.cadence !== "MONTH") return null
 
   const items = offer.agreement.confirmations
@@ -62,6 +69,8 @@ export function consolidateOfferConsents(offer: ReadyOffer): {
       recurringPayment: "recurring_payment",
     },
     businessName: offer.businessName,
+    managedBusinessNumber: offer.conditions.managedBusinessNumberIncluded === true
+      || offer.services.includes("Managed Business Number"),
   }
 }
 

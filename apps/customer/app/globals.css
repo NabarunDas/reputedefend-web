@@ -3624,7 +3624,8 @@ button.guided-submit { margin: 0.25rem 0 0; }
   box-sizing: border-box;
 }
 
-.portal-shell-telloya.is-offer-proposal .portal-private {
+.portal-shell-telloya.is-offer-proposal .portal-private,
+.portal-shell-telloya.is-journey-progress .portal-private {
   padding-top: 0.35rem;
 }
 
@@ -4121,8 +4122,14 @@ button.guided-submit { margin: 0.25rem 0 0; }
 .offer-amendment-panel {
   display: grid;
   gap: 0.65rem;
-  padding-top: 0.75rem;
   min-width: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.offer-amendment-panel .portal-button.secondary {
+  justify-self: start;
 }
 .offer-amendment-panel h2 {
   margin: 0;

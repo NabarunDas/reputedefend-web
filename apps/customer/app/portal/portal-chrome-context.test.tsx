@@ -275,5 +275,20 @@ describe("shared portal product context", () => {
     expect(container.querySelector(".portal-bar")).toBeNull()
     expect(container.querySelector(".is-offer-proposal")).toBeTruthy()
     expect(screen.queryByRole("link", { name: "Account" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull()
+  })
+
+  it("hides the portal Account panel on the Telloya journey so the site header is the only account navigation", () => {
+    nav.pathname = "/portal/onboarding"
+    nav.search = ""
+    const { container } = renderChrome(decision({
+      pathname: "/portal/onboarding",
+    }), <p>Journey</p>)
+    expect(container.querySelector(".portal-bar")).toBeNull()
+    expect(container.querySelector(".is-journey-progress")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Account" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull()
   })
 })

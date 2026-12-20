@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation"
 import { useId, useRef, useState, type FormEvent } from "react"
 import {
   cadencePhrase,
+  connectionDutyCopy,
   consolidateOfferConsents,
   overageCapExampleMinutes,
   overageRateLabel,
 } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
-import { MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
+import { offerIncludesManagedNumber } from "./managed-number-copy"
 
 function money(minor: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -51,6 +52,7 @@ export function AcceptOfferForm({
   const requiredConfirmations = offer.agreement.confirmations
   const period = cadencePhrase(offer.cadence)
   const overage = overageChoice === "yes"
+  const managedNumber = offerIncludesManagedNumber(offer)
 
   function publishOverage(nextChoice: OverageChoice, nextCap: string) {
     if (!onOverageChange) return
@@ -217,6 +219,9 @@ export function AcceptOfferForm({
       <div className="offer-accept-intro">
         <h2>Accept this offer</h2>
         <p>
+          This proposal uses {managedNumber
+            ? "a Telloya Managed Business Number"
+            : "your existing number with call forwarding"}.
           Acceptance records this offer only. It does not take a payment or start the service.
           Secure payment and setup are separate steps after acceptance.
         </p>
@@ -236,9 +241,6 @@ export function AcceptOfferForm({
                 : null}
             Extra AI receptionist minutes are {overageRateLabel(offer.conditions.overageRateMinor)} per minute.
             Only charged for additional AI receptionist minutes you actually use, up to a limit you set.
-            {offer.conditions.managedBusinessNumberIncluded
-              ? ` This does not purchase additional mobile routing minutes. ${MANAGED_NUMBER_HOW_CALLS_ROUTE}`
-              : ""}
           </p>
           <div className="offer-overage-choices" role="radiogroup" aria-labelledby={overageGroupId}>
             <label className={`offer-overage-choice${overageChoice === "no" ? " is-selected" : ""}`}>
@@ -326,7 +328,7 @@ export function AcceptOfferForm({
               <span>
                 I accept the service agreement, including cancellation terms, and confirm I am authorised to accept it for {consolidation.businessName}.
                 {" "}
-                <span className="offer-check-secondary">I also agree to forward calls only when Telloya asks me to.</span>
+                <span className="offer-check-secondary">{connectionDutyCopy(consolidation.managedBusinessNumber)}</span>
               </span>
             </label>
             <label className="offer-check">

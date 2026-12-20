@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest"
 import {
-  telloyaApprovedAgreementConfirmations,
-  telloyaApprovedAgreementVersionRef,
-} from "../../../../../lib/commercial/telloya-approved-agreement-fixture"
+  telloyaHostedApprovedAgreementConfirmations,
+  telloyaHostedApprovedAgreementVersionRef,
+} from "../../../../../lib/commercial/telloya-hosted-approved-agreement"
 import {
   cadencePhrase,
+  connectionDutyCopy,
   consolidateOfferConsents,
   overageCapExampleMinutes,
   overageRateLabel,
@@ -31,8 +32,8 @@ const telloyaReady: ReadyOffer = {
     title: "Telloya — Paid Service Agreement",
     body: "Body",
     cancellation: "Cancel later.",
-    versionRef: telloyaApprovedAgreementVersionRef,
-    confirmations: telloyaApprovedAgreementConfirmations.map(item => ({ ...item })),
+    versionRef: telloyaHostedApprovedAgreementVersionRef,
+    confirmations: telloyaHostedApprovedAgreementConfirmations.map(item => ({ ...item })),
   },
   conditions: {
     tier: "Basic",
@@ -58,7 +59,15 @@ describe("consolidateOfferConsents", () => {
         recurringPayment: "recurring_payment",
       },
       businessName: "Harbour Bakery",
+      managedBusinessNumber: false,
     })
+    expect(connectionDutyCopy(false)).toMatch(/forward calls only when Telloya asks/)
+    expect(connectionDutyCopy(true)).toMatch(/do not configure call forwarding/)
+    expect(consolidateOfferConsents({
+      ...telloyaReady,
+      services: ["Telloya", "Managed Business Number"],
+      conditions: { ...telloyaReady.conditions, managedBusinessNumberIncluded: true },
+    })?.managedBusinessNumber).toBe(true)
   })
 
   it("falls back when the product, version, cadence, or labels differ", () => {
@@ -74,8 +83,8 @@ describe("consolidateOfferConsents", () => {
         ...telloyaReady.agreement,
         confirmations: [
           { key: "business_authority", label: "Different authority wording." },
-          telloyaApprovedAgreementConfirmations[1],
-          telloyaApprovedAgreementConfirmations[2],
+          telloyaHostedApprovedAgreementConfirmations[1],
+          telloyaHostedApprovedAgreementConfirmations[2],
         ].map(item => ({ ...item })),
       },
     })).toBeNull()
@@ -83,7 +92,7 @@ describe("consolidateOfferConsents", () => {
       ...telloyaReady,
       agreement: {
         ...telloyaReady.agreement,
-        confirmations: [{ key: "business_authority", label: telloyaApprovedAgreementConfirmations[0].label }],
+        confirmations: [{ key: "business_authority", label: telloyaHostedApprovedAgreementConfirmations[0].label }],
       },
     })).toBeNull()
   })

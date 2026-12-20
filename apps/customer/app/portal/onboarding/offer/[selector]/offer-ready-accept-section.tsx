@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import { PortalLink } from "@/components/portal-link"
+import { withProductContext } from "@/lib/portal/product-context"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 import { AcceptOfferForm } from "./accept-form"
 import { OrderSummary } from "./order-summary"
@@ -54,7 +56,7 @@ export function OfferReadyAcceptSection({
                 If something on this offer should change, send a request. The team prepares another version.
                 This does not change the offer you were sent, take payment, or start the service.
               </p>
-              <a className="portal-button secondary" href="/portal/messages?product=telloya">Request changes</a>
+              <PortalLink className="portal-button secondary" href={withProductContext("/portal/messages", "telloya")}>Request changes</PortalLink>
             </section>
           )
         ) : null}

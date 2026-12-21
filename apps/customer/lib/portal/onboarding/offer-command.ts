@@ -51,6 +51,12 @@ const CONDITION_KEYS = [
   "overageCapMinor",
 ] as const
 
+const MANAGED_CONDITION_KEYS = [
+  "managedBusinessNumberIncluded",
+  "managedBusinessNumberMinor",
+  "managedRoutingMinutes",
+] as const
+
 const TIERS = new Set(["Basic", "Growth", "Pro", "Custom"])
 
 const reply = (message: string, http = 401) =>
@@ -87,11 +93,10 @@ function conditions(value: unknown, priceMinor: number): Record<string, unknown>
   const row = value as Record<string, unknown>
   const extra = Object.keys(row).filter(name => !CONDITION_KEYS.includes(name as typeof CONDITION_KEYS[number]))
   if (CONDITION_KEYS.some(name => !Object.hasOwn(row, name))) return null
-  if (extra.length !== 0 && extra.some(name => ![
-    "managedBusinessNumberIncluded",
-    "managedBusinessNumberMinor",
-    "managedRoutingMinutes",
-  ].includes(name))) return null
+  if (extra.length !== 0 && (
+    extra.length !== MANAGED_CONDITION_KEYS.length
+    || MANAGED_CONDITION_KEYS.some(name => !extra.includes(name))
+  )) return null
   if (typeof row.tier !== "string" || !TIERS.has(row.tier)) return null
   const includedMinutes = row.includedMinutes == null ? null : integer(row.includedMinutes, 1, 1_000_000)
   if (row.includedMinutes != null && includedMinutes == null) return null
@@ -110,10 +115,12 @@ function conditions(value: unknown, priceMinor: number): Record<string, unknown>
   if (row.guardIncluded !== guardQuantity > 0) return null
   if (row.guardIncluded && guardUnitMinor == null) return null
   if (row.overagePermitted !== (overageRateMinor != null)) return null
-  const managedIncluded = row.managedBusinessNumberIncluded === true
-  const managedMinor = row.managedBusinessNumberMinor == null ? 0 : integer(row.managedBusinessNumberMinor, 1, 100_000_000) ?? -1
-  if (managedIncluded && managedMinor !== 999) return null
-  if (!managedIncluded && row.managedBusinessNumberMinor != null) return null
+  const managedIncluded = extra.length === MANAGED_CONDITION_KEYS.length && row.managedBusinessNumberIncluded === true
+  const managedMinor = row.managedBusinessNumberMinor == null ? null : integer(row.managedBusinessNumberMinor, 1, 100_000_000)
+  const managedRoutingMinutes = row.managedRoutingMinutes == null ? null : integer(row.managedRoutingMinutes, 1, 1_000_000)
+  if (extra.length !== 0 && !managedIncluded) return null
+  if (managedIncluded && (managedMinor !== 999 || managedRoutingMinutes !== 1000)) return null
+  if (!managedIncluded && (row.managedBusinessNumberMinor != null || row.managedRoutingMinutes != null)) return null
   if ((baseAmountMinor + (row.guardIncluded ? guardUnitMinor! * guardQuantity : 0) + (managedIncluded ? 999 : 0)) !== priceMinor) return null
   if (row.overageOptIn && (!row.overagePermitted || overageCapMinor == null)) return null
   if (!row.overageOptIn && overageCapMinor != null) return null
@@ -133,7 +140,7 @@ function conditions(value: unknown, priceMinor: number): Record<string, unknown>
       ? {
           managedBusinessNumberIncluded: true,
           managedBusinessNumberMinor: 999,
-          managedRoutingMinutes: row.managedRoutingMinutes ?? 1000,
+          managedRoutingMinutes: 1000,
         }
       : {}),
   }
@@ -152,6 +159,63 @@ function confirmations(value: unknown): Record<string, true> | null {
   return clean
 }
 
+export type CommercialOfferCommandData = {
+  offerVersion: number
+  priceMinor: number
+  taxBehaviour: "NOT_APPLICABLE" | "INCLUSIVE" | "EXCLUSIVE"
+  taxMinor: number | null
+  cadence: "MONTH" | "YEAR" | "ONCE"
+  agreementRef: string
+  agreementAccepted: true
+  recurringConsent: boolean
+  confirmations: Record<string, true>
+  conditions: Record<string, unknown>
+}
+
+/**
+ * The same body checks the HTTP handler uses before calling the database.
+ * Exported so the integrated offer-acceptance rehearsal can run the real
+ * validator without spinning up Next.
+ */
+export function parseCommercialOfferCommandBody(body: unknown): {
+  selector: string
+  data: CommercialOfferCommandData
+} | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null
+  const row = body as Record<string, unknown>
+  if (Object.keys(row).length !== KEYS.length || KEYS.some(name => !Object.hasOwn(row, name))) return null
+  if (typeof row.selector !== "string" || !OFFER_REF.test(row.selector)) return null
+  const offerVersion = integer(row.offerVersion, 1, 1_000_000)
+  const priceMinor = integer(row.priceMinor, 1, 100_000_000)
+  const taxMinor = row.taxMinor == null ? null : integer(row.taxMinor, 0, 100_000_000)
+  if (offerVersion == null || priceMinor == null || (row.taxMinor != null && taxMinor == null)) return null
+  if (row.taxBehaviour !== "NOT_APPLICABLE" && row.taxBehaviour !== "INCLUSIVE" && row.taxBehaviour !== "EXCLUSIVE") return null
+  if (row.cadence !== "MONTH" && row.cadence !== "YEAR" && row.cadence !== "ONCE") return null
+  if (typeof row.agreementRef !== "string" || row.agreementRef.trim().length < 1 || row.agreementRef.length > 200) return null
+  if (row.agreementAccepted !== true || typeof row.recurringConsent !== "boolean") return null
+  const checked = confirmations(row.confirmations)
+  if (!checked) return null
+  if ((row.cadence === "MONTH" || row.cadence === "YEAR") && row.recurringConsent !== true) return null
+  if (row.cadence === "ONCE" && row.recurringConsent) return null
+  const commercial = conditions(row.conditions, priceMinor)
+  if (!commercial) return null
+  return {
+    selector: row.selector,
+    data: {
+      offerVersion,
+      priceMinor,
+      taxBehaviour: row.taxBehaviour,
+      taxMinor,
+      cadence: row.cadence,
+      agreementRef: row.agreementRef,
+      agreementAccepted: true,
+      recurringConsent: row.recurringConsent,
+      confirmations: checked,
+      conditions: commercial,
+    },
+  }
+}
+
 export async function portalCommercialOfferCommand(request: NextRequest) {
   if (!portalAvailable()) return reply(NOT_READY, 404)
   if (!commercialOfferAcceptEnabled()) return reply(CLOSED, 404)
@@ -164,38 +228,15 @@ export async function portalCommercialOfferCommand(request: NextRequest) {
   if (!validToken(token) || !isUuid(key) || !body) return reply(SIGN_IN)
   if (Object.keys(body).length !== KEYS.length || KEYS.some(name => !Object.hasOwn(body, name))) return reply(NOT_READY)
   if (typeof body.selector !== "string" || !OFFER_REF.test(body.selector)) return reply(UNAVAILABLE, 404)
-  const offerVersion = integer(body.offerVersion, 1, 1_000_000)
-  const priceMinor = integer(body.priceMinor, 1, 100_000_000)
-  const taxMinor = body.taxMinor == null ? null : integer(body.taxMinor, 0, 100_000_000)
-  if (offerVersion == null || priceMinor == null || (body.taxMinor != null && taxMinor == null)) return reply(CONFIRM, 400)
-  if (body.taxBehaviour !== "NOT_APPLICABLE" && body.taxBehaviour !== "INCLUSIVE" && body.taxBehaviour !== "EXCLUSIVE") return reply(CONFIRM, 400)
-  if (body.cadence !== "MONTH" && body.cadence !== "YEAR" && body.cadence !== "ONCE") return reply(CONFIRM, 400)
-  if (typeof body.agreementRef !== "string" || body.agreementRef.trim().length < 1 || body.agreementRef.length > 200) return reply(CONFIRM, 400)
-  if (body.agreementAccepted !== true || typeof body.recurringConsent !== "boolean") return reply(CONFIRM, 400)
-  const checked = confirmations(body.confirmations)
-  if (!checked) return reply(CONFIRM, 400)
-  if ((body.cadence === "MONTH" || body.cadence === "YEAR") && body.recurringConsent !== true) return reply(CONFIRM, 400)
-  if (body.cadence === "ONCE" && body.recurringConsent) return reply(CONFIRM, 400)
-  const commercial = conditions(body.conditions, priceMinor)
-  if (!commercial) return reply(CONFIRM, 400)
+  const parsed = parseCommercialOfferCommandBody(body)
+  if (!parsed) return reply(CONFIRM, 400)
 
   try {
     const result = await backend().rpc<unknown>("customer_portal_commercial_offer_command_v1", {
       p_token_hash: tokenHash(token),
       p_request: key,
-      p_selector: body.selector,
-      p_data: {
-        offerVersion,
-        priceMinor,
-        taxBehaviour: body.taxBehaviour,
-        taxMinor,
-        cadence: body.cadence,
-        agreementRef: body.agreementRef,
-        agreementAccepted: true,
-        recurringConsent: body.recurringConsent,
-        confirmations: checked,
-        conditions: commercial,
-      },
+      p_selector: parsed.selector,
+      p_data: parsed.data,
     })
     if (result == null) return reply(SIGN_IN)
     if (!result || typeof result !== "object" || Array.isArray(result)) return reply(RETRY, 503)

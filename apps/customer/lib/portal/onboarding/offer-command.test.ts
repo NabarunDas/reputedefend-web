@@ -8,7 +8,7 @@ vi.mock("@/lib/backend", async original => ({
   tokenHash: (value: string) => `hash-${value.slice(0, 8)}`,
 }))
 
-import { portalCommercialOfferCommand } from "./offer-command"
+import { parseCommercialOfferCommandBody, portalCommercialOfferCommand } from "./offer-command"
 import { portalSessionCookieName } from "@/lib/portal/config"
 
 const origin = "https://customer.profilerelaunch.com"
@@ -122,5 +122,65 @@ describe("commercial offer acceptance command", () => {
     const missing = await portalCommercialOfferCommand(req(accept))
     expect(missing.status).toBe(503)
     expect(JSON.stringify(await missing.json())).not.toMatch(/no offer/i)
+  })
+
+  it("forwards the three Managed Business Number conditions on a £88.99 Growth offer", async () => {
+    const growthManaged = {
+      ...accept,
+      selector: "VC-26-GMBN89",
+      priceMinor: 8899,
+      agreementRef: "TELLOYA-REVIEW-2026-12-20-C",
+      confirmations: {
+        business_authority: true,
+        recurring_payment: true,
+        connection_duty: true,
+      },
+      conditions: {
+        ...accept.conditions,
+        includedMinutes: 300,
+        baseAmountMinor: 7900,
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      },
+    }
+    expect(parseCommercialOfferCommandBody(growthManaged)?.data.conditions).toEqual({
+      ...growthManaged.conditions,
+    })
+    const partial = {
+      ...growthManaged,
+      conditions: {
+        ...accept.conditions,
+        includedMinutes: 300,
+        baseAmountMinor: 7900,
+        managedBusinessNumberIncluded: true,
+      },
+    }
+    expect(parseCommercialOfferCommandBody(partial)).toBeNull()
+    mocks.rpc.mockResolvedValueOnce({ status: "success", existing: false, offerRef: growthManaged.selector })
+    const response = await portalCommercialOfferCommand(req(growthManaged))
+    expect(response.status).toBe(200)
+    expect(mocks.rpc).toHaveBeenCalledWith("customer_portal_commercial_offer_command_v1", expect.objectContaining({
+      p_selector: "VC-26-GMBN89",
+      p_data: expect.objectContaining({
+        priceMinor: 8899,
+        conditions: {
+          tier: "Growth",
+          includedMinutes: 300,
+          minutesRollover: false,
+          baseAmountMinor: 7900,
+          guardIncluded: false,
+          guardUnitMinor: null,
+          guardQuantity: 0,
+          overagePermitted: true,
+          overageRateMinor: 25,
+          overageOptIn: false,
+          overageCapMinor: null,
+          managedBusinessNumberIncluded: true,
+          managedBusinessNumberMinor: 999,
+          managedRoutingMinutes: 1000,
+        },
+      }),
+    }))
   })
 })

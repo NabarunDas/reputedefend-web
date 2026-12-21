@@ -9,6 +9,7 @@ import {
   overageRateLabel,
 } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+import { acceptOfferCommandBody } from "@/lib/portal/onboarding/accept-offer-payload"
 import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { offerIncludesManagedNumber } from "./managed-number-copy"
 
@@ -170,31 +171,13 @@ export function AcceptOfferForm({
           "content-type": "application/json",
           "idempotency-key": key.current,
         },
-        body: JSON.stringify({
-          selector: offer.offerRef,
-          offerVersion: offer.offerVersion,
-          priceMinor: offer.priceMinor,
-          taxBehaviour: offer.taxBehaviour,
-          taxMinor: offer.taxMinor,
-          cadence: offer.cadence,
-          agreementRef: offer.agreement.versionRef,
+        body: JSON.stringify(acceptOfferCommandBody(offer, {
           agreementAccepted,
           recurringConsent,
           confirmations,
-          conditions: {
-            tier: offer.conditions.tier,
-            includedMinutes: offer.conditions.includedMinutes,
-            minutesRollover: offer.conditions.minutesRollover,
-            baseAmountMinor: offer.conditions.baseAmountMinor,
-            guardIncluded: offer.conditions.guardIncluded,
-            guardUnitMinor: offer.conditions.guardUnitMinor,
-            guardQuantity: offer.conditions.guardQuantity,
-            overagePermitted: offer.conditions.overagePermitted,
-            overageRateMinor: offer.conditions.overageRateMinor,
-            overageOptIn: offer.conditions.overagePermitted ? overage : false,
-            overageCapMinor,
-          },
-        }),
+          overageOptIn: overage,
+          overageCapMinor,
+        })),
       })
       if (response.ok) {
         router.push(acceptedOfferHref(offer))

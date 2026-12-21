@@ -34,6 +34,11 @@ const historicSub = "c12c2020-0000-4000-8000-202612200010"
 const historicRequest = "c12c2020-0000-4000-8000-202612200011"
 const newSub = "c12c2020-0000-4000-8000-202612200012"
 const newRequest = "c12c2020-0000-4000-8000-202612200013"
+const expiredBusiness = "c12c2020-0000-4000-8000-202612200016"
+const expiredLocation = "c12c2020-0000-4000-8000-202612200017"
+const expiredPlan = "c12c2020-0000-4000-8000-202612200018"
+const expiredSub = "c12c2020-0000-4000-8000-202612200019"
+const expiredRequest = "c12c2020-0000-4000-8000-20261220001a"
 const hostedConfirmations = JSON.stringify(telloyaHostedApprovedAgreementConfirmations.map(item => ({ ...item })))
 let customerSession = ""
 
@@ -103,15 +108,18 @@ beforeAll(async () => {
       ('${customer}', 'Alex Baker', 'alex.connection@example.test');
     insert into public.businesses(id, display_name) values
       ('${business}', 'Harbour Bakery'),
-      ('${newBusiness}', 'North Yard');
+      ('${newBusiness}', 'North Yard'),
+      ('${expiredBusiness}', 'Closed Oven');
     insert into public.locations(id, business_id, country, location_name) values
       ('${location}', '${business}', 'GB', 'High Street'),
-      ('${newLocation}', '${newBusiness}', 'GB', 'Yard Gate');
+      ('${newLocation}', '${newBusiness}', 'GB', 'Yard Gate'),
+      ('${expiredLocation}', '${expiredBusiness}', 'GB', 'Old Counter');
     insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence)
       values ('${customer}', 'email', 'alex.connection@example.test', '${actor}', 'Verified from a live call with the customer.');
     insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
       ('${customer}', '${business}', 'verified', now(), '${actor}', 'Mailbox already proved for connection agreement tests.'),
-      ('${customer}', '${newBusiness}', 'verified', now(), '${actor}', 'Mailbox already proved for the second connection-agreement business.');
+      ('${customer}', '${newBusiness}', 'verified', now(), '${actor}', 'Mailbox already proved for the second connection-agreement business.'),
+      ('${customer}', '${expiredBusiness}', 'verified', now(), '${actor}', 'Mailbox already proved for the independently expired -B offer.');
     insert into public.product_catalogue(code, name, kind, status) values
       ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT'),
       ('COMPLETE', 'Complete', 'BUNDLE', 'DRAFT')
@@ -202,6 +210,57 @@ beforeAll(async () => {
   await db.query(
     `insert into admin_private.onboarding_request_locations(onboarding_request_id, location_id) values ($1, $2)`,
     [historicRequest, location],
+  )
+  await db.query(
+    `insert into public.plan_versions(
+      id, product_code, version_number, tier_code, status, effective_from, effective_to, billing_cadence, currency,
+      amount_minor, tax_behaviour, terms_ref
+    ) values ($1, 'TELLOYA', 8, 'BASIC', 'DRAFT', now() - interval '10 days', now() - interval '2 days', 'MONTH', 'GBP', 4900, 'NOT_APPLICABLE', $2)`,
+    [expiredPlan, telloyaHostedApprovedAgreementVersionRef],
+  )
+  await db.query(
+    `insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope)
+     values ($1, 'TELLOYA', 1, 'LOCATION')`,
+    [expiredPlan],
+  )
+  await db.query(
+    `insert into public.commercial_plan_conditions(
+      id, plan_version_id, tier_code, tier_label, included_minutes, minutes_rollover,
+      base_amount_minor, guard_unit_amount_minor, overage_rate_minor, content_hash,
+      status, approved_by, approved_at
+    ) values (
+      $1, $2, 'BASIC', 'Basic', 120, false, 4900, 999, 25,
+      admin_private.commercial_plan_conditions_hash_v1('BASIC', 120, false, 4900, 999, 25),
+      'APPROVED', $3, now()
+    )`,
+    [randomUUID(), expiredPlan, actor],
+  )
+  await db.query(
+    `update public.plan_versions set status = 'APPROVED', approved_by = $2, approved_at = now() where id = $1`,
+    [expiredPlan, actor],
+  )
+  await db.query(
+    `insert into public.commercial_subscriptions(
+      id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+      amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref
+    ) values ($1, 'VC-26-ELDB49', $2, $3, 'VOICE', $4, 'BILLABLE', 'DRAFT', 4900, 'GBP', 'NOT_APPLICABLE', 'MONTH', $5)`,
+    [expiredSub, customer, expiredBusiness, expiredPlan, telloyaHostedApprovedAgreementVersionRef],
+  )
+  await db.query(
+    `insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
+     values ($1, 'TELLOYA', 1, 1)`,
+    [expiredSub],
+  )
+  await db.query(`update public.commercial_subscriptions set state = 'OFFERED' where id = $1`, [expiredSub])
+  await db.query(
+    `insert into public.onboarding_requests(
+      id, customer_id, business_id, email_snapshot, product_code, plan_family, state, commercial_subscription_id
+    ) values ($1, $2, $3, 'alex.connection@example.test', 'TELLOYA', 'VOICE', 'OFFERED', $4)`,
+    [expiredRequest, customer, expiredBusiness, expiredSub],
+  )
+  await db.query(
+    `insert into admin_private.onboarding_request_locations(onboarding_request_id, location_id) values ($1, $2)`,
+    [expiredRequest, expiredLocation],
   )
   const upgrade = await applyUpgrade(db, "20261220200000")
   expect(upgrade.head).toBe("20261220210000")
@@ -328,6 +387,59 @@ describe("Telloya connection agreement adoption", () => {
       terms_ref: telloyaHostedApprovedAgreementVersionRef,
       plan_version_id: historicPlan,
     })
+    const historicWindow = await rows<{ value: boolean }>(
+      `select admin_private.commercial_issued_offer_plan_window_ok_v1($1, $2) as value`,
+      [historicPlan, historicSub],
+    )
+    expect(historicWindow[0].value).toBe(true)
+  })
+
+  it("does not revive a genuinely expired same-shape -B offer", async () => {
+    const windowOk = await rows<{ value: boolean }>(
+      `select admin_private.commercial_issued_offer_plan_window_ok_v1($1, $2) as value`,
+      [expiredPlan, expiredSub],
+    )
+    expect(windowOk[0].value).toBe(false)
+    const classified = await rows<{ value: { kind: string } }>(
+      `select admin_private.commercial_offer_classify_v1($1, $2) as value`,
+      [customer, expiredSub],
+    )
+    expect(classified[0].value.kind).toBe("expired")
+    const seen = await rpc<Record<string, unknown>>("customer_portal_commercial_offer_v1", [customerSession, "VC-26-ELDB49"])
+    expect(seen).toMatchObject({
+      status: "expired",
+      offerRef: "VC-26-ELDB49",
+    })
+    const refused = await rpc<Record<string, unknown>>(
+      "customer_portal_commercial_offer_command_v1",
+      [customerSession, randomUUID(), "VC-26-ELDB49", JSON.stringify({
+        offerVersion: 2,
+        priceMinor: 4900,
+        taxBehaviour: "NOT_APPLICABLE",
+        taxMinor: null,
+        cadence: "MONTH",
+        agreementRef: telloyaHostedApprovedAgreementVersionRef,
+        agreementAccepted: true,
+        recurringConsent: true,
+        confirmations: Object.fromEntries(
+          telloyaHostedApprovedAgreementConfirmations.map(item => [item.key, true]),
+        ),
+        conditions: {
+          tier: "Basic",
+          includedMinutes: 120,
+          minutesRollover: false,
+          baseAmountMinor: 4900,
+          guardIncluded: false,
+          guardUnitMinor: 999,
+          guardQuantity: 0,
+          overagePermitted: true,
+          overageRateMinor: 25,
+          overageOptIn: false,
+          overageCapMinor: null,
+        },
+      })],
+    )
+    expect(refused).toMatchObject({ status: "expired", offerRef: "VC-26-ELDB49" })
   })
 
   it("accepts a newly issued -C offer with connection_duty", async () => {

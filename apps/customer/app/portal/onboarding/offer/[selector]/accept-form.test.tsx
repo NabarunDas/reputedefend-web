@@ -246,10 +246,16 @@ describe("AcceptOfferForm", () => {
     fireEvent.click(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/))
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).confirmations).toEqual({
+    const historicManaged = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))
+    expect(historicManaged.confirmations).toEqual({
       business_authority: true,
       forwarding_duty: true,
       recurring_payment: true,
+    })
+    expect(historicManaged.conditions).toMatchObject({
+      managedBusinessNumberIncluded: true,
+      managedBusinessNumberMinor: 999,
+      managedRoutingMinutes: 1000,
     })
   })
 
@@ -284,26 +290,46 @@ describe("AcceptOfferForm", () => {
     cleanup()
     fetchMock.mockClear()
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
-    render(<AcceptOfferForm offer={{
+    const growthManaged: ReadyOffer = {
       ...connectionOffer,
       services: ["Telloya", "Managed Business Number"],
+      priceMinor: 8899,
+      totalMinor: 8899,
       conditions: {
-        ...connectionOffer.conditions,
+        tier: "Growth",
+        includedMinutes: 300,
+        minutesRollover: false,
+        baseAmountMinor: 7900,
+        guardIncluded: false,
+        guardUnitMinor: null,
+        guardQuantity: 0,
+        overagePermitted: true,
+        overageRateMinor: 25,
         managedBusinessNumberIncluded: true,
         managedBusinessNumberMinor: 999,
         managedRoutingMinutes: 1000,
       },
-    }} />)
+    }
+    render(<AcceptOfferForm offer={growthManaged} />)
     expect(screen.getByText(/This proposal uses a Telloya Managed Business Number/)).toBeTruthy()
     expect(screen.getByText(connectionLabel)).toBeTruthy()
     fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
-    fireEvent.click(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/))
+    fireEvent.click(screen.getByLabelText(/I agree to pay £88\.99 per month on a recurring basis/))
     fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).confirmations).toEqual({
+    const posted = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))
+    expect(posted.confirmations).toEqual({
       business_authority: true,
       connection_duty: true,
       recurring_payment: true,
+    })
+    expect(posted.priceMinor).toBe(8899)
+    expect(posted.conditions).toMatchObject({
+      tier: "Growth",
+      baseAmountMinor: 7900,
+      managedBusinessNumberIncluded: true,
+      managedBusinessNumberMinor: 999,
+      managedRoutingMinutes: 1000,
     })
   })
 

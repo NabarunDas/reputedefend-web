@@ -85,6 +85,7 @@ describe("proposed Telloya connection agreement", () => {
       sql.indexOf("$telloya_c_confirm$", sql.indexOf("$telloya_c_confirm$") + 1),
     )
     expect(sql).toContain("-- Additive repository source only. Not applied to DEV. Not applied to Production.")
+    expect(sql).toContain("AND successor.effective_from IS NOT DISTINCT FROM plan.effective_to")
     expect(sql).toContain("TELLOYA-REVIEW-2026-12-20-C")
     expect(sql).toContain("'APPROVED'")
     expect(body).toBe(telloyaProposedAgreementBody)

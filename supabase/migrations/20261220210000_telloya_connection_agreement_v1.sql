@@ -5,9 +5,11 @@ BEGIN;
 -- Historic TELLOYA-REVIEW-2026-11-28-B stays APPROVED. Issued and accepted
 -- offers keep their snapshotted terms_ref and plan_version_id. Closing the
 -- old plan window with effective_to does not withdraw an otherwise valid
--- issued -B offer while a live same-shape -C successor exists. Genuine
--- expiry, withdrawal, retirement and supersession stay in force. New Telloya
--- offers created after this file is applied bind to -C.
+-- issued -B offer whose plan this file cloned onto -C (successor
+-- effective_from equals that closed plan's effective_to). A -B plan that
+-- expired independently is not revived merely because a live same-shape -C
+-- plan exists. Genuine expiry, withdrawal, retirement and supersession stay
+-- in force. New Telloya offers created after this file is applied bind to -C.
 -- Complete/Recovery plans are not rewritten.
 
 CREATE OR REPLACE FUNCTION admin_private.commercial_agreement_confirmations_ok_v1(p_confirmations jsonb)
@@ -265,10 +267,12 @@ $$;
 REVOKE ALL ON FUNCTION admin_private.telloya_adopt_connection_agreement_v1() FROM PUBLIC, anon, authenticated, service_role;
 
 
--- Issued Telloya offers stay eligible when their plan window closed only
--- because this file cloned the live commercial shape onto TELLOYA-REVIEW-2026-12-20-C.
--- Genuine expiry (no live -C successor of the same shape), withdrawal,
--- retirement and supersession are unchanged. New offers still bind to -C.
+-- Issued Telloya offers stay eligible when this file closed their plan window
+-- by cloning that exact plan onto TELLOYA-REVIEW-2026-12-20-C (successor
+-- effective_from equals the closed plan's effective_to). A -B plan that
+-- expired independently is not revived merely because a live same-shape -C
+-- plan exists. Withdrawal, retirement and supersession are unchanged. New
+-- offers still bind to -C.
 CREATE OR REPLACE FUNCTION admin_private.commercial_issued_offer_plan_window_ok_v1(
   p_plan_id uuid,
   p_subscription_id uuid
@@ -326,6 +330,7 @@ BEGIN
       AND successor.tax_behaviour IS NOT DISTINCT FROM plan.tax_behaviour
       AND successor.billing_cadence IS NOT DISTINCT FROM plan.billing_cadence
       AND successor.currency IS NOT DISTINCT FROM plan.currency
+      AND successor.effective_from IS NOT DISTINCT FROM plan.effective_to
       AND successor.effective_from <= pg_catalog.now()
       AND (successor.effective_to IS NULL OR successor.effective_to > pg_catalog.now())
   );

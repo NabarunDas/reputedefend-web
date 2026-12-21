@@ -271,6 +271,9 @@ export async function telloyaOfferCommand(request: NextRequest) {
       if (decision === "REVISED" && (!isUuid(body.planVersionId) || locations.some(id => !isUuid(id)))) {
         return reply("Choose an approved plan and confirmed Guard locations.", 400)
       }
+      if (decision === "REVISED" && body.managedBusinessNumber !== undefined && body.managedBusinessNumber !== null && typeof body.managedBusinessNumber !== "boolean") {
+        return reply("Choose whether Managed Business Number stays on this replacement.", 400)
+      }
       const result = await backend().rpc<{ status: string; decision?: string }>("telloya_offer_revision_v1", {
         p_token: tokenHash(token),
         p_request: key,
@@ -279,6 +282,9 @@ export async function telloyaOfferCommand(request: NextRequest) {
         p_decision: decision,
         p_plan: decision === "REVISED" ? body.planVersionId : null,
         p_locations: decision === "REVISED" ? locations : [],
+        p_managed: decision === "REVISED" && typeof body.managedBusinessNumber === "boolean"
+          ? body.managedBusinessNumber
+          : null,
       })
       if (result.status === "recorded" && result.decision === "REVISED") return reply("The revised offer is ready. The previous offer is canceled.", 200)
       if (result.status === "recorded" && result.decision === "NOTED") return reply("The request is recorded. The commercial offer is unchanged.", 200)

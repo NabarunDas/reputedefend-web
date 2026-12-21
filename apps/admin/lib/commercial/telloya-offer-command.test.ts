@@ -490,6 +490,90 @@ describe("Telloya offer HTTP command", () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
+  it("queues replacement email through telloya_offer_mail_v1 without preparing from the locked draft", async () => {
+    const communicationId = "66666666-6666-4666-8666-666666666666"
+    mocks.rpc
+      .mockResolvedValueOnce({ status: "ready", onboardingRequestId })
+      .mockResolvedValueOnce({
+        status: "ready",
+        enquiryRef: "TY-26-Z8MUE7",
+        customerName: "Alex",
+        planLabel: "Growth",
+        minutesText: "300 AI receptionist minutes",
+        basePrice: "£79.00",
+        guardText: "1 location at £9.99 each (£9.99)",
+        managedNumberText: "Managed Business Number included at £9.99 / month with 1,000 mobile routing minutes",
+        totalPrice: "£98.98",
+        customNotes: "",
+        draftEstimate: false,
+        reviewHref: `${customer}/portal/onboarding/offer/VC-26-W6WUPJ`,
+      })
+      .mockResolvedValueOnce({ status: "queued", deliveryStatus: "NONE", communicationId })
+    const response = await POST(req({
+      operation: "mail",
+      subscriptionId,
+      expectedVersion: 4,
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      queued: true,
+      delivered: false,
+      communicationId,
+    })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "telloya_offer_invitation_context_v1",
+      "telloya_offer_compose_context_v1",
+      "telloya_offer_mail_v1",
+    ])
+    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({
+      p_subscription: subscriptionId,
+    }))
+    expect(mocks.rpc.mock.calls[2][1]).toEqual(expect.objectContaining({
+      p_subscription: subscriptionId,
+      p_expected_version: 4,
+    }))
+  })
+
+  it("passes Managed Business Number on a replacement offer and preserves it when omitted", async () => {
+    const amendmentId = "66666666-6666-4666-8666-666666666666"
+    const planVersionId = "77777777-7777-4777-8777-777777777777"
+    mocks.rpc.mockResolvedValueOnce({ status: "recorded", decision: "REVISED" })
+    const revised = await POST(req({
+      operation: "revision",
+      amendmentId,
+      expectedVersion: 1,
+      decision: "REVISED",
+      planVersionId,
+      guardLocationIds: [],
+      managedBusinessNumber: true,
+    }))
+    expect(revised.status).toBe(200)
+    expect(await revised.json()).toMatchObject({ message: "The revised offer is ready. The previous offer is canceled." })
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_offer_revision_v1", expect.objectContaining({
+      p_amendment: amendmentId,
+      p_decision: "REVISED",
+      p_plan: planVersionId,
+      p_locations: [],
+      p_managed: true,
+    }))
+
+    mocks.rpc.mockReset()
+    mocks.rpc.mockResolvedValueOnce({ status: "unchanged" })
+    const omitted = await POST(req({
+      operation: "revision",
+      amendmentId,
+      expectedVersion: 1,
+      decision: "REVISED",
+      planVersionId,
+      guardLocationIds: [],
+    }))
+    expect(omitted.status).toBe(409)
+    expect(await omitted.json()).toMatchObject({ message: "That selection matches the current offer. No replacement was created." })
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_offer_revision_v1", expect.objectContaining({
+      p_managed: null,
+    }))
+  })
+
   it("stays closed when the admin journey flag is off", async () => {
     vi.stubEnv("TELLOYA_ADMIN_JOURNEY_ENABLED", "false")
     const response = await POST(req({ operation: "preview", enquiryId }))

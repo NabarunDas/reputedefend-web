@@ -20,8 +20,9 @@ export function TelloyaAmendmentRequest({ enabled, selector }: { enabled: boolea
     <section className="offer-amendment-panel" aria-labelledby="telloya-amendment-title">
       <h2 id="telloya-amendment-title">Request changes</h2>
       <p>
-        If something on this offer should change, send a request. The team prepares another version.
-        This does not change the offer you were sent, take payment, or start the service.
+        If something on this offer should change, send a request. The team can issue a replacement.
+        The original offer and its agreement stay as they are until that replacement is successfully issued.
+        This does not take payment or start the service.
       </p>
       <form className="offer-amendment-form" onSubmit={submit}>
         <label htmlFor="telloya-amendment">What should change?</label>

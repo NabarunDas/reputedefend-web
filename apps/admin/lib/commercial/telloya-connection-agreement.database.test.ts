@@ -95,9 +95,9 @@ function acceptPayload(offer: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261220210000_telloya_connection_agreement_v1.sql")
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261221120000_telloya_issued_offer_revision_v1.sql")
   expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
-  expect(pendingMigrations().at(-1)?.containsDataChange).toBe(true)
+  expect(pendingMigrations().at(-1)?.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
   await db.exec(`
@@ -262,7 +262,7 @@ beforeAll(async () => {
     `insert into admin_private.onboarding_request_locations(onboarding_request_id, location_id) values ($1, $2)`,
     [expiredRequest, expiredLocation],
   )
-  const upgrade = await applyUpgrade(db, "20261220200000")
+  const upgrade = await applyUpgrade(db, "20261220200000", { stopBefore: "20261221120000" })
   expect(upgrade.head).toBe("20261220210000")
   customerSession = await portalSession("alex.connection@example.test", customer)
 }, 300000)

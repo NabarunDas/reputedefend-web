@@ -125,7 +125,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Enquiry triage and conversion",
-    routes: ["/enquiries/[id]", "/enquiries/new"],
+    routes: ["/enquiries/[id]", "/enquiries/new", "/enquiries/visual"],
     surfaces: ["/api/enquiries/triage", "/api/enquiries/convert", "/api/enquiries/create"],
     action: "Triage an enquiry and convert it into a case or monitoring request.",
     expected:

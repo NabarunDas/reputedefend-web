@@ -29,7 +29,7 @@ import {
 import { operatingLocationPrefill, telephoneConnectionAgreementCopy } from "@/lib/enquiries/telloya-presentation"
 import { CommandForm, Reason } from "../records/forms"
 import { PurchaserForm } from "../commercial/purchaser-form"
-import { TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
+import { TelloyaIssuedOfferSummary, TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
 
 function newKey() {
   return crypto.randomUUID()
@@ -238,7 +238,11 @@ export function TelloyaOfferWorkspace({
       : `Official offer total ${pounds(total)} per month. ${parts.join(" plus ")}.`
   }
   const issuedOffer = offerReady
-  const nextRequiredAction = !issuedOffer && !purchaserOfferReady && Boolean(request?.businessId)
+  const nextRequiredAction = issuedOffer
+    ? canResumeApproveSend
+      ? "Approve & Send Offer to queue the personalised email. The commercial offer is already prepared. Queued does not mean delivered."
+      : null
+    : !purchaserOfferReady && Boolean(request?.businessId)
     ? null
     : canResumeApproveSend
       ? "Approve & Send Offer to queue the personalised email. The commercial offer is already prepared. Queued does not mean delivered."
@@ -260,11 +264,15 @@ export function TelloyaOfferWorkspace({
                 ? "Confirm an operating location before preparing an official offer."
                 : null
   const offerVersion = offer.availability === "ready" ? offer.version : 0
-  const previewMatchesVersions = preview != null
-    && preview.againstDraftVersion === persistedDraft.version
-    && preview.againstOfferVersion === offerVersion
-  const previewOutdated = unsavedChanges && persistedDraft.version > 0
-  const previewCurrent = previewMatchesVersions && !unsavedChanges
+  const previewMatchesVersions = issuedOffer
+    ? preview != null && preview.againstOfferVersion === offerVersion
+    : preview != null
+      && preview.againstDraftVersion === persistedDraft.version
+      && preview.againstOfferVersion === offerVersion
+  const previewOutdated = !issuedOffer && unsavedChanges && persistedDraft.version > 0
+  const previewCurrent = issuedOffer
+    ? previewMatchesVersions
+    : previewMatchesVersions && !unsavedChanges
 
   useEffect(() => {
     if (!workspace.needsReconciliation) return
@@ -456,7 +464,7 @@ export function TelloyaOfferWorkspace({
     <h2 id="telloya-offer-workspace-title">Personalised offer workspace</h2>
     <p role="status">
       {issuedOffer
-        ? "Issued offer. The saved draft is locked. Preview and queued email use this issued offer."
+        ? "Issued offer. This summary is drawn from the commercial offer that was issued. Preview and queued email use this issued offer."
         : persistedDraft.version > 0
           ? "Editable draft. Preview uses the last saved draft, not unsaved calculator changes."
           : "Editable draft. Save a draft before previewing or issuing an offer."}
@@ -556,7 +564,9 @@ export function TelloyaOfferWorkspace({
       </CommandForm>
     </div>}
 
-    <div className="telloya-offer-calculator">
+    {issuedOffer && offer.availability === "ready" ? (
+      <TelloyaIssuedOfferSummary offer={offer} />
+    ) : <div className="telloya-offer-calculator">
       <h3>Choose Telloya plan</h3>
       <p className="muted">Draft estimate only. Changing a draft is not customer consent and does not create an official offer.</p>
       <label>Plan
@@ -773,7 +783,7 @@ export function TelloyaOfferWorkspace({
       {!draftLocked && !draftStorageReady && <p className="muted">Draft saving will be available after DEV setup. The calculator still works for this session.</p>}
       {draftLocked && <p className="muted">Draft editing is locked because this request is closed or an official offer already exists.</p>}
       {draftMessage && <p className="muted" role="status">{draftMessage}</p>}
-    </div>
+    </div>}
 
     {request?.businessId && purchaserOfferReady && (
       <div>
@@ -799,11 +809,11 @@ export function TelloyaOfferWorkspace({
       </ul>
     </div>
 
-    {draftSavedClean && persistedDraft.planTier === "custom" && matchedApproved == null && <p className="notice" role="status">
+    {!issuedOffer && draftSavedClean && persistedDraft.planTier === "custom" && matchedApproved == null && <p className="notice" role="status">
       Custom draft saved — approval required to issue offer. Convert this proposed amount through the existing commercial plan-approval process, then reload so the approved Custom version matches the saved draft.
     </p>}
 
-    {savedGuardUnresolved && <p className="notice notice-warning" role="status">
+    {!issuedOffer && savedGuardUnresolved && <p className="notice notice-warning" role="status">
       The saved draft still has a proposed Guard quantity. Confirm explicit Guard locations and update the draft, or clear the proposed quantity, before preparing an official offer.
     </p>}
 
@@ -821,7 +831,7 @@ export function TelloyaOfferWorkspace({
       </ul>
     </div>}
 
-    {canApproveSend && matchedApproved && <div>
+    {!issuedOffer && canApproveSend && matchedApproved && <div>
       <h3>Review &amp; approve</h3>
       <p>Uses the saved draft version {persistedDraft.version} and the matching approved catalogue version. Approve &amp; Send prepares the commercial offer and queues the personalised email. Queued does not mean delivered. Draft save never sends email.</p>
       <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Approve & Send Offer" payload={form => ({
@@ -846,32 +856,33 @@ export function TelloyaOfferWorkspace({
 
     {canResumeApproveSend && offer.availability === "ready" && <div>
       <h3>Approve &amp; Send Offer</h3>
-      <p>The commercial offer is already prepared. Approving queues the personalised email. Queued does not mean delivered.</p>
-      <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Approve & Send Offer" payload={form => ({
-        operation: "approve_send",
-        enquiryId,
-        expectedDraftVersion: Math.max(persistedDraft.version, 1),
+      <p>
+        The commercial offer is already prepared. Approving queues the personalised email from this issued subscription
+        {offer.offerRef ? ` (${offer.offerRef})` : ""}, including its current plan, Guard selections, and Managed Business Number.
+        It does not re-prepare from the locked draft. Queued does not mean delivered.
+      </p>
+      <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Approve & Send Offer" payload={() => ({
+        operation: "mail",
         subscriptionId: offer.subscriptionId,
         expectedVersion: offer.version,
-        reason: form.get("reason"),
       })}>
-        <Reason label="Why is this offer being approved and sent?" />
+        <p className="muted">Uses the authorised offer-mail command for this issued offer. Recipient, current-offer, version, eligibility and idempotency checks stay in that command.</p>
       </CommandForm>
     </div>}
 
-    {!canApproveSend && draftSavedClean && matchedCatalogue == null && catalogueConfigured && selectedLocations.length > 0 && (supported?.membership === "verified" || workspace.authorityAttested) && persistedDraft.planTier && persistedDraft.planTier !== "custom" && (
+    {!issuedOffer && !canApproveSend && draftSavedClean && matchedCatalogue == null && catalogueConfigured && selectedLocations.length > 0 && (supported?.membership === "verified" || workspace.authorityAttested) && persistedDraft.planTier && persistedDraft.planTier !== "custom" && (
       <p className="muted">An approved catalogue version matching the saved draft is required before Approve &amp; Send.</p>
     )}
-    {!canApproveSend && draftSavedClean && matchedCatalogue != null && matchedApproved == null && selectedLocations.length === 0 && (
+    {!issuedOffer && !canApproveSend && draftSavedClean && matchedCatalogue != null && matchedApproved == null && selectedLocations.length === 0 && (
       <p className="muted">Confirm an operating location before Approve &amp; Send. The approved catalogue already matches this saved draft.</p>
     )}
-    {!canApproveSend && draftSavedClean && matchedCatalogue != null && matchedApproved == null && selectedLocations.length > 0 && !(supported?.membership === "verified" || workspace.authorityAttested) && (
+    {!issuedOffer && !canApproveSend && draftSavedClean && matchedCatalogue != null && matchedApproved == null && selectedLocations.length > 0 && !(supported?.membership === "verified" || workspace.authorityAttested) && (
       <p className="muted">Record demo attestation of business authority before Approve &amp; Send. The approved catalogue already matches this saved draft.</p>
     )}
-    {!canApproveSend && draftSavedClean && matchedApproved != null && selectedLocations.length > 0 && (supported?.membership === "verified" || workspace.authorityAttested) && !purchaserOfferReady && (
+    {!issuedOffer && !canApproveSend && draftSavedClean && matchedApproved != null && selectedLocations.length > 0 && (supported?.membership === "verified" || workspace.authorityAttested) && !purchaserOfferReady && (
       <p className="muted">Verify the purchasing establishment before Approve &amp; Send. The approved catalogue already matches this saved draft.</p>
     )}
-    {!canApproveSend && unsavedChanges && persistedDraft.version > 0 && <p className="muted">Save or discard unsaved calculator changes before Approve &amp; Send.</p>}
+    {!issuedOffer && !canApproveSend && unsavedChanges && persistedDraft.version > 0 && <p className="muted">Save or discard unsaved calculator changes before Approve &amp; Send.</p>}
 
     <div>
       <h3>Preview email</h3>
@@ -880,7 +891,7 @@ export function TelloyaOfferWorkspace({
         : "Read-only composition from the last saved draft. Preview does not queue or send email."}</p>
       {previewOutdated && <p className="notice notice-warning" role="status">Unsaved calculator changes make this preview outdated. Update the draft, then preview again.</p>}
       {preview && !previewCurrent && !previewOutdated && <p className="notice notice-warning" role="status">The stored email preview is outdated. Preview again to see the current composition.</p>}
-      <p><button type="button" onClick={() => void previewEmail()} disabled={previewBusy || persistedDraft.version < 1 || previewOutdated}>Preview email</button></p>
+      <p><button type="button" onClick={() => void previewEmail()} disabled={previewBusy || previewOutdated || (!issuedOffer && persistedDraft.version < 1)}>Preview email</button></p>
       {previewMessage && (previewCurrent || !preview) && <p className="muted" role="status">{previewMessage}</p>}
       {previewCurrent && preview && <div className="email-preview notice" role="region" aria-label="Offer email preview">
         {preview.previewMode === "draft_estimate"

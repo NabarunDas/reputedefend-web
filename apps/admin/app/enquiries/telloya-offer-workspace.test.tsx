@@ -828,6 +828,108 @@ describe("Telloya offer workspace", () => {
     expect(screen.queryByRole("button", { name: "Update draft" })).toBeNull()
     expect(screen.queryByLabelText("Plan")).toBeNull()
     expect(screen.getByRole("button", { name: "Preview email" })).toHaveProperty("disabled", false)
+    expect(screen.queryByText(/Current monthly total/)).toBeNull()
+    expect(screen.getAllByText(/£88\.99/).length).toBeGreaterThan(0)
+  })
+
+  it("keeps issued-offer email preview enabled even when the locked draft would look unsaved", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        message: "Email preview ready. Nothing was queued or sent.",
+        previewMode: "approved_offer",
+        subject: "Telloya proposal",
+        text: "Growth plus Managed Business Number £88.99",
+        html: "<p>Growth plus Managed Business Number £88.99</p>",
+        recipient: "alex@example.com",
+      }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [], onboardingStep: "next" })}
+      offer={{
+        availability: "ready",
+        subscriptionId: "33333333-3333-4333-8333-333333333333",
+        offerRef: "VC-26-WILLOW",
+        state: "OFFERED",
+        version: 2,
+        amendments: [],
+        emailQueued: false,
+        tier: "GROWTH",
+        amountMinor: 8899,
+        includedMinutes: 300,
+        managedBusinessNumberIncluded: true,
+      }}
+      draft={draftPanel({ version: 1, planTier: "basic" })}
+      purchaserReadiness={verifiedPurchaser}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getByRole("region", { name: "Issued offer" })).toBeTruthy()
+    expect(screen.queryByText(/email preview is outdated/)).toBeNull()
+    expect(screen.getByRole("button", { name: "Preview email" })).toHaveProperty("disabled", false)
+    fireEvent.click(screen.getByRole("button", { name: "Preview email" }))
+    await waitFor(() => expect(screen.getByRole("region", { name: "Offer email preview" })).toBeTruthy())
+    expect(screen.getByTitle("Telloya offer email preview")).toBeTruthy()
+    expect(screen.queryByTitle("Telloya draft estimate email preview")).toBeNull()
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({
+      operation: "preview",
+      enquiryId,
+    })
+  })
+
+  it("queues replacement email through the authorised offer-mail command, not the locked draft", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ message: "The offer email is queued. Queued does not mean the provider accepted it or that it was delivered." }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [], blockers: [], onboardingStep: "next" })}
+      offer={{
+        availability: "ready",
+        subscriptionId: "44444444-4444-4444-8444-444444444444",
+        offerRef: "VC-26-REPL1",
+        state: "OFFERED",
+        version: 3,
+        amendments: [],
+        emailQueued: false,
+        tier: "GROWTH",
+        amountMinor: 9898,
+        managedBusinessNumberIncluded: true,
+      }}
+      draft={draftPanel({ version: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        request: {
+          ...onboarding.request!,
+          subscriptionId: "44444444-4444-4444-8444-444444444444",
+        },
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    expect(screen.getAllByRole("button", { name: "Approve & Send Offer" })).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: "Approve & Send Offer" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      operation: "mail",
+      subscriptionId: "44444444-4444-4444-8444-444444444444",
+      expectedVersion: 3,
+    })
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).not.toHaveProperty("expectedDraftVersion")
   })
 
   it("marks an issued offer and disables preview while unsaved changes make it outdated", () => {

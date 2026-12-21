@@ -264,11 +264,15 @@ export function TelloyaOfferWorkspace({
                 ? "Confirm an operating location before preparing an official offer."
                 : null
   const offerVersion = offer.availability === "ready" ? offer.version : 0
-  const previewMatchesVersions = preview != null
-    && preview.againstDraftVersion === persistedDraft.version
-    && preview.againstOfferVersion === offerVersion
+  const previewMatchesVersions = issuedOffer
+    ? preview != null && preview.againstOfferVersion === offerVersion
+    : preview != null
+      && preview.againstDraftVersion === persistedDraft.version
+      && preview.againstOfferVersion === offerVersion
   const previewOutdated = !issuedOffer && unsavedChanges && persistedDraft.version > 0
-  const previewCurrent = previewMatchesVersions && !unsavedChanges
+  const previewCurrent = issuedOffer
+    ? previewMatchesVersions
+    : previewMatchesVersions && !unsavedChanges
 
   useEffect(() => {
     if (!workspace.needsReconciliation) return
@@ -827,7 +831,7 @@ export function TelloyaOfferWorkspace({
       </ul>
     </div>}
 
-    {canApproveSend && matchedApproved && <div>
+    {!issuedOffer && canApproveSend && matchedApproved && <div>
       <h3>Review &amp; approve</h3>
       <p>Uses the saved draft version {persistedDraft.version} and the matching approved catalogue version. Approve &amp; Send prepares the commercial offer and queues the personalised email. Queued does not mean delivered. Draft save never sends email.</p>
       <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Approve & Send Offer" payload={form => ({
@@ -852,16 +856,17 @@ export function TelloyaOfferWorkspace({
 
     {canResumeApproveSend && offer.availability === "ready" && <div>
       <h3>Approve &amp; Send Offer</h3>
-      <p>The commercial offer is already prepared. Approving queues the personalised email. Queued does not mean delivered.</p>
-      <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Approve & Send Offer" payload={form => ({
-        operation: "approve_send",
-        enquiryId,
-        expectedDraftVersion: Math.max(persistedDraft.version, 1),
+      <p>
+        The commercial offer is already prepared. Approving queues the personalised email from this issued subscription
+        {offer.offerRef ? ` (${offer.offerRef})` : ""}, including its current plan, Guard selections, and Managed Business Number.
+        It does not re-prepare from the locked draft. Queued does not mean delivered.
+      </p>
+      <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Approve & Send Offer" payload={() => ({
+        operation: "mail",
         subscriptionId: offer.subscriptionId,
         expectedVersion: offer.version,
-        reason: form.get("reason"),
       })}>
-        <Reason label="Why is this offer being approved and sent?" />
+        <p className="muted">Uses the authorised offer-mail command for this issued offer. Recipient, current-offer, version, eligibility and idempotency checks stay in that command.</p>
       </CommandForm>
     </div>}
 

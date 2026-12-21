@@ -72,6 +72,34 @@ export function telloyaRevisionPreviewMinor(planAmountMinor: number, guardCount:
     + (managed ? MANAGED_AMOUNT_MINOR : 0)
 }
 
+export type TelloyaReplacementPlanResolution =
+  | { status: "current"; plan: TelloyaOfferPlan }
+  | { status: "equivalent"; plan: TelloyaOfferPlan }
+  | { status: "required"; plan: null }
+
+/**
+ * Replacement offers bind to the current approved catalogue, not the issued
+ * plan version. A retired Growth row maps to the unique live Growth equivalent.
+ * There is no silent Basic fallback. Ambiguous or missing equivalents require
+ * an explicit selection.
+ */
+export function resolveTelloyaReplacementPlan(
+  issuedPlanVersionId: string | undefined,
+  issuedTier: string | null | undefined,
+  plans: TelloyaOfferPlan[],
+): TelloyaReplacementPlanResolution {
+  const current = issuedPlanVersionId
+    ? plans.find(plan => plan.id === issuedPlanVersionId)
+    : undefined
+  if (current) return { status: "current", plan: current }
+  const tier = (issuedTier ?? "").trim().toUpperCase()
+  const equivalents = tier
+    ? plans.filter(plan => plan.tier.trim().toUpperCase() === tier)
+    : []
+  if (equivalents.length === 1) return { status: "equivalent", plan: equivalents[0] }
+  return { status: "required", plan: null }
+}
+
 function planLabel(tier: string | null | undefined): string {
   if (!tier) return "Not recorded"
   const normalised = tier.toUpperCase()
@@ -129,10 +157,14 @@ export function TelloyaIssuedOfferSummary({ offer }: { offer: TelloyaReadyOffer 
 function RevisionForm({ offer, open }: { offer: TelloyaReadyOffer; open: { id: string; status: string; version: number; text: string } }) {
   const plans = offer.plans ?? []
   const locations = offer.locations ?? []
-  const [planVersionId, setPlanVersionId] = useState(offer.planVersionId ?? plans[0]?.id ?? "")
+  const resolution = useMemo(
+    () => resolveTelloyaReplacementPlan(offer.planVersionId, offer.tier, plans),
+    [offer.planVersionId, offer.tier, offer.plans],
+  )
+  const [planVersionId, setPlanVersionId] = useState(resolution.plan?.id ?? "")
   const [guardIds, setGuardIds] = useState(() => new Set(locations.filter(location => location.selected).map(location => location.id)))
   const [managed, setManaged] = useState(offer.managedBusinessNumberIncluded === true)
-  const selectedPlan = plans.find(plan => plan.id === planVersionId) ?? plans[0]
+  const selectedPlan = plans.find(plan => plan.id === planVersionId)
   const previewMinor = useMemo(() => {
     if (!selectedPlan) return null
     return telloyaRevisionPreviewMinor(selectedPlan.amountMinor, guardIds.size, managed)
@@ -157,12 +189,19 @@ function RevisionForm({ offer, open }: { offer: TelloyaReadyOffer; open: { id: s
       guardLocationIds: [...guardIds],
       managedBusinessNumber: managed,
     })}>
+      {resolution.status === "equivalent" && selectedPlan && <p className="notice" role="status">
+        The issued {planLabel(offer.tier)} version is no longer in the current approved catalogue. This replacement defaults to the current approved {selectedPlan.label} version. A retired plan ID is not submitted.
+      </p>}
+      {resolution.status === "required" && !planVersionId && <p className="notice notice-warning" role="status">
+        There is no unique current {planLabel(offer.tier)} version in the approved catalogue. Choose an approved plan before issuing a replacement. The form does not fall back to another tier.
+      </p>}
       <label>Approved plan<select
         name="planVersionId"
         value={planVersionId}
         required
         onChange={event => setPlanVersionId(event.target.value)}
       >
+        {resolution.status === "required" && <option value="">Choose an approved plan</option>}
         {plans.map(plan => <option key={plan.id} value={plan.id}>{plan.label} · {formatGbpPence(plan.amountMinor)}{plan.includedMinutes === null ? " · quoted minutes" : ` · ${plan.includedMinutes} minutes`}</option>)}
       </select></label>
       <fieldset>
@@ -208,20 +247,15 @@ export function TelloyaOfferActions({ offer }: { offer: TelloyaOfferPanel }) {
   if (offer.availability === "no_offer") return <p>No commercial offer is linked to this enquiry yet. Prepare it from the existing onboarding record.</p>
   const open = offer.amendments.find(item => item.status === "REQUESTED")
   const plans = offer.plans ?? []
-  const deliveryLabel = telloyaOfferEmailDeliveryLabel(offer)
+  if (!open) return null
   return <>
-    <p>Commercial offer {offer.offerRef} is {offer.state}. Record version {offer.version}. {offer.enquiryRef ? `Enquiry ${offer.enquiryRef}. ` : ""}This is the ProfileRelaunch subscription, not a separate Telloya price list.</p>
-    {offer.amountMinor !== undefined && <p>Current monthly total {formatGbpPence(offer.amountMinor)}{offer.tier ? ` on ${offer.tier}` : ""}.</p>}
-    <p>Offer email delivery: {deliveryLabel}.{offer.emailRecipient ? ` Recipient ${offer.emailRecipient}.` : ""} Queued is not delivered.</p>
-    {open && <>
-      <p>Change request: {open.text}</p>
-      {plans.length > 0 && <RevisionForm offer={offer} open={open} />}
-      <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Record configuration request" payload={() => ({ operation: "revision", amendmentId: open.id, expectedVersion: open.version, decision: "NOTED" })}>
-        <p>Use this for a greeting or receptionist request that does not change the plan, Guard locations, Managed Business Number, or price. The open offer stays as it is.</p>
-      </CommandForm>
-      <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Decline request" payload={() => ({ operation: "revision", amendmentId: open.id, expectedVersion: open.version, decision: "DECLINED" })}>
-        <p>Declining leaves the current offer unchanged.</p>
-      </CommandForm>
-    </>}
+    <p>Change request: {open.text}</p>
+    {plans.length > 0 && <RevisionForm offer={offer} open={open} />}
+    <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Record configuration request" payload={() => ({ operation: "revision", amendmentId: open.id, expectedVersion: open.version, decision: "NOTED" })}>
+      <p>Use this for a greeting or receptionist request that does not change the plan, Guard locations, Managed Business Number, or price. The open offer stays as it is.</p>
+    </CommandForm>
+    <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Decline request" payload={() => ({ operation: "revision", amendmentId: open.id, expectedVersion: open.version, decision: "DECLINED" })}>
+      <p>Declining leaves the current offer unchanged.</p>
+    </CommandForm>
   </>
 }

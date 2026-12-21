@@ -8,6 +8,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { pendingMigrations } from "../recovery/manifest"
+import { prepareCustomerInvitationLink } from "../communications/link"
+import {
+  telloyaHostedApprovedAgreementBody,
+  telloyaHostedApprovedAgreementCancellation,
+  telloyaHostedApprovedAgreementConfirmations,
+  telloyaHostedApprovedAgreementTitle,
+  telloyaHostedApprovedAgreementVersionRef,
+} from "../../../../lib/commercial/telloya-hosted-approved-agreement"
+import { telloyaProposedAgreementVersionRef } from "../../../../lib/commercial/telloya-proposed-connection-agreement"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import { installTelloyaCatalogueFixture, telloyaCataloguePlans } from "./telloya-catalogue.fixture"
 
@@ -15,6 +24,12 @@ const db = new PGlite()
 const admin = "c21c1200-0000-4000-8000-00000000a101"
 const token = "c1".repeat(32)
 const reason = "Approve the saved quotation after the offline demonstration."
+const origin = "https://localhost"
+const linkEnv = {
+  COMMUNICATIONS_LINK_SECRET: "issued-offer-revision-mail-secret-32ch",
+  COMMUNICATIONS_LINK_KEY_VERSION: "1",
+}
+const hostedConfirmations = JSON.stringify(telloyaHostedApprovedAgreementConfirmations.map(item => ({ ...item })))
 
 type Result = Record<string, unknown>
 
@@ -163,6 +178,42 @@ async function issue(enquiryId: string, amount: number) {
   ))[0]
   expect(offer.state).toBe("OFFERED")
   return { ...prepared, offer }
+}
+
+function invitationHashes(requestId: string) {
+  return [1, 2, 3].map(generation => prepareCustomerInvitationLink(requestId, generation, linkEnv, 1)!.tokenHash)
+}
+
+async function provisionTestRecipient(email: string, customerId: string) {
+  const grantRef = `grant_${randomUUID().replaceAll("-", "")}`
+  await db.query(
+    `insert into admin_private.telloya_offer_mail_test_owner_grants(
+      grant_ref, purpose, bound_customer_id, bound_email_hash, enabled, expires_at, note
+    ) values ($1, 'telloya_offer_mail_test', $2, md5(admin_private.normalize_email_v1($3)), true, now() + interval '1 hour', 'issued-revision')`,
+    [grantRef, customerId, email],
+  )
+  const result = await rpc<Result>("telloya_offer_mail_test_recipient_provision_v1", [
+    grantRef, randomUUID(), customerId, email, "issued-revision",
+  ])
+  expect(result).toMatchObject({ status: "success", customerId, enabled: true })
+}
+
+async function approveOfferTemplate() {
+  const already = (await rows<{ n: number }>(
+    `select count(*)::int as n from admin_private.communication_templates
+     where template_key = 'TELLOYA_OFFER' and status = 'APPROVED'
+       and body_text_template = admin_private.telloya_offer_composer_contract_body_v1()`,
+  ))[0].n
+  if (already > 0) return
+  const draft = (await rows<{ id: string; record_version: number }>(
+    `select id, record_version from admin_private.communication_templates
+     where template_key = 'TELLOYA_OFFER' and status = 'DRAFT' order by version desc limit 1`,
+  ))[0]
+  expect(draft).toBeTruthy()
+  await db.query("update public.admin_sessions set created_at = now() where token_hash = $1", [token])
+  expect(await rpc<Result>("admin_settings_command_v1", [
+    token, randomUUID(), "approve_template_draft", { id: draft.id }, draft.record_version,
+  ])).toMatchObject({ status: "success" })
 }
 
 function acceptPayload(offer: Result) {
@@ -400,5 +451,241 @@ describe("Telloya issued offer display and revision", () => {
       status: "ready",
       priceMinor: 8899,
     })
+  })
+
+  it("reproduces hosted B→C catalogue cutover: current Growth default, Guard preview, replacement mail, history", async () => {
+    const email = "hosted.bc.revision@example.test"
+    const opened = await readyEnquiry(email)
+    await db.query(
+      `insert into public.commercial_agreement_versions(
+        product_code, version_ref, title, body_text, cancellation_text, content_hash,
+        required_confirmations, status, approved_by, approved_at
+      )
+      select 'TELLOYA', $1, $2, $3, $4,
+        admin_private.commercial_agreement_hash_v1('TELLOYA', $1, $2, $3, $4, $5::jsonb),
+        $5::jsonb, 'APPROVED', $6, now()
+      where not exists (
+        select 1 from public.commercial_agreement_versions
+        where product_code = 'TELLOYA' and version_ref = $1
+      )`,
+      [
+        telloyaHostedApprovedAgreementVersionRef,
+        telloyaHostedApprovedAgreementTitle,
+        telloyaHostedApprovedAgreementBody,
+        telloyaHostedApprovedAgreementCancellation,
+        hostedConfirmations,
+        admin,
+      ],
+    )
+    const growthB = "c21c1200-0000-4000-8000-00000000b201"
+    const growthBConditions = "c21c1200-0000-4000-8000-00000000b202"
+    const closedAt = (await rows<{ closed_at: string }>(
+      `update public.plan_versions
+       set effective_to = clock_timestamp()
+       where id = $1 and (effective_to is null or effective_to > now())
+       returning effective_to as closed_at`,
+      [telloyaCataloguePlans.growthCap1],
+    ))[0].closed_at
+    const nextVersion = (await rows<{ n: number }>(
+      "select coalesce(max(version_number), 0) + 1 as n from public.plan_versions where product_code = 'TELLOYA'",
+    ))[0].n
+    await db.query(
+      `insert into public.plan_versions(
+        id, product_code, version_number, tier_code, status, effective_from, billing_cadence, currency,
+        amount_minor, tax_behaviour, terms_ref
+      ) values ($1, 'TELLOYA', $2, 'GROWTH', 'DRAFT', $3::timestamptz, 'MONTH', 'GBP', 7900, 'NOT_APPLICABLE', $4)`,
+      [growthB, nextVersion, closedAt, telloyaHostedApprovedAgreementVersionRef],
+    )
+    await db.query(
+      `insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope)
+       select $1, component_code, quantity_limit, scope
+       from public.plan_components where plan_version_id = $2`,
+      [growthB, telloyaCataloguePlans.growthCap1],
+    )
+    await db.query(
+      `insert into public.commercial_plan_conditions(
+        id, plan_version_id, tier_code, tier_label, included_minutes, minutes_rollover,
+        base_amount_minor, guard_unit_amount_minor, overage_rate_minor, content_hash,
+        status, approved_by, approved_at
+      )
+      select $1, $2, tier_code, tier_label, included_minutes, minutes_rollover,
+        base_amount_minor, guard_unit_amount_minor, overage_rate_minor, content_hash,
+        'APPROVED', $3, now()
+      from public.commercial_plan_conditions where plan_version_id = $4`,
+      [growthBConditions, growthB, admin, telloyaCataloguePlans.growthCap1],
+    )
+    await db.query(
+      "update public.plan_versions set status = 'APPROVED', approved_by = $2, approved_at = now() where id = $1",
+      [growthB, admin],
+    )
+    await saveDraft({ enquiryId: opened.enquiryId, managed: true, guardIds: [] })
+    const issued = await issue(opened.enquiryId, 8899)
+    expect(issued.offer.terms_ref).toBe(telloyaHostedApprovedAgreementVersionRef)
+    expect(issued.offer.plan_version_id).toBe(growthB)
+    expect(issued.offer.amount_minor).toBe(8899)
+
+    const adopted = (await db.query<{ value: Result }>(
+      "select admin_private.telloya_adopt_connection_agreement_v1() as value",
+    )).rows[0].value
+    expect(adopted).toMatchObject({ status: "ok", versionRef: telloyaProposedAgreementVersionRef })
+    expect(Number(adopted.clonedPlans)).toBeGreaterThanOrEqual(1)
+
+    const originalPlan = (await rows<{ status: string; effective_to: string | null; terms_ref: string }>(
+      "select status, effective_to, terms_ref from public.plan_versions where id = $1",
+      [growthB],
+    ))[0]
+    expect(originalPlan.terms_ref).toBe(telloyaHostedApprovedAgreementVersionRef)
+    expect(originalPlan.effective_to).toBeTruthy()
+    expect(issued.offer.plan_version_id).toBe(growthB)
+    const currentGrowth = (await rows<{ id: string; amount_minor: number }>(
+      `select id, amount_minor from public.plan_versions
+       where product_code = 'TELLOYA' and tier_code = 'GROWTH' and status = 'APPROVED'
+         and terms_ref = $1
+         and (effective_to is null or effective_to > now())
+       order by version_number desc`,
+      [telloyaProposedAgreementVersionRef],
+    ))[0]
+    expect(currentGrowth.id).not.toBe(growthB)
+    expect(currentGrowth.amount_minor).toBe(7900)
+
+    const panel = await rpc<Result>("telloya_offer_admin_v1", [token, opened.enquiryId])
+    const plans = panel.plans as { id: string; tier: string; label: string; amountMinor: number; includedMinutes: number | null; locationCap: number }[]
+    expect(plans.map(plan => plan.id)).not.toContain(growthB)
+    expect(plans.some(plan => plan.id === currentGrowth.id && plan.tier === "GROWTH")).toBe(true)
+    expect(panel.planVersionId).toBe(growthB)
+    const liveGrowth = plans.filter(plan => plan.tier === "GROWTH")
+    expect(liveGrowth).toHaveLength(1)
+    expect(liveGrowth[0].id).toBe(currentGrowth.id)
+    expect(liveGrowth[0].id).not.toBe(telloyaCataloguePlans.basicCap1)
+    expect(liveGrowth[0].amountMinor + 999).toBe(8899)
+    expect(liveGrowth[0].amountMinor + 999 + 999).toBe(9898)
+
+    const authId = randomUUID()
+    await db.query("insert into auth.users(id, email, email_confirmed_at) values ($1, $2, now())", [authId, email])
+    const session = await portalSession(email, authId)
+    const requested = await rpc<Result>("telloya_offer_amendment_v1", [
+      session, randomUUID(), issued.offer.public_ref, "Please keep Managed Business Number and add Guard for the annex.",
+    ])
+    expect(requested).toMatchObject({ status: "recorded" })
+    expect(await rpc<Result>("telloya_offer_revision_v1", [
+      token, randomUUID(), requested.amendmentId, 1, "REVISED", growthB, [opened.guardId], true,
+    ])).toMatchObject({ status: "terms_unconfigured" })
+    expect((await rows<{ state: string; terms_ref: string }>(
+      "select state, terms_ref from public.commercial_subscriptions where id = $1",
+      [issued.offer.id],
+    ))[0]).toEqual({ state: "OFFERED", terms_ref: telloyaHostedApprovedAgreementVersionRef })
+
+    const revised = await rpc<Result>("telloya_offer_revision_v1", [
+      token, randomUUID(), requested.amendmentId, 1, "REVISED", currentGrowth.id, [opened.guardId], true,
+    ])
+    expect(revised).toMatchObject({
+      status: "recorded",
+      decision: "REVISED",
+      amountMinor: 9898,
+      guardLocationCount: 1,
+      managedBusinessNumber: true,
+      agreementVersionRef: telloyaProposedAgreementVersionRef,
+      previousSubscriptionId: issued.offer.id,
+    })
+    expect(revised.subscriptionId).not.toBe(issued.offer.id)
+
+    const chain = await rows<{ id: string; state: string; amount_minor: number; terms_ref: string; plan_version_id: string }>(
+      "select id, state, amount_minor, terms_ref, plan_version_id from public.commercial_subscriptions where id = any($1::uuid[]) order by state",
+      [[issued.offer.id, revised.subscriptionId]],
+    )
+    expect(chain).toEqual([
+      {
+        id: issued.offer.id,
+        state: "CANCELED",
+        amount_minor: 8899,
+        terms_ref: telloyaHostedApprovedAgreementVersionRef,
+        plan_version_id: growthB,
+      },
+      {
+        id: revised.subscriptionId,
+        state: "OFFERED",
+        amount_minor: 9898,
+        terms_ref: telloyaProposedAgreementVersionRef,
+        plan_version_id: currentGrowth.id,
+      },
+    ])
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from public.commercial_subscriptions where business_id = $1",
+      [opened.business_id],
+    ))[0].n).toBe(2)
+
+    expect(await rpc<Result>("telloya_prepare_offer_from_draft_v1", [
+      token, randomUUID(), opened.enquiryId, 1, reason,
+    ])).toMatchObject({ status: "denied", reason: "offer_mismatch" })
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from public.commercial_subscriptions where business_id = $1",
+      [opened.business_id],
+    ))[0].n).toBe(2)
+
+    const composed = await rpc<Result>("telloya_offer_compose_context_v1", [
+      token, revised.subscriptionId, origin,
+    ])
+    expect(composed).toMatchObject({
+      status: "ready",
+      planLabel: "Growth",
+      totalPrice: "£98.98",
+      draftEstimate: false,
+    })
+    expect(String(composed.managedNumberText)).toContain("1,000 mobile routing minutes")
+    expect(String(composed.guardText)).toMatch(/1 location/)
+
+    await db.query(
+      "insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true",
+    )
+    await approveOfferTemplate()
+    await provisionTestRecipient(email, issued.offer.customer_id)
+    const requestId = (await rows<{ id: string }>(
+      `select id from public.onboarding_requests
+       where enquiry_id = $1 and state not in ('DECLINED','CLOSED')`,
+      [opened.enquiryId],
+    ))[0].id
+    const hashes = invitationHashes(requestId)
+    const newOffer = (await rows<{ record_version: number }>(
+      "select record_version from public.commercial_subscriptions where id = $1",
+      [revised.subscriptionId],
+    ))[0]
+    const queued = await rpc<Result>("telloya_offer_mail_v1", [
+      token, randomUUID(), revised.subscriptionId, newOffer.record_version, origin, hashes,
+    ])
+    expect(queued).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
+    const replay = await rpc<Result>("telloya_offer_mail_v1", [
+      token, randomUUID(), revised.subscriptionId, newOffer.record_version, origin, hashes,
+    ])
+    expect(replay).toMatchObject({ status: "replay", communicationId: queued.communicationId })
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
+    ))[0].n).toBe(1)
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from public.communications where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER'",
+      [revised.subscriptionId],
+    ))[0].n).toBe(1)
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from public.communications where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER'",
+      [issued.offer.id],
+    ))[0].n).toBe(0)
+    const stored = (await rows<{ body_text: string; body_html: string }>(
+      "select body_text, body_html from public.communications where id = $1",
+      [queued.communicationId],
+    ))[0]
+    expect(stored.body_text).toContain("£98.98")
+    expect(stored.body_html).toContain("£98.98")
+    expect(stored.body_text).toContain("Managed Business Number")
+    expect(stored.body_html).not.toContain("£88.99")
+
+    expect(await rpc<Result>("customer_portal_commercial_offer_v1", [session, issued.offer.public_ref])).toMatchObject({
+      status: "unavailable",
+    })
+    const discovered = await rpc<Result>("customer_portal_commercial_offer_v1", [session, String(revised.offerRef)])
+    expect(discovered).toMatchObject({
+      status: "ready",
+      priceMinor: 9898,
+    })
+    expect((discovered.agreement as { versionRef: string }).versionRef).toBe(telloyaProposedAgreementVersionRef)
+    expect((discovered.conditions as Record<string, unknown>).managedBusinessNumberIncluded).toBe(true)
   })
 })

@@ -772,6 +772,64 @@ describe("Telloya offer workspace", () => {
     expect((screen.getByRole("radio", { name: /Existing number/ }) as HTMLInputElement).checked).toBe(true)
   })
 
+  it("replaces the locked draft composer with the issued Willowbrook commercial summary", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [], onboardingStep: "next" })}
+      offer={{
+        availability: "ready",
+        subscriptionId: "33333333-3333-4333-8333-333333333333",
+        offerRef: "VC-26-WILLOW",
+        state: "OFFERED",
+        version: 1,
+        amendments: [],
+        emailQueued: true,
+        emailLifecycle: "QUEUED",
+        emailDeliveryStatus: "PROVIDER_ACCEPTED",
+        emailRecipient: "alex@example.com",
+        tier: "GROWTH",
+        amountMinor: 8899,
+        includedMinutes: 300,
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberAmountMinor: 999,
+        managedRoutingMinutes: 1000,
+        connectionMethod: "managed_business_number",
+        guardQuantity: 0,
+        agreementVersionRef: "TELLOYA-REVIEW-2026-12-20-C",
+        locations: [{ id: voiceId, name: "London workshop", selected: false }],
+      }}
+      draft={{ availability: "locked" }}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+      onboarding={{
+        ...onboarding,
+        step: "next",
+        termsConfigured: true,
+        membership: "verified",
+        locations: [{ id: voiceId, name: "London workshop", country: "United Kingdom", selected: true }],
+        approvedPlans: [growthPlan],
+      }}
+    />)
+    const summary = screen.getByRole("region", { name: "Issued offer" })
+    expect(summary.textContent).toMatch(/Growth/)
+    expect(summary.textContent).toMatch(/300 AI receptionist minutes/)
+    expect(summary.textContent).toMatch(/Telloya Managed Business Number/)
+    expect(summary.textContent).toMatch(/£9\.99 per month/)
+    expect(summary.textContent).toMatch(/1,000 mobile routing minutes/)
+    expect(summary.textContent).toMatch(/Not included/)
+    expect(summary.textContent).toMatch(/£88\.99/)
+    expect(summary.textContent).toMatch(/TELLOYA-REVIEW-2026-12-20-C/)
+    expect(summary.textContent).toMatch(/Provider accepted/)
+    expect(screen.queryByText(/Draft estimate only/)).toBeNull()
+    expect(screen.queryByText(/Save a draft before previewing/)).toBeNull()
+    expect(screen.queryByText(/Save a quote draft before Approve/)).toBeNull()
+    expect(screen.queryByText(/Update the saved draft before Approve/)).toBeNull()
+    expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Update draft" })).toBeNull()
+    expect(screen.queryByLabelText("Plan")).toBeNull()
+    expect(screen.getByRole("button", { name: "Preview email" })).toHaveProperty("disabled", false)
+  })
+
   it("marks an issued offer and disables preview while unsaved changes make it outdated", () => {
     const { rerender } = render(<TelloyaOfferWorkspace
       enquiryId={enquiryId}
@@ -796,7 +854,8 @@ describe("Telloya offer workspace", () => {
         approvedPlans: [growthPlan],
       }}
     />)
-    expect(screen.getByText(/Issued offer/)).toBeTruthy()
+    expect(screen.getByRole("region", { name: "Issued offer" })).toBeTruthy()
+    expect(screen.queryByText(/Draft estimate only/)).toBeNull()
     rerender(<TelloyaOfferWorkspace
       enquiryId={enquiryId}
       workspace={workspace({ needsReconciliation: false, exceptions: [] })}

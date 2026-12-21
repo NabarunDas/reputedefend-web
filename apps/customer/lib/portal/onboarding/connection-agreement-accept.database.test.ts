@@ -62,7 +62,7 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261220210000_telloya_connection_agreement_v1.sql")
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261221120000_telloya_issued_offer_revision_v1.sql")
   expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
@@ -129,7 +129,7 @@ beforeAll(async () => {
     `update public.plan_versions set status = 'APPROVED', approved_by = $2, approved_at = now() where id = $1`,
     [growthPlan, actor],
   )
-  const upgrade = await applyUpgrade(db, "20261220200000")
+  const upgrade = await applyUpgrade(db, "20261220200000", { stopBefore: "20261221120000" })
   expect(upgrade.head).toBe("20261220210000")
   session = await portalSession("alex.growthmbn@example.test", customerAuth)
 }, 300000)

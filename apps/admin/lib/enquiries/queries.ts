@@ -126,6 +126,13 @@ export async function getTelloyaOffer(id: string): Promise<TelloyaOfferPanel> {
       agreementAccepted?: boolean
       paymentStatus?: "none" | "verifying" | "paid"
       provisionState?: string | null
+      includedMinutes?: number | null
+      managedBusinessNumberIncluded?: boolean
+      managedBusinessNumberAmountMinor?: number
+      managedRoutingMinutes?: number | null
+      connectionMethod?: "managed_business_number" | "existing_number"
+      guardQuantity?: number
+      agreementVersionRef?: string | null
     } | null>("telloya_offer_admin_v1", { p_enquiry: id })
     if (!result) return { availability: "unavailable" }
     if (result.status === "no_offer") return { availability: "no_offer" }
@@ -152,6 +159,17 @@ export async function getTelloyaOffer(id: string): Promise<TelloyaOfferPanel> {
       agreementAccepted: result.agreementAccepted === true,
       paymentStatus: result.paymentStatus,
       provisionState: result.provisionState ?? null,
+      includedMinutes: Number.isInteger(result.includedMinutes) ? result.includedMinutes as number : result.includedMinutes === null ? null : undefined,
+      managedBusinessNumberIncluded: result.managedBusinessNumberIncluded === true,
+      managedBusinessNumberAmountMinor: Number.isInteger(result.managedBusinessNumberAmountMinor)
+        ? result.managedBusinessNumberAmountMinor as number
+        : undefined,
+      managedRoutingMinutes: Number.isInteger(result.managedRoutingMinutes) ? result.managedRoutingMinutes as number : result.managedRoutingMinutes === null ? null : undefined,
+      connectionMethod: result.connectionMethod === "managed_business_number" || result.managedBusinessNumberIncluded === true
+        ? "managed_business_number"
+        : "existing_number",
+      guardQuantity: Number.isInteger(result.guardQuantity) ? result.guardQuantity as number : undefined,
+      agreementVersionRef: typeof result.agreementVersionRef === "string" ? result.agreementVersionRef : null,
     }
   } catch (error) {
     if (controlFlow(error)) throw error

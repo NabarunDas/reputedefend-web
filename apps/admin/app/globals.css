@@ -411,6 +411,10 @@ button, input, textarea, select { font: inherit; }
 .telloya-offer-calculator { margin: 1.15rem 0 1.35rem; }
 .telloya-offer-calculator > label { display: block; margin: 0 0 .85rem; }
 .telloya-offer-calculator select { width: min(100%, 22rem); }
+.telloya-issued-offer { margin: 1.15rem 0 1.35rem; }
+.telloya-issued-offer dl { display: grid; grid-template-columns: minmax(9rem, 14rem) 1fr; gap: .35rem 1rem; margin: .65rem 0 0; }
+.telloya-issued-offer dt { font-weight: 600; }
+.telloya-issued-offer dd { margin: 0; }
 .telloya-send-checklist {
   list-style: none;
   padding: 0;

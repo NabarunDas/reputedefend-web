@@ -1,6 +1,11 @@
 import Image from "next/image"
 import type { AcceptedOffer, CommercialOfferRead, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
-import { MANAGED_NUMBER_ALLOWANCES, MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
+import {
+  EXISTING_NUMBER_HOW_CALLS_ROUTE,
+  MANAGED_NUMBER_ALLOWANCES,
+  MANAGED_NUMBER_HOW_CALLS_ROUTE,
+  offerIncludesManagedNumber,
+} from "./managed-number-copy"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
 type LimitedOffer = ShownOffer | Extract<
@@ -185,8 +190,7 @@ function serviceItems(offer: ShownOffer): ServiceItem[] {
 
 export function IncludedServicesCard({ offer }: { offer: ShownOffer }) {
   const items = serviceItems(offer)
-  const managed = offer.conditions.managedBusinessNumberIncluded === true
-    || offer.services.includes("Managed Business Number")
+  const managed = offerIncludesManagedNumber(offer)
   return (
     <section className="offer-panel offer-services-card" aria-labelledby="offer-services">
       <h2 id="offer-services">Included services</h2>
@@ -205,9 +209,11 @@ export function IncludedServicesCard({ offer }: { offer: ShownOffer }) {
           </li>
         ))}
       </ul>
-      {managed ? (
+      {offer.product === "Telloya" ? (
         <p className="offer-service-note">
-          {MANAGED_NUMBER_ALLOWANCES} {MANAGED_NUMBER_HOW_CALLS_ROUTE}
+          {managed
+            ? `${MANAGED_NUMBER_HOW_CALLS_ROUTE} ${MANAGED_NUMBER_ALLOWANCES}`
+            : EXISTING_NUMBER_HOW_CALLS_ROUTE}
         </p>
       ) : null}
     </section>

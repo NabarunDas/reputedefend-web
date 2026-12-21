@@ -4,9 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import {
-  telloyaApprovedAgreementConfirmations,
-  telloyaApprovedAgreementVersionRef,
-} from "../../../../../../../lib/commercial/telloya-approved-agreement-fixture"
+  telloyaHostedApprovedAgreementConfirmations,
+  telloyaHostedApprovedAgreementVersionRef,
+} from "../../../../../../../lib/commercial/telloya-hosted-approved-agreement"
+import {
+  telloyaProposedAgreementConfirmations,
+  telloyaProposedAgreementVersionRef,
+} from "../../../../../../../lib/commercial/telloya-proposed-connection-agreement"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 
 const push = vi.fn()
@@ -59,8 +63,8 @@ const telloyaOffer: ReadyOffer = {
     title: "Telloya — Paid Service Agreement",
     body: "Agreement body.",
     cancellation: "Cancel in writing before the next billing date.",
-    versionRef: telloyaApprovedAgreementVersionRef,
-    confirmations: telloyaApprovedAgreementConfirmations.map(item => ({ ...item })),
+    versionRef: telloyaHostedApprovedAgreementVersionRef,
+    confirmations: telloyaHostedApprovedAgreementConfirmations.map(item => ({ ...item })),
   },
 }
 
@@ -122,7 +126,7 @@ describe("AcceptOfferForm", () => {
         overageCapMinor: 2500,
       },
     })
-    expect(push).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-AB2347")
+    expect(push).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-AB2347?product=telloya")
     expect(refresh).toHaveBeenCalled()
   })
 
@@ -198,6 +202,7 @@ describe("AcceptOfferForm", () => {
 
     expect(screen.getAllByRole("checkbox")).toHaveLength(2)
     expect(screen.queryByLabelText(/I accept the agreement shown above/)).toBeNull()
+    expect(screen.getByText(/This proposal uses your existing number with call forwarding/)).toBeTruthy()
     expect(screen.getByText(/forward calls only when Telloya asks me to/)).toBeTruthy()
     expect(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/)).toBeTruthy()
 
@@ -209,7 +214,7 @@ describe("AcceptOfferForm", () => {
     expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toMatchObject({
       agreementAccepted: true,
       recurringConsent: true,
-      agreementRef: telloyaApprovedAgreementVersionRef,
+      agreementRef: telloyaHostedApprovedAgreementVersionRef,
       confirmations: {
         business_authority: true,
         forwarding_duty: true,
@@ -220,6 +225,119 @@ describe("AcceptOfferForm", () => {
         overageCapMinor: null,
       },
     })
+  })
+
+  it("keeps the exact -B forwarding_duty wording when Managed Business Number is on a historic offer", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
+    render(<AcceptOfferForm offer={{
+      ...telloyaOffer,
+      services: ["Telloya", "Managed Business Number"],
+      conditions: {
+        ...telloyaOffer.conditions,
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      },
+    }} />)
+    expect(screen.getByText(/This proposal uses a Telloya Managed Business Number/)).toBeTruthy()
+    expect(screen.getByText("I will forward calls only when Telloya asks me to.")).toBeTruthy()
+    expect(screen.queryByText(/I will not configure call forwarding with my telephone provider/)).toBeNull()
+    fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
+    fireEvent.click(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const historicManaged = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))
+    expect(historicManaged.confirmations).toEqual({
+      business_authority: true,
+      forwarding_duty: true,
+      recurring_payment: true,
+    })
+    expect(historicManaged.conditions).toMatchObject({
+      managedBusinessNumberIncluded: true,
+      managedBusinessNumberMinor: 999,
+      managedRoutingMinutes: 1000,
+    })
+  })
+
+  it("posts connection_duty from the exact -C label for both telephone connection methods", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
+    const connectionOffer: ReadyOffer = {
+      ...telloyaOffer,
+      agreement: {
+        ...telloyaOffer.agreement,
+        versionRef: telloyaProposedAgreementVersionRef,
+        confirmations: telloyaProposedAgreementConfirmations.map(item => ({ ...item })),
+      },
+    }
+    const connectionLabel = telloyaProposedAgreementConfirmations.find(item => item.key === "connection_duty")!.label
+    render(<AcceptOfferForm offer={connectionOffer} />)
+    expect(screen.getByText(/This proposal uses your existing number with call forwarding/)).toBeTruthy()
+    expect(screen.getByText(connectionLabel)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
+    fireEvent.click(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toMatchObject({
+      agreementRef: telloyaProposedAgreementVersionRef,
+      confirmations: {
+        business_authority: true,
+        connection_duty: true,
+        recurring_payment: true,
+      },
+    })
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).confirmations.forwarding_duty).toBeUndefined()
+
+    cleanup()
+    fetchMock.mockClear()
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ status: "success" }) })
+    const growthManaged: ReadyOffer = {
+      ...connectionOffer,
+      services: ["Telloya", "Managed Business Number"],
+      priceMinor: 8899,
+      totalMinor: 8899,
+      conditions: {
+        tier: "Growth",
+        includedMinutes: 300,
+        minutesRollover: false,
+        baseAmountMinor: 7900,
+        guardIncluded: false,
+        guardUnitMinor: null,
+        guardQuantity: 0,
+        overagePermitted: true,
+        overageRateMinor: 25,
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      },
+    }
+    render(<AcceptOfferForm offer={growthManaged} />)
+    expect(screen.getByText(/This proposal uses a Telloya Managed Business Number/)).toBeTruthy()
+    expect(screen.getByText(connectionLabel)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
+    fireEvent.click(screen.getByLabelText(/I agree to pay £88\.99 per month on a recurring basis/))
+    fireEvent.click(screen.getByRole("button", { name: "Accept offer" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const posted = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))
+    expect(posted.confirmations).toEqual({
+      business_authority: true,
+      connection_duty: true,
+      recurring_payment: true,
+    })
+    expect(posted.priceMinor).toBe(8899)
+    expect(posted.conditions).toMatchObject({
+      tier: "Growth",
+      baseAmountMinor: 7900,
+      managedBusinessNumberIncluded: true,
+      managedBusinessNumberMinor: 999,
+      managedRoutingMinutes: 1000,
+    })
+  })
+
+  it("does not add telephone-connection copy to a Complete offer", () => {
+    render(<AcceptOfferForm offer={{ ...offer, product: "Complete" }} />)
+    expect(screen.queryByText(/This proposal uses your existing number with call forwarding/)).toBeNull()
+    expect(screen.queryByText(/This proposal uses a Telloya Managed Business Number/)).toBeNull()
+    expect(screen.getByText(/does not take a payment or start the service/)).toBeTruthy()
   })
 
   it("does not invent consent when only one consolidated checkbox is ticked", async () => {

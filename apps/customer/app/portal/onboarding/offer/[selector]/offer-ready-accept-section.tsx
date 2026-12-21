@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import { PortalLink } from "@/components/portal-link"
+import { withProductContext } from "@/lib/portal/product-context"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
 import { AcceptOfferForm } from "./accept-form"
 import { OrderSummary } from "./order-summary"
@@ -44,11 +46,19 @@ export function OfferReadyAcceptSection({
         ) : (
           <p className="onboarding-banner">You can read this offer. Accepting it is not available from this page yet.</p>
         )}
-        {offer.product === "Telloya" && amendmentEnabled ? (
-          <details className="offer-amendment">
-            <summary>Need a different version?</summary>
+        {offer.product === "Telloya" ? (
+          amendmentEnabled ? (
             <TelloyaAmendmentRequest enabled selector={offer.offerRef} />
-          </details>
+          ) : (
+            <section className="offer-amendment-panel" aria-labelledby="telloya-amendment-title">
+              <h2 id="telloya-amendment-title">Request changes</h2>
+              <p>
+                If something on this offer should change, send a request. The team prepares another version.
+                This does not change the offer you were sent, take payment, or start the service.
+              </p>
+              <PortalLink className="portal-button secondary" href={withProductContext("/portal/messages", "telloya")}>Request changes</PortalLink>
+            </section>
+          )
         ) : null}
       </div>
       <div className="offer-aside">

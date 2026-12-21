@@ -1,122 +1,92 @@
 /**
- * Minimal redline of the approved hosted agreement
- * TELLOYA-REVIEW-2026-11-28-B, represented in-repo by
- * telloya-approved-agreement-fixture.ts.
+ * Proposed redline of the hosted DEV agreement TELLOYA-REVIEW-2026-11-28-B.
  *
- * Compare the redline against the hosted commercial_agreement_versions row
- * for TELLOYA-REVIEW-2026-11-28-B before owner approval. This is not an
- * approved agreement. Do not insert it as APPROVED, do not change the live
- * -B version, and do not alter already accepted agreements.
+ * Baseline: lib/commercial/telloya-hosted-approved-agreement.ts, captured from
+ * public.commercial_agreement_versions on profilerelaunch-dev on 2026-12-20.
+ * Amend only sections 2, 3, 4, 5 and 8. Cancellation, refund, privacy,
+ * liability and unrelated terms stay as hosted. Owner-approved wording. The
+ * versioned migration inserts this as APPROVED for new offers only. Do not
+ * apply that migration from this change. Do not change the live -B row. Do
+ * not alter already issued or accepted offers.
  */
 
 import {
-  telloyaApprovedAgreementBody,
-  telloyaApprovedAgreementCancellation,
-  telloyaApprovedAgreementConfirmations,
-} from "./telloya-approved-agreement-fixture"
+  telloyaHostedApprovedAgreementBody,
+  telloyaHostedApprovedAgreementCancellation,
+  telloyaHostedApprovedAgreementConfirmations,
+  telloyaHostedApprovedAgreementTitle,
+} from "./telloya-hosted-approved-agreement"
 
-export const telloyaProposedAgreementStatus = "PROPOSED_FOR_OWNER_APPROVAL" as const
+export const telloyaProposedAgreementStatus = "APPROVED" as const
+export const telloyaProposedAgreementVersionRef = "TELLOYA-REVIEW-2026-12-20-C"
+export const telloyaProposedAgreementTitle = telloyaHostedApprovedAgreementTitle
+export const telloyaProposedAgreementCancellation = telloyaHostedApprovedAgreementCancellation
 
-export const telloyaProposedExistingNumberVersionRef = "TELLOYA-REVIEW-2026-12-20-EXISTING-PROPOSED"
-export const telloyaProposedManagedNumberVersionRef = "TELLOYA-REVIEW-2026-12-20-MBN-PROPOSED"
-
-export const telloyaProposedAgreementTitle = "Telloya — Paid Service Agreement"
-
-export const telloyaProposedAgreementCancellation = telloyaApprovedAgreementCancellation
-
-export const telloyaProposedExistingNumberConfirmations = telloyaApprovedAgreementConfirmations
-
-export const telloyaProposedManagedNumberConfirmations = [
-  telloyaApprovedAgreementConfirmations[0],
-  telloyaApprovedAgreementConfirmations[1],
+export const telloyaProposedAgreementConfirmations = [
+  telloyaHostedApprovedAgreementConfirmations[0],
+  telloyaHostedApprovedAgreementConfirmations[1],
   {
-    key: "managed_number_duty",
-    label: "I understand Telloya will provide a dedicated business number and I do not configure call forwarding with my telephone provider.",
+    key: "connection_duty",
+    label:
+      "I will follow the telephone connection method named on this offer. If it keeps my existing number, I will forward calls only when Telloya asks. If it includes Managed Business Number, I will not configure call forwarding with my telephone provider.",
   },
 ] as const
 
 function replaceOnce(source: string, from: string, to: string): string {
   const index = source.indexOf(from)
   if (index < 0) {
-    throw new Error("Approved Telloya agreement fixture is missing an expected fragment for the proposed redline")
+    throw new Error("Hosted Telloya agreement is missing an expected fragment for the proposed redline")
   }
   if (source.indexOf(from, index + from.length) >= 0) {
-    throw new Error("Approved Telloya agreement fixture repeats a fragment the proposed redline must replace once")
+    throw new Error("Hosted Telloya agreement repeats a fragment the proposed redline must replace once")
   }
   return source.slice(0, index) + to + source.slice(index + from.length)
 }
 
-function redline(source: string, replacements: ReadonlyArray<readonly [string, string]>): string {
-  return replacements.reduce((body, [from, to]) => replaceOnce(body, from, to), source)
-}
+export const telloyaProposedAgreementReplacements = [
+  [
+    "2.1 Telloya is an AI receptionist configured for the named business. The standard Basic, Growth or Pro plan covers one operating location and one associated receptionist telephone number, subject to setup and number availability. A separately approved Custom quote may describe a different configuration.",
+    "2.1 Telloya is an AI receptionist configured for the named business. The standard Basic, Growth or Pro plan covers one operating location and one associated receptionist telephone number, subject to setup and number availability. A separately approved Custom quote may describe a different configuration. The accepted offer names the telephone connection method: either your existing number using call forwarding, or a Telloya Managed Business Number.",
+  ],
+  [
+    "2.3 A phone number reservation, a successful payment, or saved forwarding instructions do not make the receptionist live. We will communicate the setup steps and confirm readiness. You are responsible for enabling or disabling call forwarding through your own telephone provider when instructed.",
+    "2.3 A phone number reservation, a successful payment, or saved forwarding or routing instructions do not make the receptionist live. We will communicate the setup steps and confirm readiness. If the accepted offer keeps your existing number, you are responsible for enabling or disabling call forwarding through your own telephone provider when instructed. If the accepted offer includes Managed Business Number, we arrange a dedicated UK business number connected to the mobile you already use, and you do not configure call forwarding with your telephone provider for that connection method. When Managed Business Number is included, calls to the dedicated business number ring your existing mobile first. If you cannot answer, Telloya answers, subject to the AI receptionist minutes named on the offer. Once the mobile routing allowance is exhausted, calls route directly to the AI receptionist, subject to that same AI receptionist allowance.",
+  ],
+  [
+    "3.1 The monthly subscription price is the GBP amount displayed in your accepted offer. The standard published base prices are Basic £49 (120 minutes), Growth £79 (300 minutes) and Pro £120 (500 minutes) per monthly billing period. Custom prices and minutes exist only where agreed in a separate approved quotation.",
+    "3.1 The monthly subscription price is the GBP amount displayed in your accepted offer. The standard published base prices are Basic £49 (120 AI receptionist minutes), Growth £79 (300 AI receptionist minutes) and Pro £120 (500 AI receptionist minutes) per monthly billing period. Custom prices and AI receptionist minutes exist only where agreed in a separate approved quotation. AI receptionist minutes are not mobile routing minutes.",
+  ],
+  [
+    "3.2 Optional Relaunch Guard is charged at £9.99 each month for each confirmed Guard location listed in your accepted offer. A Guard-only location does not receive a Telloya receptionist or its own receptionist telephone number.",
+    "3.2 Optional Relaunch Guard is charged at £9.99 each month for each confirmed Guard location listed in your accepted offer. A Guard-only location does not receive a Telloya receptionist or its own receptionist telephone number. Optional Managed Business Number is charged at £9.99 each month when named on the accepted offer. It includes 1,000 mobile routing minutes in each monthly billing period. Those mobile routing minutes are a separate allowance from the AI receptionist minutes in clause 3.1. Unused mobile routing minutes expire at the end of the period and do not roll over. Additional AI receptionist minutes do not increase the mobile routing allowance.",
+  ],
+  [
+    "3.3 The accepted offer identifies your plan, location coverage, any Guard quantity and the total. Enquiry selections or expressions of interest do not constitute a purchase. Minutes left unused at the end of the period expire and do not roll over.",
+    "3.3 The accepted offer identifies your plan, location coverage, any Guard quantity, whether Managed Business Number is included, and the total. Enquiry selections or expressions of interest do not constitute a purchase. Unused AI receptionist minutes expire at the end of the period and do not roll over.",
+  ],
+  [
+    "4.1 Additional minutes are priced at £0.25 per minute, but we may charge for them only if you expressly opt in and accept a hard monetary spending cap for the relevant billing period. The cap is a maximum amount you authorise, not an amount automatically charged.",
+    "4.1 Additional AI receptionist minutes are priced at £0.25 per minute, but we may charge for them only if you expressly opt in and accept a hard monetary spending cap for the relevant billing period. The cap is a maximum amount you authorise, not an amount automatically charged. Optional extra AI receptionist minutes do not purchase additional mobile routing minutes and do not increase the mobile routing allowance.",
+  ],
+  [
+    "5.2 The subscription renews monthly until cancelled in accordance with section 6. We will not silently increase an accepted subscription amount or add Guard locations without the necessary accepted change.",
+    "5.2 The subscription renews monthly until cancelled in accordance with section 6. We will not silently increase an accepted subscription amount, add Guard locations, or add or remove Managed Business Number without the necessary accepted change.",
+  ],
+  [
+    "8.1 The person accepting confirms they are authorised to bind the business. You will provide accurate business information, confirm that your use and forwarding arrangements are lawful, and inform us promptly of material changes.",
+    "8.1 The person accepting confirms they are authorised to bind the business. You will provide accurate business information, confirm that your use and telephone connection arrangements are lawful, and inform us promptly of material changes.",
+  ],
+  [
+    "8.2 You are responsible for your own carrier subscription, outgoing call charges and decisions following a lead summary. Do not ask the receptionist to make misleading claims or collect unnecessary sensitive personal information.",
+    "8.2 You are responsible for your own carrier subscription, outgoing call charges and decisions following a lead summary. If the accepted offer keeps your existing number, you remain responsible for that telephone service and for switching forwarding on or off at that provider when instructed. If the accepted offer includes Managed Business Number, you remain responsible for the mobile that rings first and you do not configure call forwarding for the dedicated business number. Do not ask the receptionist to make misleading claims or collect unnecessary sensitive personal information.",
+  ],
+] as const satisfies ReadonlyArray<readonly [string, string]>
 
-const proposedVersionLine = (versionRef: string) =>
-  `12.1 Agreement version ${versionRef}. This version is proposed for owner approval and is not in force until it is approved and named on an issued offer.`
+export const telloyaProposedAgreementBody = telloyaProposedAgreementReplacements.reduce(
+  (body, [from, to]) => replaceOnce(body, from, to),
+  telloyaHostedApprovedAgreementBody,
+)
 
-export const telloyaProposedExistingNumberBody = redline(telloyaApprovedAgreementBody, [
-  [
-    "4.1 Telloya may record one receptionist number and forwarding instructions for the subscribed location.",
-    "4.1 This offer keeps the customer's existing telephone number. Telloya may record one receptionist number and forwarding instructions for the subscribed location.",
-  ],
-  [
-    "12.1 Agreement version TELLOYA-REVIEW-2026-11-28-B.",
-    proposedVersionLine(telloyaProposedExistingNumberVersionRef),
-  ],
-])
-
-export const telloyaProposedManagedNumberBody = redline(telloyaApprovedAgreementBody, [
-  [
-    " It handles calls only within the configuration an administrator has recorded for that location. The standard subscription includes one receptionist telephone number for that location.",
-    " It handles calls only within the configuration an administrator has recorded for that location.",
-  ],
-  [
-    " Activation follows the recorded setup sequence for the subscription. The customer enables telephone forwarding at the customer's own telephone provider only when Telloya asks. Recording a number or forwarding instructions does not enable forwarding and does not make the service live.",
-    " Activation follows the recorded setup sequence for the subscription. The customer does not configure call forwarding with their telephone provider for this connection method.",
-  ],
-  [
-    " For a standard plan that amount is the plan price plus £9.99 for each confirmed Guard location on that offer.",
-    " For a standard plan that amount is the plan price, plus £9.99 for each confirmed Guard location on that offer, plus £9.99 when Managed Business Number is named on that offer.",
-  ],
-  [
-    "2.2 Basic includes 120 minutes, Growth includes 300 minutes, and Pro includes 500 minutes in each monthly billing period. Custom included minutes are only those stated on the approved quotation.",
-    "2.2 Basic includes 120 AI receptionist minutes, Growth includes 300 AI receptionist minutes, and Pro includes 500 AI receptionist minutes in each monthly billing period. Custom included minutes are only those stated on the approved quotation. AI receptionist minutes are not mobile routing minutes.",
-  ],
-  [
-    "2.3 Included minutes that are not used in a monthly billing period expire at the end of that period and do not roll over.",
-    "2.3 Included AI receptionist minutes that are not used in a monthly billing period expire at the end of that period and do not roll over.",
-  ],
-  [
-    "3.1 Additional minutes are charged at £0.25 per minute only when the customer has explicitly opted in on that offer and has accepted a hard spending cap for the period.",
-    "3.1 Additional AI receptionist minutes are charged at £0.25 per minute only when the customer has explicitly opted in on that offer and has accepted a hard spending cap for the period. Optional extra AI receptionist minutes do not purchase additional mobile routing minutes.",
-  ],
-  [
-    `**4. Numbers and forwarding**
-4.1 Telloya may record one receptionist number and forwarding instructions for the subscribed location. The customer remains responsible for the customer's existing telephone service and for switching forwarding on or off at that provider.
-4.2 The number-owner record may reserve a number for the business. Correction or release of a reserved number follows ProfileRelaunch's recorded process and is not automatic by this agreement alone.`,
-    `**4. Numbers and connection — Managed Business Number**
-4.1 This offer includes Managed Business Number at £9.99 per month. Telloya arranges a dedicated UK business number and connects it to the mobile the customer already uses. The customer does not configure call forwarding with their telephone provider for this connection method.
-4.2 Managed Business Number includes 1,000 mobile routing minutes in each monthly billing period. Those minutes are a separate allowance from the AI receptionist minutes named in clause 2.2. Unused mobile routing minutes expire at the end of the period and do not roll over.
-4.3 Calls to the dedicated business number ring the customer's existing mobile first. If the customer cannot answer, Telloya answers, subject to the AI receptionist minutes named on the offer. Once the mobile routing allowance is exhausted, calls route directly to the AI receptionist, subject to that same AI receptionist allowance.
-4.4 Optional extra AI receptionist minutes authorised under clause 3 do not add mobile routing minutes.
-4.5 The number-owner record may reserve a number for the business. Correction or release of a reserved number follows ProfileRelaunch's recorded process and is not automatic by this agreement alone.`,
-  ],
-  [
-    " Changing Guard locations or plan after acceptance requires a new offer.",
-    " Changing Guard locations, Managed Business Number, or plan after acceptance requires a new offer.",
-  ],
-  [
-    "8.3 The customer agrees to the monthly GBP price shown on the offer and to forward calls only when Telloya asks.",
-    "8.3 The customer agrees to the monthly GBP price shown on the offer. The customer does not configure call forwarding for a Managed Business Number.",
-  ],
-  [
-    "12.1 Agreement version TELLOYA-REVIEW-2026-11-28-B.",
-    proposedVersionLine(telloyaProposedManagedNumberVersionRef),
-  ],
-])
-
-if (!telloyaProposedExistingNumberBody.includes(telloyaProposedAgreementCancellation)) {
-  throw new Error("Proposed existing-number agreement must embed cancellation_text")
-}
-if (!telloyaProposedManagedNumberBody.includes(telloyaProposedAgreementCancellation)) {
-  throw new Error("Proposed Managed Business Number agreement must embed cancellation_text")
+if (!telloyaProposedAgreementBody.includes(telloyaProposedAgreementCancellation)) {
+  throw new Error("Proposed connection agreement must embed hosted cancellation_text")
 }

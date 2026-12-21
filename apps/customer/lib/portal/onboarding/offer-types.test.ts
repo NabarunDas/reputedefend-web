@@ -1,4 +1,11 @@
 import { describe, expect, it } from "vitest"
+import {
+  telloyaProposedAgreementBody,
+  telloyaProposedAgreementCancellation,
+  telloyaProposedAgreementConfirmations,
+  telloyaProposedAgreementTitle,
+  telloyaProposedAgreementVersionRef,
+} from "../../../../../lib/commercial/telloya-proposed-connection-agreement"
 import { parseCommercialOffer } from "./offer-types"
 
 const agreement = {
@@ -179,6 +186,40 @@ describe("commercial offer parser", () => {
       priceMinor: 9898,
       totalMinor: 9898,
       guardLocations: [high],
+    })).toBeNull()
+  })
+
+  it("loads the owner-approved -C confirmations, including the 248-character connection_duty label", () => {
+    const connectionDuty = telloyaProposedAgreementConfirmations.find(item => item.key === "connection_duty")
+    expect(connectionDuty?.label).toHaveLength(248)
+    const parsed = parseCommercialOffer({
+      ...ready,
+      agreement: {
+        title: telloyaProposedAgreementTitle,
+        body: telloyaProposedAgreementBody,
+        cancellation: telloyaProposedAgreementCancellation,
+        versionRef: telloyaProposedAgreementVersionRef,
+        confirmations: telloyaProposedAgreementConfirmations.map(item => ({ ...item })),
+      },
+    })
+    expect(parsed?.status).toBe("ready")
+    if (parsed?.status === "ready") {
+      expect(parsed.agreement.versionRef).toBe(telloyaProposedAgreementVersionRef)
+      expect(parsed.agreement.confirmations.find(item => item.key === "connection_duty")?.label).toBe(connectionDuty?.label)
+    }
+    expect(parseCommercialOffer({
+      ...ready,
+      agreement: {
+        ...agreement,
+        confirmations: [{ key: "business_authority", label: "x".repeat(280) }],
+      },
+    })?.status).toBe("ready")
+    expect(parseCommercialOffer({
+      ...ready,
+      agreement: {
+        ...agreement,
+        confirmations: [{ key: "business_authority", label: "x".repeat(281) }],
+      },
     })).toBeNull()
   })
 })

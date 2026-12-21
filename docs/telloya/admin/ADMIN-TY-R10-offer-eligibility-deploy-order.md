@@ -13,3 +13,5 @@
 - Email validation that still sees queued or stored bodies with the old Managed Business Number sentence needs the dual-wording `body_reason` change **before** a later validation or resend of those bodies. New compose already stores the corrected `Included at` form. This change does not resend mail.
 
 Admin application deploy can follow the Customer deploy. Catalogue prices, Stripe, telephony, the existing DEV offer, and the live approved agreement are unchanged.
+
+`20261220210000_telloya_connection_agreement_v1.sql` is a later source-only file. Do not apply it with this eligibility change. Do not apply it to Production. When it is applied later, it inserts `TELLOYA-REVIEW-2026-12-20-C` and clones currently effective Telloya plans that still name `-B`. Issued offers keep their snapshotted terms.

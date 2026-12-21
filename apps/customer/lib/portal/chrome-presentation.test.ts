@@ -23,6 +23,10 @@ describe("portal chrome presentation", () => {
     expect(telloyaWorkspaceChrome("/portal/payments", "recovery", true)).toBe(false)
     expect(telloyaWorkspaceChrome("/portal/cases", null, true)).toBe(false)
     expect(telloyaWorkspaceChrome("/portal/onboarding/setup", null, false)).toBe(true)
+    expect(telloyaWorkspaceChrome("/portal/onboarding", null, false)).toBe(false)
+    expect(telloyaWorkspaceChrome("/portal/onboarding", "telloya", false)).toBe(true)
+    expect(telloyaWorkspaceChrome("/portal/onboarding/offer/VC-26-W6WUPJ", null, false)).toBe(false)
+    expect(telloyaWorkspaceChrome("/portal/onboarding/offer/VC-26-W6WUPJ", "telloya", false)).toBe(true)
   })
 
   it("paints an entitled shared URL as Telloya and a denial as the account shell", () => {

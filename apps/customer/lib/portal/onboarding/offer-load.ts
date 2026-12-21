@@ -1,4 +1,5 @@
 import "server-only"
+import { cache } from "react"
 import { cookies } from "next/headers"
 import { backend, tokenHash, validToken } from "@/lib/backend"
 import { portalSessionCookieName } from "../config"
@@ -15,7 +16,7 @@ async function portalToken(): Promise<string | null> {
  * Null is an invalid session. A thrown or unreadable payload is unavailable,
  * which is not the same as having no offer.
  */
-export async function loadCommercialOffer(selector: string): Promise<CommercialOfferRead> {
+export const loadCommercialOffer = cache(async (selector: string): Promise<CommercialOfferRead> => {
   const token = await portalToken()
   if (!token) return { status: "unauthenticated" }
   if (!OFFER_REF.test(selector)) return { status: "unavailable" }
@@ -32,4 +33,4 @@ export async function loadCommercialOffer(selector: string): Promise<CommercialO
   } catch {
     return { status: "unavailable" }
   }
-}
+})

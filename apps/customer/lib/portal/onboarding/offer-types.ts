@@ -194,7 +194,7 @@ function agreement(value: unknown): OfferAgreement | null {
     const item = record(entry)
     if (!item || !exactKeys(item, ["key", "label"])) return null
     const key = text(item.key, 32)
-    const label = text(item.label, 160)
+    const label = text(item.label, 280)
     if (!key || !CONFIRMATION_KEY.test(key) || !label || label.length < 10) return null
     if (confirmations.some(existing => existing.key === key)) return null
     confirmations.push({ key, label })

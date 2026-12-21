@@ -2,6 +2,7 @@ import Image from "next/image"
 import { commercialOfferReadEnabled } from "@/lib/portal/onboarding/flag"
 import type { OnboardingRequestView, OnboardingStage } from "@/lib/portal/onboarding/types"
 import { PageHeading, StateBanner, SupportLinks } from "@/components/portal-ui"
+import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { legalIdentity } from "../../../../../lib/legal"
 import { brandSiteUrl } from "../../../../../lib/brand"
 
@@ -191,12 +192,17 @@ function bannerCopy(request: OnboardingRequestView): { tone: "action" | "pending
   return { tone: "pending", text: request.nextStep }
 }
 
+function offerHref(request: OnboardingRequestView): string {
+  const path = `/portal/onboarding/offer/${request.offerRef}`
+  return request.product === "Telloya" ? telloyaJourneyHref(path) : path
+}
+
 function offerAction(request: OnboardingRequestView, offerRead = commercialOfferReadEnabled()): { href: string; label: string } | null {
   if (!offerRead || !request.offerRef || !request.offerState) return null
   if (request.offerState === "eligible") {
-    return { href: `/portal/onboarding/offer/${request.offerRef}`, label: "Review your offer" }
+    return { href: offerHref(request), label: "Review your offer" }
   }
-  return { href: `/portal/onboarding/offer/${request.offerRef}`, label: "View accepted offer" }
+  return { href: offerHref(request), label: "View accepted offer" }
 }
 
 function RequestProgress({ request, offerRead }: { request: OnboardingRequestView; offerRead: boolean }) {

@@ -1,6 +1,6 @@
 import { overageRateLabel } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { AcceptedOffer, PricedOffer, ReadyOffer } from "@/lib/portal/onboarding/offer-types"
-import { MANAGED_NUMBER_ALLOWANCES, MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
+import { offerIncludesManagedNumber } from "./managed-number-copy"
 
 type ShownOffer = ReadyOffer | AcceptedOffer
 
@@ -94,6 +94,12 @@ export function OrderSummary({
           <dt>Billing</dt>
           <dd>{cadenceLabel(offer.cadence)} · {offer.recurring ? "Recurring" : "One-time"}</dd>
         </div>
+        {offer.product === "Telloya" ? (
+          <div>
+            <dt>Connection</dt>
+            <dd>{offerIncludesManagedNumber(offer) ? "Managed Business Number" : "Existing number with call forwarding"}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>AI receptionist minutes</dt>
           <dd>{minutesLine(offer)}</dd>
@@ -140,11 +146,6 @@ export function OrderSummary({
         </div>
       </dl>
       <p className="offer-summary-note">{taxLine(offer)}</p>
-      {offer.conditions.managedBusinessNumberIncluded ? (
-        <p className="offer-summary-note">
-          {MANAGED_NUMBER_ALLOWANCES} {MANAGED_NUMBER_HOW_CALLS_ROUTE}
-        </p>
-      ) : null}
       {offer.conditions.guardIncluded || offer.conditions.guardUnitMinor != null ? (
         <p className="offer-summary-note">Relaunch Guard is not active.</p>
       ) : null}

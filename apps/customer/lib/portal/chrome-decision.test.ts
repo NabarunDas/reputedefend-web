@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { readFileSync } from "node:fs"
 
 const state = vi.hoisted(() => vi.fn())
+const loadOffer = vi.hoisted(() => vi.fn())
 const headerBag = vi.hoisted(() => ({ pathname: "", product: null as string | null }))
 
 vi.mock("next/headers", () => ({
@@ -12,6 +13,9 @@ vi.mock("next/headers", () => ({
 vi.mock("@/app/portal/telloya/telloya-nav-state", () => ({
   loadTelloyaNavState: state,
 }))
+vi.mock("@/lib/portal/onboarding/offer-load", () => ({
+  loadCommercialOffer: loadOffer,
+}))
 
 import { resolvePortalChromeDecision } from "./chrome-decision"
 
@@ -19,6 +23,8 @@ beforeEach(() => {
   headerBag.pathname = ""
   headerBag.product = null
   state.mockReset()
+  loadOffer.mockReset()
+  loadOffer.mockResolvedValue({ status: "unavailable" })
 })
 
 describe("portal chrome decision", () => {
@@ -61,5 +67,25 @@ describe("portal chrome decision", () => {
     headerBag.product = "telloya"
     state.mockResolvedValue({ phase: "unknown", setupReferences: [], dashboardPreview: false })
     await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ telloyaResolved: true, telloyaEntitled: false })
+  })
+
+  it("uses the loaded offer product when a direct proposal URL has no product query", async () => {
+    headerBag.pathname = "/portal/onboarding/offer/VC-26-W6WUPJ"
+    loadOffer.mockResolvedValue({ status: "ready", product: "Telloya", offerRef: "VC-26-W6WUPJ" })
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({
+      pathname: "/portal/onboarding/offer/VC-26-W6WUPJ",
+      requestedProduct: "telloya",
+      telloyaResolved: false,
+    })
+    expect(loadOffer).toHaveBeenCalledWith("VC-26-W6WUPJ")
+    expect(state).not.toHaveBeenCalled()
+
+    headerBag.pathname = "/portal/onboarding/offer/VC-26-CD5678"
+    loadOffer.mockResolvedValue({ status: "ready", product: "Complete", offerRef: "VC-26-CD5678" })
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({
+      pathname: "/portal/onboarding/offer/VC-26-CD5678",
+      requestedProduct: null,
+      telloyaResolved: false,
+    })
   })
 })

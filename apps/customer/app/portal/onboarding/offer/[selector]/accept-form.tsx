@@ -9,7 +9,14 @@ import {
   overageRateLabel,
 } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
-import { MANAGED_NUMBER_HOW_CALLS_ROUTE } from "./managed-number-copy"
+import { acceptOfferCommandBody } from "@/lib/portal/onboarding/accept-offer-payload"
+import { telloyaJourneyHref } from "@/lib/portal/product-context"
+import { offerIncludesManagedNumber } from "./managed-number-copy"
+
+function acceptedOfferHref(offer: ReadyOffer) {
+  const path = `/portal/onboarding/offer/${offer.offerRef}`
+  return offer.product === "Telloya" ? telloyaJourneyHref(path) : path
+}
 
 function money(minor: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -51,6 +58,7 @@ export function AcceptOfferForm({
   const requiredConfirmations = offer.agreement.confirmations
   const period = cadencePhrase(offer.cadence)
   const overage = overageChoice === "yes"
+  const managedNumber = offerIncludesManagedNumber(offer)
 
   function publishOverage(nextChoice: OverageChoice, nextCap: string) {
     if (!onOverageChange) return
@@ -74,13 +82,13 @@ export function AcceptOfferForm({
     return parseCapMinor(cap)
   }
 
-  function buildConfirmations(authority: boolean, forwarding: boolean, recurringPayment: boolean): Record<string, boolean> {
+  function buildConfirmations(authority: boolean, connection: boolean, recurringPayment: boolean): Record<string, boolean> {
     if (!consolidation) {
       return Object.fromEntries(requiredConfirmations.map(item => [item.key, checked[item.key] === true]))
     }
     return {
       [consolidation.keys.businessAuthority]: authority,
-      [consolidation.keys.forwardingDuty]: forwarding,
+      [consolidation.keys.connectionKey]: connection,
       [consolidation.keys.recurringPayment]: recurringPayment,
     }
   }
@@ -163,34 +171,16 @@ export function AcceptOfferForm({
           "content-type": "application/json",
           "idempotency-key": key.current,
         },
-        body: JSON.stringify({
-          selector: offer.offerRef,
-          offerVersion: offer.offerVersion,
-          priceMinor: offer.priceMinor,
-          taxBehaviour: offer.taxBehaviour,
-          taxMinor: offer.taxMinor,
-          cadence: offer.cadence,
-          agreementRef: offer.agreement.versionRef,
+        body: JSON.stringify(acceptOfferCommandBody(offer, {
           agreementAccepted,
           recurringConsent,
           confirmations,
-          conditions: {
-            tier: offer.conditions.tier,
-            includedMinutes: offer.conditions.includedMinutes,
-            minutesRollover: offer.conditions.minutesRollover,
-            baseAmountMinor: offer.conditions.baseAmountMinor,
-            guardIncluded: offer.conditions.guardIncluded,
-            guardUnitMinor: offer.conditions.guardUnitMinor,
-            guardQuantity: offer.conditions.guardQuantity,
-            overagePermitted: offer.conditions.overagePermitted,
-            overageRateMinor: offer.conditions.overageRateMinor,
-            overageOptIn: offer.conditions.overagePermitted ? overage : false,
-            overageCapMinor,
-          },
-        }),
+          overageOptIn: overage,
+          overageCapMinor,
+        })),
       })
       if (response.ok) {
-        router.push(`/portal/onboarding/offer/${offer.offerRef}`)
+        router.push(acceptedOfferHref(offer))
         router.refresh()
         return
       }
@@ -217,6 +207,11 @@ export function AcceptOfferForm({
       <div className="offer-accept-intro">
         <h2>Accept this offer</h2>
         <p>
+          {offer.product === "Telloya"
+            ? `This proposal uses ${managedNumber
+              ? "a Telloya Managed Business Number"
+              : "your existing number with call forwarding"}. `
+            : null}
           Acceptance records this offer only. It does not take a payment or start the service.
           Secure payment and setup are separate steps after acceptance.
         </p>
@@ -236,9 +231,6 @@ export function AcceptOfferForm({
                 : null}
             Extra AI receptionist minutes are {overageRateLabel(offer.conditions.overageRateMinor)} per minute.
             Only charged for additional AI receptionist minutes you actually use, up to a limit you set.
-            {offer.conditions.managedBusinessNumberIncluded
-              ? ` This does not purchase additional mobile routing minutes. ${MANAGED_NUMBER_HOW_CALLS_ROUTE}`
-              : ""}
           </p>
           <div className="offer-overage-choices" role="radiogroup" aria-labelledby={overageGroupId}>
             <label className={`offer-overage-choice${overageChoice === "no" ? " is-selected" : ""}`}>
@@ -326,7 +318,7 @@ export function AcceptOfferForm({
               <span>
                 I accept the service agreement, including cancellation terms, and confirm I am authorised to accept it for {consolidation.businessName}.
                 {" "}
-                <span className="offer-check-secondary">I also agree to forward calls only when Telloya asks me to.</span>
+                <span className="offer-check-secondary">{consolidation.connectionLabel}</span>
               </span>
             </label>
             <label className="offer-check">

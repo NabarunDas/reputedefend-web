@@ -64,7 +64,7 @@ export function PortalChrome({
 }) {
   const pathname = usePathname() ?? decision.pathname
   const search = useSearchParams()
-  const requested = parseProductContext(search.get("product"))
+  const requested = parseProductContext(search.get("product")) ?? decision.requestedProduct
   return (
     <PortalChromeFrame pathname={pathname} requested={requested} surface={search.get("surface")} decision={decision} hub={hub}>
       {children}
@@ -120,6 +120,11 @@ function PortalChromeFrame({
   const launcher = shell === "launcher"
   const offerProposal = pathname.startsWith("/portal/onboarding/offer/")
     || presentation.shellPath.startsWith("/portal/onboarding/offer/")
+  const journeyProgress = pathname === "/portal/onboarding"
+    || pathname === "/portal/onboarding/visual"
+    || presentation.shellPath === "/portal/onboarding"
+    || presentation.shellPath === "/portal/onboarding/visual"
+  const compactTelloyaChrome = telloyaShell && (offerProposal || journeyProgress)
   const visualFixture = visualFixturePath(pathname)
   const navState: TelloyaNavState = {
     phase: presentation.phase,
@@ -282,8 +287,9 @@ function PortalChromeFrame({
     <div className={[
       launcher ? "portal-shell portal-shell-launcher" : telloyaShell ? "portal-shell portal-shell-telloya" : "portal-shell",
       offerProposal ? "is-offer-proposal" : "",
+      journeyProgress ? "is-journey-progress" : "",
     ].filter(Boolean).join(" ")}>
-      {launcher || offerProposal ? null : (
+      {launcher || compactTelloyaChrome ? null : (
         <div className="portal-bar">
           <div className="portal-context">
             <div className="portal-context-copy">

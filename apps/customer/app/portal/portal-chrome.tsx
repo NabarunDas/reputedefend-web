@@ -64,7 +64,7 @@ export function PortalChrome({
 }) {
   const pathname = usePathname() ?? decision.pathname
   const search = useSearchParams()
-  const requested = parseProductContext(search.get("product"))
+  const requested = parseProductContext(search.get("product")) ?? decision.requestedProduct
   return (
     <PortalChromeFrame pathname={pathname} requested={requested} surface={search.get("surface")} decision={decision} hub={hub}>
       {children}

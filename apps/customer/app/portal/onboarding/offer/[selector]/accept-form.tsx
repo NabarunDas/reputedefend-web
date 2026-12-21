@@ -9,7 +9,13 @@ import {
   overageRateLabel,
 } from "@/lib/portal/onboarding/offer-consent-consolidation"
 import type { ReadyOffer } from "@/lib/portal/onboarding/offer-types"
+import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { offerIncludesManagedNumber } from "./managed-number-copy"
+
+function acceptedOfferHref(offer: ReadyOffer) {
+  const path = `/portal/onboarding/offer/${offer.offerRef}`
+  return offer.product === "Telloya" ? telloyaJourneyHref(path) : path
+}
 
 function money(minor: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
@@ -191,7 +197,7 @@ export function AcceptOfferForm({
         }),
       })
       if (response.ok) {
-        router.push(`/portal/onboarding/offer/${offer.offerRef}`)
+        router.push(acceptedOfferHref(offer))
         router.refresh()
         return
       }

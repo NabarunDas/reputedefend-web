@@ -3,7 +3,10 @@ BEGIN;
 -- Additive repository source only. Not applied to DEV. Not applied to Production.
 -- Do not replay this file. It does not rewrite an applied migration.
 -- Historic TELLOYA-REVIEW-2026-11-28-B stays APPROVED. Issued and accepted
--- offers keep their snapshotted terms_ref and plan_version_id. New Telloya
+-- offers keep their snapshotted terms_ref and plan_version_id. Closing the
+-- old plan window with effective_to does not withdraw an otherwise valid
+-- issued -B offer while a live same-shape -C successor exists. Genuine
+-- expiry, withdrawal, retirement and supersession stay in force. New Telloya
 -- offers created after this file is applied bind to -C.
 -- Complete/Recovery plans are not rewritten.
 
@@ -260,6 +263,684 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION admin_private.telloya_adopt_connection_agreement_v1() FROM PUBLIC, anon, authenticated, service_role;
+
+
+-- Issued Telloya offers stay eligible when their plan window closed only
+-- because this file cloned the live commercial shape onto TELLOYA-REVIEW-2026-12-20-C.
+-- Genuine expiry (no live -C successor of the same shape), withdrawal,
+-- retirement and supersession are unchanged. New offers still bind to -C.
+CREATE OR REPLACE FUNCTION admin_private.commercial_issued_offer_plan_window_ok_v1(
+  p_plan_id uuid,
+  p_subscription_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  plan public.plan_versions;
+  sub public.commercial_subscriptions;
+BEGIN
+  IF p_plan_id IS NULL OR p_subscription_id IS NULL THEN
+    RETURN false;
+  END IF;
+  SELECT * INTO plan FROM public.plan_versions WHERE id = p_plan_id;
+  IF plan.id IS NULL THEN
+    RETURN false;
+  END IF;
+  IF plan.effective_to IS NULL OR plan.effective_to > pg_catalog.now() THEN
+    RETURN true;
+  END IF;
+
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription_id;
+  IF sub.id IS NULL
+    OR sub.plan_version_id IS DISTINCT FROM plan.id
+    OR sub.state IS DISTINCT FROM 'OFFERED'
+    OR sub.terms_ref IS DISTINCT FROM 'TELLOYA-REVIEW-2026-11-28-B'
+    OR plan.status IS DISTINCT FROM 'APPROVED'
+    OR plan.product_code IS DISTINCT FROM 'TELLOYA'
+    OR plan.terms_ref IS DISTINCT FROM 'TELLOYA-REVIEW-2026-11-28-B'
+  THEN
+    RETURN false;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.plan_versions AS successor
+    JOIN public.commercial_agreement_versions AS issued
+      ON issued.product_code = 'TELLOYA'
+     AND issued.version_ref = sub.terms_ref
+     AND issued.status = 'APPROVED'
+    JOIN public.commercial_agreement_versions AS live
+      ON live.product_code = 'TELLOYA'
+     AND live.version_ref = successor.terms_ref
+     AND live.status = 'APPROVED'
+    WHERE successor.product_code = 'TELLOYA'
+      AND successor.tier_code IS NOT DISTINCT FROM plan.tier_code
+      AND successor.status = 'APPROVED'
+      AND successor.id IS DISTINCT FROM plan.id
+      AND successor.terms_ref = 'TELLOYA-REVIEW-2026-12-20-C'
+      AND successor.amount_minor IS NOT DISTINCT FROM plan.amount_minor
+      AND successor.tax_behaviour IS NOT DISTINCT FROM plan.tax_behaviour
+      AND successor.billing_cadence IS NOT DISTINCT FROM plan.billing_cadence
+      AND successor.currency IS NOT DISTINCT FROM plan.currency
+      AND successor.effective_from <= pg_catalog.now()
+      AND (successor.effective_to IS NULL OR successor.effective_to > pg_catalog.now())
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.commercial_issued_offer_plan_window_ok_v1(uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.commercial_offer_classify_v1(p_customer uuid, p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  sub public.commercial_subscriptions;
+  plan public.plan_versions;
+  agreement public.commercial_agreement_versions;
+  conditions public.commercial_plan_conditions;
+  req public.onboarding_requests;
+  membership text;
+  business_name text;
+  locations jsonb;
+  services jsonb;
+  kind text;
+  total_minor integer;
+  guard_quantity integer;
+  conditions_view jsonb;
+BEGIN
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  IF sub.id IS NULL OR sub.customer_id IS DISTINCT FROM p_customer THEN
+    RETURN jsonb_build_object('kind', 'unavailable');
+  END IF;
+  SELECT status INTO membership
+  FROM public.business_memberships
+  WHERE customer_id = p_customer AND business_id = sub.business_id;
+  IF membership IS DISTINCT FROM 'verified' THEN
+    RETURN jsonb_build_object('kind', 'unavailable', 'reason', 'authority');
+  END IF;
+  SELECT * INTO req
+  FROM public.onboarding_requests
+  WHERE commercial_subscription_id = sub.id
+    AND customer_id = p_customer
+    AND business_id = sub.business_id
+  ORDER BY created_at ASC, id ASC
+  LIMIT 1;
+  IF req.id IS NULL OR req.product_code NOT IN ('TELLOYA', 'COMPLETE') THEN
+    RETURN jsonb_build_object('kind', 'unavailable');
+  END IF;
+  SELECT display_name INTO business_name FROM public.businesses WHERE id = sub.business_id;
+  locations := admin_private.commercial_offer_locations_v1(req.id, sub.business_id);
+  services := admin_private.commercial_offer_services_v1(sub.id);
+  SELECT * INTO plan FROM public.plan_versions WHERE id = sub.plan_version_id;
+
+  IF sub.state = 'CANCELED' OR sub.state = 'ENDED' OR req.state IN ('DECLINED', 'CLOSED') THEN
+    kind := 'withdrawn';
+  ELSIF sub.state IN ('ACCEPTED', 'PAYMENT_PENDING', 'ACTIVE', 'PAST_DUE', 'PAUSED', 'CANCEL_AT_PERIOD_END') THEN
+    kind := 'accepted';
+  ELSIF sub.state IS DISTINCT FROM 'OFFERED' THEN
+    kind := 'unavailable';
+  ELSIF plan.id IS NULL THEN
+    kind := 'unavailable';
+  ELSIF plan.status = 'RETIRED' THEN
+    kind := 'superseded';
+  ELSIF NOT admin_private.commercial_issued_offer_plan_window_ok_v1(plan.id, sub.id) THEN
+    kind := 'expired';
+  ELSIF plan.status IS DISTINCT FROM 'APPROVED'
+    OR plan.product_code IS DISTINCT FROM req.product_code
+    OR plan.effective_from > pg_catalog.now()
+    OR (
+      plan.amount_minor IS DISTINCT FROM sub.amount_minor
+      AND sub.amount_minor IS DISTINCT FROM admin_private.commercial_billable_amount_v1(sub.id)
+    )
+    OR plan.tax_behaviour IS DISTINCT FROM sub.tax_behaviour
+    OR plan.billing_cadence IS DISTINCT FROM sub.cadence_snapshot
+    OR plan.terms_ref IS DISTINCT FROM sub.terms_ref
+    OR plan.currency IS DISTINCT FROM sub.currency
+    OR sub.grant_kind IS DISTINCT FROM 'BILLABLE'
+  THEN
+    kind := 'changed';
+  ELSE
+    SELECT * INTO agreement
+    FROM public.commercial_agreement_versions
+    WHERE product_code = plan.product_code
+      AND version_ref = plan.terms_ref
+      AND status = 'APPROVED';
+    IF agreement.id IS NULL THEN
+      kind := 'terms_pending';
+    ELSE
+      SELECT * INTO conditions
+      FROM public.commercial_plan_conditions
+      WHERE plan_version_id = plan.id
+        AND status = 'APPROVED';
+      SELECT coalesce(sum(item.quantity), 0) INTO guard_quantity
+      FROM public.commercial_subscription_items AS item
+      WHERE item.subscription_id = sub.id
+        AND item.component_code = 'GUARD';
+      IF conditions.id IS NULL THEN
+        kind := 'conditions_pending';
+      ELSIF guard_quantity > 0 AND conditions.guard_unit_amount_minor IS NULL THEN
+        kind := 'changed';
+      ELSIF conditions.base_amount_minor
+        + coalesce(conditions.guard_unit_amount_minor, 0) * guard_quantity
+        + coalesce((
+            SELECT managed.amount_minor
+            FROM admin_private.commercial_offer_managed_number managed
+            WHERE managed.subscription_id = sub.id
+          ), 0)
+        IS DISTINCT FROM sub.amount_minor THEN
+        kind := 'changed';
+      ELSE
+        kind := 'eligible';
+        conditions_view := jsonb_build_object(
+          'tier', conditions.tier_label,
+          'includedMinutes', to_jsonb(conditions.included_minutes),
+          'minutesRollover', conditions.minutes_rollover,
+          'baseAmountMinor', conditions.base_amount_minor,
+          'guardIncluded', guard_quantity > 0,
+          'guardUnitMinor', to_jsonb(conditions.guard_unit_amount_minor),
+          'guardQuantity', guard_quantity,
+          'overagePermitted', conditions.overage_rate_minor IS NOT NULL,
+          'overageRateMinor', to_jsonb(conditions.overage_rate_minor)
+        );
+        IF EXISTS (
+          SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+          WHERE managed.subscription_id = sub.id
+        ) THEN
+          conditions_view := conditions_view || jsonb_build_object(
+            'managedBusinessNumberIncluded', true,
+            'managedBusinessNumberMinor', 999,
+            'managedRoutingMinutes', 1000
+          );
+        END IF;
+      END IF;
+    END IF;
+  END IF;
+
+  IF kind = 'accepted' THEN
+    RETURN (
+      SELECT jsonb_build_object(
+        'kind', 'accepted',
+        'subscriptionState', sub.state,
+        'offerRef', sub.public_ref,
+        'offerVersion', acceptance.subscription_record_version,
+        'product', CASE acceptance.product_code WHEN 'TELLOYA' THEN 'Telloya' ELSE 'Complete' END,
+        'productCode', acceptance.product_code,
+        'businessName', acceptance.terms_snapshot ->> 'businessName',
+        'locations', coalesce(acceptance.terms_snapshot -> 'locations', '[]'::jsonb),
+        'guardLocations', coalesce(acceptance.terms_snapshot -> 'guardLocations', '[]'::jsonb),
+        'services', coalesce(acceptance.terms_snapshot -> 'services', '[]'::jsonb),
+        'priceMinor', acceptance.amount_minor,
+        'currency', acceptance.currency,
+        'taxBehaviour', acceptance.tax_behaviour,
+        'taxMinor', acceptance.tax_amount_minor,
+        'totalMinor', CASE
+          WHEN acceptance.tax_behaviour = 'EXCLUSIVE' THEN acceptance.amount_minor + acceptance.tax_amount_minor
+          ELSE acceptance.amount_minor
+        END,
+        'cadence', acceptance.cadence,
+        'recurring', acceptance.cadence <> 'ONCE',
+        'agreement', jsonb_build_object(
+          'title', acceptance.agreement_title,
+          'body', acceptance.agreement_body,
+          'cancellation', acceptance.cancellation_text,
+          'versionRef', acceptance.agreement_version_ref,
+          'confirmations', coalesce(acceptance.terms_snapshot -> 'confirmations', '[]'::jsonb)
+        ),
+        'conditions', (
+          jsonb_build_object(
+            'tier', acceptance.plan_tier,
+            'includedMinutes', to_jsonb(acceptance.included_minutes),
+            'minutesRollover', acceptance.minutes_rollover,
+            'baseAmountMinor', acceptance.base_amount_minor,
+            'guardIncluded', acceptance.guard_included,
+            'guardUnitMinor', to_jsonb(acceptance.guard_unit_amount_minor),
+            'guardQuantity', acceptance.guard_quantity,
+            'overagePermitted', acceptance.overage_permitted,
+            'overageRateMinor', to_jsonb(acceptance.overage_rate_minor),
+            'overageOptIn', acceptance.overage_opt_in,
+            'overageCapMinor', to_jsonb(acceptance.overage_cap_minor)
+          ) || CASE WHEN EXISTS (
+            SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+            WHERE managed.subscription_id = sub.id
+          ) THEN jsonb_build_object(
+            'managedBusinessNumberIncluded', true,
+            'managedBusinessNumberMinor', 999,
+            'managedRoutingMinutes', 1000
+          ) ELSE '{}'::jsonb END
+        ),
+        'agreementHash', acceptance.agreement_content_hash,
+        'acceptedAt', acceptance.accepted_at,
+        'subscriptionId', sub.id
+      )
+      FROM public.commercial_offer_acceptances AS acceptance
+      WHERE acceptance.subscription_id = sub.id
+        AND acceptance.customer_id = p_customer
+    );
+  END IF;
+
+  total_minor := CASE
+    WHEN sub.tax_behaviour = 'EXCLUSIVE' THEN sub.amount_minor + coalesce(sub.tax_amount_minor, 0)
+    ELSE sub.amount_minor
+  END;
+
+  RETURN jsonb_build_object(
+    'kind', kind,
+    'offerRef', sub.public_ref,
+    'offerVersion', sub.record_version,
+    'product', CASE req.product_code WHEN 'TELLOYA' THEN 'Telloya' ELSE 'Complete' END,
+    'productCode', req.product_code,
+    'businessName', business_name,
+    'locations', locations,
+    'services', services,
+    'priceMinor', CASE WHEN kind = 'eligible' THEN sub.amount_minor ELSE NULL END,
+    'currency', CASE WHEN kind = 'eligible' THEN sub.currency ELSE NULL END,
+    'taxBehaviour', CASE WHEN kind = 'eligible' THEN sub.tax_behaviour ELSE NULL END,
+    'taxMinor', CASE WHEN kind = 'eligible' THEN to_jsonb(sub.tax_amount_minor) ELSE 'null'::jsonb END,
+    'totalMinor', CASE WHEN kind = 'eligible' THEN total_minor ELSE NULL END,
+    'cadence', CASE WHEN kind = 'eligible' THEN sub.cadence_snapshot ELSE NULL END,
+    'recurring', CASE WHEN kind = 'eligible' THEN sub.cadence_snapshot <> 'ONCE' ELSE NULL END,
+    'agreement', CASE WHEN kind = 'eligible' THEN jsonb_build_object(
+      'title', agreement.title,
+      'body', agreement.body_text,
+      'cancellation', agreement.cancellation_text,
+      'versionRef', agreement.version_ref,
+      'confirmations', agreement.required_confirmations
+    ) ELSE NULL END,
+    'conditions', CASE WHEN kind = 'eligible' THEN conditions_view ELSE NULL END,
+    'conditionsId', CASE WHEN kind = 'eligible' THEN conditions.id ELSE NULL END,
+    'conditionsVersion', CASE WHEN kind = 'eligible' THEN conditions.record_version ELSE NULL END,
+    'agreementHash', CASE WHEN kind = 'eligible' THEN agreement.content_hash ELSE NULL END,
+    'agreementId', CASE WHEN kind = 'eligible' THEN agreement.id ELSE NULL END,
+    'guardLocations', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'locationId', location.id,
+        'locationName', coalesce(nullif(pg_catalog.btrim(location.location_name), ''), 'Selected location')
+      ) ORDER BY location.location_name, location.id)
+      FROM admin_private.commercial_offer_guard_locations chosen
+      JOIN public.locations location ON location.id = chosen.location_id
+      WHERE chosen.subscription_id = sub.id
+    ), '[]'::jsonb),
+    'planVersionId', sub.plan_version_id,
+    'subscriptionId', sub.id
+  );
+END;
+$$;
+CREATE OR REPLACE FUNCTION public.customer_portal_commercial_offer_command_v1(
+  p_token_hash text,
+  p_request uuid,
+  p_selector text,
+  p_data jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  sess jsonb;
+  customer uuid;
+  actor uuid;
+  email text;
+  sub public.commercial_subscriptions;
+  classified jsonb;
+  fingerprint text;
+  prior admin_private.customer_commercial_command_receipts;
+  expected_confirmations jsonb;
+  submitted_confirmations jsonb;
+  result jsonb;
+  acceptance_id uuid;
+  accepted_stamp timestamptz;
+  locked_plan public.plan_versions;
+  locked_conditions public.commercial_plan_conditions;
+  submitted_conditions jsonb;
+  overage_opt_in boolean;
+  overage_cap integer;
+BEGIN
+  sess := admin_private.customer_portal_session_v1(p_token_hash);
+  IF sess IS NULL OR (sess ->> 'customerId') IS NULL OR (sess ->> 'authUserId') IS NULL OR (sess ->> 'email') IS NULL THEN
+    RETURN NULL;
+  END IF;
+  customer := (sess ->> 'customerId')::uuid;
+  actor := (sess ->> 'authUserId')::uuid;
+  email := sess ->> 'email';
+  IF p_request IS NULL OR p_selector IS NULL OR p_selector !~ '^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$' THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF p_data IS NULL OR jsonb_typeof(p_data) <> 'object' THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF (
+    SELECT count(*) FROM jsonb_object_keys(p_data)
+  ) <> 10
+    OR NOT (
+      p_data ? 'offerVersion' AND p_data ? 'priceMinor' AND p_data ? 'taxBehaviour'
+      AND p_data ? 'taxMinor' AND p_data ? 'cadence' AND p_data ? 'agreementRef'
+      AND p_data ? 'agreementAccepted' AND p_data ? 'recurringConsent' AND p_data ? 'confirmations'
+      AND p_data ? 'conditions'
+    )
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  fingerprint := p_selector || '|' || p_data::text;
+  SELECT * INTO prior
+  FROM admin_private.customer_commercial_command_receipts
+  WHERE request_id = p_request;
+  IF prior.request_id IS NOT NULL THEN
+    IF prior.customer_id IS DISTINCT FROM customer OR prior.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN prior.response;
+  END IF;
+
+  SELECT * INTO sub
+  FROM public.commercial_subscriptions
+  WHERE public_ref = p_selector
+  FOR UPDATE;
+  IF sub.id IS NULL THEN
+    RETURN jsonb_build_object('status', 'unavailable');
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('commercial-offer:' || sub.id::text, 1));
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = sub.id FOR UPDATE;
+  -- Lock order: this subscription, then its plan_versions row, then the approved
+  -- commercial_plan_conditions row, then the approved agreement. A retirement or
+  -- amendment locks plan_versions and does not lock a subscription before that
+  -- plan row, so the two transactions cannot deadlock. A retirement that commits
+  -- before this plan lock is visible to the recheck below.
+  SELECT * INTO locked_plan
+  FROM public.plan_versions
+  WHERE id = sub.plan_version_id
+  FOR UPDATE;
+  classified := admin_private.commercial_offer_classify_v1(customer, sub.id);
+  IF classified IS NULL OR classified ->> 'kind' IS NULL OR classified ->> 'kind' = 'unavailable' THEN
+    RETURN jsonb_build_object('status', 'unavailable');
+  END IF;
+  IF classified ->> 'kind' IS DISTINCT FROM 'eligible' AND classified ->> 'kind' IS DISTINCT FROM 'accepted' THEN
+    result := jsonb_build_object('status', classified ->> 'kind', 'offerRef', classified ->> 'offerRef');
+    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+    VALUES (p_request, customer, fingerprint, result);
+    RETURN result;
+  END IF;
+
+  IF jsonb_typeof(p_data -> 'offerVersion') <> 'number'
+    OR jsonb_typeof(p_data -> 'priceMinor') <> 'number'
+    OR jsonb_typeof(p_data -> 'taxBehaviour') <> 'string'
+    OR jsonb_typeof(p_data -> 'cadence') <> 'string'
+    OR jsonb_typeof(p_data -> 'agreementRef') <> 'string'
+    OR jsonb_typeof(p_data -> 'agreementAccepted') <> 'boolean'
+    OR jsonb_typeof(p_data -> 'recurringConsent') <> 'boolean'
+    OR jsonb_typeof(p_data -> 'confirmations') <> 'object'
+    OR (p_data ->> 'agreementAccepted')::boolean IS DISTINCT FROM true
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+
+  IF classified ->> 'kind' = 'accepted' THEN
+    SELECT coalesce(jsonb_object_agg(item ->> 'key', true), '{}'::jsonb)
+    INTO expected_confirmations
+    FROM jsonb_array_elements(coalesce(classified -> 'agreement' -> 'confirmations', '[]'::jsonb)) AS item;
+    IF (p_data ->> 'offerVersion')::integer IS DISTINCT FROM (classified ->> 'offerVersion')::integer
+      OR (p_data ->> 'priceMinor')::integer IS DISTINCT FROM (classified ->> 'priceMinor')::integer
+      OR p_data ->> 'taxBehaviour' IS DISTINCT FROM classified ->> 'taxBehaviour'
+      OR (p_data ->> 'taxMinor') IS DISTINCT FROM (classified ->> 'taxMinor')
+      OR p_data ->> 'cadence' IS DISTINCT FROM classified ->> 'cadence'
+      OR p_data ->> 'agreementRef' IS DISTINCT FROM classified -> 'agreement' ->> 'versionRef'
+      OR (p_data -> 'confirmations') IS DISTINCT FROM expected_confirmations
+      OR (p_data -> 'conditions') IS DISTINCT FROM (classified -> 'conditions')
+      OR ((p_data ->> 'recurringConsent')::boolean IS DISTINCT FROM true AND (classified ->> 'recurring')::boolean)
+      OR ((p_data ->> 'recurringConsent')::boolean AND NOT (classified ->> 'recurring')::boolean)
+    THEN
+      RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    result := jsonb_build_object(
+      'status', 'success',
+      'existing', true,
+      'offerRef', classified ->> 'offerRef',
+      'acceptedAt', classified ->> 'acceptedAt'
+    );
+    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+    VALUES (p_request, customer, fingerprint, result);
+    RETURN result;
+  END IF;
+
+  IF (p_data ->> 'offerVersion')::integer IS DISTINCT FROM sub.record_version
+    OR (p_data ->> 'priceMinor')::integer IS DISTINCT FROM sub.amount_minor
+    OR p_data ->> 'taxBehaviour' IS DISTINCT FROM sub.tax_behaviour
+    OR p_data ->> 'cadence' IS DISTINCT FROM sub.cadence_snapshot
+    OR p_data ->> 'agreementRef' IS DISTINCT FROM classified -> 'agreement' ->> 'versionRef'
+    OR (
+      sub.tax_amount_minor IS NULL AND jsonb_typeof(p_data -> 'taxMinor') <> 'null'
+    )
+    OR (
+      sub.tax_amount_minor IS NOT NULL
+      AND (p_data ->> 'taxMinor')::integer IS DISTINCT FROM sub.tax_amount_minor
+    )
+  THEN
+    RETURN jsonb_build_object('status', 'conflict');
+  END IF;
+  IF locked_plan.id IS NULL
+    OR locked_plan.status IS DISTINCT FROM 'APPROVED'
+    OR locked_plan.product_code IS DISTINCT FROM classified ->> 'productCode'
+    OR locked_plan.effective_from > pg_catalog.now()
+    OR NOT admin_private.commercial_issued_offer_plan_window_ok_v1(locked_plan.id, sub.id)
+    OR (
+      locked_plan.amount_minor IS DISTINCT FROM sub.amount_minor
+      AND sub.amount_minor IS DISTINCT FROM admin_private.commercial_billable_amount_v1(sub.id)
+    )
+    OR locked_plan.tax_behaviour IS DISTINCT FROM sub.tax_behaviour
+    OR locked_plan.billing_cadence IS DISTINCT FROM sub.cadence_snapshot
+    OR locked_plan.terms_ref IS DISTINCT FROM sub.terms_ref
+    OR locked_plan.currency IS DISTINCT FROM sub.currency
+  THEN
+    result := jsonb_build_object(
+      'status', CASE
+        WHEN locked_plan.status = 'RETIRED' THEN 'superseded'
+        WHEN NOT admin_private.commercial_issued_offer_plan_window_ok_v1(locked_plan.id, sub.id) THEN 'expired'
+        ELSE 'changed'
+      END,
+      'offerRef', sub.public_ref
+    );
+    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+    VALUES (p_request, customer, fingerprint, result);
+    RETURN result;
+  END IF;
+
+  SELECT * INTO locked_conditions
+  FROM public.commercial_plan_conditions
+  WHERE id = (classified ->> 'conditionsId')::uuid
+    AND plan_version_id = locked_plan.id
+    AND status = 'APPROVED'
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    result := jsonb_build_object('status', 'conditions_pending', 'offerRef', sub.public_ref);
+    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+    VALUES (p_request, customer, fingerprint, result);
+    RETURN result;
+  END IF;
+
+  submitted_conditions := p_data -> 'conditions';
+  IF jsonb_typeof(submitted_conditions) <> 'object'
+    OR (
+      SELECT count(*) FROM jsonb_object_keys(submitted_conditions)
+    ) NOT IN (11, 14)
+    OR NOT (
+      submitted_conditions ? 'tier' AND submitted_conditions ? 'includedMinutes'
+      AND submitted_conditions ? 'minutesRollover' AND submitted_conditions ? 'baseAmountMinor'
+      AND submitted_conditions ? 'guardIncluded' AND submitted_conditions ? 'guardUnitMinor'
+      AND submitted_conditions ? 'guardQuantity' AND submitted_conditions ? 'overagePermitted'
+      AND submitted_conditions ? 'overageRateMinor' AND submitted_conditions ? 'overageOptIn'
+      AND submitted_conditions ? 'overageCapMinor'
+    )
+    OR (
+      (SELECT count(*) FROM jsonb_object_keys(submitted_conditions)) = 14
+      AND NOT (
+        submitted_conditions ? 'managedBusinessNumberIncluded'
+        AND submitted_conditions ? 'managedBusinessNumberMinor'
+        AND submitted_conditions ? 'managedRoutingMinutes'
+      )
+    )
+    OR jsonb_typeof(submitted_conditions -> 'overageOptIn') <> 'boolean'
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF (submitted_conditions - 'overageOptIn' - 'overageCapMinor') IS DISTINCT FROM (classified -> 'conditions') THEN
+    RETURN jsonb_build_object('status', 'conflict');
+  END IF;
+  overage_opt_in := (submitted_conditions ->> 'overageOptIn')::boolean;
+  IF overage_opt_in THEN
+    IF (classified -> 'conditions' ->> 'overagePermitted')::boolean IS DISTINCT FROM true
+      OR jsonb_typeof(submitted_conditions -> 'overageCapMinor') <> 'number'
+      OR (submitted_conditions ->> 'overageCapMinor') !~ '^[0-9]+$'
+      OR (submitted_conditions ->> 'overageCapMinor')::integer < 1
+      OR (submitted_conditions ->> 'overageCapMinor')::integer > 100000000
+    THEN
+      RETURN jsonb_build_object('status', 'invalid');
+    END IF;
+    overage_cap := (submitted_conditions ->> 'overageCapMinor')::integer;
+  ELSE
+    IF jsonb_typeof(submitted_conditions -> 'overageCapMinor') <> 'null' THEN
+      RETURN jsonb_build_object('status', 'invalid');
+    END IF;
+    overage_cap := NULL;
+  END IF;
+
+  IF sub.cadence_snapshot IN ('MONTH', 'YEAR') AND (p_data ->> 'recurringConsent')::boolean IS DISTINCT FROM true THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF sub.cadence_snapshot = 'ONCE' AND (p_data ->> 'recurringConsent')::boolean THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+
+  SELECT coalesce(jsonb_object_agg(item ->> 'key', true), '{}'::jsonb)
+  INTO expected_confirmations
+  FROM jsonb_array_elements(coalesce(classified -> 'agreement' -> 'confirmations', '[]'::jsonb)) AS item;
+  submitted_confirmations := p_data -> 'confirmations';
+  IF submitted_confirmations IS DISTINCT FROM expected_confirmations THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM jsonb_each(submitted_confirmations) AS entered
+    WHERE jsonb_typeof(entered.value) <> 'boolean' OR (entered.value)::text <> 'true'
+  ) THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+
+  PERFORM 1
+  FROM public.commercial_agreement_versions
+  WHERE id = (classified ->> 'agreementId')::uuid
+    AND status = 'APPROVED'
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'terms_pending', 'offerRef', sub.public_ref);
+  END IF;
+
+  UPDATE public.commercial_subscriptions
+  SET state = 'ACCEPTED'
+  WHERE id = sub.id
+    AND state = 'OFFERED'
+    AND record_version = sub.record_version
+    AND customer_id = customer;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'conflict');
+  END IF;
+
+  INSERT INTO public.commercial_offer_acceptances(
+    request_id, subscription_id, customer_id, business_id, product_code, plan_version_id,
+    agreement_version_id, agreement_version_ref, agreement_content_hash, agreement_title,
+    agreement_body, cancellation_text, terms_snapshot, amount_minor, currency, tax_behaviour,
+    tax_amount_minor, cadence, subscription_record_version, recurring_consent_at,
+    plan_tier, included_minutes, minutes_rollover, base_amount_minor,
+    guard_included, guard_unit_amount_minor, guard_quantity,
+    managed_business_number_included, managed_business_number_amount_minor, managed_routing_minutes,
+    overage_permitted, overage_rate_minor, overage_opt_in, overage_cap_minor, overage_consent_at,
+    conditions_id, conditions_record_version, confirmations,
+    email_snapshot, actor_customer_id, auth_user_id
+  ) VALUES (
+    p_request, sub.id, customer, sub.business_id, classified ->> 'productCode', (classified ->> 'planVersionId')::uuid,
+    (classified ->> 'agreementId')::uuid, classified -> 'agreement' ->> 'versionRef', classified ->> 'agreementHash',
+    classified -> 'agreement' ->> 'title', classified -> 'agreement' ->> 'body', classified -> 'agreement' ->> 'cancellation',
+    jsonb_build_object(
+      'offerRef', sub.public_ref,
+      'offerVersion', sub.record_version,
+      'product', classified ->> 'product',
+      'businessName', classified ->> 'businessName',
+      'locations', classified -> 'locations',
+      'guardLocations', coalesce(classified -> 'guardLocations', '[]'::jsonb),
+      'services', classified -> 'services',
+      'priceMinor', sub.amount_minor,
+      'currency', sub.currency,
+      'taxBehaviour', sub.tax_behaviour,
+      'taxMinor', to_jsonb(sub.tax_amount_minor),
+      'totalMinor', classified -> 'totalMinor',
+      'cadence', sub.cadence_snapshot,
+      'agreementRef', classified -> 'agreement' ->> 'versionRef',
+      'agreementHash', classified ->> 'agreementHash',
+      'confirmations', classified -> 'agreement' -> 'confirmations',
+      'conditions', classified -> 'conditions' || jsonb_build_object(
+        'overageOptIn', overage_opt_in,
+        'overageCapMinor', to_jsonb(overage_cap)
+      )
+    ),
+    sub.amount_minor, sub.currency, sub.tax_behaviour, sub.tax_amount_minor, sub.cadence_snapshot,
+    sub.record_version,
+    CASE WHEN sub.cadence_snapshot = 'ONCE' THEN NULL ELSE pg_catalog.now() END,
+    locked_conditions.tier_label,
+    locked_conditions.included_minutes,
+    locked_conditions.minutes_rollover,
+    locked_conditions.base_amount_minor,
+    coalesce((classified -> 'conditions' ->> 'guardIncluded')::boolean, false),
+    locked_conditions.guard_unit_amount_minor,
+    coalesce((classified -> 'conditions' ->> 'guardQuantity')::integer, 0),
+    EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub.id
+    ),
+    CASE WHEN EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub.id
+    ) THEN 999 ELSE NULL END,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+      WHERE managed.subscription_id = sub.id
+    ) THEN 1000 ELSE NULL END,
+    locked_conditions.overage_rate_minor IS NOT NULL,
+    locked_conditions.overage_rate_minor,
+    overage_opt_in,
+    overage_cap,
+    CASE WHEN overage_opt_in THEN pg_catalog.now() ELSE NULL END,
+    locked_conditions.id,
+    locked_conditions.record_version,
+    submitted_confirmations, email, customer, actor
+  )
+  RETURNING id, accepted_at INTO acceptance_id, accepted_stamp;
+
+  INSERT INTO public.commercial_subscription_events(
+    subscription_id, actor_id, request_id, from_state, to_state, reason
+  ) VALUES (
+    sub.id, actor, p_request, 'OFFERED', 'ACCEPTED', 'Customer accepted the commercial offer.'
+  );
+
+  result := jsonb_build_object(
+    'status', 'success',
+    'existing', false,
+    'offerRef', sub.public_ref,
+    'acceptedAt', accepted_stamp
+  );
+  INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+  VALUES (p_request, customer, fingerprint, result);
+  RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.customer_portal_commercial_offer_command_v1(text, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_commercial_offer_command_v1(text, uuid, text, jsonb) TO service_role;
 
 SELECT admin_private.telloya_adopt_connection_agreement_v1();
 

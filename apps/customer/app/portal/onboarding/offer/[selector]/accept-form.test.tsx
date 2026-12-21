@@ -126,7 +126,7 @@ describe("AcceptOfferForm", () => {
         overageCapMinor: 2500,
       },
     })
-    expect(push).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-AB2347")
+    expect(push).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-AB2347?product=telloya")
     expect(refresh).toHaveBeenCalled()
   })
 

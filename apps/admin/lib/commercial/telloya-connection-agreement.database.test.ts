@@ -3,7 +3,7 @@
  * Applies 20261220210000 in this disposable database only. Does not apply
  * SQL to DEV or Production. Does not rewrite historic issued offers.
  */
-import { randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import {
@@ -26,13 +26,67 @@ const actor = "c12c2020-0000-4000-8000-20261220000a"
 const customer = "c12c2020-0000-4000-8000-20261220000b"
 const business = "c12c2020-0000-4000-8000-20261220000c"
 const location = "c12c2020-0000-4000-8000-20261220000d"
+const newBusiness = "c12c2020-0000-4000-8000-202612200014"
+const newLocation = "c12c2020-0000-4000-8000-202612200015"
 const historicPlan = "c12c2020-0000-4000-8000-20261220000e"
 const completePlan = "c12c2020-0000-4000-8000-20261220000f"
 const historicSub = "c12c2020-0000-4000-8000-202612200010"
+const historicRequest = "c12c2020-0000-4000-8000-202612200011"
+const newSub = "c12c2020-0000-4000-8000-202612200012"
+const newRequest = "c12c2020-0000-4000-8000-202612200013"
 const hostedConfirmations = JSON.stringify(telloyaHostedApprovedAgreementConfirmations.map(item => ({ ...item })))
+let customerSession = ""
 
 async function rows<T>(sql: string, params: unknown[] = []) {
   return (await db.query<T>(sql, params)).rows
+}
+
+async function rpc<T>(name: string, args: unknown[] = []): Promise<T> {
+  const sql = `select public.${name}(${args.map((_, index) => `$${index + 1}`).join(",")}) as value`
+  return (await db.query<{ value: T }>(sql, args)).rows[0].value
+}
+
+function token() {
+  return randomBytes(32).toString("hex")
+}
+
+function hash(value: string) {
+  return createHash("sha256").update(value).digest("hex")
+}
+
+async function portalSession(email: string, authUser: string) {
+  const pending = hash(token())
+  const started = await rpc<{ status: string }>("customer_portal_begin_login_v1", [email, pending])
+  if (started.status !== "ok") throw new Error(`login did not start: ${JSON.stringify(started)}`)
+  const confirmed = await rpc<{ status: string }>("customer_portal_confirm_otp_sent_v1", [pending])
+  if (confirmed.status !== "ok") throw new Error(`otp confirm failed: ${JSON.stringify(confirmed)}`)
+  const sessionHash = hash(token())
+  const finished = await rpc<{ status: string }>("customer_portal_finish_otp_v1", [pending, sessionHash, authUser, email])
+  if (finished.status !== "ok") throw new Error(`otp finish failed: ${JSON.stringify(finished)}`)
+  return sessionHash
+}
+
+function acceptPayload(offer: Record<string, unknown>) {
+  const agreement = offer.agreement as { versionRef: string; confirmations: { key: string }[] }
+  const conditions = offer.conditions as Record<string, unknown>
+  const confirmations: Record<string, boolean> = {}
+  for (const item of agreement.confirmations) confirmations[item.key] = true
+  return {
+    offerVersion: offer.offerVersion,
+    priceMinor: offer.priceMinor,
+    taxBehaviour: offer.taxBehaviour,
+    taxMinor: offer.taxMinor ?? null,
+    cadence: offer.cadence,
+    agreementRef: agreement.versionRef,
+    agreementAccepted: true,
+    recurringConsent: true,
+    confirmations,
+    conditions: {
+      ...conditions,
+      overageOptIn: false,
+      overageCapMinor: null,
+    },
+  }
 }
 
 beforeAll(async () => {
@@ -47,11 +101,17 @@ beforeAll(async () => {
       ('${customer}', 'alex.connection@example.test', now());
     insert into public.customers(id, full_name, email) values
       ('${customer}', 'Alex Baker', 'alex.connection@example.test');
-    insert into public.businesses(id, display_name) values ('${business}', 'Harbour Bakery');
-    insert into public.locations(id, business_id, country, location_name)
-      values ('${location}', '${business}', 'GB', 'High Street');
-    insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
-      values ('${customer}', '${business}', 'verified', now(), '${actor}', 'Mailbox already proved for connection agreement tests.');
+    insert into public.businesses(id, display_name) values
+      ('${business}', 'Harbour Bakery'),
+      ('${newBusiness}', 'North Yard');
+    insert into public.locations(id, business_id, country, location_name) values
+      ('${location}', '${business}', 'GB', 'High Street'),
+      ('${newLocation}', '${newBusiness}', 'GB', 'Yard Gate');
+    insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence)
+      values ('${customer}', 'email', 'alex.connection@example.test', '${actor}', 'Verified from a live call with the customer.');
+    insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence) values
+      ('${customer}', '${business}', 'verified', now(), '${actor}', 'Mailbox already proved for connection agreement tests.'),
+      ('${customer}', '${newBusiness}', 'verified', now(), '${actor}', 'Mailbox already proved for the second connection-agreement business.');
     insert into public.product_catalogue(code, name, kind, status) values
       ('TELLOYA', 'Telloya', 'STANDALONE', 'DRAFT'),
       ('COMPLETE', 'Complete', 'BUNDLE', 'DRAFT')
@@ -127,9 +187,25 @@ beforeAll(async () => {
     ) values ($1, 'VC-26-W6WUPJ', $2, $3, 'VOICE', $4, 'BILLABLE', 'DRAFT', 4900, 'GBP', 'NOT_APPLICABLE', 'MONTH', $5)`,
     [historicSub, customer, business, historicPlan, telloyaHostedApprovedAgreementVersionRef],
   )
+  await db.query(
+    `insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
+     values ($1, 'TELLOYA', 1, 1)`,
+    [historicSub],
+  )
   await db.query(`update public.commercial_subscriptions set state = 'OFFERED' where id = $1`, [historicSub])
+  await db.query(
+    `insert into public.onboarding_requests(
+      id, customer_id, business_id, email_snapshot, product_code, plan_family, state, commercial_subscription_id
+    ) values ($1, $2, $3, 'alex.connection@example.test', 'TELLOYA', 'VOICE', 'OFFERED', $4)`,
+    [historicRequest, customer, business, historicSub],
+  )
+  await db.query(
+    `insert into admin_private.onboarding_request_locations(onboarding_request_id, location_id) values ($1, $2)`,
+    [historicRequest, location],
+  )
   const upgrade = await applyUpgrade(db, "20261220200000")
   expect(upgrade.head).toBe("20261220210000")
+  customerSession = await portalSession("alex.connection@example.test", customer)
 }, 300000)
 
 afterAll(async () => {
@@ -225,5 +301,92 @@ describe("Telloya connection agreement adoption", () => {
       [telloyaProposedAgreementVersionRef],
     )
     expect(liveCount[0].count).toBe(1)
+  })
+
+  it("keeps an issued -B offer eligible on its original agreement after the plan window closes", async () => {
+    const classified = await rows<{ value: { kind: string; agreement: { versionRef: string; confirmations: { key: string }[] } } }>(
+      `select admin_private.commercial_offer_classify_v1($1, $2) as value`,
+      [customer, historicSub],
+    )
+    expect(classified[0].value.kind).toBe("eligible")
+    expect(classified[0].value.agreement.versionRef).toBe(telloyaHostedApprovedAgreementVersionRef)
+    expect(classified[0].value.agreement.confirmations.map(item => item.key)).toEqual(
+      telloyaHostedApprovedAgreementConfirmations.map(item => item.key),
+    )
+    const seen = await rpc<Record<string, unknown>>("customer_portal_commercial_offer_v1", [customerSession, "VC-26-W6WUPJ"])
+    expect(seen).toMatchObject({
+      status: "ready",
+      product: "Telloya",
+      offerRef: "VC-26-W6WUPJ",
+    })
+    expect((seen.agreement as { versionRef: string }).versionRef).toBe(telloyaHostedApprovedAgreementVersionRef)
+    const bound = await rows<{ terms_ref: string; plan_version_id: string }>(
+      `select terms_ref, plan_version_id::text from public.commercial_subscriptions where id = $1`,
+      [historicSub],
+    )
+    expect(bound[0]).toEqual({
+      terms_ref: telloyaHostedApprovedAgreementVersionRef,
+      plan_version_id: historicPlan,
+    })
+  })
+
+  it("accepts a newly issued -C offer with connection_duty", async () => {
+    const live = await rows<{ id: string }>(
+      `select id::text from public.plan_versions
+       where product_code = 'TELLOYA' and status = 'APPROVED' and terms_ref = $1
+         and (effective_to is null or effective_to > now())`,
+      [telloyaProposedAgreementVersionRef],
+    )
+    expect(live).toHaveLength(1)
+    await db.query(
+      `insert into public.commercial_subscriptions(
+        id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+        amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref
+      ) values ($1, 'VC-26-CNEW2Y', $2, $3, 'VOICE', $4, 'BILLABLE', 'DRAFT', 4900, 'GBP', 'NOT_APPLICABLE', 'MONTH', $5)`,
+      [newSub, customer, newBusiness, live[0].id, telloyaProposedAgreementVersionRef],
+    )
+    await db.query(
+      `insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
+       values ($1, 'TELLOYA', 1, 1)`,
+      [newSub],
+    )
+    await db.query(`update public.commercial_subscriptions set state = 'OFFERED' where id = $1`, [newSub])
+    await db.query(
+      `insert into public.onboarding_requests(
+        id, customer_id, business_id, email_snapshot, product_code, plan_family, state, commercial_subscription_id
+      ) values ($1, $2, $3, 'alex.connection@example.test', 'TELLOYA', 'VOICE', 'OFFERED', $4)`,
+      [newRequest, customer, newBusiness, newSub],
+    )
+    await db.query(
+      `insert into admin_private.onboarding_request_locations(onboarding_request_id, location_id) values ($1, $2)`,
+      [newRequest, newLocation],
+    )
+    const seen = await rpc<Record<string, unknown>>("customer_portal_commercial_offer_v1", [customerSession, "VC-26-CNEW2Y"])
+    expect(seen).toMatchObject({
+      status: "ready",
+      product: "Telloya",
+      offerRef: "VC-26-CNEW2Y",
+    })
+    expect((seen.agreement as { versionRef: string }).versionRef).toBe(telloyaProposedAgreementVersionRef)
+    expect(((seen.agreement as { confirmations: { key: string }[] }).confirmations).map(item => item.key)).toEqual(
+      telloyaProposedAgreementConfirmations.map(item => item.key),
+    )
+    const accepted = await rpc<Record<string, unknown>>(
+      "customer_portal_commercial_offer_command_v1",
+      [customerSession, randomUUID(), "VC-26-CNEW2Y", JSON.stringify(acceptPayload(seen))],
+    )
+    expect(accepted).toMatchObject({ status: "success", existing: false, offerRef: "VC-26-CNEW2Y" })
+    const stored = await rows<{ terms: string; confirmations: Record<string, boolean> }>(
+      `select agreement_version_ref as terms, confirmations
+       from public.commercial_offer_acceptances
+       where subscription_id = $1`,
+      [newSub],
+    )
+    expect(stored[0].terms).toBe(telloyaProposedAgreementVersionRef)
+    expect(stored[0].confirmations).toEqual({
+      business_authority: true,
+      recurring_payment: true,
+      connection_duty: true,
+    })
   })
 })

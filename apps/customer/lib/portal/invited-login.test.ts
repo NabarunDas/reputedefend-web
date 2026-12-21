@@ -351,7 +351,7 @@ describe("invited portal login routes", () => {
     const response = await verifyPost(req("/api/portal/auth/invite/verify", { code: "12345678" }, { cookie }))
     const body = await response.json()
     expect(response.status).toBe(200)
-    expect(body).toEqual({ status: "ok", continuePath: "/portal/onboarding/offer/VC-26-AB2347" })
+    expect(body).toEqual({ status: "ok", continuePath: "/portal/onboarding/offer/VC-26-AB2347?product=telloya" })
     expect(state.rpc.mock.calls.map(call => call[0])).toEqual([
       "customer_portal_attempt_invited_otp_v1",
       "customer_portal_finish_invited_otp_v1",
@@ -483,7 +483,7 @@ describe("invited portal login routes", () => {
     const cookie = `${portalPendingCookieName()}=${pending}; ${portalContinueCookieName()}=VC-26-AB2347`
     const response = await ordinaryVerify(req("/api/portal/auth/verify", { code: "12345678" }, { cookie }))
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ status: "ok", continuePath: "/portal/onboarding/offer/VC-26-AB2347" })
+    expect(await response.json()).toEqual({ status: "ok", continuePath: "/portal/onboarding/offer/VC-26-AB2347?product=telloya" })
     expect(response.headers.getSetCookie().join("\n")).toMatch(new RegExp(`${portalContinueCookieName()}=;`))
 
     state.rpc.mockClear()

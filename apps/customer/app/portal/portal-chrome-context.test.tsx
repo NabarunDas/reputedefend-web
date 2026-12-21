@@ -281,6 +281,14 @@ describe("shared portal product context", () => {
 
     cleanup()
     nav.search = ""
+    const untaggedTelloya = renderChrome(decision({
+      pathname: "/portal/onboarding/offer/VC-26-T49EBU",
+      product: "telloya",
+    }), <p>Email proposal</p>)
+    expect(untaggedTelloya.container.querySelector(".portal-bar")).toBeNull()
+    expect(untaggedTelloya.container.querySelector(".is-offer-proposal")).toBeTruthy()
+
+    cleanup()
     const complete = renderChrome(decision({
       pathname: "/portal/onboarding/offer/VC-26-T49EBU",
     }), <p>Complete proposal</p>)

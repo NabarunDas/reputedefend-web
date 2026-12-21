@@ -9,10 +9,11 @@
  */
 import { OFFER_REF } from "./onboarding/offer-types"
 import type { OnboardingRequestView } from "./onboarding/types"
+import { telloyaJourneyHref } from "./product-context"
 
 export const INVITED_CONTINUE_PORTAL = "/portal"
 
-const OFFER_CONTINUE = /^\/portal\/onboarding\/offer\/(VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})$/
+const OFFER_CONTINUE = /^\/portal\/onboarding\/offer\/(VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})(?:\?product=telloya)?$/
 
 export function invitedContinuePath(value: unknown): string {
   if (typeof value !== "string") return INVITED_CONTINUE_PORTAL
@@ -28,9 +29,10 @@ export function offerContinueRefFromPath(pathname: string): string | null {
   return match[1]
 }
 
-export function offerContinuePathFromRef(value: unknown): string {
+export function offerContinuePathFromRef(value: unknown, product?: string | null): string {
   if (typeof value !== "string" || !OFFER_REF.test(value)) return INVITED_CONTINUE_PORTAL
-  return `/portal/onboarding/offer/${value}`
+  const path = `/portal/onboarding/offer/${value}`
+  return product === "Telloya" ? telloyaJourneyHref(path) : path
 }
 
 /** The eligible offer for one known public reference, not whichever single offer exists. */
@@ -44,5 +46,5 @@ export function invitedContinueFromInvitation(
     && request.offerRef === offerRef
   )
   if (!match?.offerRef) return INVITED_CONTINUE_PORTAL
-  return `/portal/onboarding/offer/${match.offerRef}`
+  return offerContinuePathFromRef(match.offerRef, match.product)
 }

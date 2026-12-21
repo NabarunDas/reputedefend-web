@@ -2740,6 +2740,19 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.telloya_offer_revision_v1",
     },
   },
+  {
+    version: "20261221140000",
+    filename: "20261221140000_telloya_payment_prepare_managed_number_v1.sql",
+    step: "Telloya payment prepare Managed Business Number",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya payment prepare Managed Business Number",
+      probe: "public.customer_portal_commercial_payment_prepare_v1",
+    },
+  },
 ]
 
 /**
@@ -2752,7 +2765,7 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
  * ledger head `20261213210000` (entry 159). Repository migration head is
- * `20261221120000`. `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000`, `20261220200000`, `20261220210000` and `20261221120000` are not applied on DEV.
+ * `20261221140000`. `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000`, `20261220200000`, `20261220210000`, `20261221120000` and `20261221140000` are not applied on DEV.
  * Do not apply it to DEV or Production. `20261213210000` was applied once and must not be replayed. `20261213000000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212230000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212150000` was applied once to DEV and must not be

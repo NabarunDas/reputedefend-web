@@ -125,6 +125,7 @@ export async function getTelloyaOffer(id: string): Promise<TelloyaOfferPanel> {
       emailRecipient?: string | null
       agreementAccepted?: boolean
       paymentStatus?: "none" | "verifying" | "paid"
+      paymentEligible?: boolean
       provisionState?: string | null
       includedMinutes?: number | null
       managedBusinessNumberIncluded?: boolean
@@ -158,6 +159,7 @@ export async function getTelloyaOffer(id: string): Promise<TelloyaOfferPanel> {
       emailRecipient: typeof result.emailRecipient === "string" ? result.emailRecipient : null,
       agreementAccepted: result.agreementAccepted === true,
       paymentStatus: result.paymentStatus,
+      paymentEligible: typeof result.paymentEligible === "boolean" ? result.paymentEligible : undefined,
       provisionState: result.provisionState ?? null,
       includedMinutes: Number.isInteger(result.includedMinutes) ? result.includedMinutes as number : result.includedMinutes === null ? null : undefined,
       managedBusinessNumberIncluded: result.managedBusinessNumberIncluded === true,

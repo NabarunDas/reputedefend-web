@@ -32,6 +32,7 @@ export type TelloyaReadyOffer = {
   emailRecipient?: string | null
   agreementAccepted?: boolean
   paymentStatus?: "none" | "verifying" | "paid"
+  paymentEligible?: boolean
   provisionState?: string | null
 }
 

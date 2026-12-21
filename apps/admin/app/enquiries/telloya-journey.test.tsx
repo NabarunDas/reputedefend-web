@@ -139,6 +139,57 @@ describe("Telloya journey panel", () => {
     expect(screen.getByText(/Relaunch Guard stays unticked/)).toBeTruthy()
   })
 
+  it("awaits customer payment after an accepted eligible offer", () => {
+    render(<TelloyaJourney snapshot={{ source: "telloya" }} demo={{
+      availability: "ready",
+      enquiryId: "22222222-2222-4222-8222-222222222222",
+      status: "COMPLETED",
+      version: 2,
+      scheduledAt: null,
+      completedAt: "2026-11-12T11:00:00.000Z",
+      timezone: "Europe/London",
+    }} offer={{
+      availability: "ready",
+      subscriptionId: "33333333-3333-4333-8333-333333333333",
+      offerRef: "VC-26-ABCDEF",
+      state: "ACCEPTED",
+      version: 3,
+      amendments: [],
+      emailQueued: true,
+      agreementAccepted: true,
+      paymentStatus: "none",
+      paymentEligible: true,
+    }} />)
+    expect(screen.getByRole("list", { name: "Telloya progress" }).querySelector('[aria-current="step"]')?.textContent).toContain("Payment")
+    expect(screen.getByText("Awaiting customer payment — the customer can now complete secure payment.")).toBeTruthy()
+    expect(screen.queryByText(/Recurring payment stays closed/)).toBeNull()
+  })
+
+  it("shows payment-blocked guidance only when eligibility is outstanding", () => {
+    render(<TelloyaJourney snapshot={{ source: "telloya" }} demo={{
+      availability: "ready",
+      enquiryId: "22222222-2222-4222-8222-222222222222",
+      status: "COMPLETED",
+      version: 2,
+      scheduledAt: null,
+      completedAt: "2026-11-12T11:00:00.000Z",
+      timezone: "Europe/London",
+    }} offer={{
+      availability: "ready",
+      subscriptionId: "33333333-3333-4333-8333-333333333333",
+      offerRef: "VC-26-ABCDEF",
+      state: "ACCEPTED",
+      version: 3,
+      amendments: [],
+      emailQueued: true,
+      agreementAccepted: true,
+      paymentStatus: "none",
+      paymentEligible: false,
+    }} />)
+    expect(screen.getByText("Recurring payment stays closed until the accepted terms and tax treatment are approved.")).toBeTruthy()
+    expect(screen.queryByText(/Awaiting customer payment/)).toBeNull()
+  })
+
   it("follows a paid subscription into setup", () => {
     render(<TelloyaJourney snapshot={{ source: "telloya" }} demo={{
       availability: "ready",

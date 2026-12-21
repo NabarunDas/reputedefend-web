@@ -71,6 +71,57 @@ describe("Telloya admin journey progress", () => {
     expect(progress?.next).toMatch(/purchasing establishment/)
   })
 
+  it("awaits customer payment once the accepted offer is eligible", () => {
+    const awaiting = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      offerStatus: "accepted",
+      agreementAccepted: true,
+      paymentStatus: "none",
+      paymentEligible: true,
+    })
+    expect(awaiting?.current).toBe("payment")
+    expect(awaiting?.next).toBe("Awaiting customer payment — the customer can now complete secure payment.")
+    const unspecified = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      offerStatus: "accepted",
+      agreementAccepted: true,
+      paymentStatus: "none",
+    })
+    expect(unspecified?.next).toBe("Awaiting customer payment — the customer can now complete secure payment.")
+  })
+
+  it("keeps payment-blocked wording only when eligibility is outstanding", () => {
+    const blocked = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      offerStatus: "accepted",
+      agreementAccepted: true,
+      paymentStatus: "none",
+      paymentEligible: false,
+    })
+    expect(blocked?.current).toBe("payment")
+    expect(blocked?.next).toBe("Recurring payment stays closed until the accepted terms and tax treatment are approved.")
+    const verifying = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      offerStatus: "accepted",
+      agreementAccepted: true,
+      paymentStatus: "verifying",
+      paymentEligible: true,
+    })
+    expect(verifying?.next).toMatch(/Payment is being verified/)
+    const failed = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      offerStatus: "accepted",
+      agreementAccepted: true,
+      paymentStatus: "failed",
+    })
+    expect(failed?.next).toMatch(/The latest payment failed/)
+  })
+
   it("hides stale workflow prompts from administrator follow-up", () => {
     const stale = telloyaJourneyProgress({
       source: "telloya",
@@ -84,6 +135,14 @@ describe("Telloya admin journey progress", () => {
       nextAction: "Call the owner on Tuesday about the shopfront photos.",
     })
     expect(authored?.followUp).toContain("shopfront photos")
+    const paymentPrompt = telloyaJourneyProgress({
+      source: "telloya",
+      demoStatus: "COMPLETED",
+      offerStatus: "accepted",
+      agreementAccepted: true,
+      nextAction: "Awaiting customer payment — the customer can now complete secure payment.",
+    })
+    expect(paymentPrompt?.followUp).toBe("No follow-up deadline recorded.")
   })
 })
 

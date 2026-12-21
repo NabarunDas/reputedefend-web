@@ -48,6 +48,7 @@ export type TelloyaJourneySnapshot = {
   offerStatus?: TelloyaOfferProgress
   agreementAccepted?: boolean
   paymentStatus?: TelloyaPaymentProgress
+  paymentEligible?: boolean
   setupStatus?: TelloyaSetupProgress
 }
 
@@ -64,6 +65,7 @@ export type TelloyaJourneyOfferRecord =
       emailQueued?: boolean
       agreementAccepted?: boolean
       paymentStatus?: TelloyaPaymentProgress | "failed"
+      paymentEligible?: boolean
       provisionState?: string | null
     }
 
@@ -102,6 +104,7 @@ export function persistedTelloyaJourney(
   next.paymentStatus = offer.paymentStatus === "failed"
     ? "failed"
     : offer.paymentStatus ?? (PAID_OFFER_STATES.has(offer.state) ? "paid" : offer.state === "PAYMENT_PENDING" ? "verifying" : "none")
+  if (typeof offer.paymentEligible === "boolean") next.paymentEligible = offer.paymentEligible
   next.setupStatus = telloyaSetupProgress(offer.provisionState)
   return next
 }
@@ -142,6 +145,7 @@ const WORKFLOW_PROMPTS = [
   "the customer must accept the exact current terms. legal approval is still required before a real acceptance.",
   "payment is being verified. a return from checkout is not payment.",
   "the latest payment failed. do not start setup.",
+  "awaiting customer payment — the customer can now complete secure payment.",
   "recurring payment stays closed until the accepted terms and tax treatment are approved.",
   "work through the existing setup checklist. going live stays blocked.",
   "the service is active only after an authorised transition. this preview does not perform that transition.",
@@ -216,7 +220,9 @@ export function telloyaJourneyProgress(input: TelloyaJourneySnapshot): TelloyaJo
       ? "Payment is being verified. A return from Checkout is not payment."
       : payment === "failed"
         ? "The latest payment failed. Do not start setup."
-        : "Recurring payment stays closed until the accepted terms and tax treatment are approved."
+        : input.paymentEligible === false
+          ? "Recurring payment stays closed until the accepted terms and tax treatment are approved."
+          : "Awaiting customer payment — the customer can now complete secure payment."
   } else if (setup !== "active") {
     current = "setup"
     next = "Work through the existing setup checklist. Going live stays blocked."

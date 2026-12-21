@@ -76,6 +76,12 @@ describe("shared customer email", () => {
     const enquiry = `https://customer.profilerelaunch.com/portal/telloya/enquiries/te-${"ab".repeat(32)}`
     expect(trustedCustomerLink(enquiry)).toBe(true)
     expect(trustedCustomerLink(`${enquiry}?x=1`)).toBe(false)
+    const setup = "https://customer.profilerelaunch.com/portal/onboarding/setup"
+    const payments = "https://customer.profilerelaunch.com/portal/payments"
+    expect(trustedCustomerLink(setup)).toBe(true)
+    expect(trustedCustomerLink(payments)).toBe(true)
+    expect(trustedCustomerLink(`${setup}?x=1`)).toBe(false)
+    expect(trustedCustomerLink(`${payments}?x=1`)).toBe(false)
     const rendered = renderCustomerEmail({
       title: "Your quotation",
       blocks: [{ type: "paragraph", text: "Hello," }],

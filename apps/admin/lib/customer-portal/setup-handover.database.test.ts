@@ -902,12 +902,18 @@ describe("commercial post-payment handover", () => {
     expect((unconfirmed?.checklist as Row[]).find(step => step.key === "activation")).toMatchObject({ state: "planned" })
 
     const definition = await rows<{ definition: string }>(
-      `select pg_get_functiondef('admin_private.commercial_setup_handover_v1(uuid)'::regprocedure) as definition`,
+      `select pg_get_functiondef('admin_private.commercial_setup_handover_standard_v1(uuid)'::regprocedure) as definition`,
     )
     const body = definition[0].definition
     expect(body.indexOf("customer_confirmed_at")).toBeGreaterThan(0)
     expect(body.indexOf("Telephone connection verification")).toBeGreaterThan(body.indexOf("confirmation_ready"))
     expect(body.indexOf("preferences_complete := false")).toBeGreaterThan(0)
+    const overlay = await rows<{ definition: string }>(
+      `select pg_get_functiondef('admin_private.commercial_setup_handover_v1(uuid)'::regprocedure) as definition`,
+    )
+    expect(overlay[0].definition).toContain("commercial_setup_handover_standard_v1")
+    expect(overlay[0].definition).toContain("Managed Business Number")
+    expect(overlay[0].definition).not.toContain("customer_confirmed_at")
   })
 
   it("completes the test call only when the owned provision recorded a passed call", async () => {

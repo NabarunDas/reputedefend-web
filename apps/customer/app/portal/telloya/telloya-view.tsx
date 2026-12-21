@@ -207,6 +207,23 @@ export function TelloyaClosed() {
   )
 }
 
+export function TelloyaUsageSetupPanel() {
+  return (
+    <div className="telloya-page">
+      <div className="telloya-state-panel portal-state-panel">
+        <h1>Usage &amp; billing</h1>
+        <p>Your Telloya service is still being set up. Payment history and receipts are available now. Live usage appears after the receptionist is activated.</p>
+        <p className="case-back">
+          <PortalLink className="portal-button" href={withProductContext("/portal/payments", "telloya")}>View payments and receipts</PortalLink>
+        </p>
+        <p className="case-back">
+          <PortalLink className="portal-button secondary" href="/portal/onboarding/setup">Continue setup</PortalLink>
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function numberOrNull(value: number | null | undefined) {
   return typeof value === "number" ? value : null
 }

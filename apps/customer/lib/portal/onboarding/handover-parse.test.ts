@@ -244,4 +244,129 @@ describe("setup handover parser", () => {
       })],
     }))).toBeNull()
   })
+
+  it("rejects the hosted Managed Business Number overlay that the previous projection emitted", () => {
+    const hostedNeeded = {
+      locationId,
+      locationName: "High Street",
+      status: "needed",
+      e164: null,
+      forwardingMode: null,
+      forwardingLabel: null,
+      carrierKnown: false,
+      carrierName: null,
+      instruction: null,
+      instructionVersion: null,
+      notice: "Telloya assigns and configures this business number. You do not need to set up call forwarding.",
+      connectionEvidence: "waiting",
+    }
+    expect(parseSetupHandover(payload({}, {
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [hostedNeeded],
+    }))).toBeNull()
+    expect(parseSetupHandover(payload({}, {
+      state: "shared",
+      sharedCount: 1,
+      locationCount: 1,
+      locations: [{
+        ...hostedNeeded,
+        status: "shared",
+        e164: answeringNumber,
+        connectionEvidence: "allocated",
+      }],
+    }))).toBeNull()
+    expect(parseSetupHandover(payload({}, {
+      state: "shared",
+      sharedCount: 1,
+      locationCount: 1,
+      locations: [{
+        ...hostedNeeded,
+        status: "shared",
+        e164: answeringNumber,
+        connectionEvidence: "verified",
+      }],
+    }))).toBeNull()
+  })
+
+  it("accepts the explicit Managed Business Number contract without weakening shared forwarding", () => {
+    const managed = {
+      locationId,
+      locationName: "High Street",
+      status: "needed",
+      managedNumberState: "awaiting_assignment",
+      assignedNumberE164: null,
+      connectionEvidence: "none",
+      e164: null,
+      forwardingMode: null,
+      forwardingLabel: null,
+      carrierKnown: null,
+      carrierName: null,
+      instruction: null,
+      instructionVersion: null,
+      notice: "Telloya assigns and configures this business number. You do not need to set up call forwarding.",
+    }
+    const awaiting = parseSetupHandover(payload({}, {
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [managed],
+    }))
+    expect(awaiting?.[0].serviceForwarding).toMatchObject({
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+    })
+    expect(awaiting?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      managedNumberState: "awaiting_assignment",
+      assignedNumberE164: null,
+      e164: null,
+      carrierKnown: null,
+      connectionEvidence: "none",
+    })
+    const assigned = parseSetupHandover(payload({}, {
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [{ ...managed, managedNumberState: "assigned", assignedNumberE164: answeringNumber }],
+    }))
+    expect(assigned?.[0].serviceForwarding?.locations[0]).toMatchObject({
+      managedNumberState: "assigned",
+      assignedNumberE164: answeringNumber,
+      e164: null,
+    })
+    const verifying = parseSetupHandover(payload({}, {
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [{ ...managed, managedNumberState: "verifying", assignedNumberE164: answeringNumber }],
+    }))
+    expect(verifying?.[0].serviceForwarding?.locations[0].managedNumberState).toBe("verifying")
+    const ready = parseSetupHandover(payload({}, {
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [{ ...managed, managedNumberState: "ready", assignedNumberE164: answeringNumber }],
+    }))
+    expect(ready?.[0].serviceForwarding?.locations[0].managedNumberState).toBe("ready")
+    expect(JSON.stringify(ready)).not.toMatch(/Do not enable call forwarding yet/)
+    expect(parseSetupHandover(payload({}, {
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [{ ...managed, connectionEvidence: "confirmed" }],
+    }))).toBeNull()
+    expect(parseSetupHandover(payload({}, {
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [managed],
+    }))).toBeNull()
+  })
 })

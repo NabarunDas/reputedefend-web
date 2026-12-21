@@ -5,7 +5,7 @@ import type { BillingDocument } from "../../../../../lib/billing/document"
 import { billingLogo } from "./logo"
 
 export function billingPdfResponse(document: BillingDocument, filename: string) {
-  const pdf = buildBillingPdf(document, billingLogo())
+  const pdf = buildBillingPdf(document, billingLogo(document.brandMark === "telloya" ? "telloya" : "profilerelaunch"))
   return new NextResponse(Buffer.from(pdf), {
     status: 200,
     headers: {

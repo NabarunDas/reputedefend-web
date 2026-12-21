@@ -49,12 +49,18 @@ export type ServiceConfiguration = {
 
 export type ConnectionEvidence = "none" | "guide" | "waiting" | "released" | "confirmed"
 
+export type ManagedNumberState = "awaiting_assignment" | "assigned" | "verifying" | "ready"
+
 export type ServiceForwardingLocation = {
   locationId: string
   locationName: string
   status: "needed" | "draft" | "review" | "shared"
   /** Structured release evidence. Absent only on fixtures built before this field. */
   connectionEvidence?: ConnectionEvidence
+  /** Present only on the Managed Business Number contract. */
+  managedNumberState?: ManagedNumberState
+  /** Assigned Telloya number when allocated. Never a forwarding destination. */
+  assignedNumberE164?: string | null
   e164: string | null
   forwardingMode: "UNANSWERED" | "BUSY" | "UNREACHABLE" | "UNANSWERED_BUSY_UNREACHABLE" | null
   forwardingLabel: string | null
@@ -66,6 +72,7 @@ export type ServiceForwardingLocation = {
 }
 
 export type ServiceForwarding = {
+  connectionMethod?: "existing_forwarding" | "managed_business_number"
   state: "needed" | "review" | "partial" | "shared"
   sharedCount: number
   locationCount: number
@@ -229,6 +236,7 @@ function serviceConfiguration(value: unknown): ServiceConfiguration | null | und
 }
 
 const forwardingNotice = "Do not enable call forwarding yet. Your receptionist is still being prepared and tested. We will tell you when it is ready for the final connection."
+const managedNumberNotice = "Telloya assigns and configures this business number. You do not need to set up call forwarding."
 const forwardingModes = ["UNANSWERED", "BUSY", "UNREACHABLE", "UNANSWERED_BUSY_UNREACHABLE"]
 const guideInstruction = /^Follow the published [A-Za-z0-9][A-Za-z0-9 .'-]{0,120} guide\. Keep the original settings and restore them yourself\. /
 const embeddedNumber = /\+[1-9]\d{7,14}/
@@ -245,10 +253,79 @@ function isGuideInstruction(value: string): boolean {
   return guideInstruction.test(value) && !embeddedNumber.test(value)
 }
 
+function managedNumberState(value: unknown): ManagedNumberState | null {
+  if (value === "awaiting_assignment" || value === "assigned" || value === "verifying" || value === "ready") return value
+  return null
+}
+
+function serviceManagedNumber(row: Record<string, unknown>): ServiceForwarding | undefined {
+  const allowed = ["connectionMethod", "state", "sharedCount", "locationCount", "locations"]
+  if (Object.keys(row).some(key => !allowed.includes(key))) return undefined
+  if (row.connectionMethod !== "managed_business_number") return undefined
+  if (row.state !== "needed") return undefined
+  if (row.sharedCount !== 0) return undefined
+  if (typeof row.locationCount !== "number" || !Number.isInteger(row.locationCount) || row.locationCount < 1) return undefined
+  if (!Array.isArray(row.locations) || row.locations.length !== row.locationCount) return undefined
+  const locations: ServiceForwardingLocation[] = []
+  for (const entry of row.locations) {
+    if (!entry || typeof entry !== "object") return undefined
+    const location = entry as Record<string, unknown>
+    const locationKeys = [
+      "locationId", "locationName", "status", "managedNumberState", "assignedNumberE164",
+      "connectionEvidence", "e164", "forwardingMode", "forwardingLabel", "carrierKnown",
+      "carrierName", "instruction", "instructionVersion", "notice",
+    ]
+    if (Object.keys(location).some(key => !locationKeys.includes(key))) return undefined
+    if (typeof location.locationId !== "string" || !uuid.test(location.locationId)) return undefined
+    if (typeof location.locationName !== "string" || location.locationName.trim().length === 0) return undefined
+    if (location.status !== "needed") return undefined
+    const state = managedNumberState(location.managedNumberState)
+    if (!state) return undefined
+    if (location.notice !== managedNumberNotice) return undefined
+    if (embeddedNumber.test(location.notice) || liveClaim.test(location.notice)) return undefined
+    const evidence = connectionEvidence(location.connectionEvidence)
+    if (evidence !== null && evidence !== "none") return undefined
+    if (location.e164 !== null || location.forwardingMode !== null || location.forwardingLabel !== null) return undefined
+    if (location.carrierKnown !== null || location.carrierName !== null || location.instruction !== null || location.instructionVersion !== null) {
+      return undefined
+    }
+    const assigned = location.assignedNumberE164
+    if (state === "awaiting_assignment") {
+      if (assigned !== null) return undefined
+    } else if (typeof assigned !== "string" || !telephone.test(assigned)) {
+      return undefined
+    }
+    locations.push({
+      locationId: location.locationId,
+      locationName: location.locationName,
+      status: "needed",
+      managedNumberState: state,
+      assignedNumberE164: state === "awaiting_assignment" ? null : assigned as string,
+      connectionEvidence: "none",
+      e164: null,
+      forwardingMode: null,
+      forwardingLabel: null,
+      carrierKnown: null,
+      carrierName: null,
+      instruction: null,
+      instructionVersion: null,
+      notice: managedNumberNotice,
+    })
+  }
+  return {
+    connectionMethod: "managed_business_number",
+    state: "needed",
+    sharedCount: 0,
+    locationCount: row.locationCount,
+    locations,
+  }
+}
+
 function serviceForwarding(value: unknown): ServiceForwarding | null | undefined {
   if (value === undefined || value === null) return null
   if (!value || typeof value !== "object") return undefined
   const row = value as Record<string, unknown>
+  if (row.connectionMethod === "managed_business_number") return serviceManagedNumber(row)
   const allowed = ["state", "sharedCount", "locationCount", "locations"]
   if (Object.keys(row).some(key => !allowed.includes(key))) return undefined
   if (row.state !== "needed" && row.state !== "review" && row.state !== "partial" && row.state !== "shared") return undefined

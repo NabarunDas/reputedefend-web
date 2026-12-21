@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { pendingMigrations } from "../recovery/manifest"
+import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
 import { installTelloyaCatalogueFixture, telloyaCataloguePlans } from "./telloya-catalogue.fixture"
 
 const db = new PGlite()
@@ -261,6 +262,7 @@ beforeAll(async () => {
     "20261220210000_telloya_connection_agreement_v1.sql",
     "20261221120000_telloya_issued_offer_revision_v1.sql",
     "20261221140000_telloya_payment_prepare_managed_number_v1.sql",
+    "20261221180000_telloya_post_payment_setup_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -602,7 +604,14 @@ describe("Managed Business Number database contract", () => {
     expect(serialised).not.toMatch(/Unanswered calls/)
     const customerLocations = (projection.customer as Json).locations as Array<Json>
     expect(customerLocations.every(location => location.forwardingLabel == null && location.instruction == null)).toBe(true)
-    expect(customerLocations.some(location => location.connectionEvidence === "verified")).toBe(true)
+    expect(customerLocations.every(location => location.carrierKnown === null)).toBe(true)
+    expect(customerLocations.every(location => location.connectionEvidence === "none")).toBe(true)
+    expect(customerLocations.every(location => location.e164 == null)).toBe(true)
+    expect(customerLocations.some(location => location.managedNumberState === "ready")).toBe(true)
+    expect(customerLocations.some(location => location.assignedNumberE164 === "+441632960888")).toBe(true)
+    expect((projection.customer as Json).connectionMethod).toBe("managed_business_number")
+    expect((projection.customer as Json).sharedCount).toBe(0)
+    expect((projection.customer as Json).state).toBe("needed")
 
     const session = await portalSession()
     const connection = await rpc<Json>("customer_portal_connection_v1", [session, row.ref])
@@ -715,5 +724,142 @@ describe("Managed Business Number database contract", () => {
       amountMinor: 5899,
     })
     expect(renewal.lines).toEqual(lines)
+  })
+
+  it("projects awaiting assignment without instructing call forwarding", async () => {
+    const row = await seat({ assigned: "+441632960701", destination: "+447700900701", verified: false, released: false })
+    await db.query(
+      `update admin_private.telloya_managed_number_setup
+       set assigned_number_e164 = null,
+           destination_mobile_e164 = null,
+           configuration_status = 'pending',
+           test_result = 'pending',
+           destination_verified = false
+       where subscription_id = $1`,
+      [row.subscription],
+    )
+    const projection = (await rows<{ value: Json }>(
+      `select admin_private.commercial_forwarding_projection_v1($1) as value`,
+      [row.subscription],
+    ))[0].value
+    const customer = projection.customer as Json
+    expect(customer).toMatchObject({
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+    })
+    const locations = customer.locations as Array<Json>
+    expect(locations[0]).toMatchObject({
+      status: "needed",
+      managedNumberState: "awaiting_assignment",
+      assignedNumberE164: null,
+      e164: null,
+      carrierKnown: null,
+      connectionEvidence: "none",
+      forwardingMode: null,
+      notice: "Telloya assigns and configures this business number. You do not need to set up call forwarding.",
+    })
+    const handover = (await rows<{ value: Json }>(
+      `select admin_private.commercial_setup_handover_v1($1) as value`,
+      [row.subscription],
+    ))[0].value
+    expect(JSON.stringify(handover.serviceForwarding)).not.toMatch(/Do not enable call forwarding yet/)
+    expect((handover.serviceForwarding as Json).connectionMethod).toBe("managed_business_number")
+    const session = await portalSession()
+    const portal = await rpc<Json>("customer_portal_setup_handover_v1", [session])
+    const parsed = parseSetupHandover(portal)
+    expect(parsed).not.toBeNull()
+    const managed = parsed?.find(item => item.reference === row.ref)
+    expect(managed?.serviceForwarding).toMatchObject({
+      connectionMethod: "managed_business_number",
+      state: "needed",
+      sharedCount: 0,
+    })
+    expect(managed?.serviceForwarding?.locations[0]).toMatchObject({
+      managedNumberState: "awaiting_assignment",
+      assignedNumberE164: null,
+      e164: null,
+      carrierKnown: null,
+      connectionEvidence: "none",
+    })
+  })
+
+  it("projects assigned and verifying Managed Business Number states without shared forwarding", async () => {
+    const assignedRow = await seat({
+      assigned: "+441632960703",
+      destination: "+447700900703",
+      verified: false,
+      released: false,
+    })
+    const assignedProjection = (await rows<{ value: Json }>(
+      `select admin_private.commercial_forwarding_projection_v1($1) as value`,
+      [assignedRow.subscription],
+    ))[0].value
+    expect(((assignedProjection.customer as Json).locations as Json[])[0]).toMatchObject({
+      managedNumberState: "assigned",
+      assignedNumberE164: "+441632960703",
+      e164: null,
+      carrierKnown: null,
+      connectionEvidence: "none",
+    })
+    await db.query(
+      `update admin_private.telloya_managed_number_setup
+       set configuration_status = 'configured', test_result = 'pending', destination_verified = false
+       where subscription_id = $1`,
+      [assignedRow.subscription],
+    )
+    const verifyingProjection = (await rows<{ value: Json }>(
+      `select admin_private.commercial_forwarding_projection_v1($1) as value`,
+      [assignedRow.subscription],
+    ))[0].value
+    expect(((verifyingProjection.customer as Json).locations as Json[])[0]).toMatchObject({
+      managedNumberState: "verifying",
+      assignedNumberE164: "+441632960703",
+      e164: null,
+      carrierKnown: null,
+      connectionEvidence: "none",
+    })
+    expect(JSON.stringify(verifyingProjection)).not.toMatch(/Do not enable call forwarding yet/)
+  })
+
+  it("queues a Telloya payment confirmation once for a verified initial payment", async () => {
+    const origin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
+    const row = await seat({ assigned: "+441632960702", destination: "+447700900702", verified: false, released: false })
+    try {
+      await db.exec("set session_replication_role = replica")
+      await db.query(
+        `update public.commercial_offer_acceptances
+         set plan_tier = 'Growth', included_minutes = 300, base_amount_minor = 7900,
+             managed_business_number_amount_minor = 999, amount_minor = 8899
+         where subscription_id = $1`,
+        [row.subscription],
+      )
+    } finally {
+      await db.exec("set session_replication_role = origin")
+    }
+    await recordEvidence(row.subscription, 8899, "evt_mbn_pay_confirm_01")
+    const first = await rpc<Json>("telloya_queue_payment_confirmation_v1", [origin, "evt_mbn_pay_confirm_01"])
+    expect(first.status).toBe("queued")
+    const second = await rpc<Json>("telloya_queue_payment_confirmation_v1", [origin, "evt_mbn_pay_confirm_01"])
+    expect(second).toMatchObject({ status: "already_queued", communicationId: first.communicationId })
+    const mail = (await rows<{ subject: string; body_text: string; body_html: string; template_key: string }>(
+      `select subject, body_text, body_html, template_key
+       from public.communications where id = $1`,
+      [first.communicationId],
+    ))[0]
+    expect(mail.template_key).toBe("TELLOYA_PAYMENT_CONFIRMATION")
+    expect(mail.subject).toBe("Your Telloya payment is confirmed")
+    expect(mail.body_text).toContain("Payment received: £88.99")
+    expect(mail.body_text).toContain("Telloya Growth: £79.00/month")
+    expect(mail.body_text).toContain("Managed Business Number: £9.99/month")
+    expect(mail.body_text).toContain("Continue your setup")
+    expect(mail.body_text).toContain(`${origin}/portal/onboarding/setup`)
+    expect(mail.body_text).toContain(`${origin}/portal/payments`)
+    expect(mail.body_text).toContain("The receptionist will not start answering calls until service setup and checks are complete.")
+    expect(mail.body_html).toContain("cid:telloya-logo")
+    expect(mail.body_html).toContain("Continue your setup")
+    expect(mail.body_html).toContain("View your receipt")
+    const unverified = await rpc<Json>("telloya_queue_payment_confirmation_v1", [origin, "evt_never_settled"])
+    expect(unverified).toMatchObject({ status: "denied", reason: "evidence" })
   })
 })

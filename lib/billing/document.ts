@@ -52,6 +52,8 @@ export type BillingDocument = {
   detailHeading: string
   details: BillingRow[]
   notes: string[]
+  /** Visual mark only. Seller legal identity stays ProfileRelaunch Ltd. */
+  brandMark?: "telloya" | "profilerelaunch"
 }
 
 export type SellerFacts = {
@@ -87,6 +89,7 @@ export type BillingDocumentInput = {
   taxBehaviour: RecordedTax
   totalMinor: number
   details?: BillingDetailInput[]
+  brandMark?: "telloya" | "profilerelaunch"
 }
 
 export class BillingDocumentError extends Error {
@@ -303,6 +306,7 @@ export function buildBillingDocument(input: BillingDocumentInput): BillingDocume
     detailHeading: detailHeadingFor(input.kind),
     details,
     notes: notesFor(input.kind, seller),
+    brandMark: input.brandMark === "telloya" ? "telloya" : "profilerelaunch",
   }
 }
 

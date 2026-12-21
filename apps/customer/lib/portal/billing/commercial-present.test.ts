@@ -38,6 +38,7 @@ describe("documentFromCommercialReceipt", () => {
     expect(document?.status).toBe("Paid")
     expect(document?.reference).toBe("CM-26-8E894A")
     expect(document?.seller.name).toBe("ProfileRelaunch Ltd")
+    expect(document?.brandMark).toBe("telloya")
     expect(document?.billTo.name).toBe("ABC Plumbing")
     expect(document?.billTo.email).toBe("accounts@abc.example")
     expect(document?.lines[0]?.description).toBe("Telloya Growth")
@@ -71,6 +72,7 @@ describe("documentFromCommercialReceipt", () => {
       transactionRef: "CM-26-AA1650",
     }))
     expect(document?.lines[0]?.description).toBe("Complete")
+    expect(document?.brandMark).toBe("profilerelaunch")
     expect(document?.billTo.email).toBeUndefined()
     expect(document?.details.some(row => row.label === "Stripe invoice reference")).toBe(false)
     expect(document?.notes).toEqual([

@@ -234,7 +234,7 @@ export function PaymentsView({
                   ) : null}
                   {copy.action === "messages" && copy.actionLabel ? (
                     <p className="portal-actions payments-actions">
-                      <PortalLink className="portal-button secondary" href="/portal/messages">{copy.actionLabel}</PortalLink>
+                      <PortalLink className="portal-button secondary" href={withProductContext("/portal/messages", item.product === "Telloya" ? "telloya" : null)}>{copy.actionLabel}</PortalLink>
                     </p>
                   ) : null}
                 </li>

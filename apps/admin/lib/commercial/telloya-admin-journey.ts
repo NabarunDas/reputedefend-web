@@ -148,6 +148,8 @@ const WORKFLOW_PROMPTS = [
   "awaiting customer payment — the customer can now complete secure payment.",
   "recurring payment stays closed until the accepted terms and tax treatment are approved.",
   "work through the existing setup checklist. going live stays blocked.",
+  "awaiting customer business preferences. going live stays blocked.",
+  "start service setup. going live stays blocked.",
   "the service is active only after an authorised transition. this preview does not perform that transition.",
   "record and verify the purchasing establishment. this is required before approve & send.",
   "arrange customer demonstration",
@@ -225,7 +227,11 @@ export function telloyaJourneyProgress(input: TelloyaJourneySnapshot): TelloyaJo
           : "Awaiting customer payment — the customer can now complete secure payment."
   } else if (setup !== "active") {
     current = "setup"
-    next = "Work through the existing setup checklist. Going live stays blocked."
+    next = setup === "none"
+      ? "Start service setup. Going live stays blocked."
+      : setup === "preparing"
+        ? "Awaiting customer business preferences. Going live stays blocked."
+        : "Work through the existing setup checklist. Going live stays blocked."
   } else {
     current = "active"
     next = "The service is active only after an authorised transition. This preview does not perform that transition."

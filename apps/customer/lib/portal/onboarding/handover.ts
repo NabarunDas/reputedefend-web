@@ -1,6 +1,7 @@
 import "server-only"
 import { cookies } from "next/headers"
 import { backend, tokenHash, validToken } from "@/lib/backend"
+import { customerBackendConfig } from "@/lib/config"
 import { portalSessionCookieName } from "../config"
 import { commercialSetupHandoverReadEnabled } from "./flag"
 import { parseSetupHandover, type HandoverSubscription } from "./handover-parse"
@@ -11,6 +12,7 @@ export type {
   HandoverLocation,
   HandoverPlanTier,
   HandoverSubscription,
+  ManagedNumberState,
   ServiceConfiguration,
   ServiceConfigurationLocation,
   ServiceForwarding,
@@ -36,6 +38,17 @@ export async function loadSetupHandover(): Promise<HandoverRead> {
     if (row == null) return { status: "unauthenticated" }
     const parsed = parseSetupHandover(row)
     if (!parsed) return { status: "unavailable" }
+    const origin = customerBackendConfig()?.origin
+    if (origin && parsed.some(subscription => subscription.financialStatus === "verified")) {
+      try {
+        await backend().rpc("customer_portal_ensure_telloya_payment_confirmation_v1", {
+          p_token_hash: tokenHash(token),
+          p_origin: origin,
+        })
+      } catch {
+        // Queueing is best-effort. Setup Centre still loads from the verified handover.
+      }
+    }
     return { status: "ready", subscriptions: parsed }
   } catch {
     return { status: "unavailable" }

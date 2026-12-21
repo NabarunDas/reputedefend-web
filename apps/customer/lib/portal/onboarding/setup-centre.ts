@@ -1,6 +1,6 @@
 import type { CommercialPaymentConfirmation } from "../payments/commercial-confirmation"
 import { withProductContext } from "../product-context"
-import type { HandoverSubscription } from "./handover"
+import type { HandoverSubscription, ManagedNumberState } from "./handover"
 import type { OfferTier } from "./offer-types"
 import {
   assistanceOpen,
@@ -303,11 +303,13 @@ function nextActionLabelFor(
   next: SetupMilestone | null,
   connectionReleased = false,
   connectionPosture: ConnectionPosture | null = null,
+  managedNumber = false,
 ): string {
   if (activationComplete) return "Service active"
   if (receptionist?.state === "approval_requested") return "Review your receptionist"
   if (receptionist?.state === "changes_requested") return "Changes in progress"
   if (receptionist?.state === "accepted") {
+    if (managedNumber) return "Managed Business Number"
     if (connectionPosture === "assistance") return "Connection assistance"
     if (connectionPosture === "awaiting_verification") return "Awaiting verification"
     return connectionReleased || connectionPosture === "configure" ? "Telephone connection" : "Waiting for Telloya"
@@ -366,10 +368,12 @@ export function presentSetupCentre(
   const configRecorded = config?.state === "recorded"
   const allocation = subscription.serviceAllocation
   const forwarding = subscription.serviceForwarding
-  const phoneInstructionsReady = Boolean(forwarding && forwarding.sharedCount > 0)
+  const managedNumber = forwarding?.connectionMethod === "managed_business_number"
+  const managedState = forwarding?.locations[0]?.managedNumberState ?? null
+  const phoneInstructionsReady = !managedNumber && Boolean(forwarding && forwarding.sharedCount > 0)
   const phonePartial = Boolean(
     (allocation && allocation.state !== "needed")
-    || (forwarding && forwarding.sharedCount > 0 && forwarding.state !== "shared"),
+    || (!managedNumber && forwarding && forwarding.sharedCount > 0 && forwarding.state !== "shared"),
   )
   const test = subscription.serviceTest
   const conversationTestPassed = test?.state === "passed"
@@ -500,28 +504,33 @@ export function presentSetupCentre(
     },
     {
       key: "telephone",
-      label: "Connect your telephone",
+      label: managedNumber ? "Managed Business Number" : "Connect your telephone",
       // Shared forwarding instructions are not proof the line is connected.
+      // Number allocation is not approval to go live.
       state: activationComplete
         ? "complete"
-        : receptionistReview?.state === "accepted"
-          ? ((connectionPosture ?? (connectionReleased ? "configure" : "waiting_telloya")) === "configure" ? "waiting_customer" : "waiting_telloya")
-          : phoneInstructionsReady || phonePartial
-            ? "waiting_telloya"
-            : configRecorded
+        : managedNumber
+          ? "waiting_telloya"
+          : receptionistReview?.state === "accepted"
+            ? ((connectionPosture ?? (connectionReleased ? "configure" : "waiting_telloya")) === "configure" ? "waiting_customer" : "waiting_telloya")
+            : phoneInstructionsReady || phonePartial
               ? "waiting_telloya"
-              : "upcoming",
+              : configRecorded
+                ? "waiting_telloya"
+                : "upcoming",
       detail: activationComplete
         ? "Your telephone connection is part of the active service."
-        : receptionistReview?.state === "accepted" && (connectionPosture === "assistance")
-          ? "This provider is not suitable for standard call forwarding. Message Telloya support. Managed telephony is not offered, and the receptionist is not answering live calls."
-          : receptionistReview?.state === "accepted" && connectionPosture === "awaiting_verification"
-            ? "You have confirmed the configuration. Telloya still has to verify the forwarded call. The receptionist is not answering live calls."
-            : receptionistReview?.state === "accepted" && (connectionReleased || connectionPosture === "configure")
-              ? "You need to configure your telephone. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
-              : receptionistReview?.state === "accepted"
-                ? "Waiting for Telloya. Your receptionist is ready. We are preparing your telephone connection. You do not need to change any settings yet. There is no number to copy yet, and the receptionist is not answering live calls."
-                : "Your telephone connection is next. Nothing to do yet.",
+        : managedNumber
+          ? managedNumberDetail(managedState)
+          : receptionistReview?.state === "accepted" && (connectionPosture === "assistance")
+            ? "This provider is not suitable for standard call forwarding. Message Telloya support. Managed telephony is not offered, and the receptionist is not answering live calls."
+            : receptionistReview?.state === "accepted" && connectionPosture === "awaiting_verification"
+              ? "You have confirmed the configuration. Telloya still has to verify the forwarded call. The receptionist is not answering live calls."
+              : receptionistReview?.state === "accepted" && (connectionReleased || connectionPosture === "configure")
+                ? "You need to configure your telephone. Configuring forwarding is not the connection check, and the receptionist is not answering live calls."
+                : receptionistReview?.state === "accepted"
+                  ? "Waiting for Telloya. Your receptionist is ready. We are preparing your telephone connection. You do not need to change any settings yet. There is no number to copy yet, and the receptionist is not answering live calls."
+                  : "Your telephone connection is next. Nothing to do yet.",
     },
     {
       key: "activation",
@@ -596,6 +605,13 @@ export function presentSetupCentre(
           kind: "deferred",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
           note: "Your feedback is with the setup team. The receptionist is not answering calls.",
+        }
+    : receptionistReview?.state === "accepted" && managedNumber
+      ? {
+          label: "Managed Business Number",
+          kind: "connection",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
+          note: "Telloya assigns and configures this business number. You do not need to set up call forwarding. The receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted" && connectionPosture === "assistance"
       ? {
@@ -716,7 +732,9 @@ export function presentSetupCentre(
   // not a release. The connection page shows the number only after Telloya
   // records a current controlled-test release.
   const forwardingShared = [] as SetupCentreModel["forwardingShared"]
-  const telephoneHelp = subscription.product === "Telloya" && subscription.operationalStatus !== "active"
+  const telephoneHelp = !managedNumber
+    && subscription.product === "Telloya"
+    && subscription.operationalStatus !== "active"
     ? { carrierName: knownForwardingCarrier(subscription) }
     : null
 
@@ -742,6 +760,7 @@ export function presentSetupCentre(
       next,
       connectionReleased,
       connectionPosture,
+      managedNumber,
     ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,
@@ -783,6 +802,19 @@ export function presentSetupCentre(
     telephoneHelp,
     message: subscription.message,
   }
+}
+
+function managedNumberDetail(state: ManagedNumberState | null): string {
+  if (state === "assigned") {
+    return "Telloya has assigned your business number and is configuring it. You do not need to set up call forwarding. The receptionist is not answering live calls."
+  }
+  if (state === "verifying") {
+    return "Telloya is verifying the destination for your Managed Business Number. You do not need to set up call forwarding. The receptionist is not answering live calls."
+  }
+  if (state === "ready") {
+    return "The Managed Business Number connection is ready. Service activation is a separate step, and the receptionist is not answering live calls."
+  }
+  return "Telloya will assign and configure your business number. You do not need to set up call forwarding. The receptionist is not answering live calls."
 }
 
 function knownForwardingCarrier(subscription: HandoverSubscription): string | null {

@@ -447,6 +447,75 @@ describe("presentSetupCentre", () => {
     expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/not ready for activation/i)
   })
 
+  it("never asks a Managed Business Number customer to configure call forwarding", () => {
+    const model = presentSetupCentre({
+      ...base,
+      operationalStatus: "setup_started",
+      serviceForwarding: {
+        connectionMethod: "managed_business_number",
+        state: "needed",
+        sharedCount: 0,
+        locationCount: 1,
+        locations: [{
+          locationId: base.locations[0].locationId,
+          locationName: "Main depot",
+          status: "needed",
+          managedNumberState: "awaiting_assignment",
+          assignedNumberE164: null,
+          connectionEvidence: "none",
+          e164: null,
+          forwardingMode: null,
+          forwardingLabel: null,
+          carrierKnown: null,
+          carrierName: null,
+          instruction: null,
+          instructionVersion: null,
+          notice: "Telloya assigns and configures this business number. You do not need to set up call forwarding.",
+        }],
+      },
+    }, confirmation)
+    expect(model.telephoneHelp).toBeNull()
+    expect(model.forwardingShared).toEqual([])
+    expect(model.milestones.find(step => step.key === "telephone")?.label).toBe("Managed Business Number")
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).toMatch(/You do not need to set up call forwarding/)
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/configure your telephone|call forwarding yet/i)
+    const accepted = presentSetupCentre({
+      ...base,
+      operationalStatus: "setup_started",
+      serviceForwarding: {
+        connectionMethod: "managed_business_number",
+        state: "needed",
+        sharedCount: 0,
+        locationCount: 1,
+        locations: [{
+          locationId: base.locations[0].locationId,
+          locationName: "Main depot",
+          status: "needed",
+          managedNumberState: "assigned",
+          assignedNumberE164: "+441632960888",
+          connectionEvidence: "none",
+          e164: null,
+          forwardingMode: null,
+          forwardingLabel: null,
+          carrierKnown: null,
+          carrierName: null,
+          instruction: null,
+          instructionVersion: null,
+          notice: "Telloya assigns and configures this business number. You do not need to set up call forwarding.",
+        }],
+      },
+    }, confirmation, null, null, null, null, { state: "accepted" })
+    expect(accepted.primaryAction).toMatchObject({
+      label: "Managed Business Number",
+      kind: "connection",
+    })
+    expect(accepted.nextActionLabel).toBe("Managed Business Number")
+    expect(accepted.primaryAction?.note).toMatch(/You do not need to set up call forwarding/)
+    expect(accepted.primaryAction?.note).not.toMatch(/configured forwarding/i)
+    expect(accepted.telephoneHelp).toBeNull()
+    expect(JSON.stringify(accepted)).not.toMatch(/Do not enable call forwarding/)
+  })
+
   it("exposes carrier help without the answering number, and hides it after activation", () => {
     const outstanding = presentSetupCentre({
       ...base,

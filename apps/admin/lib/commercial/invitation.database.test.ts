@@ -515,8 +515,15 @@ describe("admin customer invitation dispatch", () => {
     const sweep = defs.find(item => item.proname === "dev_mail_dispatch_candidates_v1")
     expect(shared?.def).toContain("QUOTE_OFFER")
     expect(shared?.def).toContain("CASE_UPDATE")
-    expect(sweep?.def).toContain("QUOTE_OFFER")
-    expect(sweep?.def).toContain("CASE_UPDATE")
+    const core = (await db.query<{ def: string }>(`
+      select pg_get_functiondef('admin_private.dev_mail_dispatch_candidates_core_v1(integer, text)'::regprocedure) as def
+    `)).rows[0]
+    expect(core?.def).toContain("QUOTE_OFFER")
+    expect(core?.def).toContain("CASE_UPDATE")
+    expect(sweep?.def).toContain("dev_mail_dispatch_candidates_core_v1")
+    expect(sweep?.def).toContain("TELLOYA_PAYMENT_CONFIRMATION")
+    expect(sweep?.def).not.toContain("QUOTE_OFFER")
+    expect(sweep?.def).not.toContain("CASE_UPDATE")
     const row = await ready("unchanged-mail@example.com")
     const issued = await invite(row)
     expect(await rpc("dev_mail_dispatch_claim_v1", [issued.id, origin])).toMatchObject({ status: "denied", reason: "not_send_email" })

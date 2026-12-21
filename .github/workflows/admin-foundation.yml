@@ -30,6 +30,9 @@ jobs:
           sudo rm -f /etc/resolv.conf
           printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf >/dev/null
           getent hosts archive.ubuntu.com security.ubuntu.com azure.archive.ubuntu.com
+          # ubuntu-latest currently ships a Microsoft packages source for 26.04
+          # that 403s. This job only installs Ubuntu postgresql and poppler-utils.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/msprod.list /etc/apt/sources.list.d/microsoft*.list
           sudo apt-get update
           sudo apt-get install -y postgresql poppler-utils
           # GitHub release downloads occasionally return transient 5xx/618; retry before failing the job.

@@ -6,6 +6,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
+import { settleDevSendEmailClaim, type DevSendClaim } from "../communications/dev-send"
+import { createIdempotentMailProvider } from "../communications/mail"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { pendingMigrations } from "../recovery/manifest"
 import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
@@ -21,6 +23,17 @@ const periodStart = "2026-12-01T00:00:00.000Z"
 const periodEnd = "2027-01-01T00:00:00.000Z"
 const nextStart = "2027-01-01T00:00:00.000Z"
 const nextEnd = "2027-02-01T00:00:00.000Z"
+const developOrigin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
+
+const sendSignatures: Record<string, string[]> = {
+  job_complete_v1: ["p_job", "p_lease"],
+  job_fail_v1: ["p_job", "p_lease", "p_error", "p_retryable"],
+  communication_load_send_v1: ["p_communication", "p_content_version"],
+  communication_begin_provider_attempt_v1: ["p_communication", "p_content_version", "p_idempotency_key"],
+  communication_mark_provider_accepted_v1: ["p_communication", "p_provider", "p_provider_message_id", "p_idempotency_key"],
+  communication_mark_acceptance_unknown_v1: ["p_communication", "p_idempotency_key"],
+  communication_mark_provider_rejected_v1: ["p_communication", "p_error", "p_retryable", "p_idempotency_key"],
+}
 const assigned = "+441632960111"
 const destination = "+447700900111"
 const otherAssigned = "+441632960222"
@@ -48,6 +61,57 @@ async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
 async function rpc<T>(name: string, args: unknown[] = []): Promise<T> {
   const sql = `select public.${name}(${args.map((_, index) => `$${index + 1}`).join(",")}) as value`
   return (await db.query<{ value: T }>(sql, args)).rows[0].value
+}
+
+function namedRpc() {
+  return {
+    async rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+      const order = sendSignatures[name] ?? Object.keys(args)
+      return rpc<T>(name, order.map(item => args[item] ?? null))
+    },
+  }
+}
+
+async function privateValue<T>(sql: string, params: unknown[] = []): Promise<T> {
+  return (await db.query<{ value: T }>(sql, params)).rows[0].value
+}
+
+async function priceAcceptance(subscription: string, options: {
+  plan?: string
+  minutes?: number
+  base: number
+  managed?: number | null
+  guardQuantity?: number
+  total: number
+}) {
+  try {
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `update public.commercial_offer_acceptances
+       set plan_tier = $2, included_minutes = $3, base_amount_minor = $4,
+           managed_business_number_amount_minor = $5,
+           guard_included = $6, guard_quantity = $7, guard_unit_amount_minor = $8,
+           amount_minor = $9
+       where subscription_id = $1`,
+      [
+        subscription,
+        options.plan ?? "Growth",
+        options.minutes ?? 300,
+        options.base,
+        options.managed ?? null,
+        (options.guardQuantity ?? 0) > 0,
+        options.guardQuantity ?? 0,
+        (options.guardQuantity ?? 0) > 0 ? 999 : null,
+        options.total,
+      ],
+    )
+    await db.query(
+      `update public.commercial_subscriptions set amount_minor = $2 where id = $1`,
+      [subscription, options.total],
+    )
+  } finally {
+    await db.exec("set session_replication_role = origin")
+  }
 }
 
 function hash(value: string) {
@@ -823,24 +887,12 @@ describe("Managed Business Number database contract", () => {
   })
 
   it("queues a Telloya payment confirmation once for a verified initial payment", async () => {
-    const origin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
     const row = await seat({ assigned: "+441632960702", destination: "+447700900702", verified: false, released: false })
-    try {
-      await db.exec("set session_replication_role = replica")
-      await db.query(
-        `update public.commercial_offer_acceptances
-         set plan_tier = 'Growth', included_minutes = 300, base_amount_minor = 7900,
-             managed_business_number_amount_minor = 999, amount_minor = 8899
-         where subscription_id = $1`,
-        [row.subscription],
-      )
-    } finally {
-      await db.exec("set session_replication_role = origin")
-    }
+    await priceAcceptance(row.subscription, { base: 7900, managed: 999, total: 8899 })
     await recordEvidence(row.subscription, 8899, "evt_mbn_pay_confirm_01")
-    const first = await rpc<Json>("telloya_queue_payment_confirmation_v1", [origin, "evt_mbn_pay_confirm_01"])
+    const first = await rpc<Json>("telloya_queue_payment_confirmation_v1", [developOrigin, "evt_mbn_pay_confirm_01"])
     expect(first.status).toBe("queued")
-    const second = await rpc<Json>("telloya_queue_payment_confirmation_v1", [origin, "evt_mbn_pay_confirm_01"])
+    const second = await rpc<Json>("telloya_queue_payment_confirmation_v1", [developOrigin, "evt_mbn_pay_confirm_01"])
     expect(second).toMatchObject({ status: "already_queued", communicationId: first.communicationId })
     const mail = (await rows<{ subject: string; body_text: string; body_html: string; template_key: string }>(
       `select subject, body_text, body_html, template_key
@@ -852,14 +904,144 @@ describe("Managed Business Number database contract", () => {
     expect(mail.body_text).toContain("Payment received: £88.99")
     expect(mail.body_text).toContain("Telloya Growth: £79.00/month")
     expect(mail.body_text).toContain("Managed Business Number: £9.99/month")
+    expect(mail.body_text).not.toContain("Relaunch Guard")
     expect(mail.body_text).toContain("Continue your setup")
-    expect(mail.body_text).toContain(`${origin}/portal/onboarding/setup`)
-    expect(mail.body_text).toContain(`${origin}/portal/payments`)
+    expect(mail.body_text).toContain(`${developOrigin}/portal/onboarding/setup`)
+    expect(mail.body_text).toContain(`${developOrigin}/portal/payments`)
     expect(mail.body_text).toContain("The receptionist will not start answering calls until service setup and checks are complete.")
     expect(mail.body_html).toContain("cid:telloya-logo")
+    expect(mail.body_html).toContain("background-color:#F7F8F3")
+    expect(mail.body_html).toContain("#10261F")
+    expect(mail.body_html).toContain("#0A6E3C")
     expect(mail.body_html).toContain("Continue your setup")
     expect(mail.body_html).toContain("View your receipt")
-    const unverified = await rpc<Json>("telloya_queue_payment_confirmation_v1", [origin, "evt_never_settled"])
+    expect(await privateValue<string | null>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      ["TELLOYA_PAYMENT_CONFIRMATION", mail.body_text, mail.body_html, developOrigin, row.ref],
+    )).toBeNull()
+    expect(await privateValue<string>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      [
+        "TELLOYA_PAYMENT_CONFIRMATION",
+        mail.body_text.replace(`${developOrigin}/portal/onboarding/setup`, `${developOrigin}/portal/onboarding/setup#t=token`),
+        mail.body_html,
+        developOrigin,
+        row.ref,
+      ],
+    )).toBe("origin")
+    expect(await privateValue<string>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      [
+        "TELLOYA_PAYMENT_CONFIRMATION",
+        mail.body_text.replace(`${developOrigin}/portal/payments`, `${developOrigin}/portal/payments?ref=1`),
+        mail.body_html,
+        developOrigin,
+        row.ref,
+      ],
+    )).toBe("origin")
+    const unverified = await rpc<Json>("telloya_queue_payment_confirmation_v1", [developOrigin, "evt_never_settled"])
     expect(unverified).toMatchObject({ status: "denied", reason: "evidence" })
+  })
+
+  it("itemises purchased Relaunch Guard and refuses a total that does not reconcile", async () => {
+    const row = await seat({ assigned: "+441632960802", destination: "+447700900802", verified: false, released: false })
+    await priceAcceptance(row.subscription, { base: 7900, managed: 999, guardQuantity: 1, total: 9898 })
+    await recordEvidence(row.subscription, 9898, "evt_mbn_pay_guard_01")
+    const queued = await rpc<Json>("telloya_queue_payment_confirmation_v1", [developOrigin, "evt_mbn_pay_guard_01"])
+    expect(queued.status).toBe("queued")
+    const mail = (await rows<{ body_text: string; body_html: string }>(
+      `select body_text, body_html from public.communications where id = $1`,
+      [queued.communicationId],
+    ))[0]
+    expect(mail.body_text).toContain("Payment received: £98.98")
+    expect(mail.body_text).toContain("Telloya Growth: £79.00/month")
+    expect(mail.body_text).toContain("Managed Business Number: £9.99/month")
+    expect(mail.body_text).toContain("Relaunch Guard: 1 location at £9.99 each (£9.99/month)")
+    expect(mail.body_html).toContain("Relaunch Guard: 1 location at £9.99 each (£9.99/month)")
+    expect(mail.body_html).toContain("#10261F")
+    expect(await privateValue<string | null>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      ["TELLOYA_PAYMENT_CONFIRMATION", mail.body_text, mail.body_html, developOrigin, row.ref],
+    )).toBeNull()
+    expect(7900 + 999 + 999).toBe(9898)
+  })
+
+  it("dispatches generated payment confirmation HTML through claim and a mock provider exactly once", async () => {
+    const row = await seat({ assigned: "+441632960804", destination: "+447700900804", verified: false, released: false })
+    await priceAcceptance(row.subscription, { base: 7900, managed: 999, guardQuantity: 2, total: 10897 })
+    await recordEvidence(row.subscription, 10897, "evt_mbn_pay_dispatch_01")
+    await db.query(
+      `insert into admin_private.dev_mail_dispatch_activation(id, active_from, note)
+       values (1, now() - interval '1 day', 'Disposable Telloya payment confirmation dispatch')
+       on conflict (id) do nothing`,
+    )
+    const queued = await rpc<Json>("telloya_queue_payment_confirmation_v1", [developOrigin, "evt_mbn_pay_dispatch_01"])
+    expect(queued.status).toBe("queued")
+    const communicationId = String(queued.communicationId)
+    const mail = (await rows<{ body_text: string; body_html: string }>(
+      `select body_text, body_html from public.communications where id = $1`,
+      [communicationId],
+    ))[0]
+    expect(mail.body_text).toContain("Payment received: £108.97")
+    expect(mail.body_text).toContain("Relaunch Guard: 2 locations at £9.99 each (£19.98/month)")
+    expect(mail.body_html).toContain("background-color:#F7F8F3")
+    expect(await privateValue<string | null>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      ["TELLOYA_PAYMENT_CONFIRMATION", mail.body_text, mail.body_html, developOrigin, row.ref],
+    )).toBeNull()
+    expect(await privateValue<string | null>(
+      "select admin_private.telloya_payment_confirmation_mail_ready_v1($1) as value",
+      [communicationId],
+    )).toBeNull()
+
+    const listed = await rpc<Json>("dev_mail_dispatch_candidates_v1", [20, developOrigin])
+    expect(listed.status).toBe("success")
+    expect((listed.communications as Array<{ communicationId?: string }> | undefined)
+      ?.map(item => item.communicationId)).toContain(communicationId)
+
+    const claimed = await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])
+    expect(claimed).toMatchObject({ status: "success", jobType: "SEND_EMAIL", attempts: 1 })
+    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])).toMatchObject({
+      status: "conflict",
+      reason: "leased",
+    })
+    expect(await rpc<Json>("communication_begin_provider_attempt_v1", [
+      communicationId, 1, String(claimed.idempotencyKey),
+    ])).toMatchObject({ status: "success", providerCallPermitted: true })
+
+    const provider = createIdempotentMailProvider()
+    expect(await settleDevSendEmailClaim({
+      rpc: namedRpc(),
+      claim: claimed as DevSendClaim,
+      provider,
+    })).toBe("succeeded")
+    expect(provider.effects).toBe(1)
+    expect(provider.calls).toBe(1)
+    expect(provider.payloads[0]?.to).toBe("alex.mbn@example.com")
+    expect(provider.payloads[0]?.subject).toBe("Your Telloya payment is confirmed")
+    expect(provider.payloads[0]?.html).toContain("background-color:#F7F8F3")
+    expect(provider.payloads[0]?.html).toContain("Relaunch Guard: 2 locations at £9.99 each (£19.98/month)")
+    expect(provider.payloads[0]?.text).toContain("Payment received: £108.97")
+    expect(await provider.send(provider.payloads[0]!)).toMatchObject({ replay: true })
+    expect(provider.effects).toBe(1)
+    expect(await rpc<Json>("communication_begin_provider_attempt_v1", [
+      communicationId, 1, String(claimed.idempotencyKey),
+    ])).toMatchObject({ status: "success", providerCallPermitted: false })
+    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])).toMatchObject({
+      status: "denied",
+      reason: "already_processed",
+    })
+    expect(await rpc<Json>("telloya_queue_payment_confirmation_v1", [developOrigin, "evt_mbn_pay_dispatch_01"]))
+      .toMatchObject({ status: "already_queued", communicationId })
+    expect((await rows<{ n: number }>(
+      `select count(*)::int as n from public.communications
+       where commercial_subscription_id = $1 and template_key = 'TELLOYA_PAYMENT_CONFIRMATION'
+         and lifecycle is distinct from 'CANCELLED'`,
+      [row.subscription],
+    ))[0].n).toBe(1)
+    expect((await rows<{ delivery_status: string }>(
+      `select delivery_status from public.communications where id = $1`,
+      [communicationId],
+    ))[0].delivery_status).toBe("PROVIDER_ACCEPTED")
   })
 })

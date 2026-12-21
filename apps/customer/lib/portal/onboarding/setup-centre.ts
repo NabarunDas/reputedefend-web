@@ -304,12 +304,13 @@ function nextActionLabelFor(
   connectionReleased = false,
   connectionPosture: ConnectionPosture | null = null,
   managedNumber = false,
+  managedReady = false,
 ): string {
   if (activationComplete) return "Service active"
   if (receptionist?.state === "approval_requested") return "Review your receptionist"
   if (receptionist?.state === "changes_requested") return "Changes in progress"
   if (receptionist?.state === "accepted") {
-    if (managedNumber) return "Managed Business Number"
+    if (managedNumber) return managedReady ? "Waiting for Telloya" : "Managed Business Number"
     if (connectionPosture === "assistance") return "Connection assistance"
     if (connectionPosture === "awaiting_verification") return "Awaiting verification"
     return connectionReleased || connectionPosture === "configure" ? "Telephone connection" : "Waiting for Telloya"
@@ -370,6 +371,7 @@ export function presentSetupCentre(
   const forwarding = subscription.serviceForwarding
   const managedNumber = forwarding?.connectionMethod === "managed_business_number"
   const managedState = forwarding?.locations[0]?.managedNumberState ?? null
+  const managedReady = managedNumber && managedState === "ready"
   const phoneInstructionsReady = !managedNumber && Boolean(forwarding && forwarding.sharedCount > 0)
   const phonePartial = Boolean(
     (allocation && allocation.state !== "needed")
@@ -507,7 +509,7 @@ export function presentSetupCentre(
       label: managedNumber ? "Managed Business Number" : "Connect your telephone",
       // Shared forwarding instructions are not proof the line is connected.
       // Number allocation is not approval to go live.
-      state: activationComplete
+      state: activationComplete || managedReady
         ? "complete"
         : managedNumber
           ? "waiting_telloya"
@@ -537,18 +539,20 @@ export function presentSetupCentre(
       label: "Testing and activation",
       state: activationComplete
         ? "complete"
-        : conversationTestPassed
+        : managedReady || conversationTestPassed
           ? "waiting_telloya"
           : phoneInstructionsReady || configRecorded
             ? "waiting_telloya"
             : "upcoming",
       detail: activationComplete
         ? "Your service is active."
-        : receptionistReview?.state === "accepted"
-          ? "Connection verification is still pending. Telloya is not ready for activation, and the receptionist is not answering live calls."
-          : conversationTestPassed
-            ? "Conversation testing passed. That is separate from telephone connection verification. Final activation still needs confirmation."
-            : "Conversation testing and telephone connection checks happen before activation. Payment does not turn the receptionist on.",
+        : managedReady
+          ? "The Managed Business Number connection is ready. Service activation is a separate step, and the receptionist is not answering live calls."
+          : receptionistReview?.state === "accepted"
+            ? "Connection verification is still pending. Telloya is not ready for activation, and the receptionist is not answering live calls."
+            : conversationTestPassed
+              ? "Conversation testing passed. That is separate from telephone connection verification. Final activation still needs confirmation."
+              : "Conversation testing and telephone connection checks happen before activation. Payment does not turn the receptionist on.",
     },
   ]
 
@@ -605,6 +609,13 @@ export function presentSetupCentre(
           kind: "deferred",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/receptionist`,
           note: "Your feedback is with the setup team. The receptionist is not answering calls.",
+        }
+    : receptionistReview?.state === "accepted" && managedNumber && managedReady
+      ? {
+          label: "Waiting for Telloya",
+          kind: "deferred",
+          href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
+          note: "The Managed Business Number connection is ready. Service activation is a separate step, and the receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted" && managedNumber
       ? {
@@ -761,6 +772,7 @@ export function presentSetupCentre(
       connectionReleased,
       connectionPosture,
       managedNumber,
+      managedReady,
     ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,

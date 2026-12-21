@@ -293,6 +293,7 @@ CREATE FUNCTION admin_private.telloya_payment_confirmation_compose_v1(
   p_plan_label text,
   p_plan_amount text,
   p_managed_amount text,
+  p_guard_text text,
   p_total_amount text,
   p_receipt_ref text,
   p_customer_name text
@@ -333,6 +334,10 @@ BEGIN
       WHEN nullif(btrim(coalesce(p_managed_amount, '')), '') IS NULL THEN ''
       ELSE E'\nManaged Business Number: ' || p_managed_amount
     END
+    || CASE
+      WHEN nullif(btrim(coalesce(p_guard_text, '')), '') IS NULL THEN ''
+      ELSE E'\n' || p_guard_text
+    END
     || E'\nReceipt reference: ' || p_receipt_ref
     || E'\n\nThe receptionist will not start answering calls until service setup and checks are complete.'
     || E'\n\nContinue your setup'
@@ -370,6 +375,11 @@ BEGIN
       ELSE '<p style="margin:0 0 8px 0;font-size:16px;line-height:1.6;">Managed Business Number: '
         || admin_private.telloya_offer_html_v1(p_managed_amount) || '</p>'
     END
+    || CASE
+      WHEN nullif(btrim(coalesce(p_guard_text, '')), '') IS NULL THEN ''
+      ELSE '<p style="margin:0 0 8px 0;font-size:16px;line-height:1.6;">'
+        || admin_private.telloya_offer_html_v1(p_guard_text) || '</p>'
+    END
     || '<p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;">Receipt reference: '
     || admin_private.telloya_offer_html_v1(p_receipt_ref) || '</p>'
     || '<p style="margin:0 0 16px 0;font-size:16px;line-height:1.6;">The receptionist will not start answering calls until service setup and checks are complete.</p>'
@@ -389,7 +399,7 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION admin_private.telloya_payment_confirmation_compose_v1(text, text, text, text, text, text, text)
+REVOKE ALL ON FUNCTION admin_private.telloya_payment_confirmation_compose_v1(text, text, text, text, text, text, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION admin_private.telloya_payment_confirmation_origin_ok_v1(text)
   FROM PUBLIC, anon, authenticated, service_role;
@@ -412,6 +422,9 @@ DECLARE
   v_comm public.communications;
   v_template_version integer;
   v_managed text;
+  v_guard text;
+  v_managed_minor integer := 0;
+  v_guard_minor integer := 0;
 BEGIN
   IF NOT admin_private.telloya_payment_confirmation_origin_ok_v1(p_origin) THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'origin');
@@ -489,15 +502,29 @@ BEGIN
     ELSE 'Telloya'
   END;
   IF acceptance.managed_business_number_included THEN
-    v_managed := admin_private.telloya_gbp_v1(acceptance.managed_business_number_amount_minor) || '/month';
+    v_managed_minor := coalesce(acceptance.managed_business_number_amount_minor, 0);
+    v_managed := admin_private.telloya_gbp_v1(v_managed_minor) || '/month';
   ELSE
     v_managed := NULL;
+  END IF;
+  IF acceptance.guard_included AND acceptance.guard_quantity > 0 THEN
+    v_guard_minor := coalesce(acceptance.guard_unit_amount_minor, 0) * acceptance.guard_quantity;
+    v_guard := 'Relaunch Guard: ' || acceptance.guard_quantity::text
+      || CASE WHEN acceptance.guard_quantity = 1 THEN ' location' ELSE ' locations' END
+      || ' at ' || admin_private.telloya_gbp_v1(acceptance.guard_unit_amount_minor)
+      || ' each (' || admin_private.telloya_gbp_v1(v_guard_minor) || '/month)';
+  ELSE
+    v_guard := NULL;
+  END IF;
+  IF acceptance.base_amount_minor + v_managed_minor + v_guard_minor IS DISTINCT FROM evidence.amount_minor THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'composition');
   END IF;
   v_composed := admin_private.telloya_payment_confirmation_compose_v1(
     p_origin,
     v_plan,
     admin_private.telloya_gbp_v1(acceptance.base_amount_minor) || '/month',
     v_managed,
+    v_guard,
     admin_private.telloya_gbp_v1(evidence.amount_minor),
     admin_private.customer_portal_commercial_transaction_ref_v1(evidence.id, evidence.created_at),
     v_name
@@ -700,6 +727,7 @@ SET search_path = ''
 AS $fn$
 DECLARE
   body text := coalesce(p_text, '') || ' ' || coalesce(p_html, '');
+  url text;
   setup_text text;
   setup_html text;
   receipt_text text;
@@ -708,15 +736,11 @@ DECLARE
   setup_count_html integer;
   receipt_count_text integer;
   receipt_count_html integer;
+  v_setup text;
+  v_receipt text;
 BEGIN
   IF p_template IS DISTINCT FROM 'TELLOYA_PAYMENT_CONFIRMATION' THEN
     RETURN admin_private.dev_mail_link_reason_core_v1(p_template, p_text, p_html, p_origin, p_case_ref);
-  END IF;
-  IF position('#t=' in coalesce(p_text, '')) > 0 OR position('#t=' in coalesce(p_html, '')) > 0 THEN
-    RETURN 'origin';
-  END IF;
-  IF position('?' in body) > 0 OR position('#' in body) > 0 THEN
-    RETURN 'origin';
   END IF;
   IF position('/action/' IN body) > 0 OR position('/portal/cases/' IN body) > 0 THEN
     RETURN 'origin';
@@ -724,6 +748,40 @@ BEGIN
   IF p_origin IS NULL OR NOT admin_private.telloya_payment_confirmation_origin_ok_v1(p_origin) THEN
     RETURN 'origin';
   END IF;
+  v_setup := p_origin || '/portal/onboarding/setup';
+  v_receipt := p_origin || '/portal/payments';
+  -- Query strings and fragments are validated on extracted URLs only.
+  -- CSS hex colours in the HTML body are not URL fragments.
+  FOR url IN
+    SELECT m[1] FROM regexp_matches(body, 'https?://[^[:space:]<>"]+', 'g') AS m
+  LOOP
+    IF left(url, 8) IS DISTINCT FROM 'https://'
+      OR position('?' in url) > 0
+      OR position('#' in url) > 0
+    THEN
+      RETURN 'origin';
+    END IF;
+    IF url IN (
+      'https://profilerelaunch.com',
+      'https://profilerelaunch.com/',
+      'https://www.profilerelaunch.com',
+      'https://www.profilerelaunch.com/',
+      'https://profilerelaunch.com/brand/profile-relaunch-logo.png',
+      'https://telloya.com',
+      'https://telloya.com/',
+      'https://www.telloya.com',
+      'https://www.telloya.com/',
+      'https://telloya.com/brand/telloya-connected-t-lockup-email.png'
+    ) THEN
+      CONTINUE;
+    END IF;
+    IF NOT (url = p_origin OR left(url, length(p_origin) + 1) = p_origin || '/') THEN
+      RETURN 'foreign_link';
+    END IF;
+    IF url IS DISTINCT FROM v_setup AND url IS DISTINCT FROM v_receipt THEN
+      RETURN 'origin';
+    END IF;
+  END LOOP;
   SELECT count(*) INTO setup_count_text
   FROM regexp_matches(coalesce(p_text, ''), 'https://[^[:space:]<>"]+/portal/onboarding/setup', 'g');
   SELECT count(*) INTO setup_count_html
@@ -742,8 +800,8 @@ BEGIN
     OR receipt_count_html IS DISTINCT FROM 1
     OR setup_text IS DISTINCT FROM setup_html
     OR receipt_text IS DISTINCT FROM receipt_html
-    OR setup_text IS DISTINCT FROM p_origin || '/portal/onboarding/setup'
-    OR receipt_text IS DISTINCT FROM p_origin || '/portal/payments'
+    OR setup_text IS DISTINCT FROM v_setup
+    OR receipt_text IS DISTINCT FROM v_receipt
   THEN
     RETURN 'origin';
   END IF;

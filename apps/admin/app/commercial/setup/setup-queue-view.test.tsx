@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { SetupCustomerList } from "./setup-customer-list"
-import { SetupQueueView } from "./setup-queue-view"
+import { ReleaseTestNumber, SetupQueueView } from "./setup-queue-view"
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
@@ -1930,5 +1930,76 @@ describe("a completed conversation is offered for assessment after sign-in", () 
     })]))
     expect(screen.queryByRole("button", { name: "Start controlled test" })).toBeNull()
     expect(screen.getByText(/attempt allowance for this location is used/)).toBeTruthy()
+  })
+})
+
+describe("release test number", () => {
+  const allocated: SetupQueueItem = {
+    ...item,
+    operationalStatus: "setup_started",
+    customerDisplay: "Setup in progress",
+    nextAction: "Record forwarding instructions",
+    setupStartedAt: "2026-11-05T09:15:00.000Z",
+    allocationProgress: {
+      recordedCount: 1,
+      reviewCount: 0,
+      locationCount: 1,
+      locations: [{
+        locationId: "a033a000-0000-4000-8000-000000000021",
+        locationName: "High Street",
+        status: "recorded",
+        allocationVersion: 1,
+        configurationVersion: 1,
+        preferenceVersion: 1,
+        provisionVersion: 3,
+        environment: "dev",
+        agentRef: "agent-high-01",
+        e164: "+447380328705",
+        allocationRef: "evidence-high-01",
+        verificationBasis: "OPERATOR_ATTESTED",
+        attestation: "The operator recorded the assigned number.",
+        recordedAt: "2026-11-05T10:00:00.000Z",
+      }],
+    },
+  }
+
+  it("requires confirmation and an audit reason before releasing a DEV test number", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ message: "The DEV test number is released. Historical records stay. Register it against another DEV customer with the existing allocation command. The number was not deleted at the provider." }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<ReleaseTestNumber item={allocated} providerLane="dev" />)
+    fireEvent.click(screen.getByRole("button", { name: "Release test number" }))
+    const panel = screen.getByRole("region", { name: "Release DEV test number for VC-26-HND2AB" })
+    expect(panel).toHaveTextContent("does not buy or delete a number")
+    expect(panel).toHaveTextContent("+447380328705")
+    fireEvent.click(within(panel).getByRole("button", { name: "Confirm release" }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    fireEvent.change(within(panel).getByLabelText("Audit reason"), {
+      target: { value: "Release this DEV test number so another test customer can receive it." },
+    })
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /DEV test number should be released/ }))
+    fireEvent.click(within(panel).getByRole("button", { name: "Confirm release" }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/commercial/release-test-number")
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      subscriptionId: allocated.subscriptionId,
+      version: allocated.subscriptionVersion,
+      locationId: "a033a000-0000-4000-8000-000000000021",
+      allocationVersion: 1,
+      provisionVersion: 3,
+      e164: "+447380328705",
+      environment: "dev",
+      reason: "Release this DEV test number so another test customer can receive it.",
+      staffConfirmed: true,
+      confirmRelease: true,
+    })
+  })
+
+  it("does not offer release on the production lane", () => {
+    render(<ReleaseTestNumber item={allocated} providerLane="production" explainUnavailable />)
+    expect(screen.queryByRole("button", { name: "Release test number" })).toBeNull()
+    expect(screen.getByText("Test numbers can only be released on the DEV lane.")).toBeTruthy()
   })
 })

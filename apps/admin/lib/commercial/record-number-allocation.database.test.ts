@@ -117,7 +117,7 @@ async function offer(
   business: string,
   locations: string[],
   amount: number,
-  extras: { managed?: boolean } = {},
+  extras: { managed?: boolean; customer?: string; email?: string } = {},
 ) {
   const ref = nextRef()
   const terms = `${product}-BEG-${ref.slice(-4)}`
@@ -156,7 +156,7 @@ async function offer(
       id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
       amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref
     ) values ($1, $2, $3, $4, 'VOICE', $5, 'BILLABLE', 'DRAFT', $6, 'GBP', 'NOT_APPLICABLE', 'MONTH', $7)`,
-    [subscription, ref, alex, business, id, amount, terms],
+    [subscription, ref, extras.customer ?? alex, business, id, amount, terms],
   )
   await db.query(
     `insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
@@ -182,8 +182,8 @@ async function offer(
   await db.query(
     `insert into public.onboarding_requests(
       id, customer_id, business_id, email_snapshot, product_code, plan_family, state, commercial_subscription_id
-    ) values ($1, $2, $3, 'alex.begin@example.com', $4, 'VOICE', 'OFFERED', $5)`,
-    [request, alex, business, product, subscription],
+    ) values ($1, $2, $3, $6, $4, 'VOICE', 'OFFERED', $5)`,
+    [request, extras.customer ?? alex, business, product, subscription, extras.email ?? "alex.begin@example.com"],
   )
   for (const location of locations) {
     await db.query(
@@ -210,7 +210,7 @@ async function offer(
     [subscription],
   )
   return {
-    subscription, ref, amount, product, business, request, locations,
+    subscription, ref, amount, product, business, request, locations, customer: extras.customer ?? alex,
     version: versionRow[0].record_version,
     managed: extras.managed === true,
     conditions: {
@@ -247,31 +247,40 @@ async function prepareCheckout(options: {
   locations?: string[]
   amount?: number
   managed?: boolean
+  customer?: string
+  email?: string
+  portalSession?: string
+  stripeCustomerId?: string
 } = {}) {
   const product = options.product ?? "TELLOYA"
+  const customer = options.customer ?? alex
+  const email = options.email ?? (customer === blake ? "blake.begin@example.com" : "alex.begin@example.com")
+  const portal = options.portalSession ?? session
+  const mappedStripe = options.stripeCustomerId
+    ?? (customer === blake ? `cus_${customer.replace(/-/g, "").slice(0, 14)}` : stripeCustomer)
   const ids = stripeIds()
   const prepared = await offer(
     product,
     options.business ?? (product === "COMPLETE" ? kitchen : bakery),
     options.locations ?? (product === "COMPLETE" ? [oven, counter] : [high, dock]),
     options.amount ?? (options.managed ? 8899 : product === "COMPLETE" ? 14900 : 7900),
-    { managed: options.managed },
+    { managed: options.managed, customer, email },
   )
   const accepted = await rpc<Row>("customer_portal_commercial_offer_command_v1", [
-    session, randomUUID(), prepared.ref, JSON.stringify(consent(prepared)),
+    portal, randomUUID(), prepared.ref, JSON.stringify(consent(prepared)),
   ])
   if (accepted?.status !== "success") throw new Error(`accept ${JSON.stringify(accepted)}`)
-  const started = await rpc<Row>("customer_portal_commercial_payment_prepare_v1", [session, randomUUID(), prepared.ref])
+  const started = await rpc<Row>("customer_portal_commercial_payment_prepare_v1", [portal, randomUUID(), prepared.ref])
   if (started?.status !== "success") throw new Error(`prepare ${JSON.stringify(started)}`)
   const priced = await rpc<Row>("commercial_payment_record_price_v1", [started.priceOperationId, ids.priceId, `prod_${ids.priceId.slice(6, 18)}`])
   if (priced?.status !== "success") throw new Error(`price ${JSON.stringify(priced)}`)
   await db.query(
     `insert into public.stripe_customer_maps(customer_id, stripe_customer_id) values ($1, $2) on conflict (customer_id) do nothing`,
-    [alex, stripeCustomer],
+    [customer, mappedStripe],
   )
   const recorded = await rpc<Row>("commercial_payment_record_checkout_v1", [started.providerOperationId, ids.sessionId])
   if (recorded?.status !== "success") throw new Error(`checkout ${JSON.stringify(recorded)}`)
-  return { prepared, started, ...ids, amount: prepared.amount }
+  return { prepared, started, ...ids, amount: prepared.amount, stripeCustomerId: mappedStripe }
 }
 
 function facts(armed: Awaited<ReturnType<typeof prepareCheckout>>, overrides: Record<string, unknown> = {}) {
@@ -279,7 +288,7 @@ function facts(armed: Awaited<ReturnType<typeof prepareCheckout>>, overrides: Re
     eventId: armed.eventId,
     invoiceId: armed.invoiceId,
     checkoutSessionId: armed.sessionId,
-    stripeCustomerId: stripeCustomer,
+    stripeCustomerId: armed.stripeCustomerId,
     stripeSubscriptionId: armed.stripeSubscriptionId,
     checkoutSubscriptionId: armed.stripeSubscriptionId,
     stripePriceId: armed.priceId,
@@ -303,12 +312,12 @@ function facts(armed: Awaited<ReturnType<typeof prepareCheckout>>, overrides: Re
     cancelAtPeriodEnd: false,
     schedulePresent: false,
     subscriptionLivemode: false,
-    subscriptionCustomerId: stripeCustomer,
+    subscriptionCustomerId: armed.stripeCustomerId,
     subscriptionPriceId: armed.priceId,
     subscriptionQuantity: 1,
     subscriptionPeriodStart: periodStart,
     subscriptionPeriodEnd: periodEnd,
-    commercialCustomerId: alex,
+    commercialCustomerId: armed.prepared.customer ?? alex,
     commercialSubscriptionId: armed.prepared.subscription,
     acceptanceId: String(armed.started.acceptanceId),
     checkoutOperationId: String(armed.started.providerOperationId),
@@ -316,13 +325,13 @@ function facts(armed: Awaited<ReturnType<typeof prepareCheckout>>, overrides: Re
     checkoutStatus: "complete",
     checkoutPaymentStatus: "paid",
     checkoutLivemode: false,
-    checkoutCustomerId: stripeCustomer,
+    checkoutCustomerId: armed.stripeCustomerId,
     conflictingMetadata: false,
-    checkoutMetadataCustomerId: alex,
+    checkoutMetadataCustomerId: armed.prepared.customer ?? alex,
     checkoutMetadataSubscriptionId: armed.prepared.subscription,
     checkoutMetadataAcceptanceId: String(armed.started.acceptanceId),
     checkoutMetadataOperationId: String(armed.started.providerOperationId),
-    subscriptionMetadataCustomerId: alex,
+    subscriptionMetadataCustomerId: armed.prepared.customer ?? alex,
     subscriptionMetadataSubscriptionId: armed.prepared.subscription,
     subscriptionMetadataAcceptanceId: String(armed.started.acceptanceId),
     subscriptionMetadataOperationId: String(armed.started.providerOperationId),
@@ -333,7 +342,7 @@ function facts(armed: Awaited<ReturnType<typeof prepareCheckout>>, overrides: Re
 async function pay(options: Parameters<typeof prepareCheckout>[0] = {}) {
   const armed = await prepareCheckout(options)
   await rpc("payment_receive_stripe_event_v1", [armed.eventId, "invoice.paid", armed.invoiceId, false])
-  const leased = await rpc<Row>("commercial_payment_invoice_claim_v1", [armed.eventId, armed.priceId, stripeCustomer])
+  const leased = await rpc<Row>("commercial_payment_invoice_claim_v1", [armed.eventId, armed.priceId, armed.stripeCustomerId])
   const settled = await rpc<Row>("commercial_payment_settle_initial_invoice_v1", [
     leased.jobId, leased.leaseToken, JSON.stringify(facts(armed)),
   ])
@@ -371,7 +380,10 @@ async function begin(armed: Awaited<ReturnType<typeof pay>>, request = randomUUI
     request,
     armed.prepared.subscription,
     version ?? current.subscription_version,
-    JSON.stringify(commandPayload(current, armed.prepared.business, extra)),
+    JSON.stringify(commandPayload(current, armed.prepared.business, {
+      customerId: armed.prepared.customer,
+      ...extra,
+    })),
   ])
 }
 
@@ -566,7 +578,7 @@ async function confirm(
 ) {
   const current = await versions(armed.prepared.subscription)
   const body = preferenceBody(current, armed.prepared.business, location, options.version ?? 0, options.patch)
-  if (options.customerId) body.customerId = options.customerId
+  body.customerId = options.customerId ?? armed.prepared.customer ?? alex
   return rpc<Row>("admin_commercial_confirm_preferences_v1", [
     adminToken,
     options.request ?? randomUUID(),
@@ -619,7 +631,7 @@ async function configure(
   }
   if (options.drop) delete provider[options.drop]
   const body: Record<string, unknown> = {
-    customerId: options.customerId ?? alex,
+    customerId: options.customerId ?? armed.prepared.customer ?? alex,
     businessId: armed.prepared.business,
     onboardingRequestId: current.request_id,
     onboardingVersion: current.request_version,
@@ -672,7 +684,7 @@ async function allocate(
   }
   if (options.drop) delete provider[options.drop]
   const body: Record<string, unknown> = {
-    customerId: options.customerId ?? alex,
+    customerId: options.customerId ?? armed.prepared.customer ?? alex,
     businessId: armed.prepared.business,
     onboardingRequestId: current.request_id,
     onboardingVersion: current.request_version,
@@ -1239,7 +1251,7 @@ async function instruct(
   }
   if (options.drop) delete instruction[options.drop]
   const body = {
-    customerId: options.customerId ?? alex,
+    customerId: options.customerId ?? armed.prepared.customer ?? alex,
     businessId: armed.prepared.business,
     onboardingRequestId: current.request_id,
     onboardingVersion: current.request_version,
@@ -1616,7 +1628,7 @@ async function verify(
   if (options.dropEvidence) delete evidence[options.dropEvidence]
   if (options.dropQa) delete qa[options.dropQa]
   const body = options.body ?? {
-    customerId: options.customerId ?? alex,
+    customerId: options.customerId ?? armed.prepared.customer ?? alex,
     businessId: armed.prepared.business,
     onboardingRequestId: current.request_id,
     onboardingVersion: current.request_version,
@@ -6131,3 +6143,319 @@ describe("connection preparation draft and record", () => {
     )).toEqual([{ provider: "unconfirmed" }])
   })
 })
+
+const releaseSqlPath = new URL("../../../../supabase/migrations/20261222210000_telloya_dev_test_number_release_v1.sql", import.meta.url)
+const releaseReason = "Release this DEV test number so another test customer can receive it."
+const testNumber = "+447380328705"
+
+async function latestAllocation(subscription: string, location: string) {
+  return (await rows<{ id: string; version: number; e164: string; agent_ref: string }>(
+    `select id::text as id, version, e164, agent_ref
+     from admin_private.commercial_location_allocations
+     where subscription_id = $1 and location_id = $2
+     order by version desc limit 1`,
+    [subscription, location],
+  ))[0]
+}
+
+async function releaseNumber(
+  armed: Awaited<ReturnType<typeof pay>>,
+  location: string,
+  options: {
+    request?: string
+    token?: string
+    subscriptionVersion?: number
+    allocationVersion?: number
+    provisionVersion?: number
+    e164?: string
+    reason?: string
+    staffConfirmed?: boolean
+    confirmRelease?: boolean
+  } = {},
+) {
+  const current = await versions(armed.prepared.subscription)
+  const allocation = await latestAllocation(armed.prepared.subscription, location)
+  const body: Record<string, unknown> = {
+    allocationVersion: options.allocationVersion ?? allocation?.version ?? 1,
+    confirmRelease: options.confirmRelease ?? true,
+    e164: options.e164 ?? allocation?.e164 ?? testNumber,
+    environment: "dev",
+    locationId: location,
+    provisionVersion: options.provisionVersion ?? await provisionVersion(armed.prepared.subscription, location),
+    reason: options.reason ?? releaseReason,
+    staffConfirmed: options.staffConfirmed ?? true,
+  }
+  return rpc<Row>("admin_commercial_release_test_number_v1", [
+    options.token ?? adminToken,
+    options.request ?? randomUUID(),
+    armed.prepared.subscription,
+    options.subscriptionVersion ?? current.subscription_version,
+    JSON.stringify(body),
+  ])
+}
+
+async function ingestCall(callId: string, toNumber: string, agentId: string) {
+  return rpc<Row>("telloya_operational_ingest_event_v1", [JSON.stringify({
+    environment: "dev",
+    event: "call_analyzed",
+    callId,
+    bodySha256: hash(`body:${callId}`),
+    toNumber,
+    agentId,
+    callScope: "customer_phone",
+    durationSeconds: 90,
+    disconnectionReason: "user_hangup",
+    providerError: false,
+    callerName: "Ada Baker",
+    callbackNumber: "+447700900123",
+    serviceRequested: "Boiler repair",
+    jobLocation: "SW1A 1AA",
+    callbackWindow: "Tomorrow morning",
+    summary: "Caller asked about a boiler repair.",
+    incomplete: false,
+    callStatus: "completed",
+    finalised: true,
+    finalisedBy: "analysis",
+    createdAt: "2026-12-05T12:01:30.000Z",
+    endedAt: "2026-12-05T12:01:30.000Z",
+    enquiryKind: "actionable_enquiry",
+    followUpRequested: true,
+    captureComplete: true,
+    capturedAnswers: { preferred_time: "Tomorrow morning" },
+    analysisPending: false,
+  })])
+}
+
+describe("audited DEV test-number release", () => {
+  it("keeps the command source-only, service-role only, and off Retell", async () => {
+    const source = readFileSync(releaseSqlPath, "utf8")
+    expect(source).toContain("Do not apply 20261222210000 to hosted DEV")
+    expect(source).toContain("Do not apply 20261222210000 to Production")
+    expect(source).toContain("admin_commercial_release_test_number_v1")
+    expect(source).toContain("commercial_provider_number_occupancies")
+    expect(source).toContain("release_test_number")
+    expect(source).toContain("AND binding.released_at IS NULL")
+    expect(source).not.toMatch(/\bretell\b|\bResend\b|voice_id/i)
+    expect(source).not.toContain("DELETE FROM admin_private.commercial_location_allocations")
+    expect(source).not.toContain("DELETE FROM public.commercial_payment_evidence")
+    expect(source).not.toContain("state = 'LIVE'")
+    const privilege = await rows<{ anon: boolean; authenticated: boolean; service: boolean }>(
+      `select has_function_privilege('anon', 'public.admin_commercial_release_test_number_v1(text, uuid, uuid, integer, jsonb)', 'execute') as anon,
+              has_function_privilege('authenticated', 'public.admin_commercial_release_test_number_v1(text, uuid, uuid, integer, jsonb)', 'execute') as authenticated,
+              has_function_privilege('service_role', 'public.admin_commercial_release_test_number_v1(text, uuid, uuid, integer, jsonb)', 'execute') as service`,
+    )
+    expect(privilege[0]).toEqual({ anon: false, authenticated: false, service: true })
+  })
+
+  it("releases a DEV number, preserves history, and lets another DEV customer receive it", async () => {
+    const first = await ready([high])
+    expect(await allocate(first, high, { agentRef: "agent-0021", e164: testNumber, allocationRef: "evidence-abc-01" })).toMatchObject({
+      status: "success",
+      allocationVersion: 1,
+      provisionState: "FORWARDING_REQUIRED",
+    })
+    const firstCall = await ingestCall("call_abc_released_01", testNumber, "agent-0021")
+    expect(firstCall).toMatchObject({ outcome: "unknown_binding" })
+    const payments = await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_payment_evidence where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const approvals = await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_offer_acceptances where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const allocationsBefore = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_location_allocations where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const eventsBefore = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.onboarding_request_events where onboarding_request_id = $1",
+      [first.prepared.request],
+    )
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.telloya_voice_leads(environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status, finalised, finalised_by, created_at, call_scope)
+       values ('dev', $1, $2, 'call_abc_history_01', 'ABC Plumbing asked about a boiler visit.', false, 'completed', true, 'analysis', now(), 'customer_phone')`,
+      [bakery, high],
+    )
+    await db.query(
+      `insert into public.telloya_voice_event_receipts(environment, provider_call_ref, event_type, body_sha256, processing_status)
+       values ('dev', 'call_abc_history_01', 'call_analyzed', $1, 'accepted')`,
+      ["cd".repeat(32)],
+    )
+    await db.exec("set local session_replication_role = origin")
+    const leadsBefore = await rows<{ count: number }>(
+      "select count(*)::int as count from public.telloya_voice_leads where provider_call_ref = 'call_abc_history_01' and location_id = $1",
+      [high],
+    )
+    expect(payments[0].count).toBeGreaterThan(0)
+    expect(approvals[0].count).toBe(1)
+    expect(allocationsBefore[0].count).toBe(1)
+    expect(leadsBefore[0].count).toBe(1)
+    const released = await releaseNumber(first, high)
+    expect(released).toMatchObject({
+      status: "success",
+      e164: testNumber,
+      environment: "dev",
+      provisionState: "NUMBER_REQUIRED",
+      routingActive: false,
+    })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_provider_number_owners where e164 = $1",
+      [testNumber],
+    )).toEqual([{ count: 0 }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_provider_number_occupancies where e164 = $1 and environment = 'dev'",
+      [testNumber],
+    )).toEqual([{ count: 1 }])
+    expect(await rows<{ state: string; allocated: string | null; binding: string | null; configured: string | null }>(
+      `select state, number_allocated_at::text as allocated, provider_binding_ref as binding, agent_configured_at::text as configured
+       from public.service_provisions where location_id = $1`,
+      [high],
+    )).toEqual([expect.objectContaining({ state: "NUMBER_REQUIRED", allocated: null, binding: null })])
+    expect((await rows<{ configured: string | null }>(
+      "select agent_configured_at::text as configured from public.service_provisions where location_id = $1",
+      [high],
+    ))[0].configured).toBeTruthy()
+    expect(await rows<{ complete: boolean }>(
+      "select (admin_private.commercial_allocation_projection_v1($1) ->> 'complete')::boolean as complete",
+      [first.prepared.subscription],
+    )).toEqual([{ complete: false }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_payment_evidence where subscription_id = $1",
+      [first.prepared.subscription],
+    )).toEqual(payments)
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_offer_acceptances where subscription_id = $1",
+      [first.prepared.subscription],
+    )).toEqual(approvals)
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_location_allocations where subscription_id = $1",
+      [first.prepared.subscription],
+    )).toEqual(allocationsBefore)
+    expect(await rows<{ business: string; location: string; scope: string }>(
+      `select business_id::text as business, location_id::text as location, call_scope as scope
+       from public.telloya_voice_leads where provider_call_ref = 'call_abc_history_01'`,
+    )).toEqual([{ business: bakery, location: high, scope: "customer_phone" }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.telloya_voice_event_receipts where provider_call_ref = 'call_abc_history_01'",
+    )).toEqual([{ count: 1 }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_test_number_releases where e164 = $1 and subscription_id = $2",
+      [testNumber, first.prepared.subscription],
+    )).toEqual([{ count: 1 }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.onboarding_request_events where onboarding_request_id = $1",
+      [first.prepared.request],
+    )).toEqual([{ count: eventsBefore[0].count + 1 }])
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.onboarding_request_events
+       where onboarding_request_id = $1 and operation = 'release_test_number'`,
+      [first.prepared.request],
+    )).toEqual([{ count: 1 }])
+    await db.exec("SAVEPOINT occupancy_env")
+    await expect(db.query(
+      `insert into admin_private.commercial_provider_number_owners(
+         provider, e164, environment, customer_id, business_id, location_id, subscription_id, agent_ref
+       ) values ('telloya_voice', $1, 'production', $2, $3, $4, $5, 'agent-prod01')`,
+      [testNumber, alex, bakery, high, first.prepared.subscription],
+    )).rejects.toThrow(/provider number owner conflict/)
+    await db.exec("ROLLBACK TO SAVEPOINT occupancy_env")
+
+    const lane = randomUUID()
+    const laneAgent = `agent-${lane.slice(-4)}`
+    await db.query(
+      `insert into public.locations(id, business_id, country, location_name) values ($1, $2, 'GB', 'Lane')`,
+      [lane, other],
+    )
+    const blakeSession = await portalSession("blake.begin@example.com", blakeAuth)
+    const second = await ready([lane], { business: other, customer: blake, portalSession: blakeSession })
+    const reassigned = await allocate(second, lane, { agentRef: laneAgent, e164: testNumber, allocationRef: "evidence-willow-01" })
+    expect(reassigned).toMatchObject({
+      status: "success",
+      allocationVersion: 1,
+      e164: testNumber,
+      provisionState: "FORWARDING_REQUIRED",
+    })
+    expect(await rows<{ customer: string; location: string; agent: string }>(
+      `select customer_id::text as customer, location_id::text as location, agent_ref as agent
+       from admin_private.commercial_provider_number_owners where e164 = $1`,
+      [testNumber],
+    )).toEqual([{ customer: blake, location: lane, agent: laneAgent }])
+    expect(await allocate(first, high, {
+      agentRef: "agent-0021",
+      e164: testNumber,
+      allocationRef: "evidence-abc-02",
+      allocationVersion: 1,
+    })).toMatchObject({ status: "denied", reason: "number" })
+    const delayed = await ingestCall("call_abc_delayed_02", testNumber, "agent-0021")
+    expect(delayed).toMatchObject({ outcome: "unknown_binding" })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.telloya_voice_leads where provider_call_ref in ('call_abc_released_01', 'call_abc_delayed_02')",
+    )).toEqual([{ count: 0 }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.telloya_voice_leads where business_id = $1",
+      [other],
+    )).toEqual([{ count: 0 }])
+  })
+
+  it("rejects an unauthorised or stale session, a live service, and active routing", async () => {
+    const armed = await ready([high])
+    expect(await allocate(armed, high, { agentRef: "agent-0021", e164: testNumber, allocationRef: "evidence-abc-03" })).toMatchObject({ status: "success" })
+    expect(await releaseNumber(armed, high, { token: "b".repeat(64) })).toMatchObject({ status: "unauthorized" })
+    await db.query(`update public.admin_sessions set created_at = now() - interval '31 minutes' where token_hash = $1`, [adminToken])
+    expect(await releaseNumber(armed, high)).toMatchObject({ status: "reauth_required" })
+    await db.query(`update public.admin_sessions set created_at = now() where token_hash = $1`, [adminToken])
+
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `update public.service_provisions set live_at = now() where location_id = $1`,
+      [high],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await releaseNumber(armed, high)).toMatchObject({ status: "denied", reason: "live" })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `update public.service_provisions set live_at = null where location_id = $1`,
+      [high],
+    )
+    await db.exec("set local session_replication_role = origin")
+
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.telloya_voice_number_bindings(environment, inbound_to_number, agent_id, business_id, location_id, active)
+       values ('dev', $1, 'agent-0021', $2, $3, true)`,
+      [testNumber, bakery, high],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await releaseNumber(armed, high)).toMatchObject({ status: "denied", reason: "routing" })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_provider_number_owners where e164 = $1",
+      [testNumber],
+    )).toEqual([{ count: 1 }])
+  })
+
+  it("rejects a production occupancy and keeps standard forwarding coverage", async () => {
+    const source = readFileSync(releaseSqlPath, "utf8")
+    expect(source).toContain("Record forwarding instructions")
+    expect(source).not.toContain("telloya_mbn_open_controlled_test_v1")
+    const armed = await ready([high])
+    expect(await allocate(armed, high, { agentRef: "agent-0021", e164: testNumber, allocationRef: "evidence-abc-04" })).toMatchObject({ status: "success" })
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `update admin_private.commercial_provider_number_owners set environment = 'production' where e164 = $1`,
+      [testNumber],
+    )
+    await db.query(
+      `update admin_private.commercial_location_allocations set environment = 'production' where e164 = $1`,
+      [testNumber],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await releaseNumber(armed, high)).toMatchObject({ status: "denied", reason: "environment" })
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_provider_number_owners where e164 = $1",
+      [testNumber],
+    )).toEqual([{ count: 1 }])
+  })
+})
+

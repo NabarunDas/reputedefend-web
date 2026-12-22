@@ -930,6 +930,105 @@ export function RecordNumberAllocation({ item, providerLane, explainUnavailable 
   </div>
 }
 
+export function ReleaseTestNumber({ item, providerLane, explainUnavailable = false }: { item: SetupQueueItem; providerLane: "dev" | "production" | null; explainUnavailable?: boolean }) {
+  const router = useRouter()
+  const key = useRef("")
+  const allocation = item.allocationProgress
+  const recorded = allocation?.locations.filter(location => location.status === "recorded" && location.environment === "dev" && location.e164) ?? []
+  const ready = item.operationalStatus === "setup_started"
+    && item.subscriptionId !== null
+    && item.subscriptionVersion !== null
+    && recorded.length > 0
+  const [open, setOpen] = useState(false)
+  const [locationId, setLocationId] = useState(recorded[0]?.locationId ?? "")
+  const [reason, setReason] = useState("")
+  const [confirmed, setConfirmed] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  if (providerLane !== "dev") return heldBack(explainUnavailable, "Test numbers can only be released on the DEV lane.")
+  if (!ready || !allocation) return heldBack(explainUnavailable, "A DEV test number can be released only after it is recorded for this location.")
+  const chosen = recorded.find(location => location.locationId === locationId) ?? recorded[0]
+  if (!chosen || !chosen.e164) return heldBack(explainUnavailable, "A DEV test number can be released only after it is recorded for this location.")
+
+  async function submit() {
+    if (!confirmed || pending || !item.subscriptionId || !item.subscriptionVersion || reason.trim().length < 20 || reason.trim() !== reason) return
+    if (!isUuidKey(key.current)) {
+      key.current = crypto.randomUUID()
+    }
+    setPending(true)
+    setMessage(null)
+    try {
+      const response = await fetch("/api/commercial/release-test-number", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key.current },
+        body: JSON.stringify({
+          subscriptionId: item.subscriptionId,
+          version: item.subscriptionVersion,
+          locationId: chosen.locationId,
+          allocationVersion: chosen.allocationVersion,
+          provisionVersion: chosen.provisionVersion,
+          e164: chosen.e164,
+          environment: "dev",
+          reason: reason.trim(),
+          staffConfirmed: true,
+          confirmRelease: true,
+        }),
+      })
+      const body = await response.json().catch(() => null) as { message?: string } | null
+      const text = body?.message ?? "We couldn’t release the test number. Reload the queue before trying again."
+      setMessage(text)
+      setTone(response.ok ? "success" : "warning")
+      if (response.ok) {
+        setOpen(false)
+        setConfirmed(false)
+        key.current = ""
+        router.refresh()
+      }
+    } catch {
+      setMessage("We couldn’t release the test number. Reload the queue before trying again.")
+      setTone("danger")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return <div>
+    <p>Release this DEV test number so another test customer can receive it through the existing allocation command. Historical records stay. The number is not deleted at the provider.</p>
+    <button type="button" onClick={() => { setOpen(true); setConfirmed(false); key.current = crypto.randomUUID() }}>Release test number</button>
+    {open ? <section aria-label={`Release DEV test number for ${item.reference}`}>
+      <h3>Release test number</h3>
+      <p>This ends current ownership of the DEV number. It does not buy or delete a number, turn routing on, or activate a receptionist.</p>
+      <label>Location
+        <select value={chosen.locationId} onChange={event => { setLocationId(event.target.value); setConfirmed(false) }}>
+          {recorded.map(location => (
+            <option key={location.locationId} value={location.locationId}>{location.locationName} ({location.e164})</option>
+          ))}
+        </select>
+      </label>
+      <dl>
+        <dt>Customer</dt><dd>{item.customerName}</dd>
+        <dt>Business</dt><dd>{item.businessName}</dd>
+        <dt>Subscription</dt><dd>{item.reference}</dd>
+        <dt>Assigned telephone number</dt><dd>{chosen.e164}</dd>
+        <dt>Provider environment</dt><dd>DEV</dd>
+        <dt>Allocation version</dt><dd>{chosen.allocationVersion}</dd>
+      </dl>
+      <label>Audit reason <textarea value={reason} onChange={event => setReason(event.target.value)} /></label>
+      <label>
+        <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+        {" "}I confirm this DEV test number should be released from this customer so it can be recorded for another DEV test customer. Historical records stay. The number is not deleted at the provider.
+      </label>
+      <p>
+        <button type="button" disabled={!confirmed || pending || reason.trim().length < 20} onClick={() => void submit()}>Confirm release</button>
+        {" "}
+        <button type="button" onClick={() => { setOpen(false); setConfirmed(false) }} disabled={pending}>Cancel</button>
+      </p>
+    </section> : null}
+    {message ? <Notice tone={tone} live="status">{message}</Notice> : null}
+  </div>
+}
+
 const forwardingNotice = "Do not enable call forwarding yet. Your receptionist is still being prepared and tested. We will tell you when it is ready for the final connection."
 
 const forwardingModes = [

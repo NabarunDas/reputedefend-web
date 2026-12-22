@@ -26,6 +26,7 @@ import {
   InitiateAgentTestCall,
   RecordForwardingInstructions,
   RecordNumberAllocation,
+  ReleaseTestNumber,
   VerifyAgentTestCall,
 } from "./setup-queue-view"
 import { ActivationReadinessList, ConnectionVerification, TelloyaActivationControls } from "./connection-verification"
@@ -85,6 +86,9 @@ export function SetupJourneyView({
         {action.id === "unsupported" ? <Notice tone="warning">{action.explanation} <Link href={action.recoveryHref}>Return to customer setup</Link></Notice> : null}
         <LocationProgress item={item} stage={stage?.id ?? "payment"} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
+        {stage?.id === "number" && flags.releaseTestNumberEnabled && flags.providerLane === "dev" && !showingCurrent
+          ? <ReleaseTestNumber item={item} providerLane={flags.providerLane} explainUnavailable />
+          : null}
         {stage?.id === "preferences" ? <PreferenceSources item={item} /> : null}
       </section>
       <details className="setup-stages-panel">
@@ -363,6 +367,9 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       {flags.recordNumberAllocationEnabled
         ? <RecordNumberAllocation item={item} providerLane={lane} explainUnavailable />
         : <Notice tone="blocked">Recording a telephone number is not enabled.</Notice>}
+      {flags.releaseTestNumberEnabled && lane === "dev"
+        ? <ReleaseTestNumber item={item} providerLane={lane} explainUnavailable />
+        : null}
       {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
     </>
   }

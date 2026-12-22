@@ -420,7 +420,84 @@ button, input, textarea, select { font: inherit; }
   padding: 0;
   margin: .35rem 0 0;
 }
-.telloya-send-checklist li { padding: .2rem 0; }
+.telloya-send-checklist li { padding: .3rem 0; }
+.telloya-send-checklist li.is-complete { color: var(--green-dark); }
+.telloya-send-checklist li.is-pending { color: var(--warning); }
+.telloya-addon-card {
+  margin: 1rem 0 1.15rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--surface);
+}
+.telloya-addon-card h3 { margin-top: 0; }
+.telloya-addon-card-connection {
+  border-color: #c5d4e8;
+  background: color-mix(in srgb, #dce8f5 48%, var(--surface));
+}
+.telloya-addon-card-guard {
+  border-color: color-mix(in srgb, var(--green) 28%, var(--line));
+  background: color-mix(in srgb, var(--lime) 22%, var(--surface));
+}
+.telloya-guard-locations {
+  display: grid;
+  gap: .65rem;
+  margin: .65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.telloya-guard-location {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .75rem 1rem;
+  align-items: center;
+  padding: .75rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+.telloya-guard-location.is-selected {
+  border-color: var(--green);
+  box-shadow: inset 4px 0 0 var(--green);
+}
+.telloya-guard-location-name { font-weight: 700; margin: 0; }
+.telloya-guard-location .muted { margin: .15rem 0 0; }
+.choice-toggle {
+  display: inline-grid;
+  grid-auto-flow: column;
+  gap: .15rem;
+  padding: .15rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+}
+.choice-toggle label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.4rem;
+  min-height: 2.2rem;
+  margin: 0;
+  padding: .35rem .75rem;
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.choice-toggle label.is-selected {
+  background: var(--green);
+  color: var(--paper);
+}
+.telloya-guard-summary {
+  margin: .65rem 0 0;
+  padding: .7rem .8rem;
+  border-radius: .55rem;
+  background: var(--paper);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .telloya-guard-location { grid-template-columns: 1fr; }
+  .choice-toggle { justify-self: start; }
+}
 
 h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 .75rem; }
 h2 { font-size: 1.05rem; margin: 0 0 .65rem; }

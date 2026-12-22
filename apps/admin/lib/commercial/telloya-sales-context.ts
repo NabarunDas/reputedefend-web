@@ -241,7 +241,7 @@ export function buildTelloyaSalesWorkspace(input: {
 
   const guardCount = input.payload.guardLocationCount
   const guardInterestSummary = input.payload.guardInterested
-    ? `Guard interest recorded${typeof guardCount === "number" ? ` for ${guardCount} location${guardCount === 1 ? "" : "s"}` : ""}. Unticked until Admin chooses Guard locations.`
+    ? `Guard interest recorded${typeof guardCount === "number" ? ` for ${guardCount} location${guardCount === 1 ? "" : "s"}` : ""}. Not selected until Admin chooses Guard locations.`
     : "No Guard interest recorded. Guard stays unselected until Admin chooses locations."
 
   const blockingException = exceptions.length > 0

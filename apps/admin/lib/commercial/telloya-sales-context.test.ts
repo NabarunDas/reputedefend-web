@@ -82,7 +82,7 @@ describe("buildTelloyaSalesWorkspace", () => {
       onboarding: classifyView,
       offer: { availability: "no_offer" },
     })?.voiceLocationSummary).not.toBe("1")
-    expect(workspace?.guardInterestSummary).toMatch(/Unticked until Admin chooses/)
+    expect(workspace?.guardInterestSummary).toMatch(/Not selected until Admin chooses/)
     expect(workspace?.illustrativeMonthly).toMatch(/illustrative catalogue total/)
     expect(workspace?.needsReconciliation).toBe(true)
     expect(workspace?.sendable).toBe(false)
@@ -197,7 +197,7 @@ describe("buildTelloyaSalesWorkspace", () => {
       },
       offer: { availability: "no_offer" },
     })
-    expect(workspace?.guardInterestSummary).toMatch(/Unticked/)
+    expect(workspace?.guardInterestSummary).toMatch(/Not selected/)
     expect(workspace?.exceptions.some(item => item.code === "confirm_business_authority")).toBe(true)
     expect(workspace?.sendable).toBe(false)
   })
@@ -263,7 +263,7 @@ describe("buildTelloyaSalesWorkspace", () => {
     expect(workspace?.blockers.some(item => item.code === "service_agreement_missing")).toBe(false)
     expect(workspace?.blockers.some(item => item.code === "tax_treatment_unconfigured")).toBe(false)
     expect(workspace?.exceptions.some(item => item.code === "confirm_operating_location")).toBe(true)
-    expect(workspace?.guardInterestSummary).toMatch(/Unticked until Admin chooses/)
+    expect(workspace?.guardInterestSummary).toMatch(/Not selected until Admin chooses/)
   })
 
   it("does not claim catalogue missing when a plan is unofferable only for price or tier mismatch", () => {

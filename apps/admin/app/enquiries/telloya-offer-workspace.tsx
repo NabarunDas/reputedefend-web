@@ -29,7 +29,8 @@ import {
 import { operatingLocationPrefill, telephoneConnectionAgreementCopy } from "@/lib/enquiries/telloya-presentation"
 import { CommandForm, Reason } from "../records/forms"
 import { PurchaserForm } from "../commercial/purchaser-form"
-import { TelloyaIssuedOfferSummary, TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
+import { TelloyaIssuedOfferSummary, TelloyaOfferActions, withTelloyaOperatingLocations, type TelloyaOfferPanel } from "./telloya-offer-actions"
+import { TelloyaGuardLocationPicker, telloyaGuardSummaryCopy } from "./telloya-guard-location-picker"
 
 function newKey() {
   return crypto.randomUUID()
@@ -346,17 +347,6 @@ export function TelloyaOfferWorkspace({
     setDraft(current => ({ ...current, proposedGuardQuantity: next, guardLocationIds: [] }))
   }
 
-  function toggleGuardLocation(locationId: string) {
-    if (draftLocked) return
-    setDraft(current => {
-      const exists = current.guardLocationIds.includes(locationId)
-      const guardLocationIds = exists
-        ? current.guardLocationIds.filter(id => id !== locationId)
-        : [...current.guardLocationIds, locationId]
-      return { ...current, guardLocationIds, proposedGuardQuantity: guardLocationIds.length }
-    })
-  }
-
   async function previewEmail() {
     if (previewBusy) return
     setPreviewBusy(true)
@@ -646,11 +636,11 @@ export function TelloyaOfferWorkspace({
         </details>
       </>}
 
-      {managedBusinessNumberEnabled ? <>
+      {managedBusinessNumberEnabled ? <div className="telloya-addon-card telloya-addon-card-connection">
         <h3>Telephone connection</h3>
         <p>
           {telephoneConnectionAgreementCopy({ agreedConnectionMethod, connectionPreference })}
-          {" "}Existing number remains the default. Chargeable Managed Business Number requires this explicit selection and is not taken from the enquiry preference.
+          {" "}Existing number remains the default. Chargeable Managed Business Number requires this explicit selection and is not taken from the enquiry preference. It is a separate add-on from Relaunch Guard.
         </p>
         <fieldset disabled={draftLocked}>
           <legend className="sr-only">Telephone connection</legend>
@@ -673,39 +663,55 @@ export function TelloyaOfferWorkspace({
             Managed Business Number · {formatGbpPence(telloyaDraftPricingFacts.managedBusinessNumberPence)}/month · Telloya-managed routing
           </label>
         </fieldset>
-      </> : null}
+      </div> : null}
 
+      <div className="telloya-addon-card telloya-addon-card-guard">
       <h3>Relaunch Guard</h3>
-      <p className="muted">Optional at {formatGbpPence(telloyaDraftPricingFacts.guardUnitPence)} per location / month. Off by default. Guard locations are chosen separately from the single Telloya receptionist operating location and do not add receptionist capacity.</p>
+      <p className="muted">Optional add-on at {formatGbpPence(telloyaDraftPricingFacts.guardUnitPence)} per location / month. It is not included unless you select Yes for a location. Guard locations are chosen separately from the single Telloya receptionist operating location and do not add receptionist capacity.</p>
       {workspace.guardInterestSummary.includes("Guard interest") && draft.guardLocationIds.length === 0 ? (
         <p className="muted" role="note">
-          Enquiry Guard interest is not a chargeable selection. The saved draft estimate stays Telloya-only (for example Growth {formatGbpPence(7900)}) until Admin ticks explicit Guard locations ({formatGbpPence(telloyaDraftPricingFacts.guardUnitPence)} each — for example {formatGbpPence(8899)} with one Guard location).
+          Enquiry Guard interest is not a chargeable selection. The saved draft estimate stays Telloya-only (for example Growth {formatGbpPence(7900)}) until Admin selects Yes for explicit Guard locations ({formatGbpPence(telloyaDraftPricingFacts.guardUnitPence)} each — for example {formatGbpPence(8899)} with one Guard location).
         </p>
       ) : null}
       {businessLocations.length > 0
-        ? <fieldset disabled={draftLocked}>
-          <legend className="sr-only">Relaunch Guard locations</legend>
-          {businessLocations.map(location => <label key={location.id} className="checkbox">
+        ? <TelloyaGuardLocationPicker
+          locations={businessLocations.map(location => ({
+            id: location.id,
+            name: location.name,
+            operating: location.selected,
+          }))}
+          selectedIds={draft.guardLocationIds}
+          onChange={ids => {
+            if (draftLocked) return
+            setDraft(current => ({ ...current, guardLocationIds: ids, proposedGuardQuantity: ids.length }))
+          }}
+          disabled={draftLocked}
+          guardUnitMinor={telloyaDraftPricingFacts.guardUnitPence}
+          planAmountMinor={estimate.planAmountPence}
+          managedAmountMinor={draft.proposedManagedBusinessNumber ? telloyaDraftPricingFacts.managedBusinessNumberPence : 0}
+        />
+        : <>
+          <label>Proposed Guard quantity
             <input
-              type="checkbox"
-              checked={draft.guardLocationIds.includes(location.id)}
-              onChange={() => toggleGuardLocation(location.id)}
+              type="number"
+              min={0}
+              max={50}
+              value={draft.proposedGuardQuantity}
+              disabled={draftLocked}
+              onChange={event => setGuardQuantity(Number(event.target.value))}
             />
-            Include {location.name} in Relaunch Guard
-            {location.selected ? " · Telloya operating location" : " · Guard-only (no extra receptionist)"}
-          </label>)}
-        </fieldset>
-        : <label>Proposed Guard quantity
-          <input
-            type="number"
-            min={0}
-            max={50}
-            value={draft.proposedGuardQuantity}
-            disabled={draftLocked}
-            onChange={event => setGuardQuantity(Number(event.target.value))}
-          />
-          <span className="muted"> Draft estimate only until business locations are available for explicit Guard selection.</span>
-        </label>}
+            <span className="muted"> Draft estimate only until business locations are available for explicit Guard selection.</span>
+          </label>
+          <p className="telloya-guard-summary" role="status">
+            {telloyaGuardSummaryCopy({
+              selectedCount: draft.proposedGuardQuantity,
+              guardUnitMinor: telloyaDraftPricingFacts.guardUnitPence,
+              planAmountMinor: estimate.planAmountPence,
+              managedAmountMinor: draft.proposedManagedBusinessNumber ? telloyaDraftPricingFacts.managedBusinessNumberPence : 0,
+            })}
+          </p>
+        </>}
+      </div>
 
       <details>
         <summary>Optional overage policy</summary>
@@ -805,7 +811,12 @@ export function TelloyaOfferWorkspace({
     <div>
       <h3>Before this can be sent</h3>
       <ul className="telloya-send-checklist">
-        {checklist.map(item => <li key={item.code}>{item.ready ? "✓" : "○"} {item.label}</li>)}
+        {checklist.map(item => (
+          <li key={item.code} className={item.ready ? "is-complete" : "is-pending"}>
+            {item.ready ? "✓" : "○"} {item.label}
+            <span className="sr-only">{item.ready ? "Completed" : "Required"}</span>
+          </li>
+        ))}
       </ul>
     </div>
 
@@ -912,7 +923,17 @@ export function TelloyaOfferWorkspace({
       </div>}
     </div>
 
-    {offerReady && <TelloyaOfferActions offer={offer} />}
+    {offerReady && <TelloyaOfferActions offer={offer.availability === "ready"
+      ? {
+        ...offer,
+        locations: withTelloyaOperatingLocations(
+          offer.locations ?? [],
+          businessLocations.length > 0
+            ? new Set(businessLocations.filter(item => item.selected).map(item => item.id))
+            : null,
+        ),
+      }
+      : offer} />}
     {!offerReady && <p className="muted">{workspace.primaryLabel}</p>}
   </section>
 }

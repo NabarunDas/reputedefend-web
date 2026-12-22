@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
@@ -9,9 +9,16 @@ import {
   TelloyaIssuedOfferSummary,
   TelloyaOfferActions,
   resolveTelloyaReplacementPlan,
+  telloyaGuardPickerLocations,
   telloyaRevisionPreviewMinor,
+  withTelloyaOperatingLocations,
   type TelloyaReadyOffer,
 } from "./telloya-offer-actions"
+
+function selectGuardLocation(name: string, include: boolean) {
+  const group = screen.getByRole("radiogroup", { name: `Include ${name} in Relaunch Guard` })
+  fireEvent.click(within(group).getByRole("radio", { name: include ? "Yes" : "No" }))
+}
 
 afterEach(() => cleanup())
 
@@ -93,6 +100,51 @@ describe("Telloya issued offer and revision actions", () => {
     ])).toEqual({ status: "required", plan: null })
   })
 
+  it("passes known operating-location status into Guard selection and omits it when unknown", () => {
+    const annexId = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+    expect(telloyaGuardPickerLocations([
+      { id: locationId, name: "Willowbrook salon", selected: false, operating: true },
+      { id: annexId, name: "Annex", selected: true },
+    ])).toEqual([
+      { id: locationId, name: "Willowbrook salon", operating: true },
+      { id: annexId, name: "Annex" },
+    ])
+    expect(withTelloyaOperatingLocations(
+      [
+        { id: locationId, name: "Willowbrook salon", selected: false },
+        { id: annexId, name: "Annex", selected: true },
+      ],
+      new Set([locationId]),
+    )).toEqual([
+      { id: locationId, name: "Willowbrook salon", selected: false, operating: true },
+      { id: annexId, name: "Annex", selected: true, operating: false },
+    ])
+    expect(withTelloyaOperatingLocations(
+      [{ id: locationId, name: "Willowbrook salon", selected: false, operating: true }],
+      null,
+    )).toEqual([{ id: locationId, name: "Willowbrook salon", selected: false }])
+
+    render(<TelloyaOfferActions offer={{
+      ...willowbrook,
+      locations: [
+        { id: locationId, name: "Willowbrook salon", selected: false, operating: true },
+        { id: annexId, name: "Annex", selected: false, operating: false },
+      ],
+      amendments: [{ id: amendmentId, status: "REQUESTED", version: 1, text: "Please add Guard." }],
+    }} />)
+    expect(screen.getByText(/Guard not selected · Telloya operating location/)).toBeTruthy()
+    expect(screen.getByText(/Guard not selected · Guard-only \(no extra receptionist\)/)).toBeTruthy()
+
+    cleanup()
+    render(<TelloyaOfferActions offer={{
+      ...willowbrook,
+      amendments: [{ id: amendmentId, status: "REQUESTED", version: 1, text: "Please add Guard." }],
+    }} />)
+    expect(screen.queryByText(/Telloya operating location/)).toBeNull()
+    expect(screen.queryByText(/Guard-only/)).toBeNull()
+    expect(screen.getByText("Guard not selected")).toBeTruthy()
+  })
+
   it("defaults a replacement to the issued selections and previews authorised changes", () => {
     render(<TelloyaOfferActions offer={{
       ...willowbrook,
@@ -102,7 +154,10 @@ describe("Telloya issued offer and revision actions", () => {
     expect((screen.getByRole("combobox", { name: "Approved plan" }) as HTMLSelectElement).value).toBe(growthId)
     expect((screen.getByRole("radio", { name: /Managed Business Number/ }) as HTMLInputElement).checked).toBe(true)
     expect(screen.getByText(/Monthly total £88\.99/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("checkbox", { name: "Willowbrook salon" }))
+    expect((within(screen.getByRole("radiogroup", { name: /Include Willowbrook salon in Relaunch Guard/ })).getByRole("radio", { name: "No" }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.getAllByText(/Relaunch Guard is an optional add-on/).length).toBeGreaterThan(0)
+    selectGuardLocation("Willowbrook salon", true)
+    expect((within(screen.getByRole("radiogroup", { name: /Include Willowbrook salon in Relaunch Guard/ })).getByRole("radio", { name: "Yes" }) as HTMLInputElement).checked).toBe(true)
     expect(screen.getByText(/Monthly total £98\.98/)).toBeTruthy()
     fireEvent.click(screen.getByRole("radio", { name: /Existing number/ }))
     expect(screen.getByText(/Monthly total £88\.99/)).toBeTruthy()
@@ -125,7 +180,7 @@ describe("Telloya issued offer and revision actions", () => {
     expect((screen.getByRole("combobox", { name: "Approved plan" }) as HTMLSelectElement).value).not.toBe(retiredGrowthId)
     expect(screen.getByText(/no longer in the current approved catalogue/)).toBeTruthy()
     expect(screen.getByText(/Monthly total £88\.99/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("checkbox", { name: "Willowbrook salon" }))
+    selectGuardLocation("Willowbrook salon", true)
     expect(screen.getByText(/Monthly total £98\.98/)).toBeTruthy()
   })
 

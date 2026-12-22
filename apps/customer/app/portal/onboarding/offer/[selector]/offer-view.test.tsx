@@ -69,10 +69,12 @@ describe("commercial offer presentation", () => {
     expect(screen.getAllByText(/Unused AI receptionist minutes do not roll over/).length).toBeGreaterThan(0)
     expect(screen.getAllByText("Relaunch Guard is not active.").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Additional usage not authorised").length).toBeGreaterThan(0)
-    expect(screen.getByText(/Accepting it is not available from this page yet/)).toBeTruthy()
+    expect(screen.getAllByText(/Accepting it is not available from this page yet/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/existing number with call forwarding/)).toBeNull()
     expect(screen.queryByText(/Telloya Managed Business Number/)).toBeNull()
     expect(screen.getByRole("link", { name: "Your setup progress" })).toHaveAttribute("href", "/portal/onboarding")
+    expect(screen.getByText(/Next: review this offer\. Accepting it is not available from this page yet/)).toBeTruthy()
+    expect(screen.queryByText(/review the agreement and accept this offer/)).toBeNull()
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull()
     expect(document.body.innerHTML).not.toMatch(/amount_minor|subscriptionId|contentHash|stripe|trial|discount/i)
 
@@ -172,7 +174,9 @@ describe("commercial offer presentation", () => {
       conditions: { ...ready.conditions, overageOptIn: false, overageCapMinor: null },
       payment: { state: "unsupported", cadence: "YEAR", totalMinor: 9900, guardChargeMinor: 999 },
     }} paymentAction />)
-    expect(screen.getByText(/This billing arrangement is not ready for secure payment\. Nothing has been paid/)).toBeTruthy()
+    expect(screen.getAllByText(/This billing arrangement is not ready for secure payment\. Nothing has been paid/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/We will show the payment button when the link is ready/)).toBeNull()
+    expect(screen.queryByText(/continue to secure payment/i)).toBeNull()
     expect(screen.queryByRole("button", { name: "Continue to secure payment" })).toBeNull()
   })
 
@@ -208,6 +212,8 @@ describe("commercial offer presentation", () => {
     expect(screen.queryByText("Need a different version?")).toBeNull()
     expect(screen.getByRole("link", { name: "Request changes" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.getByRole("link", { name: "Your Telloya journey" })).toHaveAttribute("href", "/portal/onboarding?product=telloya")
+    expect(screen.getByText(/Next: review the agreement and accept this offer/)).toBeTruthy()
+    expect(screen.getByRole("list", { name: "Customer journey" }).querySelector('[aria-current="step"]')?.textContent).toContain("Review & accept")
     expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy()
     expect(screen.getByText(/If something on this offer should change, send a request/)).toBeTruthy()
     expect(screen.getByText(/existing number with call forwarding/)).toBeTruthy()

@@ -4,8 +4,9 @@ import { useEffect, useId, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { SignOutButton } from "@/app/portal/sign-out-button"
 import { PortalLink } from "@/components/portal-link"
-import { sharedLinkProduct } from "@/lib/portal/chrome-presentation"
+import { chromeRequestedProduct, sharedLinkProduct } from "@/lib/portal/chrome-presentation"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
+import { usePortalChromeMemory } from "@/app/portal/portal-chrome-provider"
 
 /**
  * Accessible account menu for the Customer Portal header.
@@ -17,11 +18,20 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
   const root = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
   const search = useSearchParams()
+  const memory = usePortalChromeMemory()
   const label = accountName && accountName !== "My account" ? accountName : "Account"
+  const explicit = search.has("product")
+  const requested = chromeRequestedProduct({
+    pathname,
+    explicitQuery: explicit,
+    queryProduct: parseProductContext(search.get("product")),
+    snapshotProduct: memory.requestedProduct,
+    snapshotPathname: memory.pathname,
+  })
   const accountHref = withProductContext("/portal/account", sharedLinkProduct(
     pathname,
-    parseProductContext(search.get("product")),
-    search.has("product"),
+    requested,
+    explicit,
   ))
 
   useEffect(() => {

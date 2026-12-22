@@ -651,6 +651,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "apps/customer/app/portal/products/visual/page.tsx",
       "apps/customer/app/portal/telloya/visual/page.tsx",
       "apps/customer/lib/config.ts",
+      "apps/customer/lib/portal/chrome-decision.ts",
       "apps/customer/lib/portal/config.ts",
       "apps/customer/lib/portal/telloya/call-forwarding-help.ts",
       "apps/customer/lib/portal/telloya/dev-review.ts",

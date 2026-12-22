@@ -6235,6 +6235,10 @@ describe("audited DEV test-number release", () => {
     expect(source).toContain("commercial_provider_number_occupancies")
     expect(source).toContain("release_test_number")
     expect(source).toContain("AND binding.released_at IS NULL")
+    expect(source).toContain("occupancy.environment IS DISTINCT FROM NEW.environment")
+    expect(source).toContain("receipt.actor_id IS DISTINCT FROM actor")
+    expect(source).toContain("'telloya-voice-agent:' || held_agent")
+    expect(source).toContain("'telloya-voice-agent:' || agent")
     expect(source).not.toMatch(/\bretell\b|\bResend\b|voice_id/i)
     expect(source).not.toContain("DELETE FROM admin_private.commercial_location_allocations")
     expect(source).not.toContain("DELETE FROM public.commercial_payment_evidence")
@@ -6292,7 +6296,15 @@ describe("audited DEV test-number release", () => {
     expect(approvals[0].count).toBe(1)
     expect(allocationsBefore[0].count).toBe(1)
     expect(leadsBefore[0].count).toBe(1)
-    const released = await releaseNumber(first, high)
+    const request = randomUUID()
+    const allocation = await latestAllocation(first.prepared.subscription, high)
+    const replay = {
+      request,
+      allocationVersion: allocation.version,
+      provisionVersion: await provisionVersion(first.prepared.subscription, high),
+      subscriptionVersion: (await versions(first.prepared.subscription)).subscription_version,
+    }
+    const released = await releaseNumber(first, high, replay)
     expect(released).toMatchObject({
       status: "success",
       e164: testNumber,
@@ -6300,6 +6312,14 @@ describe("audited DEV test-number release", () => {
       provisionState: "NUMBER_REQUIRED",
       routingActive: false,
     })
+    expect(await releaseNumber(first, high, replay)).toEqual(released)
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `update admin_private.commercial_command_receipts set actor_id = $1 where request_id = $2`,
+      [actor, request],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await releaseNumber(first, high, replay)).toMatchObject({ status: "conflict" })
     expect(await rows<{ count: number }>(
       "select count(*)::int as count from admin_private.commercial_provider_number_owners where e164 = $1",
       [testNumber],
@@ -6361,6 +6381,13 @@ describe("audited DEV test-number release", () => {
       [testNumber, alex, bakery, high, first.prepared.subscription],
     )).rejects.toThrow(/provider number owner conflict/)
     await db.exec("ROLLBACK TO SAVEPOINT occupancy_env")
+    await db.exec("SAVEPOINT occupancy_binding")
+    await expect(db.query(
+      `insert into public.telloya_voice_number_bindings(environment, inbound_to_number, agent_id, business_id, location_id, active)
+       values ('production', $1, 'agent-prod01', $2, $3, true)`,
+      [testNumber, bakery, high],
+    )).rejects.toThrow(/telloya_voice_rejected/)
+    await db.exec("ROLLBACK TO SAVEPOINT occupancy_binding")
 
     const lane = randomUUID()
     const laneAgent = `agent-${lane.slice(-4)}`
@@ -6456,6 +6483,183 @@ describe("audited DEV test-number release", () => {
       "select count(*)::int as count from admin_private.commercial_provider_number_owners where e164 = $1",
       [testNumber],
     )).toEqual([{ count: 1 }])
+  })
+
+  it("releases ABC Plumbing from READY_FOR_PROVIDER_VERIFICATION and reallocates the number", async () => {
+    const first = await ready([high])
+    expect(await allocate(first, high, { agentRef: "agent-0021", e164: testNumber, allocationRef: "evidence-abc-05" })).toMatchObject({
+      status: "success",
+      allocationVersion: 1,
+      provisionState: "FORWARDING_REQUIRED",
+    })
+    expect(await instruct(first, high, { status: "SHARED", e164: testNumber })).toMatchObject({
+      status: "success",
+      provisionState: "TEST_REQUIRED",
+    })
+    await simulateProviderCreatedTest(first.prepared.subscription, high, "callabc8705")
+    expect(await verify(first, high, { evidence: { callId: "callabc8705" } })).toMatchObject({
+      evidenceOutcome: "VERIFIED_PASSED",
+      provisionState: "AWAITING_CONFIRMATION",
+      testPassed: true,
+    })
+    const demonstrate = async (operation: string, demonstrationVersion: number) => {
+      const current = await versions(first.prepared.subscription)
+      return rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+        adminToken, randomUUID(), first.prepared.subscription, current.subscription_version,
+        JSON.stringify({ operation, locationId: high, configurationVersion: 1, demonstrationVersion }),
+      ])
+    }
+    expect(await demonstrate("arrange", 0)).toMatchObject({ status: "ok", demonstrationStatus: "arranged" })
+    expect(await demonstrate("complete", 1)).toMatchObject({ status: "ok", demonstrationStatus: "completed" })
+    expect(await demonstrate("request_approval", 2)).toMatchObject({
+      status: "ok",
+      demonstrationStatus: "approval_requested",
+      live: false,
+    })
+    const snapshotVersion = await versions(first.prepared.subscription)
+    expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+      adminToken, randomUUID(), first.prepared.subscription, snapshotVersion.subscription_version,
+      JSON.stringify({
+        locationId: high,
+        configurationVersion: 1,
+        personality: "Calm and direct",
+        services: ["Emergency callouts"],
+        faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],
+        notifications: "Email to the business address on the account",
+        attestation: "I checked these details against the published receptionist.",
+      }),
+    ])).toMatchObject({ status: "ok", live: false })
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session, randomUUID(), JSON.stringify({
+        reference: first.prepared.ref,
+        locationId: high,
+        configurationVersion: 1,
+        decision: "accepted",
+        comment: "Looks right.",
+      }),
+    ])).toMatchObject({ status: "ok", decision: "accepted", live: false })
+    const before = await serviceRow(high)
+    expect(before).toMatchObject({
+      state: "READY_FOR_PROVIDER_VERIFICATION",
+      outcome: "PASSED",
+      test_ref: "callabc8705",
+      live: null,
+    })
+    expect(before.tested).toBeTruthy()
+    expect(before.confirmed).toBeTruthy()
+    expect(before.allocated).toBeTruthy()
+    expect(before.forwarding).toBeTruthy()
+    const payments = await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_payment_evidence where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const approvals = await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_offer_acceptances where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const allocations = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_location_allocations where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const evidence = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_agent_test_evidence where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const acceptances = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_receptionist_acceptances where subscription_id = $1",
+      [first.prepared.subscription],
+    )
+    const events = await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.onboarding_request_events where onboarding_request_id = $1",
+      [first.prepared.request],
+    )
+    expect(payments[0].count).toBeGreaterThan(0)
+    expect(approvals[0].count).toBe(1)
+    expect(allocations[0].count).toBe(1)
+    expect(evidence[0].count).toBe(1)
+    expect(acceptances[0].count).toBe(1)
+    const released = await releaseNumber(first, high)
+    expect(released).toMatchObject({
+      status: "success",
+      e164: testNumber,
+      environment: "dev",
+      provisionState: "NUMBER_REQUIRED",
+      routingActive: false,
+    })
+    const after = await serviceRow(high)
+    expect(after).toEqual({
+      state: "NUMBER_REQUIRED",
+      allocated: null,
+      binding: null,
+      forwarding: null,
+      test_ref: null,
+      outcome: null,
+      tested: null,
+      confirmed: null,
+      live: null,
+    })
+    expect(await rows<{ complete: boolean }>(
+      "select (admin_private.commercial_allocation_projection_v1($1) ->> 'complete')::boolean as complete",
+      [first.prepared.subscription],
+    )).toEqual([{ complete: false }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_payment_evidence where subscription_id = $1",
+      [first.prepared.subscription],
+    )).toEqual(payments)
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from public.commercial_offer_acceptances where subscription_id = $1",
+      [first.prepared.subscription],
+    )).toEqual(approvals)
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_location_allocations where subscription_id = $1",
+      [first.prepared.subscription],
+    )).toEqual(allocations)
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.commercial_agent_test_evidence where subscription_id = $1",
+      [first.prepared.subscription],
+    )).toEqual(evidence)
+    expect(await rows<{ decision: string }>(
+      `select decision from admin_private.commercial_receptionist_acceptances
+       where subscription_id = $1 and location_id = $2`,
+      [first.prepared.subscription, high],
+    )).toEqual([{ decision: "accepted" }])
+    expect(await rows<{ count: number }>(
+      "select count(*)::int as count from admin_private.onboarding_request_events where onboarding_request_id = $1",
+      [first.prepared.request],
+    )).toEqual([{ count: events[0].count + 1 }])
+    await db.exec("SAVEPOINT occupancy_binding_abc")
+    await expect(db.query(
+      `insert into public.telloya_voice_number_bindings(environment, inbound_to_number, agent_id, business_id, location_id, active)
+       values ('production', $1, 'agent-prod01', $2, $3, true)`,
+      [testNumber, bakery, high],
+    )).rejects.toThrow(/telloya_voice_rejected/)
+    await db.exec("ROLLBACK TO SAVEPOINT occupancy_binding_abc")
+    const lane = randomUUID()
+    const laneAgent = `agent-${lane.slice(-4)}`
+    await db.query(
+      `insert into public.locations(id, business_id, country, location_name) values ($1, $2, 'GB', 'Lane')`,
+      [lane, other],
+    )
+    const blakeSession = await portalSession("blake.begin@example.com", blakeAuth)
+    const second = await ready([lane], { business: other, customer: blake, portalSession: blakeSession })
+    expect(await allocate(second, lane, { agentRef: laneAgent, e164: testNumber, allocationRef: "evidence-willow-05" })).toMatchObject({
+      status: "success",
+      allocationVersion: 1,
+      e164: testNumber,
+      provisionState: "FORWARDING_REQUIRED",
+    })
+    expect(await rows<{ customer: string; location: string; agent: string }>(
+      `select customer_id::text as customer, location_id::text as location, agent_ref as agent
+       from admin_private.commercial_provider_number_owners where e164 = $1`,
+      [testNumber],
+    )).toEqual([{ customer: blake, location: lane, agent: laneAgent }])
+    expect(await serviceRow(high)).toMatchObject({
+      state: "NUMBER_REQUIRED",
+      allocated: null,
+      binding: null,
+      confirmed: null,
+      tested: null,
+    })
   })
 })
 

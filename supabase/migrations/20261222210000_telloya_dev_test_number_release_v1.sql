@@ -10,8 +10,11 @@
 --
 -- Current ownership is deleted only after the occupancy history is written.
 -- Cross-environment uniqueness stays: a number that was occupied in DEV
--- cannot later be recorded as production, and a live or actively routed
--- service cannot be released.
+-- cannot later be recorded as production, including a production binding
+-- written before DEV reassignment. A live or actively routed service cannot
+-- be released. Release, allocation, and the binding guard take the agent
+-- lock then the number lock. Idempotent replays match the requesting
+-- administrator.
 
 BEGIN;
 
@@ -230,6 +233,7 @@ DECLARE
   provision public.service_provisions;
   alloc admin_private.commercial_location_allocations;
   owner admin_private.commercial_provider_number_owners%ROWTYPE;
+  held_agent text;
   occupancy_id uuid;
   release_id uuid;
   claimed integer := 0;
@@ -260,10 +264,10 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
   IF receipt.request_id IS NOT NULL THEN
-    IF receipt.fingerprint = fingerprint THEN
-      RETURN receipt.response;
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    RETURN jsonb_build_object('status', 'conflict');
+    RETURN receipt.response;
   END IF;
   IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
     RETURN jsonb_build_object('status', 'reauth_required');
@@ -322,6 +326,17 @@ BEGIN
   END IF;
 
   IF outcome IS NULL THEN
+    SELECT current_owner.agent_ref
+    INTO held_agent
+    FROM admin_private.commercial_provider_number_owners current_owner
+    WHERE current_owner.provider = 'telloya_voice'
+      AND current_owner.e164 = chosen_number;
+    -- Lock the agent then the telephone number, matching allocation and the
+    -- binding guard. The number lock does not depend on the customer, business,
+    -- location, or environment. It is held until this transaction ends.
+    IF held_agent IS NOT NULL THEN
+      PERFORM pg_advisory_xact_lock(hashtextextended('telloya-voice-agent:' || held_agent, 0));
+    END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('telloya-voice-number:' || chosen_number, 0));
     SELECT * INTO owner
     FROM admin_private.commercial_provider_number_owners
@@ -377,7 +392,6 @@ BEGIN
   END IF;
 
   IF outcome IS NULL THEN
-    PERFORM pg_advisory_xact_lock(hashtextextended('telloya-voice-agent:' || owner.agent_ref, 0));
     INSERT INTO admin_private.commercial_provider_number_occupancies (
       provider, e164, environment, customer_id, business_id, location_id, subscription_id, agent_ref,
       allocation_id, occupied_from, released_at, released_by, release_request_id, release_reason
@@ -580,10 +594,10 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
   IF receipt.request_id IS NOT NULL THEN
-    IF receipt.fingerprint = fingerprint THEN
-      RETURN receipt.response;
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    RETURN jsonb_build_object('status', 'conflict');
+    RETURN receipt.response;
   END IF;
   IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
     RETURN jsonb_build_object('status', 'reauth_required');
@@ -1220,6 +1234,16 @@ BEGIN
 
   IF EXISTS (
     SELECT 1
+    FROM admin_private.commercial_provider_number_occupancies occupancy
+    WHERE occupancy.provider = 'telloya_voice'
+      AND occupancy.e164 = NEW.inbound_to_number
+      AND occupancy.environment IS DISTINCT FROM NEW.environment
+  ) THEN
+    PERFORM admin_private.telloya_voice_reject_v1();
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
     FROM admin_private.commercial_provider_number_owners owner
     WHERE owner.provider = 'telloya_voice'
       AND owner.e164 = NEW.inbound_to_number
@@ -1268,6 +1292,6 @@ $fn$;
 REVOKE ALL ON FUNCTION admin_private.telloya_voice_binding_guard_v1() FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION admin_private.telloya_voice_binding_guard_v1() IS
-  'Rejects a voice binding whose agent, environment, business, or location disagrees with a commercial number reservation. Rejects active = true for a reserved number, a released binding, and every commercially owned agent. Released historical bindings do not keep the number reserved.';
+  'Rejects a voice binding whose agent, environment, business, or location disagrees with a commercial number reservation. Rejects a binding whose environment disagrees with occupancy history, including a production bind of a DEV-released number. Rejects active = true for a reserved number, a released binding, and every commercially owned agent. Released historical bindings do not keep the number reserved. Locks the agent then the number.';
 
 COMMIT;

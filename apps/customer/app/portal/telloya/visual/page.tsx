@@ -143,7 +143,27 @@ export default async function TelloyaVisualPage({
       </>
     )
   }
-  const usage = params.meter === "exhausted"
+  const usage = params.meter === "setup-mbn"
+    ? {
+        asOf: "2026-12-22T10:00:00.000Z",
+        periodLabel: "21 Dec 2026–21 Jan 2027",
+        includedMinutes: 300,
+        usedMinutes: null,
+        remainingMinutes: null,
+        metricState: "pending" as const,
+        overageOptIn: false,
+        overageRateMinor: 25,
+        overageCapMinor: null,
+        notes: [
+          "Included minutes come from your accepted offer.",
+          "Usage totals appear after Telloya is live and eligible calls are recorded.",
+        ],
+        connectionMethod: "managed_business_number" as const,
+        routingIncludedMinutes: 1000,
+        routingUsedMinutes: null,
+        routingRemainingMinutes: null,
+      }
+    : params.meter === "exhausted"
     ? {
         ...telloyaUsageFixture("active"),
         usedMinutes: 124,

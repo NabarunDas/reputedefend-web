@@ -1,6 +1,5 @@
 import type { QuestionnaireAnswers, QuestionnaireLocationOverride } from "./setup-questionnaire-types"
 import {
-  CALL_INSTRUCTIONS,
   NO_ACCENT_PREFERENCE,
   NO_CALLBACK_ARRANGEMENT,
   NO_DIRECT_CONTACT,
@@ -71,6 +70,27 @@ function bounded(value: string | null | undefined, min: number, max: number): st
   return trimmed
 }
 
+export function isLegacyCallbackHolidayNote(value: string): boolean {
+  const text = value.trim()
+  const holiday = /\b(holiday|bank holidays?|closed|christmas|boxing day|new year|easter)\b/i.test(text)
+  const callbackLike = /\b(weekdays?|callback)\b/i.test(text)
+    && /\b(\d{1,2}(:\d{2})?\s*(am|pm)|[01]?\d:[0-5]\d)\b/i.test(text)
+  return callbackLike && !holiday
+}
+
+export function operationalExceptionalHours(
+  exceptionalHours: string | null | undefined,
+  holidayNotes: string | null | undefined,
+): string {
+  const exceptional = bounded(exceptionalHours, 10, 400)
+  const holidayRaw = bounded(holidayNotes, 10, 400)
+  const holiday = holidayRaw && !isLegacyCallbackHolidayNote(holidayRaw) ? holidayRaw : null
+  if (exceptional && holiday && holiday !== exceptional) {
+    return `${exceptional} Holiday notes: ${holiday}`.slice(0, 400)
+  }
+  return exceptional ?? holiday ?? NO_EXCEPTIONAL_HOURS
+}
+
 function clock(value: unknown): string | null {
   return typeof value === "string" && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value) ? value : null
 }
@@ -118,7 +138,7 @@ export function mapSetupPreferenceToCommercial(
   }
   const accentRaw = bounded(merged.receptionist.accent, 2, 40)
   const accent = accentRaw && !/voice_/i.test(accentRaw) ? accentRaw : NO_ACCENT_PREFERENCE
-  const exceptionalHours = bounded(merged.hours.exceptionalHours, 10, 400) ?? NO_EXCEPTIONAL_HOURS
+  const exceptionalHours = operationalExceptionalHours(merged.hours.exceptionalHours, merged.hours.holidayNotes)
   const outOfHours = bounded(merged.hours.outOfHours, 10, 800) ?? NO_OUT_OF_HOURS
   const approvedContact = bounded(merged.calls.directContactRules, 10, 800)
   const directContactRules = approvedContact ?? NO_DIRECT_CONTACT
@@ -181,13 +201,13 @@ export function mapSetupPreferenceToCommercial(
 
   const windowNote = callbackWindows.length === 0
     ? ""
-    : ` Approved windows: ${callbackWindows.map(item => `${DAY_LABEL[item.day]} ${item.starts}–${item.ends}`).join(", ")}.`
+    : callbackWindows.map(item => `${DAY_LABEL[item.day]} ${item.starts}–${item.ends}`).join(", ")
   const callbackBase = callInstruction(merged.calls.callbackRequests) ?? NO_CALLBACK_ARRANGEMENT
   const callbackInstructions = (
     isCallInstructionCode(merged.calls.callbackRequests?.trim() ?? "")
     && merged.calls.callbackRequests?.trim() === "offer_callback"
     && windowNote
-      ? `${CALL_INSTRUCTIONS.offer_callback}${windowNote}`
+      ? `Offer a callback only inside these approved windows: ${windowNote}. This is not a guaranteed appointment or a guaranteed callback.`
       : callbackBase
   ).slice(0, 800)
 

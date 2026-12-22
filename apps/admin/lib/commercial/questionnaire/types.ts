@@ -180,6 +180,57 @@ const PERSONALITIES = new Set(["friendly", "professional", "calm", "reassuring"]
 const LANG = /^[a-z]{2}(-[A-Z]{2})?$/
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
 
+export const CALLBACK_DAYS: OpeningHourDay["day"][] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+export const CALLBACK_DAY_LABELS: Record<OpeningHourDay["day"], string> = {
+  mon: "Monday",
+  tue: "Tuesday",
+  wed: "Wednesday",
+  thu: "Thursday",
+  fri: "Friday",
+  sat: "Saturday",
+  sun: "Sunday",
+}
+
+export function formatCallbackWindows(windows: CallbackWindow[] | null | undefined): string | null {
+  if (!windows || windows.length === 0) return null
+  return windows
+    .map(window => `${CALLBACK_DAY_LABELS[window.day] ?? window.day} ${window.starts}–${window.ends}`)
+    .join("; ")
+}
+
+export type CallbackWindowAppendResult =
+  | { ok: true; windows: CallbackWindow[] }
+  | { ok: false; reason: "time" | "days" | "limit" }
+
+export function appendCallbackWindows(
+  existing: CallbackWindow[] | null | undefined,
+  days: readonly OpeningHourDay["day"][],
+  starts: string,
+  ends: string,
+): CallbackWindowAppendResult {
+  if (!TIME.test(starts) || !TIME.test(ends) || ends <= starts) return { ok: false, reason: "time" }
+  const uniqueDays = [...new Set(days.filter(day => DAYS.has(day)))]
+  if (uniqueDays.length === 0) return { ok: false, reason: "days" }
+  const windows = [...(existing ?? [])]
+  for (const day of uniqueDays) {
+    if (windows.some(window => window.day === day && window.starts === starts && window.ends === ends)) continue
+    windows.push({ day, starts, ends })
+  }
+  if (windows.length > 14) return { ok: false, reason: "limit" }
+  return { ok: true, windows }
+}
+
+export function removeCallbackWindow(
+  existing: CallbackWindow[] | null | undefined,
+  index: number,
+): CallbackWindow[] | null {
+  const windows = [...(existing ?? [])]
+  if (index < 0 || index >= windows.length) return existing ?? null
+  windows.splice(index, 1)
+  return windows.length === 0 ? null : windows
+}
+
 function text(value: unknown, max: number): string | null | undefined {
   if (value === null) return null
   if (value === undefined) return undefined
@@ -465,9 +516,10 @@ export function buildQuestionnaireReview(
     ["hours.timezone", "Timezone", answers.hours.timezone, baseline.hours.timezone],
     ["hours.openingHours", "Opening hours", answers.hours.openingHours, baseline.hours.openingHours],
     ["hours.exceptionalHours", "Holiday and exceptional hours", answers.hours.exceptionalHours, baseline.hours.exceptionalHours],
+    ["hours.holidayNotes", "Holiday notes", answers.hours.holidayNotes, baseline.hours.holidayNotes],
+    ["hours.callbackWindows", "Preferred callback windows", answers.hours.callbackWindows, baseline.hours.callbackWindows],
     ["hours.outOfHours", "Out-of-hours handling", answers.hours.outOfHours, baseline.hours.outOfHours],
     ["hours.urgentRules", "Emergency availability", answers.hours.urgentRules, baseline.hours.urgentRules],
-    ["hours.holidayNotes", "Preferred callback windows", answers.hours.holidayNotes, baseline.hours.holidayNotes],
   ].map(([key, label, value, base]) => ({
     key: key as string,
     label: label as string,
@@ -475,7 +527,9 @@ export function buildQuestionnaireReview(
       ? (value as OpeningHourDay[]).map(day => (
         day.closed ? `${day.day}: closed` : `${day.day}: ${day.opens}-${day.closes}`
       )).join("; ")
-      : displayValue(value),
+      : key === "hours.callbackWindows"
+        ? formatCallbackWindows(value as CallbackWindow[] | null)
+        : displayValue(value),
     kind: fieldKind(key as string, value, base, uncertainty),
   }))
   sections.push({

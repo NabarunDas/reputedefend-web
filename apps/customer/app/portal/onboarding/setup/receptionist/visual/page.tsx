@@ -1,5 +1,11 @@
 import { notFound } from "next/navigation"
 import type { ReceptionistReviewLocation } from "@/lib/portal/onboarding/receptionist-review"
+import {
+  receptionistInternalTestPill,
+  receptionistReadyForCustomerReview,
+  receptionistReviewLead,
+  type ReceptionistConnectionMethod,
+} from "@/lib/portal/onboarding/receptionist-review-copy"
 import { ReceptionistReviewForm } from "../../[reference]/receptionist/receptionist-review"
 
 export const metadata = { title: "Receptionist review visual" }
@@ -36,14 +42,46 @@ const location: ReceptionistReviewLocation = {
   },
 }
 
+function connectionMethod(value: string | undefined): ReceptionistConnectionMethod {
+  if (value === "managed_business_number" || value === "existing_forwarding" || value === "unknown") return value
+  return "existing_forwarding"
+}
+
 export default async function ReceptionistVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ state?: string }>
+  searchParams?: Promise<{ state?: string; method?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const accepted = params.state === "accepted"
+  const waiting = params.state === "waiting"
+  const mixed = params.state === "mixed"
+  const method = connectionMethod(params.method)
+  const locations = waiting
+    ? []
+    : mixed
+      ? [
+        { ...location, locationName: "Main depot", acceptanceStatus: "accepted" as const },
+        {
+          ...location,
+          locationId: "a033a000-0000-4000-8000-000000000025",
+          locationName: "Showroom",
+          internalQa: "needed" as const,
+          demonstrationStatus: "not_arranged" as const,
+          acceptanceStatus: "awaiting" as const,
+          snapshot: null,
+        },
+      ]
+      : [{
+        ...location,
+        acceptanceStatus: accepted ? "accepted" as const : "awaiting" as const,
+      }]
+  const readyForReview = receptionistReadyForCustomerReview(locations)
+  const lead = waiting
+    ? receptionistReviewLead("ABC Plumbing", [], method)
+    : receptionistReviewLead("ABC Plumbing", locations, method)
+  const pill = receptionistInternalTestPill(locations)
   return (
     <div className="setup-centre setup-centre-wide">
       <p className="telloya-synthetic-banner">Synthetic preview. This receptionist is not answering live calls.</p>
@@ -51,18 +89,16 @@ export default async function ReceptionistVisualPage({
         <div>
           <p className="ty-crumb"><a href="/portal/onboarding/setup/visual?state=approval">Setup Centre</a> <span aria-hidden="true">/</span> Review</p>
           <p className="ty-eyebrow">Your personalised receptionist</p>
-          <h1>Review your receptionist</h1>
-          <p className="ty-sub">Check the configuration agreed during your demonstration.</p>
+          <h1>{readyForReview ? "Review your receptionist" : "We're preparing your receptionist"}</h1>
+          <p className="ty-sub">{lead}</p>
         </div>
-        <p className="ty-pill">Internal test passed</p>
+        {pill === "passed" ? <p className="ty-pill">Internal test passed</p> : <p className="ty-pill ty-wait">Not live yet</p>}
       </header>
       <ReceptionistReviewForm
         reference="VC-26-W6WUPJ"
         businessName="ABC Plumbing"
-        locations={[{
-          ...location,
-          acceptanceStatus: accepted ? "accepted" : "awaiting",
-        }]}
+        locations={locations}
+        connectionMethod={method}
       />
     </div>
   )

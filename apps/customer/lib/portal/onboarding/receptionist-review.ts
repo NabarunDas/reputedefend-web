@@ -7,7 +7,8 @@ import { portalAvailable, portalSessionCookieName } from "@/lib/portal/config"
 import { isUuid } from "@/lib/uuid"
 import { commercialSetupHandoverReadEnabled } from "./flag"
 import { OFFER_REF } from "./offer-types"
-import type { SetupReceptionistReviewInput } from "./setup-centre"
+
+export { receptionistReviewState } from "./receptionist-review-copy"
 
 export type ReceptionistFaq = { question: string; answer: string }
 
@@ -45,6 +46,8 @@ export type ReceptionistReviewLocation = {
   snapshot: ReceptionistSnapshot | null
 }
 
+export type ReceptionistConnectionMethod = "existing_forwarding" | "managed_business_number" | "unknown"
+
 export type ReceptionistReview =
   | { status: "unauthenticated" }
   | { status: "unavailable" }
@@ -54,6 +57,7 @@ export type ReceptionistReview =
       businessName: string
       product: string
       locations: ReceptionistReviewLocation[]
+      connectionMethod: ReceptionistConnectionMethod
     }
 
 const SIGN_IN = "Sign in again to continue."
@@ -61,14 +65,6 @@ const CLOSED = "Receptionist review is not available right now."
 
 function reply(message: string, http = 401) {
   return NextResponse.json({ message }, { status: http, headers: privateResponseHeaders })
-}
-
-export function receptionistReviewState(locations: readonly ReceptionistReviewLocation[]): SetupReceptionistReviewInput["state"] {
-  if (locations.some(location => location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "approval_requested")) return "approval_requested"
-  if (locations.some(location => location.acceptanceStatus === "changes_requested")) return "changes_requested"
-  if (locations.length > 0 && locations.every(location => location.acceptanceStatus === "accepted")) return "accepted"
-  if (locations.some(location => location.internalQa === "passed")) return "preparing"
-  return "none"
 }
 
 function snapshotText(value: unknown, max: number) {
@@ -160,12 +156,18 @@ export async function loadReceptionistReview(reference: string): Promise<Recepti
     if (row.status !== "ready" || !Array.isArray(row.locations)) return { status: "unavailable" }
     const locations = row.locations.map(parseLocation)
     if (locations.some(location => location == null)) return { status: "unavailable" }
+    const connectionMethod = row.connectionMethod === "managed_business_number"
+      || row.connectionMethod === "existing_forwarding"
+      || row.connectionMethod === "unknown"
+      ? row.connectionMethod
+      : "unknown"
     return {
       status: "ready",
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       product: typeof row.product === "string" ? row.product : "Telloya",
       locations: locations as ReceptionistReviewLocation[],
+      connectionMethod,
     }
   } catch {
     return { status: "unavailable" }

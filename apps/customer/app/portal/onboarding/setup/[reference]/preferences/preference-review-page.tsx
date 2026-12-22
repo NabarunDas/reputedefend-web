@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Image from "next/image"
 import { callHandlingLabel } from "@/lib/portal/onboarding/questionnaire-call-options"
+import { formatCallbackWindows } from "@/lib/portal/onboarding/callback-windows"
 import {
   approvedFaqEntries,
   type FaqEntry,
@@ -151,9 +152,10 @@ function Summaries({
           { label: "Timezone", value: answers.hours.timezone },
           { label: "Opening hours", value: formatOpeningHours(answers.hours.openingHours) },
           { label: "Holiday and exceptional hours", value: answers.hours.exceptionalHours },
+          { label: "Holiday notes", value: answers.hours.holidayNotes },
+          { label: "Preferred callback windows", value: formatCallbackWindows(answers.hours.callbackWindows) },
           { label: "Out-of-hours handling", value: answers.hours.outOfHours },
           { label: "Emergency availability", value: answers.hours.urgentRules },
-          { label: "Holiday notes", value: answers.hours.holidayNotes },
         ]} />
       </Section>
       <Section title="Receptionist name, voice and greeting">
@@ -200,7 +202,9 @@ function Summaries({
             <article key={override.locationId} className="setup-pref-location">
               <h3>{override.locationName}</h3>
               {override.hours?.timezone ? <p>Timezone: {override.hours.timezone}</p> : null}
-              {override.hours?.holidayNotes ? <p>{override.hours.holidayNotes}</p> : null}
+              {override.hours?.holidayNotes ? <p>Holiday notes: {override.hours.holidayNotes}</p> : null}
+              {override.hours?.callbackWindows?.length ? <p>Preferred callback windows: {formatCallbackWindows(override.hours.callbackWindows)}</p> : null}
+              {override.hours?.exceptionalHours ? <p>Holiday and exceptional hours: {override.hours.exceptionalHours}</p> : null}
               {override.calls?.specialInstructions ? <p>{override.calls.specialInstructions}</p> : null}
             </article>
           ))}

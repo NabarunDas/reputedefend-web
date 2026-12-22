@@ -1313,6 +1313,21 @@ summary { cursor: pointer; }
 .setup-assist input[type="checkbox"],
 .setup-assist input[type="time"] { width: auto; max-width: none; display: inline-block; }
 .setup-assist-review-strip { margin: .75rem 0; }
+.setup-assist-callback-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: .5rem 0;
+}
+.setup-assist-callback-days label {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .3rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper, #fff);
+}
 
 @media (max-width: 480px) {
   .login-main { padding: 1.5rem .75rem; }

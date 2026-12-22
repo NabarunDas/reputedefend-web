@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { emptyQuestionnaireAnswers } from "./setup-questionnaire-types"
 import {
+  expectedPreferenceReviewVersion,
   parseAdminPreferenceReview,
   parsePreferenceReviewCommandPayload,
 } from "./setup-preference-review-parsers"
@@ -14,6 +15,16 @@ const completeness = {
   optional: [{ path: "business.website", label: "Website", reason: "optional_empty" }],
   publishable: true,
 }
+
+describe("expectedPreferenceReviewVersion", () => {
+  it("uses 0 when preparing a new working review after confirmation", () => {
+    expect(expectedPreferenceReviewVersion("prepare", null)).toBe(0)
+    expect(expectedPreferenceReviewVersion("prepare", { status: "confirmed", recordVersion: 2 })).toBe(0)
+    expect(expectedPreferenceReviewVersion("prepare", { status: "superseded", recordVersion: 3 })).toBe(0)
+    expect(expectedPreferenceReviewVersion("prepare", { status: "draft", recordVersion: 4 })).toBe(4)
+    expect(expectedPreferenceReviewVersion("publish", { status: "confirmed", recordVersion: 2 })).toBe(2)
+  })
+})
 
 describe("parsePreferenceReviewCommandPayload", () => {
   it("accepts prepare, publish and revise without answer payloads", () => {

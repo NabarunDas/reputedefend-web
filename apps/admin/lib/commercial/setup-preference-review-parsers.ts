@@ -91,6 +91,20 @@ export type AdminPreferenceReviewView = {
 
 export type PreferenceReviewOperation = "prepare" | "save_draft" | "publish" | "revise"
 
+export function expectedPreferenceReviewVersion(
+  operation: PreferenceReviewOperation,
+  review: { status: string; recordVersion: number } | null | undefined,
+): number {
+  if (operation === "prepare") {
+    if (!review) return 0
+    if (review.status === "draft" || review.status === "ready_for_review" || review.status === "change_requested") {
+      return review.recordVersion
+    }
+    return 0
+  }
+  return review?.recordVersion ?? 0
+}
+
 function isIso(value: unknown): value is string {
   return typeof value === "string" && !Number.isNaN(new Date(value).getTime())
 }

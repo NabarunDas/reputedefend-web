@@ -650,6 +650,28 @@ describe("QuestionnaireForm persist integration", () => {
     expect(saved?.answers.hours.openingHours?.[5]).toMatchObject({ day: "sat", closed: true, opens: null, closes: null })
   })
 
+  it("saves preferred callback windows into callbackWindows, not holiday notes", async () => {
+    fetchMock.mockResolvedValue(okBody(2))
+    renderForm({ initialStep: "hours" })
+    fireEvent.click(screen.getByRole("button", { name: "Use these hours" }))
+    fireEvent.change(screen.getByLabelText("Holiday notes"), { target: { value: "Closed on bank holidays." } })
+    fireEvent.click(screen.getByRole("button", { name: "Add callback window" }))
+    expect(screen.getByText("Monday 09:00–17:00")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const saved = fetchMock.mock.calls.map(call => JSON.parse(String(call[1]?.body)) as {
+      answers: { hours: { holidayNotes: string | null; callbackWindows: Array<{ day: string; starts: string; ends: string }> | null } }
+    }).at(-1)
+    expect(saved?.answers.hours.holidayNotes).toBe("Closed on bank holidays.")
+    expect(saved?.answers.hours.callbackWindows).toEqual([
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "tue", starts: "09:00", ends: "17:00" },
+      { day: "wed", starts: "09:00", ends: "17:00" },
+      { day: "thu", starts: "09:00", ends: "17:00" },
+      { day: "fri", starts: "09:00", ends: "17:00" },
+    ])
+  })
+
   it("shows a submitted questionnaire as read-only and keeps amendment separate", async () => {
     renderForm({
       draftStatus: "submitted",

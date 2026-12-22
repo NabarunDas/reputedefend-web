@@ -25,12 +25,18 @@ import {
   QUESTIONNAIRE_STEP_LABELS,
   QUESTIONNAIRE_STEPS,
   acceptSuggestedOpeningHours,
+  appendCallbackWindows,
   buildQuestionnaireReview,
+  CALLBACK_DAYS,
+  CALLBACK_DAY_LABELS,
   defaultWeeklyHours,
   openingHoursSaved,
   emptyQuestionnaireAnswers,
+  removeCallbackWindow,
   suggestedQuestionnaireAnswers,
+  type CallbackWindow,
   type FaqEntry,
+  type OpeningHourDay,
   type QuestionnaireAnswers,
   type QuestionnaireLocationOverride,
   type QuestionnaireStep,
@@ -102,6 +108,69 @@ function Unsure({
 
 function textValue(value: string | null | undefined) {
   return value ?? ""
+}
+
+function CallbackWindowsEditor({
+  windows,
+  onChange,
+}: {
+  windows: CallbackWindow[] | null
+  onChange: (next: CallbackWindow[] | null) => void
+}) {
+  const [days, setDays] = useState<OpeningHourDay["day"][]>(["mon", "tue", "wed", "thu", "fri"])
+  const [starts, setStarts] = useState("09:00")
+  const [ends, setEnds] = useState("17:00")
+  const [error, setError] = useState<string | null>(null)
+
+  function add() {
+    const result = appendCallbackWindows(windows, days, starts, ends)
+    if (!result.ok) {
+      setError(result.reason === "time"
+        ? "Choose an end time after the start time."
+        : result.reason === "days"
+          ? "Select at least one day."
+          : "You can add up to 14 callback windows.")
+      return
+    }
+    setError(null)
+    onChange(result.windows)
+  }
+
+  return (
+    <div>
+      <p className="muted">
+        Optional. These are preferred callback times, not guaranteed appointments.
+        Holiday notes stay separate.
+      </p>
+      <div className="setup-assist-callback-days">
+        {CALLBACK_DAYS.map(day => (
+          <label key={day}>
+            <input
+              type="checkbox"
+              checked={days.includes(day)}
+              onChange={() => setDays(current => current.includes(day) ? current.filter(item => item !== day) : [...current, day])}
+            />
+            {CALLBACK_DAY_LABELS[day]}
+          </label>
+        ))}
+      </div>
+      <label>From <input type="time" value={starts} onChange={event => setStarts(event.target.value)} /></label>
+      <label>To <input type="time" value={ends} onChange={event => setEnds(event.target.value)} /></label>
+      <p><button type="button" onClick={add}>Add callback window</button></p>
+      {error ? <Notice tone="warning">{error}</Notice> : null}
+      {windows && windows.length > 0 ? (
+        <ul>
+          {windows.map((window, index) => (
+            <li key={`${window.day}-${window.starts}-${window.ends}-${index}`}>
+              {CALLBACK_DAY_LABELS[window.day]} {window.starts}–{window.ends}
+              {" "}
+              <button type="button" onClick={() => onChange(removeCallbackWindow(windows, index))}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted">No preferred callback windows.</p>}
+    </div>
+  )
 }
 
 export function SetupQuestionnaireForm({
@@ -475,6 +544,17 @@ export function SetupQuestionnaireForm({
         <Field id="q-exceptional" label="Holiday and exceptional hours">
           <textarea id="q-exceptional" rows={2} value={textValue(answers.hours.exceptionalHours)} onChange={event => patchAnswers(current => ({ ...current, hours: { ...current.hours, exceptionalHours: event.target.value || null } }))} />
           <Unsure path="hours.exceptionalHours" uncertainty={uncertainty} onToggle={toggleUnsure} />
+        </Field>
+        <Field id="q-holiday-notes" label="Holiday notes" hint="Closed days and bank holidays. Keep this separate from callback times.">
+          <textarea id="q-holiday-notes" rows={2} value={textValue(answers.hours.holidayNotes)} onChange={event => patchAnswers(current => ({ ...current, hours: { ...current.hours, holidayNotes: event.target.value || null } }))} />
+          <Unsure path="hours.holidayNotes" uncertainty={uncertainty} onToggle={toggleUnsure} />
+        </Field>
+        <Field id="q-callback-windows" label="Preferred callback windows" hint="Optional. Select days and times. Do not invent a window if the customer has none.">
+          <CallbackWindowsEditor
+            windows={answers.hours.callbackWindows}
+            onChange={callbackWindows => patchAnswers(current => ({ ...current, hours: { ...current.hours, callbackWindows } }))}
+          />
+          <Unsure path="hours.callbackWindows" uncertainty={uncertainty} onToggle={toggleUnsure} />
         </Field>
         <Field id="q-ooh" label="Out-of-hours handling">
           <select

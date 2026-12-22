@@ -5,6 +5,7 @@ import { portalSessionCookieName } from "@/lib/portal/config"
 import { telloyaCallbackHref } from "./callback"
 import { telloyaWorkspaceEnabled } from "./flag"
 import { telloyaProviderLane } from "./lane"
+import { formatTelloyaPeriodLabel } from "./period-label"
 
 export { telloyaCallbackHref }
 import type {
@@ -279,7 +280,11 @@ function parseUsage(value: unknown): TelloyaUsageView | null {
   const row = asRecord(value)
   if (!row) return null
   const asOf = instant(row.asOf)
-  const periodLabel = text(row.periodLabel, 80)
+  const formattedPeriod = formatTelloyaPeriodLabel(
+    typeof row.periodStart === "string" ? row.periodStart : null,
+    typeof row.periodEnd === "string" ? row.periodEnd : null,
+  )
+  const periodLabel = formattedPeriod ?? text(row.periodLabel, 80)
   const metricStateValue = metricState(row.metricState)
   if (!asOf || !periodLabel || !metricStateValue) return null
   if (!Array.isArray(row.notes)) return null
@@ -313,8 +318,8 @@ function parseUsage(value: unknown): TelloyaUsageView | null {
             ? row.managedNumberStatus
             : null,
           routingIncludedMinutes: intOrNull(row.routingIncludedMinutes),
-          routingUsedMinutes: intOrNull(row.routingUsedMinutes),
-          routingRemainingMinutes: intOrNull(row.routingRemainingMinutes),
+          routingUsedMinutes: metricStateValue === "pending" ? null : intOrNull(row.routingUsedMinutes),
+          routingRemainingMinutes: metricStateValue === "pending" ? null : intOrNull(row.routingRemainingMinutes),
           routingPeriodEnd: optionalText(row.routingPeriodEnd, 40),
           destinationMobileMasked: optionalText(row.destinationMobileMasked, 24),
         }

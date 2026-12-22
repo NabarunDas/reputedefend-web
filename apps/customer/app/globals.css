@@ -6002,10 +6002,19 @@ button.login-text-action:disabled {
 
 .telloya-usage-facts dd {
   font-family: var(--font-display), sans-serif;
-  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+  font-size: clamp(1.2rem, 1.8vw, 1.7rem);
   font-weight: 800;
   letter-spacing: -0.03em;
-  line-height: 1.1;
+  line-height: 1.15;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+
+.telloya-usage-facts[data-state="pending"] dd {
+  font-size: 1.05rem;
+  letter-spacing: 0;
+  line-height: 1.25;
 }
 
 .telloya-overage-facts {
@@ -7491,6 +7500,63 @@ button.login-text-action:disabled {
   outline: 2px solid color-mix(in srgb, var(--accent) 45%, white);
   outline-offset: 1px;
   border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+}
+
+.setup-q-callback {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.setup-q-callback-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.setup-q-callback-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 70%, white);
+}
+
+.setup-q-callback-day.is-selected {
+  border-color: color-mix(in srgb, var(--green) 40%, var(--line));
+  background: color-mix(in srgb, var(--green) 8%, white);
+}
+
+.setup-q-callback-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.setup-q-callback-times label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.setup-q-callback-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-q-callback-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
 }
 
 @media (max-width: 959px) {

@@ -323,7 +323,7 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql"])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql", "20261222120000_telloya_setup_defect_remediation_v1.sql"])
   expect(appliedMigrationHead.version).toBe("20261213210000")
   await preparePlatform(db)
   await applyChain(db)
@@ -630,5 +630,26 @@ describe("customer setup questionnaire drafts", () => {
     expect(((unchanged.draft as Row).answers as Row).business).toMatchObject({
       description: "Newer answers saved again from device A.",
     })
+  })
+
+  it("stores callback windows separately from holiday notes and rejects invalid ranges", async () => {
+    const armed = await pay({ locations: [high] })
+    const answers = sampleAnswers()
+    answers.hours.holidayNotes = "Closed on bank holidays."
+    answers.hours.exceptionalHours = "Open 10:00–14:00 on 24 December."
+    answers.hours.callbackWindows = [
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "fri", starts: "09:00", ends: "17:00" },
+    ]
+    expect(await command(session, armed.prepared.ref, "save", 0, answers, {}, randomUUID(), "hours"))
+      .toMatchObject({ status: "ok", recordVersion: 1 })
+    const stored = await rpc<Row>("customer_portal_setup_questionnaire_v1", [session, armed.prepared.ref])
+    const hours = ((stored.draft as Row).answers as Row).hours as Row
+    expect(hours.holidayNotes).toBe("Closed on bank holidays.")
+    expect(hours.exceptionalHours).toBe("Open 10:00–14:00 on 24 December.")
+    expect(hours.callbackWindows).toEqual([
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "fri", starts: "09:00", ends: "17:00" },
+    ])
   })
 })

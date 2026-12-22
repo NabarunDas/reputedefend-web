@@ -70,6 +70,11 @@ function metricDisplay(value: number | null, state: string) {
   return "—"
 }
 
+function minutesLabel(value: number | null | undefined) {
+  if (value == null) return "—"
+  return value.toLocaleString("en-GB")
+}
+
 function MetricShell({
   review,
   href,
@@ -818,11 +823,23 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
           state={data.metricState}
         />
         <dl className="telloya-facts telloya-usage-facts" data-state={data.metricState}>
-          <div><dt>Included minutes</dt><dd>{data.includedMinutes ?? "—"}</dd></div>
-          <div><dt>Used minutes</dt><dd>{data.usedMinutes ?? "—"}</dd></div>
-          <div><dt>Remaining minutes</dt><dd>{data.remainingMinutes ?? "—"}</dd></div>
+          <div><dt>AI receptionist allowance</dt><dd>{minutesLabel(data.includedMinutes)}</dd></div>
+          <div><dt>AI receptionist minutes used</dt><dd>{data.metricState === "pending" || data.usedMinutes == null ? "Not recorded yet" : minutesLabel(data.usedMinutes)}</dd></div>
+          <div><dt>AI receptionist minutes remaining</dt><dd>{data.metricState === "pending" || data.remainingMinutes == null ? "Not recorded yet" : minutesLabel(data.remainingMinutes)}</dd></div>
         </dl>
       </section>
+      {data.connectionMethod === "managed_business_number" ? (
+        <section className="telloya-panel-card" aria-labelledby="telloya-routing-heading">
+          <h2 id="telloya-routing-heading">Managed Business Number routing</h2>
+          <p>Mobile routing minutes included with your dedicated business number are separate from AI receptionist minutes.</p>
+          <dl className="telloya-facts telloya-usage-facts" data-state={data.metricState}>
+            <div><dt>Mobile routing allowance</dt><dd>{minutesLabel(data.routingIncludedMinutes)}</dd></div>
+            <div><dt>Mobile routing minutes used</dt><dd>{data.metricState === "pending" || data.routingUsedMinutes == null ? "Not recorded yet" : minutesLabel(data.routingUsedMinutes)}</dd></div>
+            <div><dt>Mobile routing minutes remaining</dt><dd>{data.metricState === "pending" || data.routingRemainingMinutes == null ? "Not recorded yet" : minutesLabel(data.routingRemainingMinutes)}</dd></div>
+          </dl>
+          {data.routingPeriodEnd ? <p>Routing minutes reset on {data.routingPeriodEnd}.</p> : null}
+        </section>
+      ) : null}
 
       <section className="telloya-panel-card telloya-overage-card" aria-labelledby="telloya-overage-heading">
         <h2 id="telloya-overage-heading">Additional usage</h2>

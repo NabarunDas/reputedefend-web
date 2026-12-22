@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import type { ReceptionistReviewLocation } from "@/lib/portal/onboarding/receptionist-review"
+import { receptionistAcceptedNextStep, type ReceptionistConnectionMethod } from "@/lib/portal/onboarding/receptionist-review-copy"
 
 const examples = [
   "Please use a shorter greeting.",
@@ -20,10 +21,12 @@ export function ReceptionistReviewForm({
   reference,
   businessName,
   locations,
+  connectionMethod = "unknown",
 }: {
   reference: string
   businessName: string
   locations: readonly ReceptionistReviewLocation[]
+  connectionMethod?: ReceptionistConnectionMethod
 }) {
   const open = locations.filter(location => location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "approval_requested")
   const [locationId, setLocationId] = useState(open[0]?.locationId ?? locations[0]?.locationId ?? "")
@@ -34,8 +37,24 @@ export function ReceptionistReviewForm({
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [key, setKey] = useState(() => crypto.randomUUID())
-  if (!place) return null
-  const canDecide = place.acceptanceStatus === "awaiting" && place.demonstrationStatus === "approval_requested"
+  if (!place) {
+    return (
+      <section className="rx-review" aria-labelledby="rx-waiting-heading">
+        <section className="ty-hero rx-hero" aria-labelledby="rx-waiting-heading">
+          <div>
+            <p className="ty-eyebrow">Meet your AI receptionist</p>
+            <h2 id="rx-waiting-heading">We&apos;re preparing your receptionist</h2>
+            <p>{businessName}</p>
+            <p className="rx-status">Our team is configuring and testing your receptionist. You&apos;ll be able to review it once these checks are complete. It is not answering live calls.</p>
+          </div>
+          <div className="rx-hero-side">
+            <p className="ty-pill">Not live yet</p>
+          </div>
+        </section>
+      </section>
+    )
+  }
+  const canDecide = place.acceptanceStatus === "awaiting" && place.demonstrationStatus === "approval_requested" && place.internalQa === "passed"
   const snapshotReady = place.snapshot?.complete === true
   const name = place.receptionistName ?? "Your receptionist"
 
@@ -75,7 +94,7 @@ export function ReceptionistReviewForm({
         <div>
           <p className="ty-eyebrow">Meet your AI receptionist</p>
           <h2 id="rx-heading">{name}</h2>
-          <p>{businessName}{locations.length === 1 ? " · Ready for your approval" : ` · ${place.locationName}`}</p>
+          <p>{businessName}{canDecide ? (locations.length === 1 ? " · Ready for your approval" : ` · ${place.locationName}`) : ` · ${place.locationName}`}</p>
           <p className="rx-status">
             {place.acceptanceStatus === "accepted"
               ? "Approved by you. Not answering live calls."
@@ -152,7 +171,7 @@ export function ReceptionistReviewForm({
       )}
 
       {place.acceptanceStatus === "accepted" ? (
-        <p role="status">Your approval is recorded. Telephone connection is the next step. This receptionist is not answering live calls.</p>
+        <p role="status">{receptionistAcceptedNextStep(connectionMethod)}</p>
       ) : null}
       {place.acceptanceStatus === "changes_requested" ? <p role="status">Your feedback is with the setup team. {place.acceptanceComment}</p> : null}
       {place.acceptanceStatus === "awaiting" && !canDecide ? <p role="status">This receptionist is still being prepared for your review. It is not answering calls.</p> : null}

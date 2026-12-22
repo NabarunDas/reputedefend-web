@@ -2,9 +2,10 @@ BEGIN;
 -- Forward migration: emit connection method on the Admin setup queue, replace
 -- customer forwarding with managed-number routing preparation, and allow a
 -- controlled receptionist test for Managed Business Number without SHARED
--- forwarding instructions. Does not invent routing evidence, mark a location
--- ready, rewrite payment records, dispatch mail, or activate a receptionist.
--- Source-only until applied.
+-- forwarding instructions. Failed, unauthorised, stale or replayed requests
+-- must not change a provision. Does not invent routing evidence, mark a
+-- location ready, rewrite payment records, dispatch mail, or activate a
+-- receptionist. Source-only until applied.
 
 CREATE FUNCTION admin_private.telloya_subscription_managed_number_v1(p_subscription uuid)
 RETURNS boolean
@@ -22,40 +23,50 @@ $$;
 REVOKE ALL ON FUNCTION admin_private.telloya_subscription_managed_number_v1(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE FUNCTION admin_private.telloya_mbn_open_controlled_test_v1(p_subscription uuid, p_location uuid)
-RETURNS void
-LANGUAGE plpgsql
-VOLATILE
-SET search_path = ''
-AS $$
+DO $$
+DECLARE
+  cname text;
 BEGIN
-  IF p_subscription IS NULL OR p_location IS NULL THEN
-    RETURN;
+  SELECT con.conname INTO cname
+  FROM pg_constraint con
+  WHERE con.conrelid = 'admin_private.commercial_agent_test_evidence'::regclass
+    AND con.contype = 'c'
+    AND pg_get_constraintdef(con.oid) ~* 'instruction_version.+>=\s*1';
+  IF cname IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE admin_private.commercial_agent_test_evidence DROP CONSTRAINT %I', cname);
   END IF;
-  IF NOT admin_private.telloya_subscription_managed_number_v1(p_subscription) THEN
-    RETURN;
-  END IF;
-  UPDATE public.service_provisions provision
-  SET state = 'TEST_REQUIRED'
-  FROM public.product_entitlements entitlement
-  WHERE provision.entitlement_id = entitlement.id
-    AND entitlement.commercial_subscription_id = p_subscription
-    AND entitlement.location_id = p_location
-    AND entitlement.component_code = 'TELLOYA'
-    AND provision.location_id = p_location
-    AND provision.state = 'FORWARDING_REQUIRED'
-    AND provision.number_allocated_at IS NOT NULL
-    AND provision.forwarding_instructed_at IS NULL
-    AND provision.provider_test_call_ref IS NULL
-    AND provision.agent_test_passed_at IS NULL
-    AND provision.customer_confirmed_at IS NULL
-    AND provision.live_at IS NULL
-    AND provision.state IS DISTINCT FROM 'LIVE';
-END;
-$$;
+END $$;
 
-REVOKE ALL ON FUNCTION admin_private.telloya_mbn_open_controlled_test_v1(uuid, uuid)
-  FROM PUBLIC, anon, authenticated, service_role;
+ALTER TABLE admin_private.commercial_agent_test_evidence
+  ALTER COLUMN instruction_id DROP NOT NULL,
+  ALTER COLUMN instruction_version DROP NOT NULL;
+
+ALTER TABLE admin_private.commercial_agent_test_evidence
+  ADD COLUMN IF NOT EXISTS connection_method text NOT NULL DEFAULT 'existing_forwarding';
+
+ALTER TABLE admin_private.commercial_agent_test_evidence
+  DROP CONSTRAINT IF EXISTS commercial_agent_test_evidence_connection_method,
+  DROP CONSTRAINT IF EXISTS commercial_agent_test_evidence_instruction_ref;
+
+ALTER TABLE admin_private.commercial_agent_test_evidence
+  ADD CONSTRAINT commercial_agent_test_evidence_connection_method
+    CHECK (connection_method IN ('existing_forwarding', 'managed_business_number')),
+  ADD CONSTRAINT commercial_agent_test_evidence_instruction_ref
+    CHECK (
+      (
+        connection_method = 'existing_forwarding'
+        AND instruction_id IS NOT NULL
+        AND instruction_version >= 1
+      )
+      OR (
+        connection_method = 'managed_business_number'
+        AND instruction_id IS NULL
+        AND instruction_version IS NULL
+      )
+    );
+
+COMMENT ON COLUMN admin_private.commercial_agent_test_evidence.connection_method IS
+  'existing_forwarding rows keep a SHARED instruction id and version. managed_business_number rows store an explicit no-forwarding reference: both instruction columns stay null.';
 
 CREATE OR REPLACE FUNCTION admin_private.commercial_agent_test_context_v1(p_payload jsonb)
 RETURNS jsonb
@@ -290,10 +301,7 @@ DECLARE
   instruction_version integer;
   managed boolean := false;
 BEGIN
-  managed := EXISTS (
-    SELECT 1 FROM admin_private.commercial_offer_managed_number offer
-    WHERE offer.subscription_id = p_subscription
-  );
+  managed := admin_private.telloya_subscription_managed_number_v1(p_subscription);
   IF p_token IS NULL OR p_subscription IS NULL OR p_version IS NULL OR p_version < 1
     OR p_customer IS NULL OR p_business IS NULL OR p_location IS NULL
     OR p_environment IS NULL OR p_environment NOT IN ('dev', 'production')
@@ -308,7 +316,7 @@ BEGIN
   IF NOT managed AND (p_instruction IS NULL OR p_instruction_version IS NULL OR p_instruction_version < 1) THEN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
-  IF managed AND p_instruction IS NOT NULL AND (p_instruction_version IS NULL OR p_instruction_version < 1) THEN
+  IF managed AND (p_instruction IS NOT NULL OR coalesce(p_instruction_version, -1) IS DISTINCT FROM 0) THEN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
   SELECT * INTO s
@@ -399,7 +407,9 @@ BEGIN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'setup');
   END IF;
   IF managed THEN
-    IF provision.state NOT IN ('FORWARDING_REQUIRED', 'TEST_REQUIRED') THEN
+    IF provision.state NOT IN ('FORWARDING_REQUIRED', 'TEST_REQUIRED')
+      OR provision.number_allocated_at IS NULL
+    THEN
       RETURN jsonb_build_object('status', 'denied', 'reason', 'setup');
     END IF;
   ELSE
@@ -490,7 +500,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.admin_commercial_agent_test_preflight_v1(text, uuid, integer, uuid, uuid, uuid, text, uuid, integer, integer, integer, uuid, integer, uuid, integer, integer) IS
-  'Read-only eligibility check before a provider call lookup. Managed Business Number skips customer forwarding instructions and does not require forwarding_instructed_at. It does not place a call, bind a call id, or advance a service except through the separate prepare command. The audited verification command rechecks every condition.';
+  'Read-only eligibility check before a provider call lookup. Managed Business Number is eligible from FORWARDING_REQUIRED or TEST_REQUIRED without SHARED customer forwarding. It does not place a call, bind a call id, or change a provision. The audited prepare and verify commands recheck every condition before they write.';
 
 REVOKE ALL ON FUNCTION public.admin_commercial_agent_test_preflight_v1(text, uuid, integer, uuid, uuid, uuid, text, uuid, integer, integer, integer, uuid, integer, uuid, integer, integer)
   FROM PUBLIC, anon, authenticated;
@@ -703,46 +713,6 @@ REVOKE ALL ON FUNCTION public.admin_commercial_setup_queue_v1(text) FROM PUBLIC,
 GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_queue_v1(text) TO service_role;
 
 
-ALTER FUNCTION public.admin_commercial_prepare_agent_test_call_v1(text, uuid, uuid, integer, text, jsonb)
-  RENAME TO admin_commercial_prepare_agent_test_call_core_v1;
-
-ALTER FUNCTION public.admin_commercial_prepare_agent_test_call_core_v1(text, uuid, uuid, integer, text, jsonb)
-  SET SCHEMA admin_private;
-
-REVOKE ALL ON FUNCTION admin_private.admin_commercial_prepare_agent_test_call_core_v1(text, uuid, uuid, integer, text, jsonb)
-  FROM PUBLIC, anon, authenticated, service_role;
-
-CREATE FUNCTION public.admin_commercial_prepare_agent_test_call_v1(
-  p_token text,
-  p_request uuid,
-  p_subscription uuid,
-  p_version integer,
-  p_environment text,
-  p_payload jsonb
-) RETURNS jsonb
-LANGUAGE plpgsql
-VOLATILE
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-BEGIN
-  IF p_subscription IS NOT NULL AND p_payload IS NOT NULL THEN
-    PERFORM admin_private.telloya_mbn_open_controlled_test_v1(
-      p_subscription,
-      (p_payload ->> 'locationId')::uuid
-    );
-  END IF;
-  RETURN admin_private.admin_commercial_prepare_agent_test_call_core_v1(
-    p_token, p_request, p_subscription, p_version, p_environment, p_payload
-  );
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.admin_commercial_prepare_agent_test_call_v1(text, uuid, uuid, integer, text, jsonb)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_commercial_prepare_agent_test_call_v1(text, uuid, uuid, integer, text, jsonb)
-  TO service_role;
-
 CREATE OR REPLACE FUNCTION public.admin_commercial_verify_agent_test_call_v1(
   p_token text,
   p_request uuid,
@@ -818,18 +788,13 @@ DECLARE
   outcome jsonb := NULL;
   handover jsonb;
   forwarding_projection jsonb;
+  managed boolean := false;
 BEGIN
   s := public.admin_session_v1(p_token);
   IF s IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
   END IF;
   actor := (s ->> 'userId')::uuid;
-  IF p_subscription IS NOT NULL AND p_payload IS NOT NULL THEN
-    PERFORM admin_private.telloya_mbn_open_controlled_test_v1(
-      p_subscription,
-      (p_payload ->> 'locationId')::uuid
-    );
-  END IF;
   IF p_request IS NULL OR p_subscription IS NULL OR p_version IS NULL OR p_version < 1
     OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object'
     OR octet_length(p_payload::text) > 16000
@@ -876,6 +841,7 @@ BEGIN
     'verify-agent-test-call:call:' || coalesce(p_payload #>> '{evidence,callId}', ''), 0
   ));
   SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
+  managed := sub.id IS NOT NULL AND admin_private.telloya_subscription_managed_number_v1(sub.id);
   IF sub.id IS NULL OR sub.grant_kind IS DISTINCT FROM 'BILLABLE' OR sub.plan_family IS DISTINCT FROM 'VOICE' THEN
     outcome := jsonb_build_object('status', 'denied', 'reason', 'subscription');
   ELSIF sub.customer_id IS DISTINCT FROM (p_payload ->> 'customerId')::uuid
@@ -1156,35 +1122,38 @@ BEGIN
       OR provision.state IS NOT DISTINCT FROM 'LIVE'
     THEN
       outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
-    ELSIF NOT EXISTS (
-        SELECT 1 FROM admin_private.commercial_offer_managed_number offer
-        WHERE offer.subscription_id = sub.id
-      )
+    ELSIF NOT managed
       AND (
         provision.state IS DISTINCT FROM 'TEST_REQUIRED'
         OR provision.forwarding_instructed_at IS NULL
       )
     THEN
       outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
-    ELSIF EXISTS (
-        SELECT 1 FROM admin_private.commercial_offer_managed_number offer
-        WHERE offer.subscription_id = sub.id
+    ELSIF managed
+      AND (
+        provision.state NOT IN ('FORWARDING_REQUIRED', 'TEST_REQUIRED')
+        OR provision.number_allocated_at IS NULL
       )
-      AND provision.state NOT IN ('FORWARDING_REQUIRED', 'TEST_REQUIRED')
     THEN
       outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
     END IF;
   END IF;
 
   IF outcome IS NULL THEN
-    IF EXISTS (
-      SELECT 1 FROM admin_private.commercial_offer_managed_number offer
-      WHERE offer.subscription_id = sub.id
-    ) THEN
-      IF provision.provider_test_outcome IS NOT NULL THEN
+    IF managed THEN
+      IF (p_payload ->> 'instructionId') IS NOT NULL
+        OR (p_payload ->> 'instructionVersion') IS DISTINCT FROM '0'
+      THEN
+        outcome := jsonb_build_object('status', 'invalid');
+      ELSIF provision.provider_test_outcome IS NOT NULL THEN
         outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
       END IF;
     ELSE
+      IF (p_payload ->> 'instructionId') IS NULL
+        OR (p_payload ->> 'instructionVersion') !~ '^[1-9][0-9]*$'
+      THEN
+        outcome := jsonb_build_object('status', 'invalid');
+      ELSE
       SELECT * INTO shared_instruction
       FROM admin_private.commercial_forwarding_instructions instruction
       WHERE instruction.subscription_id = sub.id
@@ -1208,6 +1177,7 @@ BEGIN
         outcome := jsonb_build_object('status', 'conflict', 'reason', 'version');
       ELSIF provision.provider_test_outcome IS NOT NULL THEN
         outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
+      END IF;
       END IF;
     END IF;
   END IF;
@@ -1395,14 +1365,17 @@ BEGIN
     INSERT INTO admin_private.commercial_agent_test_evidence(
       subscription_id, customer_id, business_id, entitlement_id, location_id,
       configuration_id, configuration_version, environment, agent_ref,
-      allocation_id, allocation_version, instruction_id, instruction_version,
+      allocation_id, allocation_version, instruction_id, instruction_version, connection_method,
       provider_call_id, test_intent_id, test_binding_id, test_session_ref, test_scope, outcome, provider_status, call_status,
       started_at, ended_at, qa, verified_at, verifier_id, evidence_source,
       attestation, request_id, version
     ) VALUES (
       sub.id, sub.customer_id, sub.business_id, chosen_entitlement, chosen_location,
       cfg.id, cfg.version, cfg.environment, cfg.agent_ref,
-      alloc.id, alloc.version, shared_instruction.id, shared_instruction.version,
+      alloc.id, alloc.version,
+      CASE WHEN managed THEN NULL ELSE shared_instruction.id END,
+      CASE WHEN managed THEN NULL ELSE shared_instruction.version END,
+      CASE WHEN managed THEN 'managed_business_number' ELSE 'existing_forwarding' END,
       call_reference,
       CASE WHEN recorded_outcome = 'VERIFIED_PASSED' THEN intent_id ELSE NULL END,
       CASE WHEN recorded_outcome = 'VERIFIED_PASSED' THEN binding_id ELSE NULL END,
@@ -1432,7 +1405,10 @@ BEGIN
           provider_test_outcome = 'PASSED',
           agent_test_passed_at = pg_catalog.now()
       WHERE entitlement_id = chosen_entitlement
-        AND state = 'TEST_REQUIRED'
+        AND (
+          (managed AND state IN ('FORWARDING_REQUIRED', 'TEST_REQUIRED'))
+          OR (NOT managed AND state = 'TEST_REQUIRED')
+        )
         AND forwarding_instructed_at IS NOT DISTINCT FROM prior_forwarding
         AND number_allocated_at IS NOT DISTINCT FROM prior_allocated
         AND provider_binding_ref IS NOT DISTINCT FROM prior_binding
@@ -1467,7 +1443,8 @@ BEGIN
       OR (
         recorded_outcome IS DISTINCT FROM 'VERIFIED_PASSED'
         AND (
-          provision.state IS DISTINCT FROM 'TEST_REQUIRED'
+          (NOT managed AND provision.state IS DISTINCT FROM 'TEST_REQUIRED')
+          OR (managed AND provision.state NOT IN ('FORWARDING_REQUIRED', 'TEST_REQUIRED'))
           OR provision.provider_test_call_ref IS NOT NULL
           OR provision.provider_test_outcome IS NOT NULL
           OR provision.agent_test_passed_at IS NOT NULL
@@ -1518,7 +1495,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.admin_commercial_verify_agent_test_call_v1(text, uuid, uuid, integer, jsonb) IS
-  'Audited Admin record of a controlled direct agent conversation test for one selected location. Managed Business Number does not require SHARED customer forwarding. A pass still requires a pre-authorised test intent, a separate immutable binding, the current agent version, a finished call, and completed staff QA. It does not invent routing evidence, mark a location ready, verify telephone forwarding, or move a service to live.';
+  'Audited Admin record of a controlled direct agent conversation test for one selected location. Authorisation, payload, version, entitlement, payment, environment, idempotency and location checks complete before any write. Managed Business Number stores an explicit no-forwarding evidence reference and does not require SHARED customer forwarding. A pass still requires a pre-authorised test intent, a separate immutable binding, the current agent version, a finished call, and completed staff QA. It does not invent routing evidence, mark a location ready, verify telephone forwarding, or move a service to live.';
 
 REVOKE ALL ON FUNCTION public.admin_commercial_verify_agent_test_call_v1(text, uuid, uuid, integer, jsonb)
   FROM PUBLIC, anon, authenticated;

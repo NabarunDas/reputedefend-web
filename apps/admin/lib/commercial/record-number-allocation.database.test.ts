@@ -1567,7 +1567,7 @@ async function verify(
     configurationVersion?: number
     allocationVersion?: number
     instructionVersion?: number
-    instructionId?: string
+    instructionId?: string | null
     provisionVersion?: number
     preferenceVersion?: number
     subscriptionVersion?: number
@@ -1604,8 +1604,8 @@ async function verify(
     configurationVersion: options.configurationVersion ?? 1,
     allocationId: allocation.id,
     allocationVersion: options.allocationVersion ?? allocation.version,
-    instructionId: options.instructionId ?? instruction.id,
-    instructionVersion: options.instructionVersion ?? instruction.version,
+    instructionId: options.instructionId !== undefined ? options.instructionId : instruction?.id,
+    instructionVersion: options.instructionVersion !== undefined ? options.instructionVersion : instruction?.version,
     evidence,
     qa,
   }
@@ -2787,11 +2787,249 @@ async function initiationContext(armed: Awaited<ReturnType<typeof pay>>, locatio
     configurationVersion: 1,
     allocationId: allocation.id,
     allocationVersion: allocation.version,
-    instructionId: instruction.id,
-    instructionVersion: instruction.version,
+    instructionId: instruction?.id ?? null,
+    instructionVersion: instruction?.version ?? 0,
     confirmedCharge: true,
   }
 }
+
+async function markManaged(subscription: string) {
+  await db.query(
+    `insert into admin_private.commercial_offer_managed_number(subscription_id, amount_minor, routing_minutes, connection_method)
+     values ($1, 999, 1000, 'managed_business_number')`,
+    [subscription],
+  )
+}
+
+async function managedContext(armed: Awaited<ReturnType<typeof pay>>, location: string) {
+  const context = await initiationContext(armed, location)
+  return { ...context, instructionId: null, instructionVersion: 0 }
+}
+
+async function provisionSnapshot(location: string) {
+  return (await rows<{
+    state: string
+    forwarding: string | null
+    test_ref: string | null
+    outcome: string | null
+    tested: string | null
+    record_version: number
+  }>(
+    `select state, forwarding_instructed_at::text as forwarding, provider_test_call_ref as test_ref,
+            provider_test_outcome as outcome, agent_test_passed_at::text as tested, record_version
+     from public.service_provisions where location_id = $1`,
+    [location],
+  ))[0]
+}
+
+describe("Managed Business Number controlled tests do not require customer forwarding", () => {
+  const provisioningSql = readFileSync(new URL("../../../../supabase/migrations/20261222180000_telloya_mbn_provisioning_progress_v1.sql", import.meta.url), "utf8")
+
+  it("does not mutate a provision before the authenticated command finishes its checks", () => {
+    expect(provisioningSql).not.toContain("telloya_mbn_open_controlled_test_v1")
+    expect(provisioningSql).not.toContain("admin_commercial_prepare_agent_test_call_core_v1")
+    expect(provisioningSql).toContain("commercial_agent_test_evidence_instruction_ref")
+    expect(provisioningSql).toContain("managed_business_number")
+    expect(provisioningSql).toContain("Authorisation, payload, version, entitlement, payment, environment, idempotency and location checks complete before any write")
+  })
+
+  it("keeps standard forwarding on SHARED instructions and rejects a missing instruction", async () => {
+    const armed = await ready([high])
+    expect(await allocate(armed, high, { e164: "+441632960801" })).toMatchObject({ status: "success" })
+    expect((await provisionSnapshot(high)).state).toBe("FORWARDING_REQUIRED")
+    const before = await provisionSnapshot(high)
+    const version = (await versions(armed.prepared.subscription)).subscription_version
+    const context = { ...(await initiationContext(armed, high)), instructionId: null, instructionVersion: 0 }
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "invalid" })
+    expect(await provisionSnapshot(high)).toEqual(before)
+    expect(await instruct(armed, high, { status: "SHARED", e164: "+441632960801" })).toMatchObject({
+      status: "success",
+      provisionState: "TEST_REQUIRED",
+    })
+    const sharedContext = await initiationContext(armed, high)
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev",
+      JSON.stringify({ ...sharedContext, instructionId: null, instructionVersion: 0 }),
+    ])).toMatchObject({ status: "invalid" })
+    expect((await provisionSnapshot(high)).state).toBe("TEST_REQUIRED")
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(sharedContext),
+    ])).toMatchObject({ status: "prepared", attemptState: "INTENT_RECORDED" })
+    expect((await provisionSnapshot(high)).state).toBe("TEST_REQUIRED")
+    expect((await serviceRow(high)).tested).toBeNull()
+  })
+
+  it("records SHARED instruction ids on standard forwarding evidence", async () => {
+    const armed = await shared(high, "+441632960804")
+    await simulateProviderCreatedTest(armed.prepared.subscription, high, "callfwdpass1", { agentRef: `agent-${high.slice(-4)}` })
+    const binding = (await rows<{ bound_at: string | Date }>(
+      `select bound_at from admin_private.commercial_agent_test_bindings where provider_call_id = 'callfwdpass1'`,
+    ))[0]
+    const started = binding.bound_at instanceof Date ? binding.bound_at.toISOString() : new Date(binding.bound_at).toISOString()
+    const ended = new Date(Date.parse(started) + 60_000).toISOString()
+    expect(await verify(armed, high, {
+      evidence: { callId: "callfwdpass1", agentId: `agent-${high.slice(-4)}`, agentVersion: 4, startedAt: started, endedAt: ended },
+    })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED", provisionState: "AWAITING_CONFIRMATION", testPassed: true })
+    const evidence = (await rows<{
+      instruction_id: string | null
+      instruction_version: number | null
+      connection_method: string
+    }>(
+      `select instruction_id::text as instruction_id, instruction_version, connection_method
+       from admin_private.commercial_agent_test_evidence
+       where subscription_id = $1 and location_id = $2
+       order by version desc limit 1`,
+      [armed.prepared.subscription, high],
+    ))[0]
+    expect(evidence.connection_method).toBe("existing_forwarding")
+    expect(evidence.instruction_id).toEqual(expect.any(String))
+    expect(evidence.instruction_version).toBeGreaterThanOrEqual(1)
+  })
+
+  it("leaves MBN provisioning unchanged for unauthorized, invalid, stale and reauth requests", async () => {
+    const armed = await ready([high])
+    expect(await allocate(armed, high, { e164: "+441632960802" })).toMatchObject({ status: "success" })
+    await markManaged(armed.prepared.subscription)
+    const before = await provisionSnapshot(high)
+    expect(before).toMatchObject({ state: "FORWARDING_REQUIRED", forwarding: null, test_ref: null, outcome: null, tested: null })
+    const version = (await versions(armed.prepared.subscription)).subscription_version
+    const context = await managedContext(armed, high)
+    const request = randomUUID()
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      "b".repeat(64), request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "unauthorized" })
+    expect(await rpc<Row>("admin_commercial_verify_agent_test_call_v1", [
+      "b".repeat(64), randomUUID(), armed.prepared.subscription, version, JSON.stringify({
+        ...context, evidence: await evidenceBody(high, { callId: "callmbnunauth" }), qa: assessment(),
+      }),
+    ])).toMatchObject({ status: "unauthorized" })
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify({ ...context, locationId: "not-a-uuid" }),
+    ])).toMatchObject({ status: "invalid" })
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version + 1, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "conflict", reason: "version" })
+    expect(await verify(armed, high, {
+      instructionId: randomUUID(),
+      instructionVersion: 1,
+      evidence: { callId: "callmbnfake01" },
+    })).toMatchObject({ status: "invalid" })
+    await db.query(
+      `update public.admin_sessions set created_at = now() - interval '31 minutes' where token_hash = $1`,
+      [adminToken],
+    )
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "reauth_required" })
+    expect(await verify(armed, high, {
+      instructionId: null,
+      instructionVersion: 0,
+      evidence: { callId: "callmbnreauth" },
+    })).toMatchObject({ status: "reauth_required" })
+    expect(await provisionSnapshot(high)).toEqual(before)
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_agent_test_intents where subscription_id = $1`,
+      [armed.prepared.subscription],
+    )).toEqual([{ count: 0 }])
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_agent_test_evidence where subscription_id = $1`,
+      [armed.prepared.subscription],
+    )).toEqual([{ count: 0 }])
+  })
+
+  it("completes prepare, bind and passed verify for MBN without forwarding and without a synthetic TEST_REQUIRED hop", async () => {
+    const armed = await ready([high])
+    expect(await allocate(armed, high, { e164: "+441632960803", agentRef: "agent-0021" })).toMatchObject({ status: "success" })
+    await markManaged(armed.prepared.subscription)
+    expect((await provisionSnapshot(high)).state).toBe("FORWARDING_REQUIRED")
+    expect((await serviceRow(high)).forwarding).toBeNull()
+    const version = (await versions(armed.prepared.subscription)).subscription_version
+    const context = await managedContext(armed, high)
+    const request = randomUUID()
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "prepared", attemptState: "INTENT_RECORDED" })
+    expect((await provisionSnapshot(high)).state).toBe("FORWARDING_REQUIRED")
+    expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "claimed", attemptState: "CREATION_IN_PROGRESS" })
+    expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(createdRecord("callmbnpass1")),
+    ])).toMatchObject({ status: "recorded", attemptState: "PROVIDER_CREATED" })
+    const bound = await rpc<Row>("admin_commercial_bind_agent_test_call_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])
+    expect(bound).toMatchObject({
+      status: "success",
+      attemptState: "BOUND",
+      callId: "callmbnpass1",
+      provisionState: "FORWARDING_REQUIRED",
+      forwardingVerified: false,
+      testPassed: false,
+    })
+    expect((await provisionSnapshot(high)).state).toBe("FORWARDING_REQUIRED")
+    const binding = (await rows<{ bound_at: string | Date }>(
+      `select bound_at from admin_private.commercial_agent_test_bindings where provider_call_id = 'callmbnpass1'`,
+    ))[0]
+    const started = binding.bound_at instanceof Date ? binding.bound_at.toISOString() : new Date(binding.bound_at).toISOString()
+    const ended = new Date(Date.parse(started) + 60_000).toISOString()
+    expect(await verify(armed, high, {
+      instructionId: null,
+      instructionVersion: 0,
+      evidence: { callId: "callmbnpass1", agentId: "agent-0021", agentVersion: 4, startedAt: started, endedAt: ended },
+    })).toMatchObject({
+      evidenceOutcome: "VERIFIED_PASSED",
+      provisionState: "AWAITING_CONFIRMATION",
+      forwardingVerified: false,
+      testPassed: true,
+    })
+    expect((await serviceRow(high)).forwarding).toBeNull()
+    expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+    expect((await serviceRow(high)).live).toBeNull()
+    const evidence = (await rows<{
+      instruction_id: string | null
+      instruction_version: number | null
+      connection_method: string
+      outcome: string
+    }>(
+      `select instruction_id::text as instruction_id, instruction_version, connection_method, outcome
+       from admin_private.commercial_agent_test_evidence
+       where subscription_id = $1 and location_id = $2
+       order by version desc limit 1`,
+      [armed.prepared.subscription, high],
+    ))[0]
+    expect(evidence).toEqual({
+      instruction_id: null,
+      instruction_version: null,
+      connection_method: "managed_business_number",
+      outcome: "VERIFIED_PASSED",
+    })
+    await expect(db.query(
+      `insert into admin_private.commercial_agent_test_evidence(
+         subscription_id, customer_id, business_id, entitlement_id, location_id,
+         configuration_id, configuration_version, environment, agent_ref,
+         allocation_id, allocation_version, instruction_id, instruction_version, connection_method,
+         provider_call_id, test_scope, outcome, provider_status, qa, evidence_source,
+         attestation, request_id, version
+       ) values (
+         $1, $2, $3, $4, $5, $6, 1, 'dev', 'agent-0021', $7, 1, $8, 1, 'managed_business_number',
+         'callmbnbadref', 'AGENT_DIRECT', 'REQUIRES_REVIEW', 'retrieved', '{}'::jsonb, 'PROVIDER_RETRIEVAL',
+         'This attestation is long enough to satisfy the evidence check.', $9, 99
+       )`,
+      [
+        armed.prepared.subscription, alex, bakery,
+        (await rows<{ id: string }>(`select entitlement_id::text as id from public.service_provisions where location_id = $1`, [high]))[0].id,
+        high,
+        (await rows<{ id: string }>(`select id::text as id from admin_private.commercial_location_configurations where location_id = $1 order by version desc limit 1`, [high]))[0].id,
+        (await rows<{ id: string }>(`select id::text as id from admin_private.commercial_location_allocations where location_id = $1 order by version desc limit 1`, [high]))[0].id,
+        randomUUID(),
+        randomUUID(),
+      ],
+    )).rejects.toThrow()
+  })
+})
 
 describe("a recorded allocation stays complete through later setup stages", () => {
   async function picture(subscription: string) {

@@ -253,6 +253,45 @@ describe("presentSetupCentre", () => {
     expect(confirmed.milestones.find(step => step.key === "personalise")?.detail).toMatch(/not live yet/i)
   })
 
+  it("treats a published preference revision as unconfirmed even when an earlier snapshot is complete", () => {
+    const model = presentSetupCentre(
+      {
+        ...base,
+        servicePreferences: {
+          state: "complete",
+          confirmedCount: 1,
+          locationCount: 1,
+          locations: [{
+            locationId: base.locations[0].locationId,
+            locationName: "Main depot",
+            status: "recorded",
+            timezone: "Europe/London",
+            hoursSummary: "Monday 09:00–17:30",
+            greeting: "Thank you for calling.",
+            callbackInstructions: "Offer a callback.",
+            spokenLanguage: "en-GB",
+            additionalLanguages: [],
+            voicePresentation: "No preference",
+            accent: "British",
+            customerConfirmedAt: "2026-11-04T15:00:00.000Z",
+            recordedBy: "Your setup team",
+            note: "Earlier confirmation stays on record.",
+          }],
+        },
+      },
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+      null,
+      { customerState: "ready_for_review", reviewVersion: 3 },
+    )
+    expect(model.primaryAction?.label).toBe("Review your receptionist preferences")
+    expect(model.nextActionLabel).toBe("Ready for your review")
+    expect(model.milestones.find(step => step.key === "preferences")?.state).toBe("waiting_customer")
+    expect(model.milestones.find(step => step.key === "preferences")?.detail).toMatch(/revised preference review/i)
+    expect(model.milestones.find(step => step.key === "personalise")?.state).toBe("upcoming")
+  })
+
   it("shows review CTA after questionnaire submission without inventing consultation completion", () => {
     const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "submitted" })
     expect(model.primaryAction?.label).toBe("Review your answers")

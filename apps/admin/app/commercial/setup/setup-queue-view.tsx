@@ -16,6 +16,7 @@ import { startControlledReceptionistCall } from "@/lib/commercial/controlled-web
 import { connectionFaultLabel, controlledCallFaultMessage, type ControlledCallFault } from "@/lib/commercial/controlled-call-diagnostics"
 import { microphonePreflightMessage, prepareControlledCallMicrophone, reloadForMicrophonePolicy } from "@/lib/commercial/microphone-preflight"
 import { prepareControlledCallSignalling, signallingPolicyMessage } from "@/lib/commercial/signalling-preflight"
+import { agentTestInstructionFromPlace } from "@/lib/commercial/agent-test-instruction"
 import { resolveSetupAction, setupActionLabel } from "@/lib/commercial/setup-journey"
 import { Badge, EmptyState, Notice } from "../../ui"
 import {
@@ -1441,7 +1442,8 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
   useEffect(() => () => { releaseRef.current?.() }, [])
 
   const requestBody = useCallback(() => {
-    if (!place?.allocationId || !place.instructionId || !place.agentRef || !place.e164 || item.subscriptionId === null || item.subscriptionVersion === null || item.customerId === null || item.onboardingRequestId === null || item.onboardingVersion === null) return null
+    const instruction = place ? agentTestInstructionFromPlace(place, item.connectionMethod) : null
+    if (!place?.allocationId || !instruction || !place.agentRef || !place.e164 || item.subscriptionId === null || item.subscriptionVersion === null || item.customerId === null || item.onboardingRequestId === null || item.onboardingVersion === null) return null
     if (place.environment !== lane || passed) return null
     return {
       subscriptionId: item.subscriptionId,
@@ -1456,11 +1458,11 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       configurationVersion: place.configurationVersion,
       allocationId: place.allocationId,
       allocationVersion: place.allocationVersion,
-      instructionId: place.instructionId,
-      instructionVersion: place.instructionVersion,
+      instructionId: instruction.instructionId,
+      instructionVersion: instruction.instructionVersion,
       confirmedCharge: true as const,
     }
-  }, [place, item.subscriptionId, item.subscriptionVersion, item.customerId, item.businessId, item.onboardingRequestId, item.onboardingVersion, lane, passed])
+  }, [place, item.subscriptionId, item.subscriptionVersion, item.customerId, item.businessId, item.onboardingRequestId, item.onboardingVersion, item.connectionMethod, lane, passed])
 
   useEffect(() => {
     const live = requestBody()
@@ -1769,7 +1771,7 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
       {!awaitingConversation && place.revisionRequired ? <Notice tone="warning"><span role="status">This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.</span></Notice> : null}
       {!awaitingConversation && (place.verificationStatus === "unconnected" || restored?.completionBasis === "provider_unconnected") ? <Notice tone="warning"><span role="status">The earlier attempts never connected. They are not a conversation to verify.</span></Notice> : null}
       {allowanceClosed ? <Notice tone="warning"><span role="status">The attempt allowance for this location is used. Another call is not opened.</span></Notice> : null}
-      {!place.instructionId ? <Notice tone="warning">Share the forwarding instructions for this location before opening a controlled web call.</Notice> : null}
+      {!place.instructionId && item.connectionMethod !== "managed_business_number" ? <Notice tone="warning">Share the forwarding instructions for this location before opening a controlled web call.</Notice> : null}
       {saved && attemptOpen ? <p role="status">{item.businessName}. {place.locationName}. Test session {saved.sessionRef}. Current state {attemptLabel(saved.attemptState)}.</p> : null}
       {saved && awaitingConversation ? <p role="status">{item.businessName}. {place.locationName}. Test session {saved.sessionRef}. Completed {saved.completedAt ? completedStamp(saved.completedAt) : "and recorded"}. Configuration version {saved.configurationVersion ?? place.configurationVersion}. Attempts used {saved.attemptCount ?? place.attemptCount ?? 0} of 3. Verification awaiting assessment.</p> : null}
       {saved && attemptOpen && !saved.callId ? <p role="status">This controlled test needs investigation before another call can start. Another call was not started.</p> : null}
@@ -1845,7 +1847,8 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
   )) setReconcile(null)
 
   function requestBody() {
-    if (!place?.allocationId || !place.instructionId || !place.agentRef || !place.e164 || item.subscriptionId === null || item.subscriptionVersion === null || item.customerId === null || item.onboardingRequestId === null || item.onboardingVersion === null) return null
+    const instruction = place ? agentTestInstructionFromPlace(place, item.connectionMethod) : null
+    if (!place?.allocationId || !instruction || !place.agentRef || !place.e164 || item.subscriptionId === null || item.subscriptionVersion === null || item.customerId === null || item.onboardingRequestId === null || item.onboardingVersion === null) return null
     if (place.environment !== lane) return null
     return {
       subscriptionId: item.subscriptionId,
@@ -1860,8 +1863,8 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
       configurationVersion: place.configurationVersion,
       allocationId: place.allocationId,
       allocationVersion: place.allocationVersion,
-      instructionId: place.instructionId,
-      instructionVersion: place.instructionVersion,
+      instructionId: instruction.instructionId,
+      instructionVersion: instruction.instructionVersion,
       callId: callId.trim(),
       qa: { ...checks, attestation: attestation.trim(), staffConfirmed: true },
     }
@@ -2004,7 +2007,7 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
         <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
         <div><dt>Assigned number</dt><dd>{place.e164 ?? "Not recorded"}</dd></div>
         <div><dt>Allocation version</dt><dd>{place.allocationVersion}</dd></div>
-        <div><dt>Forwarding instructions</dt><dd>{place.instructionId ? `Shared, version ${place.instructionVersion}` : "Not shared"}</dd></div>
+        <div><dt>{item.connectionMethod === "managed_business_number" ? "Customer forwarding" : "Forwarding instructions"}</dt><dd>{item.connectionMethod === "managed_business_number" ? "Not used for Managed Business Number" : place.instructionId ? `Shared, version ${place.instructionVersion}` : "Not shared"}</dd></div>
         <div><dt>Latest test</dt><dd>{place.latestOutcome ?? "None recorded"}{place.status === "awaiting_qa" || !place.providerCallId ? "" : ` · ${place.providerCallId}`}</dd></div>
         {place.status === "awaiting_qa" ? <>
           <div><dt>Completed</dt><dd>{place.completedAt ? completedStamp(place.completedAt) : "Recorded"}</dd></div>
@@ -2017,7 +2020,7 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
       {place.status === "failed" ? <Notice tone="warning">The last conversation test did not pass. Record a new controlled test when you are ready. Telephone forwarding is not verified.</Notice> : null}
       {place.revisionRequired ? <Notice tone="warning"><span role="status">This published configuration needs its own controlled test. An earlier assessment stays with the configuration it covered.</span></Notice> : null}
       {place.verificationStatus === "unconnected" ? <Notice tone="warning"><span role="status">The earlier attempts never connected. They are not a conversation to verify.</span></Notice> : null}
-      {!place.instructionId ? <Notice tone="warning">Share the forwarding instructions for this location before recording a conversation test.</Notice> : null}
+      {!place.instructionId && item.connectionMethod !== "managed_business_number" ? <Notice tone="warning">Share the forwarding instructions for this location before recording a conversation test.</Notice> : null}
       {passed ? null : <>
         <label>Provider call reference<input value={callId} readOnly={serverBound.length > 0} onChange={event => { if (serverBound) return; setCallId(event.target.value) }} /></label>
         {serverBound

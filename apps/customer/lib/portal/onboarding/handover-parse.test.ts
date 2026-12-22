@@ -319,6 +319,7 @@ describe("setup handover parser", () => {
       state: "needed",
       sharedCount: 0,
     })
+    expect(awaiting?.[0].checklist.find(step => step.key === "number")?.label).toBe("Managed Business Number")
     expect(awaiting?.[0].serviceForwarding?.locations[0]).toMatchObject({
       managedNumberState: "awaiting_assignment",
       assignedNumberE164: null,

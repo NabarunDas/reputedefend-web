@@ -110,6 +110,66 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
     })
   })
 
+  it("parses connection method and managed-number routing progress", () => {
+    const items = parseSetupQueue({
+      items: [{
+        ...baseItem,
+        connectionMethod: "managed_business_number",
+        managedNumberProgress: {
+          destinationRecorded: true,
+          assignedRecorded: false,
+          configurationStatus: "pending",
+          testResult: "pending",
+        },
+      }],
+    })
+    expect(items?.[0]).toMatchObject({
+      connectionMethod: "managed_business_number",
+      nextAction: "Arrange setup consultation",
+      managedNumberProgress: {
+        destinationRecorded: true,
+        assignedRecorded: false,
+        configurationStatus: "pending",
+        testResult: "pending",
+      },
+    })
+    expect(items?.[0].checklist.find(step => step.key === "number")).toMatchObject({
+      label: "Managed Business Number",
+      state: "planned",
+    })
+    expect(parseSetupQueue({
+      items: [{
+        ...baseItem,
+        nextAction: "Record forwarding instructions",
+        connectionMethod: "managed_business_number",
+        managedNumberProgress: {
+          destinationRecorded: true,
+          assignedRecorded: true,
+          configurationStatus: "pending",
+          testResult: "pending",
+        },
+      }],
+    })?.[0]).toMatchObject({
+      nextAction: "Record forwarding instructions",
+      checklist: expect.arrayContaining([
+        expect.objectContaining({ key: "number", label: "Managed Business Number" }),
+      ]),
+    })
+    expect(parseSetupQueue({
+      items: [{
+        ...baseItem,
+        connectionMethod: "existing_forwarding",
+        managedNumberProgress: null,
+      }],
+    })?.[0]).toMatchObject({
+      connectionMethod: "existing_forwarding",
+      managedNumberProgress: null,
+      checklist: expect.arrayContaining([
+        expect.objectContaining({ key: "number", label: "Telephone number and forwarding" }),
+      ]),
+    })
+  })
+
   it("rejects invalid enrichment enums", () => {
     expect(parseSetupQueue({
       items: [{ ...baseItem, questionnaireStatus: "confirmed" }],

@@ -565,7 +565,9 @@ export function parseSetupHandover(value: unknown): HandoverSubscription[] | nul
       customerDisplay: row.customerDisplay,
       message: row.message,
       paymentConfirmedAt: row.paymentConfirmedAt,
-      checklist,
+      checklist: forwarding?.connectionMethod === "managed_business_number"
+        ? checklist.map(step => step.key === "number" ? { ...step, label: "Managed Business Number" } : step)
+        : checklist,
       servicePreferences: preferences,
       serviceConfiguration: configuration,
       serviceAllocation: allocation,

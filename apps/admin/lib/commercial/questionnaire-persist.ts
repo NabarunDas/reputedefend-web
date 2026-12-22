@@ -31,6 +31,8 @@ export type PersistSendResult = {
   recordVersion?: number
   draftStatus?: "draft" | "submitted"
   submittedAt?: string | null
+  updatedAt?: string
+  actorKind?: string | null
   message?: string
 }
 

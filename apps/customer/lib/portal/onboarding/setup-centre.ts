@@ -359,6 +359,10 @@ export function presentSetupCentre(
   const prefs = subscription.servicePreferences
   const prefsComplete = prefs?.state === "complete"
   const prefsPartial = prefs?.state === "partial"
+  const reviewState = preferenceReview?.customerState
+  const prefsConfirmedNow = reviewState
+    ? reviewState === "preparing_receptionist" || reviewState === "confirmed"
+    : prefsComplete
   const questionnaireState = questionnaire?.state ?? "none"
   const questionnaireSubmitted = questionnaireState === "submitted"
   const questionnaireDraft = questionnaireState === "draft"
@@ -429,30 +433,28 @@ export function presentSetupCentre(
       label: "Preferences confirmed",
       state: activationComplete
         ? "complete"
-        : preferenceReview?.customerState === "preparing_receptionist"
-          || preferenceReview?.customerState === "confirmed"
-          || prefsComplete
+        : prefsConfirmedNow
           ? "complete"
-          : preferenceReview?.customerState === "ready_for_review"
+          : reviewState === "ready_for_review"
             ? "waiting_customer"
-            : preferenceReview?.customerState === "change_requested"
-              || preferenceReview?.customerState === "preparing"
+            : reviewState === "change_requested"
+              || reviewState === "preparing"
               || consultation?.status === "completed"
               ? "waiting_telloya"
-              : prefsPartial
+              : !reviewState && prefsPartial
                 ? "waiting_customer"
                 : "upcoming",
-      detail: preferenceReview?.customerState === "preparing_receptionist"
+      detail: reviewState === "preparing_receptionist"
         ? "Your preferences are confirmed. Technical setup comes next — your receptionist is not operational yet."
-        : preferenceReview?.customerState === "confirmed"
+        : reviewState === "confirmed"
           ? "Your receptionist preferences are confirmed."
-          : preferenceReview?.customerState === "change_requested"
+          : reviewState === "change_requested"
             ? "You asked for adjustments. The current review is preserved until a revised version is ready."
-            : preferenceReview?.customerState === "ready_for_review"
-              ? "Ready for your review. Confirming does not turn the receptionist on."
-              : preferenceReview?.customerState === "preparing" || consultation?.status === "completed"
+            : reviewState === "ready_for_review"
+              ? "A revised preference review is ready. Confirming this version does not turn the receptionist on. Earlier confirmations stay on record."
+              : reviewState === "preparing" || consultation?.status === "completed"
                 ? "Preferences being prepared from your answers and consultation."
-                : prefsComplete
+                : !reviewState && prefsComplete
                   ? "Final preferences are recorded for every selected location."
                   : activationComplete
                     ? "Preferences were confirmed during setup. Detailed location history is shown when available."
@@ -463,7 +465,7 @@ export function presentSetupCentre(
       label: "Personalise your receptionist",
       state: activationComplete
         ? "complete"
-        : prefsComplete || preferenceReview?.customerState === "preparing_receptionist"
+        : prefsConfirmedNow
           ? (configRecorded ? "complete" : "waiting_telloya")
           : "upcoming",
       detail: activationComplete

@@ -113,7 +113,10 @@ export function SetupQuestionnairePanel({
           events={view.events}
           persistMode={persistMode}
           onClose={() => setOpen(false)}
-          onSaved={() => router.refresh()}
+          onSaved={() => {
+            void load()
+            router.refresh()
+          }}
         />
       ) : null}
       {message ? <Notice tone={tone} live="status">{message}</Notice> : null}

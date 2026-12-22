@@ -119,6 +119,7 @@ export async function adminSetupQuestionnaireCommand(request: NextRequest) {
           draftStatus: result.draftStatus,
           currentStep: result.currentStep,
           updatedAt: result.updatedAt,
+          actorKind: "staff",
           operation: result.operation ?? "admin_save",
         }, { headers: privateResponseHeaders })
       case "unauthorized":

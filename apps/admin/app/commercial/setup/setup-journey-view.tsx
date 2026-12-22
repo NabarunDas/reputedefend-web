@@ -81,11 +81,11 @@ export function SetupJourneyView({
         <p className="eyebrow">{showingCurrent ? "Current step" : "Earlier step"}</p>
         <h2 id="setup-current-title">{stage?.label}</h2>
         <p>{stage?.note}</p>
-        {journey.current && !showingCurrent ? <p className="muted">The current action remains {action.title}. This view does not repeat the other forms.</p> : null}
+        {journey.current && !showingCurrent ? <p className="muted">The current action remains {action.title}.{stage?.id === "preferences" ? " You can still review and correct business preferences here. A saved correction keeps version history and asks the customer to reconfirm." : " This view does not repeat the other forms."}</p> : null}
         {action.id === "unsupported" ? <Notice tone="warning">{action.explanation} <Link href={action.recoveryHref}>Return to customer setup</Link></Notice> : null}
         <LocationProgress item={item} stage={stage?.id ?? "payment"} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
-        {showingCurrent && stage?.id === "preferences" ? <PreferenceSources item={item} /> : null}
+        {stage?.id === "preferences" ? <PreferenceSources item={item} /> : null}
       </section>
       <details className="setup-stages-panel">
         <summary>Full setup journey, {complete} of {journey.stages.length} complete</summary>
@@ -102,6 +102,11 @@ export function SetupJourneyView({
         </ol>
       </details>
     </div>
+    <p>
+      <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}?stage=preferences`}>
+        Review and correct business preferences
+      </Link>
+    </p>
     <details className="setup-record">
       <summary>Subscription and recorded progress</summary>
       <dl className="entity-meta">
@@ -212,6 +217,19 @@ function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: st
       detail: location.e164 ? `${allocationDetail(location.status)} · ${location.e164}` : allocationDetail(location.status),
     }))
   }
+  if (stage === "forwarding" && item.connectionMethod === "managed_business_number") {
+    const progress = item.managedNumberProgress
+    return item.locations.map(location => ({
+      id: location.locationId,
+      name: location.locationName,
+      detail: progress
+        ? [
+            progress.assignedRecorded ? "Assigned number recorded" : "Assigned number not recorded",
+            progress.destinationRecorded ? "Destination recorded" : "Destination not recorded",
+          ].join(" · ")
+        : "Managed routing is not recorded for this location",
+    }))
+  }
   if (stage === "forwarding" && item.forwardingProgress?.locations.length) {
     return item.forwardingProgress.locations.map(location => ({
       id: location.locationId,
@@ -287,7 +305,10 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   }
   if (stage === "forwarding") {
     if (item.connectionMethod === "managed_business_number") {
-      return <p>Call forwarding instructions are not used for Managed Business Number. Record the destination mobile and assigned number in telephone registration, then verify managed routing.</p>
+      return <>
+        <p>Customer call-forwarding instructions are not used. Record the destination mobile and assigned business number. Saving that record does not mark the location ready or activate the receptionist.</p>
+        <ManagedNumberSetupPanel item={item} />
+      </>
     }
     const progress = item.forwardingProgress
     return <p>{progress ? `${progress.sharedCount} shared, ${progress.reviewCount} needing review, ${progress.draftCount} saved as draft, of ${progress.locationCount} locations.` : "No forwarding instructions are recorded."}</p>
@@ -347,16 +368,20 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   }
   if (command === "forwarding") {
     if (item.connectionMethod === "managed_business_number") {
-      return <Notice tone="blocked">Call forwarding instructions are not used for Managed Business Number customers.</Notice>
+      return <ManagedRoutingCommand item={item} flags={flags} />
     }
     return flags.recordForwardingInstructionsEnabled && lane
       ? <RecordForwardingInstructions item={item} lane={lane} explainUnavailable />
       : <Notice tone="blocked">Recording forwarding instructions is not enabled. Sharing notes would not turn forwarding on.</Notice>
   }
+  if (command === "routing") return <ManagedRoutingCommand item={item} flags={flags} />
   if (command === "test") {
-    return flags.initiateAgentTestCallEnabled && lane
-      ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />
-      : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>
+    return <>
+      {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
+      {flags.initiateAgentTestCallEnabled && lane
+        ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />
+        : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>}
+    </>
   }
   if (command === "verify") {
     return flags.verifyAgentTestCallEnabled && lane
@@ -367,4 +392,15 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   if (command === "connection") return <ConnectionVerification item={item} />
   if (command === null) return null
   return <Notice tone="warning">This step has no form on this page. Reload the customer. Nothing was recorded.</Notice>
+}
+
+function ManagedRoutingCommand({ item, flags }: { item: SetupQueueItem; flags: SetupCommandFlags }) {
+  const lane = flags.providerLane
+  return <>
+    <p>Telloya assigns and routes this business number. Do not record customer call-forwarding instructions. Saving destination and assigned-number details does not mark the location ready or activate the receptionist.</p>
+    <ManagedNumberSetupPanel item={item} />
+    {flags.initiateAgentTestCallEnabled && lane
+      ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />
+      : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>}
+  </>
 }

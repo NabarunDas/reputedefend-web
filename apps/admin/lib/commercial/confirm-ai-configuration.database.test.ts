@@ -103,10 +103,17 @@ async function agreement(product: "TELLOYA" | "COMPLETE", versionRef: string) {
   )
 }
 
-async function offer(product: "TELLOYA" | "COMPLETE", business: string, locations: string[], amount: number) {
+async function offer(
+  product: "TELLOYA" | "COMPLETE",
+  business: string,
+  locations: string[],
+  amount: number,
+  extras: { managed?: boolean } = {},
+) {
   const ref = nextRef()
   const terms = `${product}-BEG-${ref.slice(-4)}`
   const guardQuantity = product === "COMPLETE" ? 1 : 0
+  const managedCharge = extras.managed ? 999 : 0
   const id = randomUUID()
   const version = ++planNumber
   const telloyaQuantity = locations.length
@@ -115,7 +122,7 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
       id, product_code, version_number, status, effective_from, billing_cadence, currency,
       amount_minor, tax_behaviour, terms_ref
     ) values ($1, $2, $3, 'DRAFT', now() - interval '30 days' + make_interval(mins => $3), 'MONTH', 'GBP', $4, 'NOT_APPLICABLE', $5)`,
-    [id, product, version, amount, terms],
+    [id, product, version, amount - managedCharge, terms],
   )
   await db.query(
     `insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope) values ($1, 'TELLOYA', $2, 'LOCATION')`,
@@ -154,6 +161,13 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
       [subscription],
     )
   }
+  if (extras.managed) {
+    await db.query(
+      `insert into admin_private.commercial_offer_managed_number(subscription_id, amount_minor, routing_minutes, connection_method)
+       values ($1, 999, 1000, 'managed_business_number')`,
+      [subscription],
+    )
+  }
   await db.query(`update public.commercial_subscriptions set state = 'OFFERED' where id = $1`, [subscription])
   const request = randomUUID()
   await db.query(
@@ -169,7 +183,7 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
     )
   }
   const guardUnit = guardQuantity > 0 ? 999 : null
-  const base = amount - (guardUnit ?? 0) * guardQuantity
+  const base = amount - (guardUnit ?? 0) * guardQuantity - managedCharge
   await db.query(
     `insert into public.commercial_plan_conditions(
       id, plan_version_id, tier_code, tier_label, included_minutes, minutes_rollover,
@@ -189,10 +203,16 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
   return {
     subscription, ref, amount, product, business, request, locations,
     version: versionRow[0].record_version,
+    managed: extras.managed === true,
     conditions: {
       tier: "Growth", includedMinutes: 300, minutesRollover: false, baseAmountMinor: base,
       guardIncluded: guardQuantity > 0, guardUnitMinor: guardUnit, guardQuantity,
       overagePermitted: true, overageRateMinor: 25,
+      ...(extras.managed ? {
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      } : {}),
     },
   }
 }
@@ -217,6 +237,7 @@ async function prepareCheckout(options: {
   business?: string
   locations?: string[]
   amount?: number
+  managed?: boolean
 } = {}) {
   const product = options.product ?? "TELLOYA"
   const ids = stripeIds()
@@ -224,7 +245,8 @@ async function prepareCheckout(options: {
     product,
     options.business ?? (product === "COMPLETE" ? kitchen : bakery),
     options.locations ?? (product === "COMPLETE" ? [oven, counter] : [high, dock]),
-    options.amount ?? (product === "COMPLETE" ? 14900 : 7900),
+    options.amount ?? (options.managed ? 8899 : product === "COMPLETE" ? 14900 : 7900),
+    { managed: options.managed },
   )
   const accepted = await rpc<Row>("customer_portal_commercial_offer_command_v1", [
     session, randomUUID(), prepared.ref, JSON.stringify(consent(prepared)),
@@ -637,6 +659,11 @@ describe("audited confirm AI configuration", () => {
       `select pg_get_functiondef('admin_private.commercial_setup_handover_v1(uuid)'::regprocedure) as definition`,
     )
     expect(overlay[0].definition).toContain("commercial_setup_handover_standard_v1")
+    expect(overlay[0].definition).toContain("Record provider and number allocation")
+    expect(overlay[0].definition).toContain("Record forwarding instructions")
+    expect(overlay[0].definition).toContain("Telephone number and forwarding")
+    expect(overlay[0].definition).not.toContain("Configure the Managed Business Number")
+    expect(overlay[0].definition).not.toContain("Assign the Managed Business Number")
     expect(await rpc("admin_commercial_confirm_ai_configuration_v1", ["b".repeat(64), randomUUID(), randomUUID(), 1, JSON.stringify({})])).toMatchObject({ status: "unauthorized" })
   })
 
@@ -900,6 +927,57 @@ describe("audited confirm AI configuration", () => {
     expect(await rows<{ count: number }>(`select count(*)::int as count from admin_private.commercial_location_configurations`)).toEqual([{ count: 0 }])
     expect(await rows<{ count: number }>(`select count(*)::int as count from admin_private.commercial_configuration_events`)).toEqual([{ count: 0 }])
     expect(await rows<{ count: number }>(`select count(*)::int as count from public.service_provisions where state = 'NUMBER_REQUIRED'`)).toEqual([{ count: 0 }])
+  })
+
+  it("records AI configuration for a genuine Managed Business Number customer after preference reconfirmation at version 3", async () => {
+    const armed = await pay({ locations: [high], managed: true })
+    expect(armed.amount).toBe(8899)
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.commercial_offer_managed_number where subscription_id = $1`,
+      [armed.prepared.subscription],
+    )).toEqual([{ n: 1 }])
+    expect(await begin(armed)).toMatchObject({ status: "success" })
+    expect(await confirm(armed, high)).toMatchObject({ status: "success", preferenceVersion: 1 })
+    expect(await confirm(armed, high, {
+      version: 1,
+      patch: { preferences: { greeting: "Thank you for calling Willowbrook Plumbing." } },
+    })).toMatchObject({ status: "success", preferenceVersion: 2 })
+    expect(await confirm(armed, high, {
+      version: 2,
+      patch: { preferences: { greeting: "Thank you for calling Willowbrook Plumbing on the High Street." } },
+    })).toMatchObject({ status: "success", preferenceVersion: 3 })
+    const recorded = await configure(armed, high, {
+      preferenceVersion: 3,
+      agentRef: "agent-mbn-v03",
+    })
+    expect(recorded).toMatchObject({
+      status: "success",
+      configurationVersion: 1,
+      preferenceVersion: 3,
+      configurationComplete: true,
+      nextAction: "Record provider and number allocation",
+      provisionState: "NUMBER_REQUIRED",
+    })
+    expect(await rows<{ version: number; greeting: string; agent_ref: string }>(
+      `select version, greeting, agent_ref
+       from admin_private.commercial_location_configurations
+       where subscription_id = $1 and location_id = $2
+       order by version`,
+      [armed.prepared.subscription, high],
+    )).toEqual([{
+      version: 1,
+      greeting: "Thank you for calling Willowbrook Plumbing on the High Street.",
+      agent_ref: "agent-mbn-v03",
+    }])
+    const handover = (await rows<{ value: Row }>(
+      `select admin_private.commercial_setup_handover_v1($1) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    expect(handover.nextAction).toBe("Record provider and number allocation")
+    expect(handover.checklist).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: "preferences", state: "complete" }),
+      expect.objectContaining({ key: "agent", state: "complete" }),
+    ]))
   })
 
   it("requires a recent Admin sign-in and does not consume the request", async () => {

@@ -2801,6 +2801,71 @@ async function markManaged(subscription: string) {
   )
 }
 
+async function evidenceIds(location: string) {
+  const entitlement = (await rows<{ id: string }>(
+    `select entitlement_id::text as id from public.service_provisions where location_id = $1`,
+    [location],
+  ))[0]
+  const configuration = (await rows<{ id: string }>(
+    `select id::text as id from admin_private.commercial_location_configurations where location_id = $1 order by version desc limit 1`,
+    [location],
+  ))[0]
+  const allocation = (await rows<{ id: string }>(
+    `select id::text as id from admin_private.commercial_location_allocations where location_id = $1 order by version desc limit 1`,
+    [location],
+  ))[0]
+  return { entitlementId: entitlement.id, configurationId: configuration.id, allocationId: allocation.id }
+}
+
+async function insertEvidence(options: {
+  subscription: string
+  location: string
+  entitlementId?: string
+  configurationId?: string
+  allocationId?: string
+  instructionId: string | null
+  instructionVersion: number | null
+  connectionMethod: "existing_forwarding" | "managed_business_number"
+  callId: string
+  version: number
+}) {
+  const ids = options.entitlementId && options.configurationId && options.allocationId
+    ? { entitlementId: options.entitlementId, configurationId: options.configurationId, allocationId: options.allocationId }
+    : await evidenceIds(options.location)
+  return db.query(
+    `insert into admin_private.commercial_agent_test_evidence(
+       subscription_id, customer_id, business_id, entitlement_id, location_id,
+       configuration_id, configuration_version, environment, agent_ref,
+       allocation_id, allocation_version, instruction_id, instruction_version, connection_method,
+       provider_call_id, test_scope, outcome, provider_status, qa, evidence_source,
+       attestation, request_id, version
+     ) values (
+       $1, $2, $3, $4, $5, $6, 1, 'dev', 'agent-0021', $7, 1, $8, $9, $10,
+       $11, 'AGENT_DIRECT', 'REQUIRES_REVIEW', 'retrieved', '{}'::jsonb, 'PROVIDER_RETRIEVAL',
+       'This attestation is long enough to satisfy the evidence check.', $12, $13
+     )`,
+    [
+      options.subscription, alex, bakery, ids.entitlementId, options.location,
+      ids.configurationId, ids.allocationId, options.instructionId, options.instructionVersion,
+      options.connectionMethod, options.callId, randomUUID(), options.version,
+    ],
+  )
+}
+
+async function rejectEvidence(options: Parameters<typeof insertEvidence>[0]) {
+  await db.exec("SAVEPOINT evidence_constraint")
+  try {
+    await insertEvidence(options)
+  } catch (error) {
+    await db.exec("ROLLBACK TO SAVEPOINT evidence_constraint")
+    const message = error instanceof Error ? error.message : String(error)
+    expect(message).toMatch(/commercial_agent_test_evidence_instruction_ref/)
+    return
+  }
+  await db.exec("ROLLBACK TO SAVEPOINT evidence_constraint")
+  throw new Error("expected evidence instruction_ref rejection")
+}
+
 async function managedContext(armed: Awaited<ReturnType<typeof pay>>, location: string) {
   const context = await initiationContext(armed, location)
   return { ...context, instructionId: null, instructionVersion: 0 }
@@ -2829,6 +2894,7 @@ describe("Managed Business Number controlled tests do not require customer forwa
     expect(provisioningSql).not.toContain("telloya_mbn_open_controlled_test_v1")
     expect(provisioningSql).not.toContain("admin_commercial_prepare_agent_test_call_core_v1")
     expect(provisioningSql).toContain("commercial_agent_test_evidence_instruction_ref")
+    expect(provisioningSql).toContain("instruction_version IS NOT NULL")
     expect(provisioningSql).toContain("managed_business_number")
     expect(provisioningSql).toContain("Authorisation, payload, version, entitlement, payment, environment, idempotency and location checks complete before any write")
   })
@@ -3006,28 +3072,74 @@ describe("Managed Business Number controlled tests do not require customer forwa
       connection_method: "managed_business_number",
       outcome: "VERIFIED_PASSED",
     })
-    await expect(db.query(
-      `insert into admin_private.commercial_agent_test_evidence(
-         subscription_id, customer_id, business_id, entitlement_id, location_id,
-         configuration_id, configuration_version, environment, agent_ref,
-         allocation_id, allocation_version, instruction_id, instruction_version, connection_method,
-         provider_call_id, test_scope, outcome, provider_status, qa, evidence_source,
-         attestation, request_id, version
-       ) values (
-         $1, $2, $3, $4, $5, $6, 1, 'dev', 'agent-0021', $7, 1, $8, 1, 'managed_business_number',
-         'callmbnbadref', 'AGENT_DIRECT', 'REQUIRES_REVIEW', 'retrieved', '{}'::jsonb, 'PROVIDER_RETRIEVAL',
-         'This attestation is long enough to satisfy the evidence check.', $9, 99
-       )`,
-      [
-        armed.prepared.subscription, alex, bakery,
-        (await rows<{ id: string }>(`select entitlement_id::text as id from public.service_provisions where location_id = $1`, [high]))[0].id,
-        high,
-        (await rows<{ id: string }>(`select id::text as id from admin_private.commercial_location_configurations where location_id = $1 order by version desc limit 1`, [high]))[0].id,
-        (await rows<{ id: string }>(`select id::text as id from admin_private.commercial_location_allocations where location_id = $1 order by version desc limit 1`, [high]))[0].id,
-        randomUUID(),
-        randomUUID(),
-      ],
-    )).rejects.toThrow()
+    await rejectEvidence({
+      subscription: armed.prepared.subscription,
+      location: high,
+      instructionId: randomUUID(),
+      instructionVersion: 1,
+      connectionMethod: "managed_business_number",
+      callId: "callmbnbadref",
+      version: 99,
+    })
+  })
+
+  it("rejects existing-forwarding evidence when either instruction field is missing and keeps MBN evidence null-null", async () => {
+    const armed = await shared(high, "+441632960805")
+    const ids = await evidenceIds(high)
+    const instruction = (await rows<{ id: string; version: number }>(
+      `select id::text as id, version from admin_private.commercial_forwarding_instructions
+       where location_id = $1 order by version desc limit 1`,
+      [high],
+    ))[0]
+    await rejectEvidence({
+      ...ids,
+      subscription: armed.prepared.subscription,
+      location: high,
+      instructionId: instruction.id,
+      instructionVersion: null,
+      connectionMethod: "existing_forwarding",
+      callId: "callfwdmissver",
+      version: 91,
+    })
+    await rejectEvidence({
+      ...ids,
+      subscription: armed.prepared.subscription,
+      location: high,
+      instructionId: null,
+      instructionVersion: instruction.version,
+      connectionMethod: "existing_forwarding",
+      callId: "callfwdmissid",
+      version: 92,
+    })
+    await rejectEvidence({
+      ...ids,
+      subscription: armed.prepared.subscription,
+      location: high,
+      instructionId: instruction.id,
+      instructionVersion: instruction.version,
+      connectionMethod: "managed_business_number",
+      callId: "callmbnbothset",
+      version: 93,
+    })
+    await insertEvidence({
+      ...ids,
+      subscription: armed.prepared.subscription,
+      location: high,
+      instructionId: null,
+      instructionVersion: null,
+      connectionMethod: "managed_business_number",
+      callId: "callmbnnullok",
+      version: 94,
+    })
+    expect(await rows<{ instruction_id: string | null; instruction_version: number | null; connection_method: string }>(
+      `select instruction_id::text as instruction_id, instruction_version, connection_method
+       from admin_private.commercial_agent_test_evidence
+       where provider_call_id = 'callmbnnullok'`,
+    )).toEqual([{ instruction_id: null, instruction_version: null, connection_method: "managed_business_number" }])
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from admin_private.commercial_agent_test_evidence
+       where provider_call_id in ('callfwdmissver', 'callfwdmissid', 'callmbnbothset')`,
+    )).toEqual([{ count: 0 }])
   })
 })
 

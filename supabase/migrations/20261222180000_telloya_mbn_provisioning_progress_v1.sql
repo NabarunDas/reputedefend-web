@@ -56,6 +56,7 @@ ALTER TABLE admin_private.commercial_agent_test_evidence
       (
         connection_method = 'existing_forwarding'
         AND instruction_id IS NOT NULL
+        AND instruction_version IS NOT NULL
         AND instruction_version >= 1
       )
       OR (
@@ -711,6 +712,59 @@ COMMENT ON FUNCTION public.admin_commercial_setup_queue_v1(text) IS
 
 REVOKE ALL ON FUNCTION public.admin_commercial_setup_queue_v1(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_queue_v1(text) TO service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.commercial_setup_handover_v1(p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+  managed boolean;
+  checklist jsonb := '[]'::jsonb;
+  item jsonb;
+BEGIN
+  result := admin_private.commercial_setup_handover_standard_v1(p_subscription);
+  IF result IS NULL THEN
+    RETURN NULL;
+  END IF;
+  managed := admin_private.telloya_subscription_managed_number_v1(p_subscription);
+  IF NOT managed THEN
+    RETURN result;
+  END IF;
+  IF coalesce(result ->> 'message', '') ~* 'forwarding' THEN
+    result := result || jsonb_build_object(
+      'message',
+      'Telloya assigns and configures this business number. You do not need to set up call forwarding. The receptionist is not answering live calls.'
+    );
+  END IF;
+  FOR item IN SELECT jsonb_array_elements(coalesce(result -> 'checklist', '[]'::jsonb))
+  LOOP
+    IF item ->> 'key' = 'number' THEN
+      item := item || jsonb_build_object('label', 'Managed Business Number');
+    END IF;
+    checklist := checklist || jsonb_build_array(item);
+  END LOOP;
+  -- Keep Record provider and number allocation. Configuration save and
+  -- incomplete-allocation postconditions require that exact phrase after a
+  -- confirmed preference revision. Only the later customer-forwarding action
+  -- is replaced.
+  IF result ->> 'nextAction' = 'Record forwarding instructions' THEN
+    result := result || jsonb_build_object(
+      'nextAction',
+      'Configure the Managed Business Number'
+    );
+  END IF;
+  RETURN result || jsonb_build_object('checklist', checklist);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.commercial_setup_handover_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.commercial_setup_handover_v1(uuid) IS
+  'Setup handover for one paid Telloya or Complete subscription. Managed Business Number keeps Record provider and number allocation after a confirmed preference revision so configuration save can persist. Customer forwarding is replaced with managed-number routing. Number allocation is not activation.';
 
 
 CREATE OR REPLACE FUNCTION public.admin_commercial_verify_agent_test_call_v1(

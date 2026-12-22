@@ -772,6 +772,7 @@ describe("customer_portal_telloya workspace reads", () => {
     expect(zeroUsage.metricState).toBe("zero")
     expect(zeroUsage.usedMinutes).toBe(0)
     expect(zeroUsage.remainingMinutes).toBe(120)
+    expect(zeroUsage.periodLabel).toBe("1 Nov 2026–1 Jan 2027")
     expect(JSON.stringify(zeroUsage.notes)).toContain("subscription-wide for this environment/lane")
     assertNoSecrets(zero)
 
@@ -807,6 +808,19 @@ describe("customer_portal_telloya workspace reads", () => {
       "Capabilities listed are supported capture features, not a live configuration dump.",
     )
     assertNoSecrets(settings)
+  })
+
+  it("formats billing periods that cross months and years in Europe/London", async () => {
+    const labels = await rows<{ value: string | null }>(
+      `select admin_private.customer_portal_telloya_period_label_v1($1::timestamptz, $2::timestamptz) as value`,
+      ["2026-12-21T00:00:00.000Z", "2027-01-21T00:00:00.000Z"],
+    )
+    expect(labels[0].value).toBe("21 Dec 2026–21 Jan 2027")
+    const sameMonth = await rows<{ value: string | null }>(
+      `select admin_private.customer_portal_telloya_period_label_v1($1::timestamptz, $2::timestamptz) as value`,
+      ["2026-12-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z"],
+    )
+    expect(sameMonth[0].value).toBe("1–31 Dec 2026")
   })
 
   it("paginates calls with total and hasMore", async () => {

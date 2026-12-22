@@ -274,4 +274,35 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("heading", { name: /not available yet/i })).toBeTruthy()
     expect(screen.queryByRole("button", { name: /cancel|upgrade/i })).toBeNull()
   })
+
+  it("separates AI receptionist minutes from Managed Business Number routing during setup", () => {
+    render(
+      <TelloyaUsageViewPanel
+        data={{
+          asOf: "2026-12-22T10:00:00.000Z",
+          periodLabel: "21 Dec 2026–21 Jan 2027",
+          includedMinutes: 300,
+          usedMinutes: null,
+          remainingMinutes: null,
+          metricState: "pending",
+          overageOptIn: false,
+          overageRateMinor: 25,
+          overageCapMinor: null,
+          notes: ["Usage totals appear after Telloya is live and eligible calls are recorded."],
+          connectionMethod: "managed_business_number",
+          routingIncludedMinutes: 1000,
+          routingUsedMinutes: null,
+          routingRemainingMinutes: null,
+        }}
+      />,
+    )
+    expect(screen.getByText("21 Dec 2026–21 Jan 2027")).toBeTruthy()
+    expect(screen.getByText("AI receptionist allowance")).toBeTruthy()
+    expect(screen.getByText("300")).toBeTruthy()
+    expect(screen.getAllByText("Not recorded yet").length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "Managed Business Number routing" })).toBeTruthy()
+    expect(screen.getByText("Mobile routing allowance")).toBeTruthy()
+    expect(screen.getByText("1,000")).toBeTruthy()
+    expect(screen.getByText(/separate from AI receptionist minutes/)).toBeTruthy()
+  })
 })

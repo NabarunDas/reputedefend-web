@@ -82,6 +82,64 @@ describe("map SETUP-04 preferences into commercial configuration", () => {
     expect(mapped.preferences.openingHours).toHaveLength(7)
   })
 
+  it("maps structured callback windows and does not invent them from holiday notes", () => {
+    const none = completeAnswers()
+    none.hours.holidayNotes = "Weekdays 9am–5pm"
+    none.hours.exceptionalHours = "Open 10:00–14:00 on 24 December."
+    none.hours.callbackWindows = null
+    none.calls.callbackRequests = "offer_callback"
+    const empty = mapSetupPreferenceToCommercial(none, locationId)
+    expect(empty.ok).toBe(true)
+    if (!empty.ok) return
+    expect(empty.preferences.callbackWindows).toEqual([])
+    expect(empty.preferences.callbackInstructions).toContain("No preferred callback time was approved")
+    expect(empty.preferences.callbackInstructions).not.toContain("Weekdays 9am–5pm")
+    expect(empty.preferences.exceptionalHours).toBe("Open 10:00–14:00 on 24 December.")
+
+    const withWindows = completeAnswers()
+    withWindows.hours.holidayNotes = "Closed on bank holidays."
+    withWindows.calls.callbackRequests = "offer_callback"
+    withWindows.hours.callbackWindows = [
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "fri", starts: "09:00", ends: "17:00" },
+    ]
+    const mapped = mapSetupPreferenceToCommercial(withWindows, locationId)
+    expect(mapped.ok).toBe(true)
+    if (!mapped.ok) return
+    expect(mapped.preferences.callbackWindows).toEqual([
+      { day: "monday", starts: "09:00", ends: "17:00" },
+      { day: "friday", starts: "09:00", ends: "17:00" },
+    ])
+    expect(mapped.preferences.callbackInstructions).toContain("Offer a callback only inside these approved windows: Monday 09:00–17:00, Friday 09:00–17:00")
+    expect(mapped.preferences.callbackInstructions).toContain("not a guaranteed appointment")
+    expect(mapped.preferences.callbackInstructions).not.toContain("No preferred callback time was approved")
+
+    const invalid = completeAnswers()
+    invalid.hours.callbackWindows = [{ day: "mon", starts: "17:00", ends: "09:00" }]
+    expect(mapSetupPreferenceToCommercial(invalid, locationId).ok).toBe(false)
+
+    const other = "33333333-3333-4333-8333-333333333333"
+    const override = mapSetupPreferenceToCommercial(completeAnswers(), locationId, [{
+      locationId,
+      locationName: "Yard",
+      hours: {
+        callbackWindows: [{ day: "sat", starts: "10:00", ends: "12:00" }],
+        holidayNotes: "Showroom closed bank holidays.",
+      },
+    }])
+    expect(override.ok).toBe(true)
+    if (!override.ok) return
+    expect(override.preferences.callbackWindows).toEqual([{ day: "saturday", starts: "10:00", ends: "12:00" }])
+    const kept = mapSetupPreferenceToCommercial(completeAnswers(), other, [{
+      locationId,
+      locationName: "Yard",
+      hours: { callbackWindows: [{ day: "sat", starts: "10:00", ends: "12:00" }] },
+    }])
+    expect(kept.ok).toBe(true)
+    if (!kept.ok) return
+    expect(kept.preferences.callbackWindows).toEqual([])
+  })
+
   it("uses a location override and blocks that location when its hours were cleared", () => {
     const answers = completeAnswers()
     const other = "33333333-3333-4333-8333-333333333333"

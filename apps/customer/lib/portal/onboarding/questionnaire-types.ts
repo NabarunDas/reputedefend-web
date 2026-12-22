@@ -5,6 +5,23 @@
 
 import { isCallHandlingPreference } from "./questionnaire-call-options"
 import type { SetupAssistanceView, SetupConsultationView } from "./setup-assistance-model"
+import {
+  CALLBACK_DAYS,
+  CALLBACK_DAY_LABELS,
+  appendCallbackWindows,
+  formatCallbackWindows,
+  removeCallbackWindow,
+  type CallbackWindow,
+} from "./callback-windows"
+
+export {
+  CALLBACK_DAYS,
+  CALLBACK_DAY_LABELS,
+  appendCallbackWindows,
+  formatCallbackWindows,
+  removeCallbackWindow,
+  type CallbackWindow,
+}
 
 export const QUESTIONNAIRE_SCHEMA_VERSION = 1
 
@@ -36,12 +53,6 @@ export type OpeningHourDay = {
   opens: string | null
   closes: string | null
   breaks: { starts: string; ends: string }[]
-}
-
-export type CallbackWindow = {
-  day: OpeningHourDay["day"]
-  starts: string
-  ends: string
 }
 
 export type FaqEntry = { question: string; answer: string }
@@ -467,9 +478,10 @@ export function buildQuestionnaireReview(
     ["hours.timezone", "Timezone", answers.hours.timezone, baseline.hours.timezone],
     ["hours.openingHours", "Opening hours", answers.hours.openingHours, baseline.hours.openingHours],
     ["hours.exceptionalHours", "Holiday and exceptional hours", answers.hours.exceptionalHours, baseline.hours.exceptionalHours],
+    ["hours.holidayNotes", "Holiday notes", answers.hours.holidayNotes, baseline.hours.holidayNotes],
+    ["hours.callbackWindows", "Preferred callback windows", answers.hours.callbackWindows, baseline.hours.callbackWindows],
     ["hours.outOfHours", "Out-of-hours handling", answers.hours.outOfHours, baseline.hours.outOfHours],
     ["hours.urgentRules", "Emergency availability", answers.hours.urgentRules, baseline.hours.urgentRules],
-    ["hours.holidayNotes", "Preferred callback windows", answers.hours.holidayNotes, baseline.hours.holidayNotes],
   ].map(([key, label, value, base]) => ({
     key: key as string,
     label: label as string,
@@ -477,7 +489,9 @@ export function buildQuestionnaireReview(
       ? (value as OpeningHourDay[]).map(day => (
         day.closed ? `${day.day}: closed` : `${day.day}: ${day.opens}-${day.closes}`
       )).join("; ")
-      : displayValue(value),
+      : key === "hours.callbackWindows"
+        ? formatCallbackWindows(value as CallbackWindow[] | null)
+        : displayValue(value),
     kind: fieldKind(key as string, value, base, uncertainty),
   }))
   sections.push({

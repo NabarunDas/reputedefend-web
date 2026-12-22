@@ -1,6 +1,5 @@
 import type { QuestionnaireAnswers, QuestionnaireLocationOverride } from "./setup-questionnaire-types"
 import {
-  CALL_INSTRUCTIONS,
   NO_ACCENT_PREFERENCE,
   NO_CALLBACK_ARRANGEMENT,
   NO_DIRECT_CONTACT,
@@ -181,13 +180,13 @@ export function mapSetupPreferenceToCommercial(
 
   const windowNote = callbackWindows.length === 0
     ? ""
-    : ` Approved windows: ${callbackWindows.map(item => `${DAY_LABEL[item.day]} ${item.starts}–${item.ends}`).join(", ")}.`
+    : callbackWindows.map(item => `${DAY_LABEL[item.day]} ${item.starts}–${item.ends}`).join(", ")
   const callbackBase = callInstruction(merged.calls.callbackRequests) ?? NO_CALLBACK_ARRANGEMENT
   const callbackInstructions = (
     isCallInstructionCode(merged.calls.callbackRequests?.trim() ?? "")
     && merged.calls.callbackRequests?.trim() === "offer_callback"
     && windowNote
-      ? `${CALL_INSTRUCTIONS.offer_callback}${windowNote}`
+      ? `Offer a callback only inside these approved windows: ${windowNote}. This is not a guaranteed appointment or a guaranteed callback.`
       : callbackBase
   ).slice(0, 800)
 

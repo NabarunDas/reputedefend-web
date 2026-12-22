@@ -48,6 +48,8 @@ export default async function QuestionnaireVisualPage({
     hours: {
       ...baseline.hours,
       openingHours: defaultWeeklyHours(),
+      holidayNotes: "Closed on bank holidays.",
+      exceptionalHours: "Open 10:00–14:00 on 24 December.",
     },
     receptionist: {
       ...baseline.receptionist,

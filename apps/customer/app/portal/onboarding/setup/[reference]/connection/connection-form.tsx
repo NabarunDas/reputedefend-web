@@ -10,6 +10,82 @@ import { withProductContext } from "@/lib/portal/product-context"
 import { CallForwardingHelpCard } from "@/app/portal/telloya/call-forwarding-help-card"
 import { providerConnectionAssistance, resolveCallForwardingGuide } from "@/lib/portal/telloya/call-forwarding-help"
 
+function ManagedBusinessNumberConnection({
+  businessName,
+  locations,
+  managedSetupStatus = null,
+}: {
+  businessName: string
+  locations: readonly ConnectionLocation[]
+  managedSetupStatus?: "pending" | "configured" | "verified" | "live" | null
+}) {
+  const assigned = locations.find(location => location.e164)?.e164 ?? null
+  const check = locations.find(location => location.checkStatus)?.checkStatus
+  const failed = locations.some(location => location.checkStatus === "failed" || location.stage === "failed")
+  const verified = managedSetupStatus === "verified"
+    || managedSetupStatus === "live"
+    || locations.some(location => location.checkStatus === "verified")
+  const verifying = !verified && !failed && (
+    managedSetupStatus === "configured"
+    || check === "pending"
+    || (Boolean(assigned) && check !== "not_started" && check != null)
+  )
+  const pill = failed
+    ? "Connection check did not succeed"
+    : verified
+      ? "Connection verified"
+      : verifying
+        ? "Verification pending"
+        : assigned
+          ? "Number assigned"
+          : "Awaiting number assignment"
+  const heading = failed
+    ? "Telloya could not verify this connection yet."
+    : verified
+      ? "Your managed business number is connected."
+      : verifying
+        ? "Telloya is checking your managed business number."
+        : assigned
+          ? "Your business number has been assigned."
+          : "Telloya is preparing your dedicated business number."
+  const lead = failed
+    ? "Telloya will complete the necessary connection checks. You do not need to configure call forwarding. Your receptionist is not answering live calls yet."
+    : verified
+      ? "Callers should use this dedicated business number. You do not need to configure call forwarding. Your receptionist is not answering live calls until Telloya activates the service."
+      : verifying
+        ? "Your business number is assigned. Telloya will complete the necessary connection checks. You do not need to configure call forwarding. Your receptionist is not answering live calls yet."
+        : assigned
+          ? "Telloya is configuring this number. You do not need to configure call forwarding. Your receptionist is not answering live calls yet."
+          : "You do not need to configure call forwarding. Your business number will appear here when it is assigned. Telloya will complete the necessary connection checks. Your receptionist is not answering live calls yet."
+
+  return (
+    <section className="cx-connection" aria-labelledby="managed-connection-title">
+      <p className="ty-crumb"><PortalLink href="/portal/onboarding/setup">Setup Centre</PortalLink> / Telephone</p>
+      <header className="ty-pagehead">
+        <div>
+          <p className="ty-eyebrow">{businessName} · Managed Business Number</p>
+          <h1 id="managed-connection-title">Your dedicated business number</h1>
+          <p className="ty-sub">{lead}</p>
+        </div>
+        <p className="ty-pill ty-wait">{pill}</p>
+      </header>
+      <div className="ty-hero">
+        <div>
+          <p className="ty-eyebrow">Next step · Telloya</p>
+          <h2>{heading}</h2>
+          <p>Advertise this number once it appears. Calls to your original mobile are not intercepted.</p>
+        </div>
+      </div>
+      <section className="ty-card">
+        <h2>Business number</h2>
+        {assigned ? <p className="cx-e164">{assigned}</p> : <p>Awaiting Telloya number assignment.</p>}
+        {verified ? <p role="status">The managed connection has been verified. The receptionist is not answering live calls yet.</p> : null}
+        {failed ? <p role="status">The last connection check did not succeed. Telloya will retry the checks. This is not a live service.</p> : null}
+      </section>
+    </section>
+  )
+}
+
 export function ConnectionForm({
   reference,
   businessName,
@@ -17,6 +93,7 @@ export function ConnectionForm({
   summaries = [],
   recordView = false,
   connectionMethod = "existing_forwarding",
+  managedSetupStatus = null,
 }: {
   reference: string
   businessName: string
@@ -24,6 +101,7 @@ export function ConnectionForm({
   summaries?: readonly TestSummary[]
   recordView?: boolean
   connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
+  managedSetupStatus?: "pending" | "configured" | "verified" | "live" | null
 }) {
   const actionable = locations.filter(location => location.stage === "ready" || location.stage === "guide_acknowledged" || location.stage === "failed" || location.stage === "confirmed")
   const [locationId, setLocationId] = useState(actionable[0]?.locationId ?? locations[0]?.locationId ?? "")
@@ -47,17 +125,28 @@ export function ConnectionForm({
     if (!recordView || !shownLocation || !shownSummary) return
     void markTestSummaryViewed(reference, shownLocation, shownSummary)
   }, [recordView, reference, shownLocation, shownSummary])
-  if (!place) return null
   if (connectionMethod === "managed_business_number") {
     return (
-      <form className="setup-form" aria-labelledby="managed-connection-title">
-        <h1 id="managed-connection-title">Managed business number</h1>
-        <p>Calls will ring your existing mobile first. You do not need to configure call forwarding.</p>
-        <p>Telloya assigns and configures the dedicated business number. This page will show that number when it is ready, and will confirm when the connection has been verified.</p>
-        <p>Advertise the new business number. Callers must dial it to use Telloya routing. Calls to your original mobile are not intercepted.</p>
-        {place.e164 ? <p>Assigned business number: {place.e164}</p> : <p>Awaiting Telloya number allocation and configuration.</p>}
-        {place.checkStatus === "verified" ? <p role="status">The managed connection has been verified.</p> : null}
-      </form>
+      <ManagedBusinessNumberConnection
+        businessName={businessName}
+        locations={locations}
+        managedSetupStatus={managedSetupStatus}
+      />
+    )
+  }
+  if (!place) {
+    return (
+      <section className="cx-connection" aria-labelledby="cx-heading">
+        <p className="ty-crumb"><PortalLink href="/portal/onboarding/setup">Setup Centre</PortalLink> / Telephone</p>
+        <header className="ty-pagehead">
+          <div>
+            <p className="ty-eyebrow">{businessName} · Connection</p>
+            <h1 id="cx-heading">Connect your business phone</h1>
+            <p className="ty-sub">Telloya is preparing this telephone connection. You do not need to change any settings yet. The receptionist is not answering live calls.</p>
+          </div>
+          <p className="ty-pill ty-wait">Waiting for Telloya</p>
+        </header>
+      </section>
     )
   }
   const assistance = providerConnectionAssistance(place.carrierName)

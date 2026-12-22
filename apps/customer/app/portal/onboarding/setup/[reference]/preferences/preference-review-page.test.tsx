@@ -121,4 +121,44 @@ describe("PreferenceReviewPage", () => {
       expectedReviewVersion: 2,
     })
   })
+
+  it("reviews holiday notes and callback windows as separate fields", () => {
+    const current = answers()
+    current.hours.holidayNotes = "Closed on bank holidays."
+    current.hours.callbackWindows = [
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "tue", starts: "09:00", ends: "17:00" },
+    ]
+    render(
+      <PreferenceReviewPage
+        reference="VC-26-F6HQ9S"
+        businessName="Willowbrook Plumbing"
+        product="Telloya"
+        customerState="ready_for_review"
+        review={{
+          status: "ready_for_review",
+          reviewVersion: 1,
+          recordVersion: 2,
+          answers: current,
+          uncertainty: {},
+          locationOverrides: [{
+            locationId: "a033a000-0000-4000-8000-000000000024",
+            locationName: "Main depot",
+            hours: { holidayNotes: "Depot closed 25 December.", callbackWindows: [{ day: "sat", starts: "10:00", ends: "12:00" }] },
+          }],
+          outstandingInformation: null,
+          agreedNextActions: null,
+          publishedAt: "2026-12-04T10:00:00.000Z",
+          confirmedAt: null,
+        }}
+        openChangeRequest={null}
+      />,
+    )
+    expect(screen.getByText("Holiday notes")).toBeTruthy()
+    expect(screen.getByText("Closed on bank holidays.")).toBeTruthy()
+    expect(screen.getByText("Preferred callback windows")).toBeTruthy()
+    expect(screen.getByText("Monday 09:00–17:00; Tuesday 09:00–17:00")).toBeTruthy()
+    expect(screen.getByText(/Holiday notes: Depot closed 25 December/)).toBeTruthy()
+    expect(screen.getByText(/Preferred callback windows: Saturday 10:00–12:00/)).toBeTruthy()
+  })
 })

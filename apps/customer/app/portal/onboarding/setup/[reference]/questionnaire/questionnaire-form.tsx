@@ -17,6 +17,13 @@ import {
   type PersistSnapshot,
 } from "@/lib/portal/onboarding/questionnaire-persist"
 import {
+  CALLBACK_DAYS,
+  CALLBACK_DAY_LABELS,
+  appendCallbackWindows,
+  removeCallbackWindow,
+  type CallbackWindow,
+} from "@/lib/portal/onboarding/callback-windows"
+import {
   QUESTIONNAIRE_STEP_LABELS,
   QUESTIONNAIRE_STEPS,
   acceptSuggestedOpeningHours,
@@ -149,6 +156,90 @@ function kindLabel(kind: string) {
   if (kind === "suggested") return "Suggested default"
   if (kind === "needs_help") return "Needs help"
   return "Not answered yet"
+}
+
+function CallbackWindowsEditor({
+  windows,
+  onChange,
+}: {
+  windows: CallbackWindow[] | null
+  onChange: (next: CallbackWindow[] | null) => void
+}) {
+  const [days, setDays] = useState<OpeningHourDay["day"][]>(["mon", "tue", "wed", "thu", "fri"])
+  const [starts, setStarts] = useState("09:00")
+  const [ends, setEnds] = useState("17:00")
+  const [error, setError] = useState<string | null>(null)
+
+  function toggleDay(day: OpeningHourDay["day"]) {
+    setDays(current => current.includes(day) ? current.filter(item => item !== day) : [...current, day])
+  }
+
+  function add() {
+    const result = appendCallbackWindows(windows, days, starts, ends)
+    if (!result.ok) {
+      setError(result.reason === "time"
+        ? "Choose an end time after the start time."
+        : result.reason === "days"
+          ? "Select at least one day."
+          : "You can add up to 14 callback windows.")
+      return
+    }
+    setError(null)
+    onChange(result.windows)
+  }
+
+  return (
+    <div className="setup-q-callback">
+      <p className="setup-q-hint">
+        Optional. If you offer callbacks, Telloya will only offer them inside these times.
+        This is not a guaranteed appointment or a guaranteed callback.
+      </p>
+      <div className="setup-q-callback-days" role="group" aria-label="Callback days">
+        {CALLBACK_DAYS.map(day => (
+          <label key={day} className={`setup-q-callback-day${days.includes(day) ? " is-selected" : ""}`}>
+            <input
+              type="checkbox"
+              checked={days.includes(day)}
+              onChange={() => toggleDay(day)}
+            />
+            {CALLBACK_DAY_LABELS[day]}
+          </label>
+        ))}
+      </div>
+      <div className="setup-q-callback-times">
+        <label>
+          From
+          <input type="time" value={starts} onChange={event => setStarts(event.target.value)} />
+        </label>
+        <label>
+          To
+          <input type="time" value={ends} onChange={event => setEnds(event.target.value)} />
+        </label>
+        <button type="button" className="portal-button secondary" onClick={add}>
+          Add callback window
+        </button>
+      </div>
+      {error ? <p className="setup-q-error" role="status">{error}</p> : null}
+      {windows && windows.length > 0 ? (
+        <ul className="setup-q-callback-list">
+          {windows.map((window, index) => (
+            <li key={`${window.day}-${window.starts}-${window.ends}-${index}`}>
+              <span>{CALLBACK_DAY_LABELS[window.day]} {window.starts}–{window.ends}</span>
+              <button
+                type="button"
+                className="portal-button secondary"
+                onClick={() => onChange(removeCallbackWindow(windows, index))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="setup-q-note">No preferred callback windows. You can leave this empty.</p>
+      )}
+    </div>
+  )
 }
 
 export function QuestionnaireForm({
@@ -1163,17 +1254,30 @@ export function QuestionnaireForm({
                 </Field>
                 <Field
                   id="holidayNotes"
-                  label="Preferred callback windows"
-                  hint="Describe when you prefer callbacks, for example weekday mornings."
+                  label="Holiday notes"
+                  hint="Optional notes about bank holidays or other closed days. Keep this separate from callback times."
+                  badge="Optional"
                 >
                   <textarea
                     id="holidayNotes"
-                    aria-label="Preferred callback windows"
+                    aria-label="Holiday notes"
                     rows={2}
                     value={answers.hours.holidayNotes ?? ""}
                     onChange={event => patchHours({ holidayNotes: event.target.value })}
-                    placeholder="Weekday mornings"
+                    placeholder="Closed on bank holidays"
                   />
+                </Field>
+                <Field
+                  id="callbackWindows"
+                  label="Preferred callback windows"
+                  hint="Select days and times. Leave empty if you do not want preferred callback times."
+                  badge="Optional"
+                >
+                  <CallbackWindowsEditor
+                    windows={answers.hours.callbackWindows}
+                    onChange={callbackWindows => patchHours({ callbackWindows })}
+                  />
+                  <Unsure path="hours.callbackWindows" uncertainty={uncertainty} onToggle={toggleUnsure} />
                 </Field>
               </div>
             ) : null}

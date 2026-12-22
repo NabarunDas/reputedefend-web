@@ -44,6 +44,7 @@ export default async function ReceptionistVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const accepted = params.state === "accepted"
+  const waiting = params.state === "waiting"
   return (
     <div className="setup-centre setup-centre-wide">
       <p className="telloya-synthetic-banner">Synthetic preview. This receptionist is not answering live calls.</p>
@@ -51,15 +52,17 @@ export default async function ReceptionistVisualPage({
         <div>
           <p className="ty-crumb"><a href="/portal/onboarding/setup/visual?state=approval">Setup Centre</a> <span aria-hidden="true">/</span> Review</p>
           <p className="ty-eyebrow">Your personalised receptionist</p>
-          <h1>Review your receptionist</h1>
-          <p className="ty-sub">Check the configuration agreed during your demonstration.</p>
+          <h1>{waiting ? "We're preparing your receptionist" : "Review your receptionist"}</h1>
+          <p className="ty-sub">{waiting
+            ? "Our team is configuring and testing your receptionist. You'll be able to review it once these checks are complete. It is not answering live calls."
+            : "Check the configuration agreed during your demonstration."}</p>
         </div>
-        <p className="ty-pill">Internal test passed</p>
+        {waiting ? <p className="ty-pill ty-wait">Not live yet</p> : <p className="ty-pill">Internal test passed</p>}
       </header>
       <ReceptionistReviewForm
         reference="VC-26-W6WUPJ"
         businessName="ABC Plumbing"
-        locations={[{
+        locations={waiting ? [] : [{
           ...location,
           acceptanceStatus: accepted ? "accepted" : "awaiting",
         }]}

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
   approvedFaqEntries,
+  appendCallbackWindows,
   buildQuestionnaireReview,
   emptyQuestionnaireAnswers,
+  formatCallbackWindows,
   formatFaqEntriesForReview,
   isCompleteFaqEntry,
   parseQuestionnaireAnswers,
@@ -11,6 +13,7 @@ import {
   acceptSuggestedOpeningHours,
   defaultWeeklyHours,
   questionnaireProgress,
+  removeCallbackWindow,
   suggestedQuestionnaireAnswers,
 } from "./questionnaire-types"
 
@@ -140,6 +143,54 @@ describe("questionnaire contract", () => {
     expect(progress.answeredSections).toBe(1)
     expect(buildQuestionnaireReview(edited, { "business.description": true }, baseline)[0]?.fields
       .find(field => field.key === "business.description")?.kind).toBe("needs_help")
+  })
+
+  it("stores structured callback windows separately from holiday notes", () => {
+    const parsed = parseQuestionnaireAnswers({
+      hours: {
+        holidayNotes: "Closed on bank holidays.",
+        exceptionalHours: "Open 10:00–14:00 on 24 December.",
+        callbackWindows: [
+          { day: "mon", starts: "09:00", ends: "17:00" },
+          { day: "tue", starts: "09:00", ends: "17:00" },
+        ],
+      },
+    })
+    expect(parsed?.hours.holidayNotes).toBe("Closed on bank holidays.")
+    expect(parsed?.hours.exceptionalHours).toBe("Open 10:00–14:00 on 24 December.")
+    expect(parsed?.hours.callbackWindows).toEqual([
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "tue", starts: "09:00", ends: "17:00" },
+    ])
+    expect(formatCallbackWindows(parsed?.hours.callbackWindows)).toBe("Monday 09:00–17:00; Tuesday 09:00–17:00")
+    expect(parseQuestionnaireAnswers({
+      hours: { callbackWindows: [{ day: "mon", starts: "17:00", ends: "09:00" }] },
+    })).toBeNull()
+    expect(parseQuestionnaireAnswers({
+      hours: { callbackWindows: "Weekdays 9am–5pm" },
+    })).toBeNull()
+    expect(parseQuestionnaireAnswers({ hours: { callbackWindows: null } })?.hours.callbackWindows).toBeNull()
+  })
+
+  it("adds optional callback windows without inventing them", () => {
+    expect(appendCallbackWindows(null, ["mon", "tue", "wed", "thu", "fri"], "09:00", "17:00")).toEqual({
+      ok: true,
+      windows: [
+        { day: "mon", starts: "09:00", ends: "17:00" },
+        { day: "tue", starts: "09:00", ends: "17:00" },
+        { day: "wed", starts: "09:00", ends: "17:00" },
+        { day: "thu", starts: "09:00", ends: "17:00" },
+        { day: "fri", starts: "09:00", ends: "17:00" },
+      ],
+    })
+    expect(appendCallbackWindows(null, [], "09:00", "17:00")).toEqual({ ok: false, reason: "days" })
+    expect(appendCallbackWindows(null, ["mon"], "17:00", "09:00")).toEqual({ ok: false, reason: "time" })
+    expect(removeCallbackWindow([{ day: "mon", starts: "09:00", ends: "17:00" }], 0)).toBeNull()
+    const review = buildQuestionnaireReview(emptyQuestionnaireAnswers(), {}, emptyQuestionnaireAnswers())
+    expect(review.find(section => section.step === "hours")?.fields.find(field => field.key === "hours.callbackWindows")?.label)
+      .toBe("Preferred callback windows")
+    expect(review.find(section => section.step === "hours")?.fields.find(field => field.key === "hours.holidayNotes")?.label)
+      .toBe("Holiday notes")
   })
 
   it("persists suggested opening hours unchanged when the customer accepts them", () => {

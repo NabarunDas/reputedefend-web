@@ -737,4 +737,38 @@ describe("commercial setup preference review", () => {
       { path: "hours.openingHours", label: "Opening hours", reason: "missing" },
     ])
   })
+
+  it("maps structured callback windows and does not treat holiday notes as callback times", async () => {
+    const answers = sampleAnswers("Willowbrook Plumbing")
+    answers.hours.holidayNotes = "Weekdays 9am–5pm"
+    answers.hours.exceptionalHours = "Open 10:00–14:00 on 24 December."
+    const none = await rows<{ value: Row }>(
+      `select admin_private.map_confirmed_location_preferences_v1($1::jsonb, '[]'::jsonb, $2::uuid) as value`,
+      [JSON.stringify(answers), high],
+    )
+    expect(none[0].value.ok).toBe(true)
+    expect((none[0].value.preferences as Row).callbackWindows).toEqual([])
+    expect((none[0].value.preferences as Row).callbackInstructions).toBe(
+      "Offer a callback. No preferred callback time was approved, so do not promise a time.",
+    )
+    expect(JSON.stringify(none[0].value)).not.toContain("Weekdays 9am–5pm")
+
+    answers.hours.callbackWindows = [
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "tue", starts: "09:00", ends: "17:00" },
+    ]
+    const mapped = await rows<{ value: Row }>(
+      `select admin_private.map_confirmed_location_preferences_v1($1::jsonb, '[]'::jsonb, $2::uuid) as value`,
+      [JSON.stringify(answers), high],
+    )
+    expect(mapped[0].value.ok).toBe(true)
+    const preferences = mapped[0].value.preferences as Row
+    expect(preferences.callbackWindows).toEqual([
+      { day: "monday", starts: "09:00", ends: "17:00" },
+      { day: "tuesday", starts: "09:00", ends: "17:00" },
+    ])
+    expect(String(preferences.callbackInstructions)).toContain("Offer a callback only inside these approved windows: Monday 09:00–17:00, Tuesday 09:00–17:00")
+    expect(String(preferences.callbackInstructions)).not.toContain("No preferred callback time was approved")
+    expect(preferences.exceptionalHours).toBe("Open 10:00–14:00 on 24 December.")
+  })
 })

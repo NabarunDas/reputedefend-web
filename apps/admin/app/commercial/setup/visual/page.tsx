@@ -96,6 +96,8 @@ export default function SetupAssistanceVisualPage() {
       ...baseline.hours,
       openingHours: defaultWeeklyHours(),
       timezone: "Europe/London",
+      holidayNotes: "Closed on bank holidays.",
+      exceptionalHours: "Open 10:00–14:00 on 24 December.",
     },
     receptionist: {
       ...baseline.receptionist,

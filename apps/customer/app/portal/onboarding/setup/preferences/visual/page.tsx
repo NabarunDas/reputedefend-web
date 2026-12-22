@@ -37,7 +37,19 @@ export default async function PreferenceReviewVisualPage({
         { question: "Do you do gas work?", answer: "Yes — our engineers are Gas Safe registered." },
       ],
     },
-    hours: { ...baseline.hours, openingHours: defaultWeeklyHours() },
+    hours: {
+      ...baseline.hours,
+      openingHours: defaultWeeklyHours(),
+      holidayNotes: "Closed on bank holidays.",
+      exceptionalHours: "Open 10:00–14:00 on 24 December.",
+      callbackWindows: [
+        { day: "mon" as const, starts: "09:00", ends: "17:00" },
+        { day: "tue" as const, starts: "09:00", ends: "17:00" },
+        { day: "wed" as const, starts: "09:00", ends: "17:00" },
+        { day: "thu" as const, starts: "09:00", ends: "17:00" },
+        { day: "fri" as const, starts: "09:00", ends: "17:00" },
+      ],
+    },
     receptionist: { ...baseline.receptionist, personality: "professional" as const, receptionistName: "Maya" },
     calls: { ...baseline.calls, newEnquiries: "capture_details_and_message" },
   }
@@ -56,7 +68,11 @@ export default async function PreferenceReviewVisualPage({
         locationOverrides: state === "preparing" ? [] : [{
           locationId: "a033a000-0000-4000-8000-000000000025",
           locationName: "Showroom",
-          hours: { timezone: "Europe/London", holidayNotes: "Showroom closed bank holidays." },
+          hours: {
+            timezone: "Europe/London",
+            holidayNotes: "Showroom closed bank holidays.",
+            callbackWindows: [{ day: "sat" as const, starts: "10:00", ends: "12:00" }],
+          },
         }],
         outstandingInformation: state === "preparing" ? null : "Confirm the bank-holiday cover for the showroom.",
         agreedNextActions: null,

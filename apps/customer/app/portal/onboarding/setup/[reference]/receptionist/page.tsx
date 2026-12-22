@@ -19,23 +19,25 @@ export default async function ReceptionistReviewPage({ params }: { params: Promi
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status !== "ready") redirect("/portal/onboarding/setup")
   const stage = receptionistReviewState(loaded.locations)
-  const lead = stage === "accepted"
+  const testingPassed = loaded.locations.length > 0 && loaded.locations.every(location => location.internalQa === "passed")
+  const readyForReview = testingPassed && (stage === "approval_requested" || stage === "accepted" || stage === "changes_requested")
+  const lead = stage === "accepted" && testingPassed
     ? `${loaded.businessName} has approved this receptionist. Configure call forwarding with your telephone provider, then Telloya checks the connection. It is not answering live calls.`
-    : stage === "changes_requested"
+    : stage === "changes_requested" && testingPassed
       ? `${loaded.businessName} asked for changes. The receptionist stays as it is until a revised version is ready to review, and it is not answering calls.`
-      : stage === "preparing"
-        ? `${loaded.businessName} is still being prepared for review. It is not answering calls.`
-        : `${loaded.businessName} has passed internal testing. This review does not turn the receptionist on, and it is not answering live calls.`
+      : stage === "approval_requested" && testingPassed
+        ? `${loaded.businessName} has passed internal testing. This review does not turn the receptionist on, and it is not answering live calls.`
+        : "Our team is configuring and testing your receptionist. You'll be able to review it once these checks are complete. It is not answering live calls."
   return (
     <div className="setup-centre setup-centre-wide">
       <header className="ty-pagehead">
         <div>
           <p className="ty-crumb"><a href="/portal/onboarding/setup">Setup Centre</a> <span aria-hidden="true">/</span> Review</p>
           <p className="ty-eyebrow">Your personalised receptionist</p>
-          <h1>Review your receptionist</h1>
+          <h1>{readyForReview ? "Review your receptionist" : "We're preparing your receptionist"}</h1>
           <p className="ty-sub">{lead}</p>
         </div>
-        {loaded.locations.some(location => location.internalQa === "passed") ? <p className="ty-pill">Internal test passed</p> : null}
+        {testingPassed && (stage === "approval_requested" || stage === "accepted") ? <p className="ty-pill">Internal test passed</p> : <p className="ty-pill ty-wait">Not live yet</p>}
       </header>
       <ReceptionistReviewForm reference={loaded.reference} businessName={loaded.businessName} locations={loaded.locations} />
     </div>

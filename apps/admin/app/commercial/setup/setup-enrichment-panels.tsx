@@ -126,6 +126,13 @@ function defaultConsultationMode(
   return "arrange"
 }
 
+function statusAfterConsultation(operation: ConsultationOperation): AdminSetupConsultationView["status"] {
+  if (operation === "arrange" || operation === "reschedule") return "arranged"
+  if (operation === "complete") return "completed"
+  if (operation === "cancel") return "cancelled"
+  return "reschedule_required"
+}
+
 export function SetupConsultationPanel({
   item,
   persistMode = "remote",
@@ -201,7 +208,7 @@ export function SetupConsultationPanel({
     key.current = crypto.randomUUID()
   }
 
-  async function load() {
+  async function load(options?: { keepMessage?: boolean }) {
     if (!item.subscriptionId) return
     if (persistMode === "local") {
       if (fixture) applyView(fixture)
@@ -209,20 +216,24 @@ export function SetupConsultationPanel({
       return
     }
     setLoading(true)
-    setMessage(null)
+    if (!options?.keepMessage) setMessage(null)
     try {
       const response = await fetch(`/api/commercial/setup-consultation?subscriptionId=${encodeURIComponent(item.subscriptionId)}`)
       const body = await response.json().catch(() => null) as AdminSetupConsultationView & { message?: string } | null
       if (!response.ok || !body || !("recordVersion" in body)) {
-        setMessage(body && "message" in body && body.message ? body.message : "The consultation could not be read.")
-        setTone("warning")
+        if (!options?.keepMessage) {
+          setMessage(body && "message" in body && body.message ? body.message : "The consultation could not be read.")
+          setTone("warning")
+        }
         return
       }
       applyView(body)
       setOpen(true)
     } catch {
-      setMessage("The consultation could not be read.")
-      setTone("danger")
+      if (!options?.keepMessage) {
+        setMessage("The consultation could not be read.")
+        setTone("danger")
+      }
     } finally {
       setLoading(false)
     }
@@ -271,9 +282,32 @@ export function SetupConsultationPanel({
     setPending(true)
     setMessage(null)
     if (persistMode === "local") {
-      setExpectedVersion(expectedVersion + 1)
+      const arrangedIso = (mode === "arrange" || mode === "reschedule") && isIanaTimeZone(arrangedTimezone)
+        ? zonedLocalToUtcIso(arrangedAt, arrangedTimezone)
+        : view?.arrangedAt ?? null
+      applyView({
+        subscriptionId: item.subscriptionId,
+        customerId: view?.customerId ?? item.customerId ?? "00000000-0000-4000-8000-000000000000",
+        businessId: view?.businessId ?? item.businessId,
+        onboardingRequestId: view?.onboardingRequestId ?? item.onboardingRequestId ?? "00000000-0000-4000-8000-000000000000",
+        status: statusAfterConsultation(mode),
+        recordVersion: expectedVersion + 1,
+        arrangedAt: arrangedIso,
+        arrangedTimezone: arrangedTimezone,
+        contactMethod,
+        meetingDetails: meetingDetails.trim() || null,
+        customerNotes: customerNotes.trim() || null,
+        internalNotes: internalNotes.trim() || null,
+        outstandingInformation: outstandingInformation.trim() || null,
+        agreedNextActions: agreedNextActions.trim() || null,
+        reviewedQuestionnaireVersion: mode === "complete" ? currentQuestionnaireVersion : view?.reviewedQuestionnaireVersion ?? null,
+        completedAt: mode === "complete" ? new Date().toISOString() : view?.completedAt ?? null,
+        cancelledAt: mode === "cancel" ? new Date().toISOString() : view?.cancelledAt ?? null,
+        cancelReason: mode === "cancel" ? cancelReason.trim() : view?.cancelReason ?? null,
+        updatedAt: new Date().toISOString(),
+        events: view?.events ?? [],
+      })
       key.current = crypto.randomUUID()
-      setDirty(false)
       setPending(false)
       setTone("success")
       setMessage("Consultation updated in this visual fixture only.")
@@ -295,11 +329,9 @@ export function SetupConsultationPanel({
         recordVersion?: number
       } | null
       if (response.ok && typeof body?.recordVersion === "number") {
-        setExpectedVersion(body.recordVersion)
-        key.current = crypto.randomUUID()
-        setDirty(false)
         setTone("success")
         setMessage(body.message ?? "Consultation updated.")
+        await load({ keepMessage: true })
         router.refresh()
       } else if (response.status === 409) {
         setConflict(true)
@@ -361,7 +393,7 @@ export function SetupConsultationPanel({
           ) : null}
           <label>
             Action
-            <select value={mode} onChange={event => { setMode(event.target.value as ConsultationOperation); setDirty(true) }}>
+            <select value={mode} disabled={pending} onChange={event => { setMode(event.target.value as ConsultationOperation); setDirty(true) }}>
               <option value="arrange">Arrange{view?.status === "cancelled" ? " (including after cancellation)" : ""}</option>
               <option value="reschedule">Reschedule</option>
               <option value="complete">Complete</option>
@@ -417,7 +449,7 @@ export function SetupConsultationPanel({
             <label>Cancel reason<input value={cancelReason} onChange={event => { setCancelReason(event.target.value); setDirty(true) }} /></label>
           ) : null}
           <p>
-            <button type="button" disabled={pending || conflict} onClick={() => void send()}>Save consultation action</button>
+            <button type="button" disabled={pending || loading || conflict} onClick={() => void send()}>{pending ? "Saving consultation…" : "Save consultation action"}</button>
             {" "}
             {conflict ? (
               <>
@@ -805,6 +837,12 @@ export function SetupPreferenceReviewPanel({
             <button type="button" disabled={pending || review?.status !== "draft"} onClick={() => void send("publish")}>Make available for customer review</button>
             {" "}
             <button type="button" disabled={pending || (review?.status !== "change_requested" && persistMode !== "local")} onClick={() => void send("revise")}>Revise after change request</button>
+            {" "}
+            {review?.status === "confirmed" ? (
+              <span className="muted">
+                Confirmed snapshot stays as history. To correct it, update the questionnaire, then Prepare from questionnaire and publish for the customer to reconfirm.
+              </span>
+            ) : null}
           </p>
         </section>
       ) : null}

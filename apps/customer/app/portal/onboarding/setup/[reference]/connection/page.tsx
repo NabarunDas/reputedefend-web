@@ -28,6 +28,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ ref
         summaries={loaded.summaries}
         recordView
         connectionMethod={loaded.connectionMethod}
+        managedSetupStatus={loaded.managedSetupStatus}
       />
       <p className="setup-centre-back"><PortalLink href="/portal/onboarding/setup">Back to setup</PortalLink></p>
     </div>

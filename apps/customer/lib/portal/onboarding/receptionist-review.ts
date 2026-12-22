@@ -64,7 +64,7 @@ function reply(message: string, http = 401) {
 }
 
 export function receptionistReviewState(locations: readonly ReceptionistReviewLocation[]): SetupReceptionistReviewInput["state"] {
-  if (locations.some(location => location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "approval_requested")) return "approval_requested"
+  if (locations.some(location => location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "approval_requested" && location.internalQa === "passed")) return "approval_requested"
   if (locations.some(location => location.acceptanceStatus === "changes_requested")) return "changes_requested"
   if (locations.length > 0 && locations.every(location => location.acceptanceStatus === "accepted")) return "accepted"
   if (locations.some(location => location.internalQa === "passed")) return "preparing"

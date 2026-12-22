@@ -39,8 +39,14 @@ export default async function ConnectionVisualPage({
   const locationId = "a033a000-0000-4000-8000-000000000024"
   const managed = params.method === "mbn"
   if (managed) {
-    const assigned = params.mbn === "assigned" || params.mbn === "verifying" || params.mbn === "verified" || params.mbn === "failed"
-    const managedSetupStatus = params.mbn === "verified" ? "verified" : params.mbn === "verifying" ? "configured" : "pending"
+    const assigned = params.mbn === "assigned" || params.mbn === "verifying" || params.mbn === "verified" || params.mbn === "failed" || params.mbn === "live"
+    const managedSetupStatus = params.mbn === "live"
+      ? "live"
+      : params.mbn === "verified"
+        ? "verified"
+        : params.mbn === "verifying"
+          ? "configured"
+          : "pending"
     return (
       <div className="setup-centre setup-centre-wide">
         <p className="telloya-synthetic-banner">Synthetic preview. This is not a customer telephone connection.</p>

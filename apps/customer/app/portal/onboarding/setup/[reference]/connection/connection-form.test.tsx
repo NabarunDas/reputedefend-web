@@ -265,8 +265,12 @@ describe("Telephone connection help", () => {
     )
     expect(screen.getByRole("heading", { name: "Your dedicated business number" })).toBeTruthy()
     expect(screen.getByText("+441632960888")).toBeTruthy()
-    expect(screen.getByText(/The managed connection has been verified/)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "The connection is verified and awaiting service activation." })).toBeTruthy()
+    expect(screen.getByText(/ring the registered mobile first/)).toBeTruthy()
+    expect(screen.getByText(/Calls to the original mobile number are not intercepted/)).toBeTruthy()
+    expect(screen.queryByText(/Advertise/)).toBeNull()
     expect(screen.queryByText("Connected")).toBeNull()
+    expect(screen.queryByText(/is live/i)).toBeNull()
     expect(screen.queryByRole("heading", { name: "Need help forwarding your calls?" })).toBeNull()
     expect(screen.queryByRole("button", { name: /call forwarding/i })).toBeNull()
     expect(screen.queryByText(/Do not change your telephone settings/)).toBeNull()
@@ -283,11 +287,12 @@ describe("Telephone connection help", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: "Your dedicated business number" })).toBeTruthy()
-    expect(screen.getByText("Telloya is preparing your dedicated business number.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Telloya is preparing your number." })).toBeTruthy()
     expect(screen.getByText(/You do not need to configure call forwarding/)).toBeTruthy()
-    expect(screen.getByText(/Your business number will appear here when it is assigned/)).toBeTruthy()
-    expect(screen.getByText(/Your receptionist is not answering live calls yet/)).toBeTruthy()
-    expect(screen.getByText("Awaiting Telloya number assignment.")).toBeTruthy()
+    expect(screen.getByText(/Do not advertise or use a number until Telloya activates the service/)).toBeTruthy()
+    expect(screen.getByText(/Calls to the original mobile number are not intercepted/)).toBeTruthy()
+    expect(screen.getAllByText("Awaiting Telloya number assignment.").length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Advertise this number/)).toBeNull()
     expect(screen.queryByRole("heading", { name: "Need help forwarding your calls?" })).toBeNull()
     expect(screen.queryByRole("button", { name: /call forwarding/i })).toBeNull()
   })
@@ -314,7 +319,8 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getByText("Your business number has been assigned.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Telloya is configuring your number." })).toBeTruthy()
+    expect(screen.queryByText(/Advertise/)).toBeNull()
     rerender(
       <ConnectionForm
         reference="VC-26-W6WUPJ"
@@ -337,7 +343,9 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getByText("Telloya is checking your managed business number.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Telloya is checking your connection." })).toBeTruthy()
+    expect(screen.queryByText(/Advertise/)).toBeNull()
+    expect(screen.queryByText(/awaiting service activation/)).toBeNull()
     rerender(
       <ConnectionForm
         reference="VC-26-W6WUPJ"
@@ -360,8 +368,68 @@ describe("Telephone connection help", () => {
         }]}
       />,
     )
-    expect(screen.getByText("Telloya could not verify this connection yet.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Telloya is resolving the connection issue." })).toBeTruthy()
+    expect(screen.queryByText(/Advertise/)).toBeNull()
+    expect(screen.queryByText(/awaiting service activation/)).toBeNull()
+    expect(screen.queryByText(/is live/i)).toBeNull()
     expect(screen.queryByRole("button", { name: /call forwarding/i })).toBeNull()
+  })
+
+  it("shows live Managed Business Number wording only when activation evidence exists", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="Willowbrook Plumbing"
+        connectionMethod="managed_business_number"
+        managedSetupStatus="live"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "Willowbrook Plumbing",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "ready",
+          e164: "+441632960701",
+          forwardingLabel: null,
+          carrierName: null,
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+          checkStatus: "verified",
+        }]}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Your managed business number is live." })).toBeTruthy()
+    expect(screen.getAllByText(/ring the registered mobile first/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Do not advertise/)).toBeNull()
+    expect(screen.queryByText(/awaiting service activation/)).toBeNull()
+  })
+
+  it("does not guess call forwarding when the connection method is unknown", () => {
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        connectionMethod="unknown"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "ABC Plumbing",
+          configurationVersion: 1,
+          releaseId: "a033a000-0000-4000-8000-000000000044",
+          stage: "ready",
+          e164: "+441632960441",
+          forwardingLabel: "Unanswered calls",
+          carrierName: "EE",
+          existingNumberMasked: "ending 4410",
+          customerConfirmed: false,
+          withdrawn: false,
+        }]}
+      />,
+    )
+    expect(screen.getByText(/Telloya will confirm the telephone connection next/)).toBeTruthy()
+    expect(screen.queryByText(/Advertise/)).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Need help forwarding your calls?" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /call forwarding/i })).toBeNull()
+    expect(screen.queryByText("+441632960441")).toBeNull()
   })
 
   it("shows a waiting state for standard forwarding when no location is ready yet", () => {

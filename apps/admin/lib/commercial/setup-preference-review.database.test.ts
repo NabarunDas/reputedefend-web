@@ -752,6 +752,17 @@ describe("commercial setup preference review", () => {
       "Offer a callback. No preferred callback time was approved, so do not promise a time.",
     )
     expect(JSON.stringify(none[0].value)).not.toContain("Weekdays 9am–5pm")
+    expect((none[0].value.preferences as Row).exceptionalHours).toBe("Open 10:00–14:00 on 24 December.")
+
+    const holidayOnly = sampleAnswers("Willowbrook Plumbing")
+    holidayOnly.hours.holidayNotes = "Closed on bank holidays."
+    holidayOnly.hours.exceptionalHours = null
+    const genuine = await rows<{ value: Row }>(
+      `select admin_private.map_confirmed_location_preferences_v1($1::jsonb, '[]'::jsonb, $2::uuid) as value`,
+      [JSON.stringify(holidayOnly), high],
+    )
+    expect((genuine[0].value.preferences as Row).exceptionalHours).toBe("Closed on bank holidays.")
+    expect((genuine[0].value.preferences as Row).callbackWindows).toEqual([])
 
     answers.hours.callbackWindows = [
       { day: "mon", starts: "09:00", ends: "17:00" },
@@ -770,5 +781,121 @@ describe("commercial setup preference review", () => {
     expect(String(preferences.callbackInstructions)).toContain("Offer a callback only inside these approved windows: Monday 09:00–17:00, Tuesday 09:00–17:00")
     expect(String(preferences.callbackInstructions)).not.toContain("No preferred callback time was approved")
     expect(preferences.exceptionalHours).toBe("Open 10:00–14:00 on 24 December.")
+  })
+
+  it("corrects confirmed preferences through prepare, publish, reconfirm and adoption without fabricating a consultation", async () => {
+    const armed = await pay({ locations: [high] })
+    const subscription = armed.prepared.subscription
+    const ref = armed.prepared.ref
+    expect(await beginSetup(subscription, bakery)).toMatchObject({ status: "success" })
+
+    const first = sampleAnswers("Harbour Bakery")
+    first.hours.holidayNotes = "Weekdays 9am–5pm"
+    first.hours.exceptionalHours = null
+    first.hours.callbackWindows = null
+    const saved = await saveQuestionnaire(ref, 0, first)
+    expect(saved).toMatchObject({ status: "ok" })
+    const submitted = await rpc<Row>("customer_portal_setup_questionnaire_command_v1", [
+      session, randomUUID(), ref, "submit", Number(saved.recordVersion), "review", first, {}, [],
+    ])
+    expect(submitted).toMatchObject({ status: "ok" })
+    await completeConsultation(subscription, 1, Number(submitted.recordVersion))
+
+    const prepared = await adminReview(subscription, "prepare", 0)
+    expect(prepared).toMatchObject({ status: "ok", reviewStatus: "draft", reviewVersion: 1 })
+    const published = await adminReview(subscription, "publish", Number(prepared.recordVersion))
+    expect(published).toMatchObject({ status: "ok", reviewStatus: "ready_for_review", reviewVersion: 1 })
+    const confirmed = await customerReview(ref, "confirm", 1)
+    expect(confirmed).toMatchObject({ status: "ok", reviewStatus: "confirmed", readinessStatus: "input_ready" })
+
+    const firstAdopted = await rows<{ exceptional: string; callback: unknown; windows: unknown }>(
+      `select exceptional_hours as exceptional, callback_instructions as callback, callback_windows as windows
+       from admin_private.commercial_location_preferences where subscription_id = $1`,
+      [subscription],
+    )
+    expect(firstAdopted).toHaveLength(1)
+    expect(firstAdopted[0].exceptional).toBe("No exceptional or holiday hours were recorded.")
+    expect(JSON.stringify(firstAdopted[0])).not.toContain("Weekdays 9am–5pm")
+    expect(firstAdopted[0].windows).toEqual([])
+
+    const questionnaire = await rows<{ record_version: number }>(
+      `select record_version from admin_private.commercial_setup_questionnaire_drafts where subscription_id = $1`,
+      [subscription],
+    )
+    const corrected = sampleAnswers("Harbour Bakery")
+    corrected.hours.holidayNotes = "Closed on bank holidays."
+    corrected.hours.exceptionalHours = "Open 10:00–14:00 on 24 December."
+    corrected.hours.callbackWindows = [
+      { day: "mon", starts: "09:00", ends: "17:00" },
+      { day: "fri", starts: "09:00", ends: "12:00" },
+    ]
+    const edited = await adminSaveQuestionnaire(subscription, questionnaire[0].record_version, corrected)
+    expect(edited).toMatchObject({ status: "ok" })
+
+    expect(await adminReview(subscription, "prepare", Number(confirmed.recordVersion))).toMatchObject({ status: "stale" })
+    const nextDraft = await adminReview(subscription, "prepare", 0)
+    expect(nextDraft).toMatchObject({ status: "ok", reviewStatus: "draft" })
+    expect(Number(nextDraft.reviewVersion)).toBeGreaterThan(1)
+
+    const view = await rpc<Row>("admin_commercial_setup_preference_review_v1", [adminToken, subscription])
+    const completeness = (view.review as Row)?.completeness as Row
+    expect(((completeness.incomplete as Row[]) ?? []).some(item => item.reason === "consultation_evidence_mismatch")).toBe(true)
+    expect(completeness.publishable).toBe(true)
+
+    const readiness = await rows<{ status: string; review_version: number }>(
+      `select status, review_version from admin_private.commercial_setup_configuration_readiness where subscription_id = $1`,
+      [subscription],
+    )
+    expect(readiness[0].status).toBe("input_blocked")
+
+    const queued = (await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])).items.find(item => item.reference === ref)
+    expect(queued?.setupFilter).not.toBe("preparing_receptionist")
+    expect(queued).toMatchObject({
+      preferenceReviewStatus: "draft",
+      setupFilter: "preferences_preparing",
+    })
+
+    const republished = await adminReview(subscription, "publish", Number(nextDraft.recordVersion))
+    expect(republished).toMatchObject({ status: "ok", reviewStatus: "ready_for_review" })
+    const reconfirmed = await customerReview(ref, "confirm", Number(republished.reviewVersion))
+    expect(reconfirmed).toMatchObject({ status: "ok", reviewStatus: "confirmed", readinessStatus: "input_ready" })
+    expect(reconfirmed.adoption).toMatchObject({ status: "recorded" })
+
+    const history = await rows<{ review_version: number; status: string; holiday: string | null }>(
+      `select review_version, status, answers -> 'hours' ->> 'holidayNotes' as holiday
+       from admin_private.commercial_setup_preference_reviews
+       where subscription_id = $1
+       order by review_version`,
+      [subscription],
+    )
+    expect(history.some(row => row.status === "superseded" && row.holiday === "Weekdays 9am–5pm")).toBe(true)
+    expect(history.some(row => row.status === "confirmed" && row.holiday === "Closed on bank holidays.")).toBe(true)
+
+    const adopted = await rows<{ exceptional: string; windows: unknown; callback: string; version: number }>(
+      `select exceptional_hours as exceptional, callback_windows as windows, callback_instructions as callback, version
+       from admin_private.commercial_location_preferences
+       where subscription_id = $1
+       order by version desc`,
+      [subscription],
+    )
+    expect(adopted[0].version).toBeGreaterThan(1)
+    expect(adopted[0].exceptional).toContain("Open 10:00–14:00 on 24 December.")
+    expect(adopted[0].exceptional).toContain("Closed on bank holidays.")
+    expect(adopted[0].windows).toEqual([
+      { day: "monday", starts: "09:00", ends: "17:00" },
+      { day: "friday", starts: "09:00", ends: "12:00" },
+    ])
+    expect(adopted[0].callback).toContain("Monday 09:00–17:00")
+    expect(JSON.stringify(adopted[0])).not.toContain("Weekdays 9am–5pm")
+
+    const consultation = await rows<{ status: string; reviewed: number }>(
+      `select status, reviewed_questionnaire_version as reviewed
+       from admin_private.commercial_setup_consultations where subscription_id = $1`,
+      [subscription],
+    )
+    expect(consultation[0].status).toBe("completed")
+    expect(consultation[0].reviewed).toBe(Number(submitted.recordVersion))
+
+    await noSideEffects(subscription)
   })
 })

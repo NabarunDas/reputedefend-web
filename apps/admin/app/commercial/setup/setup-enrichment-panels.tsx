@@ -14,7 +14,10 @@ import {
 } from "@/lib/commercial/setup-assistance-parsers"
 import type { AdminSetupConsultationView, ConsultationOperation } from "@/lib/commercial/setup-consultation-parsers"
 import type { AdminSetupQuestionnaireView } from "@/lib/commercial/setup-questionnaire-parsers"
-import type { AdminPreferenceReviewView } from "@/lib/commercial/setup-preference-review-parsers"
+import {
+  expectedPreferenceReviewVersion,
+  type AdminPreferenceReviewView,
+} from "@/lib/commercial/setup-preference-review-parsers"
 import { callHandlingLabel, isCallHandlingPreference } from "@/lib/commercial/questionnaire/call-options"
 import { DAY_LABELS, OUT_OF_HOURS_OPTIONS, PERSONALITY_OPTIONS, VOICE_OPTIONS } from "@/lib/commercial/questionnaire-ux"
 import { buildQuestionnaireReview, emptyQuestionnaireAnswers } from "@/lib/commercial/setup-questionnaire-types"
@@ -152,6 +155,7 @@ export function SetupConsultationPanel({
   const [dirty, setDirty] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [remoteVersion, setRemoteVersion] = useState<number | null>(null)
+  const [refreshFailed, setRefreshFailed] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
   const [view, setView] = useState<AdminSetupConsultationView | null>(fixture ?? null)
@@ -205,10 +209,11 @@ export function SetupConsultationPanel({
     setDirty(false)
     setConflict(false)
     setRemoteVersion(null)
+    setRefreshFailed(false)
     key.current = crypto.randomUUID()
   }
 
-  async function load(options?: { keepMessage?: boolean }) {
+  async function load(options?: { keepMessage?: boolean; afterSave?: boolean }) {
     if (!item.subscriptionId) return
     if (persistMode === "local") {
       if (fixture) applyView(fixture)
@@ -221,6 +226,13 @@ export function SetupConsultationPanel({
       const response = await fetch(`/api/commercial/setup-consultation?subscriptionId=${encodeURIComponent(item.subscriptionId)}`)
       const body = await response.json().catch(() => null) as AdminSetupConsultationView & { message?: string } | null
       if (!response.ok || !body || !("recordVersion" in body)) {
+        if (options?.afterSave) {
+          setRefreshFailed(true)
+          key.current = crypto.randomUUID()
+          setTone("warning")
+          setMessage("Consultation saved, but the latest record could not be read. Retry the read before making another change. Do not save again from this screen.")
+          return
+        }
         if (!options?.keepMessage) {
           setMessage(body && "message" in body && body.message ? body.message : "The consultation could not be read.")
           setTone("warning")
@@ -230,6 +242,13 @@ export function SetupConsultationPanel({
       applyView(body)
       setOpen(true)
     } catch {
+      if (options?.afterSave) {
+        setRefreshFailed(true)
+        key.current = crypto.randomUUID()
+        setTone("danger")
+        setMessage("Consultation saved, but the latest record could not be read. Retry the read before making another change. Do not save again from this screen.")
+        return
+      }
       if (!options?.keepMessage) {
         setMessage("The consultation could not be read.")
         setTone("danger")
@@ -329,9 +348,11 @@ export function SetupConsultationPanel({
         recordVersion?: number
       } | null
       if (response.ok && typeof body?.recordVersion === "number") {
+        setExpectedVersion(body.recordVersion)
+        setDirty(false)
         setTone("success")
         setMessage(body.message ?? "Consultation updated.")
-        await load({ keepMessage: true })
+        await load({ keepMessage: true, afterSave: true })
         router.refresh()
       } else if (response.status === 409) {
         setConflict(true)
@@ -449,7 +470,11 @@ export function SetupConsultationPanel({
             <label>Cancel reason<input value={cancelReason} onChange={event => { setCancelReason(event.target.value); setDirty(true) }} /></label>
           ) : null}
           <p>
-            <button type="button" disabled={pending || loading || conflict} onClick={() => void send()}>{pending ? "Saving consultation…" : "Save consultation action"}</button>
+            <button type="button" disabled={pending || loading || conflict || refreshFailed} onClick={() => void send()}>{pending ? "Saving consultation…" : "Save consultation action"}</button>
+            {" "}
+            {refreshFailed ? (
+              <button type="button" disabled={pending || loading} onClick={() => void load()}>Retry reading consultation</button>
+            ) : null}
             {" "}
             {conflict ? (
               <>
@@ -738,7 +763,7 @@ export function SetupPreferenceReviewPanel({
         body: JSON.stringify({
           subscriptionId: item.subscriptionId,
           operation,
-          expectedVersion: view.review?.recordVersion ?? 0,
+          expectedVersion: expectedPreferenceReviewVersion(operation, view.review),
           answers: view.review?.answers,
           uncertainty: view.review?.uncertainty ?? {},
           locationOverrides: view.review?.locationOverrides ?? [],
@@ -786,6 +811,14 @@ export function SetupPreferenceReviewPanel({
             Status: {review?.status ?? "none"}. Consultation: {view.consultationStatus}.
             {review ? ` Review v${review.reviewVersion} / record ${review.recordVersion}.` : " Prepare a snapshot after consultation completion."}
           </p>
+          {view.questionnaireRecordVersion != null
+            && (view.reviewedQuestionnaireVersion ?? review?.reviewedQuestionnaireVersion) != null
+            && view.questionnaireRecordVersion !== (view.reviewedQuestionnaireVersion ?? review?.reviewedQuestionnaireVersion) ? (
+            <Notice tone="warning">
+              The saved questionnaire is version {view.questionnaireRecordVersion}. The consultation reviewed version {view.reviewedQuestionnaireVersion ?? review?.reviewedQuestionnaireVersion}.
+              Prepare uses the latest saved questionnaire. Do not invent a new consultation to close this difference, and do not bypass the consultation record.
+            </Notice>
+          ) : null}
           {review?.completeness ? (
             <>
               {review.completeness.blocking.length > 0 ? (

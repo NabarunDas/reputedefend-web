@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { ReceptionistReviewLocation } from "@/lib/portal/onboarding/receptionist-review"
 import { receptionistReviewState } from "@/lib/portal/onboarding/receptionist-review"
+import {
+  receptionistInternalTestPill,
+  receptionistReviewLead,
+} from "@/lib/portal/onboarding/receptionist-review-copy"
 import { ReceptionistReviewForm } from "./receptionist-review"
 
 vi.mock("next/navigation", () => ({
@@ -40,6 +44,78 @@ describe("receptionist review readiness", () => {
       demonstrationStatus: "approval_requested",
       internalQa: "passed",
     })])).toBe("approval_requested")
+    expect(receptionistReviewState([
+      location({ acceptanceStatus: "accepted", internalQa: "passed" }),
+      location({
+        locationId: "a033a000-0000-4000-8000-000000000025",
+        locationName: "Showroom",
+        internalQa: "needed",
+        acceptanceStatus: "awaiting",
+      }),
+    ])).toBe("preparing")
+    expect(receptionistInternalTestPill([
+      location({ acceptanceStatus: "accepted", internalQa: "passed" }),
+      location({ locationId: "a033a000-0000-4000-8000-000000000025", internalQa: "needed" }),
+    ])).toBe("waiting")
+  })
+
+  it("does not tell Managed Business Number customers to configure call forwarding", () => {
+    expect(receptionistReviewLead("Willowbrook Plumbing", [location({
+      internalQa: "passed",
+      demonstrationStatus: "approval_requested",
+      acceptanceStatus: "accepted",
+    })], "managed_business_number")).toContain("Telloya handles number configuration")
+    expect(receptionistReviewLead("Willowbrook Plumbing", [location({
+      internalQa: "passed",
+      demonstrationStatus: "approval_requested",
+      acceptanceStatus: "accepted",
+    })], "managed_business_number")).not.toContain("Configure call forwarding")
+    expect(receptionistReviewLead("Willowbrook Plumbing", [location({
+      internalQa: "passed",
+      demonstrationStatus: "approval_requested",
+      acceptanceStatus: "accepted",
+    })], "existing_forwarding")).toContain("Configure call forwarding with your telephone provider")
+    expect(receptionistReviewLead("Willowbrook Plumbing", [location({
+      internalQa: "passed",
+      demonstrationStatus: "approval_requested",
+      acceptanceStatus: "accepted",
+    })], "unknown")).not.toContain("Configure call forwarding")
+    expect(receptionistReviewLead("Willowbrook Plumbing", [location({
+      internalQa: "passed",
+      demonstrationStatus: "approval_requested",
+      acceptanceStatus: "accepted",
+    })], "unknown")).not.toContain("Managed Business Number")
+  })
+
+  it("does not claim internal testing passed for mixed QA locations", () => {
+    const mixed = [
+      location({
+        internalQa: "passed",
+        demonstrationStatus: "approval_requested",
+        acceptanceStatus: "accepted",
+        receptionistName: "Maya",
+      }),
+      location({
+        locationId: "a033a000-0000-4000-8000-000000000025",
+        locationName: "Showroom",
+        internalQa: "needed",
+        demonstrationStatus: "not_arranged",
+        acceptanceStatus: "awaiting",
+      }),
+    ]
+    expect(receptionistReviewLead("Willowbrook Plumbing", mixed, "managed_business_number")).toContain("Some locations have passed internal testing")
+    expect(receptionistInternalTestPill(mixed)).toBe("waiting")
+    render(
+      <ReceptionistReviewForm
+        reference="VC-26-F6HQ9S"
+        businessName="Willowbrook Plumbing"
+        locations={mixed}
+        connectionMethod="managed_business_number"
+      />,
+    )
+    expect(screen.getByText(/Telloya handles number configuration/)).toBeTruthy()
+    expect(screen.queryByText(/Configure call forwarding/)).toBeNull()
+    expect(screen.queryByText(/Internal test passed/)).toBeNull()
   })
 
   it("shows a waiting state without approval when internal testing has not passed", () => {

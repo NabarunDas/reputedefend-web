@@ -95,9 +95,11 @@ describe("map SETUP-04 preferences into commercial configuration", () => {
     expect(empty.preferences.callbackInstructions).toContain("No preferred callback time was approved")
     expect(empty.preferences.callbackInstructions).not.toContain("Weekdays 9am–5pm")
     expect(empty.preferences.exceptionalHours).toBe("Open 10:00–14:00 on 24 December.")
+    expect(empty.preferences.exceptionalHours).not.toContain("Weekdays 9am–5pm")
 
     const withWindows = completeAnswers()
     withWindows.hours.holidayNotes = "Closed on bank holidays."
+    withWindows.hours.exceptionalHours = null
     withWindows.calls.callbackRequests = "offer_callback"
     withWindows.hours.callbackWindows = [
       { day: "mon", starts: "09:00", ends: "17:00" },
@@ -113,6 +115,7 @@ describe("map SETUP-04 preferences into commercial configuration", () => {
     expect(mapped.preferences.callbackInstructions).toContain("Offer a callback only inside these approved windows: Monday 09:00–17:00, Friday 09:00–17:00")
     expect(mapped.preferences.callbackInstructions).toContain("not a guaranteed appointment")
     expect(mapped.preferences.callbackInstructions).not.toContain("No preferred callback time was approved")
+    expect(mapped.preferences.exceptionalHours).toBe("Closed on bank holidays.")
 
     const invalid = completeAnswers()
     invalid.hours.callbackWindows = [{ day: "mon", starts: "17:00", ends: "09:00" }]

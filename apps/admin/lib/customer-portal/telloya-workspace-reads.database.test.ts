@@ -140,6 +140,8 @@ async function billableOwned(options: {
   business: string
   withEvidence?: boolean
   state?: string
+  periodStart?: string | null
+  periodEnd?: string | null
 }) {
   await db.exec("set local session_replication_role = replica")
   await db.query(
@@ -159,8 +161,8 @@ async function billableOwned(options: {
       options.business,
       telloyaPlan,
       options.state ?? "ACTIVE",
-      PERIOD_START,
-      PERIOD_END,
+      options.periodStart === undefined ? PERIOD_START : options.periodStart,
+      options.periodEnd === undefined ? PERIOD_END : options.periodEnd,
       stripeCustomer,
       `sub_${options.ref.replace(/-/g, "")}`,
     ],
@@ -374,6 +376,10 @@ async function seedActiveLocation(options?: {
   ref?: string
   binding?: string
   testCall?: string
+  periodStart?: string | null
+  periodEnd?: string | null
+  live?: boolean
+  managed?: boolean
 }) {
   const subscriptionId = options?.subscriptionId ?? randomUUID()
   const entitlementId = options?.entitlementId ?? randomUUID()
@@ -385,13 +391,34 @@ async function seedActiveLocation(options?: {
     ref: options?.ref ?? nextPublicRef(),
     customer,
     business,
+    periodStart: options?.periodStart,
+    periodEnd: options?.periodEnd,
   })
   await entitlement(entitlementId, business, location, subscriptionId)
-  await liveProvision(entitlementId, business, location, {
-    binding: options?.binding,
-    testCall: options?.testCall,
-  })
+  if (options?.live === false) {
+    await db.exec(
+      `insert into public.service_provisions(
+        entitlement_id, business_id, location_id, state,
+        profile_ready_at, agent_configured_at, number_allocated_at, forwarding_instructed_at, customer_confirmed_at
+      ) values (
+        '${entitlementId}', '${business}', '${location}', 'READY_FOR_PROVIDER_VERIFICATION',
+        now(), now(), now(), now(), now()
+      )`,
+    )
+  } else {
+    await liveProvision(entitlementId, business, location, {
+      binding: options?.binding,
+      testCall: options?.testCall,
+    })
+  }
   await acceptance(subscriptionId, customer, business)
+  if (options?.managed) {
+    await db.query(
+      `insert into admin_private.commercial_offer_managed_number(subscription_id, amount_minor, routing_minutes, connection_method)
+       values ($1, 999, 1000, 'managed_business_number')`,
+      [subscriptionId],
+    )
+  }
   return { subscriptionId, entitlementId, locationSelector: await locationSelector(location) }
 }
 
@@ -821,6 +848,62 @@ describe("customer_portal_telloya workspace reads", () => {
       ["2026-12-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z"],
     )
     expect(sameMonth[0].value).toBe("1–31 Dec 2026")
+  })
+
+  it("preserves usage when the billing period start is absent", async () => {
+    const seeded = await seedActiveLocation({ periodStart: null, managed: true })
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(usage).not.toBeNull()
+    expect(usage.status).toBe("ready")
+    expect((usage.usage as Json).metricState).toBe("unavailable")
+    expect((usage.usage as Json).includedMinutes).toBe(120)
+    expect((usage.usage as Json).connectionMethod).toBe("managed_business_number")
+    expect((usage.usage as Json).routingIncludedMinutes).toBe(1000)
+    expect((usage.usage as Json).routingUsedMinutes).toBeNull()
+  })
+
+  it("preserves usage when the billing period end is absent", async () => {
+    const seeded = await seedActiveLocation({ periodEnd: null, managed: true })
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(usage.status).toBe("ready")
+    expect((usage.usage as Json).metricState).toBe("unavailable")
+    expect((usage.usage as Json).routingUsedMinutes).toBeNull()
+    expect((usage.usage as Json).usedMinutes).toBeNull()
+  })
+
+  it("keeps active Managed Business Number allowances separate without inventing routing usage", async () => {
+    const seeded = await seedActiveLocation({ managed: true })
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(usage.status).toBe("ready")
+    expect((usage.usage as Json).metricState).toBe("zero")
+    expect((usage.usage as Json).usedMinutes).toBe(0)
+    expect((usage.usage as Json).includedMinutes).toBe(120)
+    expect((usage.usage as Json).connectionMethod).toBe("managed_business_number")
+    expect((usage.usage as Json).routingIncludedMinutes).toBe(1000)
+    expect((usage.usage as Json).routingUsedMinutes).toBe(0)
+  })
+
+  it("keeps pending setup usage distinct from genuine zero and does not invent routing totals", async () => {
+    const seeded = await seedActiveLocation({ live: false, managed: true })
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(usage.status).toBe("ready")
+    expect((usage.usage as Json).metricState).toBe("pending")
+    expect((usage.usage as Json).usedMinutes).toBeNull()
+    expect((usage.usage as Json).remainingMinutes).toBeNull()
+    expect((usage.usage as Json).routingIncludedMinutes).toBe(1000)
+    expect((usage.usage as Json).routingUsedMinutes).toBeNull()
+    expect((usage.usage as Json).connectionMethod).toBe("managed_business_number")
+  })
+
+  it("keeps unavailable usage readable without a SQL-null payload", async () => {
+    const seeded = await seedActiveLocation({ periodStart: null, periodEnd: null, managed: true })
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(usage).not.toBeNull()
+    expect(usage.status).toBe("ready")
+    expect((usage.usage as Json).metricState).toBe("unavailable")
+    expect((usage.usage as Json).usedMinutes).toBeNull()
+    expect((usage.usage as Json).routingUsedMinutes).toBeNull()
+    expect((usage.usage as Json).routingIncludedMinutes).toBe(1000)
   })
 
   it("paginates calls with total and hasMore", async () => {

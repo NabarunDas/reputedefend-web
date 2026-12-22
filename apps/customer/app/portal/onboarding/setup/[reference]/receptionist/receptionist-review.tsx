@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import type { ReceptionistReviewLocation } from "@/lib/portal/onboarding/receptionist-review"
+import { receptionistAcceptedNextStep, type ReceptionistConnectionMethod } from "@/lib/portal/onboarding/receptionist-review-copy"
 
 const examples = [
   "Please use a shorter greeting.",
@@ -20,10 +21,12 @@ export function ReceptionistReviewForm({
   reference,
   businessName,
   locations,
+  connectionMethod = "unknown",
 }: {
   reference: string
   businessName: string
   locations: readonly ReceptionistReviewLocation[]
+  connectionMethod?: ReceptionistConnectionMethod
 }) {
   const open = locations.filter(location => location.acceptanceStatus === "awaiting" && location.demonstrationStatus === "approval_requested")
   const [locationId, setLocationId] = useState(open[0]?.locationId ?? locations[0]?.locationId ?? "")
@@ -168,7 +171,7 @@ export function ReceptionistReviewForm({
       )}
 
       {place.acceptanceStatus === "accepted" ? (
-        <p role="status">Your approval is recorded. Telephone connection is the next step. This receptionist is not answering live calls.</p>
+        <p role="status">{receptionistAcceptedNextStep(connectionMethod)}</p>
       ) : null}
       {place.acceptanceStatus === "changes_requested" ? <p role="status">Your feedback is with the setup team. {place.acceptanceComment}</p> : null}
       {place.acceptanceStatus === "awaiting" && !canDecide ? <p role="status">This receptionist is still being prepared for your review. It is not answering calls.</p> : null}

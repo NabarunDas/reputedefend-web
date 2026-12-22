@@ -152,6 +152,101 @@ describe("Admin consultation panel", () => {
     expect(screen.getByLabelText("Meeting details")).toHaveValue("Keep this note.")
     expect(screen.getByLabelText("Date and time")).toHaveValue("2026-12-23T15:00")
   })
+
+  it("refreshes after reschedule, complete and cancel without a second save", async () => {
+    const arranged = consultationView("arranged", 1)
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => arranged })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ message: "Consultation rescheduled.", recordVersion: 2 }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ...arranged, recordVersion: 2, arrangedAt: "2026-12-24T16:00:00.000Z" }) })
+    render(<SetupConsultationPanel item={{ ...item, consultationStatus: "arranged", consultationRecordVersion: 1 }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Manage consultation" }))
+    expect(await screen.findByText("Status")).toBeTruthy()
+    expect(screen.getByText("Status").nextElementSibling).toHaveTextContent("Arranged")
+    fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "reschedule" } })
+    fireEvent.change(screen.getByLabelText("Date and time"), { target: { value: "2026-12-24T16:00" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save consultation action" }))
+    await waitFor(() => expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).operation).toBe("reschedule"))
+    expect(await screen.findByText("Consultation rescheduled.")).toBeTruthy()
+    expect(screen.getByText("Status").nextElementSibling).toHaveTextContent("Arranged")
+    expect(screen.getByText("Record version").nextElementSibling).toHaveTextContent("2")
+
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ message: "Consultation completed.", recordVersion: 3 }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...arranged,
+          status: "completed",
+          recordVersion: 3,
+          reviewedQuestionnaireVersion: 3,
+          completedAt: "2026-12-22T12:00:00.000Z",
+        }),
+      })
+    fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "complete" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save consultation action" }))
+    await waitFor(() => expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).operation).toBe("complete"))
+    expect(await screen.findByText("Consultation completed.")).toBeTruthy()
+    expect(screen.getByText("Status").nextElementSibling).toHaveTextContent("Completed")
+
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ message: "Consultation cancelled.", recordVersion: 4 }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...arranged,
+          status: "cancelled",
+          recordVersion: 4,
+          cancelledAt: "2026-12-22T12:30:00.000Z",
+          cancelReason: "Customer asked to pause.",
+        }),
+      })
+    fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "cancel" } })
+    fireEvent.change(screen.getByLabelText("Cancel reason"), { target: { value: "Customer asked to pause." } })
+    fireEvent.click(screen.getByRole("button", { name: "Save consultation action" }))
+    await waitFor(() => expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).operation).toBe("cancel"))
+    expect(await screen.findByText("Consultation cancelled.")).toBeTruthy()
+    expect(screen.getByText("Status").nextElementSibling).toHaveTextContent("Cancelled")
+  })
+
+  it("handles a successful save followed by a failed refresh without repeating the save", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => consultationView("to_arrange", 0) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ message: "Consultation arranged.", recordVersion: 1 }),
+      })
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ message: "The consultation could not be read." }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => consultationView("arranged", 1) })
+    render(<SetupConsultationPanel item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Manage consultation" }))
+    expect(await screen.findByLabelText("Date and time")).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Date and time"), { target: { value: "2026-12-23T15:00" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save consultation action" }))
+    expect(await screen.findByText(/Consultation saved, but the latest record could not be read/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Save consultation action" })).toBeDisabled()
+    const saveHeaders = fetchMock.mock.calls[1][1]?.headers as Record<string, string>
+    const firstIdempotency = saveHeaders["idempotency-key"]
+    fireEvent.click(screen.getByRole("button", { name: "Retry reading consultation" }))
+    expect(await screen.findByText("Status")).toBeTruthy()
+    expect(screen.getByText("Status").nextElementSibling).toHaveTextContent("Arranged")
+    expect(screen.getByText("Record version").nextElementSibling).toHaveTextContent("1")
+    expect(screen.getByRole("button", { name: "Save consultation action" })).not.toBeDisabled()
+    fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "reschedule" } })
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ message: "Consultation rescheduled.", recordVersion: 2 }),
+    }).mockResolvedValueOnce({ ok: true, json: async () => consultationView("arranged", 2) })
+    fireEvent.click(screen.getByRole("button", { name: "Save consultation action" }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(call => {
+      if (call[0] !== "/api/commercial/setup-consultation") return false
+      const headers = call[1]?.headers as Record<string, string> | undefined
+      return headers?.["idempotency-key"] !== firstIdempotency && JSON.parse(String(call[1]?.body)).operation === "reschedule"
+    })).toBe(true))
+    expect(firstIdempotency).toBeTruthy()
+  })
 })
 
 describe("confirmed preference correction route", () => {
@@ -208,5 +303,86 @@ describe("confirmed preference correction route", () => {
     )
     expect(screen.getByText(/Confirmed snapshot stays as history/)).toBeTruthy()
     expect(screen.getByText(/Prepare from questionnaire and publish for the customer to reconfirm/)).toBeTruthy()
+    expect(screen.getByText(/The saved questionnaire is version 4/)).toBeTruthy()
+    expect(screen.getByText(/The consultation reviewed version 3/)).toBeTruthy()
+    expect(screen.getByText(/Do not invent a new consultation/)).toBeTruthy()
+  })
+
+  it("prepares a new working review with expected version 0 after confirmation", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const answers = emptyQuestionnaireAnswers()
+    const fixture = {
+      status: "ready" as const,
+      subscriptionId: item.subscriptionId!,
+      reference: item.reference,
+      consultationStatus: "completed",
+      consultationRecordVersion: 2,
+      reviewedQuestionnaireVersion: 3,
+      outstandingInformation: null,
+      agreedNextActions: null,
+      questionnaireRecordVersion: 4,
+      questionnaireStatus: "submitted",
+      currentQuestionnaireAnswers: answers,
+      currentQuestionnaireUncertainty: {},
+      currentLocationOverrides: [],
+      review: {
+        id: "a033a000-0000-4000-8000-000000000099",
+        reviewVersion: 1,
+        recordVersion: 2,
+        status: "confirmed" as const,
+        questionnaireRecordVersion: 3,
+        consultationRecordVersion: 2,
+        reviewedQuestionnaireVersion: 3,
+        answers,
+        uncertainty: {},
+        locationOverrides: [],
+        completeness: { blocking: [], incomplete: [], optional: [], publishable: true },
+        outstandingInformation: null,
+        agreedNextActions: null,
+        publishedAt: "2026-12-21T16:00:00.000Z",
+        confirmedAt: "2026-12-21T17:00:00.000Z",
+        updatedAt: "2026-12-21T17:00:00.000Z",
+      },
+      versions: [{
+        reviewVersion: 1,
+        recordVersion: 2,
+        status: "confirmed",
+        publishedAt: "2026-12-21T16:00:00.000Z",
+        confirmedAt: "2026-12-21T17:00:00.000Z",
+        supersededByReviewVersion: null,
+      }],
+      changeRequests: [],
+      configurationReadiness: {
+        status: "input_ready",
+        reviewVersion: 1,
+        missingTechnicalPrerequisites: [] as string[],
+        derivedAt: "2026-12-21T17:00:00.000Z",
+      },
+    }
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => fixture })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ message: "Preference review saved.", recordVersion: 1, reviewVersion: 2, reviewStatus: "draft" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...fixture,
+          review: { ...fixture.review, status: "draft", reviewVersion: 2, recordVersion: 1 },
+          configurationReadiness: { ...fixture.configurationReadiness, status: "input_blocked" },
+        }),
+      })
+    render(<SetupPreferenceReviewPanel item={{ ...item, consultationStatus: "completed" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Final preferences" }))
+    expect(await screen.findByRole("button", { name: "Prepare from questionnaire" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Prepare from questionnaire" }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(call => call[0] === "/api/commercial/setup-preference-review")).toBe(true))
+    const prepared = fetchMock.mock.calls.find(call => call[0] === "/api/commercial/setup-preference-review")
+    expect(JSON.parse(String(prepared?.[1]?.body))).toMatchObject({
+      operation: "prepare",
+      expectedVersion: 0,
+    })
   })
 })

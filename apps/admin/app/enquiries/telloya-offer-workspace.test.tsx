@@ -3,7 +3,7 @@ import React from "react"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const refresh = vi.fn()
@@ -14,6 +14,11 @@ import type { TelloyaSalesWorkspace } from "@/lib/commercial/telloya-sales-conte
 import type { OnboardingView } from "@/lib/commercial/onboarding"
 import { emptyTelloyaOfferDraft, type TelloyaOfferDraftPanel } from "@/lib/commercial/telloya-offer-draft"
 import type { QuoteReadiness } from "@/lib/case-journey/quote-readiness"
+
+function selectGuardLocation(name: string, include: boolean) {
+  const group = screen.getByRole("radiogroup", { name: `Include ${name} in Relaunch Guard` })
+  fireEvent.click(within(group).getByRole("radio", { name: include ? "Yes" : "No" }))
+}
 
 const enquiryId = "21affacc-2e97-4b9a-992d-9f0644ab7115"
 const voiceId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
@@ -48,7 +53,7 @@ const workspace = (overrides: Partial<TelloyaSalesWorkspace> = {}): TelloyaSales
   customerSummary: "Alex Owner · alex@example.com · +447700900123",
   businessSummary: "Owner Yard",
   voiceLocationSummary: "London workshop",
-  guardInterestSummary: "Guard interest recorded for 2 locations. Unticked until Admin chooses Guard locations.",
+  guardInterestSummary: "Guard interest recorded for 2 locations. Not selected until Admin chooses Guard locations.",
   illustrativeMonthly: "£98.98 illustrative catalogue total",
   exceptions: [{ code: "confirm_operating_location", message: "Confirm the operating location. Enquiry location text is not a verified service address, and a sole existing location is not selected automatically." }],
   blockers: [
@@ -181,8 +186,8 @@ describe("Telloya offer workspace", () => {
     />)
     expect(screen.getByText(/Telloya operating location/)).toBeTruthy()
     expect(screen.getByText(/Guard-only \(no extra receptionist\)/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
-    fireEvent.click(screen.getByRole("checkbox", { name: /Include Second depot in Relaunch Guard/ }))
+    selectGuardLocation("London workshop", true)
+    selectGuardLocation("Second depot", true)
     expect(screen.getByText("£98.98 / month")).toBeTruthy()
     fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "custom" } })
     fireEvent.change(screen.getByLabelText("Monthly amount (£)"), { target: { value: "150.00" } })
@@ -534,7 +539,7 @@ describe("Telloya offer workspace", () => {
         sendable: true,
         primaryLabel: "Approve & Send Offer",
         onboardingStep: "next",
-        guardInterestSummary: "Guard interest recorded for 1 location. Unticked until Admin chooses Guard locations.",
+        guardInterestSummary: "Guard interest recorded for 1 location. Not selected until Admin chooses Guard locations.",
       })}
       offer={{ availability: "no_offer" }}
       draft={draftPanel({ version: 1, planTier: "growth", proposedGuardQuantity: 0, guardLocationIds: [] })}
@@ -554,10 +559,10 @@ describe("Telloya offer workspace", () => {
     expect(screen.getByRole("button", { name: "Approve & Send Offer" })).toBeTruthy()
     expect(screen.getByText("£79.00 / month")).toBeTruthy()
     expect(screen.getByText(/Official offer total £79\.00 per month for Telloya alone/)).toBeTruthy()
-    expect(screen.queryByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ })).toBeTruthy()
-    expect((screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }) as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByRole("radiogroup", { name: /Include London workshop in Relaunch Guard/ })).toBeTruthy()
+    expect((within(screen.getByRole("radiogroup", { name: /Include London workshop in Relaunch Guard/ })).getByRole("radio", { name: "No" }) as HTMLInputElement).checked).toBe(true)
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
+    selectGuardLocation("London workshop", true)
     expect(screen.getByText("£88.99 / month")).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Review & approve" })).toBeNull()
 
@@ -628,7 +633,7 @@ describe("Telloya offer workspace", () => {
       purchaserReadiness={verifiedPurchaser}
     />)
     fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "growth" } })
-    fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
+    selectGuardLocation("London workshop", true)
     expect(screen.getByText("£88.99 / month")).toBeTruthy()
   })
 
@@ -682,8 +687,35 @@ describe("Telloya offer workspace", () => {
     expect(screen.getByText("£79.00 / month")).toBeTruthy()
     fireEvent.click(screen.getByRole("radio", { name: /Managed Business Number/ }))
     expect(screen.getByText("£88.99 / month")).toBeTruthy()
-    fireEvent.click(screen.getByRole("checkbox", { name: /Include London workshop in Relaunch Guard/ }))
+    selectGuardLocation("London workshop", true)
     expect(screen.getByText("£98.98 / month")).toBeTruthy()
+    expect(screen.getByText(/Relaunch Guard selected for 1 location · £9\.99\. Subscription total £98\.98/)).toBeTruthy()
+  })
+
+  it("keeps Guard locations when the plan or Managed Business Number changes", () => {
+    render(<TelloyaOfferWorkspace
+      enquiryId={enquiryId}
+      workspace={workspace({ needsReconciliation: false, exceptions: [] })}
+      offer={{ availability: "no_offer" }}
+      onboarding={{
+        ...onboarding,
+        locations: [
+          { id: voiceId, name: "London workshop", country: "United Kingdom", selected: true },
+          { id: guardOnlyId, name: "Second depot", country: "United Kingdom", selected: false },
+        ],
+      }}
+      draft={draftPanel({ guardLocationIds: [voiceId], proposedGuardQuantity: 1 })}
+      purchaserReadiness={verifiedPurchaser}
+      managedBusinessNumberEnabled
+    />)
+    expect((within(screen.getByRole("radiogroup", { name: /Include London workshop in Relaunch Guard/ })).getByRole("radio", { name: "Yes" }) as HTMLInputElement).checked).toBe(true)
+    expect((within(screen.getByRole("radiogroup", { name: /Include Second depot in Relaunch Guard/ })).getByRole("radio", { name: "No" }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.change(screen.getByLabelText("Plan"), { target: { value: "basic" } })
+    fireEvent.click(screen.getByRole("radio", { name: /Managed Business Number/ }))
+    expect((within(screen.getByRole("radiogroup", { name: /Include London workshop in Relaunch Guard/ })).getByRole("radio", { name: "Yes" }) as HTMLInputElement).checked).toBe(true)
+    expect((within(screen.getByRole("radiogroup", { name: /Include Second depot in Relaunch Guard/ })).getByRole("radio", { name: "No" }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByText(/Relaunch Guard selected for 1 location/)).toBeTruthy()
+    expect(screen.getByText("£68.98 / month")).toBeTruthy()
   })
 
   it("saves and reloads the Managed Business Number selection", async () => {

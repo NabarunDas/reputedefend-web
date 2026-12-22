@@ -12,8 +12,6 @@ import { OfferReadyAcceptSection } from "./offer-ready-accept-section"
 import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { OrderSummary } from "./order-summary"
 
-type ShownOffer = ReadyOffer | AcceptedOffer
-
 function pounds(minor: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(minor / 100)
 }
@@ -45,15 +43,72 @@ function JourneyProgress({ stage }: { stage: "review" | "payment" | "setup" }) {
   return (
     <ol className="offer-journey" aria-label="Customer journey">
       {steps.map((step, index) => {
-        const state = index < current ? "is-complete" : index === current ? "is-current" : ""
+        const complete = index < current
+        const currentStep = index === current
+        const state = complete ? "is-complete" : currentStep ? "is-current" : ""
         return (
-          <li key={step.id} className={`offer-journey-step ${state}`.trim()}>
-            <span className="offer-journey-mark" aria-hidden="true">{index < current ? "✓" : index + 1}</span>
-            <span className="offer-journey-label">{step.label}</span>
+          <li
+            key={step.id}
+            className={`offer-journey-step ${state}`.trim()}
+            aria-current={currentStep ? "step" : undefined}
+          >
+            <span className="offer-journey-mark" aria-hidden="true">{complete ? "✓" : index + 1}</span>
+            <span className="offer-journey-label">
+              {step.label}
+              <span className="sr-only">{complete ? "Completed" : currentStep ? "Current" : "Upcoming"}</span>
+            </span>
           </li>
         )
       })}
     </ol>
+  )
+}
+
+function OfferNextBanner({
+  stage,
+  paymentAction,
+  paymentState,
+  selector,
+}: {
+  stage: "review" | "payment" | "setup"
+  paymentAction: boolean
+  paymentState?: "started" | "preparing" | "unsupported" | null
+  selector: string
+}) {
+  if (stage === "review") {
+    return (
+      <p className="offer-next-banner" role="status">
+        Next: review the agreement and accept this offer. Acceptance does not take payment or start the service.
+      </p>
+    )
+  }
+  if (stage === "setup") {
+    return (
+      <div className="offer-next-banner" role="status">
+        <p>Payment is verified. Next: continue in Setup Centre.</p>
+        <a className="portal-button" href={telloyaJourneyHref("/portal/onboarding/setup")}>Continue setup</a>
+      </div>
+    )
+  }
+  if (paymentState === "started") {
+    return (
+      <p className="offer-next-banner" role="status">
+        Next: wait while this payment is checked. Do not start another payment.
+      </p>
+    )
+  }
+  if (paymentAction && paymentState === "preparing") {
+    return (
+      <div className="offer-next-banner" role="status">
+        <p>Next: continue to secure payment. No payment is taken until you confirm Checkout.</p>
+        <ContinueToSecurePayment selector={selector} />
+      </div>
+    )
+  }
+  return (
+    <p className="offer-next-banner" role="status">
+      Next: secure payment. We will show the payment button when the link is ready.
+    </p>
   )
 }
 
@@ -114,11 +169,6 @@ function OfferHero({
         <p className="offer-hero-status" role="status">
           {offerStatusLabel(offer, accepted)}
         </p>
-        {accepted && "paymentConfirmed" in offer && offer.paymentConfirmed ? (
-          <p className="offer-hero-actions">
-            <a className="portal-button" href="/portal/onboarding/setup">Continue setup</a>
-          </p>
-        ) : null}
       </div>
     </header>
   )
@@ -157,6 +207,14 @@ export function OfferView({
     <div className="onboarding-page offer-page">
       <OfferHero offer={offer} accepted={accepted} />
       {journeyStage ? <JourneyProgress stage={journeyStage} /> : null}
+      {journeyStage ? (
+        <OfferNextBanner
+          stage={journeyStage}
+          paymentAction={paymentAction}
+          paymentState={accepted && "payment" in offer ? offer.payment?.state ?? null : null}
+          selector={"offerRef" in offer ? offer.offerRef : ""}
+        />
+      ) : null}
 
       {ready ? (
         <OfferReadyAcceptSection
@@ -225,10 +283,9 @@ export function OfferView({
               {offer.paymentConfirmed ? null : offer.payment?.state === "unsupported" ? (
                 <p className="onboarding-banner">This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.</p>
               ) : offer.payment?.state === "started" ? null : paymentAction && offer.payment?.state === "preparing" ? (
-                <div className="offer-payment-cta">
-                  <p>Continue to secure payment when you are ready. No payment is taken until you confirm Checkout. Payment does not start the service by itself.</p>
-                  <ContinueToSecurePayment selector={offer.offerRef} />
-                </div>
+                <p className="offer-billing-note">
+                  Use Continue to secure payment at the top of this page when you are ready. No payment is taken until you confirm Checkout. Payment does not start the service by itself.
+                </p>
               ) : (
                 <p className="onboarding-banner">
                   Your offer has been accepted. We&apos;re preparing your secure payment link. No payment has been taken.
@@ -239,7 +296,7 @@ export function OfferView({
               )}
               <p className="offer-billing-note">
                 After payment, invoices and payment history appear in{" "}
-                <a href="/portal/payments?product=telloya">Billing</a>.
+                <a href={offer.product === "Telloya" ? "/portal/payments?product=telloya" : "/portal/payments"}>Billing</a>.
               </p>
             </section>
           </div>

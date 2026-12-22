@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { parseProductContext, type PortalProductContext } from "@/lib/portal/product-context"
 import {
   chromeDecisionKey,
+  chromeRequestedProduct,
   mergePortalChromeDecision,
   telloyaWorkspaceChrome,
   type PortalChromeDecision,
@@ -63,12 +64,20 @@ export function useTelloyaWorkspaceChrome(initial: {
   const memory = usePortalChromeMemory()
   const explicit = search.has("product")
   const queryProduct = parseProductContext(search.get("product"))
+  const snapshotPathname = memory.pathname || initial.pathname
+  const snapshotProduct = memory.pathname ? memory.requestedProduct : initial.product
+  const product = chromeRequestedProduct({
+    pathname: path,
+    explicitQuery: explicit,
+    queryProduct,
+    snapshotProduct,
+    snapshotPathname,
+  })
   const resolvedHere = memory.telloyaResolved
     && memory.pathname === path
-    && memory.requestedProduct === (explicit ? queryProduct : null)
+    && memory.requestedProduct === (explicit ? queryProduct : snapshotProduct)
   const entitled = resolvedHere
     ? memory.telloyaEntitled
     : memory.telloyaEntitled || (path === initial.pathname && initial.entitled && !memory.telloyaResolved)
-  const product = explicit ? queryProduct : null
   return { pathname: path, telloya: telloyaWorkspaceChrome(path, product, entitled) }
 }

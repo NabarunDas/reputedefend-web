@@ -291,10 +291,42 @@ describe("customer layout", () => {
       </PortalChromeProvider>,
     )
     expect(container.querySelector("header.customer-header")).toBeTruthy()
+    expect(container.querySelector("header")).not.toHaveClass("is-telloya-app")
     expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
-    expect(screen.getByRole("menuitem", { name: "Account" }).getAttribute("href")).toMatch(/^\/portal\/account/)
+    expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
     expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()
+  })
+
+  it("keeps Telloya chrome on an email proposal without a product query", () => {
+    nav.pathname = "/portal/onboarding/offer/VC-26-T49EBU"
+    nav.search = ""
+    const { container } = render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/onboarding/offer/VC-26-T49EBU",
+        requestedProduct: "telloya",
+        telloyaResolved: false,
+        telloyaEntitled: false,
+        phase: "unknown",
+        setupReferences: [],
+        dashboardPreview: false,
+      }}>
+        <CustomerHeader
+          initialPathname="/portal/onboarding/offer/VC-26-T49EBU"
+          initialProduct="telloya"
+        />
+        <CustomerFooter
+          initialPathname="/portal/onboarding/offer/VC-26-T49EBU"
+          initialProduct="telloya"
+        />
+      </PortalChromeProvider>,
+    )
+    expect(container.querySelector("header")).toHaveClass("is-telloya-app")
+    expect(screen.getByRole("link", { name: "Telloya home" })).toBeTruthy()
+    expect(document.querySelector(".customer-footer")).toHaveClass("is-portal-compact")
+    expect(document.body.textContent).toMatch(/© \d{4} ProfileRelaunch\. Independent of Google\./)
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
+    expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=telloya")
   })
 
   it("hides the marketing header and uses a compact footer on login routes", () => {

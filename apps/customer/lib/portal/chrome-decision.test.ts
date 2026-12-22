@@ -88,4 +88,13 @@ describe("portal chrome decision", () => {
       telloyaResolved: false,
     })
   })
+
+  it("treats the local Telloya offer visual as Telloya chrome", async () => {
+    headerBag.pathname = "/portal/onboarding/offer/visual"
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({
+      requestedProduct: "telloya",
+      telloyaResolved: false,
+    })
+    expect(loadOffer).not.toHaveBeenCalled()
+  })
 })

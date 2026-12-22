@@ -1,7 +1,9 @@
 "use client"
 import { useMemo, useState } from "react"
 import { formatGbpPence } from "@/lib/commercial/telloya-offer"
+import { telloyaDraftPricingFacts } from "@/lib/commercial/telloya-offer-draft"
 import { CommandForm } from "../records/forms"
+import { TelloyaGuardLocationPicker } from "./telloya-guard-location-picker"
 
 export type TelloyaOfferPlan = { id: string; tier: string; label: string; amountMinor: number; includedMinutes: number | null; locationCap: number }
 export type TelloyaOfferLocation = { id: string; name: string; selected: boolean }
@@ -42,8 +44,15 @@ export type TelloyaOfferPanel =
   | { availability: "no_offer" }
   | TelloyaReadyOffer
 
-const MANAGED_AMOUNT_MINOR = 999
-const GUARD_UNIT_MINOR = 999
+const MANAGED_AMOUNT_MINOR = telloyaDraftPricingFacts.managedBusinessNumberPence
+const GUARD_UNIT_MINOR = telloyaDraftPricingFacts.guardUnitPence
+
+function managedAddonMinor(offer: TelloyaReadyOffer): number {
+  if (offer.managedBusinessNumberAmountMinor && offer.managedBusinessNumberAmountMinor > 0) {
+    return offer.managedBusinessNumberAmountMinor
+  }
+  return MANAGED_AMOUNT_MINOR
+}
 
 export function telloyaOfferEmailDeliveryLabel(offer: TelloyaReadyOffer): string {
   const lifecycle = (offer.emailLifecycle ?? "").toUpperCase()
@@ -67,10 +76,18 @@ export function telloyaIssuedConnectionLabel(offer: TelloyaReadyOffer): string {
   return "Existing number with call forwarding"
 }
 
-export function telloyaRevisionPreviewMinor(planAmountMinor: number, guardCount: number, managed: boolean): number {
+export function telloyaRevisionPreviewMinor(
+  planAmountMinor: number,
+  guardCount: number,
+  managed: boolean,
+  pricing: { guardUnitMinor: number; managedAmountMinor: number } = {
+    guardUnitMinor: GUARD_UNIT_MINOR,
+    managedAmountMinor: MANAGED_AMOUNT_MINOR,
+  },
+): number {
   return planAmountMinor
-    + GUARD_UNIT_MINOR * Math.max(0, guardCount)
-    + (managed ? MANAGED_AMOUNT_MINOR : 0)
+    + pricing.guardUnitMinor * Math.max(0, guardCount)
+    + (managed ? pricing.managedAmountMinor : 0)
 }
 
 export type TelloyaReplacementPlanResolution =
@@ -166,19 +183,14 @@ function RevisionForm({ offer, open }: { offer: TelloyaReadyOffer; open: { id: s
   const [guardIds, setGuardIds] = useState(() => new Set(locations.filter(location => location.selected).map(location => location.id)))
   const [managed, setManaged] = useState(offer.managedBusinessNumberIncluded === true)
   const selectedPlan = plans.find(plan => plan.id === planVersionId)
+  const managedUnit = managedAddonMinor(offer)
   const previewMinor = useMemo(() => {
     if (!selectedPlan) return null
-    return telloyaRevisionPreviewMinor(selectedPlan.amountMinor, guardIds.size, managed)
-  }, [selectedPlan, guardIds.size, managed])
-
-  function toggleGuard(id: string) {
-    setGuardIds(current => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
+    return telloyaRevisionPreviewMinor(selectedPlan.amountMinor, guardIds.size, managed, {
+      guardUnitMinor: GUARD_UNIT_MINOR,
+      managedAmountMinor: managedUnit,
     })
-  }
+  }, [selectedPlan, guardIds.size, managed, managedUnit])
 
   return (
     <CommandForm endpoint="offer" actionUrl="/api/enquiries/offer" submitLabel="Issue revised offer" payload={() => ({
@@ -205,32 +217,38 @@ function RevisionForm({ offer, open }: { offer: TelloyaReadyOffer; open: { id: s
         {resolution.status === "required" && <option value="">Choose an approved plan</option>}
         {plans.map(plan => <option key={plan.id} value={plan.id}>{plan.label} · {formatGbpPence(plan.amountMinor)}{plan.includedMinutes === null ? " · quoted minutes" : ` · ${plan.includedMinutes} minutes`}</option>)}
       </select></label>
-      <fieldset>
-        <legend>Telephone connection</legend>
-        <label className="checkbox">
-          <input type="radio" name="managedBusinessNumberChoice" checked={!managed} onChange={() => setManaged(false)} />
-          Existing number · Included · Customer-managed call forwarding
-        </label>
-        <label className="checkbox">
-          <input type="radio" name="managedBusinessNumberChoice" checked={managed} onChange={() => setManaged(true)} />
-          Managed Business Number · {formatGbpPence(MANAGED_AMOUNT_MINOR)}/month · 1,000 mobile routing minutes
-        </label>
-      </fieldset>
-      {locations.map(location => <label key={location.id} className="checkbox">
-        <input
-          type="checkbox"
-          name="guardLocationId"
-          value={location.id}
-          checked={guardIds.has(location.id)}
-          onChange={() => toggleGuard(location.id)}
-        />
-        {location.name || "Unnamed location"}
-      </label>)}
+      <div className="telloya-addon-card telloya-addon-card-connection">
+        <fieldset>
+          <legend>Telephone connection</legend>
+          <p className="muted">Managed Business Number is a separate add-on from Relaunch Guard. Existing number remains included unless you choose the add-on.</p>
+          <label className="checkbox">
+            <input type="radio" name="managedBusinessNumberChoice" checked={!managed} onChange={() => setManaged(false)} />
+            Existing number · Included · Customer-managed call forwarding
+          </label>
+          <label className="checkbox">
+            <input type="radio" name="managedBusinessNumberChoice" checked={managed} onChange={() => setManaged(true)} />
+            Managed Business Number · {formatGbpPence(managedUnit)}/month · {(offer.managedRoutingMinutes ?? telloyaDraftPricingFacts.managedBusinessNumberRoutingMinutes).toLocaleString("en-GB")} mobile routing minutes
+          </label>
+        </fieldset>
+      </div>
+      <div className="telloya-addon-card telloya-addon-card-guard">
+        <p>Relaunch Guard is an optional add-on at {formatGbpPence(GUARD_UNIT_MINOR)} per location / month. It is not included unless you select Yes for a location. Changing the plan does not add or remove Guard.</p>
+        {locations.length > 0 ? (
+          <TelloyaGuardLocationPicker
+            locations={locations.map(location => ({ id: location.id, name: location.name }))}
+            selectedIds={[...guardIds]}
+            onChange={ids => setGuardIds(new Set(ids))}
+            guardUnitMinor={GUARD_UNIT_MINOR}
+            planAmountMinor={selectedPlan?.amountMinor ?? null}
+            managedAmountMinor={managed ? managedUnit : 0}
+          />
+        ) : null}
+      </div>
       <div className="notice" role="status">
         <p><strong>Replacement preview</strong></p>
         <p>
           {selectedPlan
-            ? `${selectedPlan.label} ${formatGbpPence(selectedPlan.amountMinor)}${guardIds.size > 0 ? ` plus Guard ${formatGbpPence(GUARD_UNIT_MINOR * guardIds.size)}` : ""}${managed ? ` plus Managed Business Number ${formatGbpPence(MANAGED_AMOUNT_MINOR)}` : ""}. Monthly total ${previewMinor == null ? "not recorded" : formatGbpPence(previewMinor)}.`
+            ? `${selectedPlan.label} ${formatGbpPence(selectedPlan.amountMinor)}${guardIds.size > 0 ? ` plus Guard ${formatGbpPence(GUARD_UNIT_MINOR * guardIds.size)}` : ""}${managed ? ` plus Managed Business Number ${formatGbpPence(managedUnit)}` : ""}. Monthly total ${previewMinor == null ? "not recorded" : formatGbpPence(previewMinor)}.`
             : "Choose an approved plan to see the replacement total."}
         </p>
       </div>

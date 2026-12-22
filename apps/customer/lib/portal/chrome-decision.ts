@@ -21,13 +21,20 @@ function offerRefFromPath(pathname: string): string | null {
 
 async function productFromLoadedOffer(pathname: string): Promise<PortalChromeDecision["requestedProduct"]> {
   const selector = offerRefFromPath(pathname)
-  if (!selector) return null
+  if (!selector) return productFromTelloyaVisualJourney(pathname)
   try {
     const offer = await loadCommercialOffer(selector)
     return "product" in offer && offer.product === "Telloya" ? "telloya" : null
   } catch {
     return null
   }
+}
+
+/** Local visual fixtures are Telloya-only and are not served in production. */
+function productFromTelloyaVisualJourney(pathname: string): PortalChromeDecision["requestedProduct"] {
+  if (process.env.NODE_ENV === "production") return null
+  if (pathname === "/portal/onboarding/visual" || pathname === "/portal/onboarding/offer/visual") return "telloya"
+  return null
 }
 
 /** Resolve the product shell before the first byte of portal HTML. */

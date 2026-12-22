@@ -51,10 +51,27 @@ export function isTelloyaAppPath(pathname: string | null): boolean {
     || !!pathname?.startsWith("/portal/onboarding/setup/")
 }
 
-function isTelloyaJourneyPath(pathname: string | null): boolean {
+export function isTelloyaJourneyPath(pathname: string | null): boolean {
   return pathname === "/portal/onboarding"
     || pathname === "/portal/onboarding/visual"
     || !!pathname?.startsWith("/portal/onboarding/offer/")
+}
+
+/**
+ * Product for header, footer, and shared links. An explicit query wins.
+ * Otherwise the server decision for this path is authoritative, including a
+ * Telloya offer loaded without `?product=telloya`.
+ */
+export function chromeRequestedProduct(input: {
+  pathname: string | null
+  explicitQuery: boolean
+  queryProduct: PortalProductContext | null
+  snapshotProduct: PortalProductContext | null
+  snapshotPathname: string | null
+}): PortalProductContext | null {
+  if (input.explicitQuery) return input.queryProduct
+  if (input.pathname && input.snapshotPathname === input.pathname) return input.snapshotProduct
+  return null
 }
 
 /** Telloya header and compact footer. A shared query alone does not qualify. */
@@ -118,6 +135,7 @@ export function sharedLinkProduct(
 ): PortalProductContext | null {
   if (explicitQuery) return requested
   if (pathname && isTelloyaAppPath(pathname)) return "telloya"
+  if (pathname && isTelloyaJourneyPath(pathname) && requested === "telloya") return "telloya"
   return null
 }
 

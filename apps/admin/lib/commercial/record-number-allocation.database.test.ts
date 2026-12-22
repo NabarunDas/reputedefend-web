@@ -112,10 +112,17 @@ async function agreement(product: "TELLOYA" | "COMPLETE", versionRef: string) {
   )
 }
 
-async function offer(product: "TELLOYA" | "COMPLETE", business: string, locations: string[], amount: number) {
+async function offer(
+  product: "TELLOYA" | "COMPLETE",
+  business: string,
+  locations: string[],
+  amount: number,
+  extras: { managed?: boolean } = {},
+) {
   const ref = nextRef()
   const terms = `${product}-BEG-${ref.slice(-4)}`
   const guardQuantity = product === "COMPLETE" ? 1 : 0
+  const managedCharge = extras.managed ? 999 : 0
   const id = randomUUID()
   const version = ++planNumber
   const telloyaQuantity = locations.length
@@ -124,7 +131,7 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
       id, product_code, version_number, status, effective_from, billing_cadence, currency,
       amount_minor, tax_behaviour, terms_ref
     ) values ($1, $2, $3, 'DRAFT', now() - interval '30 days' + make_interval(mins => $3), 'MONTH', 'GBP', $4, 'NOT_APPLICABLE', $5)`,
-    [id, product, version, amount, terms],
+    [id, product, version, amount - managedCharge, terms],
   )
   await db.query(
     `insert into public.plan_components(plan_version_id, component_code, quantity_limit, scope) values ($1, 'TELLOYA', $2, 'LOCATION')`,
@@ -163,6 +170,13 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
       [subscription],
     )
   }
+  if (extras.managed) {
+    await db.query(
+      `insert into admin_private.commercial_offer_managed_number(subscription_id, amount_minor, routing_minutes, connection_method)
+       values ($1, 999, 1000, 'managed_business_number')`,
+      [subscription],
+    )
+  }
   await db.query(`update public.commercial_subscriptions set state = 'OFFERED' where id = $1`, [subscription])
   const request = randomUUID()
   await db.query(
@@ -178,7 +192,7 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
     )
   }
   const guardUnit = guardQuantity > 0 ? 999 : null
-  const base = amount - (guardUnit ?? 0) * guardQuantity
+  const base = amount - (guardUnit ?? 0) * guardQuantity - managedCharge
   await db.query(
     `insert into public.commercial_plan_conditions(
       id, plan_version_id, tier_code, tier_label, included_minutes, minutes_rollover,
@@ -198,10 +212,16 @@ async function offer(product: "TELLOYA" | "COMPLETE", business: string, location
   return {
     subscription, ref, amount, product, business, request, locations,
     version: versionRow[0].record_version,
+    managed: extras.managed === true,
     conditions: {
       tier: "Growth", includedMinutes: 300, minutesRollover: false, baseAmountMinor: base,
       guardIncluded: guardQuantity > 0, guardUnitMinor: guardUnit, guardQuantity,
       overagePermitted: true, overageRateMinor: 25,
+      ...(extras.managed ? {
+        managedBusinessNumberIncluded: true,
+        managedBusinessNumberMinor: 999,
+        managedRoutingMinutes: 1000,
+      } : {}),
     },
   }
 }
@@ -226,6 +246,7 @@ async function prepareCheckout(options: {
   business?: string
   locations?: string[]
   amount?: number
+  managed?: boolean
 } = {}) {
   const product = options.product ?? "TELLOYA"
   const ids = stripeIds()
@@ -233,7 +254,8 @@ async function prepareCheckout(options: {
     product,
     options.business ?? (product === "COMPLETE" ? kitchen : bakery),
     options.locations ?? (product === "COMPLETE" ? [oven, counter] : [high, dock]),
-    options.amount ?? (product === "COMPLETE" ? 14900 : 7900),
+    options.amount ?? (options.managed ? 8899 : product === "COMPLETE" ? 14900 : 7900),
+    { managed: options.managed },
   )
   const accepted = await rpc<Row>("customer_portal_commercial_offer_command_v1", [
     session, randomUUID(), prepared.ref, JSON.stringify(consent(prepared)),
@@ -2896,6 +2918,10 @@ describe("Managed Business Number controlled tests do not require customer forwa
     expect(provisioningSql).toContain("commercial_agent_test_evidence_instruction_ref")
     expect(provisioningSql).toContain("instruction_version IS NOT NULL")
     expect(provisioningSql).toContain("managed_business_number")
+    expect(provisioningSql).toContain("Telephone number and forwarding")
+    expect(provisioningSql).toContain("Record forwarding instructions")
+    expect(provisioningSql).not.toContain("Configure the Managed Business Number")
+    expect(provisioningSql).not.toContain("Assign the Managed Business Number")
     expect(provisioningSql).toContain("Authorisation, payload, version, entitlement, payment, environment, idempotency and location checks complete before any write")
   })
 
@@ -3081,6 +3107,178 @@ describe("Managed Business Number controlled tests do not require customer forwa
       callId: "callmbnbadref",
       version: 99,
     })
+  })
+
+  it("keeps command handover contracts through a genuine Managed Business Number journey from payment to blocked activation", async () => {
+    const armed = await pay({ locations: [high], managed: true })
+    expect(armed.amount).toBe(8899)
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.commercial_offer_managed_number where subscription_id = $1`,
+      [armed.prepared.subscription],
+    )).toEqual([{ n: 1 }])
+    expect(await begin(armed)).toMatchObject({ status: "success" })
+    expect(await confirm(armed, high)).toMatchObject({ status: "success", preferenceVersion: 1 })
+    expect(await confirm(armed, high, {
+      version: 1,
+      patch: { preferences: { greeting: "Thank you for calling Willowbrook Plumbing." } },
+    })).toMatchObject({ status: "success", preferenceVersion: 2 })
+    expect(await confirm(armed, high, {
+      version: 2,
+      patch: { preferences: { greeting: "Thank you for calling Willowbrook Plumbing on the High Street." } },
+    })).toMatchObject({ status: "success", preferenceVersion: 3 })
+    const configured = await configure(armed, high, { preferenceVersion: 3, agentRef: "agent-0021" })
+    expect(configured).toMatchObject({
+      status: "success",
+      preferenceVersion: 3,
+      configurationComplete: true,
+      nextAction: "Record provider and number allocation",
+    })
+    const afterConfig = (await rows<{ value: Row }>(
+      `select admin_private.commercial_setup_handover_v1($1) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    expect(afterConfig.nextAction).toBe("Record provider and number allocation")
+    expect((afterConfig.checklist as Row[]).find(step => step.key === "number")).toMatchObject({
+      label: "Telephone number and forwarding",
+      state: "planned",
+    })
+    const allocated = await allocate(armed, high, {
+      preferenceVersion: 3,
+      e164: "+441632960809",
+      agentRef: "agent-0021",
+    })
+    expect(allocated).toMatchObject({
+      status: "success",
+      allocationComplete: true,
+      nextAction: "Record forwarding instructions",
+      provisionState: "FORWARDING_REQUIRED",
+    })
+    const afterAllocation = (await rows<{ value: Row }>(
+      `select admin_private.commercial_setup_handover_v1($1) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    expect(afterAllocation.nextAction).toBe("Record forwarding instructions")
+    expect((afterAllocation.checklist as Row[]).find(step => step.key === "number")).toMatchObject({
+      label: "Telephone number and forwarding",
+      state: "planned",
+    })
+    const queue = await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])
+    const queued = queue.items.find(item => item.reference === armed.prepared.ref)
+    expect(queued).toMatchObject({
+      connectionMethod: "managed_business_number",
+      nextAction: "Record forwarding instructions",
+    })
+    expect((queued?.checklist as Row[]).find(step => step.key === "number")?.label).toBe("Telephone number and forwarding")
+    expect((await provisionSnapshot(high)).state).toBe("FORWARDING_REQUIRED")
+    expect((await serviceRow(high)).forwarding).toBeNull()
+    const version = (await versions(armed.prepared.subscription)).subscription_version
+    const context = { ...(await managedContext(armed, high)), preferenceVersion: 3 }
+    const request = randomUUID()
+    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "prepared", attemptState: "INTENT_RECORDED" })
+    expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({ status: "claimed", attemptState: "CREATION_IN_PROGRESS" })
+    expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(createdRecord("callmbnjour1")),
+    ])).toMatchObject({ status: "recorded", attemptState: "PROVIDER_CREATED" })
+    expect(await rpc<Row>("admin_commercial_bind_agent_test_call_v1", [
+      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
+    ])).toMatchObject({
+      status: "success",
+      attemptState: "BOUND",
+      callId: "callmbnjour1",
+      provisionState: "FORWARDING_REQUIRED",
+    })
+    const binding = (await rows<{ bound_at: string | Date }>(
+      `select bound_at from admin_private.commercial_agent_test_bindings where provider_call_id = 'callmbnjour1'`,
+    ))[0]
+    const started = binding.bound_at instanceof Date ? binding.bound_at.toISOString() : new Date(binding.bound_at).toISOString()
+    const ended = new Date(Date.parse(started) + 60_000).toISOString()
+    expect(await verify(armed, high, {
+      preferenceVersion: 3,
+      instructionId: null,
+      instructionVersion: 0,
+      evidence: { callId: "callmbnjour1", agentId: "agent-0021", agentVersion: 4, startedAt: started, endedAt: ended },
+    })).toMatchObject({
+      evidenceOutcome: "VERIFIED_PASSED",
+      provisionState: "AWAITING_CONFIRMATION",
+      forwardingVerified: false,
+      testPassed: true,
+      nextAction: "Record forwarding instructions",
+    })
+    expect((await serviceRow(high)).forwarding).toBeNull()
+    expect((await serviceRow(high)).live).toBeNull()
+    const afterTest = (await rows<{ value: Row }>(
+      `select admin_private.commercial_setup_handover_v1($1) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    expect(afterTest.nextAction).toBe("Record forwarding instructions")
+    expect((afterTest.checklist as Row[]).find(step => step.key === "number")?.label).toBe("Telephone number and forwarding")
+    expect((afterTest.demonstrationProgress as { locations: Row[] }).locations[0]).toMatchObject({
+      internalQa: "passed",
+      demonstrationStatus: "not_arranged",
+      acceptanceStatus: "awaiting",
+    })
+    const demonstrate = (operation: string, demonstrationVersion: number) => {
+      return versions(armed.prepared.subscription).then(current => rpc<Row>("admin_commercial_receptionist_demonstration_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+        JSON.stringify({ operation, locationId: high, configurationVersion: 1, demonstrationVersion }),
+      ]))
+    }
+    expect(await demonstrate("arrange", 0)).toMatchObject({ status: "ok", demonstrationStatus: "arranged" })
+    expect(await demonstrate("complete", 1)).toMatchObject({ status: "ok", demonstrationStatus: "completed" })
+    expect(await demonstrate("request_approval", 2)).toMatchObject({
+      status: "ok",
+      demonstrationStatus: "approval_requested",
+      live: false,
+    })
+    const current = await versions(armed.prepared.subscription)
+    expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+      JSON.stringify({
+        locationId: high,
+        configurationVersion: 1,
+        personality: "Calm and direct",
+        services: ["Emergency callouts"],
+        faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],
+        notifications: "Email to the business address on the account",
+        attestation: "I checked these details against the published receptionist.",
+      }),
+    ])).toMatchObject({ status: "ok", live: false })
+    expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+      session, randomUUID(), JSON.stringify({
+        reference: armed.prepared.ref,
+        locationId: high,
+        configurationVersion: 1,
+        decision: "accepted",
+        comment: "Looks right.",
+      }),
+    ])).toMatchObject({ status: "ok", decision: "accepted", live: false, forwardingVerified: false })
+    const afterApproval = await serviceRow(high)
+    expect(afterApproval.state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+    expect(afterApproval.confirmed).toBeTruthy()
+    expect(afterApproval.live).toBeNull()
+    const later = await versions(armed.prepared.subscription)
+    const handover = (await rows<{ value: Row }>(
+      `select admin_private.commercial_setup_handover_v1($1) as value`,
+      [armed.prepared.subscription],
+    ))[0].value
+    expect((handover.checklist as Row[]).find(step => step.key === "number")?.label).toBe("Telephone number and forwarding")
+    expect((handover.demonstrationProgress as Row).readyForTelephoneVerification).toBe(true)
+    expect(await rpc<Row>("admin_commercial_activation_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, later.subscription_version,
+    ])).toMatchObject({ status: "closed", reason: "live_activation_closed", live: false })
+    expect(await rows<{ state: string; live: string | null }>(
+      `select state, live_at::text as live from public.service_provisions where location_id = $1`,
+      [high],
+    )).toEqual([{ state: "READY_FOR_PROVIDER_VERIFICATION", live: null }])
+    const readyQueue = await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])
+    const readyItem = readyQueue.items.find(item => item.reference === armed.prepared.ref)
+    expect(readyItem?.connectionMethod).toBe("managed_business_number")
+    expect((readyItem?.activationReadiness as Row).activationPermitted).toBe(false)
+    expect((readyItem?.activationReadiness as Row).blocker).toBe("live_activation_closed")
   })
 
   it("rejects existing-forwarding evidence when either instruction field is missing and keeps MBN evidence null-null", async () => {

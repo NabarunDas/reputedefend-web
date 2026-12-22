@@ -1154,6 +1154,14 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
         ? row.nextActionId
         : undefined
     if (nextActionId === undefined) return null
+    const connectionMethod = row.connectionMethod === "managed_business_number"
+      || row.connectionMethod === "existing_forwarding"
+      || row.connectionMethod === "unknown"
+      ? row.connectionMethod
+      : undefined
+    const presentedChecklist = connectionMethod === "managed_business_number"
+      ? steps.map(step => step.key === "number" ? { ...step, label: "Managed Business Number" } : step)
+      : steps
     if (subscriptionId === undefined || customerId === undefined || onboardingRequestId === undefined || subscriptionVersion === undefined || onboardingVersion === undefined || setupStartedAt === undefined) return null
     const questionnaireStatus = optionalQuestionnaireStatus(row.questionnaireStatus)
     if (questionnaireStatus === undefined) return null
@@ -1216,7 +1224,7 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       message: row.message,
       paymentConfirmedAt: row.paymentConfirmedAt,
       nextAction: row.nextAction,
-      checklist: steps,
+      checklist: presentedChecklist,
       subscriptionId,
       subscriptionVersion,
       customerId,
@@ -1248,9 +1256,7 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       preferenceReviewRecordVersion,
       configurationReadinessStatus,
       setupFilter,
-      connectionMethod: row.connectionMethod === "managed_business_number" || row.connectionMethod === "existing_forwarding" || row.connectionMethod === "unknown"
-        ? row.connectionMethod
-        : undefined,
+      connectionMethod,
       managedNumberProgress: managedNumber,
     })
   }

@@ -45,7 +45,12 @@ export function BillingDocumentView({ document }: { document: BillingDocument })
       <header className="billing-document-header">
         {/* The same static brand file is embedded in the PDF. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/profile-relaunch-logo.png" alt="ProfileRelaunch" />
+        <img
+          src={document.brandMark === "telloya"
+            ? "/brand/telloya-connected-t-lockup.webp"
+            : "/brand/profile-relaunch-logo.png"}
+          alt={document.brandMark === "telloya" ? "Telloya" : "ProfileRelaunch"}
+        />
         <div>
           <p className="billing-document-status">{document.status}</p>
           <h1>{document.title}</h1>

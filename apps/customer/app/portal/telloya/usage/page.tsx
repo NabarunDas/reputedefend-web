@@ -4,7 +4,7 @@ import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
 import { telloyaWorkspaceEnabled } from "@/lib/portal/telloya/flag"
 import { loadTelloyaUsage } from "@/lib/portal/telloya/load"
-import { TelloyaClosed, TelloyaUnavailable, TelloyaUsageViewPanel } from "../telloya-view"
+import { TelloyaClosed, TelloyaUnavailable, TelloyaUsageSetupPanel, TelloyaUsageViewPanel } from "../telloya-view"
 
 export const metadata = { title: "Telloya usage" }
 
@@ -26,7 +26,7 @@ export default async function TelloyaUsagePage({
   const loaded = await loadTelloyaUsage(params.location ?? null)
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "closed") return <TelloyaClosed />
-  if (loaded.status === "unauthorized") redirect("/portal/products")
+  if (loaded.status === "unauthorized") return <TelloyaUsageSetupPanel />
   if (loaded.status === "unavailable") return <TelloyaUnavailable title="We couldn’t load usage" />
   return <TelloyaUsageViewPanel data={loaded.data} />
 }

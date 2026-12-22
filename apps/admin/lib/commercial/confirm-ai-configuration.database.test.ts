@@ -629,10 +629,14 @@ describe("audited confirm AI configuration", () => {
     )
     expect(privilege[0]).toEqual({ anon: false, authenticated: false, service: true })
     const handover = await rows<{ definition: string }>(
-      `select pg_get_functiondef('admin_private.commercial_setup_handover_v1(uuid)'::regprocedure) as definition`,
+      `select pg_get_functiondef('admin_private.commercial_setup_handover_standard_v1(uuid)'::regprocedure) as definition`,
     )
     expect(handover[0].definition).toContain("preferences_complete := false")
     expect(handover[0].definition).toContain("commercial_configuration_projection_v1")
+    const overlay = await rows<{ definition: string }>(
+      `select pg_get_functiondef('admin_private.commercial_setup_handover_v1(uuid)'::regprocedure) as definition`,
+    )
+    expect(overlay[0].definition).toContain("commercial_setup_handover_standard_v1")
     expect(await rpc("admin_commercial_confirm_ai_configuration_v1", ["b".repeat(64), randomUUID(), randomUUID(), 1, JSON.stringify({})])).toMatchObject({ status: "unauthorized" })
   })
 

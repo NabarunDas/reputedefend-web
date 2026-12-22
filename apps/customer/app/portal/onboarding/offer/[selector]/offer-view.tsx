@@ -186,7 +186,7 @@ export function OfferView({
               </p>
               <dl className="offer-facts">
                 <div>
-                  <dt>Amount due</dt>
+                  <dt>{offer.paymentConfirmed ? "Amount paid" : "Amount due"}</dt>
                   <dd>{pounds(offer.totalMinor)}</dd>
                 </div>
                 <div>

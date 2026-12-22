@@ -79,6 +79,8 @@ const invitationPlaceholderPattern = /^https:\/\/[A-Za-z0-9.-]+\/login\/invite\/
 const offerReviewPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/offer\/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
 const telloyaEnquiryPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/telloya\/enquiries\/te-[0-9a-f]{64}$/
 const telloyaConnectionPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/setup\/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/connection$/
+const telloyaSetupHomePattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/setup$/
+const telloyaPaymentsPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/payments$/
 
 export function trustedActionUrl(value: string): boolean {
   return actionUrlPattern.test(value) && !value.includes("#") && !value.includes("?")
@@ -94,6 +96,8 @@ export function trustedCustomerLink(value: string): boolean {
     || offerReviewPattern.test(value)
     || telloyaEnquiryPattern.test(value)
     || telloyaConnectionPattern.test(value)
+    || telloyaSetupHomePattern.test(value)
+    || telloyaPaymentsPattern.test(value)
   )
 }
 

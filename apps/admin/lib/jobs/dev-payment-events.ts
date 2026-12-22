@@ -86,6 +86,7 @@ const allowedRpc = new Set([
   "commercial_payment_invoice_candidates_v1",
   "commercial_payment_invoice_claim_v1",
   "commercial_payment_settle_initial_invoice_v1",
+  "telloya_queue_payment_confirmation_v1",
   "commercial_payment_settle_renewal_invoice_v1",
   "commercial_payment_record_payment_failure_v1",
   "commercial_payment_apply_subscription_lifecycle_v1",
@@ -316,8 +317,22 @@ async function settleVerifiedCommercialInvoice(input: {
       result: await failCommercialLease(input.rpc, claim.jobId, claim.leaseToken, "Commercial invoice settlement failed before commit.", true),
     }
   }
-  if (settled.status === "settled") return { claimed: true, result: "succeeded" }
-  if (settled.status === "already_processed") return { claimed: true, result: "skipped" }
+  if (settled.status === "settled" || settled.status === "already_processed") {
+    if (settleName === "commercial_payment_settle_initial_invoice_v1") {
+      const origin = (process.env.CUSTOMER_ORIGIN ?? "").replace(/\/$/, "")
+      if (origin) {
+        try {
+          await input.fenced.rpc("telloya_queue_payment_confirmation_v1", {
+            p_origin: origin,
+            p_event_id: input.eventId,
+          })
+        } catch {
+          // Settlement already recorded. Setup Centre can queue the missing confirmation once.
+        }
+      }
+    }
+    return { claimed: true, result: settled.status === "settled" ? "succeeded" : "skipped" }
+  }
   if (settled.status === "denied") return { claimed: true, result: "skipped" }
   const retryable = settled.status === "pending" || settled.retryable === true
   return {

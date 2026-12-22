@@ -18,6 +18,7 @@ import {
   TelloyaEnquiryDetailView,
   TelloyaOverviewView,
   TelloyaSettingsViewPanel,
+  TelloyaUsageSetupPanel,
   TelloyaUsageViewPanel,
 } from "./telloya-view"
 import { TelloyaNav } from "./telloya-nav"
@@ -149,6 +150,12 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("link", { name: "All enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
     expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Mark resolved" })).toBeTruthy()
+
+    rerender(<TelloyaUsageSetupPanel />)
+    expect(screen.getByRole("heading", { name: "Usage & billing" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View payments and receipts" })).toHaveAttribute("href", "/portal/payments?product=telloya")
+    expect(screen.getByRole("link", { name: "Continue setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
 
     rerender(<TelloyaUsageViewPanel data={telloyaUsageFixture("active")} />)
     expect(screen.getByText("94")).toBeTruthy()

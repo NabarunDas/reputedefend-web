@@ -88,7 +88,10 @@ export function documentFromCommercialReceipt(
           { label: "Billing period", value: period },
         ],
       })
-      return withStripeReference(built, receipt)
+      return withStripeReference({
+        ...built,
+        brandMark: receipt.product === "Telloya" ? "telloya" : "profilerelaunch",
+      }, receipt)
     } catch {
       return null
     }
@@ -114,5 +117,8 @@ export function documentFromCommercialReceipt(
     paymentSettled: false,
   })
   if (!built) return null
-  return withStripeReference(built, receipt)
+  return withStripeReference({
+    ...built,
+    brandMark: receipt.product === "Telloya" ? "telloya" : "profilerelaunch",
+  }, receipt)
 }

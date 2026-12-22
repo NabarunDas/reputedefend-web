@@ -58,7 +58,7 @@ describe("Telloya admin journey progress", () => {
       setupStatus: "preparing",
     })
     expect(paid?.current).toBe("setup")
-    expect(paid?.next).toMatch(/Going live stays blocked/)
+    expect(paid?.next).toBe("Awaiting customer business preferences. Going live stays blocked.")
   })
 
   it("makes missing purchaser verification the quote-stage next action", () => {

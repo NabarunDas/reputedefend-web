@@ -81,11 +81,15 @@ describe("DEV payment event worker gate", () => {
         currency: "gbp",
       }),
     }, "cs_guard")).resolves.toBe(true)
-    const rpc = { rpc: vi.fn() } as unknown as JobRpc
+    const rpc = { rpc: vi.fn().mockResolvedValue({ status: "queued" }) } as unknown as JobRpc
     await expect(fenceDevPaymentRpc(rpc).rpc("guard_apply_subscription_event_v1", {})).rejects.toMatchObject({
       name: "DevPaymentIsolationError",
     })
     expect(rpc.rpc).not.toHaveBeenCalled()
+    await expect(fenceDevPaymentRpc(rpc).rpc("telloya_queue_payment_confirmation_v1", {
+      p_origin: "https://profilerelaunch-customer-git-develop-clientcove.vercel.app",
+      p_event_id: "evt_test",
+    })).resolves.toEqual({ status: "queued" })
   })
 })
 

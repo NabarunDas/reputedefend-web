@@ -140,12 +140,13 @@ export function commercialBillingCopy(item: CommercialBillingSubscription): Comm
       actionLabel: null,
     }
   }
+  const supportName = item.product === "Telloya" ? "Telloya" : "ProfileRelaunch"
   if (item.state === "PAST_DUE") {
     return {
       title: "Payment needs attention",
-      detail: `${agreed} The last confirmed payment still stands. ${paid} ${cancellation ?? "This is not a cancellation."} Contact ProfileRelaunch through Messages. A new checkout is not started from this page.`,
+      detail: `${agreed} The last confirmed payment still stands. ${paid} ${cancellation ?? "This is not a cancellation."} Contact ${supportName} through Messages. A new checkout is not started from this page.`,
       action: "messages",
-      actionLabel: "Contact ProfileRelaunch",
+      actionLabel: `Contact ${supportName}`,
     }
   }
   if (confirmedCancellation) {
@@ -167,9 +168,9 @@ export function commercialBillingCopy(item: CommercialBillingSubscription): Comm
   if (item.state === "PAUSED") {
     return {
       title: "Subscription paused",
-      detail: `${agreed} ${paid} Contact ProfileRelaunch through Messages.`,
+      detail: `${agreed} ${paid} Contact ${supportName} through Messages.`,
       action: "messages",
-      actionLabel: "Contact ProfileRelaunch",
+      actionLabel: `Contact ${supportName}`,
     }
   }
   return {

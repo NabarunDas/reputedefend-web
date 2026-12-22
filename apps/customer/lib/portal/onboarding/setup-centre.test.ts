@@ -1,11 +1,36 @@
 import { describe, expect, it } from "vitest"
-import type { HandoverSubscription } from "./handover"
+import type { HandoverSubscription, ManagedNumberState } from "./handover"
 import {
   planLabel,
   presentSetupCentre,
   SETUP_CONTACT_SUPPORT_HREF,
   setupAssistancePanelHref,
 } from "./setup-centre"
+
+function managedForwarding(state: ManagedNumberState, assigned: string | null = null): NonNullable<HandoverSubscription["serviceForwarding"]> {
+  return {
+    connectionMethod: "managed_business_number",
+    state: "needed",
+    sharedCount: 0,
+    locationCount: 1,
+    locations: [{
+      locationId: "a033a000-0000-4000-8000-000000000024",
+      locationName: "Main depot",
+      status: "needed",
+      managedNumberState: state,
+      assignedNumberE164: assigned,
+      connectionEvidence: "none",
+      e164: null,
+      forwardingMode: null,
+      forwardingLabel: null,
+      carrierKnown: null,
+      carrierName: null,
+      instruction: null,
+      instructionVersion: null,
+      notice: "Telloya assigns and configures this business number. You do not need to set up call forwarding.",
+    }],
+  }
+}
 
 const base: HandoverSubscription = {
   reference: "VC-26-W6WUPJ",
@@ -445,6 +470,62 @@ describe("presentSetupCentre", () => {
     expect(released.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/\+44/)
     expect(model.milestones.find(step => step.key === "activation")?.state).not.toBe("complete")
     expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/not ready for activation/i)
+  })
+
+  it("never asks a Managed Business Number customer to configure call forwarding", () => {
+    const model = presentSetupCentre({
+      ...base,
+      operationalStatus: "setup_started",
+      serviceForwarding: managedForwarding("awaiting_assignment"),
+    }, confirmation)
+    expect(model.telephoneHelp).toBeNull()
+    expect(model.forwardingShared).toEqual([])
+    expect(model.milestones.find(step => step.key === "telephone")?.label).toBe("Managed Business Number")
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).toMatch(/You do not need to set up call forwarding/)
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/configure your telephone|call forwarding yet/i)
+    const accepted = presentSetupCentre({
+      ...base,
+      operationalStatus: "setup_started",
+      serviceForwarding: managedForwarding("assigned", "+441632960888"),
+    }, confirmation, null, null, null, null, { state: "accepted" })
+    expect(accepted.primaryAction).toMatchObject({
+      label: "Managed Business Number",
+      kind: "connection",
+    })
+    expect(accepted.nextActionLabel).toBe("Managed Business Number")
+    expect(accepted.primaryAction?.note).toMatch(/You do not need to set up call forwarding/)
+    expect(accepted.primaryAction?.note).not.toMatch(/configured forwarding/i)
+    expect(accepted.telephoneHelp).toBeNull()
+    expect(JSON.stringify(accepted)).not.toMatch(/Do not enable call forwarding/)
+  })
+
+  it("marks a verified Managed Business Number connection complete without treating it as activation", () => {
+    const ready = presentSetupCentre({
+      ...base,
+      operationalStatus: "awaiting_verification",
+      serviceForwarding: managedForwarding("ready", "+441632960888"),
+    }, confirmation, null, null, null, null, { state: "accepted" })
+    expect(ready.milestones.find(step => step.key === "telephone")?.state).toBe("complete")
+    expect(ready.milestones.find(step => step.key === "telephone")?.detail).toMatch(/connection is ready/)
+    expect(ready.milestones.find(step => step.key === "activation")?.state).toBe("waiting_telloya")
+    expect(ready.milestones.find(step => step.key === "activation")?.state).not.toBe("complete")
+    expect(ready.milestones.find(step => step.key === "activation")?.detail).toMatch(/activation is a separate step/)
+    expect(ready.milestones.find(step => step.key === "activation")?.detail).not.toMatch(/still pending/)
+    expect(JSON.stringify(ready)).not.toMatch(/connection verification is still pending/i)
+    expect(ready.nextActionLabel).toBe("Waiting for Telloya")
+    expect(ready.primaryAction).toMatchObject({
+      label: "Waiting for Telloya",
+      kind: "deferred",
+    })
+    expect(ready.primaryAction?.note).toMatch(/activation is a separate step/)
+    expect(ready.telephoneHelp).toBeNull()
+    const verifying = presentSetupCentre({
+      ...base,
+      operationalStatus: "awaiting_verification",
+      serviceForwarding: managedForwarding("verifying", "+441632960888"),
+    }, confirmation, null, null, null, null, { state: "accepted" })
+    expect(verifying.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_telloya")
+    expect(verifying.milestones.find(step => step.key === "activation")?.detail).toMatch(/still pending/)
   })
 
   it("exposes carrier help without the answering number, and hides it after activation", () => {

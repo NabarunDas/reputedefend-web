@@ -797,10 +797,16 @@ BEGIN
       ));
       CONTINUE;
     END IF;
+    -- Customer reconfirmation of a later published review may insert version N+1
+    -- while provision is still PROFILE_REQUIRED. Admin recover of a later, different
+    -- confirmed snapshot still conflicts and leaves the existing row unchanged.
+    -- LIVE provision is never rewritten here.
     IF current_row.id IS NOT NULL AND current_row.status = 'CONFIRMED'
-      AND (
-        current_row.confirmation_source IS DISTINCT FROM 'setup_preference_review'
-        OR loc.provision_state IS DISTINCT FROM 'PROFILE_REQUIRED'
+      AND NOT (
+        current_row.confirmation_source = 'setup_preference_review'
+        AND loc.provision_state = 'PROFILE_REQUIRED'
+        AND p_review.confirmed_by_customer_id IS NOT NULL
+        AND p_actor = p_review.confirmed_by_customer_id
       ) THEN
       conflicts := conflicts || jsonb_build_array(jsonb_build_object(
         'locationId', loc.location_id,

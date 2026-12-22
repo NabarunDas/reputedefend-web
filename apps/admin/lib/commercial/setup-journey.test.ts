@@ -400,6 +400,94 @@ describe("Telloya setup journey", () => {
     expect(action.command).toBe("test")
   })
 
+  it("keeps standard forwarding instructions outstanding until they are shared", () => {
+    const journey = setupJourney(item({
+      nextAction: "Record forwarding instructions",
+      connectionMethod: "existing_forwarding",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(0, 1),
+    }))
+    expect(journey.current).toBe("forwarding")
+    expect(journey.stages.find(stage => stage.id === "forwarding")).toMatchObject({
+      label: "Forwarding instructions",
+      state: "current",
+    })
+    expect(resolveSetupAction(item({
+      connectionMethod: "existing_forwarding",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(0, 1),
+    })).command).toBe("forwarding")
+  })
+
+  it("replaces customer forwarding with managed-number routing after allocation", () => {
+    const allocated = item({
+      nextAction: "Record forwarding instructions",
+      connectionMethod: "managed_business_number",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(0, 1),
+    })
+    const action = resolveSetupAction(allocated)
+    expect(action.id).toBe("prepare_managed_routing")
+    expect(action.command).toBe("routing")
+    expect(action.stage).toBe("forwarding")
+    expect(action.explanation).toMatch(/not customer call forwarding/i)
+    expect(action.explanation).toMatch(/does not mark the location ready/)
+    const journey = setupJourney(allocated)
+    expect(journey.current).toBe("forwarding")
+    expect(journey.stages.find(stage => stage.id === "forwarding")).toMatchObject({
+      label: "Managed number routing",
+      state: "current",
+    })
+    expect(journey.stages.find(stage => stage.id === "testing")?.state).toBe("pending")
+  })
+
+  it("allows a managed-number controlled test without shared customer forwarding", () => {
+    const prepared = item({
+      nextAction: "Start controlled receptionist test",
+      connectionMethod: "managed_business_number",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(0, 1),
+      managedNumberProgress: {
+        destinationRecorded: true,
+        assignedRecorded: true,
+        configurationStatus: "pending",
+        testResult: "pending",
+      },
+    })
+    const action = resolveSetupAction(prepared)
+    expect(action.id).toBe("start_controlled_test")
+    expect(action.command).toBe("test")
+    const journey = setupJourney(prepared)
+    expect(journey.current).toBe("testing")
+    expect(journey.stages.find(stage => stage.id === "forwarding")).toMatchObject({
+      label: "Managed number routing",
+      state: "complete",
+    })
+    expect(journey.stages.find(stage => stage.id === "forwarding")?.note).toMatch(/not location-ready/i)
+  })
+
+  it("does not treat recorded managed routing as location-ready evidence", () => {
+    const journey = setupJourney(item({
+      nextAction: "Start controlled receptionist test",
+      connectionMethod: "managed_business_number",
+      checklist: laterChecklist("complete"),
+      allocationProgress: allocation(1, 1),
+      managedNumberProgress: {
+        destinationRecorded: true,
+        assignedRecorded: true,
+        configurationStatus: "configured",
+        testResult: "pending",
+      },
+    }))
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("pending")
+    expect(journey.stages.find(stage => stage.id === "forwarding")?.note).toMatch(/not location-ready/i)
+    expect(journey.stages.find(stage => stage.id === "forwarding")?.note).not.toMatch(/location is ready/i)
+  })
+
   it("uses the checklist when the next-action phrase is not a known command", () => {
     const journey = setupJourney(item({ nextAction: "Wait for the customer to post a letter" }))
     expect(journey.current).toBe("preferences")

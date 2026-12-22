@@ -8,6 +8,7 @@ import { isUuid } from "../records/model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 import { commercialProviderLane } from "./provider-lane"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+import { parseAgentTestInstruction } from "./agent-test-instruction"
 import { commercialInitiateAgentTestCallEnabled } from "./initiate-agent-test-call-flag"
 import { retrieveAgentTestCall, stopAgentWebCall, telloyaVoiceApiKey, unconnectedWebCall } from "./agent-test-call-provider"
 
@@ -24,7 +25,6 @@ const contextKeys = [
   "onboardingRequestId",
   "locationId",
   "allocationId",
-  "instructionId",
 ] as const
 
 const versionKeys = [
@@ -33,7 +33,6 @@ const versionKeys = [
   "provisionVersion",
   "configurationVersion",
   "allocationVersion",
-  "instructionVersion",
 ] as const
 
 type CancelBody = {
@@ -50,7 +49,7 @@ type CancelBody = {
   configurationVersion: number
   allocationId: string
   allocationVersion: number
-  instructionId: string
+  instructionId: string | null
   instructionVersion: number
   confirmedCharge: true
 }
@@ -60,7 +59,7 @@ function payload(value: unknown): CancelBody | "reference" | null {
   const body = value as Record<string, unknown>
   const forbidden = ["accessToken", "access_token", "iceServers", "ice_servers", "connectionToken", "credential", "call_id", "agentId", "agentVersion"]
   if (forbidden.some(key => key in body)) return "reference"
-  const allowed = new Set<string>(["subscriptionId", "version", "providerCallId", "confirmedCharge", ...contextKeys, ...versionKeys])
+  const allowed = new Set<string>(["subscriptionId", "version", "providerCallId", "confirmedCharge", "instructionId", "instructionVersion", ...contextKeys, ...versionKeys])
   if (Object.keys(body).some(key => !allowed.has(key))) return null
   if (body.confirmedCharge !== true) return null
   if (typeof body.providerCallId !== "string" || !callIdPattern.test(body.providerCallId)) return "reference"
@@ -72,6 +71,8 @@ function payload(value: unknown): CancelBody | "reference" | null {
   for (const key of versionKeys) {
     if (typeof body[key] !== "number" || !Number.isInteger(body[key]) || body[key] < 1) return null
   }
+  const instruction = parseAgentTestInstruction(body)
+  if (!instruction) return null
   return {
     subscriptionId: body.subscriptionId,
     version: body.version,
@@ -86,8 +87,8 @@ function payload(value: unknown): CancelBody | "reference" | null {
     configurationVersion: body.configurationVersion as number,
     allocationId: body.allocationId as string,
     allocationVersion: body.allocationVersion as number,
-    instructionId: body.instructionId as string,
-    instructionVersion: body.instructionVersion as number,
+    instructionId: instruction.instructionId,
+    instructionVersion: instruction.instructionVersion,
     confirmedCharge: true,
   }
 }

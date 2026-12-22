@@ -203,12 +203,17 @@ export function SetupQuestionnaireForm({
   const [conflict, setConflict] = useState(false)
   const [retryAvailable, setRetryAvailable] = useState(false)
   const [acknowledgedVersion, setAcknowledgedVersion] = useState(draft?.recordVersion ?? 0)
+  const [updatedAt, setUpdatedAt] = useState(draft?.updatedAt ?? null)
+  const [actorKind, setActorKind] = useState(draft?.actorKind ?? null)
   const editRevision = useRef(0)
   const persist = useRef<ReturnType<typeof createQuestionnairePersistController> | null>(null)
 
   async function sendSave(snapshot: PersistSnapshot): Promise<PersistSendResult> {
     if (persistMode === "local") {
-      return { outcome: "ok", recordVersion: snapshot.version + 1 }
+      const stamp = new Date().toISOString()
+      setUpdatedAt(stamp)
+      setActorKind("staff")
+      return { outcome: "ok", recordVersion: snapshot.version + 1, updatedAt: stamp, actorKind: "staff" }
     }
     try {
       const response = await fetch("/api/commercial/setup-questionnaire", {
@@ -226,9 +231,21 @@ export function SetupQuestionnaireForm({
       const body = await response.json().catch(() => null) as {
         message?: string
         recordVersion?: number
+        updatedAt?: string
+        actorKind?: string | null
       } | null
       if (response.ok) {
-        return { outcome: "ok", recordVersion: body?.recordVersion, message: body?.message }
+        const savedAt = typeof body?.updatedAt === "string" ? body.updatedAt : new Date().toISOString()
+        const editor = body?.actorKind === "staff" || body?.actorKind === "customer" ? body.actorKind : "staff"
+        setUpdatedAt(savedAt)
+        setActorKind(editor)
+        return {
+          outcome: "ok",
+          recordVersion: body?.recordVersion,
+          message: body?.message,
+          updatedAt: savedAt,
+          actorKind: editor,
+        }
       }
       if (response.status === 409) {
         return { outcome: "stale", recordVersion: typeof body?.recordVersion === "number" ? body.recordVersion : undefined, message: body?.message }
@@ -382,6 +399,8 @@ export function SetupQuestionnaireForm({
       setUncertainty(loaded?.uncertainty ?? {})
       setOverrides(loaded?.locationOverrides ?? [])
       setCurrentStep(loaded?.currentStep ?? "business")
+      setUpdatedAt(loaded?.updatedAt ?? null)
+      setActorKind(loaded?.actorKind ?? null)
       persist.current = createQuestionnairePersistController({
         initialVersion: loaded?.recordVersion ?? 0,
         send: snapshot => sendSave(snapshot),
@@ -408,8 +427,8 @@ export function SetupQuestionnaireForm({
       <dl>
         <dt>Status</dt><dd>{draft?.status ?? "none"}</dd>
         <dt>Record version</dt><dd>{acknowledgedVersion}</dd>
-        <dt>Updated</dt><dd>{draft?.updatedAt ? ukDate(draft.updatedAt) : "—"}</dd>
-        <dt>Last editor</dt><dd>{draft?.actorKind === "staff" ? "Staff" : draft?.actorKind === "customer" ? "Customer" : "—"}</dd>
+        <dt>Updated</dt><dd>{updatedAt ? ukDate(updatedAt) : "—"}</dd>
+        <dt>Last editor</dt><dd>{actorKind === "staff" ? "Staff" : actorKind === "customer" ? "Customer" : "—"}</dd>
         <dt>Selected locations</dt>
         <dd>{selectedLocations.map(location => location.locationName).join(", ") || "None"}</dd>
       </dl>

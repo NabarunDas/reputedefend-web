@@ -371,6 +371,14 @@ export type SetupQueueItem = {
   configurationReadinessStatus: string | null
   setupFilter: SetupQueueFilter | null
   connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
+  managedNumberProgress?: ManagedNumberProgress | null
+}
+
+export type ManagedNumberProgress = {
+  destinationRecorded: boolean
+  assignedRecorded: boolean
+  configurationStatus: "pending" | "configured"
+  testResult: "pending" | "passed" | "failed"
 }
 
 const stepKeys = ["payment", "preferences", "agent", "number", "test", "activation"] as const
@@ -994,6 +1002,21 @@ function optionalNonNegativeInt(value: unknown): number | null | undefined {
   return value
 }
 
+function managedNumberProgress(value: unknown): ManagedNumberProgress | null | undefined {
+  if (value === undefined || value === null) return null
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  const row = value as Record<string, unknown>
+  if (typeof row.destinationRecorded !== "boolean" || typeof row.assignedRecorded !== "boolean") return undefined
+  if (row.configurationStatus !== "pending" && row.configurationStatus !== "configured") return undefined
+  if (row.testResult !== "pending" && row.testResult !== "passed" && row.testResult !== "failed") return undefined
+  return {
+    destinationRecorded: row.destinationRecorded,
+    assignedRecorded: row.assignedRecorded,
+    configurationStatus: row.configurationStatus,
+    testResult: row.testResult,
+  }
+}
+
 function optionalQuestionnaireStatus(value: unknown): QuestionnaireQueueStatus | null | undefined {
   if (value === undefined || value === null) return null
   if (value === "none" || value === "draft" || value === "submitted") return value
@@ -1160,6 +1183,8 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
     if (preferenceReviewRecordVersion === undefined) return null
     const configurationReadinessStatus = optionalStepText(row.configurationReadinessStatus)
     if (configurationReadinessStatus === undefined) return null
+    const managedNumber = managedNumberProgress(row.managedNumberProgress)
+    if (managedNumber === undefined) return null
     const setupFilter = optionalSetupFilter(row.setupFilter)
     if (setupFilter === undefined) return null
     if (JSON.stringify(row).includes("cus_") || JSON.stringify(row).includes("evt_")) return null
@@ -1226,6 +1251,7 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
       connectionMethod: row.connectionMethod === "managed_business_number" || row.connectionMethod === "existing_forwarding" || row.connectionMethod === "unknown"
         ? row.connectionMethod
         : undefined,
+      managedNumberProgress: managedNumber,
     })
   }
   return items

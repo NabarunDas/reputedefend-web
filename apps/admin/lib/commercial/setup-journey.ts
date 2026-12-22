@@ -72,6 +72,7 @@ export type SetupCommandId =
   | "configuration"
   | "number"
   | "forwarding"
+  | "routing"
   | "test"
   | "verify"
   | "demonstrate"
@@ -147,6 +148,7 @@ export const setupActionIds = [
   "record_receptionist",
   "register_number",
   "record_forwarding",
+  "prepare_managed_routing",
   "start_controlled_test",
   "verify_controlled_test",
   "record_demonstration",
@@ -186,6 +188,7 @@ type SetupActionInput = Pick<SetupQueueItem,
   | "demonstrationProgress"
 > & {
   connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
+  managedNumberProgress?: SetupQueueItem["managedNumberProgress"]
 }
 
 const recoveryHref = "/telloya/setup"
@@ -215,6 +218,27 @@ function forwardingRecorded(item: SetupActionInput): boolean {
   const progress = item.forwardingProgress
   if (!progress || progress.locationCount <= 0) return false
   return progress.sharedCount === progress.locationCount
+}
+
+function managedRoutingPrepared(item: { managedNumberProgress?: SetupActionInput["managedNumberProgress"] }): boolean {
+  const progress = item.managedNumberProgress
+  return !!progress && progress.destinationRecorded && progress.assignedRecorded
+}
+
+function controlledTestStarted(item: SetupActionInput): boolean {
+  if (checklistComplete(item, "test")) return true
+  const progress = item.testProgress
+  if (!progress) return false
+  return progress.passedCount > 0
+    || progress.reviewCount > 0
+    || progress.failedCount > 0
+    || progress.pendingCount > 0
+    || (progress.awaitingCount ?? 0) > 0
+    || progress.locations.some(location => location.status !== "needed")
+}
+
+export function isManagedBusinessNumber(item: { connectionMethod?: SetupActionInput["connectionMethod"] }): boolean {
+  return item.connectionMethod === "managed_business_number"
 }
 
 function preferenceAction(item: SetupActionInput): SetupAction | null {
@@ -274,7 +298,17 @@ function laterAction(item: SetupActionInput): SetupAction {
   if (!allocationRecorded(item)) {
     return described("register_number", "number", "number", "Register the telephone number", "Register the number that already exists. Allocation is not proof of a live service.")
   }
-  if (item.connectionMethod !== "managed_business_number" && !forwardingRecorded(item)) {
+  if (isManagedBusinessNumber(item)) {
+    if (!managedRoutingPrepared(item) && !controlledTestStarted(item)) {
+      return described(
+        "prepare_managed_routing",
+        "forwarding",
+        "routing",
+        "Prepare managed number routing",
+        "Record the destination mobile and assigned business number for Telloya-managed telephony. This is not customer call forwarding, does not mark the location ready, and does not activate the receptionist. A controlled receptionist test can start once the number is allocated.",
+      )
+    }
+  } else if (!forwardingRecorded(item)) {
     const progress = item.forwardingProgress
     const explanation = progress
       ? `${progress.sharedCount} of ${progress.locationCount} locations have shared forwarding instructions. The rest stay outstanding. Sharing them does not turn forwarding on.`
@@ -341,8 +375,8 @@ function laterAction(item: SetupActionInput): SetupAction {
     "telephone_connection",
     "connection",
     "connection",
-    item.connectionMethod === "managed_business_number" ? "Managed routing verification" : "Telephone connection verification",
-    item.connectionMethod === "managed_business_number"
+    isManagedBusinessNumber(item) ? "Managed routing verification" : "Telephone connection verification",
+    isManagedBusinessNumber(item)
       ? "Customer approval is recorded. Verify that the assigned business number rings the destination mobile and that unaccepted calls reach the AI receptionist. Do not record a call-forwarding test. This step does not turn the receptionist on."
       : "Customer approval is recorded for the current configuration. The customer configures forwarding with their own telephone provider. That confirmation is not the technical check, and this step does not turn the receptionist on.",
   )
@@ -388,10 +422,9 @@ export function setupActionLabel(item: SetupActionInput): string {
 }
 
 /** First incomplete checklist step. Used only when the next-action phrase is not a known command. */
-export function stageFromChecklist(item: Pick<SetupQueueItem, "checklist" | "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"] }): SetupStageId | null {
+export function stageFromChecklist(item: Pick<SetupQueueItem, "checklist" | "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"]; managedNumberProgress?: SetupActionInput["managedNumberProgress"] }): SetupStageId | null {
   for (const id of setupStageOrder) {
     if (id === "forwarding") {
-      if (item.connectionMethod === "managed_business_number") continue
       if (checklistState(item, "number") !== "complete") continue
       if (forwardingState(item) === "complete") continue
       return "forwarding"
@@ -427,7 +460,7 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
       state = checklist === "complete" || forwarding === "complete" ? "complete" : checklist === null && forwarding === null && id === "forwarding" ? "unavailable" : "unknown"
       note = id === current ? note : `${item.nextAction} is not one of the recorded setup stages.`
       if (checklist === "complete" || forwarding === "complete") note = noteFor(id, item, "complete")
-      return { id, label: labels[id], state, note }
+      return { id, label: stageLabel(id, item), state, note }
     }
 
     if (id === current) {
@@ -452,7 +485,7 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
         const progress = item.connectionProgress
         const verified = !!progress && progress.locationCount > 0 && progress.verifiedCount === progress.locationCount
         state = verified ? "complete" : "pending"
-        note = item.connectionMethod === "managed_business_number"
+        note = isManagedBusinessNumber(item)
           ? (verified ? "Managed routing is verified for every location." : "Managed routing is not verified, so this stage stays outstanding.")
           : (verified ? "Telephone forwarding is verified for every location." : "Telephone forwarding is not verified, so this stage stays outstanding.")
       } else if (checklist === "complete" || forwarding === "complete") {
@@ -482,7 +515,7 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
       note = noteFor(id, item, state)
     }
 
-    return { id, label: labels[id], state, note }
+    return { id, label: stageLabel(id, item), state, note }
   })
 
   if (item.financialStatus === "verified" && current !== "payment") {
@@ -504,21 +537,31 @@ function checklistState(item: Pick<SetupQueueItem, "checklist">, id: SetupStageI
   return step.state === "complete" ? "complete" : "planned"
 }
 
-function forwardingState(item: Pick<SetupQueueItem, "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"] }): "complete" | "pending" | "unavailable" {
-  if (item.connectionMethod === "managed_business_number") return "complete"
+function forwardingState(item: Pick<SetupQueueItem, "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"]; managedNumberProgress?: SetupActionInput["managedNumberProgress"] }): "complete" | "pending" | "unavailable" {
+  if (isManagedBusinessNumber(item)) {
+    return managedRoutingPrepared(item) ? "complete" : "pending"
+  }
   const progress = item.forwardingProgress
   if (!progress) return "unavailable"
   if (progress.locationCount > 0 && progress.sharedCount === progress.locationCount) return "complete"
   return "pending"
 }
 
-function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"] }, state: SetupStageState): string {
+function stageLabel(id: SetupStageId, item: { connectionMethod?: SetupActionInput["connectionMethod"] }): string {
+  if (id === "forwarding" && isManagedBusinessNumber(item)) return "Managed number routing"
+  return labels[id]
+}
+
+function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgress"> & { connectionMethod?: SetupActionInput["connectionMethod"]; managedNumberProgress?: SetupActionInput["managedNumberProgress"] }, state: SetupStageState): string {
   if (id === "payment" && state === "complete") return "Initial settlement is verified."
   if (id === "preferences" && state === "complete") return "Business preferences are confirmed."
   if (id === "configuration" && state === "complete") return "Receptionist configuration is recorded."
   if (id === "number" && state === "complete") return "A telephone number is recorded. It is not yet the live answering number."
   if (id === "forwarding") {
-    if (item.connectionMethod === "managed_business_number") return "Call forwarding is not used for Managed Business Number."
+    if (isManagedBusinessNumber(item)) {
+      if (state === "complete") return "Destination mobile and assigned business number are recorded. That is not location-ready evidence and does not activate the receptionist."
+      return "Prepare Telloya-managed routing. Customer call-forwarding instructions are not used, and this does not mark the location ready."
+    }
     if (state === "complete") return "Preliminary forwarding guidance is shared. Sharing it does not verify the connection or turn forwarding on."
     if (!item.forwardingProgress) return "Forwarding has not been recorded."
     return `${item.forwardingProgress.sharedCount} of ${item.forwardingProgress.locationCount} locations have shared instructions.`

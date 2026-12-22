@@ -110,6 +110,40 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
     })
   })
 
+  it("parses connection method and managed-number routing progress", () => {
+    const items = parseSetupQueue({
+      items: [{
+        ...baseItem,
+        connectionMethod: "managed_business_number",
+        managedNumberProgress: {
+          destinationRecorded: true,
+          assignedRecorded: false,
+          configurationStatus: "pending",
+          testResult: "pending",
+        },
+      }],
+    })
+    expect(items?.[0]).toMatchObject({
+      connectionMethod: "managed_business_number",
+      managedNumberProgress: {
+        destinationRecorded: true,
+        assignedRecorded: false,
+        configurationStatus: "pending",
+        testResult: "pending",
+      },
+    })
+    expect(parseSetupQueue({
+      items: [{
+        ...baseItem,
+        connectionMethod: "existing_forwarding",
+        managedNumberProgress: null,
+      }],
+    })?.[0]).toMatchObject({
+      connectionMethod: "existing_forwarding",
+      managedNumberProgress: null,
+    })
+  })
+
   it("rejects invalid enrichment enums", () => {
     expect(parseSetupQueue({
       items: [{ ...baseItem, questionnaireStatus: "confirmed" }],

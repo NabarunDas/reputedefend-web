@@ -103,6 +103,13 @@ export function deliveryLabel(row: Pick<CommunicationRow, "deliveryStatus" | "le
   return "Unknown"
 }
 
+export function queuedEmailNeedsProcessing(row: Pick<CommunicationRow, "lifecycle" | "deliveryStatus">): boolean {
+  if (row.lifecycle !== "QUEUED") return false
+  const status = row.deliveryStatus
+  if (status == null || status === "NONE" || status === "FAILED") return true
+  return false
+}
+
 export function templateLabel(key: string | null): string {
   if (key === "EVIDENCE_REQUEST") return "Evidence request"
   if (key === "CASE_UPDATE") return "Case update"

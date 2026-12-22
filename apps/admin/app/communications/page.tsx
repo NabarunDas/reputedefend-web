@@ -2,7 +2,7 @@ import Link from "next/link"
 import { ukDate } from "@/lib/admin/activity"
 import { caseCommunicationsHref } from "@/lib/communications-workspace/model"
 import { loadCommunications } from "@/lib/communications/queries"
-import { deliveryLabel, lifecycleLabel, templateLabel } from "@/lib/communications/model"
+import { deliveryLabel, lifecycleLabel, queuedEmailNeedsProcessing, templateLabel } from "@/lib/communications/model"
 import { Badge, EmptyState, PageHeader } from "../ui"
 import { devAdminOutgoingMailLane } from "@/lib/communications/dev-lane"
 import { communicationsSendEnabled, sendDisabledReason } from "@/lib/communications/gate"
@@ -67,7 +67,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
               {row.lifecycle === "DRAFT" && <ReviewCommunicationForm communicationId={row.id} version={row.version} />}
               {row.lifecycle === "REVIEWED" && sendEnabled && <QueueCommunicationForm communicationId={row.id} version={row.version} />}
               {row.lifecycle === "REVIEWED" && !sendEnabled && <p className="muted">Queueing is closed until live customer mail is enabled.</p>}
-              {row.lifecycle === "QUEUED" && devMail && sendEnabled && <DevSendQueuedEmailForm communicationId={row.id} />}
+              {queuedEmailNeedsProcessing(row) && devMail && sendEnabled && <DevSendQueuedEmailForm communicationId={row.id} />}
               {(row.deliveryStatus === "BOUNCED" || row.deliveryStatus === "COMPLAINED" || row.deliveryStatus === "SUPPRESSED" || row.deliveryStatus === "FAILED") && row.caseId && (
                 <ResendDraftForm communicationId={row.id} caseId={row.caseId} />
               )}

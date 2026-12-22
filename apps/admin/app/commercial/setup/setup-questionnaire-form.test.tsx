@@ -72,9 +72,13 @@ describe("Admin questionnaire form", () => {
     expect(document.body.textContent).not.toMatch(/Answers \(JSON\)|Uncertainty \(JSON\)|Location overrides \(JSON/)
     fireEvent.click(screen.getByRole("button", { name: "Add location override" }))
     expect(screen.getByRole("group", { name: "High Street" })).toBeTruthy()
+    expect(screen.getByText("1 Dec 2026, 10:00")).toBeTruthy()
+    expect(screen.getByText("Customer")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Save assisted draft" }))
     await waitFor(() => {
       expect(screen.getByText(/Questionnaire draft saved/)).toBeTruthy()
     })
+    expect(screen.getByText("Staff")).toBeTruthy()
+    expect(screen.queryByText("Customer")).toBeNull()
   })
 })

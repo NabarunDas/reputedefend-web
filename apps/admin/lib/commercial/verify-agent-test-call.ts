@@ -9,6 +9,7 @@ import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 import { commercialProviderLane } from "./provider-lane"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { commercialVerifyAgentTestCallEnabled } from "./verify-agent-test-call-flag"
+import { parseAgentTestInstruction } from "./agent-test-instruction"
 import { allowAgentTestLookup, retrieveAgentTestCall, type RetrievedAgentCall } from "./agent-test-call-provider"
 
 const reply = (message: string, status: number) => NextResponse.json({ message }, { status, headers: privateResponseHeaders })
@@ -44,7 +45,7 @@ type CommandBody = {
   configurationVersion: number
   allocationId: string
   allocationVersion: number
-  instructionId: string
+  instructionId: string | null
   instructionVersion: number
   callId: string
   qa: Qa
@@ -62,12 +63,14 @@ function payload(value: unknown): CommandBody | null {
   const body = value as Record<string, unknown>
   if (typeof body.subscriptionId !== "string" || !isUuid(body.subscriptionId)) return null
   if (typeof body.version !== "number" || !Number.isInteger(body.version) || body.version < 1) return null
-  for (const key of ["customerId", "businessId", "onboardingRequestId", "locationId", "allocationId", "instructionId"] as const) {
+  for (const key of ["customerId", "businessId", "onboardingRequestId", "locationId", "allocationId"] as const) {
     if (typeof body[key] !== "string" || !isUuid(body[key])) return null
   }
-  for (const key of ["onboardingVersion", "preferenceVersion", "provisionVersion", "configurationVersion", "allocationVersion", "instructionVersion"] as const) {
+  for (const key of ["onboardingVersion", "preferenceVersion", "provisionVersion", "configurationVersion", "allocationVersion"] as const) {
     if (typeof body[key] !== "number" || !Number.isInteger(body[key]) || body[key] < 1) return null
   }
+  const instruction = parseAgentTestInstruction(body)
+  if (!instruction) return null
   const callId = text(body.callId, 8, 128)
   if (!callId || !/^[A-Za-z0-9_-]{8,128}$/.test(callId)) return null
   if (!body.qa || typeof body.qa !== "object") return null
@@ -92,8 +95,8 @@ function payload(value: unknown): CommandBody | null {
     configurationVersion: body.configurationVersion as number,
     allocationId: body.allocationId as string,
     allocationVersion: body.allocationVersion as number,
-    instructionId: body.instructionId as string,
-    instructionVersion: body.instructionVersion as number,
+    instructionId: instruction.instructionId,
+    instructionVersion: instruction.instructionVersion,
     callId,
     qa: { ...checked, attestation, staffConfirmed: true },
   }

@@ -212,6 +212,32 @@ describe("start controlled receptionist test", () => {
     expect(prepareCall()).toBeUndefined()
   })
 
+  it("accepts a managed-number test payload without a customer forwarding instruction", async () => {
+    const fetchMock = fetchWithDuration(() => providerResponse())
+    vi.stubGlobal("fetch", fetchMock)
+    const response = await POST(req({ ...body, instructionId: null, instructionVersion: 0 }))
+    expect(response.status).toBe(200)
+    const preflight = mocks.rpc.mock.calls.find(call => call[0] === "admin_commercial_agent_test_preflight_v1")
+    expect(preflight?.[1]).toMatchObject({
+      p_instruction: null,
+      p_instruction_version: 0,
+    })
+    expect(prepareCall()?.[1].p_payload).toMatchObject({
+      instructionId: null,
+      instructionVersion: 0,
+      confirmedCharge: true,
+    })
+  })
+
+  it("still requires a shared forwarding instruction on a standard payload", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const response = await POST(req({ ...body, instructionId: null, instructionVersion: 1 }))
+    expect(response.status).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
   it("requires an explicit charge confirmation before any database or provider call", async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal("fetch", fetchMock)

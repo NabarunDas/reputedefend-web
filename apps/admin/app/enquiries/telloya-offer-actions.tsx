@@ -6,7 +6,32 @@ import { CommandForm } from "../records/forms"
 import { TelloyaGuardLocationPicker } from "./telloya-guard-location-picker"
 
 export type TelloyaOfferPlan = { id: string; tier: string; label: string; amountMinor: number; includedMinutes: number | null; locationCap: number }
-export type TelloyaOfferLocation = { id: string; name: string; selected: boolean }
+export type TelloyaOfferLocation = { id: string; name: string; selected: boolean; operating?: boolean }
+
+/** Pass operating status only when it is known. Unknown is omitted, not guessed. */
+export function telloyaGuardPickerLocations(
+  locations: readonly TelloyaOfferLocation[],
+): { id: string; name: string; operating?: boolean }[] {
+  return locations.map(location => ({
+    id: location.id,
+    name: location.name,
+    ...(typeof location.operating === "boolean" ? { operating: location.operating } : {}),
+  }))
+}
+
+/** Mark Telloya operating locations from onboarding selection when that list is available. */
+export function withTelloyaOperatingLocations(
+  locations: readonly TelloyaOfferLocation[],
+  operatingIds: ReadonlySet<string> | null,
+): TelloyaOfferLocation[] {
+  if (!operatingIds) return locations.map(location => ({ id: location.id, name: location.name, selected: location.selected }))
+  return locations.map(location => ({
+    id: location.id,
+    name: location.name,
+    selected: location.selected,
+    operating: operatingIds.has(location.id),
+  }))
+}
 
 export type TelloyaReadyOffer = {
   availability: "ready"
@@ -235,7 +260,7 @@ function RevisionForm({ offer, open }: { offer: TelloyaReadyOffer; open: { id: s
         <p>Relaunch Guard is an optional add-on at {formatGbpPence(GUARD_UNIT_MINOR)} per location / month. It is not included unless you select Yes for a location. Changing the plan does not add or remove Guard.</p>
         {locations.length > 0 ? (
           <TelloyaGuardLocationPicker
-            locations={locations.map(location => ({ id: location.id, name: location.name }))}
+            locations={telloyaGuardPickerLocations(locations)}
             selectedIds={[...guardIds]}
             onChange={ids => setGuardIds(new Set(ids))}
             guardUnitMinor={GUARD_UNIT_MINOR}

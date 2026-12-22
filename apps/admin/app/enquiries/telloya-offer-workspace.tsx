@@ -29,7 +29,7 @@ import {
 import { operatingLocationPrefill, telephoneConnectionAgreementCopy } from "@/lib/enquiries/telloya-presentation"
 import { CommandForm, Reason } from "../records/forms"
 import { PurchaserForm } from "../commercial/purchaser-form"
-import { TelloyaIssuedOfferSummary, TelloyaOfferActions, type TelloyaOfferPanel } from "./telloya-offer-actions"
+import { TelloyaIssuedOfferSummary, TelloyaOfferActions, withTelloyaOperatingLocations, type TelloyaOfferPanel } from "./telloya-offer-actions"
 import { TelloyaGuardLocationPicker, telloyaGuardSummaryCopy } from "./telloya-guard-location-picker"
 
 function newKey() {
@@ -923,7 +923,17 @@ export function TelloyaOfferWorkspace({
       </div>}
     </div>
 
-    {offerReady && <TelloyaOfferActions offer={offer} />}
+    {offerReady && <TelloyaOfferActions offer={offer.availability === "ready"
+      ? {
+        ...offer,
+        locations: withTelloyaOperatingLocations(
+          offer.locations ?? [],
+          businessLocations.length > 0
+            ? new Set(businessLocations.filter(item => item.selected).map(item => item.id))
+            : null,
+        ),
+      }
+      : offer} />}
     {!offerReady && <p className="muted">{workspace.primaryLabel}</p>}
   </section>
 }

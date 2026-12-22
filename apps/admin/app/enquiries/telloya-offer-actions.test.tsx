@@ -9,7 +9,9 @@ import {
   TelloyaIssuedOfferSummary,
   TelloyaOfferActions,
   resolveTelloyaReplacementPlan,
+  telloyaGuardPickerLocations,
   telloyaRevisionPreviewMinor,
+  withTelloyaOperatingLocations,
   type TelloyaReadyOffer,
 } from "./telloya-offer-actions"
 
@@ -96,6 +98,51 @@ describe("Telloya issued offer and revision actions", () => {
       liveGrowth,
       { ...liveGrowth, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaad", locationCap: 2 },
     ])).toEqual({ status: "required", plan: null })
+  })
+
+  it("passes known operating-location status into Guard selection and omits it when unknown", () => {
+    const annexId = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+    expect(telloyaGuardPickerLocations([
+      { id: locationId, name: "Willowbrook salon", selected: false, operating: true },
+      { id: annexId, name: "Annex", selected: true },
+    ])).toEqual([
+      { id: locationId, name: "Willowbrook salon", operating: true },
+      { id: annexId, name: "Annex" },
+    ])
+    expect(withTelloyaOperatingLocations(
+      [
+        { id: locationId, name: "Willowbrook salon", selected: false },
+        { id: annexId, name: "Annex", selected: true },
+      ],
+      new Set([locationId]),
+    )).toEqual([
+      { id: locationId, name: "Willowbrook salon", selected: false, operating: true },
+      { id: annexId, name: "Annex", selected: true, operating: false },
+    ])
+    expect(withTelloyaOperatingLocations(
+      [{ id: locationId, name: "Willowbrook salon", selected: false, operating: true }],
+      null,
+    )).toEqual([{ id: locationId, name: "Willowbrook salon", selected: false }])
+
+    render(<TelloyaOfferActions offer={{
+      ...willowbrook,
+      locations: [
+        { id: locationId, name: "Willowbrook salon", selected: false, operating: true },
+        { id: annexId, name: "Annex", selected: false, operating: false },
+      ],
+      amendments: [{ id: amendmentId, status: "REQUESTED", version: 1, text: "Please add Guard." }],
+    }} />)
+    expect(screen.getByText(/Guard not selected · Telloya operating location/)).toBeTruthy()
+    expect(screen.getByText(/Guard not selected · Guard-only \(no extra receptionist\)/)).toBeTruthy()
+
+    cleanup()
+    render(<TelloyaOfferActions offer={{
+      ...willowbrook,
+      amendments: [{ id: amendmentId, status: "REQUESTED", version: 1, text: "Please add Guard." }],
+    }} />)
+    expect(screen.queryByText(/Telloya operating location/)).toBeNull()
+    expect(screen.queryByText(/Guard-only/)).toBeNull()
+    expect(screen.getByText("Guard not selected")).toBeTruthy()
   })
 
   it("defaults a replacement to the issued selections and previews authorised changes", () => {

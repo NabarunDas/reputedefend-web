@@ -66,11 +66,13 @@ function JourneyProgress({ stage }: { stage: "review" | "payment" | "setup" }) {
 
 function OfferNextBanner({
   stage,
+  acceptEnabled,
   paymentAction,
   paymentState,
   selector,
 }: {
   stage: "review" | "payment" | "setup"
+  acceptEnabled: boolean
   paymentAction: boolean
   paymentState?: "started" | "preparing" | "unsupported" | null
   selector: string
@@ -78,7 +80,9 @@ function OfferNextBanner({
   if (stage === "review") {
     return (
       <p className="offer-next-banner" role="status">
-        Next: review the agreement and accept this offer. Acceptance does not take payment or start the service.
+        {acceptEnabled
+          ? "Next: review the agreement and accept this offer. Acceptance does not take payment or start the service."
+          : "Next: review this offer. Accepting it is not available from this page yet."}
       </p>
     )
   }
@@ -97,6 +101,13 @@ function OfferNextBanner({
       </p>
     )
   }
+  if (paymentState === "unsupported") {
+    return (
+      <p className="offer-next-banner" role="status">
+        This billing arrangement is not ready for secure payment. Nothing has been paid and the service has not started.
+      </p>
+    )
+  }
   if (paymentAction && paymentState === "preparing") {
     return (
       <div className="offer-next-banner" role="status">
@@ -107,7 +118,7 @@ function OfferNextBanner({
   }
   return (
     <p className="offer-next-banner" role="status">
-      Next: secure payment. We will show the payment button when the link is ready.
+      Next: wait while we prepare the secure payment link. No payment has been taken.
     </p>
   )
 }
@@ -210,6 +221,7 @@ export function OfferView({
       {journeyStage ? (
         <OfferNextBanner
           stage={journeyStage}
+          acceptEnabled={acceptEnabled}
           paymentAction={paymentAction}
           paymentState={accepted && "payment" in offer ? offer.payment?.state ?? null : null}
           selector={"offerRef" in offer ? offer.offerRef : ""}

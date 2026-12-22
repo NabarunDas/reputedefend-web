@@ -152,7 +152,14 @@ export async function getTelloyaOffer(id: string): Promise<TelloyaOfferPanel> {
       tier: result.tier,
       enquiryRef: result.enquiryRef,
       plans: Array.isArray(result.plans) ? result.plans : [],
-      locations: Array.isArray(result.locations) ? result.locations : [],
+      locations: Array.isArray(result.locations)
+        ? result.locations.map(location => ({
+          id: location.id,
+          name: location.name,
+          selected: location.selected === true,
+          ...(typeof location.operating === "boolean" ? { operating: location.operating } : {}),
+        }))
+        : [],
       emailQueued: result.emailQueued === true,
       emailLifecycle: typeof result.emailLifecycle === "string" ? result.emailLifecycle : null,
       emailDeliveryStatus: typeof result.emailDeliveryStatus === "string" ? result.emailDeliveryStatus : null,

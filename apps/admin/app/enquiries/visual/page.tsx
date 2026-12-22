@@ -38,7 +38,7 @@ const willowbrook: TelloyaReadyOffer = {
     { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", tier: "BASIC", label: "Basic", amountMinor: 4900, includedMinutes: 120, locationCap: 1 },
     { id: growthId, tier: "GROWTH", label: "Growth", amountMinor: 7900, includedMinutes: 300, locationCap: 1 },
   ],
-  locations: [{ id: locationId, name: "Willowbrook salon", selected: false }],
+  locations: [{ id: locationId, name: "Willowbrook salon", selected: false, operating: true }],
 }
 
 const existingNumber: TelloyaReadyOffer = {

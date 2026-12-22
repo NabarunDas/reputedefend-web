@@ -7,6 +7,14 @@ export type TelloyaGuardLocationOption = {
   operating?: boolean
 }
 
+/** Caption for a Guard location. Unknown operating status is omitted, not guessed. */
+export function telloyaGuardLocationCaption(included: boolean, operating?: boolean): string {
+  const selection = included ? "Guard selected" : "Guard not selected"
+  if (operating === true) return `${selection} · Telloya operating location`
+  if (operating === false) return `${selection} · Guard-only (no extra receptionist)`
+  return selection
+}
+
 export function telloyaAddonPreviewMinor(
   planAmountMinor: number | null,
   guardCount: number,
@@ -81,10 +89,7 @@ export function TelloyaGuardLocationPicker({
             >
               <div>
                 <p className="telloya-guard-location-name">{name}</p>
-                <p className="muted">
-                  {included ? "Guard selected" : "Guard not selected"}
-                  {location.operating ? " · Telloya operating location" : " · Guard-only (no extra receptionist)"}
-                </p>
+                <p className="muted">{telloyaGuardLocationCaption(included, location.operating)}</p>
               </div>
               <div
                 className="choice-toggle"

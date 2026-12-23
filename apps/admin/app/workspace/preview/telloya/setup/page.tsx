@@ -9,6 +9,7 @@ const flags = {
   confirmPreferencesEnabled: false,
   confirmAiConfigurationEnabled: false,
   recordNumberAllocationEnabled: false,
+  releaseTestNumberEnabled: false,
   recordForwardingInstructionsEnabled: false,
   initiateAgentTestCallEnabled: false,
   verifyAgentTestCallEnabled: false,

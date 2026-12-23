@@ -16,6 +16,7 @@ const flags: SetupCommandFlags = {
   confirmPreferencesEnabled: false,
   confirmAiConfigurationEnabled: false,
   recordNumberAllocationEnabled: false,
+  releaseTestNumberEnabled: true,
   recordForwardingInstructionsEnabled: true,
   initiateAgentTestCallEnabled: true,
   verifyAgentTestCallEnabled: false,
@@ -143,5 +144,39 @@ describe("customer setup journey", () => {
     expect(screen.getByRole("heading", { name: "Customer business preferences" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Review and correct business preferences" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Review questionnaire" })).toBeTruthy()
+  })
+
+  it("offers Release test number on the number stage for a recorded DEV allocation", () => {
+    render(<SetupJourneyView
+      item={item({
+        connectionMethod: "existing_forwarding",
+        nextAction: "Record forwarding instructions",
+        allocationProgress: {
+          recordedCount: 1,
+          reviewCount: 0,
+          locationCount: 1,
+          locations: [{
+            locationId: "a033a000-0000-4000-8000-000000000021",
+            locationName: "High Street",
+            status: "recorded",
+            allocationVersion: 1,
+            configurationVersion: 1,
+            preferenceVersion: 1,
+            provisionVersion: 3,
+            environment: "dev",
+            agentRef: "agent-0021",
+            e164: "+447380328705",
+            allocationRef: "evidence-high-01",
+            verificationBasis: "OPERATOR_ATTESTED",
+            attestation: "The operator recorded the assigned number.",
+            recordedAt: "2026-11-05T10:00:00.000Z",
+          }],
+        },
+      })}
+      requestedStage="number"
+      flags={{ ...flags, recordNumberAllocationEnabled: true }}
+    />)
+    expect(screen.getByRole("button", { name: "Release test number" })).toBeTruthy()
+    expect(screen.getByText(/Historical records stay/)).toBeTruthy()
   })
 })

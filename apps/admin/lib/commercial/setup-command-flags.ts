@@ -5,6 +5,7 @@ import { commercialInitiateAgentTestCallEnabled } from "./initiate-agent-test-ca
 import { commercialProviderLane, type CommercialProviderLane } from "./provider-lane"
 import { commercialRecordForwardingInstructionsEnabled } from "./record-forwarding-instructions-flag"
 import { commercialRecordNumberAllocationEnabled } from "./record-number-allocation-flag"
+import { commercialReleaseTestNumberEnabled } from "./release-test-number-flag"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { commercialVerifyAgentTestCallEnabled } from "./verify-agent-test-call-flag"
 
@@ -13,13 +14,14 @@ export type SetupCommandFlags = {
   confirmPreferencesEnabled: boolean
   confirmAiConfigurationEnabled: boolean
   recordNumberAllocationEnabled: boolean
+  releaseTestNumberEnabled: boolean
   recordForwardingInstructionsEnabled: boolean
   initiateAgentTestCallEnabled: boolean
   verifyAgentTestCallEnabled: boolean
   providerLane: CommercialProviderLane | null
 }
 
-/** The same gates the paid setup queue already uses. No new command is added. */
+/** The same gates the paid setup queue already uses. */
 export function setupCommandFlags(): SetupCommandFlags {
   const queue = commercialSetupQueueEnabled()
   return {
@@ -27,6 +29,7 @@ export function setupCommandFlags(): SetupCommandFlags {
     confirmPreferencesEnabled: queue && commercialConfirmPreferencesEnabled(),
     confirmAiConfigurationEnabled: queue && commercialConfirmAiConfigurationEnabled(),
     recordNumberAllocationEnabled: queue && commercialRecordNumberAllocationEnabled(),
+    releaseTestNumberEnabled: queue && commercialReleaseTestNumberEnabled(),
     recordForwardingInstructionsEnabled: queue && commercialRecordForwardingInstructionsEnabled(),
     initiateAgentTestCallEnabled: queue && commercialInitiateAgentTestCallEnabled(),
     verifyAgentTestCallEnabled: queue && commercialVerifyAgentTestCallEnabled(),

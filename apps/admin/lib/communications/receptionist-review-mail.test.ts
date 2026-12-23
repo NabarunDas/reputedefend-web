@@ -75,6 +75,24 @@ describe("receptionist review branded attach", () => {
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_receptionist_review_mail_context_v1"])
   })
 
+  it("skips unknown context statuses so Process queued email still claims other templates", async () => {
+    mocks.rpc.mockResolvedValue({ status: "denied", reason: "acceptance_unknown" })
+    expect(await attachBrandedReceptionistReviewMail(communicationId)).toBe("skipped")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_receptionist_review_mail_context_v1"])
+  })
+
+  it("records attach failure when the review notice context is invalid", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_receptionist_review_mail_context_v1") return { status: "invalid" }
+      if (name === "admin_receptionist_review_mail_mark_attach_failed_v1") return { status: "recorded" }
+      throw new Error(name)
+    })
+    expect(await attachBrandedReceptionistReviewMail(communicationId)).toBe("failed")
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_receptionist_review_mail_mark_attach_failed_v1", {
+      p_communication: communicationId,
+    })
+  })
+
   it("skips when the review-mail context cannot be read so other queued emails can still be processed", async () => {
     mocks.rpc.mockRejectedValue(new Error("unavailable"))
     expect(await attachBrandedReceptionistReviewMail(communicationId)).toBe("skipped")

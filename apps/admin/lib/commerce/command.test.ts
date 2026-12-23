@@ -389,7 +389,10 @@ describe("commercial admin commands", () => {
     }), { provider })
     expect(denied.status).toBe(409)
     expect(await denied.json()).toMatchObject({ message: expect.stringMatching(/not sent again/) })
-    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_dev_send_email_claim_v1"])
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "admin_receptionist_review_mail_context_v1",
+      "admin_dev_send_email_claim_v1",
+    ])
   })
 
   it("maps reauth_required for price approval", async () => {

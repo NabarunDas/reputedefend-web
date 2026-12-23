@@ -51,12 +51,12 @@ export async function attachBrandedReceptionistReviewMail(
     // Other queued templates still need Process queued email when this read fails.
     return "skipped"
   }
-  if (context?.status === "missing") return "skipped"
   if (context?.status === "ready" && context.locked === true) return "locked"
-  if (context?.status !== "ready") {
+  if (context?.status === "invalid") {
     await markAttachFailed(communicationId)
     return "failed"
   }
+  if (context?.status !== "ready") return "skipped"
   const origin = devCustomerPortalOrigin()
   if (!origin || typeof context.publicRef !== "string" || typeof context.businessName !== "string") {
     await markAttachFailed(communicationId)

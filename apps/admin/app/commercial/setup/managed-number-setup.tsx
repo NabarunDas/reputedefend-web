@@ -106,14 +106,14 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
       }}
     >
       <h3 id="managed-number-setup-title">Managed Business Number setup</h3>
-      <p className="muted">Record the manual allocation and verification. This does not provision a live telephone number, change Asterisk, or mark the service live.</p>
+      <p className="muted">Record the dedicated Managed Business Number customers will call. This is not the Retell receptionist number used for conversation tests. This does not provision a live telephone number, change Asterisk, or mark the service live.</p>
       <label>Preferred dialling area
         <input value={area} maxLength={80} onChange={event => setArea(event.target.value)} />
       </label>
       <label>Destination mobile (E.164)
         <input value={destination} maxLength={16} onChange={event => setDestination(event.target.value)} placeholder="+447..." />
       </label>
-      <label>Assigned managed business number (E.164)
+      <label>Dedicated managed business number (E.164)
         <input value={assigned} maxLength={16} onChange={event => setAssigned(event.target.value)} placeholder="+4420..." />
       </label>
       <label>Provider allocation reference
@@ -132,7 +132,7 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
           <option value="failed">Failed</option>
         </select>
       </label>
-      <p className="muted">A passed result requires the assigned number to ring the destination mobile, DTMF 1 acceptance, AI fallback when the call is not accepted, caller identity passthrough, and two-way audio. Do not record a forwarding test as this result.</p>
+      <p className="muted">Telephone verification stays incomplete until these routing tests have passed: the dedicated number rings the destination mobile, DTMF 1 acceptance, AI fallback when the call is not accepted, caller identity passthrough, and two-way audio. Do not mark Passed from a Retell conversation test or a customer forwarding test. Recording Passed does not turn live answering on.</p>
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save managed number record"}</button>
     </form>

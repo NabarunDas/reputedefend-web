@@ -4,6 +4,7 @@
  * call Asterisk, VoIPline, Retell, or Stripe.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { settleDevSendEmailClaim, type DevSendClaim } from "../communications/dev-send"
@@ -290,6 +291,17 @@ async function seat(options: {
       [subscription, location, business],
     )
   }
+  try {
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `insert into public.product_entitlements(
+        business_id, location_id, component_code, source_kind, commercial_subscription_id, state
+      ) values ($1, $2, 'TELLOYA', 'COMMERCIAL_SUBSCRIPTION', $3, 'ELIGIBLE')`,
+      [business, location, subscription],
+    )
+  } finally {
+    await db.exec("set session_replication_role = origin")
+  }
   return { business, location, subscription, ref, amount }
 }
 
@@ -330,6 +342,7 @@ beforeAll(async () => {
     "20261222120000_telloya_setup_defect_remediation_v1.sql",
     "20261222180000_telloya_mbn_provisioning_progress_v1.sql",
     "20261222210000_telloya_dev_test_number_release_v1.sql",
+    "20261223120000_telloya_setup_activation_readiness_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -631,11 +644,53 @@ describe("Managed Business Number database contract", () => {
       token, randomUUID(), unverified.subscription, unverified.location, 1, "dev", "evaluate", JSON.stringify({}),
     ])
     expect(evaluated).toMatchObject({
+      status: "closed",
+      live: false,
+      activationPermitted: false,
+    })
+    const evaluatedRequirements = evaluated.requirements as Array<{ id: string; status: string }>
+    expect(evaluatedRequirements.some(item => item.id === "managed_connection" && item.status === "outstanding")).toBe(true)
+    expect(evaluated.reason).not.toBe("managed_connection_unverified")
+    const released = await rpc<Json>("admin_telloya_activation_command_v1", [
+      token, randomUUID(), unverified.subscription, unverified.location, 1, "dev", "release", JSON.stringify({}),
+    ])
+    expect(released).toMatchObject({
       status: "denied",
       reason: "managed_connection_unverified",
       live: false,
       activationPermitted: false,
     })
+    const missing = await seat({
+      managed: false,
+      amount: 4900,
+      assigned: undefined,
+      destination: undefined,
+    })
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [missing.subscription])).toBe(false)
+    const missingEvaluated = await rpc<Json>("admin_telloya_activation_command_v1", [
+      token, randomUUID(), missing.subscription, missing.location, 1, "dev", "evaluate", JSON.stringify({}),
+    ])
+    expect(missingEvaluated).toMatchObject({ status: "closed", live: false, activationPermitted: false })
+    const missingRequirements = missingEvaluated.requirements as Array<{ id: string }>
+    expect(missingRequirements.some(item => item.id === "forwarding_verified")).toBe(true)
+    expect(missingRequirements.some(item => item.id === "managed_connection")).toBe(false)
+    const verified = await seat({
+      assigned: "+441632960778",
+      destination: "+447700900778",
+      verified: true,
+    })
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [verified.subscription])).toBe(false)
+    const verifiedEvaluated = await rpc<Json>("admin_telloya_activation_command_v1", [
+      token, randomUUID(), verified.subscription, verified.location, 1, "dev", "evaluate", JSON.stringify({}),
+    ])
+    expect(verifiedEvaluated).toMatchObject({ status: "closed", live: false, activationPermitted: false })
+    const verifiedRequirements = verifiedEvaluated.requirements as Array<{ id: string; status: string }>
+    expect(verifiedRequirements.some(item => item.id === "managed_connection" && item.status === "outstanding")).toBe(false)
+    const verifiedRelease = await rpc<Json>("admin_telloya_activation_command_v1", [
+      token, randomUUID(), verified.subscription, verified.location, 1, "dev", "release", JSON.stringify({}),
+    ])
+    expect(verifiedRelease.live).not.toBe(true)
+    expect(verifiedRelease.activationPermitted).not.toBe(true)
     const standard = await seat({
       managed: false,
       amount: 4900,
@@ -1046,5 +1101,68 @@ describe("Managed Business Number database contract", () => {
       `select delivery_status from public.communications where id = $1`,
       [communicationId],
     ))[0].delivery_status).toBe("PROVIDER_ACCEPTED")
+  })
+
+  it("queues SETUP_RECEPTIONIST_REVIEW for the existing dispatch allowlist instead of refusing it as not_send_email", async () => {
+    const sql = readFileSync(new URL("../../../../supabase/migrations/20261223120000_telloya_setup_activation_readiness_v1.sql", import.meta.url), "utf8")
+    expect(sql).toContain("p_operation = 'release'")
+    expect(sql).not.toContain("p_operation IN ('evaluate', 'release')")
+    expect(sql).toContain("'SETUP_RECEPTIONIST_REVIEW'")
+    expect(sql).toContain("telloya_receptionist_review_mail_ready_v1")
+    expect(sql).toContain("suppress_obsolete_receptionist_review_notices_v1")
+    expect(sql).toContain("dev_mail_link_reason_payment_v1")
+    expect(sql).toContain("Do not apply 20261223120000 to hosted DEV")
+    expect(sql).toContain("Do not apply 20261223120000 to Production")
+
+    const row = await seat({ assigned: "+441632960809", destination: "+447700900809", verified: false, released: false })
+    const reviewText = `Hello,\n\nReview your receptionist in Setup Centre: /portal/onboarding/setup/${row.ref}/receptionist`
+    const reviewHtml = `<p>${reviewText.replaceAll("\n", "<br>")}</p>`
+    expect(await privateValue<string | null>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      ["SETUP_RECEPTIONIST_REVIEW", reviewText, reviewHtml, developOrigin, row.ref],
+    )).toBeNull()
+    expect(await privateValue<string | null>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      ["SETUP_RECEPTIONIST_REVIEW", "Review your receptionist.", "<p>Review your receptionist.</p>", developOrigin, row.ref],
+    )).toBe("origin")
+    const demoId = randomUUID()
+    await db.query(
+      `insert into admin_private.commercial_receptionist_demonstrations(
+        id, subscription_id, customer_id, business_id, location_id, configuration_version, status
+      ) values ($1, $2, $3, $4, $5, 1, 'approval_requested')`,
+      [demoId, row.subscription, alex, row.business, row.location],
+    )
+    expect(await privateValue<string>(
+      "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
+      [demoId, admin],
+    )).toBe("template_approval_required")
+    await db.query(
+      `update admin_private.communication_templates
+       set status = 'APPROVED', approval_source = 'ADMIN', approved_by = $1, approved_at = now(), record_version = record_version + 1
+       where template_key = 'SETUP_RECEPTIONIST_REVIEW'`,
+      [admin],
+    )
+    expect(await privateValue<string>(
+      "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
+      [demoId, admin],
+    )).toBe("recipient_not_allowed")
+
+    const communicationId = randomUUID()
+    await db.query(
+      `insert into public.communications(
+        id, customer_id, business_id, commercial_subscription_id, channel, communication_type, direction,
+        recipient, subject, body_text, body_html, status, lifecycle, delivery_status, template_key, template_version,
+        content_version, record_version, content_locked, sender_address
+      ) values (
+        $1, $2, $3, $4, 'EMAIL', 'SETUP_RECEPTIONIST_REVIEW', 'OUTBOUND',
+        'alex.mbn@example.com', 'Receptionist ready for review', 'Review your receptionist.', '<p>Review your receptionist.</p>',
+        'PENDING', 'QUEUED', 'NONE', 'SETUP_RECEPTIONIST_REVIEW', 1, 1, 1, true, 'support@profilerelaunch.com'
+      )`,
+      [communicationId, alex, row.business, row.subscription],
+    )
+    const claimed = await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])
+    expect(claimed.status).toBe("denied")
+    expect(claimed.reason).not.toBe("not_send_email")
+    expect(["recipient_mismatch", "review_not_linked", "before_activation", "origin"]).toContain(claimed.reason)
   })
 })

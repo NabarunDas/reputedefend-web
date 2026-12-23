@@ -29,19 +29,19 @@ const MANAGED_COPY = {
   awaiting: {
     pill: "Awaiting number assignment",
     heading: "Telloya is preparing your number.",
-    lead: "Telloya is preparing your dedicated business number. You do not need to configure call forwarding. Do not advertise or use a number until Telloya activates the service.",
+    lead: "Telloya is preparing your dedicated business number. This is not the receptionist conversation-test number. You do not need to configure call forwarding. Do not advertise or use a number until Telloya activates the service.",
     status: null,
   },
   assigned: {
     pill: "Number assigned",
     heading: "Telloya is configuring your number.",
-    lead: "A dedicated business number has been assigned. Telloya is still configuring it. You do not need to configure call forwarding. Do not advertise or use this number until Telloya activates the service.",
+    lead: "A dedicated business number has been assigned. This is not the receptionist conversation-test number. Telloya is still configuring it. You do not need to configure call forwarding. Do not advertise or use this number until Telloya activates the service.",
     status: null,
   },
   verifying: {
     pill: "Verification pending",
     heading: "Telloya is checking your connection.",
-    lead: "Telloya is checking this managed business number. You do not need to configure call forwarding. Do not advertise or use this number until Telloya activates the service.",
+    lead: "Telloya is checking this dedicated managed business number. Routing tests are still outstanding. You do not need to configure call forwarding. Do not advertise or use this number until Telloya activates the service.",
     status: null,
   },
   failed: {
@@ -54,7 +54,7 @@ const MANAGED_COPY = {
     pill: "Connection verified",
     heading: "The connection is verified and awaiting service activation.",
     lead: "The managed connection has been verified and is awaiting service activation. You do not need to configure call forwarding. Do not advertise or use this number until Telloya activates the service.",
-    status: "The connection is verified and awaiting service activation. The receptionist is not answering live calls.",
+    status: "The dedicated Managed Business Number routing tests have passed. The connection is verified and awaiting service activation. The receptionist is not answering live calls.",
   },
   live: {
     pill: "Service active",

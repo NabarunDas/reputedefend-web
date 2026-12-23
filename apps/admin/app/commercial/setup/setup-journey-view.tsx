@@ -228,8 +228,13 @@ function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: st
       name: location.locationName,
       detail: progress
         ? [
-            progress.assignedRecorded ? "Assigned number recorded" : "Assigned number not recorded",
+            progress.assignedRecorded ? "Dedicated number recorded" : "Dedicated number not recorded",
             progress.destinationRecorded ? "Destination recorded" : "Destination not recorded",
+            progress.testResult === "passed"
+              ? "Routing tests passed"
+              : progress.testResult === "failed"
+                ? "Routing tests failed"
+                : "Routing tests pending",
           ].join(" · ")
         : "Managed routing is not recorded for this location",
     }))
@@ -303,14 +308,20 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   if (stage === "number") {
     const progress = item.allocationProgress
     return <>
-      <p>{progress ? `${progress.recordedCount} numbers recorded of ${progress.locationCount} locations.` : "No telephone number is recorded."}</p>
+      <p>{item.connectionMethod === "managed_business_number"
+        ? progress
+          ? `${progress.recordedCount} Retell receptionist numbers recorded of ${progress.locationCount} locations. This is not the dedicated Managed Business Number.`
+          : "No Retell receptionist number is recorded. Record it separately from the dedicated Managed Business Number."
+        : progress
+          ? `${progress.recordedCount} numbers recorded of ${progress.locationCount} locations.`
+          : "No telephone number is recorded."}</p>
       {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
     </>
   }
   if (stage === "forwarding") {
     if (item.connectionMethod === "managed_business_number") {
       return <>
-        <p>Customer call-forwarding instructions are not used. Record the destination mobile and assigned business number. Saving that record does not mark the location ready or activate the receptionist.</p>
+        <p>Customer call-forwarding instructions are not used. Record the destination mobile and dedicated Managed Business Number. Saving that record does not mark telephone verification complete. Verification stays outstanding until the routing tests pass.</p>
         <ManagedNumberSetupPanel item={item} />
       </>
     }
@@ -404,7 +415,7 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
 function ManagedRoutingCommand({ item, flags }: { item: SetupQueueItem; flags: SetupCommandFlags }) {
   const lane = flags.providerLane
   return <>
-    <p>Telloya assigns and routes this business number. Do not record customer call-forwarding instructions. Saving destination and assigned-number details does not mark the location ready or activate the receptionist.</p>
+    <p>Telloya assigns and routes this dedicated Managed Business Number. It is not the Retell receptionist number used for conversation tests. Do not record customer call-forwarding instructions. Saving destination and assigned-number details does not mark telephone verification complete. Verification stays outstanding until the routing tests pass, and it does not activate the receptionist.</p>
     <ManagedNumberSetupPanel item={item} />
     {flags.initiateAgentTestCallEnabled && lane
       ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />

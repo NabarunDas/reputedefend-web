@@ -467,7 +467,7 @@ describe("Telloya setup journey", () => {
       label: "Managed number routing",
       state: "complete",
     })
-    expect(journey.stages.find(stage => stage.id === "forwarding")?.note).toMatch(/not location-ready/i)
+    expect(journey.stages.find(stage => stage.id === "forwarding")?.note).toMatch(/not telephone verification/i)
   })
 
   it("does not treat recorded managed routing as location-ready evidence", () => {
@@ -484,7 +484,7 @@ describe("Telloya setup journey", () => {
       },
     }))
     expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("pending")
-    expect(journey.stages.find(stage => stage.id === "forwarding")?.note).toMatch(/not location-ready/i)
+    expect(journey.stages.find(stage => stage.id === "forwarding")?.note).toMatch(/routing tests are still required/i)
     expect(journey.stages.find(stage => stage.id === "forwarding")?.note).not.toMatch(/location is ready/i)
   })
 

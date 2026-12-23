@@ -1053,10 +1053,10 @@ function requirementList(requirements: Requirement[], reference: string | null) 
   )
 }
 
-type ActivationPayload = { message?: string; requirements?: Requirement[]; html?: string; status?: string; templateStatus?: string; queued?: boolean; delivered?: boolean }
+type ActivationPayload = { message?: string; requirements?: Requirement[]; html?: string; status?: string; templateStatus?: string; queued?: boolean; delivered?: boolean; nextAction?: string; reason?: string }
 
 function readinessFailed(result: { ok: boolean; payload: ActivationPayload | null }): boolean {
-  return !result.ok || !result.payload || !Array.isArray(result.payload.requirements) || result.payload.requirements.length === 0
+  return !result.payload || !Array.isArray(result.payload.requirements) || result.payload.requirements.length === 0
 }
 
 function LocationActivation({
@@ -1119,7 +1119,10 @@ function LocationActivation({
           setMessage(null)
           return
         }
-        setMessage("Readiness is shown for development and for production. Neither check turns live answering on.")
+        const next = [dev.payload?.nextAction, production.payload?.nextAction].find(value => typeof value === "string" && value.length > 0)
+        setMessage(next
+          ? `Readiness is shown for development and for production. Next: ${next} Neither check turns live answering on.`
+          : "Readiness is shown for development and for production. Neither check turns live answering on.")
         setRequirements(null)
         setPreviewHtml(null)
         setPreviewState(null)

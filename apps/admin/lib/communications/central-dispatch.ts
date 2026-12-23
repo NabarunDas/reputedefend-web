@@ -164,6 +164,22 @@ export function dispatchQueuedTelloyaTestNoticeMail(
   )
 }
 
+/**
+ * Exact queued SETUP_RECEPTIONIST_REVIEW communication. Uses the existing
+ * claim gate, activation watermark, lease, and SEND_EMAIL handler. The sweep
+ * worker stays closed.
+ */
+export function dispatchQueuedTelloyaReceptionistReviewMail(
+  communicationId: string,
+  provider?: OutgoingMailProvider,
+): Promise<CentralDispatchStatus> {
+  return dispatchCentralClaim(
+    "dev_mail_dispatch_claim_v1",
+    { p_communication: communicationId },
+    provider,
+  )
+}
+
 function requestIdFrom(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null
   const record = body as Record<string, unknown>

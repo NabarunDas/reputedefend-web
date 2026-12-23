@@ -556,11 +556,15 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
   if (id === "payment" && state === "complete") return "Initial settlement is verified."
   if (id === "preferences" && state === "complete") return "Business preferences are confirmed."
   if (id === "configuration" && state === "complete") return "Receptionist configuration is recorded."
-  if (id === "number" && state === "complete") return "A telephone number is recorded. It is not yet the live answering number."
+  if (id === "number" && state === "complete") {
+    return isManagedBusinessNumber(item)
+      ? "The Retell receptionist number is recorded for conversation tests. It is not the dedicated Managed Business Number and it is not live answering."
+      : "A telephone number is recorded. It is not yet the live answering number."
+  }
   if (id === "forwarding") {
     if (isManagedBusinessNumber(item)) {
-      if (state === "complete") return "Destination mobile and assigned business number are recorded. That is not location-ready evidence and does not activate the receptionist."
-      return "Prepare Telloya-managed routing. Customer call-forwarding instructions are not used, and this does not mark the location ready."
+      if (state === "complete") return "Destination mobile and dedicated Managed Business Number are recorded. Routing tests are still required. That is not telephone verification and does not activate the receptionist."
+      return "Prepare Telloya-managed routing. Customer call-forwarding instructions are not used. Telephone verification stays outstanding until the routing tests pass."
     }
     if (state === "complete") return "Preliminary forwarding guidance is shared. Sharing it does not verify the connection or turn forwarding on."
     if (!item.forwardingProgress) return "Forwarding has not been recorded."

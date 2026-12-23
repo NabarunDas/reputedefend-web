@@ -6,6 +6,7 @@ import { backend, tokenHash, validToken } from "../auth/backend"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
+import { dispatchQueuedTelloyaReceptionistReviewMail } from "../communications/central-dispatch"
 import { demonstrationCommandPayload } from "./receptionist-demonstration-payload"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
@@ -88,16 +89,35 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
       p_payload: payload,
     })
     if (result.status === "ok") {
+      let dispatch: string | undefined
+      if (operation === "request_approval" && result.notification === "queued") {
+        try {
+          const noticeId = await backend().rpc<string | null>("admin_receptionist_review_notice_id_v1", {
+            p_subscription: body.subscriptionId,
+          })
+          if (isUuid(noticeId)) {
+            dispatch = await dispatchQueuedTelloyaReceptionistReviewMail(noticeId)
+          }
+        } catch {
+          dispatch = "unavailable"
+        }
+      }
       const message = operation === "arrange"
         ? "Demonstration arranged. This does not start a call or ask the customer to approve it yet."
         : operation === "complete"
           ? "Demonstration recorded. Ask the customer to approve this receptionist when you are ready."
           : result.notification === "queued"
-            ? "The review notice is queued for the allowlisted development recipient. The mail provider has not been called."
-            : result.notification === "recipient_not_allowed"
+            ? dispatch === "accepted"
+              ? "The review notice was submitted through the existing development mail path. Queued is not delivered."
+              : dispatch === "disabled"
+                ? "The review notice is queued for the allowlisted development recipient. Automatic dispatch is not open on this deployment."
+                : "The review notice is queued for the allowlisted development recipient. The mail provider has not confirmed delivery."
+            : result.notification === "already_queued"
+              ? "The review notice is already queued for this demonstration. A second notice was not created."
+              : result.notification === "recipient_not_allowed"
               ? "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
               : "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."
-      return NextResponse.json({ message, ...result }, { headers: privateResponseHeaders })
+      return NextResponse.json({ message, ...result, ...(dispatch ? { dispatch } : {}) }, { headers: privateResponseHeaders })
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
     if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)

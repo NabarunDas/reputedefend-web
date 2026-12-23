@@ -899,8 +899,14 @@ export function RecordNumberAllocation({ item, providerLane, explainUnavailable 
     <button type="button" onClick={() => { leaveReview(); setOpen(true) }}>{action}</button>
     {open ? <section aria-label={`Record telephone number for ${item.reference}`}>
       <h3>Record provider and number allocation</h3>
-      <p>This records a telephone number that is already assigned to the configured receptionist. It does not buy a number, turn the number on, start forwarding, or place a test call.</p>
-      <p>{allocationStatus(chosenAllocation.status)}. {chosenAllocation.status === "recorded" ? `This keeps the earlier record and adds version ${chosenAllocation.allocationVersion + 1}.` : "Forwarding is not ready."}</p>
+      <p>{item.connectionMethod === "managed_business_number"
+        ? "This records the Retell receptionist number used for conversation tests. It is not the dedicated Managed Business Number customers will call. It does not buy a number, turn routing on, or mark telephone verification complete."
+        : "This records a telephone number that is already assigned to the configured receptionist. It does not buy a number, turn the number on, start forwarding, or place a test call."}</p>
+      <p>{allocationStatus(chosenAllocation.status)}. {chosenAllocation.status === "recorded"
+        ? `This keeps the earlier record and adds version ${chosenAllocation.allocationVersion + 1}.`
+        : item.connectionMethod === "managed_business_number"
+          ? "The dedicated Managed Business Number is recorded separately. Conversation-test allocation is not telephone verification."
+          : "Forwarding is not ready."}</p>
       <label>Location
         <select value={chosenConfiguration.locationId} onChange={event => { setLocationId(event.target.value); leaveReview() }}>
           {configurable.map(location => {
@@ -1431,7 +1437,11 @@ const testQa = [
 
 type TestQaKey = (typeof testQa)[number][0]
 
-const testAcknowledgement = "I have reviewed this test against the current configuration, allocation, and shared forwarding instructions. I confirm the QA assessment is my own. I understand a passed conversation test does not verify telephone forwarding or activate the receptionist."
+function conversationTestAcknowledgement(managed: boolean) {
+  return managed
+    ? "I have reviewed this test against the current configuration and the Retell receptionist number. I confirm the QA assessment is my own. I understand a passed conversation test does not verify the dedicated Managed Business Number or activate the receptionist."
+    : "I have reviewed this test against the current configuration, allocation, and shared forwarding instructions. I confirm the QA assessment is my own. I understand a passed conversation test does not verify telephone forwarding or activate the receptionist."
+}
 
 const emptyQa = (): Record<TestQaKey, boolean> => ({
   greeting: false,
@@ -1859,7 +1869,14 @@ export function InitiateAgentTestCall({ item, lane, explainUnavailable = false }
     }
   }
 
-  if (!item.testProgress || item.testProgress.locations.length === 0 || !place) return heldBack(explainUnavailable, "The controlled test cannot start yet. This needs test progress for a location, including the allocation and shared forwarding record.")
+  if (!item.testProgress || item.testProgress.locations.length === 0 || !place) {
+    return heldBack(
+      explainUnavailable,
+      item.connectionMethod === "managed_business_number"
+        ? "The controlled test cannot start yet. This needs test progress for a location, including the Retell receptionist number used for conversation tests. The dedicated Managed Business Number is recorded separately."
+        : "The controlled test cannot start yet. This needs test progress for a location, including the allocation and shared forwarding record.",
+    )
+  }
   const ready = Boolean(requestBody())
   const liveCall = phase === "connecting" || phase === "connected"
   const attemptOpen = saved !== null && activeAttemptStates.has(saved.attemptState)
@@ -2119,7 +2136,9 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
   return (
     <form className="commercial-command" onSubmit={event => event.preventDefault()}>
       <h3>Verify AI receptionist test call</h3>
-      <p>{item.customerName} · {item.businessName}. This checks a controlled conversation with the configured receptionist. It does not verify telephone forwarding or show that the receptionist is answering calls.</p>
+      <p>{item.customerName} · {item.businessName}. {item.connectionMethod === "managed_business_number"
+        ? "This checks a controlled conversation with the configured receptionist on the Retell number. It does not verify the dedicated Managed Business Number or show that the receptionist is answering calls."
+        : "This checks a controlled conversation with the configured receptionist. It does not verify telephone forwarding or show that the receptionist is answering calls."}</p>
       <label>Location<select value={selected} onChange={event => choose(event.target.value)}>{item.testProgress.locations.map(entry => <option key={entry.locationId} value={entry.locationId}>{entry.locationName} · {entry.status}</option>)}</select></label>
       <dl className="commercial-review">
         <div><dt>Subscription</dt><dd>{item.reference}</dd></div>
@@ -2127,7 +2146,7 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
         <div><dt>Location</dt><dd>{place.locationName}</dd></div>
         <div><dt>Provider agent reference</dt><dd>{place.agentRef ?? "Not recorded"}</dd></div>
         <div><dt>Configuration version</dt><dd>{place.configurationVersion}</dd></div>
-        <div><dt>Assigned number</dt><dd>{place.e164 ?? "Not recorded"}</dd></div>
+        <div><dt>{item.connectionMethod === "managed_business_number" ? "Retell receptionist number" : "Assigned number"}</dt><dd>{place.e164 ?? "Not recorded"}</dd></div>
         <div><dt>Allocation version</dt><dd>{place.allocationVersion}</dd></div>
         <div><dt>{item.connectionMethod === "managed_business_number" ? "Customer forwarding" : "Forwarding instructions"}</dt><dd>{item.connectionMethod === "managed_business_number" ? "Not used for Managed Business Number" : place.instructionId ? `Shared, version ${place.instructionVersion}` : "Not shared"}</dd></div>
         <div><dt>Latest test</dt><dd>{place.latestOutcome ?? "None recorded"}{place.status === "awaiting_qa" || !place.providerCallId ? "" : ` · ${place.providerCallId}`}</dd></div>
@@ -2164,16 +2183,18 @@ export function VerifyAgentTestCall({ item, lane, explainUnavailable = false }: 
             <div><dt>Location</dt><dd>{place.locationName}</dd></div>
             <div><dt>Provider agent reference</dt><dd>{place.agentRef}</dd></div>
             <div><dt>Configuration version</dt><dd>{reviewedPayload.configurationVersion}</dd></div>
-            <div><dt>Assigned number</dt><dd>{place.e164}</dd></div>
-            <div><dt>Forwarding instructions</dt><dd>Shared, version {reviewedPayload.instructionVersion}</dd></div>
+            <div><dt>{item.connectionMethod === "managed_business_number" ? "Retell receptionist number" : "Assigned number"}</dt><dd>{place.e164}</dd></div>
+            <div><dt>{item.connectionMethod === "managed_business_number" ? "Customer forwarding" : "Forwarding instructions"}</dt><dd>{item.connectionMethod === "managed_business_number" ? "Not used for Managed Business Number" : `Shared, version ${reviewedPayload.instructionVersion}`}</dd></div>
             <div><dt>Provider call reference</dt><dd>{reviewedPayload.callId}</dd></div>
             <div><dt>QA</dt><dd>{testQa.map(([key, label]) => `${label}: ${reviewedPayload.qa[key] ? "passed" : "not passed"}`).join(". ")}</dd></div>
             <div><dt>Staff attestation</dt><dd>{reviewedPayload.qa.attestation}</dd></div>
           </dl>
-          <p>A provider call that ends successfully still needs this assessment. Recording it does not verify telephone forwarding or activate the receptionist.</p>
+          <p>{item.connectionMethod === "managed_business_number"
+            ? "A provider call that ends successfully still needs this assessment. Recording it does not verify the dedicated Managed Business Number or activate the receptionist."
+            : "A provider call that ends successfully still needs this assessment. Recording it does not verify telephone forwarding or activate the receptionist."}</p>
           <label>
             <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
-            {" "}{testAcknowledgement}
+            {" "}{conversationTestAcknowledgement(item.connectionMethod === "managed_business_number")}
           </label>
           <button type="button" disabled={!confirmed || pending || queueConflict} onClick={() => void send()}>Record verification</button>
           {testQa.some(([key]) => !reviewedPayload.qa[key]) ? <p>A criterion that is not passed is recorded as a failed conversation. It does not advance the service.</p> : null}

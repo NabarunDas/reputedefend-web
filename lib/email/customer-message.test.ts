@@ -78,10 +78,14 @@ describe("shared customer email", () => {
     expect(trustedCustomerLink(`${enquiry}?x=1`)).toBe(false)
     const setup = "https://customer.profilerelaunch.com/portal/onboarding/setup"
     const payments = "https://customer.profilerelaunch.com/portal/payments"
+    const receptionist = "https://customer.profilerelaunch.com/portal/onboarding/setup/VC-26-W6WUPJ/receptionist"
     expect(trustedCustomerLink(setup)).toBe(true)
     expect(trustedCustomerLink(payments)).toBe(true)
+    expect(trustedCustomerLink(receptionist)).toBe(true)
     expect(trustedCustomerLink(`${setup}?x=1`)).toBe(false)
     expect(trustedCustomerLink(`${payments}?x=1`)).toBe(false)
+    expect(trustedCustomerLink(`${receptionist}?x=1`)).toBe(false)
+    expect(trustedCustomerLink("/portal/onboarding/setup/VC-26-W6WUPJ/receptionist")).toBe(false)
     const rendered = renderCustomerEmail({
       title: "Your quotation",
       blocks: [{ type: "paragraph", text: "Hello," }],

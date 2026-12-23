@@ -13,6 +13,7 @@ export type OperationalIngestResult = {
 
 type EnquiryMailContext = {
   status?: string
+  customerName?: string | null
   businessName?: string
   locationName?: string | null
   callTimeLabel?: string
@@ -21,6 +22,7 @@ type EnquiryMailContext = {
   serviceRequested?: string | null
   jobLocation?: string | null
   callbackWindow?: string | null
+  urgency?: string | null
   summary?: string
   followUpRequested?: boolean | null
   incomplete?: boolean
@@ -66,6 +68,7 @@ export async function composeAndQueueEnquiryMail(
   }
   if (context?.status !== "ready" || typeof context.enquirySelector !== "string") return null
   const composed = composeTelloyaEnquiryEmail({
+    customerName: context.customerName ?? null,
     businessName: context.businessName ?? "",
     locationName: context.locationName ?? null,
     callTimeLabel: context.callTimeLabel ?? "",
@@ -74,7 +77,8 @@ export async function composeAndQueueEnquiryMail(
     serviceRequested: context.serviceRequested ?? null,
     jobLocation: context.jobLocation ?? null,
     callbackWindow: context.callbackWindow ?? null,
-    summary: context.summary ?? "No caller details were collected.",
+    urgency: context.urgency ?? null,
+    summary: context.summary ?? "",
     followUpRequested: context.followUpRequested ?? null,
     incomplete: context.incomplete === true,
     enquiryHref: `${origin}/portal/telloya/enquiries/${context.enquirySelector}`,

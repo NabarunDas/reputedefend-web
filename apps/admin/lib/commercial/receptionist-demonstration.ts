@@ -6,7 +6,9 @@ import { backend, tokenHash, validToken } from "../auth/backend"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
+import { composeTelloyaReceptionistReviewEmail } from "../../../../lib/email/telloya-receptionist-review"
 import { dispatchQueuedTelloyaReceptionistReviewMail } from "../communications/central-dispatch"
+import { devCustomerPortalOrigin } from "../communications/dev-lane"
 import { demonstrationCommandPayload } from "./receptionist-demonstration-payload"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
@@ -96,6 +98,11 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
             p_subscription: body.subscriptionId,
           })
           if (isUuid(noticeId)) {
+            try {
+              await attachBrandedReceptionistReviewMail(noticeId)
+            } catch {
+              // Unlocked stubs are not claimed. Dispatch still uses the queued notice.
+            }
             dispatch = await dispatchQueuedTelloyaReceptionistReviewMail(noticeId)
           }
         } catch {
@@ -177,6 +184,39 @@ export async function adminRevisePublishedConfiguration(request: NextRequest) {
   } catch {
     return reply("The configuration could not be recorded. Reload the customer before trying again.", 503)
   }
+}
+
+type ReceptionistReviewMailContext = {
+  status?: string
+  locked?: boolean
+  customerName?: string | null
+  businessName?: string | null
+  locationName?: string | null
+  publicRef?: string | null
+}
+
+async function attachBrandedReceptionistReviewMail(communicationId: string): Promise<void> {
+  const origin = devCustomerPortalOrigin()
+  if (!origin) return
+  const context = await backend().rpc<ReceptionistReviewMailContext>("admin_receptionist_review_mail_context_v1", {
+    p_communication: communicationId,
+  })
+  if (context?.status !== "ready" || context.locked === true) return
+  if (typeof context.publicRef !== "string" || typeof context.businessName !== "string") return
+  const composed = composeTelloyaReceptionistReviewEmail({
+    customerName: context.customerName ?? null,
+    businessName: context.businessName,
+    locationName: context.locationName ?? null,
+    reviewHref: `${origin}/portal/onboarding/setup/${context.publicRef}/receptionist`,
+  })
+  if (!composed) return
+  await backend().rpc("admin_receptionist_review_mail_attach_v1", {
+    p_communication: communicationId,
+    p_origin: origin,
+    p_subject: composed.subject,
+    p_text: composed.text,
+    p_html: composed.html,
+  })
 }
 
 function exactText(value: unknown, min: number, max: number): string | null {

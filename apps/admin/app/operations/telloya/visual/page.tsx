@@ -37,7 +37,7 @@ const fixture: TelloyaOperationRow[] = [
 ]
 
 const health: VoiceHealth = {
-  note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt. It does not mean Retell did not send the event.",
+  note: "Not recorded / awaiting reconciliation means this database has no matching lifecycle receipt. It does not mean the provider sent nothing.",
   counts: {
     receipts: 4,
     accepted: 3,
@@ -64,7 +64,26 @@ const health: VoiceHealth = {
       summaryStored: true,
       scope: "controlled_telephone_test",
       noticeStatus: "draft",
-      lifecycle: "Processed",
+      lifecycle: "Controlled test processed",
+    },
+    {
+      kind: "call",
+      callRef: "call_visual_internal_qa",
+      admissionId: null,
+      environment: "dev",
+      businessLabel: "Willowbrook Plumbing",
+      locationLabel: "Workshop",
+      receipts: [
+        { event: "call_ended", status: "accepted" },
+        { event: "call_analyzed", status: "accepted" },
+      ],
+      diagnosticReasons: [],
+      lastObservedAt: "2026-12-10T09:20:00.000Z",
+      durationSeconds: 48,
+      summaryStored: true,
+      scope: "admin_web_qa",
+      noticeStatus: null,
+      lifecycle: "Internal QA complete",
     },
     {
       kind: "call",

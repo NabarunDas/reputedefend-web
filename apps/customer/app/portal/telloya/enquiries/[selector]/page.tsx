@@ -37,9 +37,9 @@ export default async function TelloyaEnquiryDetailPage({
   if (loaded.status === "unauthorized") redirect("/portal/products")
   if (loaded.status === "unavailable") {
     const title = loaded.reason === "service_not_active"
-      ? "Enquiry detail is unavailable for this service state"
+      ? "Enquiry detail will appear after activation"
       : "We couldn’t find that enquiry"
-    return <TelloyaUnavailable title={title} />
+    return <TelloyaUnavailable title={title} reason={loaded.reason} />
   }
   return <TelloyaEnquiryDetailView enquiry={loaded.data} locationSelected={location} />
 }

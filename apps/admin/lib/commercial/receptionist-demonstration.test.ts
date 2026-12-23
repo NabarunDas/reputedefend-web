@@ -88,6 +88,46 @@ describe("receptionist demonstration HTTP", () => {
     expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
   })
 
+  it("attaches a branded absolute review notice before dispatch on the develop portal origin", async () => {
+    vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-acme.vercel.app")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_commercial_receptionist_demonstration_v1") {
+        return { status: "ok", notification: "queued", demonstrationVersion: 3 }
+      }
+      if (name === "admin_receptionist_review_notice_id_v1") return communicationId
+      if (name === "admin_receptionist_review_mail_context_v1") {
+        return {
+          status: "ready",
+          customerName: "Alex Willowbrook",
+          businessName: "Willowbrook Plumbing",
+          locationName: "Workshop",
+          publicRef: "VC-26-W6WUPJ",
+        }
+      }
+      if (name === "admin_receptionist_review_mail_attach_v1") return { status: "attached" }
+      throw new Error(name)
+    })
+    const response = await POST(req(approval))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ dispatch: "accepted" })
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_receptionist_review_mail_context_v1", {
+      p_communication: communicationId,
+    })
+    const attach = mocks.rpc.mock.calls.find(call => call[0] === "admin_receptionist_review_mail_attach_v1")
+    const payload = (attach?.[1] ?? {}) as Record<string, string>
+    expect(payload).toMatchObject({
+      p_communication: communicationId,
+      p_origin: "https://profilerelaunch-customer-git-develop-acme.vercel.app",
+    })
+    expect(payload.p_html).toContain("Hello Alex Willowbrook,")
+    expect(payload.p_html).toContain("Review your receptionist")
+    expect(payload.p_html).toContain(
+      "https://profilerelaunch-customer-git-develop-acme.vercel.app/portal/onboarding/setup/VC-26-W6WUPJ/receptionist",
+    )
+    expect(payload.p_text).toContain("Your telephone service is not live yet")
+    expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
+  })
+
   it("does not dispatch a second notice when the current demonstration is already queued", async () => {
     mocks.rpc.mockResolvedValue({ status: "ok", notification: "already_queued", demonstrationVersion: 3 })
     const response = await POST(req(approval))

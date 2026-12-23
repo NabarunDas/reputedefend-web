@@ -55,6 +55,41 @@ describe("Call operations presentation", () => {
     expect(markup).toContain("Voice integration health")
   })
 
+  it("labels internal QA, controlled tests and customer calls separately", () => {
+    const markup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, {
+      health: {
+        ...health,
+        calls: [
+          {
+            kind: "call",
+            callRef: "call_willowbrook",
+            admissionId: null,
+            environment: "dev",
+            businessLabel: "Willowbrook Plumbing",
+            locationLabel: "Workshop",
+            receipts: [
+              { event: "call_ended", status: "accepted" },
+              { event: "call_analyzed", status: "accepted" },
+            ],
+            diagnosticReasons: [],
+            lastObservedAt: "2026-12-10T09:20:00.000Z",
+            durationSeconds: 48,
+            summaryStored: true,
+            scope: "admin_web_qa",
+            noticeStatus: null,
+            lifecycle: "Internal QA complete",
+          },
+        ],
+      },
+    }))
+    expect(markup).toContain("Internal QA complete")
+    expect(markup).toContain("Internal QA")
+    expect(markup).toContain("Stored")
+    expect(markup).not.toContain("Awaiting analysis")
+    expect(markup).not.toContain("Summary not recorded")
+    expect(markup).not.toContain("admin_web_qa")
+  })
+
   it("counts lifecycle receipts separately from admission diagnostics without a health pass", () => {
     const markup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, { health }))
     expect(markup).toContain(">4<")

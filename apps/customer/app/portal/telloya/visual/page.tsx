@@ -16,6 +16,7 @@ import {
   TelloyaEnquiryDetailView,
   TelloyaOverviewView,
   TelloyaSettingsViewPanel,
+  TelloyaUnavailable,
   TelloyaUsageViewPanel,
 } from "../telloya-view"
 
@@ -87,6 +88,17 @@ export default async function TelloyaVisualPage({
     ? telloyaShowcaseFixture()
     : telloyaOverviewFixture(fixture, selectedLocation)
 
+  if (params.state === "setup" && (view === "calls" || view === "enquiries")) {
+    return (
+      <>
+        {banner}
+        <TelloyaUnavailable
+          title={view === "calls" ? "Call history will appear after activation" : "Enquiries will appear after activation"}
+          reason="service_not_active"
+        />
+      </>
+    )
+  }
   if (view === "calls") {
     const items = telloyaCallsFixture(fixture, overview.selectedLocationSelector)
     const limit = items.length > 0 ? Math.min(2, items.length) : 25

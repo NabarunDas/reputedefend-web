@@ -130,7 +130,9 @@ describe("customer setup journey", () => {
       flags={flags}
     />)
     expect(screen.getByRole("heading", { name: "Managed number routing" })).toBeTruthy()
-    expect(screen.getByText(/Telloya assigns and routes this business number/)).toBeTruthy()
+    expect(screen.getByText(/Telloya assigns and routes this dedicated Managed Business Number/)).toBeTruthy()
+    expect(screen.getAllByText(/not the Retell receptionist number/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Share the forwarding instructions/)).toBeNull()
     expect(screen.queryByRole("heading", { name: "Forwarding instructions" })).toBeNull()
     expect(screen.getByRole("heading", { name: "Start controlled receptionist test" })).toBeTruthy()
     expect(screen.queryByText(/Share the forwarding instructions/)).toBeNull()

@@ -98,6 +98,53 @@ describe("Telloya activation controls", () => {
     expect(key).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  it("shows outstanding managed verification as a readiness report, not a loading failure", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      message: "Live activation stays closed. The receptionist is not answering calls.",
+      status: "closed",
+      live: false,
+      activationPermitted: false,
+      reason: "managed_connection_unverified",
+      nextAction: "Complete managed routing verification. Do not record a forwarding test as a substitute. Live answering stays off.",
+      requirements: [{
+        id: "managed_connection",
+        label: "Managed routing verification",
+        status: "outstanding",
+        explanation: "Managed Business Number verification is outstanding. A forwarding test is not a substitute. Live answering stays off.",
+      }],
+    }), { status: 200, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Development" })).toBeInTheDocument())
+    expect(screen.getByText(/Complete managed routing verification/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Managed Business Number verification is outstanding/).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Customer release stays closed" })).toBeNull()
+  })
+
+  it("treats a genuine non-success readiness response as a loading failure even when requirements are present", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      message: "Managed Business Number verification is outstanding. Do not record a forwarding test as a substitute. Live answering stays off.",
+      status: "denied",
+      live: false,
+      activationPermitted: false,
+      reason: "managed_connection_unverified",
+      requirements: [{
+        id: "managed_connection",
+        label: "Managed routing verification",
+        status: "outstanding",
+        explanation: "Managed Business Number verification is outstanding. A forwarding test is not a substitute. Live answering stays off.",
+      }],
+    }), { status: 403, headers: { "content-type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/not an empty successful report/))
+    expect(screen.queryByRole("heading", { name: "Development" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Customer release stays closed" })).toBeNull()
+  })
+
   it("shows a failed readiness request instead of an empty report", async () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
       message: "Activation stays closed.",

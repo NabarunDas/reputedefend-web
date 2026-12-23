@@ -62,7 +62,7 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261222210000_telloya_dev_test_number_release_v1.sql")
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261223120000_telloya_setup_activation_readiness_v1.sql")
   expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })

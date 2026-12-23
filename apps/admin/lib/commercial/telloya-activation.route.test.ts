@@ -188,6 +188,34 @@ describe("Telloya activation controls over HTTP", () => {
     expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_telloya_activation_command_v1")).toBe(false)
   })
 
+  it("returns a structured readiness report when managed verification is outstanding", async () => {
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(true)
+      return Promise.resolve({
+        status: "denied",
+        reason: "managed_connection_unverified",
+        live: false,
+        activationPermitted: false,
+      })
+    })
+    const response = await POST(req({
+      operation: "evaluate",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      status: "closed",
+      reason: "managed_connection_unverified",
+      live: false,
+      activationPermitted: false,
+      nextAction: "Complete managed routing verification. Do not record a forwarding test as a substitute. Live answering stays off.",
+      requirements: [{ id: "managed_connection", status: "outstanding" }],
+    })
+    expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_telloya_activation_command_v1")).toBe(true)
+  })
+
   it("does not swallow a managed verification error and proceed", async () => {
     mocks.rpc.mockImplementation((name: string) => {
       if (name === "telloya_managed_activation_blocked_v1") return Promise.reject(new Error("missing rpc"))

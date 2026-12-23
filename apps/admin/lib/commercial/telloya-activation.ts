@@ -15,6 +15,39 @@ const reply = (message: string, status: number, extra: Record<string, unknown> =
 
 const operations = new Set(["evaluate", "suspend", "recover", "release", "welcome", "welcome_queue"])
 
+const managedUnverifiedRequirement = {
+  id: "managed_connection",
+  label: "Managed routing verification",
+  status: "outstanding",
+  explanation: "Managed Business Number verification is outstanding. A forwarding test is not a substitute. Live answering stays off.",
+}
+
+const managedUnverifiedNextAction = "Complete managed routing verification. Do not record a forwarding test as a substitute. Live answering stays off."
+
+function evaluateReport(result: Record<string, unknown>, extras: Record<string, unknown> = {}) {
+  const requirements = Array.isArray(result.requirements) && result.requirements.length > 0
+    ? result.requirements as Array<{ id?: string; label?: string; status?: string; explanation?: string }>
+    : [managedUnverifiedRequirement]
+  const managed = requirements.find(item => item.id === "managed_connection" && item.status === "outstanding")
+  const outstanding = managed ?? requirements.find(item => item.status === "outstanding")
+  const nextAction = typeof result.nextAction === "string"
+    ? result.nextAction
+    : managed
+      ? managedUnverifiedNextAction
+      : outstanding?.explanation ?? "Live activation stays closed."
+  return {
+    message: "Live activation stays closed. The receptionist is not answering calls.",
+    status: "closed",
+    live: false,
+    activationPermitted: false,
+    queued: false,
+    delivered: false,
+    nextAction,
+    requirements,
+    ...extras,
+  }
+}
+
 function guard(request: NextRequest) {
   if (!commercialSetupQueueEnabled()) return reply("Telloya activation controls are not switched on. Live answering stays off.", 403)
   const config = authConfig()
@@ -149,14 +182,14 @@ export async function adminTelloyaActivation(request: NextRequest) {
         const blocked = await backend().rpc<boolean>("telloya_managed_activation_blocked_v1", {
           p_subscription: body.subscriptionId,
         })
-        if (blocked === true) {
+        if (blocked === true && operation === "release") {
           return reply(
             "Managed Business Number verification is outstanding. Do not record a forwarding test as a substitute. Live answering stays off.",
             403,
             { live: false, activationPermitted: false, reason: "managed_connection_unverified" },
           )
         }
-        if (blocked !== false) {
+        if (blocked !== true && blocked !== false) {
           return reply(
             "Managed Business Number verification could not be confirmed. Live answering stays off.",
             503,
@@ -185,6 +218,18 @@ export async function adminTelloyaActivation(request: NextRequest) {
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
     if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
     if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
+    if (result.status === "denied" && result.reason === "managed_connection_unverified") {
+      if (operation === "evaluate") {
+        return NextResponse.json(evaluateReport(result, { reason: "managed_connection_unverified" }), {
+          headers: privateResponseHeaders,
+        })
+      }
+      return reply(
+        "Managed Business Number verification is outstanding. Do not record a forwarding test as a substitute. Live answering stays off.",
+        403,
+        { ...result, live: false, activationPermitted: false },
+      )
+    }
     if (result.status === "denied" && result.reason === "live_constraint_present") {
       return reply("A customer release cannot be opened while live activation is constrained. Nothing was released.", 403, result)
     }
@@ -200,6 +245,12 @@ export async function adminTelloyaActivation(request: NextRequest) {
       }, { headers: privateResponseHeaders })
     }
     if (result.status === "closed") {
+      if (operation === "evaluate") {
+        return NextResponse.json({
+          ...result,
+          ...evaluateReport(result),
+        }, { headers: privateResponseHeaders })
+      }
       return NextResponse.json({
         message: operation === "recover"
           ? "Suspension is cleared and any open customer release for this location is revoked. Live answering stays off."

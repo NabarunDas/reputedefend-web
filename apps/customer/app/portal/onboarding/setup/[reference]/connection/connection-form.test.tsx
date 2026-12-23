@@ -266,6 +266,8 @@ describe("Telephone connection help", () => {
     expect(screen.getByRole("heading", { name: "Your dedicated business number" })).toBeTruthy()
     expect(screen.getByText("+441632960888")).toBeTruthy()
     expect(screen.getByRole("heading", { name: "The connection is verified and awaiting service activation." })).toBeTruthy()
+    expect(screen.getByText(/routing tests have passed/)).toBeTruthy()
+    expect(screen.queryByText(/not the receptionist conversation-test number/)).toBeNull()
     expect(screen.getByText(/ring the registered mobile first/)).toBeTruthy()
     expect(screen.getByText(/Calls to the original mobile number are not intercepted/)).toBeTruthy()
     expect(screen.queryByText(/Advertise/)).toBeNull()
@@ -288,6 +290,7 @@ describe("Telephone connection help", () => {
     )
     expect(screen.getByRole("heading", { name: "Your dedicated business number" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Telloya is preparing your number." })).toBeTruthy()
+    expect(screen.getByText(/not the receptionist conversation-test number/)).toBeTruthy()
     expect(screen.getByText(/You do not need to configure call forwarding/)).toBeTruthy()
     expect(screen.getByText(/Do not advertise or use a number until Telloya activates the service/)).toBeTruthy()
     expect(screen.getByText(/Calls to the original mobile number are not intercepted/)).toBeTruthy()
@@ -344,6 +347,7 @@ describe("Telephone connection help", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: "Telloya is checking your connection." })).toBeTruthy()
+    expect(screen.getByText(/Routing tests are still outstanding/)).toBeTruthy()
     expect(screen.queryByText(/Advertise/)).toBeNull()
     expect(screen.queryByText(/awaiting service activation/)).toBeNull()
     rerender(

@@ -75,6 +75,7 @@ beforeAll(async () => {
     "20261222120000_telloya_setup_defect_remediation_v1.sql",
     "20261222180000_telloya_mbn_provisioning_progress_v1.sql",
     "20261222210000_telloya_dev_test_number_release_v1.sql",
+    "20261223120000_telloya_setup_activation_readiness_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)

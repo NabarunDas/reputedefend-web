@@ -346,6 +346,7 @@ beforeAll(async () => {
     "20261223120000_telloya_setup_activation_readiness_v1.sql",
     "20261223140000_telloya_customer_journey_polish_v1.sql",
     "20261223180000_telloya_receptionist_reapproval_v1.sql",
+    "20261223200000_telloya_operational_e2e_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -1177,7 +1178,7 @@ describe("Managed Business Number database contract", () => {
     expect(await privateValue<string>(
       "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
       [demoId, admin],
-    )).toBe("recipient_not_allowed")
+    )).toBe("queued")
 
     const communicationId = randomUUID()
     await db.query(
@@ -1195,7 +1196,7 @@ describe("Managed Business Number database contract", () => {
     const claimed = await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])
     expect(claimed.status).toBe("denied")
     expect(claimed.reason).not.toBe("not_send_email")
-    expect(["recipient_mismatch", "review_not_linked", "before_activation", "origin"]).toContain(claimed.reason)
+    expect(["recipient_mismatch", "review_not_linked", "not_queued", "origin"]).toContain(claimed.reason)
   })
 
   it("does not dispatch SETUP_RECEPTIONIST_REVIEW after the customer has accepted that configuration", async () => {

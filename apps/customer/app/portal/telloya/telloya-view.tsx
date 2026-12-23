@@ -285,7 +285,11 @@ export function TelloyaOverviewView({
     ?? (data.minutesRemaining.state === "ready" || data.minutesRemaining.state === "zero"
       ? data.minutesRemaining.value
       : null)
-  const attentionCount = data.recentEnquiries.filter(item => item.incomplete).length
+  const recentEnquiries = [...data.recentEnquiries].sort((left, right) => {
+    if (left.createdAt === right.createdAt) return left.selector < right.selector ? 1 : -1
+    return left.createdAt < right.createdAt ? 1 : -1
+  })
+  const attentionCount = recentEnquiries.filter(item => item.incomplete).length
   const attentionKnown = data.enquiriesCaptured.state === "ready" || data.enquiriesCaptured.state === "zero"
   const maxActivity = data.activity && data.activity.length > 0
     ? Math.max(...data.activity.map(point => point.calls), 1)
@@ -385,13 +389,13 @@ export function TelloyaOverviewView({
           <h2 id="telloya-recent-heading">Recent enquiries</h2>
           <PortalLink href={`/portal/telloya/enquiries${locationQuery(location)}`}>View enquiries</PortalLink>
         </div>
-        {data.recentEnquiries.length === 0 ? (
+        {recentEnquiries.length === 0 ? (
           <p>{data.enquiriesCaptured.state === "unavailable" || data.enquiriesCaptured.state === "pending"
             ? "Enquiries are unavailable until the service is answering calls."
             : "No enquiries to show for this period."}</p>
         ) : (
           <ul className="telloya-list">
-            {data.recentEnquiries.map(item => (
+            {recentEnquiries.map(item => (
               <li key={item.selector}>
                 <PortalLink href={enquiryHref(item.selector, location)}>
                   <span>{item.serviceRequested ?? item.callerName ?? "Enquiry"}</span>
@@ -437,6 +441,14 @@ export function TelloyaOverviewView({
         ) : null}
         <section className="telloya-panel-card" aria-labelledby="telloya-usage-side">
           <h2 id="telloya-usage-side">Plan usage</h2>
+          {includedMinutes != null && usedMinutes != null ? (
+            <UsageRing
+              percent={includedMinutes > 0 ? Math.min(100, Math.round((usedMinutes / includedMinutes) * 100)) : usedMinutes > 0 ? 100 : 0}
+              label={`${usedMinutes} of ${includedMinutes} minutes`}
+              caption={`${remainingMinutes ?? Math.max(includedMinutes - usedMinutes, 0)} remaining this period`}
+              state={usage?.metricState ?? data.minutesRemaining.state}
+            />
+          ) : null}
           {usedMinutes != null || includedMinutes != null || remainingMinutes != null ? (
             <dl className="telloya-usage-lines">
               <div><dt>Used</dt><dd>{usedMinutes ?? "—"}</dd></div>
@@ -492,7 +504,7 @@ function TestEvidence({ summaries }: { summaries: readonly TestSummary[] }) {
   }
   return (
     <div className="telloya-test-list">
-      {summaries.map(summary => {
+      {summaries.map((summary, index) => {
         const rows = testSummaryRows(summary)
         const value = (label: string) => rows.find(row => row.label === label)?.value ?? null
         const request = value("Request")
@@ -505,7 +517,7 @@ function TestEvidence({ summaries }: { summaries: readonly TestSummary[] }) {
           ["Callback number", value("Confirmed callback number") ?? value("Callback number")],
         ].filter((entry): entry is [string, string] => typeof entry[1] === "string")
         const heading = request ?? "Recorded test"
-        const headingId = `telloya-test-${summary.locationId}`
+        const headingId = `telloya-test-${summary.summaryId ?? `${summary.locationId}-${index}`}`
         return (
           <article className="telloya-test-card" key={`${summary.locationId}-${summary.summaryId ?? summary.createdAt ?? summary.summary}`} aria-labelledby={headingId}>
             <p className="telloya-test-kicker">Controlled test</p>
@@ -616,7 +628,10 @@ export function TelloyaEnquiriesView({
   locations: TelloyaOverview["locations"]
   selected: string | null
 }) {
-  const enquiries = page.items
+  const enquiries = [...page.items].sort((left, right) => {
+    if (left.createdAt === right.createdAt) return left.selector < right.selector ? 1 : -1
+    return left.createdAt < right.createdAt ? 1 : -1
+  })
   return (
     <div className="telloya-page">
       <header className="telloya-page-head">

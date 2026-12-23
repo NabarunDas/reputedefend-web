@@ -469,16 +469,11 @@ describe.skipIf(!pgBin)("concurrent Telloya offer preparation", () => {
         ? { queue: firstParsed, revoke: secondParsed }
         : { queue: secondParsed, revoke: firstParsed }
       expect(byWho.revoke).toMatchObject({ status: "success", enabled: false })
-      expect(["queued", "denied"]).toContain(byWho.queue.status)
-      if (byWho.queue.status === "denied") {
-        expect(byWho.queue.reason).toBe("test_recipient_not_allowed")
-        expect(await psql(`select count(*) from public.communications where commercial_subscription_id = '${subscriptionId}'`)).toBe("0")
-      } else {
-        expect(await psql(`select count(*) from public.communications where commercial_subscription_id = '${subscriptionId}'`)).toBe("1")
-      }
+      expect(byWho.queue.status).toBe("queued")
+      expect(await psql(`select count(*) from public.communications where commercial_subscription_id = '${subscriptionId}'`)).toBe("1")
       expect(await psql(
         `select admin_private.telloya_offer_mail_test_recipient_permitted_v1('${customerId}'::uuid, admin_private.normalize_email_v1('${email}'))::text`,
-      )).toBe("false")
+      )).toBe("true")
     } finally {
       queueSession.end()
       revokeSession.end()

@@ -122,35 +122,35 @@ describe("DEV mail dispatch gate", () => {
     }).ready).toBe(true)
   })
 
-  it("stays inactive when activation, recovery, worker health, or credentials are missing", async () => {
+  it("stays inactive when mail is paused or recovery, worker health, or credentials are missing", async () => {
     for (const [name, value] of Object.entries({ ...preview, DEV_MAIL_DISPATCH_SCHEDULE_INSTALLED: "true" })) {
       vi.stubEnv(name, value)
     }
     mocks.rpc.mockReset()
     mocks.rpc.mockResolvedValue({
-      status: "success", automatic: false, activation: false, schedule: true, workerHealthy: true, credentials: true,
+      status: "success", automatic: false, paused: true, schedule: true, workerHealthy: true, credentials: true,
     })
     expect(await devMailAutomaticDispatchActive()).toBe(false)
     mocks.rpc.mockResolvedValue({
-      status: "success", automatic: true, activation: true, schedule: false, workerHealthy: true, credentials: true,
+      status: "success", automatic: true, paused: false, schedule: false, workerHealthy: true, credentials: true,
     })
     expect(await devMailAutomaticDispatchActive()).toBe(false)
     mocks.rpc.mockResolvedValue({
-      status: "success", automatic: true, activation: true, schedule: true, workerHealthy: false, credentials: true,
+      status: "success", automatic: true, paused: false, schedule: true, workerHealthy: false, credentials: true,
     })
     expect(await devMailAutomaticDispatchActive()).toBe(false)
     mocks.rpc.mockResolvedValue({
-      status: "success", automatic: true, activation: true, schedule: true, workerHealthy: true, credentials: false,
+      status: "success", automatic: true, paused: false, schedule: true, workerHealthy: true, credentials: false,
     })
     expect(await devMailAutomaticDispatchActive()).toBe(false)
     mocks.rpc.mockRejectedValue(new Error("readiness unavailable"))
     expect(await devMailAutomaticDispatchActive()).toBe(false)
     mocks.rpc.mockResolvedValue({
-      status: "unavailable", automatic: false, activation: false, schedule: false, workerHealthy: false, credentials: false,
+      status: "unavailable", automatic: false, paused: true, schedule: false, workerHealthy: false, credentials: false,
     })
     expect(await devMailAutomaticDispatchActive()).toBe(false)
     mocks.rpc.mockResolvedValue({
-      status: "success", automatic: true, activation: true, schedule: true, workerHealthy: true, credentials: true,
+      status: "success", automatic: true, paused: false, schedule: true, workerHealthy: true, credentials: true,
     })
     expect(await devMailAutomaticDispatchActive()).toBe(true)
     expect(mocks.rpc).toHaveBeenCalledWith("dev_mail_dispatch_readiness_v1", {})

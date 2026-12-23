@@ -38,8 +38,8 @@ describe("Telloya premium offer email", () => {
     expect(html).toContain(`width="${telloyaEmailLogoDisplay.width}"`)
     expect(html).toContain(`height="${telloyaEmailLogoDisplay.height}"`)
     expect(html).not.toContain("telloya.com/brand/")
-    // Visible text wordmark remains under the PNG so blocked-image clients still show "Telloya".
-    expect(html).toMatch(/<img[^>]+alt="Telloya"[^>]*>[\s\S]*?>Telloya<\/p>/)
+    expect(html).toContain('bgcolor="#10261F"')
+    expect(html).toMatch(/bgcolor="#10261F"[^>]*>\s*<img[^>]+alt="Telloya"[^>]*>\s*<\/td>/)
     expect(html).toContain("Your offer summary")
     expect(html).toContain("£49.00")
     expect(html).toContain("Recurring monthly total")

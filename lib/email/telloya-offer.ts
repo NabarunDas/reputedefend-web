@@ -10,20 +10,11 @@
  * are blocked. Do not embed Preview URLs or fetch telloya.com from mail clients.
  */
 import {
-  brandColors as telloyaColors,
-  brandName as telloyaName,
-  brandSiteUrl as telloyaSiteUrl,
-  brandTagline as telloyaTagline,
-  telloyaEmailLogoCid,
-  telloyaEmailLogoDisplay,
-} from "../../apps/telloya/lib/brand"
-import { publicLegalDisclosure } from "../legal"
-import {
   customerEmailSecurityNote,
   renderCustomerEmail,
   type CustomerEmailBlock,
-  type CustomerEmailBrand,
 } from "./customer-message"
+import { telloyaCustomerEmailBrand, telloyaFromDisplay } from "./telloya-brand"
 
 export const TELLOYA_OFFER_COMPOSER_CONTRACT_V2 = "TELLOYA_OFFER_COMPOSER_CONTRACT_V2"
 
@@ -72,33 +63,11 @@ export type TelloyaOfferEmail = {
   composerContract: typeof TELLOYA_OFFER_COMPOSER_CONTRACT_V2
 }
 
-function telloyaBrand(): CustomerEmailBrand {
-  const legal = publicLegalDisclosure()
-  return {
-    name: telloyaName,
-    tagline: `${telloyaTagline} — operated by ProfileRelaunch Ltd`,
-    siteUrl: telloyaSiteUrl,
-    logoUrl: telloyaEmailLogoCid,
-    logoWidth: telloyaEmailLogoDisplay.width,
-    logoHeight: telloyaEmailLogoDisplay.height,
+function telloyaBrand() {
+  return telloyaCustomerEmailBrand({
     referenceLabel: "Enquiry",
-    colors: {
-      forest: telloyaColors.forest,
-      green: telloyaColors.green,
-      paper: telloyaColors.paper,
-      muted: telloyaColors.muted,
-      mist: telloyaColors.mist,
-      headerBackground: telloyaColors.forest,
-      headerForeground: "#FFFFFF",
-    },
-    legalLines: [
-      "Telloya is operated by ProfileRelaunch Ltd.",
-      `${legal.companyNumber} ${legal.placeOfRegistration}`,
-      `${legal.registeredOfficeLabel}: ${legal.registeredOfficeInline}`,
-    ],
     htmlComment: TELLOYA_OFFER_COMPOSER_CONTRACT_V2,
-    headerTone: "dark",
-  }
+  })
 }
 
 export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): TelloyaOfferEmail | null {
@@ -198,6 +167,5 @@ function managedNumberDisplay(value?: string | null): string {
 
 /** Branded From display for the verified support mailbox. Stored sender stays the mailbox only. */
 export function telloyaOfferFromDisplay(senderAddress: string): string {
-  if (senderAddress !== "support@profilerelaunch.com") return senderAddress
-  return `Telloya <${senderAddress}>`
+  return telloyaFromDisplay(senderAddress)
 }

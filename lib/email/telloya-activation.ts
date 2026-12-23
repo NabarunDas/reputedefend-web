@@ -1,10 +1,11 @@
 /**
- * Branded preview of the draft activation confirmation.
- * The template stays DRAFT until a separate approval. This composer does not send mail.
+ * Branded preview of the activation confirmation.
+ * Version 1 stays the closed draft. Version 2 is the live-service notice.
+ * Templates stay DRAFT until a separate approval. This composer does not send mail.
  */
 import { createHash } from "node:crypto"
-import { telloyaEmailLogoCid, telloyaEmailLogoDisplay } from "../../apps/telloya/lib/brand"
 import { renderCustomerEmail } from "./customer-message"
+import { telloyaCustomerEmailBrand } from "./telloya-brand"
 
 export type TelloyaActivationPreviewFields = {
   customerName: string | null
@@ -17,6 +18,8 @@ export type TelloyaActivationPreviewFields = {
 }
 
 const CLOSED_SENTENCE = "Live answering stays off."
+export const TELLOYA_ACTIVATION_LIVE_SENTENCE =
+  "Your Telloya receptionist is now answering calls for this location."
 
 function present(value: string | null | undefined, max = 200): string | null {
   if (typeof value !== "string") return null
@@ -32,39 +35,23 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   const templateBody = present(fields.templateBody, 4000)
   const subject = present(fields.templateSubject, 200)
   if (!businessName || !locationName || !recipient || !templateBody || !subject) return null
-  if (!templateBody.includes("Live answering stays off")) return null
+  const live = templateBody.includes(TELLOYA_ACTIVATION_LIVE_SENTENCE)
+  const closed = templateBody.includes("Live answering stays off")
+  if (!live && !closed) return null
   const customerName = present(fields.customerName)
+  const closing = live ? TELLOYA_ACTIVATION_LIVE_SENTENCE : CLOSED_SENTENCE
   const rendered = renderCustomerEmail({
     title: subject,
     caseRef: null,
-    brand: {
-      name: "Telloya",
-      tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
-      siteUrl: "https://telloya.com",
-      logoUrl: telloyaEmailLogoCid,
-      logoWidth: telloyaEmailLogoDisplay.width,
-      logoHeight: telloyaEmailLogoDisplay.height,
-      headerTone: "dark",
-      colors: {
-        forest: "#10261F",
-        green: "#0A6E3C",
-        paper: "#F7F8F3",
-        muted: "#5D6D66",
-        mist: "#A8B8B0",
-        headerBackground: "#0A6E3C",
-        headerForeground: "#FFFFFF",
-      },
-      legalLines: [
-        "Telloya is operated by ProfileRelaunch Ltd.",
-        CLOSED_SENTENCE,
-      ],
+    brand: telloyaCustomerEmailBrand({
       htmlComment: "TELLOYA_ACTIVATION_CONFIRMATION",
-    },
+      extraLegalLines: [closing],
+    }),
     blocks: [
       { type: "paragraph", text: customerName ? `Hello ${customerName},` : "Hello," },
       { type: "paragraph", text: `This note is for ${businessName}, ${locationName}.` },
       { type: "paragraph", text: templateBody },
-      { type: "paragraph", text: CLOSED_SENTENCE },
+      ...(templateBody.includes(closing) ? [] : [{ type: "paragraph" as const, text: closing }]),
     ],
   })
   if (!rendered) return null

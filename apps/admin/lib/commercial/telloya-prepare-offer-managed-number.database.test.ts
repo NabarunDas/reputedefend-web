@@ -78,6 +78,7 @@ beforeAll(async () => {
     "20261223120000_telloya_setup_activation_readiness_v1.sql",
     "20261223140000_telloya_customer_journey_polish_v1.sql",
     "20261223180000_telloya_receptionist_reapproval_v1.sql",
+    "20261223200000_telloya_operational_e2e_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -782,12 +783,12 @@ describe("Telloya prepare-offer Managed Business Number", () => {
     ))[0].n
     expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), blockedOffer.subscriptionId, blockedOffer.version, developOrigin,
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
+    ])).toMatchObject({ status: "queued" })
     expect((await rows<{ n: number }>(
       `select count(*)::int as n from public.communications
        where commercial_subscription_id = $1 and template_key = 'TELLOYA_OFFER'`,
       [blockedOffer.subscriptionId],
-    ))[0].n).toBe(beforeBlocked)
+    ))[0].n).toBe(beforeBlocked + 1)
     const missingCustomer = await rpc<Record<string, unknown>>("telloya_offer_mail_readiness_v1", [
       token, "00000000-0000-4000-8000-00000000f099",
     ])

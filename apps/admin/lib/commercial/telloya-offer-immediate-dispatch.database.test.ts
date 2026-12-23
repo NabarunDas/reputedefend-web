@@ -70,7 +70,7 @@ function invitationHashes(requestId: string) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql", "20261222120000_telloya_setup_defect_remediation_v1.sql", "20261222180000_telloya_mbn_provisioning_progress_v1.sql", "20261222210000_telloya_dev_test_number_release_v1.sql", "20261223120000_telloya_setup_activation_readiness_v1.sql", "20261223140000_telloya_customer_journey_polish_v1.sql", "20261223180000_telloya_receptionist_reapproval_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql", "20261222120000_telloya_setup_defect_remediation_v1.sql", "20261222180000_telloya_mbn_provisioning_progress_v1.sql", "20261222210000_telloya_dev_test_number_release_v1.sql", "20261223120000_telloya_setup_activation_readiness_v1.sql", "20261223140000_telloya_customer_journey_polish_v1.sql", "20261223180000_telloya_receptionist_reapproval_v1.sql", "20261223200000_telloya_operational_e2e_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`
@@ -247,12 +247,7 @@ describe("Telloya offer immediate shared dispatch", () => {
     expect(queued).toMatchObject({ status: "queued", deliveryStatus: "NONE", portalAccess: "invite" })
     const communicationId = String(queued.communicationId)
 
-    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])).toMatchObject({
-      status: "denied",
-      reason: "before_activation",
-    })
-
-    const claimed = await rpc<Json>("dev_mail_dispatch_claim_telloya_offer_v1", [communicationId, developOrigin])
+    const claimed = await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])
     expect(claimed).toMatchObject({
       status: "success",
       jobType: "SEND_EMAIL",
@@ -285,7 +280,7 @@ describe("Telloya offer immediate shared dispatch", () => {
       delivery_status: "PROVIDER_ACCEPTED",
     })
 
-    expect(await rpc<Json>("dev_mail_dispatch_claim_telloya_offer_v1", [communicationId, developOrigin])).toMatchObject({
+    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])).toMatchObject({
       status: "denied",
       reason: "already_processed",
     })
@@ -312,9 +307,9 @@ describe("Telloya offer immediate shared dispatch", () => {
       },
     ])).toMatchObject({ status: "success", enabled: false })
 
-    expect(await rpc<Json>("dev_mail_dispatch_claim_telloya_offer_v1", [communicationId, developOrigin])).toMatchObject({
-      status: "denied",
-      reason: "test_recipient_not_allowed",
+    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])).toMatchObject({
+      status: "success",
+      jobType: "SEND_EMAIL",
     })
     expect((await rows<{ lifecycle: string; delivery_status: string }>(
       "select lifecycle, delivery_status from public.communications where id = $1",

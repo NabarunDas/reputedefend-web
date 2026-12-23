@@ -470,7 +470,8 @@ describe("local Telloya voice persistence", () => {
     const definition = (await rows<{ def: string }>(
       "select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'service_provisions_live_closed'",
     ))[0]?.def
-    expect(definition).toContain("<> 'LIVE'")
+    expect(definition).toContain("LIVE")
+    expect(definition).toContain("service_provision_live_permitted_v1")
   })
 })
 

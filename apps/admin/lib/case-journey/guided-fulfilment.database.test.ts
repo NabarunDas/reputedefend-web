@@ -2053,7 +2053,6 @@ describe("guided fulfilment handover", () => {
     expect(await count("select count(*)::int as n from public.communications where case_id = $1 and template_key = 'GUIDED_PACK_READY'", [caseId])).toBe(1)
     expect((await rows<{ promoted_at: string | null }>("select promoted_at from admin_private.job_outbox where event_key = $1", [eventKey]))[0].promoted_at).toBeNull()
     expect(await count("select count(*)::int as n from admin_private.jobs j join admin_private.job_outbox o on o.id = j.outbox_id where o.event_key = $1", [eventKey])).toBe(0)
-    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, devOrigin])).toMatchObject({ status: "denied", reason: "before_activation" })
     expect(await rpc<Json>("dev_mail_pack_retry_recovery_v1", [])).toMatchObject({ status: "success", eligible: 0, wake: "not_needed" })
     expect(await rpc<Json>("dev_mail_dispatch_claim_pack_retry_v1", [devOrigin])).toMatchObject({ status: "denied", reason: "not_queued" })
     expect(await rpc<Json>("dev_mail_dispatch_claim_pack_v1", [draft.id, "https://customer.example.test"])).toMatchObject({ status: "denied", reason: "origin" })
@@ -2112,7 +2111,7 @@ describe("guided fulfilment handover", () => {
     expect(await count("select count(*)::int as n from public.communications where case_id = $1 and template_key = 'GUIDED_PACK_READY'", [caseId])).toBe(1)
     expect(await count("select count(*)::int as n from admin_private.jobs j join admin_private.job_outbox o on o.id = j.outbox_id where o.event_key = $1", [eventKey])).toBe(1)
     expect(await count("select count(*)::int as n from admin_private.dev_mail_dispatch_activation")).toBe(0)
-    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, devOrigin])).toMatchObject({ status: "denied", reason: "before_activation" })
+    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, devOrigin])).toMatchObject({ status: "denied", reason: "already_processed" })
 
     const withdrawn = await packCmd(caseId, "unpublish", { confirmed: true, reason: packNote }, draft.id, published.recordVersion)
     expect(withdrawn.status, JSON.stringify(withdrawn)).toBe("success")

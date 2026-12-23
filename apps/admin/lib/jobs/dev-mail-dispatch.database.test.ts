@@ -123,10 +123,13 @@ describe("develop mail dispatch", () => {
     expect(sql).not.toContain("DEV_MAIL_ALLOWED_RECIPIENTS")
     expect(sql).not.toContain("PR-26-GHNLB9")
     const before = await rpc<Json>("dev_mail_dispatch_inventory_v1", [origin])
-    expect(before.messages?.find(row => row.communicationId === packMail)).toMatchObject({ eligible: false, reason: "before_activation" })
-    expect(await rpc<Json>("dev_mail_dispatch_recovery_v1", [])).toMatchObject({ status: "success", eligible: 0, wake: "not_needed" })
-    expect(await rpc("dev_mail_dispatch_claim_v1", [packMail, origin])).toMatchObject({ status: "denied", reason: "before_activation" })
-    await db.query("insert into admin_private.dev_mail_dispatch_activation(id, active_from, note) values (1, now() - interval '1 day', 'Disposable activation')")
+    expect(before.messages?.find(row => row.communicationId === packMail)).toMatchObject({ eligible: true, reason: "eligible" })
+    expect(await rpc<Json>("dev_mail_dispatch_recovery_v1", [])).toMatchObject({ status: "success", wake: "not_configured" })
+    await db.query(
+      "insert into admin_private.dev_mail_emergency_pause(id, note) values (1, 'Disposable pause') on conflict (id) do nothing",
+    )
+    expect(await rpc("dev_mail_dispatch_claim_v1", [packMail, origin])).toMatchObject({ status: "denied", reason: "mail_paused" })
+    await db.query("delete from admin_private.dev_mail_emergency_pause where id = 1")
     const inventory = await rpc<Json>("dev_mail_dispatch_inventory_v1", [origin])
     expect(inventory.status).toBe("success")
     expect(inventory.messages?.find(row => row.communicationId === packMail)).toMatchObject({ eligible: true, reason: "eligible", templateKey: "GUIDED_PACK_READY" })

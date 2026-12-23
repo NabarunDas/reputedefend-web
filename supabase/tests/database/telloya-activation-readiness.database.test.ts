@@ -156,9 +156,14 @@ afterAll(async () => { await db.close() })
 
 describe("closed Telloya activation readiness", () => {
   it("keeps the live constraint and evaluates one subscription without opening a release", async () => {
-    expect(await rows<{ name: string | null }>(
-      "select conname as name from pg_constraint where conname = 'service_provisions_live_closed'",
-    )).toEqual([{ name: "service_provisions_live_closed" }])
+    const liveClosed = await rows<{ definition: string | null }>(
+      "select pg_get_constraintdef(oid) as definition from pg_constraint where conname = 'service_provisions_live_closed'",
+    )
+    expect(liveClosed[0]?.definition).toContain("LIVE")
+    expect(liveClosed[0]?.definition).toContain("service_provision_live_permitted_v1")
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from pg_trigger where tgname = 'service_provisions_guard'",
+    )).toEqual([{ n: 1 }])
     const evaluated = await command(adaSubscription, adaLocation, "evaluate")
     expect(evaluated).toMatchObject({
       status: "closed",
@@ -285,7 +290,7 @@ describe("closed Telloya activation readiness", () => {
       templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
       templateStatus: "DRAFT",
     })
-    expect(String(preview.templateBody)).toContain("Live answering stays off.")
+    expect(String(preview.templateBody)).toContain("Your Telloya receptionist is now answering calls for this location.")
     expect(String(preview.businessName)).toBe("Harbour Bakery")
     expect(String(preview.locationName)).toBe("High Street")
     const request = randomUUID()
@@ -300,10 +305,10 @@ describe("closed Telloya activation readiness", () => {
       live: false,
     })
     expect(await rows<{ n: number }>("select count(*)::int as n from public.communications")).toEqual([{ n: beforeMail }])
-    expect(await rows<{ status: string }>(
-      `select status from admin_private.communication_templates
-       where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION'`,
-    )).toEqual([{ status: "DRAFT" }])
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.communication_templates
+       where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION' and status = 'DRAFT'`,
+    )).toEqual([{ n: 2 }])
     expect(await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where status = 'SENT' or delivery_status = 'DELIVERED'",
     )).toEqual([{ n: 0 }])

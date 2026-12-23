@@ -3,14 +3,10 @@
  * Extends existing enquiry email infrastructure with Telloya-specific templates
  */
 
-import {
-  brandColors as telloyaColors,
-  brandName,
-  telloyaEmailLogoCid,
-  telloyaEmailLogoDisplay,
-} from "@/lib/brand"
+import { brandName } from "@/lib/brand"
 import { countryLabel } from "@shared/countries"
-import { renderCustomerEmail, type CustomerEmailBrand } from "@shared/email/customer-message"
+import { renderCustomerEmail } from "@shared/email/customer-message"
+import { telloyaCustomerEmailBrand } from "@shared/email/telloya-brand"
 import { escapeHtml } from "@shared/enquiry-email"
 
 const FIRST_NAME = /^[A-Za-z][A-Za-z'-]{1,39}$/
@@ -34,26 +30,8 @@ export function telloyaCustomerFromAddress(fromEmail: string): string {
   return `Telloya <${mailbox || fromEmail.trim()}>`
 }
 
-function telloyaAcknowledgementBrand(): CustomerEmailBrand {
-  return {
-    name: "Telloya",
-    tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
-    siteUrl: "https://telloya.com",
-    logoUrl: telloyaEmailLogoCid,
-    logoWidth: telloyaEmailLogoDisplay.width,
-    logoHeight: telloyaEmailLogoDisplay.height,
-    referenceLabel: "Your reference",
-    colors: {
-      forest: telloyaColors.forest,
-      green: telloyaColors.green,
-      paper: telloyaColors.paper,
-      muted: telloyaColors.muted,
-      mist: telloyaColors.mist,
-      headerBackground: telloyaColors.forest,
-      headerForeground: "#FFFFFF",
-    },
-    headerTone: "dark",
-  }
+function telloyaAcknowledgementBrand() {
+  return telloyaCustomerEmailBrand({ referenceLabel: "Your reference" })
 }
 
 function brandedSubject(rest: string) {

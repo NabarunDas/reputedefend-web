@@ -4,7 +4,7 @@ import { devEvidenceUploadOriginAllowed } from "./dev-lane"
 import { acceptanceWindowExpired, communicationsSendEnabled } from "./gate"
 import { linkSecretForVersion, materializeInvitationUrl, materializeUploadUrl, prepareCommunicationAccessLink, prepareCustomerInvitationLink, prepareQuoteAcceptanceLink } from "./link"
 import { evidenceBodiesSharePortal } from "./snapshot"
-import { telloyaOfferFromDisplay } from "../../../../lib/email/telloya-offer"
+import { isTelloyaCustomerTemplate, telloyaFromDisplay } from "../../../../lib/email/telloya-brand"
 import { resolveMailProvider, type OutgoingMailProvider } from "./mail"
 
 type LoadedSend = {
@@ -135,8 +135,8 @@ export function sendEmailHandler(env: EnvMap = process.env, provider?: OutgoingM
       }
       const mail = provider ?? resolveMailProvider(env)
       if (mail === "disabled") return { ok: false, retryable: true, error: "Customer mail is not enabled" }
-      const fromAddress = loaded.templateKey === "TELLOYA_OFFER"
-        ? telloyaOfferFromDisplay(loaded.senderAddress)
+      const fromAddress = isTelloyaCustomerTemplate(loaded.templateKey)
+        ? telloyaFromDisplay(loaded.senderAddress)
         : loaded.senderAddress
       const sent = await mail.send({
         idempotencyKey: input.idempotencyKey,

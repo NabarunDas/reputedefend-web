@@ -837,6 +837,43 @@ describe("customer_portal_telloya workspace reads", () => {
     assertNoSecrets(settings)
   })
 
+  it("excludes historic controlled setup tests from operational minutes", async () => {
+    const seeded = await seedActiveLocation()
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_operational_minutes",
+      subscriptionId: seeded.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 120,
+    })
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_controlled_setup",
+      subscriptionId: seeded.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 600,
+    })
+    await lead({
+      environment: ENV,
+      businessId: bakery,
+      locationId: high,
+      providerCallRef: "call_controlled_setup",
+    })
+    await db.query(
+      `update public.telloya_voice_leads
+       set call_scope = 'controlled_telephone_test'
+       where provider_call_ref = 'call_controlled_setup' and environment = $1`,
+      [ENV],
+    )
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(usage.status).toBe("ready")
+    expect((usage.usage as Json).usedMinutes).toBe(2)
+    expect((usage.usage as Json).remainingMinutes).toBe(118)
+    assertNoSecrets(usage)
+  })
+
   it("formats billing periods that cross months and years in Europe/London", async () => {
     const labels = await rows<{ value: string | null }>(
       `select admin_private.customer_portal_telloya_period_label_v1($1::timestamptz, $2::timestamptz) as value`,

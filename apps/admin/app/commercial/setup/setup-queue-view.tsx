@@ -56,6 +56,34 @@ function heldBack(explain: boolean, reason: string) {
   return <Notice tone="warning">{reason}</Notice>
 }
 
+function recordedDevAllocations(item: SetupQueueItem): AllocationLocationProgress[] {
+  return item.allocationProgress?.locations.filter(location =>
+    location.status === "recorded" && location.environment === "dev" && location.e164
+  ) ?? []
+}
+
+function eligibleForTestNumberRelease(status: SetupQueueItem["operationalStatus"]): boolean {
+  return status === "setup_started" || status === "awaiting_verification"
+}
+
+function testNumberReleaseUnavailable(
+  item: SetupQueueItem,
+  providerLane: "dev" | "production" | null,
+  recorded: AllocationLocationProgress[],
+): string | null {
+  if (providerLane !== "dev") return "Test numbers can only be released on the DEV lane."
+  if (item.subscriptionId === null || item.subscriptionVersion === null) {
+    return "Reload this customer before releasing a test number. The subscription record is incomplete."
+  }
+  if (recorded.length === 0) {
+    return "A DEV test number can be released only after it is recorded for this location."
+  }
+  if (!eligibleForTestNumberRelease(item.operationalStatus)) {
+    return "A DEV test number can be released while this location is in setup or awaiting telephone connection verification."
+  }
+  return null
+}
+
 function beginSetupMissing(item: SetupQueueItem): string | null {
   const missing: string[] = []
   if (item.subscriptionId === null) missing.push("subscription")
@@ -933,12 +961,8 @@ export function RecordNumberAllocation({ item, providerLane, explainUnavailable 
 export function ReleaseTestNumber({ item, providerLane, explainUnavailable = false }: { item: SetupQueueItem; providerLane: "dev" | "production" | null; explainUnavailable?: boolean }) {
   const router = useRouter()
   const key = useRef("")
-  const allocation = item.allocationProgress
-  const recorded = allocation?.locations.filter(location => location.status === "recorded" && location.environment === "dev" && location.e164) ?? []
-  const ready = item.operationalStatus === "setup_started"
-    && item.subscriptionId !== null
-    && item.subscriptionVersion !== null
-    && recorded.length > 0
+  const recorded = recordedDevAllocations(item)
+  const unavailable = testNumberReleaseUnavailable(item, providerLane, recorded)
   const [open, setOpen] = useState(false)
   const [locationId, setLocationId] = useState(recorded[0]?.locationId ?? "")
   const [reason, setReason] = useState("")
@@ -946,8 +970,7 @@ export function ReleaseTestNumber({ item, providerLane, explainUnavailable = fal
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
-  if (providerLane !== "dev") return heldBack(explainUnavailable, "Test numbers can only be released on the DEV lane.")
-  if (!ready || !allocation) return heldBack(explainUnavailable, "A DEV test number can be released only after it is recorded for this location.")
+  if (unavailable) return heldBack(explainUnavailable, unavailable)
   const chosen = recorded.find(location => location.locationId === locationId) ?? recorded[0]
   if (!chosen || !chosen.e164) return heldBack(explainUnavailable, "A DEV test number can be released only after it is recorded for this location.")
 

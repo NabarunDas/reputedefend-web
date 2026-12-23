@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
@@ -1934,6 +1934,23 @@ describe("a completed conversation is offered for assessment after sign-in", () 
 })
 
 describe("release test number", () => {
+  const locationId = "a033a000-0000-4000-8000-000000000021"
+  const recordedDevAllocation = {
+    locationId,
+    locationName: "Gloucester",
+    status: "recorded" as const,
+    allocationVersion: 1,
+    configurationVersion: 1,
+    preferenceVersion: 1,
+    provisionVersion: 3,
+    environment: "dev" as const,
+    agentRef: "agent-high-01",
+    e164: "+447380328705",
+    allocationRef: "evidence-high-01",
+    verificationBasis: "OPERATOR_ATTESTED" as const,
+    attestation: "The operator recorded the assigned number.",
+    recordedAt: "2026-11-05T10:00:00.000Z",
+  }
   const allocated: SetupQueueItem = {
     ...item,
     operationalStatus: "setup_started",
@@ -1944,23 +1961,122 @@ describe("release test number", () => {
       recordedCount: 1,
       reviewCount: 0,
       locationCount: 1,
+      locations: [{ ...recordedDevAllocation, locationName: "High Street" }],
+    },
+  }
+  const abcPlumbing: SetupQueueItem = {
+    ...item,
+    reference: "VC-26-W6WUPJ",
+    customerName: "ABC Plumbing",
+    businessName: "ABC Plumbing",
+    locations: [{ locationId, locationName: "Gloucester" }],
+    operationalStatus: "awaiting_verification",
+    customerDisplay: "Awaiting verification",
+    nextAction: "Telephone connection verification",
+    setupStartedAt: "2026-11-04T12:10:00.000Z",
+    preferenceProgress: {
+      confirmedCount: 1,
+      locationCount: 1,
+      locations: [{ locationId, locationName: "Gloucester", confirmed: true, version: 1 }],
+    },
+    checklist: [
+      { key: "payment", label: "Payment confirmed", state: "complete" },
+      { key: "preferences", label: "Business and service preferences", state: "complete" },
+      { key: "agent", label: "AI receptionist configuration", state: "complete" },
+      { key: "number", label: "Telephone number and forwarding", state: "complete" },
+      { key: "test", label: "Test call and verification", state: "complete" },
+      { key: "activation", label: "Service activation", state: "planned" },
+    ],
+    allocationProgress: {
+      recordedCount: 1,
+      reviewCount: 0,
+      locationCount: 1,
+      locations: [recordedDevAllocation],
+    },
+    forwardingProgress: {
+      sharedCount: 1,
+      reviewCount: 0,
+      draftCount: 0,
+      locationCount: 1,
+      locations: [],
+    },
+    testProgress: {
+      passedCount: 1,
+      reviewCount: 0,
+      failedCount: 0,
+      pendingCount: 0,
+      locationCount: 1,
+      locations: [],
+    },
+    demonstrationProgress: {
+      acceptedCount: 1,
+      changesCount: 0,
+      awaitingCount: 0,
+      locationCount: 1,
+      readyForTelephoneVerification: true,
       locations: [{
-        locationId: "a033a000-0000-4000-8000-000000000021",
-        locationName: "High Street",
-        status: "recorded",
-        allocationVersion: 1,
+        locationId,
+        locationName: "Gloucester",
         configurationVersion: 1,
-        preferenceVersion: 1,
-        provisionVersion: 3,
-        environment: "dev",
         agentRef: "agent-high-01",
-        e164: "+447380328705",
-        allocationRef: "evidence-high-01",
-        verificationBasis: "OPERATOR_ATTESTED",
-        attestation: "The operator recorded the assigned number.",
-        recordedAt: "2026-11-05T10:00:00.000Z",
+        internalQa: "passed",
+        demonstrationStatus: "approval_requested",
+        arrangedFor: "2026-12-08T15:00:00.000Z",
+        completedAt: "2026-12-08T15:20:00.000Z",
+        staffNote: null,
+        demonstrationVersion: 3,
+        acceptanceStatus: "accepted",
+        acceptanceComment: null,
+        provisionVersion: 3,
       }],
     },
+    connectionProgress: {
+      verifiedCount: 0,
+      locationCount: 1,
+      forwardingEvidence: "unavailable",
+      dependency: "Telephone connection verification is the current step.",
+      locations: [{
+        locationId,
+        locationName: "Gloucester",
+        configurationVersion: 1,
+        receptionistName: "Alex",
+        agentRef: "agent-high-01",
+        businessNumber: "+441242555010",
+        allocatedNumber: "+447380328705",
+        providerBinding: null,
+        acceptanceStatus: "accepted",
+        forwardingStatus: "shared",
+        forwardingMode: "UNANSWERED",
+        instructionText: "Do not enable call forwarding yet.",
+        verificationStatus: "pending",
+        verificationVersion: 0,
+        failureReason: null,
+        routingVerified: false,
+        callProcessing: "not_recorded",
+        releaseId: null,
+        releaseReady: false,
+        releaseBlockers: ["provider_admission"],
+      }],
+    },
+    activationReadiness: {
+      activationPermitted: false,
+      blocker: "live_activation_closed",
+      requirements: [],
+    },
+  }
+
+  async function confirmRelease(target: SetupQueueItem, fetchMock: ReturnType<typeof vi.fn>) {
+    fireEvent.click(screen.getByRole("button", { name: "Release test number" }))
+    const panel = screen.getByRole("region", { name: `Release DEV test number for ${target.reference}` })
+    fireEvent.change(within(panel).getByLabelText("Audit reason"), {
+      target: { value: "Release this DEV test number so another test customer can receive it." },
+    })
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /DEV test number should be released/ }))
+    fireEvent.click(within(panel).getByRole("button", { name: "Confirm release" }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/commercial/release-test-number")
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole("status")).toHaveTextContent(/Historical records stay/)
   }
 
   it("requires confirmation and an audit reason before releasing a DEV test number", async () => {
@@ -1995,11 +2111,43 @@ describe("release test number", () => {
       staffConfirmed: true,
       confirmRelease: true,
     })
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole("status")).toHaveTextContent(/Historical records stay/)
+  })
+
+  it("offers release for ABC Plumbing while telephone connection verification is current", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ message: "The DEV test number is released. Historical records stay. Register it against another DEV customer with the existing allocation command. The number was not deleted at the provider." }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<ReleaseTestNumber item={abcPlumbing} providerLane="dev" explainUnavailable />)
+    expect(screen.queryByText("A DEV test number can be released only after it is recorded for this location.")).toBeNull()
+    await confirmRelease(abcPlumbing, fetchMock)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      subscriptionId: abcPlumbing.subscriptionId,
+      version: abcPlumbing.subscriptionVersion,
+      locationId,
+      e164: "+447380328705",
+      environment: "dev",
+    })
   })
 
   it("does not offer release on the production lane", () => {
     render(<ReleaseTestNumber item={allocated} providerLane="production" explainUnavailable />)
     expect(screen.queryByRole("button", { name: "Release test number" })).toBeNull()
     expect(screen.getByText("Test numbers can only be released on the DEV lane.")).toBeTruthy()
+  })
+
+  it("explains when no DEV allocation is recorded", () => {
+    render(<ReleaseTestNumber item={{ ...abcPlumbing, allocationProgress: null }} providerLane="dev" explainUnavailable />)
+    expect(screen.queryByRole("button", { name: "Release test number" })).toBeNull()
+    expect(screen.getByText("A DEV test number can be released only after it is recorded for this location.")).toBeTruthy()
+  })
+
+  it("explains when setup has not started", () => {
+    render(<ReleaseTestNumber item={{ ...allocated, operationalStatus: "not_started" }} providerLane="dev" explainUnavailable />)
+    expect(screen.queryByRole("button", { name: "Release test number" })).toBeNull()
+    expect(screen.getByText("A DEV test number can be released while this location is in setup or awaiting telephone connection verification.")).toBeTruthy()
   })
 })

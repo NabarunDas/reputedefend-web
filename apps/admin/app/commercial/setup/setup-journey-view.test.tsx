@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import type { SetupCommandFlags } from "@/lib/commercial/setup-command-flags"
 import { SetupJourneyView } from "./setup-journey-view"
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
 vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ status: "ready" }) })))
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  refresh.mockClear()
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ status: "ready" }) })))
+})
 
 const flags: SetupCommandFlags = {
   beginSetupEnabled: false,
@@ -179,4 +184,249 @@ describe("customer setup journey", () => {
     expect(screen.getByRole("button", { name: "Release test number" })).toBeTruthy()
     expect(screen.getByText(/Historical records stay/)).toBeTruthy()
   })
+
+  it("offers Release test number for ABC Plumbing on the recorded number while connection verification is current", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ message: "The DEV test number is released. Historical records stay. Register it against another DEV customer with the existing allocation command. The number was not deleted at the provider." }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const plumbing = abcPlumbingAtConnection()
+    render(<SetupJourneyView item={plumbing} requestedStage={null} flags={flags} />)
+    expect(screen.getByRole("heading", { name: "Telephone connection verification" })).toBeTruthy()
+    fireEvent.click(screen.getByText(/Full setup journey/))
+    expect(screen.getByRole("link", { name: /Telephone number registration/ })).toHaveTextContent("Complete")
+    expect(screen.getByRole("link", { name: /Controlled internal testing/ })).toHaveTextContent("Complete")
+    expect(screen.getByRole("link", { name: /Customer demonstration and approval/ })).toHaveTextContent("Complete")
+    cleanup()
+    render(<SetupJourneyView item={plumbing} requestedStage="number" flags={flags} />)
+    expect(screen.getByText("Earlier step")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Telephone number registration" })).toBeTruthy()
+    expect(screen.getByText(/\+447380328705/)).toBeTruthy()
+    expect(screen.queryByText("A DEV test number can be released only after it is recorded for this location.")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Release test number" }))
+    fireEvent.change(screen.getByLabelText("Audit reason"), {
+      target: { value: "Release this DEV test number so another test customer can receive it." },
+    })
+    fireEvent.click(screen.getByRole("checkbox", { name: /DEV test number should be released/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Confirm release" }))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    expect(fetchMock.mock.calls.some(call => call[0] === "/api/commercial/release-test-number")).toBe(true)
+    expect(screen.getByRole("status")).toHaveTextContent(/Historical records stay/)
+    cleanup()
+    render(<SetupJourneyView item={abcPlumbingAfterRelease()} requestedStage={null} flags={{ ...flags, recordNumberAllocationEnabled: true }} />)
+    expect(screen.getByText("Current step")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Telephone number registration" })).toBeTruthy()
+    expect(screen.getByText("A DEV test number can be released only after it is recorded for this location.")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Release test number" })).toBeNull()
+  })
+
+  it("does not offer Release test number when the feature flag is off", () => {
+    render(<SetupJourneyView
+      item={abcPlumbingAtConnection()}
+      requestedStage="number"
+      flags={{ ...flags, releaseTestNumberEnabled: false }}
+    />)
+    expect(screen.queryByRole("button", { name: "Release test number" })).toBeNull()
+    expect(screen.queryByText("A DEV test number can be released only after it is recorded for this location.")).toBeNull()
+  })
+
+  it("does not offer Release test number on the production lane", () => {
+    render(<SetupJourneyView
+      item={abcPlumbingAtConnection()}
+      requestedStage="number"
+      flags={{ ...flags, providerLane: "production" }}
+    />)
+    expect(screen.queryByRole("button", { name: "Release test number" })).toBeNull()
+  })
 })
+
+function abcPlumbingAtConnection(): SetupQueueItem {
+  const locationId = "a033a000-0000-4000-8000-000000000021"
+  return item({
+    reference: "VC-26-W6WUPJ",
+    customerName: "ABC Plumbing",
+    businessName: "ABC Plumbing",
+    locations: [{ locationId, locationName: "Gloucester" }],
+    operationalStatus: "awaiting_verification",
+    customerDisplay: "Awaiting verification",
+    nextAction: "Telephone connection verification",
+    connectionMethod: "existing_forwarding",
+    checklist: [
+      { key: "payment", label: "Payment", state: "complete" },
+      { key: "preferences", label: "Preferences", state: "complete" },
+      { key: "agent", label: "Agent", state: "complete" },
+      { key: "number", label: "Number", state: "complete" },
+      { key: "test", label: "Test", state: "complete" },
+      { key: "activation", label: "Activation", state: "planned" },
+    ],
+    preferenceProgress: {
+      confirmedCount: 1,
+      locationCount: 1,
+      locations: [{ locationId, locationName: "Gloucester", confirmed: true, version: 1 }],
+    },
+    allocationProgress: {
+      recordedCount: 1,
+      reviewCount: 0,
+      locationCount: 1,
+      locations: [{
+        locationId,
+        locationName: "Gloucester",
+        status: "recorded",
+        allocationVersion: 1,
+        configurationVersion: 1,
+        preferenceVersion: 1,
+        provisionVersion: 3,
+        environment: "dev",
+        agentRef: "agent-0021",
+        e164: "+447380328705",
+        allocationRef: "evidence-high-01",
+        verificationBasis: "OPERATOR_ATTESTED",
+        attestation: "The operator recorded the assigned number.",
+        recordedAt: "2026-11-05T10:00:00.000Z",
+      }],
+    },
+    forwardingProgress: {
+      sharedCount: 1,
+      reviewCount: 0,
+      draftCount: 0,
+      locationCount: 1,
+      locations: [],
+    },
+    testProgress: {
+      passedCount: 1,
+      reviewCount: 0,
+      failedCount: 0,
+      pendingCount: 0,
+      locationCount: 1,
+      locations: [{
+        locationId,
+        locationName: "Gloucester",
+        status: "passed",
+        configurationVersion: 1,
+        preferenceVersion: 1,
+        provisionVersion: 3,
+        allocationId: "a033a000-0000-4000-8000-000000000071",
+        allocationVersion: 1,
+        e164: "+447380328705",
+        agentRef: "agent-0021",
+        environment: "dev",
+        instructionId: null,
+        instructionVersion: 0,
+        evidenceVersion: 1,
+        latestOutcome: "VERIFIED_PASSED",
+        providerCallId: "call-abc-01",
+      }],
+    },
+    demonstrationProgress: {
+      acceptedCount: 1,
+      changesCount: 0,
+      awaitingCount: 0,
+      locationCount: 1,
+      readyForTelephoneVerification: true,
+      locations: [{
+        locationId,
+        locationName: "Gloucester",
+        configurationVersion: 1,
+        agentRef: "agent-0021",
+        internalQa: "passed",
+        demonstrationStatus: "approval_requested",
+        arrangedFor: "2026-12-08T15:00:00.000Z",
+        completedAt: "2026-12-08T15:20:00.000Z",
+        staffNote: null,
+        demonstrationVersion: 3,
+        acceptanceStatus: "accepted",
+        acceptanceComment: null,
+        provisionVersion: 3,
+      }],
+    },
+    connectionProgress: {
+      verifiedCount: 0,
+      locationCount: 1,
+      forwardingEvidence: "unavailable",
+      dependency: "Telephone connection verification is the current step.",
+      locations: [{
+        locationId,
+        locationName: "Gloucester",
+        configurationVersion: 1,
+        receptionistName: "Alex",
+        agentRef: "agent-0021",
+        businessNumber: "+441242555010",
+        allocatedNumber: "+447380328705",
+        providerBinding: null,
+        acceptanceStatus: "accepted",
+        forwardingStatus: "shared",
+        forwardingMode: "UNANSWERED",
+        instructionText: "Do not enable call forwarding yet.",
+        verificationStatus: "pending",
+        verificationVersion: 0,
+        failureReason: null,
+        routingVerified: false,
+        callProcessing: "not_recorded",
+        releaseId: null,
+        releaseReady: false,
+        releaseBlockers: ["provider_admission"],
+      }],
+    },
+    activationReadiness: {
+      activationPermitted: false,
+      blocker: "live_activation_closed",
+      requirements: [],
+    },
+  })
+}
+
+function abcPlumbingAfterRelease(): SetupQueueItem {
+  const locationId = "a033a000-0000-4000-8000-000000000021"
+  return item({
+    reference: "VC-26-W6WUPJ",
+    customerName: "ABC Plumbing",
+    businessName: "ABC Plumbing",
+    locations: [{ locationId, locationName: "Gloucester" }],
+    operationalStatus: "setup_started",
+    customerDisplay: "Setup in progress",
+    nextAction: "Record provider and number allocation",
+    connectionMethod: "existing_forwarding",
+    checklist: [
+      { key: "payment", label: "Payment", state: "complete" },
+      { key: "preferences", label: "Preferences", state: "complete" },
+      { key: "agent", label: "Agent", state: "complete" },
+      { key: "number", label: "Number", state: "planned" },
+      { key: "test", label: "Test", state: "planned" },
+      { key: "activation", label: "Activation", state: "planned" },
+    ],
+    preferenceProgress: {
+      confirmedCount: 1,
+      locationCount: 1,
+      locations: [{ locationId, locationName: "Gloucester", confirmed: true, version: 1 }],
+    },
+    allocationProgress: {
+      recordedCount: 0,
+      reviewCount: 0,
+      locationCount: 1,
+      locations: [{
+        locationId,
+        locationName: "Gloucester",
+        status: "needed",
+        allocationVersion: 1,
+        configurationVersion: 1,
+        preferenceVersion: 1,
+        provisionVersion: 4,
+        environment: "dev",
+        agentRef: "agent-0021",
+        e164: null,
+        allocationRef: null,
+        verificationBasis: null,
+        attestation: null,
+        recordedAt: null,
+      }],
+    },
+    forwardingProgress: {
+      sharedCount: 0,
+      reviewCount: 0,
+      draftCount: 0,
+      locationCount: 1,
+      locations: [],
+    },
+  })
+}

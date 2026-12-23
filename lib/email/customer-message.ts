@@ -82,6 +82,7 @@ const telloyaConnectionPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\
 const telloyaReceptionistReviewPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/setup\/VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/receptionist$/
 const telloyaSetupHomePattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/setup$/
 const telloyaPaymentsPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/payments$/
+const telloyaDashboardPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/telloya$/
 
 export function trustedActionUrl(value: string): boolean {
   return actionUrlPattern.test(value) && !value.includes("#") && !value.includes("?")
@@ -100,6 +101,7 @@ export function trustedCustomerLink(value: string): boolean {
     || telloyaReceptionistReviewPattern.test(value)
     || telloyaSetupHomePattern.test(value)
     || telloyaPaymentsPattern.test(value)
+    || telloyaDashboardPattern.test(value)
   )
 }
 

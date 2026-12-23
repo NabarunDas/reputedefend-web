@@ -143,6 +143,74 @@ describe("Telloya activation controls over HTTP", () => {
     expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({ p_operation: "suspend", p_location: locationId })
   })
 
+  it("returns the specific outstanding requirement when DEV release is blocked", async () => {
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(false)
+      return Promise.resolve({
+        status: "denied",
+        reason: "prerequisites_outstanding",
+        live: false,
+        activationPermitted: false,
+        unmetRequirement: "entitlement",
+        nextAction: "This location has no eligible Telloya entitlement for the current verified payment period. Eligibility is not service activation. Live answering stays off.",
+        requirements: [{
+          id: "entitlement",
+          label: "Paid Telloya entitlement",
+          status: "outstanding",
+          explanation: "This location has no eligible Telloya entitlement for the current verified payment period. Eligibility is not service activation. Live answering stays off.",
+        }],
+      })
+    })
+    const response = await POST(req({
+      operation: "release",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      environment: "dev",
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      reason: "prerequisites_outstanding",
+      unmetRequirement: "entitlement",
+      message: "This location has no eligible Telloya entitlement for the current verified payment period. Eligibility is not service activation. Live answering stays off.",
+      live: false,
+    })
+  })
+
+  it("names the outstanding grant when a constrained DEV release is refused", async () => {
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(false)
+      return Promise.resolve({
+        status: "denied",
+        reason: "live_constraint_present",
+        live: false,
+        activationPermitted: false,
+        unmetRequirement: "dev_grant",
+        nextAction: "No valid named DEV operational grant is open. Unsuccessful and expired grants cannot admit calls.",
+        requirements: [{
+          id: "dev_grant",
+          label: "DEV operational grant",
+          status: "outstanding",
+          explanation: "No valid named DEV operational grant is open. Unsuccessful and expired grants cannot admit calls.",
+        }],
+      })
+    })
+    const response = await POST(req({
+      operation: "release",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      environment: "dev",
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      reason: "live_constraint_present",
+      unmetRequirement: "dev_grant",
+      message: "No valid named DEV operational grant is open. Unsuccessful and expired grants cannot admit calls.",
+      live: false,
+    })
+  })
+
   it("reports that a customer release stays closed", async () => {
     mocks.rpc.mockImplementation((name: string) => {
       if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(false)

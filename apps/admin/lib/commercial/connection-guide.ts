@@ -64,12 +64,14 @@ const CONNECTION_ACTION: Record<string, { label: string; hash: string }> = {
 const ADMIN_REQUIREMENTS = new Set([
   "payment",
   "entitlement",
+  "subscription",
   "preferences",
   "configuration",
   "allocation",
   "business_number",
   "safe_instruction",
   "internal_qa",
+  "dev_grant",
 ])
 
 const CUSTOMER_REQUIREMENTS = new Set(["acceptance"])

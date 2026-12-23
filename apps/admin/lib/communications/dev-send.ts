@@ -1,6 +1,6 @@
 import "server-only"
 import { NextRequest, NextResponse } from "next/server"
-import { backend, tokenHash, validToken } from "../auth/backend"
+import { backend, sessionFromToken, tokenHash, validToken } from "../auth/backend"
 import { authConfig, sessionCookie } from "../auth/config"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
@@ -170,6 +170,18 @@ export async function devSendEmailCommand(
   if (provider === "disabled") return reply(sendDisabledReason(), 403)
 
   try {
+    const session = await sessionFromToken(token)
+    if (!session?.userId || !session.createdAt || !session.expiresAt) {
+      return reply("Your session has ended. Please sign in again.", 401)
+    }
+    const expiresAt = Date.parse(session.expiresAt)
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      return reply("Your session has ended. Please sign in again.", 401)
+    }
+    const signedInAt = Date.parse(session.createdAt)
+    if (!Number.isFinite(signedInAt) || signedInAt < Date.now() - 30 * 60 * 1000) {
+      return reply("Sign out and sign in with a new email code, then try again within 30 minutes.", 403)
+    }
     const attached = await attachBrandedReceptionistReviewMail(fields.communicationId)
     if (attached === "failed") {
       return reply("The branded review notice could not be attached. The mail provider was not called. Confirm and process this same queued email again.", 409)

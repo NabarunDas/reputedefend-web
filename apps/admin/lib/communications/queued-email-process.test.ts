@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { queuedEmailNeedsProcessing } from "./model"
+import { deliveryLabel, queuedEmailNeedsProcessing } from "./model"
 
 describe("queued email processing", () => {
   it("offers processing only while delivery still needs a send or retry", () => {
@@ -9,5 +9,23 @@ describe("queued email processing", () => {
     expect(queuedEmailNeedsProcessing({ lifecycle: "QUEUED", deliveryStatus: "PROVIDER_ACCEPTED" })).toBe(false)
     expect(queuedEmailNeedsProcessing({ lifecycle: "QUEUED", deliveryStatus: "BOUNCED" })).toBe(false)
     expect(queuedEmailNeedsProcessing({ lifecycle: "REVIEWED", deliveryStatus: "NONE" })).toBe(false)
+  })
+
+  it("distinguishes a missing branded attach from provider delivery failure", () => {
+    expect(deliveryLabel({
+      deliveryStatus: "NONE",
+      legacyStatus: null,
+      contentLocked: false,
+    })).toBe("Branded notice not attached")
+    expect(deliveryLabel({
+      deliveryStatus: "NONE",
+      legacyStatus: null,
+      contentLocked: true,
+    })).toBe("Not sent")
+    expect(deliveryLabel({
+      deliveryStatus: "FAILED",
+      legacyStatus: null,
+      contentLocked: true,
+    })).toBe("Failed")
   })
 })

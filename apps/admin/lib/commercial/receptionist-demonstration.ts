@@ -6,9 +6,8 @@ import { backend, tokenHash, validToken } from "../auth/backend"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
-import { composeTelloyaReceptionistReviewEmail } from "../../../../lib/email/telloya-receptionist-review"
 import { dispatchQueuedTelloyaReceptionistReviewMail } from "../communications/central-dispatch"
-import { devCustomerPortalOrigin } from "../communications/dev-lane"
+import { attachBrandedReceptionistReviewMail } from "../communications/receptionist-review-mail"
 import { demonstrationCommandPayload } from "./receptionist-demonstration-payload"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
@@ -92,18 +91,23 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
     })
     if (result.status === "ok") {
       let dispatch: string | undefined
-      if (operation === "request_approval" && result.notification === "queued") {
+      if (
+        operation === "request_approval"
+        && (result.notification === "queued" || result.notification === "already_queued")
+      ) {
         try {
           const noticeId = await backend().rpc<string | null>("admin_receptionist_review_notice_id_v1", {
             p_subscription: body.subscriptionId,
           })
           if (isUuid(noticeId)) {
-            try {
-              await attachBrandedReceptionistReviewMail(noticeId)
-            } catch {
-              // Unlocked stubs are not claimed. Dispatch still uses the queued notice.
+            const attached = await attachBrandedReceptionistReviewMail(noticeId)
+            if (attached === "already_decided") {
+              dispatch = "already_decided"
+            } else if (attached === "failed") {
+              dispatch = "attach_failed"
+            } else {
+              dispatch = await dispatchQueuedTelloyaReceptionistReviewMail(noticeId)
             }
-            dispatch = await dispatchQueuedTelloyaReceptionistReviewMail(noticeId)
           }
         } catch {
           dispatch = "unavailable"
@@ -113,19 +117,7 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
         ? "Demonstration arranged. This does not start a call or ask the customer to approve it yet."
         : operation === "complete"
           ? "Demonstration recorded. Ask the customer to approve this receptionist when you are ready."
-          : result.notification === "queued"
-            ? dispatch === "accepted"
-              ? "The review notice was submitted through the existing development mail path. Queued is not delivered."
-              : dispatch === "disabled"
-                ? "The review notice is queued for the allowlisted development recipient. Automatic dispatch is not open on this deployment."
-                : "The review notice is queued for the allowlisted development recipient. The mail provider has not confirmed delivery."
-            : result.notification === "already_queued"
-              ? "The review notice is already queued for this demonstration. A second notice was not created."
-              : result.notification === "already_decided"
-              ? "This receptionist has already been reviewed for this configuration. A further approval notice was not queued."
-              : result.notification === "recipient_not_allowed"
-              ? "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
-              : "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."
+          : reviewNoticeMessage(result.notification, dispatch)
       return NextResponse.json({ message, ...result, ...(dispatch ? { dispatch } : {}) }, { headers: privateResponseHeaders })
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
@@ -186,37 +178,32 @@ export async function adminRevisePublishedConfiguration(request: NextRequest) {
   }
 }
 
-type ReceptionistReviewMailContext = {
-  status?: string
-  locked?: boolean
-  customerName?: string | null
-  businessName?: string | null
-  locationName?: string | null
-  publicRef?: string | null
-}
-
-async function attachBrandedReceptionistReviewMail(communicationId: string): Promise<void> {
-  const origin = devCustomerPortalOrigin()
-  if (!origin) return
-  const context = await backend().rpc<ReceptionistReviewMailContext>("admin_receptionist_review_mail_context_v1", {
-    p_communication: communicationId,
-  })
-  if (context?.status !== "ready" || context.locked === true) return
-  if (typeof context.publicRef !== "string" || typeof context.businessName !== "string") return
-  const composed = composeTelloyaReceptionistReviewEmail({
-    customerName: context.customerName ?? null,
-    businessName: context.businessName,
-    locationName: context.locationName ?? null,
-    reviewHref: `${origin}/portal/onboarding/setup/${context.publicRef}/receptionist`,
-  })
-  if (!composed) return
-  await backend().rpc("admin_receptionist_review_mail_attach_v1", {
-    p_communication: communicationId,
-    p_origin: origin,
-    p_subject: composed.subject,
-    p_text: composed.text,
-    p_html: composed.html,
-  })
+function reviewNoticeMessage(notification: unknown, dispatch?: string): string {
+  if (notification === "already_decided" || dispatch === "already_decided") {
+    return "This receptionist has already been reviewed for this configuration. A further approval notice was not queued."
+  }
+  if (notification === "recipient_not_allowed") {
+    return "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
+  }
+  if (notification !== "queued" && notification !== "already_queued") {
+    return "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."
+  }
+  const duplicate = notification === "already_queued"
+    ? " A second notice was not created."
+    : ""
+  if (dispatch === "attach_failed") {
+    return `The branded review notice is queued for the allowlisted development recipient. It is not attached yet, so the mail provider was not called. Process this same queued email from Communications to retry.${duplicate}`
+  }
+  if (dispatch === "accepted") {
+    return `The review notice was submitted through the existing development mail path. Queued is not delivered.${duplicate}`
+  }
+  if (dispatch === "disabled") {
+    return `The review notice is queued for the allowlisted development recipient. Automatic dispatch is not open on this deployment.${duplicate}`
+  }
+  if (duplicate && dispatch !== "unavailable") {
+    return "The review notice is already queued for this demonstration. A second notice was not created."
+  }
+  return `The review notice is queued for the allowlisted development recipient. The mail provider has not confirmed delivery.${duplicate}`
 }
 
 function exactText(value: unknown, min: number, max: number): string | null {

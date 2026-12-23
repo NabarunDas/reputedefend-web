@@ -752,7 +752,11 @@ export function TelloyaEnquiryDetailView({
           <dl className="telloya-facts">
             {capturedText(enquiry.serviceRequested) ? <div><dt>Service requested</dt><dd>{enquiry.serviceRequested}</dd></div> : null}
             {capturedText(enquiry.jobLocation) ? <div><dt>Job location</dt><dd>{enquiry.jobLocation}</dd></div> : null}
-            {enquiry.followUpRequested === true ? <div><dt>Follow-up</dt><dd>Requested</dd></div> : null}
+            {enquiry.followUpRequested === true
+              ? <div><dt>Follow-up</dt><dd>Requested</dd></div>
+              : enquiry.followUpRequested === false
+                ? <div><dt>Follow-up</dt><dd>Follow-up not requested</dd></div>
+                : null}
             <div>
               <dt>Capture</dt>
               <dd>

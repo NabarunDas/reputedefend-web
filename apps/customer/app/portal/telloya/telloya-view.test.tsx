@@ -152,6 +152,14 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Mark resolved" })).toBeTruthy()
 
+    rerender(<TelloyaEnquiryDetailView enquiry={{ ...enquiry!, followUpRequested: false }} />)
+    expect(screen.getByText("Follow-up not requested")).toBeTruthy()
+    expect(screen.queryByText("Requested", { exact: true })).toBeNull()
+
+    rerender(<TelloyaEnquiryDetailView enquiry={{ ...enquiry!, followUpRequested: null }} />)
+    expect(screen.queryByText("Follow-up not requested")).toBeNull()
+    expect(screen.queryByText("Requested", { exact: true })).toBeNull()
+
     rerender(<TelloyaUsageSetupPanel />)
     expect(screen.getByRole("heading", { name: "Usage & billing" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "View payments and receipts" })).toHaveAttribute("href", "/portal/payments?product=telloya")

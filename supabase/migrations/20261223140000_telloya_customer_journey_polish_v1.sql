@@ -4,13 +4,16 @@
 -- appliedToDev stays false until a human applies this file.
 --
 -- Newly queued SETUP_RECEPTIONIST_REVIEW notices stay unlocked until App
--- attaches a branded absolute Setup Centre link. Historical locked snapshots
--- are not rewritten. Enquiry mail context can include the customer name and
--- urgency when those values were captured. Voice health treats an analysed
--- internal QA or operational call as complete without a controlled-test
--- summary row. This file does not send mail, resend historical notices,
--- change provider routing, allocate numbers, weaken forwarding verification,
--- or turn answering on.
+-- attaches a branded absolute Setup Centre link. Attachment can be retried on
+-- the same communication, including Process queued email. Historical locked
+-- snapshots are not rewritten and delivered messages are not resent. Enquiry
+-- mail context can include the customer name and urgency when those values
+-- were captured. Voice health treats an analysed internal QA or operational
+-- call as complete without a controlled-test summary row. A stored or call
+-- summary is shown only when that text exists. Operational notice status
+-- comes from the enquiry notification intent. This file does not send mail,
+-- resend historical notices, change provider routing, allocate numbers,
+-- weaken forwarding verification, or turn answering on.
 
 BEGIN;
 
@@ -361,6 +364,9 @@ BEGIN
   THEN
     RETURN jsonb_build_object('status', 'not_queued');
   END IF;
+  IF admin_private.telloya_receptionist_review_mail_ready_v1(comm.id) = 'review_already_decided' THEN
+    RETURN jsonb_build_object('status', 'already_decided', 'communicationId', comm.id);
+  END IF;
   IF comm.content_locked IS TRUE THEN
     RETURN jsonb_build_object('status', 'locked', 'communicationId', comm.id);
   END IF;
@@ -385,6 +391,7 @@ BEGIN
       body_text = p_text,
       body_html = p_html,
       content_locked = true,
+      error_message = NULL,
       record_version = record_version + 1,
       updated_at = pg_catalog.now()
   WHERE id = comm.id
@@ -402,6 +409,133 @@ REVOKE ALL ON FUNCTION public.admin_receptionist_review_mail_attach_v1(uuid, tex
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_receptionist_review_mail_attach_v1(uuid, text, text, text, text)
   TO service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_receptionist_review_mail_mark_attach_failed_v1(p_communication uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  comm public.communications;
+BEGIN
+  IF p_communication IS NULL THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  SELECT * INTO comm
+  FROM public.communications
+  WHERE id = p_communication
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'missing');
+  END IF;
+  IF comm.template_key IS DISTINCT FROM 'SETUP_RECEPTIONIST_REVIEW'
+    OR comm.lifecycle IS DISTINCT FROM 'QUEUED'
+    OR comm.delivery_status IS DISTINCT FROM 'NONE'
+    OR comm.first_provider_attempt_at IS NOT NULL
+  THEN
+    RETURN jsonb_build_object('status', 'not_queued');
+  END IF;
+  IF admin_private.telloya_receptionist_review_mail_ready_v1(comm.id) = 'review_already_decided' THEN
+    RETURN jsonb_build_object('status', 'already_decided', 'communicationId', comm.id);
+  END IF;
+  IF comm.content_locked IS TRUE THEN
+    RETURN jsonb_build_object('status', 'locked', 'communicationId', comm.id);
+  END IF;
+  UPDATE public.communications
+  SET error_message = 'Branded review notice could not be attached. The mail provider was not called.',
+      record_version = record_version + 1,
+      updated_at = pg_catalog.now()
+  WHERE id = comm.id
+    AND content_locked IS FALSE
+    AND lifecycle = 'QUEUED'
+    AND delivery_status = 'NONE'
+    AND first_provider_attempt_at IS NULL;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'conflict');
+  END IF;
+  RETURN jsonb_build_object('status', 'recorded', 'communicationId', comm.id);
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.admin_receptionist_review_mail_mark_attach_failed_v1(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_receptionist_review_mail_mark_attach_failed_v1(uuid)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.receptionist_review_notice_status_v1(p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  sub public.commercial_subscriptions;
+  communication public.communications;
+  template_ready boolean;
+  recipient text;
+  allowed boolean;
+  status text;
+  portal_path text;
+BEGIN
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  IF sub.id IS NULL THEN
+    RETURN jsonb_build_object('status', 'none', 'portalPath', null, 'duplicatePrevented', false);
+  END IF;
+  portal_path := CASE
+    WHEN sub.public_ref ~ '^VC-[0-9]{2}-[A-Z0-9]{6}$'
+      THEN '/portal/onboarding/setup/' || sub.public_ref || '/receptionist'
+    ELSE NULL
+  END;
+  SELECT mail.* INTO communication
+  FROM admin_private.commercial_receptionist_demonstrations demo
+  JOIN public.communications mail ON mail.id = demo.notification_communication_id
+  WHERE demo.subscription_id = sub.id
+  ORDER BY mail.created_at DESC
+  LIMIT 1;
+  IF communication.id IS NOT NULL THEN
+    status := CASE
+      WHEN communication.delivery_status = 'DELIVERED' THEN 'delivered'
+      WHEN communication.delivery_status IN ('FAILED', 'BOUNCED', 'TRANSIENT_BOUNCE', 'UNDETERMINED_BOUNCE', 'COMPLAINED', 'SUPPRESSED') THEN 'failed'
+      WHEN communication.delivery_status IN ('PROVIDER_ACCEPTED', 'ACCEPTANCE_UNKNOWN') THEN 'sent'
+      WHEN communication.lifecycle = 'CANCELLED' THEN 'failed'
+      WHEN communication.content_locked IS NOT TRUE AND communication.delivery_status = 'NONE' THEN 'attach_pending'
+      ELSE 'queued'
+    END;
+    RETURN jsonb_build_object(
+      'status', status,
+      'portalPath', portal_path,
+      'duplicatePrevented', status IN ('queued', 'attach_pending', 'sent', 'delivered')
+    );
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_receptionist_demonstrations demo
+    WHERE demo.subscription_id = sub.id AND demo.status = 'approval_requested'
+  ) THEN
+    RETURN jsonb_build_object('status', 'none', 'portalPath', portal_path, 'duplicatePrevented', false);
+  END IF;
+  SELECT EXISTS (
+    SELECT 1 FROM admin_private.communication_templates template
+    WHERE template.template_key = 'SETUP_RECEPTIONIST_REVIEW' AND template.status = 'APPROVED'
+  ) INTO template_ready;
+  IF NOT template_ready THEN
+    RETURN jsonb_build_object('status', 'template_approval_required', 'portalPath', portal_path, 'duplicatePrevented', false);
+  END IF;
+  SELECT admin_private.normalize_email_v1(email) INTO recipient FROM public.customers WHERE id = sub.customer_id;
+  allowed := recipient IS NOT NULL
+    AND admin_private.contact_verified_v1(sub.customer_id, 'email')
+    AND admin_private.telloya_offer_mail_test_recipient_permitted_v1(sub.customer_id, recipient);
+  RETURN jsonb_build_object(
+    'status', CASE WHEN allowed THEN 'not_queued' ELSE 'recipient_not_allowed' END,
+    'portalPath', portal_path,
+    'duplicatePrevented', false
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.receptionist_review_notice_status_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.admin_telloya_voice_health_v1(
   p_token text,
@@ -499,16 +633,22 @@ BEGIN
             ), '[]'::jsonb) AS "diagnosticReasons",
             ref.last_at AS "lastObservedAt",
             lead.duration_seconds AS "durationSeconds",
+            (summary.id IS NOT NULL) AS "summaryStored",
             (
-              summary.id IS NOT NULL
-              OR (
-                lead.summary IS NOT NULL
-                AND btrim(lead.summary) <> ''
-                AND lead.summary IS DISTINCT FROM 'Awaiting analysis.'
-              )
-            ) AS "summaryStored",
+              lead.summary IS NOT NULL
+              AND btrim(lead.summary) <> ''
+              AND lead.summary IS DISTINCT FROM 'Awaiting analysis.'
+            ) AS "summaryOnCall",
             lead.call_scope AS scope,
-            communication.delivery_status AS "noticeStatus",
+            CASE
+              WHEN lead.call_scope = 'controlled_telephone_test' AND communication.delivery_status IS NOT NULL
+                THEN communication.delivery_status
+              WHEN enquiry_notice.intent_status LIKE 'skipped_%' THEN enquiry_notice.intent_status
+              WHEN enquiry_notice.intent_status = 'failed' THEN COALESCE(enquiry_notice.enquiry_delivery, 'failed')
+              WHEN enquiry_notice.enquiry_delivery IS NOT NULL THEN enquiry_notice.enquiry_delivery
+              WHEN enquiry_notice.intent_status IS NOT NULL THEN enquiry_notice.intent_status
+              ELSE communication.delivery_status
+            END AS "noticeStatus",
             CASE
               WHEN EXISTS (
                 SELECT 1 FROM public.telloya_voice_event_receipts receipt
@@ -580,6 +720,12 @@ BEGIN
             ON notice.summary_id = summary.id
           LEFT JOIN public.communications communication
             ON communication.id = notice.communication_id
+          LEFT JOIN LATERAL (
+            SELECT intent.status AS intent_status, enquiry_comm.delivery_status AS enquiry_delivery
+            FROM admin_private.telloya_enquiry_notification_intents intent
+            LEFT JOIN public.communications enquiry_comm ON enquiry_comm.id = intent.communication_id
+            WHERE intent.lead_id = lead.id
+          ) enquiry_notice ON true
           UNION ALL
           SELECT
             'admission'::text,
@@ -592,6 +738,7 @@ BEGIN
             '[]'::jsonb,
             admission.created_at,
             NULL::integer,
+            false,
             false,
             NULL::text,
             NULL::text,
@@ -620,7 +767,7 @@ GRANT EXECUTE ON FUNCTION public.admin_telloya_voice_health_v1(text, integer)
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_telloya_voice_health_v1(text, integer) IS
-  'Bounded read of voice receipts, diagnostics, and admissions for the last 7 days. Ended plus analysed is complete even without a controlled-test summary row. Internal QA, controlled tests and operational customer calls are labelled separately. An unbound admission is not a call. Caller numbers, transcripts and credentials are not returned.';
+  'Bounded read of voice receipts, diagnostics, and admissions for the last 7 days. Ended plus analysed is complete even without a controlled-test summary row. A stored or call summary is shown only when that text exists. Internal QA, controlled tests and operational customer calls are labelled separately. Operational notice status comes from the enquiry notification intent. An unbound admission is not a call. Caller numbers, transcripts and credentials are not returned.';
 
 NOTIFY pgrst, 'reload schema';
 

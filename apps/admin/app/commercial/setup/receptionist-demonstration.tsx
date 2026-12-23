@@ -19,6 +19,7 @@ function uncertain(status: number): boolean {
 function noticeCopy(notice: ReviewNotice | null | undefined): string | null {
   if (!notice || notice.status === "none") return null
   if (notice.status === "queued") return "The review notice is queued. Queued is not sent or delivered, and another notice is not created."
+  if (notice.status === "attach_pending") return "The branded review notice is not attached yet. The mail provider was not called. Process this same queued email from Communications to retry. A second notice is not created."
   if (notice.status === "sent") return "The mail provider accepted the review notice. Delivery is not confirmed, and another notice is not created."
   if (notice.status === "delivered") return "The review notice was delivered. Another notice is not created."
   if (notice.status === "failed") return "The review notice failed. A replacement can be queued. It is not sent from this page."

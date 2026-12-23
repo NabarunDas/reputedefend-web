@@ -15,12 +15,25 @@ export function voiceHealthScopeLabel(scope: string | null): string | null {
   return scope
 }
 
-export function voiceHealthSummaryLabel(stored: boolean, lifecycle: string): string {
+export function voiceHealthSummaryLabel(stored: boolean, onCall: boolean): string {
   if (stored) return "Stored"
-  if (lifecycle === "Internal QA complete" || lifecycle === "Controlled test processed" || lifecycle === "Processed") {
-    return "Recorded on the call"
-  }
+  if (onCall) return "Recorded on the call"
   return "Not recorded"
+}
+
+export function voiceHealthNoticeLabel(status: string | null, scope: string | null): string {
+  if (status == null) return "Not queued"
+  if (status === "skipped_test") return scope === "admin_web_qa" ? "Skipped (internal QA)" : "Skipped (controlled test)"
+  if (status === "skipped_not_actionable") return "Skipped (not actionable)"
+  if (status === "skipped_unverified") return "Skipped (unverified recipient)"
+  if (status === "skipped_draft_template") return "Skipped (draft template)"
+  if (status.startsWith("skipped_")) return "Skipped"
+  if (status === "failed") return "Failed"
+  if (status === "pending") return "Pending"
+  if (status === "queued") return "Queued"
+  if (status === "accepted") return "Accepted"
+  if (status === "delivered") return "Delivered"
+  return status
 }
 
 function when(value: string | null): string {
@@ -75,8 +88,8 @@ export function VoiceIntegrationHealth({ health }: { health: VoiceHealth | null 
                   <td>{when(call.lastObservedAt)}<br /><span className="muted">{call.receipts.map(receipt => `${receipt.event} ${receipt.status}`).join(", ") || "No receipt"}{call.diagnosticReasons.length ? ` · ${call.diagnosticReasons.join(", ")}` : ""}</span></td>
                   <td>{call.lifecycle}</td>
                   <td>{call.durationSeconds == null ? "Not recorded" : `${call.durationSeconds}s`}</td>
-                  <td>{voiceHealthSummaryLabel(call.summaryStored, call.lifecycle)}</td>
-                  <td>{call.noticeStatus ?? "Not queued"}</td>
+                  <td>{voiceHealthSummaryLabel(call.summaryStored, call.summaryOnCall)}</td>
+                  <td>{voiceHealthNoticeLabel(call.noticeStatus, call.scope)}</td>
                 </tr>
                 )
               })}

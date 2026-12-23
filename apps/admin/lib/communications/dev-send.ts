@@ -10,6 +10,7 @@ import type { EnvMap } from "../jobs/config"
 import { communicationsSendEnabled, sendDisabledReason } from "./gate"
 import { sendEmailHandler } from "./handler"
 import { resolveMailProvider, type OutgoingMailProvider } from "./mail"
+import { attachBrandedReceptionistReviewMail } from "./receptionist-review-mail"
 
 const CLAIM = "admin_dev_send_email_claim_v1"
 const reply = (message: string, status = 200) => NextResponse.json({ message }, { status, headers: privateResponseHeaders })
@@ -169,6 +170,13 @@ export async function devSendEmailCommand(
   if (provider === "disabled") return reply(sendDisabledReason(), 403)
 
   try {
+    const attached = await attachBrandedReceptionistReviewMail(fields.communicationId)
+    if (attached === "failed") {
+      return reply("The branded review notice could not be attached. The mail provider was not called. Confirm and process this same queued email again.", 409)
+    }
+    if (attached === "already_decided") {
+      return reply("This receptionist has already been reviewed. The queued notice was not sent.", 409)
+    }
     const claimed = await backend().rpc<DevSendClaim>(CLAIM, {
       p_token: tokenHash(token),
       p_request: requestId,

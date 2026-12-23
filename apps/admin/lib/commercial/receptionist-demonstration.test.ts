@@ -4,6 +4,7 @@ import { NextRequest } from "next/server"
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   dispatch: vi.fn<(...args: unknown[]) => Promise<string>>(async () => "disabled"),
+  attach: vi.fn<(...args: unknown[]) => Promise<string>>(async () => "attached"),
 }))
 
 vi.mock("@/lib/auth/backend", async original => ({
@@ -21,6 +22,12 @@ vi.mock("@/lib/communications/central-dispatch", async original => ({
 vi.mock("../communications/central-dispatch", async original => ({
   ...await original<typeof import("../communications/central-dispatch")>(),
   dispatchQueuedTelloyaReceptionistReviewMail: (...args: unknown[]) => mocks.dispatch(...args),
+}))
+vi.mock("@/lib/communications/receptionist-review-mail", () => ({
+  attachBrandedReceptionistReviewMail: (...args: unknown[]) => mocks.attach(...args),
+}))
+vi.mock("../communications/receptionist-review-mail", () => ({
+  attachBrandedReceptionistReviewMail: (...args: unknown[]) => mocks.attach(...args),
 }))
 
 import { POST } from "@/app/api/commercial/receptionist-demonstration/route"
@@ -65,7 +72,9 @@ beforeEach(() => {
   vi.stubEnv("VERCEL_ENV", "development")
   mocks.rpc.mockReset()
   mocks.dispatch.mockReset()
+  mocks.attach.mockReset()
   mocks.dispatch.mockResolvedValue("accepted")
+  mocks.attach.mockResolvedValue("attached")
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -85,56 +94,68 @@ describe("receptionist demonstration HTTP", () => {
       notification: "queued",
       dispatch: "accepted",
     })
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
     expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
   })
 
-  it("attaches a branded absolute review notice before dispatch on the develop portal origin", async () => {
-    vi.stubEnv("VERCEL_BRANCH_URL", "profilerelaunch-admin-git-develop-acme.vercel.app")
+  it("does not dispatch when branded attachment fails and keeps the existing communication", async () => {
+    mocks.attach.mockResolvedValue("failed")
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "admin_commercial_receptionist_demonstration_v1") {
         return { status: "ok", notification: "queued", demonstrationVersion: 3 }
       }
       if (name === "admin_receptionist_review_notice_id_v1") return communicationId
-      if (name === "admin_receptionist_review_mail_context_v1") {
-        return {
-          status: "ready",
-          customerName: "Alex Willowbrook",
-          businessName: "Willowbrook Plumbing",
-          locationName: "Workshop",
-          publicRef: "VC-26-W6WUPJ",
-        }
-      }
-      if (name === "admin_receptionist_review_mail_attach_v1") return { status: "attached" }
       throw new Error(name)
     })
     const response = await POST(req(approval))
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ dispatch: "accepted" })
-    expect(mocks.rpc).toHaveBeenCalledWith("admin_receptionist_review_mail_context_v1", {
-      p_communication: communicationId,
+    const body = await response.json()
+    expect(body).toMatchObject({
+      notification: "queued",
+      dispatch: "attach_failed",
     })
-    const attach = mocks.rpc.mock.calls.find(call => call[0] === "admin_receptionist_review_mail_attach_v1")
-    const payload = (attach?.[1] ?? {}) as Record<string, string>
-    expect(payload).toMatchObject({
-      p_communication: communicationId,
-      p_origin: "https://profilerelaunch-customer-git-develop-acme.vercel.app",
+    expect(body.message).toContain("mail provider was not called")
+    expect(body.message).toContain("Process this same queued email")
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+  })
+
+  it("retries branded attachment on the existing queued notice and does not create a second one", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_commercial_receptionist_demonstration_v1") {
+        return { status: "ok", notification: "already_queued", demonstrationVersion: 3 }
+      }
+      if (name === "admin_receptionist_review_notice_id_v1") return communicationId
+      throw new Error(name)
     })
-    expect(payload.p_html).toContain("Hello Alex Willowbrook,")
-    expect(payload.p_html).toContain("Review your receptionist")
-    expect(payload.p_html).toContain(
-      "https://profilerelaunch-customer-git-develop-acme.vercel.app/portal/onboarding/setup/VC-26-W6WUPJ/receptionist",
-    )
-    expect(payload.p_text).toContain("Your telephone service is not live yet")
+    const response = await POST(req(approval))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body).toMatchObject({
+      notification: "already_queued",
+      dispatch: "accepted",
+    })
+    expect(body.message).toContain("A second notice was not created.")
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
     expect(mocks.dispatch).toHaveBeenCalledWith(communicationId)
   })
 
-  it("does not dispatch a second notice when the current demonstration is already queued", async () => {
-    mocks.rpc.mockResolvedValue({ status: "ok", notification: "already_queued", demonstrationVersion: 3 })
+  it("does not dispatch a second notice when attachment of the existing queued notice still fails", async () => {
+    mocks.attach.mockResolvedValue("failed")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_commercial_receptionist_demonstration_v1") {
+        return { status: "ok", notification: "already_queued", demonstrationVersion: 3 }
+      }
+      if (name === "admin_receptionist_review_notice_id_v1") return communicationId
+      throw new Error(name)
+    })
     const response = await POST(req(approval))
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({
+    const body = await response.json()
+    expect(body).toMatchObject({
       notification: "already_queued",
+      dispatch: "attach_failed",
     })
+    expect(body.message).toContain("A second notice was not created.")
     expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 
@@ -145,6 +166,7 @@ describe("receptionist demonstration HTTP", () => {
     expect(await response.json()).toMatchObject({
       notification: "already_decided",
     })
+    expect(mocks.attach).not.toHaveBeenCalled()
     expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 

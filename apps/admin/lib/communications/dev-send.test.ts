@@ -4,10 +4,16 @@ import { NextRequest } from "next/server"
 import { sessionCookie } from "@/lib/auth/config"
 import { devSendEmailCommand, fenceDevSendRpc, settleDevSendEmailClaim, type DevSendClaim } from "./dev-send"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  attach: vi.fn<(...args: unknown[]) => Promise<string>>(async () => "skipped"),
+}))
 vi.mock("@/lib/auth/backend", async original => ({
   ...await original<typeof import("@/lib/auth/backend")>(),
   backend: () => ({ rpc: mocks.rpc }),
+}))
+vi.mock("./receptionist-review-mail", () => ({
+  attachBrandedReceptionistReviewMail: (...args: unknown[]) => mocks.attach(...args),
 }))
 
 const origin = "https://profilerelaunch-admin-git-develop-clientcove.vercel.app"
@@ -89,6 +95,8 @@ function claim(extra: Partial<DevSendClaim> = {}): DevSendClaim {
 
 beforeEach(() => {
   mocks.rpc.mockReset()
+  mocks.attach.mockReset()
+  mocks.attach.mockResolvedValue("skipped")
   for (const [name, value] of Object.entries(lane)) vi.stubEnv(name, value)
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -261,5 +269,69 @@ describe("DEV queued email command", () => {
     expect(calls).toEqual([])
     await fenced.rpc("communication_load_send_v1", {})
     expect(calls).toEqual(["communication_load_send_v1"])
+  })
+
+  it("still claims a locked queued email when branded attach is skipped", async () => {
+    mocks.attach.mockResolvedValue("skipped")
+    const send = vi.fn(async () => ({ ok: true as const, providerMessageId: "msg_other", replay: false }))
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_dev_send_email_claim_v1") return claim()
+      if (name === "communication_load_send_v1") return loaded(portal)
+      if (name === "communication_begin_provider_attempt_v1") {
+        return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: "2026-10-21T11:00:00.000Z" }
+      }
+      if (name === "communication_mark_provider_accepted_v1" || name === "job_complete_v1") return { status: "success" }
+      throw new Error(`unexpected ${name}`)
+    })
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ message: "The queued email was submitted to the email provider." })
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it("retries branded attachment on the same queued email and does not claim while attach fails", async () => {
+    mocks.attach.mockResolvedValue("failed")
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      message: "The branded review notice could not be attached. The mail provider was not called. Confirm and process this same queued email again.",
+    })
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("does not send an obsolete receptionist review from Process queued email", async () => {
+    mocks.attach.mockResolvedValue("already_decided")
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      message: "This receptionist has already been reviewed. The queued notice was not sent.",
+    })
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("attaches then claims the same queued email", async () => {
+    mocks.attach.mockResolvedValue("attached")
+    const send = vi.fn(async () => ({ ok: true as const, providerMessageId: "msg_retry", replay: false }))
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_dev_send_email_claim_v1") return claim()
+      if (name === "communication_load_send_v1") return loaded(portal)
+      if (name === "communication_begin_provider_attempt_v1") {
+        return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: "2026-10-21T11:00:00.000Z" }
+      }
+      if (name === "communication_mark_provider_accepted_v1" || name === "job_complete_v1") return { status: "success" }
+      throw new Error(`unexpected ${name}`)
+    })
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ message: "The queued email was submitted to the email provider." })
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
+    expect(mocks.rpc.mock.calls[0][0]).toBe("admin_dev_send_email_claim_v1")
+    expect(send).toHaveBeenCalledTimes(1)
   })
 })

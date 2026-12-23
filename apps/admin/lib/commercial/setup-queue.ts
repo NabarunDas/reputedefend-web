@@ -299,6 +299,7 @@ export type ReviewNoticeStatus =
   | "template_approval_required"
   | "recipient_not_allowed"
   | "queued"
+  | "attach_pending"
   | "sent"
   | "delivered"
   | "failed"
@@ -762,7 +763,7 @@ function demonstrationProgress(value: unknown): ReceptionistDemonstrationProgres
   return { ...counts, readyForTelephoneVerification: row.readyForTelephoneVerification, locations }
 }
 
-const reviewNoticeStatuses = ["none", "not_queued", "template_approval_required", "recipient_not_allowed", "queued", "sent", "delivered", "failed"] as const
+const reviewNoticeStatuses = ["none", "not_queued", "template_approval_required", "recipient_not_allowed", "queued", "attach_pending", "sent", "delivered", "failed"] as const
 
 function reviewNotice(value: unknown): ReviewNotice | null | undefined {
   if (value === undefined || value === null) return null

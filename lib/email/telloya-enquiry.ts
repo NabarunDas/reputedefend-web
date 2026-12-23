@@ -106,7 +106,11 @@ export function composeTelloyaEnquiryEmail(input: TelloyaEnquiryEmailInput): Tel
     captured(input.callbackWindow) ? { label: "Callback preference", value: captured(input.callbackWindow)! } : null,
     urgency ? { label: "Urgency", value: urgency } : null,
     captured(input.summary) ? { label: "Call summary", value: captured(input.summary)! } : null,
-    input.followUpRequested === true ? { label: "Follow-up", value: "Follow-up requested." } : null,
+    input.followUpRequested === true
+      ? { label: "Follow-up", value: "Follow-up requested." }
+      : input.followUpRequested === false
+        ? { label: "Follow-up", value: "Follow-up not requested." }
+        : null,
     input.incomplete ? { label: "Capture", value: "Some details were incomplete." } : null,
     ...extra.filter(row => !urgency || !/urgenc/i.test(row.label)),
   ].filter((row): row is { label: string; value: string } => row != null)

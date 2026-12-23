@@ -345,6 +345,7 @@ beforeAll(async () => {
     "20261222210000_telloya_dev_test_number_release_v1.sql",
     "20261223120000_telloya_setup_activation_readiness_v1.sql",
     "20261223140000_telloya_customer_journey_polish_v1.sql",
+    "20261223180000_telloya_receptionist_reapproval_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -1124,6 +1125,15 @@ describe("Managed Business Number database contract", () => {
     expect(polishSql).toContain("Internal QA complete")
     expect(polishSql).toContain("customerName")
     expect(polishSql).not.toContain("admin_telloya_activation_command_v1")
+    const reapprovalSql = readFileSync(new URL("../../../../supabase/migrations/20261223180000_telloya_receptionist_reapproval_v1.sql", import.meta.url), "utf8")
+    expect(reapprovalSql).toContain("current_receptionist_acceptance_v1")
+    expect(reapprovalSql).toContain("current_receptionist_approval_cycle_seq_v1")
+    expect(reapprovalSql).toContain("current_receptionist_qa_passed_v1")
+    expect(reapprovalSql).toContain("snapshot_attestation_id")
+    expect(reapprovalSql).toContain("Do not apply 20261223180000 to hosted DEV")
+    expect(reapprovalSql).toContain("Do not apply 20261223180000 to Production")
+    expect(reapprovalSql).not.toContain("DELETE FROM admin_private.commercial_receptionist_acceptances")
+    expect(reapprovalSql).not.toContain("admin_telloya_activation_command_v1")
     expect(sql).toContain("managed_connection_unverified")
     expect(sql).toContain("p_operation = 'release'")
 
@@ -1286,6 +1296,34 @@ describe("Managed Business Number database contract", () => {
       "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
       [demoId, admin],
     )).toBe("already_decided")
+
+    await db.query(
+      `insert into admin_private.commercial_receptionist_snapshot_attestations(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        personality, services, faqs, notifications, recorded_by, attestation, request_id
+      ) values (
+        $1, $2, $3, $4, 1, 'Calm and direct', '[]'::jsonb, '[]'::jsonb,
+        'Email to the business address on the account', $5,
+        'I checked these details against the published receptionist.', $6
+      )`,
+      [row.subscription, alex, row.business, row.location, admin, randomUUID()],
+    )
+    expect(await privateValue<string | null>(
+      "select admin_private.telloya_receptionist_review_mail_ready_v1($1) as value",
+      [communicationId],
+    )).toBeNull()
+    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])).not.toMatchObject({
+      reason: "review_already_decided",
+    })
+    expect(await privateValue<string>(
+      "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
+      [demoId, admin],
+    )).toBe("already_queued")
+    expect(await rows<{ count: number }>(
+      `select count(*)::int as count from public.communications
+       where commercial_subscription_id = $1 and template_key = 'SETUP_RECEPTIONIST_REVIEW'`,
+      [row.subscription],
+    )).toEqual([{ count: 1 }])
   })
 
   it("attaches a branded absolute receptionist review without rewriting a locked historical notice", async () => {

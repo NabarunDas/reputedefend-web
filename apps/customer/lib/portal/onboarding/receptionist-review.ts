@@ -42,6 +42,9 @@ export type ReceptionistReviewLocation = {
   arrangedFor: string | null
   acceptanceStatus: "awaiting" | "accepted" | "changes_requested"
   acceptanceComment: string | null
+  provisionState: string | null
+  snapshotAttestationId: string | null
+  approvalCycleSeq: number | null
   receptionistName: string | null
   snapshot: ReceptionistSnapshot | null
 }
@@ -138,6 +141,15 @@ function parseLocation(value: unknown): ReceptionistReviewLocation | null {
     arrangedFor: typeof row.arrangedFor === "string" ? row.arrangedFor : null,
     acceptanceStatus: row.acceptanceStatus,
     acceptanceComment: typeof row.acceptanceComment === "string" ? row.acceptanceComment : null,
+    provisionState: typeof row.provisionState === "string" && row.provisionState.trim() ? row.provisionState : null,
+    snapshotAttestationId: typeof row.snapshotAttestationId === "string" && /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(row.snapshotAttestationId)
+      ? row.snapshotAttestationId
+      : null,
+    approvalCycleSeq: typeof row.approvalCycleSeq === "number" && Number.isInteger(row.approvalCycleSeq) && row.approvalCycleSeq > 0
+      ? row.approvalCycleSeq
+      : typeof row.approvalCycleSeq === "string" && /^[1-9][0-9]*$/.test(row.approvalCycleSeq)
+        ? Number(row.approvalCycleSeq)
+        : null,
     receptionistName: typeof row.receptionistName === "string" && row.receptionistName.trim() ? row.receptionistName.trim() : null,
     snapshot: parseSnapshot(row.snapshot),
   }
@@ -190,6 +202,10 @@ export async function receptionistDecision(request: NextRequest) {
   if (typeof body.reference !== "string" || !OFFER_REF.test(body.reference) || !isUuid(body.locationId)) return reply("Please check the form and try again.", 400)
   if (body.decision !== "accepted" && body.decision !== "changes_requested") return reply("Please check the form and try again.", 400)
   if (typeof body.configurationVersion !== "number") return reply("Please check the form and try again.", 400)
+  if (!isUuid(body.snapshotAttestationId)) return reply("Please check the form and try again.", 400)
+  if (typeof body.approvalCycleSeq !== "number" || !Number.isInteger(body.approvalCycleSeq) || body.approvalCycleSeq < 1) {
+    return reply("Please check the form and try again.", 400)
+  }
   if (body.comment !== undefined && typeof body.comment !== "string") return reply("Please check the form and try again.", 400)
   const comment = typeof body.comment === "string" ? body.comment.trim() : ""
   if (body.decision === "changes_requested" && comment.length < 12) return reply("Please describe the changes you want.", 400)
@@ -198,6 +214,8 @@ export async function receptionistDecision(request: NextRequest) {
     reference: body.reference,
     locationId: body.locationId,
     configurationVersion: body.configurationVersion,
+    snapshotAttestationId: body.snapshotAttestationId,
+    approvalCycleSeq: body.approvalCycleSeq,
     decision: body.decision,
   }
   if (comment) payload.comment = comment

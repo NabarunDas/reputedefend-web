@@ -19,6 +19,9 @@ const location: ReceptionistReviewLocation = {
   arrangedFor: null,
   acceptanceStatus: "awaiting",
   acceptanceComment: null,
+  provisionState: "AWAITING_CONFIRMATION",
+  snapshotAttestationId: "a033a000-0000-4000-8000-0000000000aa",
+  approvalCycleSeq: 3,
   receptionistName: "Suzzane",
   snapshot: {
     greeting: "Good morning, ABC Plumbing, Suzzane speaking. How can I help?",

@@ -54,7 +54,13 @@ export function ReceptionistReviewForm({
       </section>
     )
   }
-  const canDecide = place.acceptanceStatus === "awaiting" && place.demonstrationStatus === "approval_requested" && place.internalQa === "passed"
+  const canDecide = place.acceptanceStatus === "awaiting"
+    && place.demonstrationStatus === "approval_requested"
+    && place.internalQa === "passed"
+    && (place.provisionState == null || place.provisionState === "AWAITING_CONFIRMATION")
+    && Boolean(place.snapshotAttestationId)
+    && typeof place.approvalCycleSeq === "number"
+    && place.approvalCycleSeq > 0
   const snapshotReady = place.snapshot?.complete === true
   const name = place.receptionistName ?? "Your receptionist"
 
@@ -69,6 +75,8 @@ export function ReceptionistReviewForm({
           reference,
           locationId: place.locationId,
           configurationVersion: place.configurationVersion,
+          snapshotAttestationId: place.snapshotAttestationId,
+          approvalCycleSeq: place.approvalCycleSeq,
           decision,
           ...(comment.trim() ? { comment: comment.trim() } : {}),
         }),

@@ -36,7 +36,7 @@ function invitationHashes(requestId: string) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql", "20261222120000_telloya_setup_defect_remediation_v1.sql", "20261222180000_telloya_mbn_provisioning_progress_v1.sql", "20261222210000_telloya_dev_test_number_release_v1.sql", "20261223120000_telloya_setup_activation_readiness_v1.sql", "20261223140000_telloya_customer_journey_polish_v1.sql", "20261223180000_telloya_receptionist_reapproval_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql", "20261222120000_telloya_setup_defect_remediation_v1.sql", "20261222180000_telloya_mbn_provisioning_progress_v1.sql", "20261222210000_telloya_dev_test_number_release_v1.sql", "20261223120000_telloya_setup_activation_readiness_v1.sql", "20261223140000_telloya_customer_journey_polish_v1.sql", "20261223180000_telloya_receptionist_reapproval_v1.sql", "20261223200000_telloya_operational_e2e_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`
@@ -360,7 +360,7 @@ describe("ADMIN-TY-R9-15 offer after demo end-to-end", () => {
     expect((await rows<{ permitted: boolean }>(
       `select admin_private.telloya_offer_mail_test_recipient_permitted_v1($1, admin_private.normalize_email_v1($2)) as permitted`,
       [prospect.customer_id, email],
-    ))[0].permitted).toBe(false)
+    ))[0].permitted).toBe(true)
 
     expect(await rpc<Record<string, unknown>>("telloya_offer_draft_command_v1", [
       token, randomUUID(), "save", {
@@ -381,12 +381,6 @@ describe("ADMIN-TY-R9-15 offer after demo end-to-end", () => {
       token, randomUUID(), prospect.enquiryId, 1, reason,
     ])
     expect(prepared).toMatchObject({ status: "success" })
-    expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
-      token, randomUUID(), prepared.subscriptionId, prepared.version, origin, invitationHashes(prospect.requestId),
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
-
-    // Re-provision and queue, then revoke invite before OTP.
-    expect(await provisionTestRecipient(email, prospect.customer_id)).toMatchObject({ status: "success" })
     const queued = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), prepared.subscriptionId, prepared.version, origin, invitationHashes(prospect.requestId),
     ])

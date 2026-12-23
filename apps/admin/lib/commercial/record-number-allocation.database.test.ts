@@ -4075,12 +4075,8 @@ describe("customer demonstration and receptionist acceptance", () => {
     }
     expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
       adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify(noticePayload),
-    ])).toMatchObject({ status: "denied", reason: "recipient_not_allowlisted", queued: false })
+    ])).toMatchObject({ status: "denied", reason: "preview_stale", queued: false })
     expect(await rows<{ count: number }>("select count(*)::int as count from public.communications")).toEqual(communicationsBefore)
-    await db.query(
-      `insert into admin_private.telloya_enquiry_notification_test_recipients(environment, email_normalized, enabled)
-       values ('dev', admin_private.normalize_email_v1('alex.begin@example.com'), true)`,
-    )
     const noticeReference = (await rows<{ public_ref: string }>(
       "select public_ref from public.commercial_subscriptions where id = $1",
       [armed.prepared.subscription],
@@ -4094,15 +4090,6 @@ describe("customer demonstration and receptionist acceptance", () => {
       [summaryId, high, armed.prepared.subscription, versionOne.html, versionOne.text],
     ))[0].value
     const boundPayload = { ...noticePayload, templateVersion: 1, contentFingerprint: noticeFingerprint }
-    expect(await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
-      adminToken, randomUUID(), armed.prepared.subscription, JSON.stringify(boundPayload),
-    ])).toMatchObject({ status: "denied", reason: "dispatch_inactive", queued: false })
-    expect(await rows<{ count: number }>("select count(*)::int as count from public.communications")).toEqual(communicationsBefore)
-    await db.query(
-      `insert into admin_private.dev_mail_dispatch_activation(id, active_from, note)
-       values (1, now() - interval '1 day', 'Disposable Telloya dispatch activation')
-       on conflict (id) do update set active_from = excluded.active_from`,
-    )
     const noticeRequest = randomUUID()
     const queuedNotice = await rpc<Row>("admin_commercial_prepare_test_notice_v1", [
       adminToken, noticeRequest, armed.prepared.subscription, JSON.stringify(boundPayload),

@@ -3,16 +3,8 @@
  * catalogue; this composer is the layout source for newly queued develop
  * notices. It does not send mail or rewrite already-sent snapshots.
  */
-import {
-  brandColors as telloyaColors,
-  brandName as telloyaName,
-  brandSiteUrl as telloyaSiteUrl,
-  brandTagline as telloyaTagline,
-  telloyaEmailLogoCid,
-  telloyaEmailLogoDisplay,
-} from "../../apps/telloya/lib/brand"
-import { publicLegalDisclosure } from "../legal"
-import { renderCustomerEmail, type CustomerEmailBrand } from "./customer-message"
+import { renderCustomerEmail } from "./customer-message"
+import { telloyaCustomerEmailBrand } from "./telloya-brand"
 
 export const TELLOYA_RECEPTIONIST_REVIEW_SUBJECT = "Your Telloya receptionist is ready to review"
 export const TELLOYA_RECEPTIONIST_REVIEW_CTA = "Review your receptionist"
@@ -42,32 +34,11 @@ function present(value: string | null | undefined, max = 200): string | null {
   return trimmed
 }
 
-function telloyaBrand(): CustomerEmailBrand {
-  const legal = publicLegalDisclosure()
-  return {
-    name: telloyaName,
-    tagline: `${telloyaTagline} — operated by ProfileRelaunch Ltd`,
-    siteUrl: telloyaSiteUrl,
-    logoUrl: telloyaEmailLogoCid,
-    logoWidth: telloyaEmailLogoDisplay.width,
-    logoHeight: telloyaEmailLogoDisplay.height,
-    colors: {
-      forest: telloyaColors.forest,
-      green: telloyaColors.green,
-      paper: telloyaColors.paper,
-      muted: telloyaColors.muted,
-      mist: telloyaColors.mist,
-      headerBackground: telloyaColors.forest,
-      headerForeground: "#FFFFFF",
-    },
-    headerTone: "dark",
-    legalLines: [
-      "Telloya is operated by ProfileRelaunch Ltd.",
-      `${legal.companyNumber} ${legal.placeOfRegistration}`,
-      TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF,
-    ],
+function telloyaBrand() {
+  return telloyaCustomerEmailBrand({
     htmlComment: "TELLOYA_RECEPTIONIST_REVIEW",
-  }
+    extraLegalLines: [TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF],
+  })
 }
 
 export function composeTelloyaReceptionistReviewEmail(

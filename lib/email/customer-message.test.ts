@@ -113,4 +113,34 @@ describe("shared customer email", () => {
     })
     expect(enquiry?.html).not.toContain("white-space:pre-line")
   })
+
+  it("omits the extra header wordmark on a dark branded header when the logo is present", () => {
+    const rendered = renderCustomerEmail({
+      title: "Your Telloya proposal",
+      blocks: [{ type: "paragraph", text: "Hello," }],
+      brand: {
+        name: "Telloya",
+        tagline: "Your AI Receptionist — operated by ProfileRelaunch Ltd",
+        siteUrl: "https://telloya.com",
+        logoUrl: "cid:telloya-logo",
+        logoWidth: 180,
+        logoHeight: 88,
+        headerTone: "dark",
+        colors: {
+          forest: "#10261F",
+          green: "#0A6E3C",
+          paper: "#F7F8F3",
+          muted: "#5D6D66",
+          mist: "#A8B8B0",
+          headerBackground: "#10261F",
+          headerForeground: "#FFFFFF",
+        },
+      },
+    })
+    expect(rendered?.html).toContain('bgcolor="#10261F"')
+    expect(rendered?.html).toContain('src="cid:telloya-logo"')
+    expect(rendered?.html).toContain('alt="Telloya"')
+    expect(rendered?.html).toMatch(/bgcolor="#10261F"[^>]*>\s*<img[^>]+alt="Telloya"[^>]*>\s*<\/td>/)
+    expect(rendered?.text.startsWith("Telloya\n\n")).toBe(true)
+  })
 })

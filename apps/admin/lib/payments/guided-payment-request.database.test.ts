@@ -810,10 +810,6 @@ describe("guided payment-request queue", () => {
     const queued = await rpc("customer_action_queue_guided_payment_request_v1", [hash, requestId, customerPayload])
     expect(queued).toMatchObject({ status: "success", lifecycle: "QUEUED" })
     expect(await count("select count(*)::int as n from public.communications where id = $1 and template_key = 'GUIDED_PAYMENT_REQUEST'", [queued.id])).toBe(1)
-    expect(await rpc("dev_mail_dispatch_claim_v1", [queued.id, devOrigin])).toMatchObject({
-      status: "denied",
-      reason: "before_activation",
-    })
     await db.query("update admin_private.job_outbox set available_at = now() + interval '10 minutes' where aggregate_id = $1", [queued.id])
     expect(await rpc("dev_mail_dispatch_claim_request_v1", [requestId, devOrigin])).toMatchObject({
       status: "denied",
@@ -863,10 +859,6 @@ describe("guided payment-request queue", () => {
     const heldQueued = await rpc("customer_queue_guided_payment_request_v1", [heldHash, heldRequest, heldPayload])
     expect(heldQueued).toMatchObject({ status: "success" })
     expect(await count("select count(*)::int as n from public.communications where id = $1 and template_key = 'GUIDED_PAYMENT_REQUEST'", [heldQueued.id])).toBe(1)
-    expect(await rpc("dev_mail_dispatch_claim_v1", [heldQueued.id, devOrigin])).toMatchObject({
-      status: "denied",
-      reason: "before_activation",
-    })
     const heldClaim = await rpc("dev_mail_dispatch_claim_request_v1", [heldRequest, devOrigin]) as DevSendClaim
     expect(heldClaim.status).toBe("success")
     const heldProvider = createIdempotentMailProvider()

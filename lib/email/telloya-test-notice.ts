@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { renderCustomerEmail } from "./customer-message"
-import { telloyaEmailLogoCid, telloyaEmailLogoDisplay } from "../../apps/telloya/lib/brand"
+import { telloyaCustomerEmailBrand } from "./telloya-brand"
 
 /** Success subject. Used only for a verified successful controlled direct test. */
 export const TELLOYA_TEST_SUCCESS_SUBJECT = "Your Telloya receptionist test was successful"
@@ -103,7 +103,7 @@ export function telloyaTestNoticeLink(origin: string, reference: string): string
 /**
  * The branded controlled-test notice. Preview and the queued snapshot both
  * use this function. Dynamic values are escaped by the shared email renderer.
- * Images are optional: the wordmark text remains in the header.
+ * Images are optional: alt text and the plain-text brand name remain.
  */
 export function renderTelloyaControlledTestNotice(fields: TelloyaTestNoticeFields): { html: string; text: string; subject: string } | null {
   const receptionistName = present(fields.receptionistName)
@@ -113,29 +113,12 @@ export function renderTelloyaControlledTestNotice(fields: TelloyaTestNoticeField
   const rendered = renderCustomerEmail({
     title: TELLOYA_TEST_SUCCESS_SUBJECT,
     caseRef: null,
-    brand: {
-      name: "Telloya",
-      tagline: "AI Receptionist — operated by ProfileRelaunch Ltd",
-      siteUrl: "https://telloya.com",
-      logoUrl: telloyaEmailLogoCid,
-      logoWidth: telloyaEmailLogoDisplay.width,
-      logoHeight: telloyaEmailLogoDisplay.height,
-      headerTone: "dark",
-      colors: {
-        forest: "#10261F",
-        green: "#0A6E3C",
-        paper: "#F7F8F3",
-        muted: "#5D6D66",
-        mist: "#A8B8B0",
-        headerBackground: "#0A6E3C",
-        headerForeground: "#FFFFFF",
-      },
-      legalLines: [
-        "Telloya is operated by ProfileRelaunch Ltd.",
+    brand: telloyaCustomerEmailBrand({
+      htmlComment: "TELLOYA_TEST_SUMMARY",
+      extraLegalLines: [
         "This message is about a controlled test. It is not a bill, and it does not mean your receptionist is answering live business calls.",
       ],
-      htmlComment: "TELLOYA_TEST_SUMMARY",
-    },
+    }),
     blocks: [
       {
         type: "paragraph",

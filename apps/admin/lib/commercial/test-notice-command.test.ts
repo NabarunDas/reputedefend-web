@@ -145,28 +145,16 @@ describe("queue and dispatch a test notice", () => {
     expect(row).toMatchObject({ dispatch: "disabled", noticeLifecycle: "queued" })
   })
 
-  it("does not queue when dispatch is inactive or the recipient is not allowlisted", async () => {
-    mocks.rpc.mockResolvedValue(readyPreview(null, { dispatchReady: false }))
+  it("does not queue when the recipient is missing", async () => {
+    mocks.rpc.mockResolvedValue(readyPreview(null, { recipient: null, recipientAllowlisted: false }))
     const preview = await previewTestNotice(token, subscriptionId, locationId, summaryId)
-    const fields = {
-      locationId,
-      summaryId,
-      templateVersion: 2,
-      contentFingerprint: preview.fingerprint as string,
-    }
-    expect(await queueAndDispatchTestNotice(token, requestId, subscriptionId, fields)).toMatchObject({
-      status: "denied",
-      reason: "dispatch_inactive",
-    })
-    expect(mocks.dispatch).not.toHaveBeenCalled()
-    mocks.rpc.mockResolvedValue(readyPreview(null, { recipientAllowlisted: false }))
-    const blocked = await previewTestNotice(token, subscriptionId, locationId, summaryId)
+    expect(preview.fingerprint).toBeNull()
     expect(await queueAndDispatchTestNotice(token, requestId, subscriptionId, {
       locationId,
       summaryId,
       templateVersion: 2,
-      contentFingerprint: blocked.fingerprint as string,
-    })).toMatchObject({ status: "denied", reason: "recipient_not_allowlisted" })
+      contentFingerprint: "a".repeat(64),
+    })).toMatchObject({ status: "denied", reason: "recipient_unverified" })
     expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 })

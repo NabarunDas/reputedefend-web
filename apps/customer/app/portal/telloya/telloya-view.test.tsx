@@ -80,6 +80,7 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText("Used")).toBeTruthy()
     expect(screen.getByText("Allowance")).toBeTruthy()
     expect(screen.getByText("Remaining")).toBeTruthy()
+    expect(screen.getByLabelText(/of included minutes used/)).toBeTruthy()
     expect(screen.getAllByText("26").length).toBeGreaterThan(0)
     expect(screen.getAllByText("120").length).toBeGreaterThan(0)
     expect(screen.getAllByText("94").length).toBeGreaterThan(0)
@@ -109,6 +110,22 @@ describe("Telloya workspace views", () => {
     expect(screen.getAllByText("Included minutes appear after activation")).toHaveLength(1)
     expect(screen.getByRole("link", { name: "View setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
     expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
+  })
+
+  it("sorts enquiry cards newest first", () => {
+    const items = telloyaEnquiriesFixture("active", "loc-workshop")
+    const older = items[0]
+    const newer = { ...older, selector: "enq-newer", createdAt: "2026-12-23T12:00:00.000Z", callerName: "Newer caller" }
+    const oldest = { ...older, selector: "enq-older", createdAt: "2026-12-01T12:00:00.000Z", callerName: "Older caller" }
+    render(
+      <TelloyaEnquiriesView
+        page={{ items: [oldest, newer], total: 2, limit: 25, offset: 0, hasMore: false }}
+        locations={telloyaOverviewFixture("active").locations}
+        selected="loc-workshop"
+      />,
+    )
+    expect(screen.getAllByText("Newer caller")[0].compareDocumentPosition(screen.getAllByText("Older caller")[0])
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("renders call, enquiry, usage and settings surfaces without inventing provider fields", () => {
@@ -261,6 +278,41 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull()
     expect(screen.getByRole("link", { name: "View setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
     expect(screen.getAllByRole("link", { name: "View setup" })).toHaveLength(1)
+  })
+
+  it("gives unique headings to multiple controlled-test cards for the same location", () => {
+    render(
+      <TelloyaOverviewView
+        data={devWorkspaceReviewOverview({
+          businessName: "ABC Plumbing",
+          planLabel: "Basic plan",
+          asOf: "2026-12-14T09:00:00.000Z",
+        })}
+        review={{
+          summaries: [
+            {
+              locationId: "a033a000-0000-4000-8000-000000000024",
+              summaryId: "summary-one",
+              summary: "First controlled test.",
+              label: "controlled_test",
+              callerName: "Jamie",
+              serviceRequested: "Leaking pipe",
+            },
+            {
+              locationId: "a033a000-0000-4000-8000-000000000024",
+              summaryId: "summary-two",
+              summary: "Second controlled test.",
+              label: "controlled_test",
+              callerName: "Sam",
+              serviceRequested: "Boiler check",
+            },
+          ],
+        }}
+      />,
+    )
+    expect(document.getElementById("telloya-test-summary-one")).toBeTruthy()
+    expect(document.getElementById("telloya-test-summary-two")).toBeTruthy()
+    expect(document.querySelectorAll("[id='telloya-test-a033a000-0000-4000-8000-000000000024']")).toHaveLength(0)
   })
 
   it("says when a DEV review has no controlled-test summary", () => {

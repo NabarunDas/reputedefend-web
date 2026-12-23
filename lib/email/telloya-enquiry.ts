@@ -3,16 +3,8 @@
  * This composer is the layout source for visual samples and for a later
  * approved queue path. It does not send mail.
  */
-import {
-  brandColors as telloyaColors,
-  brandName as telloyaName,
-  brandSiteUrl as telloyaSiteUrl,
-  brandTagline as telloyaTagline,
-  telloyaEmailLogoCid,
-  telloyaEmailLogoDisplay,
-} from "../../apps/telloya/lib/brand"
-import { publicLegalDisclosure } from "../legal"
-import { renderCustomerEmail, type CustomerEmailBrand } from "./customer-message"
+import { renderCustomerEmail } from "./customer-message"
+import { telloyaCustomerEmailBrand } from "./telloya-brand"
 
 export const TELLOYA_ENQUIRY_COMPOSER_CONTRACT_V1 = "TELLOYA_ENQUIRY_COMPOSER_CONTRACT_V1"
 
@@ -43,30 +35,8 @@ export type TelloyaEnquiryEmail = {
   html: string
 }
 
-function telloyaBrand(): CustomerEmailBrand {
-  const legal = publicLegalDisclosure()
-  return {
-    name: telloyaName,
-    tagline: `${telloyaTagline} — operated by ProfileRelaunch Ltd`,
-    siteUrl: telloyaSiteUrl,
-    logoUrl: telloyaEmailLogoCid,
-    logoWidth: telloyaEmailLogoDisplay.width,
-    logoHeight: telloyaEmailLogoDisplay.height,
-    colors: {
-      forest: telloyaColors.forest,
-      green: telloyaColors.green,
-      paper: telloyaColors.paper,
-      muted: telloyaColors.muted,
-      mist: telloyaColors.mist,
-      headerBackground: telloyaColors.forest,
-      headerForeground: "#FFFFFF",
-    },
-    headerTone: "dark",
-    legalLines: [
-      "Telloya is operated by ProfileRelaunch Ltd.",
-      `${legal.companyNumber} ${legal.placeOfRegistration}`,
-    ],
-  }
+function telloyaBrand() {
+  return telloyaCustomerEmailBrand({ htmlComment: TELLOYA_ENQUIRY_COMPOSER_CONTRACT_V1 })
 }
 
 function captured(value: string | null | undefined): string | null {

@@ -517,7 +517,7 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
       await psql(`update admin_private.commercial_telephone_test_summaries set lead_id = '${leadId}', summary = '${summaryText.replaceAll("'", "''")}' where id = '${summaryId}'`)
     }
     await psql(`insert into admin_private.commercial_telephone_test_summary_reads(summary_id, customer_id) values ('${summaryId}', '${CUSTOMER}') on conflict do nothing`)
-    await psql(`insert into admin_private.telloya_enquiry_notification_test_recipients(environment, email_normalized, enabled) values ('dev', admin_private.normalize_email_v1('ada.ops@example.com'), true)`)
+    await psql(`insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence) values ('${CUSTOMER}', 'email', 'ada.ops@example.com', '${CUSTOMER}', 'Verified with the customer before this notice.') on conflict do nothing`)
     const preview = await client().rpc("admin_commercial_preview_test_notice_v1", {
       p_token: adminToken,
       p_subscription: SUB_A,
@@ -532,7 +532,7 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
       templateVersion: 2,
       successfulDirect: true,
       recipientAllowlisted: true,
-      dispatchReady: false,
+      dispatchReady: true,
       customerRead: true,
     })
     expect(fields.recipient).toBe("ada.ops@example.com")
@@ -590,23 +590,6 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
       },
     })
     expect(inactive.data).toMatchObject({ status: "denied", reason: "preview_stale", queued: false })
-    const blocked = await client().rpc("admin_commercial_prepare_test_notice_v1", {
-      p_token: adminToken,
-      p_request: "99999999-9999-4999-8999-999999999995",
-      p_subscription: SUB_A,
-      p_payload: {
-        authorizeTestDelivery: true,
-        summaryId,
-        locationId: LOCATION,
-        customerOrigin: origin,
-        templateVersion: 2,
-        contentFingerprint,
-        renderedHtml: rendered!.html,
-        renderedText: rendered!.text,
-      },
-    })
-    expect(blocked.data).toMatchObject({ status: "denied", reason: "dispatch_inactive", queued: false })
-    await psql(`insert into admin_private.dev_mail_dispatch_activation(id, active_from, note) values (1, now() - interval '1 day', 'Disposable notice dispatch')`)
     const queued = await client().rpc("admin_commercial_prepare_test_notice_v1", {
       p_token: adminToken,
       p_request: "99999999-9999-4999-8999-999999999993",

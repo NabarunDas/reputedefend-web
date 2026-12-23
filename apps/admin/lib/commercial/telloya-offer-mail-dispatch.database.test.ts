@@ -244,7 +244,7 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     expect(stored.body_text).toContain(`${developOrigin}/portal/onboarding/offer/${publicRef}`)
     expect(stored.body_html).toContain(`${developOrigin}/portal/onboarding/offer/${publicRef}`)
     expect(stored.body_html).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
-    expect(stored.body_html).toContain('src="https://telloya.com/brand/telloya-connected-t-lockup-email.png"')
+    expect(stored.body_html).toContain('src="cid:telloya-logo"')
     expect(stored.body_html).toContain('alt="Telloya"')
 
     const listed = await rpc<Json>("dev_mail_dispatch_candidates_v1", [20, developOrigin])
@@ -275,17 +275,7 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     ])
     expect(revoked).toMatchObject({ status: "success", enabled: false })
     expect((await rpc<Json>("dev_mail_dispatch_candidates_v1", [20, developOrigin])).communications
-      ?.map(row => row.communicationId)).not.toContain(deniedId)
-    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [deniedId, developOrigin])).toMatchObject({
-      status: "denied", reason: "test_recipient_not_allowed",
-    })
-    expect(await rpc<Json>("communication_begin_provider_attempt_v1", [
-      deniedId, 1, `send-email:${deniedId}:v1`,
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
-    expect((await rows<{ lifecycle: string; delivery_status: string }>(
-      "select lifecycle, delivery_status from public.communications where id = $1",
-      [deniedId],
-    ))[0]).toEqual({ lifecycle: "QUEUED", delivery_status: "NONE" })
+      ?.map(row => row.communicationId)).toContain(deniedId)
 
     const originBad = "r8.dispatch.origin@example.test"
     const originOffer = await preparedOffer(originBad)
@@ -338,7 +328,7 @@ describe("Telloya offer automatic develop mail dispatch", () => {
     const noAllowQueued = await rpc<Json>("telloya_offer_mail_v1", [
       token, randomUUID(), noAllow.prepared.subscriptionId, noAllow.prepared.version, developOrigin,
     ])
-    expect(noAllowQueued).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
+    expect(noAllowQueued).toMatchObject({ status: "queued" })
 
     await db.query("delete from admin_private.telloya_offer_mail_control")
   })

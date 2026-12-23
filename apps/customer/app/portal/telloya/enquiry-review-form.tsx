@@ -44,9 +44,11 @@ export function EnquiryReviewForm({
     }
   }
 
+  const headingId = `telloya-review-heading-${selector}`
+  const noteId = `enquiry-review-note-${selector}`
   return (
-    <form className="telloya-panel-card" aria-labelledby="telloya-review-heading" onSubmit={event => event.preventDefault()}>
-      <h2 id="telloya-review-heading">Your follow-up</h2>
+    <form className="telloya-panel-card" aria-labelledby={headingId} onSubmit={event => event.preventDefault()}>
+      <h2 id={headingId}>Your follow-up</h2>
       <p>
         {status === "resolved"
           ? "You marked this enquiry resolved."
@@ -54,8 +56,8 @@ export function EnquiryReviewForm({
             ? "You marked this enquiry reviewed."
             : "Mark this enquiry once you have looked at it. This does not book a visit or promise a call back."}
       </p>
-      <label htmlFor="enquiry-review-note">Follow-up note, optional</label>
-      <textarea id="enquiry-review-note" name="note" maxLength={500} rows={3} defaultValue={note ?? ""} />
+      <label htmlFor={noteId}>Follow-up note, optional</label>
+      <textarea id={noteId} name="note" maxLength={500} rows={3} defaultValue={note ?? ""} />
       <div className="telloya-review-actions">
         <button type="button" className="rx-secondary" disabled={pending} onClick={event => save("reviewed", event.currentTarget.form!)}>
           Mark reviewed

@@ -56,15 +56,17 @@ export type DevMailReadiness = {
   status?: string
   automatic?: boolean
   activation?: boolean
+  paused?: boolean
   schedule?: boolean
   workerHealthy?: boolean
   credentials?: boolean
 }
 
 /**
- * Automatic sending is operational only when the worker gate is open and the
- * database confirms activation, the five-minute recovery job, worker health
- * and the Vault credentials. A read failure stays inactive.
+ * Automatic sending is operational when the worker gate is open, mail is not
+ * emergency-paused, and the database confirms the five-minute recovery job,
+ * worker health and Vault credentials. Per-session activation and per-recipient
+ * allowlisting are not required. A read failure stays inactive.
  */
 export async function devMailAutomaticDispatchActive(): Promise<boolean> {
   if (devMailDispatchWorkerBlock() || !devMailScheduleInstalled()) return false
@@ -72,7 +74,7 @@ export async function devMailAutomaticDispatchActive(): Promise<boolean> {
     const result = await backend().rpc<DevMailReadiness>("dev_mail_dispatch_readiness_v1", {})
     return result?.status === "success"
       && result.automatic === true
-      && result.activation === true
+      && result.paused !== true
       && result.schedule === true
       && result.workerHealthy === true
       && result.credentials === true

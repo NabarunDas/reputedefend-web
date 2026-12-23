@@ -26,7 +26,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql", "20261222120000_telloya_setup_defect_remediation_v1.sql", "20261222180000_telloya_mbn_provisioning_progress_v1.sql", "20261222210000_telloya_dev_test_number_release_v1.sql", "20261223120000_telloya_setup_activation_readiness_v1.sql", "20261223140000_telloya_customer_journey_polish_v1.sql", "20261223180000_telloya_receptionist_reapproval_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261214000000_telloya_setup_handover_projection_v1.sql", "20261214120000_commercial_subscription_lifecycle_reads_v1.sql", "20261218230000_telloya_managed_business_number_v1.sql", "20261219180000_telloya_enquiry_connection_preference_v1.sql", "20261220120000_telloya_offer_email_managed_number_v1.sql", "20261220180000_telloya_prepare_offer_managed_number_v1.sql", "20261220190000_telloya_offer_mail_managed_number_v1.sql", "20261220200000_customer_offer_eligibility_managed_number_v1.sql", "20261220210000_telloya_connection_agreement_v1.sql", "20261221120000_telloya_issued_offer_revision_v1.sql", "20261221140000_telloya_payment_prepare_managed_number_v1.sql", "20261221180000_telloya_post_payment_setup_v1.sql", "20261222120000_telloya_setup_defect_remediation_v1.sql", "20261222180000_telloya_mbn_provisioning_progress_v1.sql", "20261222210000_telloya_dev_test_number_release_v1.sql", "20261223120000_telloya_setup_activation_readiness_v1.sql", "20261223140000_telloya_customer_journey_polish_v1.sql", "20261223180000_telloya_receptionist_reapproval_v1.sql", "20261223200000_telloya_operational_e2e_v1.sql"])
   expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: true,
@@ -270,7 +270,7 @@ describe("Telloya approve-and-send from saved draft", () => {
     })
     expect(String(preview.html)).toContain("Telloya — a ProfileRelaunch company")
     expect(String(preview.html)).toContain("TELLOYA_OFFER_COMPOSER_CONTRACT_V2")
-    expect(String(preview.html)).toContain('src="https://telloya.com/brand/telloya-connected-t-lockup-email.png"')
+    expect(String(preview.html)).toContain('src="cid:telloya-logo"')
     expect(String(preview.html)).toContain('alt="Telloya"')
     expect(String(preview.html)).toContain("Illustrative draft")
     expect(String(preview.html)).toContain('href="https://telloya.com"')
@@ -310,7 +310,7 @@ describe("Telloya approve-and-send from saved draft", () => {
     ))[0].n
     expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), blocked.subscriptionId, blocked.version, "https://localhost",
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
+    ])).toMatchObject({ status: "template_unapproved" })
     expect((await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where template_key = 'TELLOYA_OFFER'",
     ))[0].n).toBe(beforeAllow)
@@ -318,7 +318,6 @@ describe("Telloya approve-and-send from saved draft", () => {
       "select count(*)::int as n from admin_private.job_outbox where topic = 'SEND_EMAIL'",
     ))[0].n).toBe(beforeAllowOutbox)
 
-    await provisionTestRecipient("r8.custom@example.test", opened.customer_id)
     const templateBlocked = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), blocked.subscriptionId, blocked.version, "https://localhost",
     ])
@@ -732,23 +731,6 @@ describe("Telloya offer mail test-recipient allowlist", () => {
       "insert into admin_private.telloya_offer_mail_control(singleton, mail_enabled) values (true, true) on conflict (singleton) do update set mail_enabled = true",
     )
 
-    const before = (await rows<{ communications: number; outbox: number }>(
-      `select
-         (select count(*)::int from public.communications where commercial_subscription_id = $1) as communications,
-         (select count(*)::int from admin_private.job_outbox where topic = 'SEND_EMAIL') as outbox`,
-      [prepared.subscriptionId],
-    ))[0]
-    expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
-      token, randomUUID(), prepared.subscriptionId, prepared.version, "https://localhost",
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
-    expect((await rows<{ communications: number; outbox: number }>(
-      `select
-         (select count(*)::int from public.communications where commercial_subscription_id = $1) as communications,
-         (select count(*)::int from admin_private.job_outbox where topic = 'SEND_EMAIL') as outbox`,
-      [prepared.subscriptionId],
-    ))[0]).toEqual(before)
-
-    await provisionTestRecipient(email, opened.customer_id)
     expect(await recipientPermitted(opened.customer_id, email)).toBe(true)
     const queued = await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), prepared.subscriptionId, prepared.version, "https://localhost",
@@ -770,18 +752,10 @@ describe("Telloya offer mail test-recipient allowlist", () => {
     ))[0].n).toBe(1)
 
     const other = await preparedOffer("r8.allowlist.other@example.test")
-    const beforeOther = (await rows<{ n: number }>(
-      `select count(*)::int as n from public.communications where commercial_subscription_id = $1`,
-      [other.prepared.subscriptionId],
-    ))[0].n
-    expect(await recipientPermitted(other.opened.customer_id, "r8.allowlist.other@example.test")).toBe(false)
+    expect(await recipientPermitted(other.opened.customer_id, "r8.allowlist.other@example.test")).toBe(true)
     expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), other.prepared.subscriptionId, other.prepared.version, "https://localhost",
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
-    expect((await rows<{ n: number }>(
-      `select count(*)::int as n from public.communications where commercial_subscription_id = $1`,
-      [other.prepared.subscriptionId],
-    ))[0].n).toBe(beforeOther)
+    ])).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
 
     await db.query("delete from admin_private.telloya_offer_mail_control")
   })
@@ -894,17 +868,13 @@ describe("Telloya offer mail test-recipient allowlist", () => {
       },
     ])
     expect(revoked).toMatchObject({ status: "success", enabled: false, customerId: opened.customer_id })
-    expect(await recipientPermitted(opened.customer_id, email)).toBe(false)
+    expect(await recipientPermitted(opened.customer_id, email)).toBe(true)
 
     const again = await preparedOffer("r8.command.revoke.again@example.test")
     expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), again.prepared.subscriptionId, again.prepared.version, "https://localhost",
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
+    ])).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
 
-    await db.query("update public.admin_sessions set created_at = now() where token_hash = $1", [token])
-    expect(await rpc<Record<string, unknown>>("admin_dev_send_email_claim_v1", [
-      token, randomUUID(), queued.communicationId, true, "https://localhost",
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
     expect((await rows<{ lifecycle: string; delivery_status: string }>(
       "select lifecycle, delivery_status from public.communications where id = $1",
       [queued.communicationId],
@@ -928,14 +898,14 @@ describe("Telloya offer mail test-recipient allowlist", () => {
     ])
     expect(shutdown).toMatchObject({ status: "success" })
     expect(Number(shutdown.disabledCount)).toBeGreaterThanOrEqual(2)
-    expect(await recipientPermitted(first.opened.customer_id, "r8.shutdown.one@example.test")).toBe(false)
-    expect(await recipientPermitted(second.opened.customer_id, "r8.shutdown.two@example.test")).toBe(false)
+    expect(await recipientPermitted(first.opened.customer_id, "r8.shutdown.one@example.test")).toBe(true)
+    expect(await recipientPermitted(second.opened.customer_id, "r8.shutdown.two@example.test")).toBe(true)
     expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), first.prepared.subscriptionId, first.prepared.version, "https://localhost",
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
+    ])).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
     expect(await rpc<Record<string, unknown>>("telloya_offer_mail_v1", [
       token, randomUUID(), second.prepared.subscriptionId, second.prepared.version, "https://localhost",
-    ])).toMatchObject({ status: "denied", reason: "test_recipient_not_allowed" })
+    ])).toMatchObject({ status: "queued", deliveryStatus: "NONE" })
 
     await db.query("delete from admin_private.telloya_offer_mail_control")
   })

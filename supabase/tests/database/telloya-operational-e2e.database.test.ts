@@ -3,11 +3,12 @@
  * Builds a local database from the repository chain. It does not connect
  * to hosted DEV or Production, send mail, or place a call.
  */
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 
 import { composeTelloyaEnquiryEmail } from "../../../lib/email/telloya-enquiry"
+import { renderTelloyaActivationConfirmation } from "../../../lib/email/telloya-activation"
 import { applyChain, preparePlatform } from "../../../apps/admin/lib/recovery/harness"
 
 const db = new PGlite()
@@ -745,11 +746,207 @@ describe("genuine DEV operational activation journey", () => {
         now: "2026-12-23T21:20:00.000Z",
         bodySha256: "f".repeat(64),
       })],
-    ))[0]?.result).toMatchObject({ status: "denied", billable: false })
+    ))[0]?.result).toMatchObject({ status: "denied", reason: "grant_expired", billable: false })
     expect(await activation(adaSubscription, adaLocation, "release", "production")).toMatchObject({
       status: "denied",
+      reason: "wrong_environment",
       live: false,
     })
+  })
+})
+
+describe("targeted operational isolation", () => {
+  const origin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
+
+  async function inbound(ref: string, extras: Record<string, unknown> = {}): Promise<Result> {
+    const result = (await rows<{ result: Result }>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: allocated,
+        fromNumber: caller,
+        callScope: "customer_phone",
+        providerCallRef: ref,
+        agentId: agent,
+        now: "2026-12-23T22:00:00.000Z",
+        bodySha256: createHash("sha256").update(ref).digest("hex"),
+        ...extras,
+      })],
+    ))[0]?.result
+    if (!result) throw new Error("inbound returned no row")
+    return result
+  }
+
+  async function openGrant(): Promise<void> {
+    await db.exec(`update public.admin_sessions set created_at = now() where token_hash = '${adminToken}'`)
+    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({ status: "granted" })
+    expect(await activation(adaSubscription, adaLocation, "release")).toMatchObject({ status: "live", live: true })
+  }
+
+  it("denies DEV customer-phone admission when no valid named grant exists", async () => {
+    await db.exec(`
+      delete from admin_private.telloya_named_operational_grant_events
+      where grant_id in (
+        select id from admin_private.telloya_named_operational_grants
+        where subscription_id = '${adaSubscription}' and location_id = '${adaLocation}'
+      );
+      delete from admin_private.telloya_named_operational_grants
+      where subscription_id = '${adaSubscription}' and location_id = '${adaLocation}';
+      insert into admin_private.telloya_location_operational_releases (
+        environment, subscription_id, location_id, business_id, note
+      )
+      select 'dev', '${adaSubscription}', '${adaLocation}', '${adaBusiness}',
+        'Disposable location release without a named grant.'
+      where not exists (
+        select 1 from admin_private.telloya_location_operational_releases
+        where environment = 'dev' and subscription_id = '${adaSubscription}'
+          and location_id = '${adaLocation}' and revoked_at is null
+      )
+    `)
+    expect(await inbound("call_iso_missing_grant")).toMatchObject({
+      status: "denied",
+      reason: "grant_required",
+      billable: false,
+    })
+  })
+
+  it("pins the allocated number to the grant and rejects a reassigned number", async () => {
+    await openGrant()
+    await db.exec(`
+      update admin_private.telloya_named_operational_grants
+      set allocated_e164 = '+441632960099'
+      where subscription_id = '${adaSubscription}' and location_id = '${adaLocation}' and revoked_at is null
+    `)
+    expect(await inbound("call_iso_reassigned")).toMatchObject({
+      status: "denied",
+      reason: "grant_number",
+      billable: false,
+    })
+    await db.exec(`
+      update admin_private.telloya_named_operational_grants
+      set allocated_e164 = '${allocated}'
+      where subscription_id = '${adaSubscription}' and location_id = '${adaLocation}' and revoked_at is null
+    `)
+  })
+
+  it("does not restore LIVE during recovery after eligibility changes", async () => {
+    await openGrant()
+    expect(await activation(adaSubscription, adaLocation, "suspend")).toMatchObject({ status: "suspended", live: false })
+    try {
+      await db.exec(`
+        set session_replication_role = replica;
+        update public.product_entitlements
+        set eligible_to = now() - interval '1 hour'
+        where id = '${adaEntitlement}';
+        set session_replication_role = origin;
+      `)
+      expect(await activation(adaSubscription, adaLocation, "recover")).toMatchObject({
+        status: "denied",
+        reason: "prerequisites_outstanding",
+        live: false,
+      })
+      expect(await rows<{ state: string }>(
+        "select state from public.service_provisions where entitlement_id = $1",
+        [adaEntitlement],
+      )).toEqual([{ state: "SUSPENDED" }])
+    } finally {
+      await db.exec(`
+        set session_replication_role = replica;
+        update public.product_entitlements
+        set eligible_to = '${periodEnd}'
+        where id = '${adaEntitlement}';
+        set session_replication_role = origin;
+      `)
+    }
+  })
+
+  it("does not dispatch an activation email queued before suspension", async () => {
+    await db.exec(`
+      update admin_private.telloya_activation_controls
+      set state = 'closed', updated_at = now()
+      where subscription_id = '${adaSubscription}' and location_id = '${adaLocation}'
+    `)
+    await openGrant()
+    await db.exec(`
+      update admin_private.communication_templates
+      set status = 'APPROVED',
+          approval_source = 'ADMIN',
+          approved_by = '${adminUser}',
+          approved_at = now(),
+          record_version = record_version + 1
+      where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION' and status = 'DRAFT'
+    `)
+    const preview = await activation(adaSubscription, adaLocation, "welcome")
+    expect(preview).toMatchObject({ templateStatus: "APPROVED", live: true })
+    const rendered = renderTelloyaActivationConfirmation({
+      customerName: String(preview.customerName),
+      businessName: String(preview.businessName),
+      locationName: String(preview.locationName),
+      recipient: String(preview.recipient),
+      templateSubject: String(preview.templateSubject),
+      templateBody: String(preview.templateBody),
+      templateVersion: Number(preview.templateVersion),
+    })
+    expect(rendered).not.toBeNull()
+    const queued = await rows<{ result: Result }>(
+      `select public.admin_telloya_activation_command_v1($1, $2, $3, $4, $5, $6, $7, $8::jsonb) as result`,
+      [adminToken, randomUUID(), adaSubscription, adaLocation, 1, "dev", "welcome_queue", JSON.stringify({
+        renderedText: rendered!.text,
+        renderedHtml: rendered!.html,
+      })],
+    )
+    expect(queued[0]?.result).toMatchObject({ status: "queued", queued: true, delivered: false })
+    const communicationId = String(queued[0]?.result.communicationId)
+    expect((await rows<{ reason: string | null }>(
+      "select admin_private.telloya_activation_confirmation_mail_ready_v1($1) as reason",
+      [communicationId],
+    ))[0]?.reason).toBeNull()
+    const replay = await rows<{ result: Result }>(
+      `select public.admin_telloya_activation_command_v1($1, $2, $3, $4, $5, $6, $7, $8::jsonb) as result`,
+      [adminToken, randomUUID(), adaSubscription, adaLocation, 1, "dev", "welcome_queue", JSON.stringify({
+        renderedText: rendered!.text,
+        renderedHtml: rendered!.html,
+      })],
+    )
+    expect(replay[0]?.result).toMatchObject({ status: "replay", communicationId })
+    expect(await activation(adaSubscription, adaLocation, "suspend")).toMatchObject({ status: "suspended", live: false })
+    expect((await rows<{ reason: string | null }>(
+      "select admin_private.telloya_activation_confirmation_mail_ready_v1($1) as reason",
+      [communicationId],
+    ))[0]?.reason).toBe("service_inactive")
+    const claimed = (await rows<{ result: Result }>(
+      "select public.dev_mail_dispatch_claim_v1($1, $2) as result",
+      [communicationId, origin],
+    ))[0]?.result
+    expect(claimed).toMatchObject({ status: "denied", reason: "service_inactive" })
+    const attempted = (await rows<{ result: Result }>(
+      "select public.communication_begin_provider_attempt_v1($1, 1, $2) as result",
+      [communicationId, `send-email:${communicationId}:v1`],
+    ))[0]?.result
+    expect(attempted).toMatchObject({ status: "denied", reason: "service_inactive" })
+    const candidates = (await rows<{ result: Result }>(
+      "select public.dev_mail_dispatch_candidates_v1(20, $1) as result",
+      [origin],
+    ))[0]?.result
+    const listed = Array.isArray(candidates?.communications) ? candidates.communications as Array<{ communicationId?: string }> : []
+    expect(listed.some(item => item.communicationId === communicationId)).toBe(false)
+  })
+
+  it("rejects DEV grant commands when the verified DEV database identity is absent", async () => {
+    await db.exec("delete from admin_private.telloya_dev_database_identity")
+    try {
+      expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({
+        status: "denied",
+        reason: "wrong_environment",
+        live: false,
+      })
+    } finally {
+      await db.exec(`
+        insert into admin_private.telloya_dev_database_identity (singleton, project_ref)
+        values (true, 'zxrpyhqjlkkyjphctiam')
+        on conflict (singleton) do nothing
+      `)
+    }
   })
 })
 

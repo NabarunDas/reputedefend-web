@@ -191,7 +191,7 @@ describe("Telloya activation controls over HTTP", () => {
 
   it("returns HTTP success when the database activates DEV operational testing", async () => {
     mocks.rpc.mockImplementation((name: string) => {
-      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(true)
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(false)
       return Promise.resolve({
         status: "live",
         live: true,
@@ -230,7 +230,7 @@ describe("Telloya activation controls over HTTP", () => {
       subscriptionId,
       locationId,
       subscriptionVersion: 1,
-      note: "ABC Plumbing authorised DEV operational testing.",
+      note: "Authorised DEV operational testing. Direct dial. No forwarding evidence.",
       authorisedFromE164: "+447700900123",
       expiresAt: "2026-12-24T12:00:00.000Z",
     }))
@@ -246,7 +246,7 @@ describe("Telloya activation controls over HTTP", () => {
       p_version: 1,
       p_payload: {
         admissionMode: "direct_dial",
-        note: "ABC Plumbing authorised DEV operational testing.",
+        note: "Authorised DEV operational testing. Direct dial. No forwarding evidence.",
         authorisedFromE164: "+447700900123",
         expiresAt: "2026-12-24T12:00:00.000Z",
       },
@@ -293,6 +293,49 @@ describe("Telloya activation controls over HTTP", () => {
       subscriptionVersion: 1,
     }))
     expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({
+      reason: "managed_connection_unverified",
+      live: false,
+      activationPermitted: false,
+    })
+    expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_telloya_activation_command_v1")).toBe(false)
+  })
+
+  it("rejects DEV grant commands in the Production deployment environment", async () => {
+    vi.stubEnv("VERCEL_ENV", "production")
+    mocks.rpc.mockResolvedValue({ status: "granted", live: false })
+    const response = await POST(req({
+      operation: "grant",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      environment: "dev",
+      note: "Authorised DEV operational testing. Direct dial. No forwarding evidence.",
+      authorisedFromE164: "+447700900123",
+      expiresAt: "2026-12-24T12:00:00.000Z",
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      reason: "wrong_environment",
+      live: false,
+      activationPermitted: false,
+    })
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("does not activate DEV through the direct-dial exception when managed verification is outstanding", async () => {
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(true)
+      return Promise.resolve({ status: "live", live: true, activationPermitted: true })
+    })
+    const response = await POST(req({
+      operation: "release",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      environment: "dev",
+    }))
+    expect(response.status).toBe(403)
     expect(await response.json()).toMatchObject({
       reason: "managed_connection_unverified",
       live: false,

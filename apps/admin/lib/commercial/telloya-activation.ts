@@ -4,11 +4,12 @@ import { privateResponseHeaders } from "../access"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 import { backend, tokenHash, validToken } from "../auth/backend"
 import { adminCommandOriginError } from "../auth/command-origin"
-import { authConfig, sessionCookie } from "../auth/config"
+import { authConfig, isProductionAdminEnvironment, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { renderTelloyaActivationConfirmation, telloyaActivationFingerprint } from "../../../../lib/email/telloya-activation"
 import { telloyaEmailHtmlForBrowserPreview } from "../../../../lib/email/telloya-inline-logo"
+import { isDevSupabaseHostname } from "../../../../lib/supabase/projects"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
@@ -71,6 +72,26 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null
 }
 
+/** Trusted DEV operational lane: deployment env plus verified DEV database hostname. Body.environment is not evidence. */
+export function telloyaDevOperationalLane(): boolean {
+  if (isProductionAdminEnvironment()) return false
+  const config = authConfig()
+  if (!config) return false
+  try {
+    const hostname = new URL(config.url).hostname
+    if (process.env.NODE_ENV === "test" && hostname === "example.supabase.co") return true
+    return isDevSupabaseHostname(hostname)
+  } catch {
+    return false
+  }
+}
+
+const wrongEnvironment = () => reply(
+  "DEV operational commands are not available in this environment. Live answering stays off.",
+  403,
+  { reason: "wrong_environment", live: false, activationPermitted: false },
+)
+
 export async function adminTelloyaActivation(request: NextRequest) {
   const gate = guard(request)
   if (gate instanceof NextResponse) return gate
@@ -89,6 +110,7 @@ export async function adminTelloyaActivation(request: NextRequest) {
   const operation = body.operation
   try {
     if (operation === "grant" || operation === "revoke" || operation === "expire") {
+      if (!telloyaDevOperationalLane()) return wrongEnvironment()
       const result = await backend().rpc<Record<string, unknown>>("admin_telloya_dev_operational_grant_v1", {
         p_token: tokenHash(gate.token),
         p_request: gate.key,
@@ -227,11 +249,14 @@ export async function adminTelloyaActivation(request: NextRequest) {
     }
 
     if (operation === "release" || operation === "evaluate") {
+      if (operation === "release" && environment === "dev" && !telloyaDevOperationalLane()) {
+        return wrongEnvironment()
+      }
       try {
         const blocked = await backend().rpc<boolean>("telloya_managed_activation_blocked_v1", {
           p_subscription: body.subscriptionId,
         })
-        if (blocked === true && operation === "release" && environment === "production") {
+        if (blocked === true && operation === "release") {
           return reply(
             "Managed Business Number verification is outstanding. Do not record a forwarding test as a substitute. Live answering stays off.",
             403,

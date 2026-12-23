@@ -392,13 +392,21 @@ describe("closed Telloya activation readiness", () => {
         bodySha256: "a".repeat(64),
       })],
     )
-    expect(unscoped[0]?.result).toMatchObject({ status: "denied", reason: "location_release_closed", billable: false })
+    expect(unscoped[0]?.result).toMatchObject({ status: "denied", reason: "grant_required", billable: false })
     await db.exec(`
       insert into admin_private.telloya_location_operational_releases(
         environment, subscription_id, location_id, business_id, note
       ) values (
         'dev', '${adaSubscription}', '${adaLocation}', 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1',
         'Disposable location release for the admission gate.'
+      );
+      insert into admin_private.telloya_named_operational_grants(
+        environment, subscription_id, location_id, business_id, note, admission_mode,
+        expires_at, authorised_from_e164, authorised_agent_ref, allocated_e164
+      ) values (
+        'dev', '${adaSubscription}', '${adaLocation}', 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1',
+        'Disposable named grant for the admission gate.', 'direct_dial',
+        now() + interval '24 hours', '+447700900123', 'agent_ada_01', '+441632960001'
       );
       insert into public.commercial_agreement_versions(
         id, product_code, version_ref, title, body_text, cancellation_text, content_hash,
@@ -464,6 +472,11 @@ describe("closed Telloya activation readiness", () => {
     ))[0]?.result
     const admissionRef = admissionRefOf(admitted)
     expect(admitted).toMatchObject({ status: "admitted", billable: true, controlledTest: false })
+    await db.exec(`
+      update admin_private.telloya_named_operational_grants
+      set revoked_at = now()
+      where subscription_id = '${adaSubscription}' and location_id = '${adaLocation}' and revoked_at is null
+    `)
     expect(await command(adaSubscription, adaLocation, "suspend")).toMatchObject({ status: "suspended", live: false })
     const held = (await rows<Result>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
@@ -505,7 +518,7 @@ describe("closed Telloya activation readiness", () => {
         bodySha256: "d".repeat(64),
       })],
     ))[0]?.result
-    expect(afterRecover).toMatchObject({ status: "denied", reason: "location_release_closed", billable: false })
+    expect(afterRecover).toMatchObject({ status: "denied", reason: "grant_required", billable: false })
     expect(await rows<{ n: number }>(
       "select count(*)::int as n from admin_private.telloya_location_operational_releases where revoked_at is null",
     )).toEqual([{ n: 0 }])

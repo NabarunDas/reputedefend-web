@@ -87,6 +87,7 @@ function command(seatKey: string, overrides: Record<string, unknown> = {}): Reco
     environment: "dev",
     callScope: "customer_phone",
     toNumber: item[6],
+    fromNumber: "+447700900123",
     now: NOW,
     bodySha256: hashFor(`${seatKey}:${label}`),
     ...rest,
@@ -1032,7 +1033,7 @@ describe("operational call admission", () => {
     `)
     expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_unscoped" }))).toMatchObject({
       status: "denied",
-      reason: "location_release_closed",
+      reason: "grant_required",
       billable: false,
       controlledTest: false,
     })
@@ -1045,6 +1046,23 @@ describe("operational call admission", () => {
         ('dev', '${seat("C")[3]}', '${seat("C")[2]}', '${seat("C")[1]}', 'Disposable location release for seat C.'),
         ('dev', '${seat("E")[3]}', '${seat("E")[2]}', '${seat("E")[1]}', 'Disposable location release for seat E.'),
         ('dev', '${seat("F")[3]}', '${seat("F")[2]}', '${seat("F")[1]}', 'Disposable location release for seat F.')
+    `)
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_no_grant" }))).toMatchObject({
+      status: "denied",
+      reason: "grant_required",
+      billable: false,
+      controlledTest: false,
+    })
+    await db.exec(`
+      insert into admin_private.telloya_named_operational_grants(
+        environment, subscription_id, location_id, business_id, note, admission_mode,
+        expires_at, authorised_from_e164, authorised_agent_ref, allocated_e164
+      ) values
+        ('dev', '${seat("A")[3]}', '${seat("A")[2]}', '${seat("A")[1]}', 'Disposable named grant for seat A.', 'direct_dial', now() + interval '24 hours', '+447700900123', 'agent_seat_a', '${seat("A")[6]}'),
+        ('dev', '${seat("B")[3]}', '${seat("B")[2]}', '${seat("B")[1]}', 'Disposable named grant for seat B.', 'direct_dial', now() + interval '24 hours', '+447700900123', 'agent_seat_b', '${seat("B")[6]}'),
+        ('dev', '${seat("C")[3]}', '${seat("C")[2]}', '${seat("C")[1]}', 'Disposable named grant for seat C.', 'direct_dial', now() + interval '24 hours', '+447700900123', 'agent_seat_c', '${seat("C")[6]}'),
+        ('dev', '${seat("E")[3]}', '${seat("E")[2]}', '${seat("E")[1]}', 'Disposable named grant for seat E.', 'direct_dial', now() + interval '24 hours', '+447700900123', 'agent_seat_e', '${seat("E")[6]}'),
+        ('dev', '${seat("F")[3]}', '${seat("F")[2]}', '${seat("F")[1]}', 'Disposable named grant for seat F.', 'direct_dial', now() + interval '24 hours', '+447700900123', 'agent_seat_f', '${seat("F")[6]}')
     `)
     await db.exec(configSql(seat("B"), "agent_seat_b"))
     await db.exec(configSql(seat("E"), "agent_seat_e"))
@@ -1106,6 +1124,7 @@ describe("operational call admission", () => {
     `)
     const blocked = await callSql("commercial_operational_reserve_inbound_v1", command("A", {
       providerCallRef: "call_ops_fallback",
+      fromNumber: "+447700900333",
       approvedCallerE164: "+447700900333",
       eventTimestamp: Date.parse(NOW),
     }))
@@ -1113,6 +1132,7 @@ describe("operational call admission", () => {
     expect(await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_admissions")).toEqual([{ n: admissions }])
     const direct = await callSql("commercial_operational_reserve_inbound_v1", command("A", {
       providerCallRef: "call_ops_direct",
+      fromNumber: "+447700900222",
       approvedCallerE164: "+447700900222",
       eventTimestamp: Date.parse(NOW) + 5,
     }))
@@ -2138,6 +2158,14 @@ describe.skipIf(!pgBin)("concurrent inbound reservation", () => {
         environment, subscription_id, location_id, business_id, note
       ) values (
         'dev', '${seat("A")[3]}', '${seat("A")[2]}', '${seat("A")[1]}', 'Disposable location release for the race.'
+      );
+      insert into admin_private.telloya_named_operational_grants(
+        environment, subscription_id, location_id, business_id, note, admission_mode,
+        expires_at, authorised_from_e164, authorised_agent_ref, allocated_e164
+      ) values (
+        'dev', '${seat("A")[3]}', '${seat("A")[2]}', '${seat("A")[1]}',
+        'Disposable named grant for the race.', 'direct_dial',
+        now() + interval '24 hours', '+447700900123', 'agent_seat_a', '${seat("A")[6]}'
       );
       insert into admin_private.commercial_telephone_provider_configurations(
         environment, e164, agent_ref, agent_version, no_default_inbound_agent,

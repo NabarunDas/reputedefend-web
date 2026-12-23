@@ -1091,7 +1091,7 @@ function LocationActivation({
   const [confirmGrant, setConfirmGrant] = useState(false)
   const [confirmRelease, setConfirmRelease] = useState(false)
   const [confirmRevoke, setConfirmRevoke] = useState(false)
-  const [grantNote, setGrantNote] = useState("ABC Plumbing authorised DEV operational testing. Direct dial. No forwarding evidence.")
+  const [grantNote, setGrantNote] = useState("Authorised DEV operational testing. Direct dial. No forwarding evidence.")
   const [grantCaller, setGrantCaller] = useState("")
   const [grantHours, setGrantHours] = useState("24")
   const [busy, setBusy] = useState(false)

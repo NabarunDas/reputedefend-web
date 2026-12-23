@@ -114,6 +114,8 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
                 : "The review notice is queued for the allowlisted development recipient. The mail provider has not confirmed delivery."
             : result.notification === "already_queued"
               ? "The review notice is already queued for this demonstration. A second notice was not created."
+              : result.notification === "already_decided"
+              ? "This receptionist has already been reviewed for this configuration. A further approval notice was not queued."
               : result.notification === "recipient_not_allowed"
               ? "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
               : "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."

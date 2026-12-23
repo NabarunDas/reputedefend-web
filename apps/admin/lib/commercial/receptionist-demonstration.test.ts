@@ -98,6 +98,16 @@ describe("receptionist demonstration HTTP", () => {
     expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 
+  it("does not dispatch an obsolete approval notice after the customer has already decided", async () => {
+    mocks.rpc.mockResolvedValue({ status: "ok", notification: "already_decided", demonstrationVersion: 3 })
+    const response = await POST(req(approval))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      notification: "already_decided",
+    })
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+  })
+
   it("does not call the mail provider when the template is still a draft", async () => {
     mocks.rpc.mockResolvedValue({ status: "ok", notification: "template_approval_required", demonstrationVersion: 3 })
     const response = await POST(req(approval))

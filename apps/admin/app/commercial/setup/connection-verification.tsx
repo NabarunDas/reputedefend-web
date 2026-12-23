@@ -1056,7 +1056,7 @@ function requirementList(requirements: Requirement[], reference: string | null) 
 type ActivationPayload = { message?: string; requirements?: Requirement[]; html?: string; status?: string; templateStatus?: string; queued?: boolean; delivered?: boolean; nextAction?: string; reason?: string }
 
 function readinessFailed(result: { ok: boolean; payload: ActivationPayload | null }): boolean {
-  return !result.payload || !Array.isArray(result.payload.requirements) || result.payload.requirements.length === 0
+  return !result.ok || !result.payload || !Array.isArray(result.payload.requirements) || result.payload.requirements.length === 0
 }
 
 function LocationActivation({

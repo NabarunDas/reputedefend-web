@@ -95,6 +95,23 @@ BEGIN
   ) THEN
     RETURN 'review_not_linked';
   END IF;
+  -- Demonstration status stays approval_requested after the customer decides.
+  -- Dispatch eligibility uses the acceptance row for this subscription, location
+  -- and configuration version, not the demonstration status alone.
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_receptionist_demonstrations demo
+    JOIN admin_private.commercial_receptionist_acceptances decision
+      ON decision.subscription_id = demo.subscription_id
+     AND decision.location_id = demo.location_id
+     AND decision.configuration_version = demo.configuration_version
+    WHERE demo.notification_communication_id = comm.id
+      AND demo.subscription_id = comm.commercial_subscription_id
+      AND demo.location_id = decision.location_id
+      AND demo.configuration_version = decision.configuration_version
+  ) THEN
+    RETURN 'review_already_decided';
+  END IF;
   RETURN NULL;
 END;
 $fn$;
@@ -103,7 +120,7 @@ REVOKE ALL ON FUNCTION admin_private.telloya_receptionist_review_mail_ready_v1(u
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION admin_private.telloya_receptionist_review_mail_ready_v1(uuid) IS
-  'SETUP_RECEPTIONIST_REVIEW may be claimed only when the template is approved, the recipient is an enabled DEV test address, and the communication is linked to the current approval request. This is not a general template bypass.';
+  'SETUP_RECEPTIONIST_REVIEW may be claimed only when the template is approved, the recipient is an enabled DEV test address, the communication is linked to the current approval request, and no customer acceptance exists for that subscription, location and configuration version. Demonstration status remaining approval_requested after acceptance is not permission to send. This is not a general template bypass.';
 
 CREATE FUNCTION admin_private.suppress_obsolete_receptionist_review_notices_v1(
   p_subscription uuid,
@@ -188,6 +205,15 @@ BEGIN
   SELECT * INTO demo
   FROM admin_private.commercial_receptionist_demonstrations
   WHERE id = p_demonstration;
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_receptionist_acceptances decision
+    WHERE decision.subscription_id = demo.subscription_id
+      AND decision.location_id = demo.location_id
+      AND decision.configuration_version = demo.configuration_version
+  ) THEN
+    RETURN 'already_decided';
+  END IF;
   IF demo.notification_communication_id IS NOT NULL THEN
     RETURN 'already_queued';
   END IF;
@@ -250,7 +276,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION admin_private.queue_receptionist_review_notice_v1(uuid, uuid) IS
-  'Queues SETUP_RECEPTIONIST_REVIEW only when that template is approved and the customer is on the existing DEV mail allowlist. Obsolete queued notices for the same subscription are cancelled first. A second call while a notice is already linked does not queue another message. Dispatch uses the existing develop mail claim path and does not approve the template.';
+  'Queues SETUP_RECEPTIONIST_REVIEW only when that template is approved, the customer is on the existing DEV mail allowlist, and no customer acceptance exists for this subscription, location and configuration version. Obsolete queued notices for the same subscription are cancelled first. A second call while a notice is already linked does not queue another message. Dispatch uses the existing develop mail claim path and does not approve the template.';
 
 CREATE FUNCTION public.admin_receptionist_review_notice_id_v1(p_subscription uuid)
 RETURNS uuid

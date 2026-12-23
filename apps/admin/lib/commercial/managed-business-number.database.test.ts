@@ -1109,6 +1109,7 @@ describe("Managed Business Number database contract", () => {
     expect(sql).not.toContain("p_operation IN ('evaluate', 'release')")
     expect(sql).toContain("'SETUP_RECEPTIONIST_REVIEW'")
     expect(sql).toContain("telloya_receptionist_review_mail_ready_v1")
+    expect(sql).toContain("commercial_receptionist_acceptances")
     expect(sql).toContain("suppress_obsolete_receptionist_review_notices_v1")
     expect(sql).toContain("dev_mail_link_reason_payment_v1")
     expect(sql).toContain("Do not apply 20261223120000 to hosted DEV")
@@ -1164,5 +1165,100 @@ describe("Managed Business Number database contract", () => {
     expect(claimed.status).toBe("denied")
     expect(claimed.reason).not.toBe("not_send_email")
     expect(["recipient_mismatch", "review_not_linked", "before_activation", "origin"]).toContain(claimed.reason)
+  })
+
+  it("does not dispatch SETUP_RECEPTIONIST_REVIEW after the customer has accepted that configuration", async () => {
+    const sql = readFileSync(new URL("../../../../supabase/migrations/20261223120000_telloya_setup_activation_readiness_v1.sql", import.meta.url), "utf8")
+    expect(sql).toContain("commercial_receptionist_acceptances")
+    expect(sql).toContain("review_already_decided")
+    expect(sql).toContain("already_decided")
+    expect(sql).toContain("configuration_version")
+
+    const row = await seat({ assigned: "+441632960829", destination: "+447700900829", verified: false, released: false })
+    const grantRef = `grant_${randomUUID().replaceAll("-", "")}`
+    await db.query(
+      `insert into admin_private.telloya_offer_mail_test_owner_grants(
+        grant_ref, purpose, bound_customer_id, bound_email_hash, enabled, expires_at, note
+      ) values ($1, 'telloya_offer_mail_test', $2, md5(admin_private.normalize_email_v1($3)), true, now() + interval '1 hour', 'receptionist-review')`,
+      [grantRef, alex, "alex.mbn@example.com"],
+    )
+    expect(await rpc<Json>("telloya_offer_mail_test_recipient_provision_v1", [
+      grantRef, randomUUID(), alex, "alex.mbn@example.com", "receptionist-review",
+    ])).toMatchObject({ status: "success", enabled: true })
+    await db.query(
+      `update admin_private.communication_templates
+       set status = 'APPROVED', approval_source = 'ADMIN', approved_by = $1, approved_at = now(), record_version = record_version + 1
+       where template_key = 'SETUP_RECEPTIONIST_REVIEW' and status is distinct from 'APPROVED'`,
+      [admin],
+    )
+    const demoId = randomUUID()
+    await db.query(
+      `insert into admin_private.commercial_receptionist_demonstrations(
+        id, subscription_id, customer_id, business_id, location_id, configuration_version, status
+      ) values ($1, $2, $3, $4, $5, 1, 'approval_requested')`,
+      [demoId, row.subscription, alex, row.business, row.location],
+    )
+    expect(await privateValue<string>(
+      "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
+      [demoId, admin],
+    )).toBe("queued")
+    const communicationId = await privateValue<string>(
+      `select notification_communication_id::text as value
+       from admin_private.commercial_receptionist_demonstrations where id = $1`,
+      [demoId],
+    )
+    expect(await privateValue<string>(
+      `select status as value from admin_private.commercial_receptionist_demonstrations where id = $1`,
+      [demoId],
+    )).toBe("approval_requested")
+    expect(await privateValue<string | null>(
+      "select admin_private.telloya_receptionist_review_mail_ready_v1($1) as value",
+      [communicationId],
+    )).toBeNull()
+
+    await db.query(
+      `insert into admin_private.commercial_receptionist_acceptances(
+        subscription_id, customer_id, business_id, location_id, configuration_version, decision, request_id
+      ) values ($1, $2, $3, $4, 2, 'accepted', $5)`,
+      [row.subscription, alex, row.business, row.location, randomUUID()],
+    )
+    expect(await privateValue<string | null>(
+      "select admin_private.telloya_receptionist_review_mail_ready_v1($1) as value",
+      [communicationId],
+    )).toBeNull()
+
+    await db.query(
+      `insert into admin_private.commercial_receptionist_acceptances(
+        subscription_id, customer_id, business_id, location_id, configuration_version, decision, request_id
+      ) values ($1, $2, $3, $4, 1, 'accepted', $5)`,
+      [row.subscription, alex, row.business, randomUUID(), randomUUID()],
+    )
+    expect(await privateValue<string | null>(
+      "select admin_private.telloya_receptionist_review_mail_ready_v1($1) as value",
+      [communicationId],
+    )).toBeNull()
+
+    await db.query(
+      `insert into admin_private.commercial_receptionist_acceptances(
+        subscription_id, customer_id, business_id, location_id, configuration_version, decision, request_id
+      ) values ($1, $2, $3, $4, 1, 'accepted', $5)`,
+      [row.subscription, alex, row.business, row.location, randomUUID()],
+    )
+    expect(await privateValue<string>(
+      `select status as value from admin_private.commercial_receptionist_demonstrations where id = $1`,
+      [demoId],
+    )).toBe("approval_requested")
+    expect(await privateValue<string | null>(
+      "select admin_private.telloya_receptionist_review_mail_ready_v1($1) as value",
+      [communicationId],
+    )).toBe("review_already_decided")
+    expect(await rpc<Json>("dev_mail_dispatch_claim_v1", [communicationId, developOrigin])).toMatchObject({
+      status: "denied",
+      reason: "review_already_decided",
+    })
+    expect(await privateValue<string>(
+      "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
+      [demoId, admin],
+    )).toBe("already_decided")
   })
 })

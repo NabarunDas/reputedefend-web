@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), sessionFromToken: vi.fn() }))
 vi.mock("@/lib/auth/backend", async original => ({
   ...await original<typeof import("@/lib/auth/backend")>(),
-  backend: () => mocks,
+  backend: () => ({ rpc: mocks.rpc }),
   newToken: () => "b".repeat(64),
   tokenHash: (value: string) => `hash:${value}`,
+  sessionFromToken: (token: string | undefined) => mocks.sessionFromToken(token),
 }))
 
 import { catalogueCommand, quoteCommand } from "./command"
@@ -36,6 +37,13 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   mocks.rpc.mockReset()
+  mocks.sessionFromToken.mockReset()
+  mocks.sessionFromToken.mockResolvedValue({
+    id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    userId: "11111111-1111-4111-8111-111111111111",
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 8 * 3_600_000).toISOString(),
+  })
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -389,7 +397,10 @@ describe("commercial admin commands", () => {
     }), { provider })
     expect(denied.status).toBe(409)
     expect(await denied.json()).toMatchObject({ message: expect.stringMatching(/not sent again/) })
-    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_dev_send_email_claim_v1"])
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "admin_receptionist_review_mail_context_v1",
+      "admin_dev_send_email_claim_v1",
+    ])
   })
 
   it("maps reauth_required for price approval", async () => {

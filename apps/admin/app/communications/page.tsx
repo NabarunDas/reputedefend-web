@@ -12,7 +12,7 @@ export const metadata = { title: "Communications" }
 
 function deliveryTone(label: string): "success" | "warning" | "danger" | "neutral" {
   if (label === "Delivered") return "success"
-  if (label.startsWith("Accepted by email provider")) return "warning"
+  if (label.startsWith("Accepted by email provider") || label === "Branded notice not attached") return "warning"
   if (label === "Permanently bounced" || label === "Complained" || label === "Suppressed" || label.startsWith("Failed")) return "danger"
   if (label === "Temporarily bounced" || label === "Bounce classification unknown") return "warning"
   return "neutral"

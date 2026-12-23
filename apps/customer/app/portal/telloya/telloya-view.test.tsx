@@ -18,6 +18,7 @@ import {
   TelloyaEnquiryDetailView,
   TelloyaOverviewView,
   TelloyaSettingsViewPanel,
+  TelloyaUnavailable,
   TelloyaUsageSetupPanel,
   TelloyaUsageViewPanel,
 } from "./telloya-view"
@@ -151,6 +152,14 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Mark resolved" })).toBeTruthy()
 
+    rerender(<TelloyaEnquiryDetailView enquiry={{ ...enquiry!, followUpRequested: false }} />)
+    expect(screen.getByText("Follow-up not requested")).toBeTruthy()
+    expect(screen.queryByText("Requested", { exact: true })).toBeNull()
+
+    rerender(<TelloyaEnquiryDetailView enquiry={{ ...enquiry!, followUpRequested: null }} />)
+    expect(screen.queryByText("Follow-up not requested")).toBeNull()
+    expect(screen.queryByText("Requested", { exact: true })).toBeNull()
+
     rerender(<TelloyaUsageSetupPanel />)
     expect(screen.getByRole("heading", { name: "Usage & billing" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "View payments and receipts" })).toHaveAttribute("href", "/portal/payments?product=telloya")
@@ -267,6 +276,22 @@ describe("Telloya workspace views", () => {
     )
     expect(screen.getByText("No controlled test summary is available for this subscription.")).toBeTruthy()
     expect(screen.queryByRole("link", { name: "View calls" })).toBeNull()
+  })
+
+  it("explains pre-activation Calls and Enquiries without a refresh error", () => {
+    const { rerender } = render(
+      <TelloyaUnavailable title="Call history will appear after activation" reason="service_not_active" />,
+    )
+    expect(screen.getByRole("heading", { name: "Call history will appear after activation" })).toBeTruthy()
+    expect(screen.getByText(/still being set up/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Continue in Setup Centre" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.queryByText(/Refresh the page and try again/)).toBeNull()
+    expect(screen.queryByText(/unavailable for this service state/)).toBeNull()
+
+    rerender(<TelloyaUnavailable title="We couldn’t load call history" />)
+    expect(screen.getByText(/Refresh the page and try again/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Back to My Products" })).toHaveAttribute("href", "/portal/products")
+    expect(screen.queryByRole("link", { name: "Continue in Setup Centre" })).toBeNull()
   })
 
   it("shows the closed state without fake live controls", () => {

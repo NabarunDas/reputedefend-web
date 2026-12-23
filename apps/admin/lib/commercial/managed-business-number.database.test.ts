@@ -12,6 +12,7 @@ import { createIdempotentMailProvider } from "../communications/mail"
 import { applyChain, preparePlatform } from "../recovery/harness"
 import { pendingMigrations } from "../recovery/manifest"
 import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
+import { composeTelloyaReceptionistReviewEmail } from "../../../../lib/email/telloya-receptionist-review"
 import { installTelloyaCatalogueFixture, telloyaCataloguePlans } from "./telloya-catalogue.fixture"
 
 const db = new PGlite()
@@ -343,6 +344,7 @@ beforeAll(async () => {
     "20261222180000_telloya_mbn_provisioning_progress_v1.sql",
     "20261222210000_telloya_dev_test_number_release_v1.sql",
     "20261223120000_telloya_setup_activation_readiness_v1.sql",
+    "20261223140000_telloya_customer_journey_polish_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -1114,6 +1116,16 @@ describe("Managed Business Number database contract", () => {
     expect(sql).toContain("dev_mail_link_reason_payment_v1")
     expect(sql).toContain("Do not apply 20261223120000 to hosted DEV")
     expect(sql).toContain("Do not apply 20261223120000 to Production")
+    const polishSql = readFileSync(new URL("../../../../supabase/migrations/20261223140000_telloya_customer_journey_polish_v1.sql", import.meta.url), "utf8")
+    expect(polishSql).toContain("admin_receptionist_review_mail_attach_v1")
+    expect(polishSql).toContain("admin_receptionist_review_mail_mark_attach_failed_v1")
+    expect(polishSql).toContain("attach_pending")
+    expect(polishSql).toContain("summaryOnCall")
+    expect(polishSql).toContain("Internal QA complete")
+    expect(polishSql).toContain("customerName")
+    expect(polishSql).not.toContain("admin_telloya_activation_command_v1")
+    expect(sql).toContain("managed_connection_unverified")
+    expect(sql).toContain("p_operation = 'release'")
 
     const row = await seat({ assigned: "+441632960809", destination: "+447700900809", verified: false, released: false })
     const reviewText = `Hello,\n\nReview your receptionist in Setup Centre: /portal/onboarding/setup/${row.ref}/receptionist`
@@ -1126,6 +1138,15 @@ describe("Managed Business Number database contract", () => {
       "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
       ["SETUP_RECEPTIONIST_REVIEW", "Review your receptionist.", "<p>Review your receptionist.</p>", developOrigin, row.ref],
     )).toBe("origin")
+    const reviewHref = `${developOrigin}/portal/onboarding/setup/${row.ref}/receptionist`
+    expect(await privateValue<string | null>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      ["SETUP_RECEPTIONIST_REVIEW", `Hello,\n\n${reviewHref}`, `<p><a href="${reviewHref}">Review your receptionist</a></p>`, developOrigin, row.ref],
+    )).toBeNull()
+    expect(await privateValue<string | null>(
+      "select admin_private.dev_mail_link_reason_v1($1, $2, $3, $4, $5) as value",
+      ["SETUP_RECEPTIONIST_REVIEW", `Hello,\n\n${reviewHref}`, `<p><a href="${reviewHref}">Review your receptionist</a></p>`, "https://evil.example", row.ref],
+    )).toBe("foreign_link")
     const demoId = randomUUID()
     await db.query(
       `insert into admin_private.commercial_receptionist_demonstrations(
@@ -1207,6 +1228,11 @@ describe("Managed Business Number database contract", () => {
        from admin_private.commercial_receptionist_demonstrations where id = $1`,
       [demoId],
     )
+    expect(await privateValue<boolean>(
+      `select content_locked as value from public.communications where id = $1`,
+      [communicationId],
+    )).toBe(false)
+    await db.query(`update public.communications set content_locked = true where id = $1 and content_locked is false`, [communicationId])
     expect(await privateValue<string>(
       `select status as value from admin_private.commercial_receptionist_demonstrations where id = $1`,
       [demoId],
@@ -1260,5 +1286,194 @@ describe("Managed Business Number database contract", () => {
       "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
       [demoId, admin],
     )).toBe("already_decided")
+  })
+
+  it("attaches a branded absolute receptionist review without rewriting a locked historical notice", async () => {
+    const row = await seat({ assigned: "+441632960839", destination: "+447700900839", verified: false, released: false })
+    const grantRef = `grant_${randomUUID().replaceAll("-", "")}`
+    await db.query(
+      `insert into admin_private.telloya_offer_mail_test_owner_grants(
+        grant_ref, purpose, bound_customer_id, bound_email_hash, enabled, expires_at, note
+      ) values ($1, 'telloya_offer_mail_test', $2, md5(admin_private.normalize_email_v1($3)), true, now() + interval '1 hour', 'receptionist-review-attach')`,
+      [grantRef, alex, "alex.mbn@example.com"],
+    )
+    expect(await rpc<Json>("telloya_offer_mail_test_recipient_provision_v1", [
+      grantRef, randomUUID(), alex, "alex.mbn@example.com", "receptionist-review-attach",
+    ])).toMatchObject({ status: "success", enabled: true })
+    await db.query(
+      `update admin_private.communication_templates
+       set status = 'APPROVED', approval_source = 'ADMIN', approved_by = $1, approved_at = now(), record_version = record_version + 1
+       where template_key = 'SETUP_RECEPTIONIST_REVIEW' and status is distinct from 'APPROVED'`,
+      [admin],
+    )
+    const demoId = randomUUID()
+    await db.query(
+      `insert into admin_private.commercial_receptionist_demonstrations(
+        id, subscription_id, customer_id, business_id, location_id, configuration_version, status
+      ) values ($1, $2, $3, $4, $5, 1, 'approval_requested')`,
+      [demoId, row.subscription, alex, row.business, row.location],
+    )
+    expect(await privateValue<string>(
+      "select admin_private.queue_receptionist_review_notice_v1($1, $2) as value",
+      [demoId, admin],
+    )).toBe("queued")
+    const communicationId = await privateValue<string>(
+      `select notification_communication_id::text as value
+       from admin_private.commercial_receptionist_demonstrations where id = $1`,
+      [demoId],
+    )
+    const context = await rpc<Json>("admin_receptionist_review_mail_context_v1", [communicationId])
+    expect(context).toMatchObject({
+      status: "ready",
+      locked: false,
+      customerName: "Alex Managed",
+      publicRef: row.ref,
+    })
+    expect(await rpc<Json>("admin_receptionist_review_mail_mark_attach_failed_v1", [communicationId]))
+      .toMatchObject({ status: "recorded", communicationId })
+    expect((await rows<{ error_message: string | null; content_locked: boolean; content_version: number }>(
+      `select error_message, content_locked, content_version from public.communications where id = $1`,
+      [communicationId],
+    ))[0]).toMatchObject({
+      error_message: "Branded review notice could not be attached. The mail provider was not called.",
+      content_locked: false,
+      content_version: 1,
+    })
+    expect(await privateValue<Json>(
+      "select admin_private.receptionist_review_notice_status_v1($1) as value",
+      [row.subscription],
+    )).toMatchObject({ status: "attach_pending", duplicatePrevented: true })
+    const composed = composeTelloyaReceptionistReviewEmail({
+      customerName: String(context.customerName),
+      businessName: String(context.businessName),
+      locationName: typeof context.locationName === "string" ? context.locationName : null,
+      reviewHref: `${developOrigin}/portal/onboarding/setup/${row.ref}/receptionist`,
+    })
+    expect(composed).not.toBeNull()
+    expect(await rpc<Json>("admin_receptionist_review_mail_attach_v1", [
+      communicationId,
+      developOrigin,
+      composed!.subject,
+      composed!.text,
+      composed!.html,
+    ])).toMatchObject({ status: "attached", communicationId })
+    const attached = (await rows<{
+      content_locked: boolean
+      content_version: number
+      body_html: string
+      body_text: string
+      error_message: string | null
+    }>(
+      `select content_locked, content_version, body_html, body_text, error_message from public.communications where id = $1`,
+      [communicationId],
+    ))[0]
+    expect(attached.content_locked).toBe(true)
+    expect(attached.content_version).toBe(1)
+    expect(attached.error_message).toBeNull()
+    expect(attached.body_html).toContain("Hello Alex Managed,")
+    expect(attached.body_html).toContain("Review your receptionist")
+    expect(attached.body_html).toContain(`${developOrigin}/portal/onboarding/setup/${row.ref}/receptionist`)
+    expect(attached.body_text).toContain("Your telephone service is not live yet")
+    expect(await rpc<Json>("admin_receptionist_review_mail_attach_v1", [
+      communicationId,
+      developOrigin,
+      composed!.subject,
+      composed!.text,
+      composed!.html,
+    ])).toMatchObject({ status: "locked", communicationId })
+    expect((await rows<{ body_html: string }>(
+      `select body_html from public.communications where id = $1`,
+      [communicationId],
+    ))[0].body_html).toBe(attached.body_html)
+    expect(await rpc<Json>("admin_receptionist_review_mail_mark_attach_failed_v1", [communicationId]))
+      .toMatchObject({ status: "locked", communicationId })
+    await db.query(
+      `insert into admin_private.commercial_receptionist_acceptances(
+        subscription_id, customer_id, business_id, location_id, configuration_version, decision, request_id
+      ) values ($1, $2, $3, $4, 1, 'accepted', $5)`,
+      [row.subscription, alex, row.business, row.location, randomUUID()],
+    )
+    expect(await rpc<Json>("admin_receptionist_review_mail_attach_v1", [
+      communicationId,
+      developOrigin,
+      composed!.subject,
+      composed!.text,
+      composed!.html,
+    ])).toMatchObject({ status: "already_decided", communicationId })
+    expect(await rpc<Json>("admin_receptionist_review_mail_mark_attach_failed_v1", [communicationId]))
+      .toMatchObject({ status: "already_decided", communicationId })
+    expect((await rows<{ body_html: string; content_locked: boolean }>(
+      `select body_html, content_locked from public.communications where id = $1`,
+      [communicationId],
+    ))[0]).toEqual({ body_html: attached.body_html, content_locked: true })
+  })
+
+  it("shows stored summaries only when text exists and uses enquiry notice status for customer calls", async () => {
+    const row = await seat({ assigned: "+441632960849", destination: "+447700900849", verified: false, released: false })
+    const hashFor = (label: string) => createHash("sha256").update(label).digest("hex")
+    const insertLead = async (callRef: string, scope: string, summary: string) => {
+      const lead = (await rows<{ id: string }>(
+        `insert into public.telloya_voice_leads(
+          environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status,
+          finalised, finalised_by, duration_seconds, disconnection_reason, provider_error, created_at, call_scope
+        ) values (
+          'dev', $1, $2, $3, $4, false, 'completed', true, 'analysis', 40, 'user_hangup', false, now(), $5
+        ) returning id`,
+        [row.business, row.location, callRef, summary, scope],
+      ))[0]
+      await db.query(
+        `insert into public.telloya_voice_event_receipts(environment, provider_call_ref, event_type, body_sha256, processing_status)
+         values
+           ('dev', $1, 'call_ended', $2, 'accepted'),
+           ('dev', $1, 'call_analyzed', $3, 'accepted')`,
+        [callRef, hashFor(`${callRef}-ended`), hashFor(`${callRef}-analyzed`)],
+      )
+      return lead.id
+    }
+    const qaWithout = await insertLead("call_qa_no_summary", "admin_web_qa", "Awaiting analysis.")
+    const qaWith = await insertLead("call_qa_with_summary", "admin_web_qa", "Willowbrook internal QA captured a callback number.")
+    const skipped = await insertLead("call_ops_skipped", "customer_phone", "Information call only.")
+    const failed = await insertLead("call_ops_failed", "customer_phone", "Caller asked for a quote.")
+    await insertLead("call_ops_missing", "customer_phone", "Awaiting analysis.")
+    await db.query(
+      `insert into admin_private.telloya_enquiry_notification_intents(lead_id, subscription_id, environment, status)
+       values
+         ($1, $5, 'dev', 'skipped_test'),
+         ($2, $5, 'dev', 'skipped_test'),
+         ($3, $5, 'dev', 'skipped_not_actionable'),
+         ($4, $5, 'dev', 'failed')`,
+      [qaWithout, qaWith, skipped, failed, row.subscription],
+    )
+    const health = await rpc<Json>("admin_telloya_voice_health_v1", [token, 20])
+    expect(health.status).toBe("ready")
+    const calls = (health.calls as Array<Record<string, unknown>> | undefined) ?? []
+    expect(calls.find(call => call.callRef === "call_qa_no_summary")).toMatchObject({
+      lifecycle: "Internal QA complete",
+      scope: "admin_web_qa",
+      summaryStored: false,
+      summaryOnCall: false,
+      noticeStatus: "skipped_test",
+    })
+    expect(calls.find(call => call.callRef === "call_qa_with_summary")).toMatchObject({
+      lifecycle: "Internal QA complete",
+      summaryStored: false,
+      summaryOnCall: true,
+      noticeStatus: "skipped_test",
+    })
+    expect(calls.find(call => call.callRef === "call_ops_skipped")).toMatchObject({
+      lifecycle: "Processed",
+      scope: "customer_phone",
+      noticeStatus: "skipped_not_actionable",
+    })
+    expect(calls.find(call => call.callRef === "call_ops_failed")).toMatchObject({
+      lifecycle: "Processed",
+      scope: "customer_phone",
+      noticeStatus: "failed",
+    })
+    expect(calls.find(call => call.callRef === "call_ops_missing")).toMatchObject({
+      lifecycle: "Processed",
+      scope: "customer_phone",
+      noticeStatus: null,
+    })
   })
 })

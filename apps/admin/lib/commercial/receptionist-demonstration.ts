@@ -7,6 +7,7 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { dispatchQueuedTelloyaReceptionistReviewMail } from "../communications/central-dispatch"
+import { attachBrandedReceptionistReviewMail } from "../communications/receptionist-review-mail"
 import { demonstrationCommandPayload } from "./receptionist-demonstration-payload"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
 import { parseDeniedStatus, setupAdminDeniedMessage } from "./setup-admin-denied"
@@ -90,13 +91,23 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
     })
     if (result.status === "ok") {
       let dispatch: string | undefined
-      if (operation === "request_approval" && result.notification === "queued") {
+      if (
+        operation === "request_approval"
+        && (result.notification === "queued" || result.notification === "already_queued")
+      ) {
         try {
           const noticeId = await backend().rpc<string | null>("admin_receptionist_review_notice_id_v1", {
             p_subscription: body.subscriptionId,
           })
           if (isUuid(noticeId)) {
-            dispatch = await dispatchQueuedTelloyaReceptionistReviewMail(noticeId)
+            const attached = await attachBrandedReceptionistReviewMail(noticeId)
+            if (attached === "already_decided") {
+              dispatch = "already_decided"
+            } else if (attached === "failed") {
+              dispatch = "attach_failed"
+            } else {
+              dispatch = await dispatchQueuedTelloyaReceptionistReviewMail(noticeId)
+            }
           }
         } catch {
           dispatch = "unavailable"
@@ -106,19 +117,7 @@ export async function adminReceptionistDemonstration(request: NextRequest) {
         ? "Demonstration arranged. This does not start a call or ask the customer to approve it yet."
         : operation === "complete"
           ? "Demonstration recorded. Ask the customer to approve this receptionist when you are ready."
-          : result.notification === "queued"
-            ? dispatch === "accepted"
-              ? "The review notice was submitted through the existing development mail path. Queued is not delivered."
-              : dispatch === "disabled"
-                ? "The review notice is queued for the allowlisted development recipient. Automatic dispatch is not open on this deployment."
-                : "The review notice is queued for the allowlisted development recipient. The mail provider has not confirmed delivery."
-            : result.notification === "already_queued"
-              ? "The review notice is already queued for this demonstration. A second notice was not created."
-              : result.notification === "already_decided"
-              ? "This receptionist has already been reviewed for this configuration. A further approval notice was not queued."
-              : result.notification === "recipient_not_allowed"
-              ? "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
-              : "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."
+          : reviewNoticeMessage(result.notification, dispatch)
       return NextResponse.json({ message, ...result, ...(dispatch ? { dispatch } : {}) }, { headers: privateResponseHeaders })
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
@@ -177,6 +176,34 @@ export async function adminRevisePublishedConfiguration(request: NextRequest) {
   } catch {
     return reply("The configuration could not be recorded. Reload the customer before trying again.", 503)
   }
+}
+
+function reviewNoticeMessage(notification: unknown, dispatch?: string): string {
+  if (notification === "already_decided" || dispatch === "already_decided") {
+    return "This receptionist has already been reviewed for this configuration. A further approval notice was not queued."
+  }
+  if (notification === "recipient_not_allowed") {
+    return "The customer can review this receptionist in Setup Centre. This recipient is not on the development mail allowlist, so no email was queued."
+  }
+  if (notification !== "queued" && notification !== "already_queued") {
+    return "The customer can review this receptionist in Setup Centre. Approve SETUP_RECEPTIONIST_REVIEW in communication settings before a development notice can be queued."
+  }
+  const duplicate = notification === "already_queued"
+    ? " A second notice was not created."
+    : ""
+  if (dispatch === "attach_failed") {
+    return `The branded review notice is queued for the allowlisted development recipient. It is not attached yet, so the mail provider was not called. Process this same queued email from Communications to retry.${duplicate}`
+  }
+  if (dispatch === "accepted") {
+    return `The review notice was submitted through the existing development mail path. Queued is not delivered.${duplicate}`
+  }
+  if (dispatch === "disabled") {
+    return `The review notice is queued for the allowlisted development recipient. Automatic dispatch is not open on this deployment.${duplicate}`
+  }
+  if (duplicate && dispatch !== "unavailable") {
+    return "The review notice is already queued for this demonstration. A second notice was not created."
+  }
+  return `The review notice is queued for the allowlisted development recipient. The mail provider has not confirmed delivery.${duplicate}`
 }
 
 function exactText(value: unknown, min: number, max: number): string | null {

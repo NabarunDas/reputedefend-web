@@ -55,6 +55,120 @@ describe("Call operations presentation", () => {
     expect(markup).toContain("Voice integration health")
   })
 
+  it("labels internal QA, controlled tests and customer calls separately", () => {
+    const markup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, {
+      health: {
+        ...health,
+        calls: [
+          {
+            kind: "call",
+            callRef: "call_willowbrook",
+            admissionId: null,
+            environment: "dev",
+            businessLabel: "Willowbrook Plumbing",
+            locationLabel: "Workshop",
+            receipts: [
+              { event: "call_ended", status: "accepted" },
+              { event: "call_analyzed", status: "accepted" },
+            ],
+            diagnosticReasons: [],
+            lastObservedAt: "2026-12-10T09:20:00.000Z",
+            durationSeconds: 48,
+            summaryStored: false,
+            summaryOnCall: true,
+            scope: "admin_web_qa",
+            noticeStatus: "skipped_test",
+            lifecycle: "Internal QA complete",
+          },
+        ],
+      },
+    }))
+    expect(markup).toContain("Internal QA complete")
+    expect(markup).toContain("Internal QA")
+    expect(markup).toContain("Recorded on the call")
+    expect(markup).toContain("Skipped (internal QA)")
+    expect(markup).not.toContain("Awaiting analysis")
+    expect(markup).not.toContain("Summary not recorded")
+    expect(markup).not.toContain("Not queued")
+    expect(markup).not.toContain("admin_web_qa")
+  })
+
+  it("does not treat ended and analysed receipts as a stored summary", () => {
+    const markup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, {
+      health: {
+        ...health,
+        calls: [
+          {
+            kind: "call",
+            callRef: "call_ops_no_summary",
+            admissionId: null,
+            environment: "dev",
+            businessLabel: "Harbour Bakery",
+            locationLabel: "High Street",
+            receipts: [
+              { event: "call_ended", status: "accepted" },
+              { event: "call_analyzed", status: "accepted" },
+            ],
+            diagnosticReasons: [],
+            lastObservedAt: "2026-12-10T09:30:00.000Z",
+            durationSeconds: 22,
+            summaryStored: false,
+            summaryOnCall: false,
+            scope: "customer_phone",
+            noticeStatus: "skipped_not_actionable",
+            lifecycle: "Processed",
+          },
+          {
+            kind: "call",
+            callRef: "call_ops_failed_notice",
+            admissionId: null,
+            environment: "dev",
+            businessLabel: "Harbour Bakery",
+            locationLabel: "High Street",
+            receipts: [
+              { event: "call_ended", status: "accepted" },
+              { event: "call_analyzed", status: "accepted" },
+            ],
+            diagnosticReasons: [],
+            lastObservedAt: "2026-12-10T09:31:00.000Z",
+            durationSeconds: 18,
+            summaryStored: false,
+            summaryOnCall: true,
+            scope: "customer_phone",
+            noticeStatus: "failed",
+            lifecycle: "Processed",
+          },
+          {
+            kind: "call",
+            callRef: "call_ops_missing_notice",
+            admissionId: null,
+            environment: "dev",
+            businessLabel: "Harbour Bakery",
+            locationLabel: "High Street",
+            receipts: [
+              { event: "call_ended", status: "accepted" },
+              { event: "call_analyzed", status: "accepted" },
+            ],
+            diagnosticReasons: [],
+            lastObservedAt: "2026-12-10T09:32:00.000Z",
+            durationSeconds: 11,
+            summaryStored: false,
+            summaryOnCall: false,
+            scope: "customer_phone",
+            noticeStatus: null,
+            lifecycle: "Processed",
+          },
+        ],
+      },
+    }))
+    expect(markup).toContain("Not recorded")
+    expect(markup).toContain("Recorded on the call")
+    expect(markup).toContain("Skipped (not actionable)")
+    expect(markup).toContain("Failed")
+    expect(markup).toContain("Not queued")
+    expect(markup).not.toContain("skipped_not_actionable")
+  })
+
   it("counts lifecycle receipts separately from admission diagnostics without a health pass", () => {
     const markup = renderToStaticMarkup(createElement(VoiceIntegrationHealth, { health }))
     expect(markup).toContain(">4<")

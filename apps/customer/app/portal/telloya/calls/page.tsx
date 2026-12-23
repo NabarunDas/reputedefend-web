@@ -42,9 +42,9 @@ export default async function TelloyaCallsPage({
   if (overview.status !== "ready" || calls.status !== "ready") {
     const reason = calls.status === "unavailable" ? calls.reason : overview.status === "unavailable" ? overview.reason : undefined
     const title = reason === "service_not_active"
-      ? "Call history is unavailable for this service state"
+      ? "Call history will appear after activation"
       : "We couldn’t load call history"
-    return <TelloyaUnavailable title={title} />
+    return <TelloyaUnavailable title={title} reason={reason} />
   }
   return (
     <TelloyaCallsView

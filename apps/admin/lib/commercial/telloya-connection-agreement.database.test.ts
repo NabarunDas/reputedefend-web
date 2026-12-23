@@ -95,7 +95,7 @@ function acceptPayload(offer: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261223120000_telloya_setup_activation_readiness_v1.sql")
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261223140000_telloya_customer_journey_polish_v1.sql")
   expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
   expect(pendingMigrations().at(-1)?.containsDataChange).toBe(false)
   await preparePlatform(db)

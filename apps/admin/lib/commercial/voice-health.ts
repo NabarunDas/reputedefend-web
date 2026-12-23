@@ -25,6 +25,7 @@ export type VoiceHealthCall = {
   lastObservedAt: string | null
   durationSeconds: number | null
   summaryStored: boolean
+  summaryOnCall: boolean
   scope: string | null
   noticeStatus: string | null
   lifecycle: string
@@ -93,6 +94,7 @@ export async function loadTelloyaVoiceHealth(): Promise<VoiceHealth | null> {
         lastObservedAt: typeof item.lastObservedAt === "string" ? item.lastObservedAt : null,
         durationSeconds: typeof item.durationSeconds === "number" ? item.durationSeconds : null,
         summaryStored: item.summaryStored === true,
+        summaryOnCall: item.summaryOnCall === true,
         scope: typeof item.scope === "string" ? item.scope : null,
         noticeStatus: typeof item.noticeStatus === "string" ? item.noticeStatus : null,
         lifecycle: typeof item.lifecycle === "string" ? item.lifecycle : "Not recorded / awaiting reconciliation",

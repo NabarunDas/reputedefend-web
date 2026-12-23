@@ -4,10 +4,18 @@ import { NextRequest } from "next/server"
 import { sessionCookie } from "@/lib/auth/config"
 import { devSendEmailCommand, fenceDevSendRpc, settleDevSendEmailClaim, type DevSendClaim } from "./dev-send"
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  attach: vi.fn<(...args: unknown[]) => Promise<string>>(async () => "skipped"),
+  sessionFromToken: vi.fn(),
+}))
 vi.mock("@/lib/auth/backend", async original => ({
   ...await original<typeof import("@/lib/auth/backend")>(),
   backend: () => ({ rpc: mocks.rpc }),
+  sessionFromToken: (token: string | undefined) => mocks.sessionFromToken(token),
+}))
+vi.mock("./receptionist-review-mail", () => ({
+  attachBrandedReceptionistReviewMail: (...args: unknown[]) => mocks.attach(...args),
 }))
 
 const origin = "https://profilerelaunch-admin-git-develop-clientcove.vercel.app"
@@ -87,8 +95,22 @@ function claim(extra: Partial<DevSendClaim> = {}): DevSendClaim {
   }
 }
 
+function staffSession(extra: Record<string, unknown> = {}) {
+  return {
+    id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    userId: "11111111-1111-4111-8111-111111111111",
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 8 * 3_600_000).toISOString(),
+    ...extra,
+  }
+}
+
 beforeEach(() => {
   mocks.rpc.mockReset()
+  mocks.attach.mockReset()
+  mocks.attach.mockResolvedValue("skipped")
+  mocks.sessionFromToken.mockReset()
+  mocks.sessionFromToken.mockResolvedValue(staffSession())
   for (const [name, value] of Object.entries(lane)) vi.stubEnv(name, value)
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -105,6 +127,8 @@ describe("DEV queued email command", () => {
   it("requires a session and an exact confirmed body", async () => {
     const signedOut = await devSendEmailCommand(req({ communicationId, confirmed: true }, { cookie: "" }))
     expect(signedOut.status).toBe(401)
+    expect(mocks.sessionFromToken).not.toHaveBeenCalled()
+    expect(mocks.attach).not.toHaveBeenCalled()
     const extra = await devSendEmailCommand(req({ communicationId, confirmed: true, recipient: "alex@example.com" }))
     expect(extra.status).toBe(400)
     const unconfirmed = await devSendEmailCommand(req({ communicationId, confirmed: false }))
@@ -169,6 +193,7 @@ describe("DEV queued email command", () => {
     expect(sent[0].html).toContain(`${portal}/action/${actionId}#t=`)
     expect(sent[0].text).not.toContain("customer.profilerelaunch.com")
     expect(sent[0].html).not.toContain("customer.profilerelaunch.com")
+    expect(mocks.sessionFromToken).toHaveBeenCalledWith(session)
     expect(mocks.rpc.mock.calls[0]).toEqual(["admin_dev_send_email_claim_v1", {
       p_token: createHash("sha256").update(session).digest("hex"),
       p_request: key,
@@ -261,5 +286,128 @@ describe("DEV queued email command", () => {
     expect(calls).toEqual([])
     await fenced.rpc("communication_load_send_v1", {})
     expect(calls).toEqual(["communication_load_send_v1"])
+  })
+
+  it("still claims a locked queued email when branded attach is skipped", async () => {
+    mocks.attach.mockResolvedValue("skipped")
+    const send = vi.fn(async () => ({ ok: true as const, providerMessageId: "msg_other", replay: false }))
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_dev_send_email_claim_v1") return claim()
+      if (name === "communication_load_send_v1") return loaded(portal)
+      if (name === "communication_begin_provider_attempt_v1") {
+        return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: "2026-10-21T11:00:00.000Z" }
+      }
+      if (name === "communication_mark_provider_accepted_v1" || name === "job_complete_v1") return { status: "success" }
+      throw new Error(`unexpected ${name}`)
+    })
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ message: "The queued email was submitted to the email provider." })
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it("retries branded attachment on the same queued email and does not claim while attach fails", async () => {
+    mocks.attach.mockResolvedValue("failed")
+    mocks.rpc.mockImplementation(async (name: string) => { throw new Error(`unexpected ${name}`) })
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      message: "The branded review notice could not be attached. The mail provider was not called. Confirm and process this same queued email again.",
+    })
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("does not send an obsolete receptionist review from Process queued email", async () => {
+    mocks.attach.mockResolvedValue("already_decided")
+    mocks.rpc.mockImplementation(async (name: string) => { throw new Error(`unexpected ${name}`) })
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      message: "This receptionist has already been reviewed. The queued notice was not sent.",
+    })
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("attaches then claims the same queued email", async () => {
+    mocks.attach.mockResolvedValue("attached")
+    const send = vi.fn(async () => ({ ok: true as const, providerMessageId: "msg_retry", replay: false }))
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_dev_send_email_claim_v1") return claim()
+      if (name === "communication_load_send_v1") return loaded(portal)
+      if (name === "communication_begin_provider_attempt_v1") {
+        return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: "2026-10-21T11:00:00.000Z" }
+      }
+      if (name === "communication_mark_provider_accepted_v1" || name === "job_complete_v1") return { status: "success" }
+      throw new Error(`unexpected ${name}`)
+    })
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ message: "The queued email was submitted to the email provider." })
+    expect(mocks.sessionFromToken).toHaveBeenCalledWith(session)
+    expect(mocks.attach).toHaveBeenCalledWith(communicationId)
+    expect(mocks.sessionFromToken.mock.invocationCallOrder[0]).toBeLessThan(mocks.attach.mock.invocationCallOrder[0])
+    expect(mocks.rpc.mock.calls.map(call => call[0])[0]).toBe("admin_dev_send_email_claim_v1")
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not attach when the administrator session is invalid", async () => {
+    mocks.sessionFromToken.mockResolvedValue({})
+    mocks.rpc.mockImplementation(async (name: string) => { throw new Error(`unexpected ${name}`) })
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ message: "Your session has ended. Please sign in again." })
+    expect(mocks.sessionFromToken).toHaveBeenCalledWith(session)
+    expect(mocks.attach).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("does not attach when the session has expired", async () => {
+    mocks.sessionFromToken.mockResolvedValue(staffSession({
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    }))
+    mocks.rpc.mockImplementation(async (name: string) => { throw new Error(`unexpected ${name}`) })
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ message: "Your session has ended. Please sign in again." })
+    expect(mocks.attach).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("does not attach when the session has been revoked", async () => {
+    mocks.sessionFromToken.mockResolvedValue(null)
+    mocks.rpc.mockImplementation(async (name: string) => { throw new Error(`unexpected ${name}`) })
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ message: "Your session has ended. Please sign in again." })
+    expect(mocks.attach).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("does not attach when the last Admin sign-in is stale", async () => {
+    mocks.sessionFromToken.mockResolvedValue(staffSession({
+      createdAt: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+    }))
+    mocks.rpc.mockImplementation(async (name: string) => { throw new Error(`unexpected ${name}`) })
+    const send = vi.fn()
+    const response = await devSendEmailCommand(req({ communicationId, confirmed: true }), { provider: { send } })
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({
+      message: "Sign out and sign in with a new email code, then try again within 30 minutes.",
+    })
+    expect(mocks.attach).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
   })
 })

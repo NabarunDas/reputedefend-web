@@ -5753,7 +5753,14 @@ button.login-text-action:disabled {
   gap: 0.45rem 0.65rem;
 }
 
-.telloya-enquiry-list { display: grid; }
+.telloya-enquiry-list { display: grid; gap: 0.65rem; }
+.telloya-enquiry-list a {
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border-bottom: 0;
+}
 .telloya-enquiry-table { display: none; }
 
 .telloya-facts {

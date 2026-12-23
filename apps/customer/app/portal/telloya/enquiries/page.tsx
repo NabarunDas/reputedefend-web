@@ -42,9 +42,9 @@ export default async function TelloyaEnquiriesPage({
   if (overview.status !== "ready" || enquiries.status !== "ready") {
     const reason = enquiries.status === "unavailable" ? enquiries.reason : overview.status === "unavailable" ? overview.reason : undefined
     const title = reason === "service_not_active"
-      ? "Enquiries are unavailable for this service state"
+      ? "Enquiries will appear after activation"
       : "We couldn’t load enquiries"
-    return <TelloyaUnavailable title={title} />
+    return <TelloyaUnavailable title={title} reason={reason} />
   }
   return (
     <TelloyaEnquiriesView

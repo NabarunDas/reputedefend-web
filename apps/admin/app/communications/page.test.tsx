@@ -177,4 +177,96 @@ describe("communications page", () => {
     expect(screen.getByText("Delivered")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Process queued email" })).toBeNull()
   })
+
+  it("distinguishes a missing branded attach from provider delivery failure", async () => {
+    for (const [name, value] of Object.entries({
+      VERCEL_ENV: "preview",
+      VERCEL_GIT_COMMIT_REF: "develop",
+      VERCEL_BRANCH_URL: "profilerelaunch-admin-git-develop-clientcove.vercel.app",
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
+      CUSTOMER_ORIGIN: "https://profilerelaunch-customer-git-develop-clientcove.vercel.app",
+      AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01",
+      COMMUNICATIONS_SEND_ENABLED: "true",
+      JOB_PROVIDER_MODE: "production",
+      RESEND_API_KEY: "re_dev_placeholder",
+      COMMUNICATIONS_FROM_EMAIL: "ops@example.com",
+    })) vi.stubEnv(name, value)
+    loadCommunications.mockResolvedValue({
+      templates: [],
+      communications: [{
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        caseId: null,
+        caseReference: null,
+        communicationType: "SETUP_RECEPTIONIST_REVIEW",
+        templateKey: "SETUP_RECEPTIONIST_REVIEW",
+        templateVersion: 1,
+        lifecycle: "QUEUED",
+        deliveryStatus: "NONE",
+        legacyStatus: null,
+        recipient: "alex@example.com",
+        subject: "Your Telloya receptionist is ready to review",
+        bodyText: "Review your receptionist.",
+        provider: null,
+        providerMessageId: null,
+        lastError: "Branded review notice could not be attached. The mail provider was not called.",
+        contentLocked: false,
+        contentVersion: 1,
+        version: 2,
+        draftedAt: "2026-12-23T11:00:00.000Z",
+        reviewedAt: "2026-12-23T11:00:00.000Z",
+        queuedAt: "2026-12-23T11:00:00.000Z",
+        firstProviderAttemptAt: null,
+        providerAcceptedAt: null,
+        deliveredAt: null,
+        failedAt: null,
+        cancelledAt: null,
+        supersededBy: null,
+        events: [],
+      }],
+    })
+    render(await CommunicationsPage({ searchParams: Promise.resolve({}) }))
+    expect(screen.getByText("Branded notice not attached")).toBeTruthy()
+    expect(screen.getByText("Branded review notice could not be attached. The mail provider was not called.")).toBeTruthy()
+    expect(screen.queryByText("Failed")).toBeNull()
+    expect(screen.getByRole("button", { name: "Process queued email" })).toBeTruthy()
+  })
+
+  it("does not label an unlocked draft as a missing branded receptionist notice", async () => {
+    loadCommunications.mockResolvedValue({
+      templates: [],
+      communications: [{
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        caseId: "55555555-5555-4555-8555-555555555555",
+        caseReference: "PR-26-EXAMPLE",
+        communicationType: "EVIDENCE_REQUEST",
+        templateKey: "EVIDENCE_REQUEST",
+        templateVersion: 1,
+        lifecycle: "DRAFT",
+        deliveryStatus: "NONE",
+        legacyStatus: null,
+        recipient: "alex@example.com",
+        subject: "Evidence needed",
+        bodyText: "Please upload the requested file.",
+        provider: null,
+        providerMessageId: null,
+        lastError: null,
+        contentLocked: false,
+        contentVersion: 1,
+        version: 1,
+        draftedAt: "2026-10-21T11:00:00.000Z",
+        reviewedAt: null,
+        queuedAt: null,
+        firstProviderAttemptAt: null,
+        providerAcceptedAt: null,
+        deliveredAt: null,
+        failedAt: null,
+        cancelledAt: null,
+        supersededBy: null,
+        events: [],
+      }],
+    })
+    render(await CommunicationsPage({ searchParams: Promise.resolve({}) }))
+    expect(screen.getByText("Not sent")).toBeTruthy()
+    expect(screen.queryByText("Branded notice not attached")).toBeNull()
+  })
 })

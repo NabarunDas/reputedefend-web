@@ -7,6 +7,7 @@ const enquiryHref = `https://customer.profilerelaunch.com/portal/telloya/enquiri
 describe("Telloya enquiry captured email", () => {
   it("renders a branded notice without implying a booking or including a transcript", () => {
     const rendered = composeTelloyaEnquiryEmail({
+      customerName: "Alex Owner",
       businessName: "Harbour Bakery",
       locationName: "High Street",
       callTimeLabel: "5 December 2026, 12:04",
@@ -15,6 +16,7 @@ describe("Telloya enquiry captured email", () => {
       serviceRequested: "Birthday cake enquiry",
       jobLocation: "SW1A 1AA",
       callbackWindow: "Tomorrow morning",
+      urgency: "Same day",
       summary: "Caller asked about a birthday cake and left a morning callback window.",
       followUpRequested: true,
       incomplete: false,
@@ -22,8 +24,13 @@ describe("Telloya enquiry captured email", () => {
     })
     expect(rendered).not.toBeNull()
     expect(rendered?.subject).toBe("New Telloya enquiry — Harbour Bakery")
+    expect(rendered?.html).toContain("Hello Alex Owner,")
     expect(rendered?.html).toContain("Harbour Bakery")
     expect(rendered?.html).toContain("+447700900123")
+    expect(rendered?.html).toContain("Requested service")
+    expect(rendered?.html).toContain("Same day")
+    expect(rendered?.html).toContain("Call summary")
+    expect(rendered?.html).toContain("View this enquiry")
     expect(rendered?.html).toContain(enquiryHref)
     expect(rendered?.html).toContain('src="cid:telloya-logo"')
     expect(rendered?.html).toContain('alt="Telloya"')
@@ -33,6 +40,51 @@ describe("Telloya enquiry captured email", () => {
     expect(rendered?.html).not.toMatch(/full transcript|recording url|recording_url/i)
     expect(rendered?.text).toContain("Follow-up requested.")
     expect(rendered?.html).not.toMatch(/<script|javascript:/i)
+  })
+
+  it("omits fields that were not captured", () => {
+    const rendered = composeTelloyaEnquiryEmail({
+      businessName: "Harbour Bakery",
+      locationName: null,
+      callTimeLabel: "5 December 2026, 12:04",
+      callerName: null,
+      callbackNumber: "+447700900123",
+      serviceRequested: null,
+      jobLocation: "   ",
+      callbackWindow: null,
+      summary: "Awaiting analysis.",
+      followUpRequested: null,
+      incomplete: true,
+      enquiryHref,
+    })
+    expect(rendered?.html).toContain("Hello,")
+    expect(rendered?.html).toContain("Callback number")
+    expect(rendered?.html).toContain("+447700900123")
+    expect(rendered?.html).not.toContain("Not captured")
+    expect(rendered?.html).not.toContain("Requested service")
+    expect(rendered?.html).not.toContain("Call summary")
+    expect(rendered?.html).not.toContain("Follow-up")
+    expect(rendered?.html).toContain("Some details were incomplete.")
+  })
+
+  it("preserves an explicit follow-up not requested capture", () => {
+    const rendered = composeTelloyaEnquiryEmail({
+      businessName: "Harbour Bakery",
+      locationName: null,
+      callTimeLabel: "5 December 2026, 12:04",
+      callerName: "Ada Baker",
+      callbackNumber: "+447700900123",
+      serviceRequested: "Birthday cake enquiry",
+      jobLocation: null,
+      callbackWindow: null,
+      summary: "Caller asked about a birthday cake.",
+      followUpRequested: false,
+      incomplete: false,
+      enquiryHref,
+    })
+    expect(rendered?.text).toContain("Follow-up not requested.")
+    expect(rendered?.html).toContain("Follow-up not requested.")
+    expect(rendered?.html).not.toContain("Follow-up requested.")
   })
 
   it("includes approved additional answers with human-readable labels", () => {

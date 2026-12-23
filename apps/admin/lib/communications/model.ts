@@ -86,7 +86,7 @@ export function lifecycleLabel(value: string | null): string {
   return "Legacy intake"
 }
 
-export function deliveryLabel(row: Pick<CommunicationRow, "deliveryStatus" | "legacyStatus">): string {
+export function deliveryLabel(row: Pick<CommunicationRow, "deliveryStatus" | "legacyStatus"> & Partial<Pick<CommunicationRow, "contentLocked" | "lifecycle" | "templateKey">>): string {
   if (row.deliveryStatus === "DELIVERED") return "Delivered"
   if (row.deliveryStatus === "ACCEPTANCE_UNKNOWN") return "Provider acceptance unknown — check the email provider"
   if (row.deliveryStatus === "PROVIDER_ACCEPTED") return "Accepted by email provider"
@@ -96,6 +96,12 @@ export function deliveryLabel(row: Pick<CommunicationRow, "deliveryStatus" | "le
   if (row.deliveryStatus === "COMPLAINED") return "Complained"
   if (row.deliveryStatus === "SUPPRESSED") return "Suppressed"
   if (row.deliveryStatus === "FAILED") return "Failed"
+  if (
+    row.deliveryStatus === "NONE"
+    && row.contentLocked === false
+    && row.lifecycle === "QUEUED"
+    && row.templateKey === "SETUP_RECEPTIONIST_REVIEW"
+  ) return "Branded notice not attached"
   if (row.deliveryStatus === "NONE") return "Not sent"
   if (row.legacyStatus === "SENT") return "Accepted by email provider (legacy)"
   if (row.legacyStatus === "FAILED") return "Failed (legacy)"

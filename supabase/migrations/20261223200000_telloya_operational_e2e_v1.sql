@@ -1587,8 +1587,10 @@ COMMENT ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid,
   'Evaluate returns the MVP readiness report. Release for a named DEV direct-dial grant may set LIVE without fabricating forwarding evidence. Production remains closed because it has no grants.';
 
 -- welcome_queue must accept the live-on v2 body as well as the closed v1 sentence.
--- Recreated from 20261212150000 with that one render check widened. Production LIVE is unchanged.
-CREATE OR REPLACE FUNCTION admin_private.admin_telloya_activation_command_mvp_v1(
+-- Recreated from the closed command (20261212150000) with that one render check widened.
+-- The MVP wrapper from 20261213210000 stays in place so a named grant can still set LIVE
+-- after the DEV pilot drops service_provisions_live_closed.
+CREATE OR REPLACE FUNCTION admin_private.admin_telloya_activation_command_closed_v1(
   p_token text,
   p_request uuid,
   p_subscription uuid,
@@ -2016,11 +2018,11 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION admin_private.admin_telloya_activation_command_mvp_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
+REVOKE ALL ON FUNCTION admin_private.admin_telloya_activation_command_closed_v1(text, uuid, uuid, uuid, integer, text, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
-COMMENT ON FUNCTION admin_private.admin_telloya_activation_command_mvp_v1(text, uuid, uuid, uuid, integer, text, text, jsonb) IS
-  'MVP activation command. welcome_queue accepts the closed v1 sentence or the live-on v2 sentence. Production LIVE still requires a DEV grant via the public wrapper. This replace does not send mail.';
+COMMENT ON FUNCTION admin_private.admin_telloya_activation_command_closed_v1(text, uuid, uuid, uuid, integer, text, text, jsonb) IS
+  'Closed activation command. welcome_queue accepts the closed v1 sentence or the live-on v2 sentence. LIVE remains the MVP wrapper plus a named grant. This replace does not send mail.';
 
 
 CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_usage_customer_seconds_v1(

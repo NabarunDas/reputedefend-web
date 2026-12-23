@@ -7,11 +7,12 @@
 -- Historical receptionist acceptances stay append-only. A later test-number
 -- release or a newly published snapshot starts a new approval cycle for the
 -- same configuration version. Customer confirmation and
--- READY_FOR_PROVIDER_VERIFICATION require an explicit current-cycle
--- acceptance against the current published snapshot, configuration, and
--- valid QA evidence. This file does not delete historical acceptances,
--- increment configuration versions, send mail, call a provider, mark
--- forwarding verified, or turn answering on.
+-- READY_FOR_PROVIDER_VERIFICATION require an explicit current snapshot
+-- attestation and approval-cycle identifier, plus the latest applicable QA
+-- evidence for that configuration. Omitted, stale, or mismatched identifiers
+-- are rejected. Historical decisions cannot satisfy current gates. This file
+-- does not delete historical acceptances, increment configuration versions,
+-- send mail, call a provider, mark forwarding verified, or turn answering on.
 
 BEGIN;
 
@@ -217,6 +218,68 @@ REVOKE ALL ON FUNCTION admin_private.current_receptionist_acceptance_v1(uuid, uu
 COMMENT ON FUNCTION admin_private.current_receptionist_acceptance_v1(uuid, uuid, integer) IS
   'Current receptionist decision for one location and configuration version. Historical acceptances remain. A later test-number release or a later published snapshot starts a new cycle. This is not live activation.';
 
+
+CREATE FUNCTION admin_private.current_receptionist_approval_cycle_seq_v1(
+  p_subscription uuid,
+  p_location uuid,
+  p_configuration_version integer
+) RETURNS bigint
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT GREATEST(
+    coalesce((
+      SELECT attested.cycle_seq
+      FROM admin_private.commercial_receptionist_snapshot_attestations attested
+      WHERE attested.subscription_id = p_subscription
+        AND attested.location_id = p_location
+        AND attested.configuration_version = p_configuration_version
+      ORDER BY attested.cycle_seq DESC
+      LIMIT 1
+    ), 0),
+    coalesce((
+      SELECT max(release.cycle_seq)
+      FROM admin_private.commercial_test_number_releases release
+      WHERE release.subscription_id = p_subscription
+        AND release.location_id = p_location
+    ), 0)
+  )
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.current_receptionist_approval_cycle_seq_v1(uuid, uuid, integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.current_receptionist_approval_cycle_seq_v1(uuid, uuid, integer) IS
+  'Current receptionist approval-cycle identifier for one location. A later test-number release or a later published snapshot raises this value. This is not live activation.';
+
+CREATE FUNCTION admin_private.current_receptionist_qa_passed_v1(
+  p_subscription uuid,
+  p_location uuid,
+  p_configuration_version integer
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT coalesce((
+    SELECT recorded.outcome = 'VERIFIED_PASSED'
+      AND recorded.configuration_version = p_configuration_version
+    FROM admin_private.commercial_agent_test_evidence recorded
+    WHERE recorded.subscription_id = p_subscription
+      AND recorded.location_id = p_location
+    ORDER BY recorded.version DESC
+    LIMIT 1
+  ), false)
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.current_receptionist_qa_passed_v1(uuid, uuid, integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.current_receptionist_qa_passed_v1(uuid, uuid, integer) IS
+  'True when the latest QA evidence for the location is a pass for the current configuration version. An earlier pass does not satisfy a later failed or superseded test. This is not live activation.';
+
+
 CREATE OR REPLACE FUNCTION admin_private.commercial_receptionist_review_projection_v1(p_subscription uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -234,7 +297,7 @@ BEGIN
       config.agent_ref,
       nullif(pg_catalog.btrim(naming.answers #>> '{receptionist,receptionistName}'), '') AS receptionist_name,
       CASE
-        WHEN evidence.outcome = 'VERIFIED_PASSED' AND evidence.configuration_version = config.version THEN 'passed'
+        WHEN admin_private.current_receptionist_qa_passed_v1(sub.id, location.id, config.version) THEN 'passed'
         ELSE 'needed'
       END AS internal_qa,
       coalesce(demo.status, 'not_arranged') AS demonstration_status,
@@ -284,14 +347,6 @@ BEGIN
       ORDER BY review.review_version DESC
       LIMIT 1
     ) naming ON true
-    LEFT JOIN LATERAL (
-      SELECT recorded.outcome, recorded.configuration_version
-      FROM admin_private.commercial_agent_test_evidence recorded
-      WHERE recorded.subscription_id = sub.id
-        AND recorded.location_id = location.id
-      ORDER BY recorded.version DESC
-      LIMIT 1
-    ) evidence ON true
     LEFT JOIN admin_private.commercial_receptionist_demonstrations demo
       ON demo.subscription_id = sub.id
      AND demo.location_id = location.id
@@ -668,6 +723,8 @@ DECLARE
   outcome jsonb;
   current_attestation uuid;
   submitted_attestation uuid;
+  current_cycle bigint;
+  submitted_cycle bigint;
 BEGIN
   sess := admin_private.customer_portal_session_v1(p_token_hash);
   IF sess IS NULL THEN
@@ -684,24 +741,23 @@ BEGIN
   IF decision NOT IN ('accepted', 'changes_requested')
     OR (p_payload ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
     OR (p_payload ->> 'configurationVersion') !~ '^[1-9][0-9]*$'
+    OR coalesce(pg_catalog.btrim(p_payload ->> 'snapshotAttestationId'), '') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    OR coalesce(pg_catalog.btrim(p_payload ->> 'approvalCycleSeq'), '') !~ '^[1-9][0-9]*$'
     OR (decision = 'changes_requested' AND (comment IS NULL OR char_length(comment) < 12 OR char_length(comment) > 2000))
     OR (decision = 'accepted' AND comment IS NOT NULL AND char_length(comment) > 2000)
   THEN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
   chosen_location := (p_payload ->> 'locationId')::uuid;
-  IF coalesce(p_payload ->> 'snapshotAttestationId', '') <> ''
-    AND (p_payload ->> 'snapshotAttestationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-  THEN
-    RETURN jsonb_build_object('status', 'invalid');
-  END IF;
-  submitted_attestation := nullif(p_payload ->> 'snapshotAttestationId', '')::uuid;
+  submitted_attestation := (p_payload ->> 'snapshotAttestationId')::uuid;
+  submitted_cycle := (p_payload ->> 'approvalCycleSeq')::bigint;
   fingerprint := md5(jsonb_build_object(
     'decision', decision,
     'reference', p_payload ->> 'reference',
     'location', chosen_location,
     'configurationVersion', (p_payload ->> 'configurationVersion')::integer,
     'snapshotAttestationId', submitted_attestation,
+    'approvalCycleSeq', submitted_cycle,
     'comment', comment
   )::text);
   PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
@@ -752,10 +808,21 @@ BEGIN
   current_attestation := admin_private.current_receptionist_snapshot_attestation_id_v1(
     sub.id, chosen_location, current_version
   );
-  IF submitted_attestation IS NOT NULL
-    AND submitted_attestation IS DISTINCT FROM current_attestation
+  current_cycle := admin_private.current_receptionist_approval_cycle_seq_v1(
+    sub.id, chosen_location, current_version
+  );
+  IF submitted_attestation IS DISTINCT FROM current_attestation
+    OR submitted_cycle IS DISTINCT FROM current_cycle
   THEN
-    outcome := jsonb_build_object('status', 'denied', 'reason', 'snapshot', 'live', false, 'forwardingVerified', false);
+    outcome := jsonb_build_object(
+      'status', 'denied',
+      'reason', CASE
+        WHEN submitted_attestation IS DISTINCT FROM current_attestation THEN 'snapshot'
+        ELSE 'cycle'
+      END,
+      'live', false,
+      'forwardingVerified', false
+    );
     INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
     VALUES (p_request, customer, fingerprint, outcome);
     RETURN outcome;
@@ -785,14 +852,9 @@ BEGIN
         AND entitlement.state IN ('PENDING', 'ELIGIBLE')
         AND entitlement.component_code = 'TELLOYA'
     )
-    OR NOT EXISTS (
-      SELECT 1
-      FROM admin_private.commercial_agent_test_evidence evidence
-      WHERE evidence.subscription_id = sub.id
-        AND evidence.location_id = chosen_location
-        AND evidence.configuration_version = current_version
-        AND evidence.outcome = 'VERIFIED_PASSED'
-    )
+    OR admin_private.current_receptionist_qa_passed_v1(
+      sub.id, chosen_location, current_version
+    ) IS DISTINCT FROM true
   THEN
     outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
     INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
@@ -842,8 +904,7 @@ BEGIN
     SELECT count(*)::integer,
            count(*) FILTER (
              WHERE acceptance.decision = 'accepted'
-               AND evidence.outcome = 'VERIFIED_PASSED'
-               AND evidence.configuration_version = config.version
+               AND evidence.passed
                AND provision_row.customer_confirmed_at IS NOT NULL
                AND provision_row.state IN ('AWAITING_CONFIRMATION', 'READY_FOR_PROVIDER_VERIFICATION')
                AND provision_row.live_at IS NULL
@@ -863,14 +924,9 @@ BEGIN
       sub.id, entitlement.location_id, config.version
     ) acceptance ON true
     LEFT JOIN LATERAL (
-      SELECT recorded.outcome, recorded.configuration_version
-      FROM admin_private.commercial_agent_test_evidence recorded
-      WHERE recorded.subscription_id = sub.id
-        AND recorded.location_id = entitlement.location_id
-        AND recorded.configuration_version = config.version
-        AND recorded.outcome = 'VERIFIED_PASSED'
-      ORDER BY recorded.version DESC
-      LIMIT 1
+      SELECT admin_private.current_receptionist_qa_passed_v1(
+        sub.id, entitlement.location_id, config.version
+      ) AS passed
     ) evidence ON true
     WHERE entitlement.commercial_subscription_id = sub.id
       AND entitlement.business_id = sub.business_id
@@ -905,7 +961,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.customer_portal_receptionist_decision_v1(text, uuid, jsonb) IS
-  'Records the authorised customer decision for one location against the current published snapshot, configuration and valid QA evidence. Historical acceptances stay. A later test-number release or a later published snapshot requires a new decision. Acceptance may move AWAITING_CONFIRMATION to READY_FOR_PROVIDER_VERIFICATION. It does not set LIVE, enable forwarding, or place a call.';
+  'Records the authorised customer decision for one location against the current published snapshot, approval cycle, configuration and latest applicable QA evidence. The snapshot attestation and approval-cycle identifier are required. Historical acceptances stay. A later test-number release or a later published snapshot requires a new decision. Acceptance may move AWAITING_CONFIRMATION to READY_FOR_PROVIDER_VERIFICATION. It does not set LIVE, enable forwarding, or place a call.';
 
 CREATE OR REPLACE FUNCTION public.customer_portal_receptionist_review_v1(
   p_token_hash text,
@@ -950,6 +1006,11 @@ BEGIN
     'acceptanceComment', location ->> 'acceptanceComment',
     'provisionState', location ->> 'provisionState',
     'snapshotAttestationId', admin_private.current_receptionist_snapshot_attestation_id_v1(
+      (context ->> 'subscriptionId')::uuid,
+      (location ->> 'locationId')::uuid,
+      (location ->> 'configurationVersion')::integer
+    ),
+    'approvalCycleSeq', admin_private.current_receptionist_approval_cycle_seq_v1(
       (context ->> 'subscriptionId')::uuid,
       (location ->> 'locationId')::uuid,
       (location ->> 'configurationVersion')::integer
@@ -1780,12 +1841,8 @@ BEGIN
                 AND line.revoked_at IS NULL
             )
         )
-        AND EXISTS (
-          SELECT 1 FROM admin_private.commercial_agent_test_evidence evidence
-          WHERE evidence.subscription_id = sub_id
-            AND evidence.location_id = entitlement.location_id
-            AND evidence.configuration_version = config.version
-            AND evidence.outcome = 'VERIFIED_PASSED'
+        AND admin_private.current_receptionist_qa_passed_v1(
+          sub_id, entitlement.location_id, config.version
         )
       ORDER BY release_row.created_at DESC
       LIMIT 1
@@ -1971,13 +2028,9 @@ BEGIN
       ) decision
       WHERE decision.decision = 'accepted'
     )
-    OR NOT EXISTS (
-      SELECT 1 FROM admin_private.commercial_agent_test_evidence evidence
-      WHERE evidence.subscription_id = sub.id
-        AND evidence.location_id = chosen_location
-        AND evidence.configuration_version = current_version
-        AND evidence.outcome = 'VERIFIED_PASSED'
-    )
+    OR admin_private.current_receptionist_qa_passed_v1(
+      sub.id, chosen_location, current_version
+    ) IS DISTINCT FROM true
     OR NOT EXISTS (
       SELECT 1 FROM admin_private.commercial_connection_preparations preparation
       WHERE preparation.subscription_id = sub.id
@@ -3085,13 +3138,9 @@ BEGIN
       ) decision
       WHERE decision.decision = 'accepted'
     )
-    OR NOT EXISTS (
-      SELECT 1 FROM admin_private.commercial_agent_test_evidence evidence
-      WHERE evidence.subscription_id = sub.id
-        AND evidence.location_id = chosen_location
-        AND evidence.configuration_version = current_version
-        AND evidence.outcome = 'VERIFIED_PASSED'
-    )
+    OR admin_private.current_receptionist_qa_passed_v1(
+      sub.id, chosen_location, current_version
+    ) IS DISTINCT FROM true
   THEN
     outcome := jsonb_build_object('status', 'denied', 'reason', 'not_released', 'live', false, 'forwardingVerified', false);
     INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
@@ -3377,13 +3426,8 @@ BEGIN
                 AND line.revoked_at IS NULL
             )
         )
-        AND EXISTS (
-          SELECT 1
-          FROM admin_private.commercial_agent_test_evidence evidence
-          WHERE evidence.subscription_id = sub.id
-            AND evidence.location_id = location.id
-            AND evidence.configuration_version = config.version
-            AND evidence.outcome = 'VERIFIED_PASSED'
+        AND admin_private.current_receptionist_qa_passed_v1(
+          sub.id, location.id, config.version
         )
       ORDER BY release_row.created_at DESC
       LIMIT 1
@@ -3612,13 +3656,8 @@ BEGIN
     AND config.business_id = sub.business_id
   ORDER BY config.version DESC
   LIMIT 1;
-  SELECT EXISTS (
-    SELECT 1
-    FROM admin_private.commercial_agent_test_evidence evidence
-    WHERE evidence.subscription_id = sub.id
-      AND evidence.location_id = chosen_location
-      AND evidence.configuration_version = current_version
-      AND evidence.outcome = 'VERIFIED_PASSED'
+  SELECT admin_private.current_receptionist_qa_passed_v1(
+    sub.id, chosen_location, current_version
   ) INTO passed;
   IF provision.entitlement_id IS NULL
     OR current_version IS NULL
@@ -3778,5 +3817,925 @@ $$;
 
 COMMENT ON FUNCTION public.admin_commercial_receptionist_demonstration_v1(text, uuid, uuid, integer, jsonb) IS
   'Records an offline customer demonstration and asks the authorised customer to approve the current configuration in Setup Centre. Retrying request_approval after a current-cycle acceptance stays approval_requested and does not send another notice. A draft notice template is not dispatched. This does not place a call, buy a number, enable forwarding, or activate the receptionist.';
+
+
+-- Remaining live consumers of receptionist acceptances. Historical rows stay;
+-- current-cycle helpers decide the current gate.
+CREATE OR REPLACE FUNCTION public.admin_commercial_connection_verification_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid,
+  p_version integer,
+  p_payload jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  s jsonb;
+  actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
+  context jsonb;
+  sub public.commercial_subscriptions;
+  chosen_location uuid;
+  current_version integer;
+  expected_version integer;
+  operation text;
+  outcome_name text;
+  call_ref text;
+  recorded admin_private.commercial_connection_verifications;
+  provision public.service_provisions;
+  evidence jsonb;
+  outcome jsonb;
+  changed boolean := false;
+  failure text;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  actor := (s ->> 'userId')::uuid;
+  IF p_request IS NULL OR p_subscription IS NULL OR p_version IS NULL OR p_version < 1
+    OR p_payload IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
+    OR octet_length(p_payload::text) > 4000
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  operation := p_payload ->> 'operation';
+  IF operation NOT IN ('confirm_forwarding', 'record_outcome')
+    OR (p_payload ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    OR (p_payload ->> 'configurationVersion') !~ '^[1-9][0-9]*$'
+    OR (p_payload ->> 'verificationVersion') !~ '^[0-9]+$'
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  chosen_location := (p_payload ->> 'locationId')::uuid;
+  expected_version := (p_payload ->> 'verificationVersion')::integer;
+  outcome_name := p_payload ->> 'outcome';
+  call_ref := nullif(pg_catalog.btrim(p_payload ->> 'providerCallRef'), '');
+  IF operation = 'record_outcome' AND (
+    outcome_name NOT IN ('passed', 'failed')
+    OR call_ref IS NULL
+    OR call_ref !~ '^[A-Za-z0-9_-]{1,128}$'
+  ) THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF operation = 'confirm_forwarding' AND (p_payload ? 'outcome' OR p_payload ? 'providerCallRef') THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  fingerprint := md5(jsonb_build_object(
+    'operation', operation,
+    'subscription', p_subscription,
+    'version', p_version,
+    'location', chosen_location,
+    'configurationVersion', (p_payload ->> 'configurationVersion')::integer,
+    'verificationVersion', expected_version,
+    'outcome', outcome_name,
+    'providerCallRef', call_ref
+  )::text);
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    outcome := jsonb_build_object('status', 'reauth_required', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('connection-verification:' || p_subscription::text, 0));
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
+  IF sub.record_version IS DISTINCT FROM p_version THEN
+    outcome := jsonb_build_object('status', 'conflict', 'reason', 'version', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  context := admin_private.commercial_setup_admin_context_v1(p_subscription);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, context || jsonb_build_object('live', false, 'forwardingVerified', false));
+    RETURN context || jsonb_build_object('live', false, 'forwardingVerified', false);
+  END IF;
+  SELECT * INTO provision
+  FROM public.service_provisions provision_row
+  WHERE provision_row.location_id = chosen_location
+    AND provision_row.business_id = sub.business_id
+  FOR UPDATE;
+  SELECT config.version INTO current_version
+  FROM admin_private.commercial_location_configurations config
+  WHERE config.subscription_id = sub.id
+    AND config.location_id = chosen_location
+    AND config.customer_id = sub.customer_id
+    AND config.business_id = sub.business_id
+  ORDER BY config.version DESC
+  LIMIT 1;
+  IF provision.entitlement_id IS NULL
+    OR current_version IS NULL
+    OR current_version IS DISTINCT FROM (p_payload ->> 'configurationVersion')::integer
+    OR provision.state IS DISTINCT FROM 'READY_FOR_PROVIDER_VERIFICATION'
+    OR NOT EXISTS (
+      SELECT 1 FROM public.product_entitlements entitlement
+      WHERE entitlement.id = provision.entitlement_id
+        AND entitlement.commercial_subscription_id = sub.id
+        AND entitlement.business_id = sub.business_id
+        AND entitlement.location_id = chosen_location
+        AND entitlement.component_code = 'TELLOYA'
+        AND entitlement.state IN ('PENDING', 'ELIGIBLE')
+    )
+    OR NOT EXISTS (
+      SELECT 1 FROM admin_private.current_receptionist_acceptance_v1(
+        sub.id, chosen_location, current_version
+      ) decision
+      WHERE decision.decision = 'accepted'
+    )
+  THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'setup', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  SELECT * INTO recorded
+  FROM admin_private.commercial_connection_verifications verification
+  WHERE verification.subscription_id = sub.id
+    AND verification.location_id = chosen_location
+    AND verification.configuration_version = current_version
+  FOR UPDATE;
+  IF coalesce(recorded.record_version, 0) IS DISTINCT FROM expected_version THEN
+    outcome := jsonb_build_object('status', 'conflict', 'reason', 'version', 'verificationVersion', coalesce(recorded.record_version, 0), 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF operation = 'confirm_forwarding' THEN
+    IF recorded.id IS NULL THEN
+      INSERT INTO admin_private.commercial_connection_verifications (
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        status, forwarding_confirmed_at
+      ) VALUES (
+        sub.id, sub.customer_id, sub.business_id, chosen_location, current_version,
+        'forwarding_confirmed', pg_catalog.now()
+      ) RETURNING * INTO recorded;
+      changed := true;
+    ELSIF recorded.status = 'pending' OR recorded.status = 'failed' THEN
+      UPDATE admin_private.commercial_connection_verifications verification
+      SET status = 'forwarding_confirmed',
+          forwarding_confirmed_at = pg_catalog.now(),
+          failure_reason = NULL,
+          provider_call_ref = NULL,
+          record_version = verification.record_version + 1,
+          updated_at = pg_catalog.now()
+      WHERE verification.id = recorded.id
+      RETURNING * INTO recorded;
+      changed := true;
+    END IF;
+  ELSE
+    evidence := admin_private.connection_call_evidence_v1(sub.id, chosen_location, call_ref);
+    IF outcome_name = 'passed'
+      OR coalesce((evidence ->> 'unrelated')::boolean, false)
+      OR coalesce((evidence ->> 'stale')::boolean, false)
+      OR coalesce((evidence ->> 'crossTenant')::boolean, false)
+      OR coalesce((evidence ->> 'recorded')::boolean, false) IS DISTINCT FROM true
+      OR (
+        coalesce((evidence ->> 'routingMatches')::boolean, false)
+        AND coalesce((evidence ->> 'completed')::boolean, false)
+      )
+    THEN
+      outcome := jsonb_build_object(
+        'status', 'denied',
+        'reason', CASE
+          WHEN coalesce((evidence ->> 'unrelated')::boolean, false)
+            OR coalesce((evidence ->> 'stale')::boolean, false)
+            OR coalesce((evidence ->> 'crossTenant')::boolean, false)
+            THEN 'call_not_for_this_test'
+          WHEN coalesce((evidence ->> 'recorded')::boolean, false) IS DISTINCT FROM true
+            THEN 'call_not_recorded'
+          ELSE 'forwarding_evidence_unavailable'
+        END,
+        'dependency', evidence ->> 'dependency',
+        'live', false,
+        'forwardingVerified', false
+      );
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    failure := CASE
+      WHEN coalesce((evidence ->> 'routingMatches')::boolean, false) IS DISTINCT FROM true THEN 'incorrect_routing'
+      ELSE 'call_not_completed'
+    END;
+    IF recorded.id IS NOT NULL
+      AND recorded.status = 'failed'
+      AND recorded.failure_reason = failure
+      AND recorded.provider_call_ref = call_ref
+    THEN
+      changed := false;
+    ELSIF recorded.id IS NULL THEN
+      INSERT INTO admin_private.commercial_connection_verifications (
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        status, failure_reason, provider_call_ref
+      ) VALUES (
+        sub.id, sub.customer_id, sub.business_id, chosen_location, current_version,
+        'failed', failure, call_ref
+      ) RETURNING * INTO recorded;
+      changed := true;
+    ELSE
+      UPDATE admin_private.commercial_connection_verifications verification
+      SET status = 'failed',
+          failure_reason = failure,
+          provider_call_ref = call_ref,
+          record_version = verification.record_version + 1,
+          updated_at = pg_catalog.now()
+      WHERE verification.id = recorded.id
+      RETURNING * INTO recorded;
+      changed := true;
+    END IF;
+  END IF;
+  IF changed THEN
+    INSERT INTO admin_private.commercial_connection_events (
+      subscription_id, location_id, actor_id, request_id, operation, configuration_version
+    ) VALUES (
+      sub.id, chosen_location, actor, p_request,
+      CASE WHEN operation = 'confirm_forwarding' THEN 'confirm_forwarding' ELSE 'record_failed_connection' END,
+      current_version
+    );
+  END IF;
+  outcome := jsonb_build_object(
+    'status', 'ok',
+    'operation', operation,
+    'verificationStatus', coalesce(recorded.status, 'pending'),
+    'verificationVersion', coalesce(recorded.record_version, 0),
+    'failureReason', recorded.failure_reason,
+    'forwardingVerified', false,
+    'live', false
+  );
+  INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+  VALUES (p_request, actor, fingerprint, outcome);
+  RETURN outcome;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_commercial_connection_verification_v1(text, uuid, uuid, integer, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_connection_verification_v1(text, uuid, uuid, integer, jsonb)
+  TO service_role;
+
+COMMENT ON FUNCTION public.admin_commercial_connection_verification_v1(text, uuid, uuid, integer, jsonb) IS
+  'Records that the customer says forwarding is configured, or records a failed connection against the controlled test call for the current configuration. Current-cycle customer acceptance is required. An unrelated, historical, or cross-tenant call is not attached. A passed outcome is refused because provider records do not prove forwarding from the customer business number. This does not place a call, change telephone settings, or activate the receptionist.';
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_revise_published_configuration_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid,
+  p_version integer,
+  p_payload jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  s jsonb;
+  actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
+  context jsonb;
+  sub public.commercial_subscriptions;
+  chosen_location uuid;
+  current_config admin_private.commercial_location_configurations;
+  provision public.service_provisions;
+  acceptance admin_private.commercial_receptionist_acceptances;
+  agent text;
+  revision text;
+  published_attestation text;
+  new_version integer;
+  new_fingerprint text;
+  attempts_before integer;
+  allocated_before timestamptz;
+  outcome jsonb;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  actor := (s ->> 'userId')::uuid;
+  IF p_request IS NULL OR p_subscription IS NULL OR p_version IS NULL OR p_version < 1
+    OR p_payload IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
+    OR (p_payload ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    OR (p_payload ->> 'configurationVersion') !~ '^[1-9][0-9]*$'
+    OR (p_payload ->> 'provisionVersion') !~ '^[1-9][0-9]*$'
+    OR (p_payload ->> 'agentRef') !~ '^[A-Za-z0-9_-]{8,128}$'
+    OR char_length(coalesce(p_payload ->> 'revision', '')) NOT BETWEEN 4 AND 128
+    OR char_length(pg_catalog.btrim(coalesce(p_payload ->> 'attestation', ''))) NOT BETWEEN 20 AND 500
+    OR (p_payload ->> 'staffConfirmed') IS DISTINCT FROM 'true'
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  chosen_location := (p_payload ->> 'locationId')::uuid;
+  agent := p_payload ->> 'agentRef';
+  revision := p_payload ->> 'revision';
+  published_attestation := pg_catalog.btrim(p_payload ->> 'attestation');
+  fingerprint := md5(jsonb_build_object(
+    'subscription', p_subscription,
+    'version', p_version,
+    'location', chosen_location,
+    'configurationVersion', (p_payload ->> 'configurationVersion')::integer,
+    'provisionVersion', (p_payload ->> 'provisionVersion')::integer,
+    'agent', agent,
+    'revision', revision,
+    'attestation', published_attestation
+  )::text);
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    outcome := jsonb_build_object('status', 'reauth_required');
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('receptionist-review:' || p_subscription::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('telloya-voice-agent:' || agent, 0));
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
+  IF sub.record_version IS DISTINCT FROM p_version THEN
+    outcome := jsonb_build_object('status', 'conflict', 'reason', 'version');
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  context := admin_private.commercial_setup_admin_context_v1(p_subscription);
+  IF context ->> 'status' IS DISTINCT FROM 'ready' THEN
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, context);
+    RETURN context;
+  END IF;
+  SELECT * INTO provision
+  FROM public.service_provisions provision_row
+  WHERE provision_row.location_id = chosen_location
+    AND provision_row.business_id = sub.business_id
+  FOR UPDATE;
+  SELECT * INTO current_config
+  FROM admin_private.commercial_location_configurations config
+  WHERE config.subscription_id = sub.id
+    AND config.location_id = chosen_location
+    AND config.customer_id = sub.customer_id
+    AND config.business_id = sub.business_id
+  ORDER BY config.version DESC
+  LIMIT 1
+  FOR UPDATE;
+  SELECT * INTO acceptance
+  FROM admin_private.current_receptionist_acceptance_v1(
+    sub.id, chosen_location, current_config.version
+  ) recorded
+  WHERE recorded.decision = 'changes_requested';
+  SELECT count(*)::integer INTO attempts_before
+  FROM admin_private.commercial_agent_test_attempts attempt
+  WHERE attempt.subscription_id = sub.id
+    AND attempt.location_id = chosen_location;
+  allocated_before := provision.number_allocated_at;
+  IF provision.entitlement_id IS NULL
+    OR current_config.id IS NULL
+    OR acceptance.id IS NULL
+    OR current_config.version IS DISTINCT FROM (p_payload ->> 'configurationVersion')::integer
+    OR provision.record_version IS DISTINCT FROM (p_payload ->> 'provisionVersion')::integer
+    OR provision.state NOT IN ('AWAITING_CONFIRMATION', 'TEST_REQUIRED')
+    OR provision.number_allocated_at IS NULL
+    OR provision.forwarding_instructed_at IS NULL
+    OR provision.live_at IS NOT NULL
+    OR provision.provider_binding_ref IS NULL
+  THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_provider_agent_owners owner
+    WHERE owner.provider = 'telloya_voice'
+      AND owner.agent_ref = agent
+      AND (
+        owner.customer_id IS DISTINCT FROM sub.customer_id
+        OR owner.business_id IS DISTINCT FROM sub.business_id
+        OR owner.location_id IS DISTINCT FROM chosen_location
+        OR owner.subscription_id IS DISTINCT FROM sub.id
+        OR owner.environment IS DISTINCT FROM current_config.environment
+      )
+  ) THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'provider');
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  new_version := current_config.version + 1;
+  new_fingerprint := md5(concat_ws('|',
+    current_config.preference_id::text, current_config.preference_version::text,
+    current_config.environment, agent, revision, current_config.chosen_voice, current_config.chosen_language,
+    new_version::text
+  ));
+  INSERT INTO admin_private.commercial_location_configurations (
+    subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+    preference_id, preference_version, version, business_name, location_name, timezone,
+    opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions,
+    callback_windows, urgent_rules, direct_contact_rules, special_instructions, voice_presentation,
+    accent, spoken_language, additional_languages, pronunciation_notes, provider, environment,
+    agent_ref, provider_revision, configuration_fingerprint, chosen_voice, chosen_language,
+    verification_basis, attestation, recorded_by, request_id
+  )
+  SELECT subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+         preference_id, preference_version, new_version, business_name, location_name, timezone,
+         opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions,
+         callback_windows, urgent_rules, direct_contact_rules, special_instructions, voice_presentation,
+         accent, spoken_language, additional_languages, pronunciation_notes, provider, environment,
+         agent, revision, new_fingerprint, chosen_voice, chosen_language,
+         'OPERATOR_ATTESTED', published_attestation, actor, p_request
+  FROM admin_private.commercial_location_configurations config
+  WHERE config.id = current_config.id;
+  INSERT INTO admin_private.commercial_provider_agent_owners (
+    provider, agent_ref, environment, customer_id, business_id, location_id, subscription_id
+  ) VALUES (
+    'telloya_voice', agent, current_config.environment, sub.customer_id, sub.business_id, chosen_location, sub.id
+  )
+  ON CONFLICT (provider, agent_ref) DO UPDATE
+  SET environment = admin_private.commercial_provider_agent_owners.environment
+  WHERE admin_private.commercial_provider_agent_owners.customer_id = EXCLUDED.customer_id
+    AND admin_private.commercial_provider_agent_owners.business_id = EXCLUDED.business_id
+    AND admin_private.commercial_provider_agent_owners.location_id = EXCLUDED.location_id
+    AND admin_private.commercial_provider_agent_owners.subscription_id = EXCLUDED.subscription_id
+    AND admin_private.commercial_provider_agent_owners.environment = EXCLUDED.environment;
+  UPDATE public.service_provisions provision_row
+  SET state = 'TEST_REQUIRED',
+      provider_test_call_ref = NULL,
+      provider_test_outcome = NULL,
+      agent_test_passed_at = NULL,
+      customer_confirmed_at = NULL
+  WHERE provision_row.entitlement_id = provision.entitlement_id
+    AND provision_row.number_allocated_at IS NOT DISTINCT FROM allocated_before
+    AND provision_row.forwarding_instructed_at IS NOT NULL
+    AND provision_row.provider_binding_ref IS NOT NULL
+    AND provision_row.live_at IS NULL
+    AND provision_row.state IN ('AWAITING_CONFIRMATION', 'TEST_REQUIRED');
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'published configuration revision changed a protected service field';
+  END IF;
+  INSERT INTO admin_private.commercial_configuration_events (
+    configuration_id, subscription_id, location_id, actor_id, request_id, operation, version
+  )
+  SELECT config.id, sub.id, chosen_location, actor, p_request, 'revise_published_configuration', new_version
+  FROM admin_private.commercial_location_configurations config
+  WHERE config.subscription_id = sub.id
+    AND config.location_id = chosen_location
+    AND config.version = new_version;
+  INSERT INTO admin_private.commercial_receptionist_review_events (
+    subscription_id, location_id, actor_id, customer_id, request_id, operation, configuration_version
+  ) VALUES (
+    sub.id, chosen_location, actor, sub.customer_id, p_request, 'revise_configuration', new_version
+  );
+  outcome := jsonb_build_object(
+    'status', 'ok',
+    'configurationVersion', new_version,
+    'attemptCount', attempts_before,
+    'numberPreserved', true,
+    'testPassed', false,
+    'customerAccepted', false,
+    'live', false,
+    'forwardingVerified', false
+  );
+  INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+  VALUES (p_request, actor, fingerprint, outcome);
+  RETURN outcome;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_commercial_revise_published_configuration_v1(text, uuid, uuid, integer, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_revise_published_configuration_v1(text, uuid, uuid, integer, jsonb)
+  TO service_role;
+
+COMMENT ON FUNCTION public.admin_commercial_revise_published_configuration_v1(text, uuid, uuid, integer, jsonb) IS
+  'Appends a published configuration version after a current-cycle customer change request and number allocation. Historical change requests do not authorise revision. The recorded telephone allocation stays. Earlier QA and acceptance no longer apply to the new version. Attempt history is kept. The voice provider is not called, and the service is not activated.';
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_open_telephone_test_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid,
+  p_version integer,
+  p_payload jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  s jsonb;
+  actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
+  sub public.commercial_subscriptions;
+  chosen_location uuid;
+  caller text;
+  session_id uuid;
+  release admin_private.commercial_connection_test_releases;
+  instruction admin_private.commercial_forwarding_instructions;
+  agent text;
+  lane text;
+  intent text;
+  allocated text;
+  admission jsonb;
+  config_version integer;
+  direct_agent_version integer;
+  outcome jsonb;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  actor := (s ->> 'userId')::uuid;
+  IF p_request IS NULL OR p_subscription IS NULL OR p_version IS NULL OR p_version < 1
+    OR p_payload IS NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
+    OR (p_payload ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  chosen_location := (p_payload ->> 'locationId')::uuid;
+  caller := nullif(pg_catalog.btrim(p_payload ->> 'approvedCaller'), '');
+  IF caller IS NULL OR caller !~ '^\+[1-9][0-9]{7,14}$' THEN
+    RETURN jsonb_build_object('status', 'invalid', 'live', false, 'forwardingVerified', false);
+  END IF;
+  intent := coalesce(nullif(pg_catalog.btrim(p_payload ->> 'intent'), ''), 'forwarded');
+  IF intent NOT IN ('direct', 'forwarded') THEN
+    RETURN jsonb_build_object('status', 'invalid', 'live', false, 'forwardingVerified', false);
+  END IF;
+  fingerprint := md5(jsonb_build_object(
+    'operation', 'open_telephone_test',
+    'subscription', p_subscription,
+    'version', p_version,
+    'location', chosen_location,
+    'caller', caller,
+    'intent', intent
+  )::text);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    outcome := jsonb_build_object('status', 'reauth_required', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
+  IF sub.id IS NULL OR sub.record_version IS DISTINCT FROM p_version THEN
+    outcome := jsonb_build_object('status', 'conflict', 'reason', 'version', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  SELECT * INTO instruction
+  FROM admin_private.commercial_forwarding_instructions instr_row
+  WHERE instr_row.subscription_id = sub.id
+    AND instr_row.location_id = chosen_location
+    AND instr_row.status = 'SHARED'
+  ORDER BY instr_row.version DESC LIMIT 1;
+  SELECT * INTO release
+  FROM admin_private.commercial_connection_test_releases release_row
+  WHERE release_row.subscription_id = sub.id
+    AND release_row.location_id = chosen_location
+    AND instruction.id IS NOT NULL
+    AND release_row.instruction_version = instruction.version
+    AND release_row.e164 = instruction.e164
+  LIMIT 1;
+  UPDATE admin_private.commercial_telephone_test_sessions session
+  SET status = 'expired'
+  WHERE session.subscription_id = sub.id
+    AND session.location_id = chosen_location
+    AND session.status = 'open'
+    AND session.expires_at <= pg_catalog.now();
+  IF intent = 'direct' THEN
+    IF coalesce(p_payload ->> 'authorizeDirectTest', '') IS DISTINCT FROM 'true' THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'authorization_required', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    SELECT config.version INTO config_version
+    FROM admin_private.commercial_location_configurations config
+    WHERE config.subscription_id = sub.id
+      AND config.location_id = chosen_location
+      AND config.business_id = sub.business_id
+    ORDER BY config.version DESC
+    LIMIT 1;
+    SELECT alloc_row.agent_ref, alloc_row.environment, alloc_row.e164
+      INTO agent, lane, allocated
+    FROM admin_private.commercial_location_allocations alloc_row
+    WHERE alloc_row.subscription_id = sub.id
+      AND alloc_row.location_id = chosen_location
+      AND alloc_row.configuration_version = config_version
+    ORDER BY alloc_row.version DESC
+    LIMIT 1;
+    admission := admin_private.commercial_telephone_admission_status_v1(allocated);
+    direct_agent_version := CASE
+      WHEN admission ->> 'agentVersion' ~ '^[0-9]+$' THEN (admission ->> 'agentVersion')::integer
+      ELSE NULL
+    END;
+    IF sub.state IS DISTINCT FROM 'ACTIVE' OR sub.current_period_end IS NULL OR sub.current_period_end <= pg_catalog.now() THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'payment', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSIF lane IS DISTINCT FROM 'dev' OR agent IS NULL OR allocated IS NULL THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'not_ready', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSIF caller IS NOT DISTINCT FROM allocated THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'not_ready', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSIF NOT EXISTS (
+      SELECT 1 FROM admin_private.current_receptionist_acceptance_v1(
+        sub.id, chosen_location, config_version
+      ) decision
+      WHERE decision.decision = 'accepted'
+    ) THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'acceptance', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSIF admin_private.current_receptionist_qa_passed_v1(
+      sub.id, chosen_location, config_version
+    ) IS DISTINCT FROM true THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'internal_test', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSIF NOT EXISTS (
+      SELECT 1 FROM admin_private.commercial_provider_number_owners owner_row
+      WHERE owner_row.provider = 'telloya_voice'
+        AND owner_row.environment = 'dev'
+        AND owner_row.e164 = allocated
+        AND owner_row.agent_ref = agent
+        AND owner_row.subscription_id = sub.id
+        AND owner_row.location_id = chosen_location
+        AND owner_row.business_id = sub.business_id
+        AND owner_row.customer_id = sub.customer_id
+    ) THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'owner_binding', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSIF coalesce((admission ->> 'verified')::boolean, false) IS DISTINCT FROM true
+      OR admission ->> 'agentRef' IS DISTINCT FROM agent
+      OR direct_agent_version IS NULL
+    THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'provider_admission_unverified', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSIF EXISTS (
+      SELECT 1 FROM admin_private.commercial_telephone_test_sessions session
+      WHERE session.subscription_id = sub.id
+        AND session.location_id = chosen_location
+        AND session.status = 'open'
+        AND session.expires_at > pg_catalog.now()
+    ) THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'session_open', 'live', false, 'forwardingVerified', false, 'callPlaced', false);
+    ELSE
+      INSERT INTO admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, release_id,
+        configuration_version, instruction_version, business_e164, allocated_e164, agent_ref, agent_version,
+        approved_caller_e164, intent, environment, status, expires_at, opened_by, request_id
+      ) VALUES (
+        sub.id, sub.customer_id, sub.business_id, chosen_location, NULL,
+        config_version, NULL, NULL, allocated, agent, direct_agent_version,
+        caller, 'DIRECT_REACHABILITY', 'dev', 'open', pg_catalog.now() + interval '30 minutes', actor, p_request
+      ) RETURNING id INTO session_id;
+      outcome := jsonb_build_object(
+        'status', 'ok',
+        'sessionId', session_id,
+        'intent', 'DIRECT_REACHABILITY',
+        'expiresInMinutes', 30,
+        'live', false,
+        'forwardingVerified', false,
+        'callPlaced', false
+      );
+    END IF;
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  SELECT alloc_row.agent_ref, alloc_row.environment INTO agent, lane
+  FROM admin_private.commercial_location_allocations alloc_row
+  WHERE release.id IS NOT NULL AND alloc_row.id = release.allocation_id;
+  IF release.id IS NULL
+    OR agent IS NULL
+    OR agent !~ '^[A-Za-z0-9_-]{8,128}$'
+    OR lane IS NULL
+    OR instruction.customer_telephone IS NULL
+    OR instruction.customer_telephone !~ '^\+[1-9][0-9]{7,14}$'
+    OR caller IS NOT DISTINCT FROM instruction.customer_telephone
+    OR caller IS NOT DISTINCT FROM instruction.e164
+    OR EXISTS (
+      SELECT 1 FROM admin_private.commercial_telephone_test_sessions session
+      WHERE session.subscription_id = sub.id
+        AND session.location_id = chosen_location
+        AND session.status = 'open'
+        AND session.expires_at > pg_catalog.now()
+    )
+  THEN
+    outcome := jsonb_build_object(
+      'status', 'denied',
+      'reason', CASE WHEN EXISTS (
+        SELECT 1 FROM admin_private.commercial_telephone_test_sessions session
+        WHERE session.subscription_id = sub.id
+          AND session.location_id = chosen_location
+          AND session.status = 'open'
+      ) THEN 'session_open' ELSE 'not_ready' END,
+      'live', false,
+      'forwardingVerified', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF sub.state IS DISTINCT FROM 'ACTIVE' OR sub.current_period_end IS NULL OR sub.current_period_end <= pg_catalog.now() THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'payment', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_connection_events event
+    WHERE event.subscription_id = sub.id
+      AND event.location_id = chosen_location
+      AND event.release_id = release.id
+      AND event.operation = 'confirm_forwarding'
+      AND event.id = (
+        SELECT latest.id FROM admin_private.commercial_connection_events latest
+        WHERE latest.subscription_id = sub.id
+          AND latest.location_id = chosen_location
+          AND latest.release_id = release.id
+          AND latest.operation IN ('confirm_forwarding', 'withdraw_forwarding')
+        ORDER BY latest.id DESC
+        LIMIT 1
+      )
+  ) OR NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_connection_verifications verification
+    WHERE verification.subscription_id = sub.id
+      AND verification.location_id = chosen_location
+      AND verification.configuration_version = release.configuration_version
+      AND verification.status = 'forwarding_confirmed'
+  ) THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'confirmation_withdrawn', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF coalesce((admin_private.commercial_telephone_admission_status_v1(instruction.e164) ->> 'verified')::boolean, false) IS DISTINCT FROM true THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'provider_admission_unverified', 'live', false, 'forwardingVerified', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  INSERT INTO admin_private.commercial_telephone_test_sessions(
+    subscription_id, customer_id, business_id, location_id, release_id,
+    configuration_version, instruction_version, business_e164, allocated_e164, agent_ref,
+    approved_caller_e164, intent, environment, status, expires_at, opened_by, request_id
+  ) VALUES (
+    sub.id, sub.customer_id, sub.business_id, chosen_location, release.id,
+    release.configuration_version, instruction.version, instruction.customer_telephone, instruction.e164,
+    agent,
+    caller, 'FORWARDED_CONNECTION', lane, 'open', pg_catalog.now() + interval '30 minutes', actor, p_request
+  ) RETURNING id INTO session_id;
+  outcome := jsonb_build_object(
+    'status', 'ok',
+    'sessionId', session_id,
+    'expiresInMinutes', 30,
+    'live', false,
+    'forwardingVerified', false,
+    'callPlaced', false
+  );
+  INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+  VALUES (p_request, actor, fingerprint, outcome);
+  RETURN outcome;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.admin_commercial_open_telephone_test_v1(text, uuid, uuid, integer, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_open_telephone_test_v1(text, uuid, uuid, integer, jsonb)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_settings_v1(
+  p_token_hash text,
+  p_location_selector text,
+  p_environment text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  sess jsonb;
+  customer uuid;
+  selected record;
+  locations jsonb;
+  as_of timestamptz := pg_catalog.now();
+  forwarding text;
+  rx_name text;
+  published jsonb;
+BEGIN
+  IF p_environment IS DISTINCT FROM 'dev' AND p_environment IS DISTINCT FROM 'production' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
+  sess := admin_private.customer_portal_session_v1(p_token_hash);
+  IF sess IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  BEGIN
+    customer := (sess ->> 'customerId')::uuid;
+  EXCEPTION WHEN invalid_text_representation THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END;
+  IF customer IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
+  SELECT * INTO selected
+  FROM admin_private.customer_portal_telloya_resolve_location_v1(customer, p_location_selector);
+  IF selected.location_id IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+
+  locations := admin_private.customer_portal_telloya_location_options_v1(customer);
+
+  IF selected.forwarding_instructed THEN
+    forwarding := 'Forwarding instructions recorded. Live forwarding remains a separate activation step.';
+  ELSE
+    forwarding := 'Forwarding is not active yet.';
+  END IF;
+
+  SELECT nullif(pg_catalog.btrim(naming.answers #>> '{receptionist,receptionistName}'), '')
+  INTO rx_name
+  FROM admin_private.commercial_setup_preference_reviews naming
+  WHERE naming.subscription_id = selected.subscription_id
+    AND naming.status = 'confirmed'
+  ORDER BY naming.review_version DESC
+  LIMIT 1;
+
+  SELECT jsonb_build_object(
+    'greeting', config.greeting,
+    'voice', CASE config.voice_presentation
+      WHEN 'female' THEN 'Female'
+      WHEN 'male' THEN 'Male'
+      ELSE 'No preference'
+    END,
+    'language', config.spoken_language,
+    'accent', config.accent,
+    'hoursNote', config.exceptional_hours
+  )
+  INTO published
+  FROM admin_private.commercial_location_configurations config
+  JOIN LATERAL admin_private.current_receptionist_acceptance_v1(
+    config.subscription_id, config.location_id, config.version
+  ) decision ON decision.decision = 'accepted'
+  WHERE config.subscription_id = selected.subscription_id
+    AND config.location_id = selected.location_id
+    AND config.customer_id = customer
+  ORDER BY config.version DESC
+  LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'settings', jsonb_build_object(
+      'asOf', as_of,
+      'status', selected.service_status,
+      'statusLabel', admin_private.customer_portal_telloya_status_label_v1(selected.service_status),
+      'planLabel', selected.plan_label,
+      'businessName', selected.business_name,
+      'locations', locations,
+      'forwardingStatus', forwarding,
+      'receptionistName', rx_name,
+      'published', published,
+      'receptionistCapabilities', jsonb_build_array(
+        'Capture caller name and callback number',
+        'Record service requested and callback window',
+        'Store a short lead summary when captured'
+      ),
+      'billingHref', '/portal/payments',
+      'supportHref', '/portal/messages',
+      'notes', jsonb_build_array(
+        'Plan changes and cancellation are handled through ProfileRelaunch support — this page does not invent self-service controls.',
+        'Provider settings are not edited from the Customer Portal.',
+        'Capabilities listed are supported capture features, not a live configuration dump.',
+        'The published setup is the configuration you approved. Request changes through support.'
+      )
+    )
+  );
+EXCEPTION WHEN OTHERS THEN
+  RETURN jsonb_build_object('status', 'unavailable', 'reason', 'read_failed');
+END;
+$$;
 
 COMMIT;

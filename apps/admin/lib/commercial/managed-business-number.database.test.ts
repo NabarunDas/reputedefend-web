@@ -1127,6 +1127,8 @@ describe("Managed Business Number database contract", () => {
     expect(polishSql).not.toContain("admin_telloya_activation_command_v1")
     const reapprovalSql = readFileSync(new URL("../../../../supabase/migrations/20261223180000_telloya_receptionist_reapproval_v1.sql", import.meta.url), "utf8")
     expect(reapprovalSql).toContain("current_receptionist_acceptance_v1")
+    expect(reapprovalSql).toContain("current_receptionist_approval_cycle_seq_v1")
+    expect(reapprovalSql).toContain("current_receptionist_qa_passed_v1")
     expect(reapprovalSql).toContain("snapshot_attestation_id")
     expect(reapprovalSql).toContain("Do not apply 20261223180000 to hosted DEV")
     expect(reapprovalSql).toContain("Do not apply 20261223180000 to Production")

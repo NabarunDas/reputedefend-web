@@ -26,6 +26,8 @@ function location(overrides: Partial<ReceptionistReviewLocation> = {}): Receptio
     arrangedFor: null,
     acceptanceStatus: "awaiting",
     acceptanceComment: null,
+    provisionState: null,
+    snapshotAttestationId: null,
     receptionistName: null,
     snapshot: null,
     ...overrides,
@@ -167,6 +169,44 @@ describe("receptionist review readiness", () => {
     expect(screen.queryByRole("button", { name: "Approve receptionist" })).toBeNull()
   })
 
+  it("does not offer approval after a number release until confirmation is open again", () => {
+    render(
+      <ReceptionistReviewForm
+        reference="VC-26-F6HQ9S"
+        businessName="Willowbrook Plumbing"
+        locations={[location({
+          internalQa: "passed",
+          demonstrationStatus: "approval_requested",
+          provisionState: "NUMBER_REQUIRED",
+          snapshotAttestationId: "a033a000-0000-4000-8000-0000000000aa",
+          receptionistName: "Maya",
+          snapshot: {
+            greeting: "Good morning, Willowbrook Plumbing.",
+            voice: "Female",
+            recordedVoice: null,
+            personality: "Calm",
+            language: "English",
+            accent: "British",
+            hours: "Weekdays 9 to 5.",
+            hoursNote: null,
+            outOfHours: "Take a message.",
+            callerFields: ["Caller name"],
+            services: ["Plumbing"],
+            faqs: [],
+            handling: "Take a message.",
+            callback: "Offer a callback.",
+            urgent: "Mark urgent leaks.",
+            notifications: "Email the business.",
+            missing: [],
+            complete: true,
+          },
+        })]}
+      />,
+    )
+    expect(screen.queryByRole("button", { name: "Approve receptionist" })).toBeNull()
+    expect(screen.getAllByText(/still being prepared/i).length).toBeGreaterThan(0)
+  })
+
   it("offers approval only when internal testing passed and the receptionist is ready for review", () => {
     render(
       <ReceptionistReviewForm
@@ -175,6 +215,8 @@ describe("receptionist review readiness", () => {
         locations={[location({
           internalQa: "passed",
           demonstrationStatus: "approval_requested",
+          provisionState: "AWAITING_CONFIRMATION",
+          snapshotAttestationId: "a033a000-0000-4000-8000-0000000000aa",
           receptionistName: "Maya",
           snapshot: {
             greeting: "Good morning, Willowbrook Plumbing.",

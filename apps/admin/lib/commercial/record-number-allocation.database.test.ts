@@ -5243,6 +5243,354 @@ describe("customer demonstration and receptionist acceptance", () => {
     })).toMatchObject({ status: "denied", live: false })
     expect(await rpc<Row>("admin_commercial_activation_v1", [adminToken, randomUUID(), unpaid.prepared.subscription, unpaidVersion.subscription_version])).toMatchObject({ status: "denied", live: false })
   })
+
+  describe("receptionist reapproval after setup invalidation", () => {
+    const snapshotPayload = (locationId: string, personality = "Calm and direct") => ({
+      locationId,
+      configurationVersion: 1,
+      personality,
+      services: ["Emergency callouts"],
+      faqs: [{ question: "What areas do you cover?", answer: "The local area agreed during setup." }],
+      notifications: "Email to the business address on the account",
+      attestation: "I checked these details against the published receptionist.",
+    })
+
+    async function latestInstruction(subscription: string, location: string) {
+      return (await rows<{ id: string; version: number }>(
+        `select id::text as id, version
+         from admin_private.commercial_forwarding_instructions
+         where subscription_id = $1 and location_id = $2
+         order by version desc limit 1`,
+        [subscription, location],
+      ))[0]
+    }
+
+    async function restageNumber(
+      armed: Awaited<ReturnType<typeof shared>>,
+      location: string,
+      options: { e164: string; callId: string; agentRef: string; allocationRef: string },
+    ) {
+      const allocation = await latestAllocation(armed.prepared.subscription, location)
+      expect(await allocate(armed, location, {
+        agentRef: options.agentRef,
+        e164: options.e164,
+        allocationRef: options.allocationRef,
+        allocationVersion: allocation.version,
+      })).toMatchObject({ status: "success", e164: options.e164, provisionState: "FORWARDING_REQUIRED" })
+      const instruction = await latestInstruction(armed.prepared.subscription, location)
+      expect(await instruct(armed, location, {
+        status: "SHARED",
+        e164: options.e164,
+        instructionVersion: instruction.version,
+      })).toMatchObject({ status: "success", provisionState: "TEST_REQUIRED" })
+      await simulateProviderCreatedTest(armed.prepared.subscription, location, options.callId, { agentRef: options.agentRef })
+      expect(await verify(armed, location, { evidence: { callId: options.callId, agentId: options.agentRef } })).toMatchObject({
+        evidenceOutcome: "VERIFIED_PASSED",
+        provisionState: "AWAITING_CONFIRMATION",
+        testPassed: true,
+      })
+    }
+
+    it("keeps the migration source-only and does not delete historical acceptances", () => {
+      const source = readFileSync(new URL("../../../../supabase/migrations/20261223180000_telloya_receptionist_reapproval_v1.sql", import.meta.url), "utf8")
+      expect(source).toContain("Do not apply 20261223180000 to hosted DEV")
+      expect(source).toContain("Do not apply 20261223180000 to Production")
+      expect(source).toContain("current_receptionist_acceptance_v1")
+      expect(source).toContain("snapshot_attestation_id")
+      expect(source).toContain("commercial_approval_cycle_seq")
+      expect(source).not.toContain("DELETE FROM admin_private.commercial_receptionist_acceptances")
+      expect(source).not.toContain("configuration_version = configuration_version + 1")
+      expect(source).not.toContain("admin_telloya_activation_command_v1")
+      expect(source).not.toMatch(/\bretell\b/i)
+    })
+
+    it("records first-time approval against the current published snapshot", async () => {
+      const armed = await acceptCurrent(high, "agent-0021", "callrx8811")
+      const review = await projection(armed.prepared.subscription)
+      expect(review).toMatchObject({
+        acceptedCount: 1,
+        awaitingCount: 0,
+        readyForTelephoneVerification: true,
+      })
+      expect((review.locations as Row[])[0]).toMatchObject({
+        acceptanceStatus: "accepted",
+        configurationVersion: 1,
+        provisionState: "READY_FOR_PROVIDER_VERIFICATION",
+      })
+      expect((await serviceRow(high)).confirmed).toBeTruthy()
+      expect((await serviceRow(high)).live).toBeNull()
+      expect(await rows<{ count: number }>(
+        `select count(*)::int as count from public.service_provisions where location_id = $1 and (state = 'LIVE' or live_at is not null)`,
+        [high],
+      )).toEqual([{ count: 0 }])
+    })
+
+    it("reopens review after test-number release and records a new approval without deleting history", async () => {
+      const armed = await acceptCurrent(high, "agent-0021", "callrx8801")
+      const reference = await referenceOf(armed.prepared.subscription)
+      expect(await connect(armed.prepared.subscription, (await versions(armed.prepared.subscription)).subscription_version, {
+        locationId: high,
+        configurationVersion: 1,
+        verificationVersion: 0,
+        operation: "confirm_forwarding",
+      })).toMatchObject({ status: "ok", verificationStatus: "forwarding_confirmed", forwardingVerified: false, live: false })
+      expect(((await rows<{ value: Row }>(
+        `select admin_private.commercial_connection_projection_v1($1) as value`,
+        [armed.prepared.subscription],
+      ))[0].value.locations as Row[])[0].verificationStatus).toBe("forwarding_confirmed")
+      const historical = await rows<{ id: string; decided_at: string }>(
+        `select id::text as id, decided_at::text as decided_at
+         from admin_private.commercial_receptionist_acceptances
+         where subscription_id = $1 and location_id = $2
+         order by decided_at`,
+        [armed.prepared.subscription, high],
+      )
+      expect(historical).toHaveLength(1)
+      expect(await releaseNumber(armed, high)).toMatchObject({ status: "success", provisionState: "NUMBER_REQUIRED" })
+      expect((await serviceRow(high)).confirmed).toBeNull()
+      const afterRelease = await projection(armed.prepared.subscription)
+      expect(afterRelease).toMatchObject({
+        acceptedCount: 0,
+        awaitingCount: 1,
+        readyForTelephoneVerification: false,
+      })
+      expect((afterRelease.locations as Row[])[0]).toMatchObject({
+        acceptanceStatus: "awaiting",
+        configurationVersion: 1,
+        demonstrationStatus: "approval_requested",
+      })
+      expect(await rows<{ decision: string }>(
+        `select decision from admin_private.commercial_receptionist_acceptances
+         where subscription_id = $1 and location_id = $2
+         order by decided_at`,
+        [armed.prepared.subscription, high],
+      )).toEqual([{ decision: "accepted" }])
+      await restageNumber(armed, high, {
+        e164: "+441632968802",
+        callId: "callrx8802",
+        agentRef: "agent-0021",
+        allocationRef: "evidence-rx-8802",
+      })
+      expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+      expect((await serviceRow(high)).confirmed).toBeNull()
+      const customerReview = await rpc<Row>("customer_portal_receptionist_review_v1", [session, reference])
+      expect(customerReview.status).toBe("ready")
+      expect(customerReview.customerStage).toBe("approval")
+      expect((customerReview.locations as Row[])[0]).toMatchObject({
+        acceptanceStatus: "awaiting",
+        demonstrationStatus: "approval_requested",
+        internalQa: "passed",
+        provisionState: "AWAITING_CONFIRMATION",
+        configurationVersion: 1,
+      })
+      expect((customerReview.locations as Row[])[0].snapshotAttestationId).toEqual(expect.any(String))
+      expect(((await rows<{ value: Row }>(
+        `select admin_private.commercial_connection_projection_v1($1) as value`,
+        [armed.prepared.subscription],
+      ))[0].value.locations as Row[])[0].verificationStatus).toBe("pending")
+      const stale = await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({
+          reference, locationId: high, configurationVersion: 1, decision: "accepted",
+          snapshotAttestationId: randomUUID(),
+        }),
+      ])
+      expect(stale).toMatchObject({ status: "denied", reason: "snapshot", live: false })
+      const replayId = randomUUID()
+      const accepted = await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, replayId, JSON.stringify({
+          reference, locationId: high, configurationVersion: 1, decision: "accepted",
+          snapshotAttestationId: (customerReview.locations as Row[])[0].snapshotAttestationId,
+          comment: "Looks right after the new number.",
+        }),
+      ])
+      expect(accepted).toMatchObject({ status: "ok", decision: "accepted", live: false, forwardingVerified: false })
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, replayId, JSON.stringify({
+          reference, locationId: high, configurationVersion: 1, decision: "accepted",
+          snapshotAttestationId: (customerReview.locations as Row[])[0].snapshotAttestationId,
+          comment: "Looks right after the new number.",
+        }),
+      ])).toEqual(accepted)
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({
+          reference, locationId: high, configurationVersion: 1, decision: "accepted",
+          snapshotAttestationId: (customerReview.locations as Row[])[0].snapshotAttestationId,
+        }),
+      ])).toMatchObject({ status: "ok", decision: "accepted", alreadyRecorded: true, live: false })
+      const after = await serviceRow(high)
+      expect(after.state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect(after.confirmed).toBeTruthy()
+      expect(after.live).toBeNull()
+      expect(await rows<{ count: number; versions: number }>(
+        `select count(*)::int as count, count(distinct configuration_version)::int as versions
+         from admin_private.commercial_receptionist_acceptances
+         where subscription_id = $1 and location_id = $2 and decision = 'accepted'`,
+        [armed.prepared.subscription, high],
+      )).toEqual([{ count: 2, versions: 1 }])
+      expect(await rows<{ id: string }>(
+        `select id::text as id from admin_private.commercial_receptionist_acceptances where id = $1`,
+        [historical[0].id],
+      )).toEqual([{ id: historical[0].id }])
+      const current = await projection(armed.prepared.subscription)
+      expect(current).toMatchObject({
+        acceptedCount: 1,
+        awaitingCount: 0,
+        readyForTelephoneVerification: true,
+      })
+      expect(await rpc<Row>("admin_commercial_activation_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, (await versions(armed.prepared.subscription)).subscription_version,
+      ])).toMatchObject({ status: "closed", reason: "live_activation_closed", live: false })
+      expect((await serviceRow(high)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect((await serviceRow(high)).live).toBeNull()
+      const notices = await rows<{ count: number }>(
+        `select count(*)::int as count from public.communications
+         where commercial_subscription_id = $1 and template_key = 'SETUP_RECEPTIONIST_REVIEW'`,
+        [armed.prepared.subscription],
+      )
+      expect(await demonstrate(armed, high, "request_approval", 3)).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested" })
+      expect(await rows<{ count: number }>(
+        `select count(*)::int as count from public.communications
+         where commercial_subscription_id = $1 and template_key = 'SETUP_RECEPTIONIST_REVIEW'`,
+        [armed.prepared.subscription],
+      )).toEqual(notices)
+    })
+
+    it("requires a new approval after a newly published snapshot on the same configuration version", async () => {
+      const armed = await acceptCurrent(high, "agent-0021", "callrx8803")
+      const reference = await referenceOf(armed.prepared.subscription)
+      const before = await rpc<Row>("customer_portal_receptionist_review_v1", [session, reference])
+      const previousAttestation = (before.locations as Row[])[0].snapshotAttestationId
+      expect(previousAttestation).toEqual(expect.any(String))
+      const current = await versions(armed.prepared.subscription)
+      expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+        adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+        JSON.stringify(snapshotPayload(high, "Warm and brief")),
+      ])).toMatchObject({ status: "ok", live: false })
+      expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+      expect((await serviceRow(high)).confirmed).toBeNull()
+      const reopened = await projection(armed.prepared.subscription)
+      expect(reopened).toMatchObject({
+        acceptedCount: 0,
+        awaitingCount: 1,
+        readyForTelephoneVerification: false,
+      })
+      const review = await rpc<Row>("customer_portal_receptionist_review_v1", [session, reference])
+      expect((review.locations as Row[])[0].snapshotAttestationId).not.toBe(previousAttestation)
+      expect(((review.locations as Row[])[0].snapshot as Row).personality).toBe("Warm and brief")
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({
+          reference, locationId: high, configurationVersion: 1, decision: "accepted",
+          snapshotAttestationId: previousAttestation,
+        }),
+      ])).toMatchObject({ status: "denied", reason: "snapshot", live: false })
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({
+          reference, locationId: high, configurationVersion: 99, decision: "accepted",
+          snapshotAttestationId: (review.locations as Row[])[0].snapshotAttestationId,
+        }),
+      ])).toMatchObject({ status: "denied", reason: "setup" })
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({
+          reference, locationId: high, configurationVersion: 1, decision: "accepted",
+          snapshotAttestationId: (review.locations as Row[])[0].snapshotAttestationId,
+        }),
+      ])).toMatchObject({ status: "ok", decision: "accepted", live: false })
+      expect((await serviceRow(high)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect((await serviceRow(high)).live).toBeNull()
+      expect(await rows<{ count: number }>(
+        `select count(*)::int as count from admin_private.commercial_receptionist_acceptances
+         where subscription_id = $1 and location_id = $2 and configuration_version = 1`,
+        [armed.prepared.subscription, high],
+      )).toEqual([{ count: 2 }])
+    })
+
+    it("waits for every location after one location is released and reapproved", async () => {
+      const armed = await ready([high, dock])
+      expect(await allocate(armed, high, { agentRef: "agent-0021", e164: "+441632968821" })).toMatchObject({ status: "success" })
+      expect(await allocate(armed, dock, { agentRef: "agent-0022", e164: "+441632968822" })).toMatchObject({ status: "success" })
+      expect(await instruct(armed, high, { status: "SHARED" })).toMatchObject({ status: "success" })
+      expect(await instruct(armed, dock, { status: "SHARED" })).toMatchObject({ status: "success" })
+      await simulateProviderCreatedTest(armed.prepared.subscription, high, "callrx8821")
+      await simulateProviderCreatedTest(armed.prepared.subscription, dock, "callrx8822", { agentRef: "agent-0022" })
+      expect(await verify(armed, high, { evidence: { callId: "callrx8821" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED" })
+      expect(await verify(armed, dock, { evidence: { callId: "callrx8822", agentId: "agent-0022" } })).toMatchObject({ evidenceOutcome: "VERIFIED_PASSED" })
+      for (const location of [high, dock]) {
+        expect(await demonstrate(armed, location, "arrange", 0)).toMatchObject({ status: "ok" })
+        expect(await demonstrate(armed, location, "complete", 1)).toMatchObject({ status: "ok" })
+        expect(await demonstrate(armed, location, "request_approval", 2)).toMatchObject({ status: "ok" })
+        const current = await versions(armed.prepared.subscription)
+        expect(await rpc<Row>("admin_commercial_receptionist_snapshot_v1", [
+          adminToken, randomUUID(), armed.prepared.subscription, current.subscription_version,
+          JSON.stringify(snapshotPayload(location)),
+        ])).toMatchObject({ status: "ok" })
+      }
+      const reference = await referenceOf(armed.prepared.subscription)
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted" }),
+      ])).toMatchObject({ status: "ok" })
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({ reference, locationId: dock, configurationVersion: 1, decision: "accepted" }),
+      ])).toMatchObject({ status: "ok" })
+      expect((await serviceRow(high)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect((await serviceRow(dock)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect(await releaseNumber(armed, high)).toMatchObject({ status: "success", provisionState: "NUMBER_REQUIRED" })
+      expect((await serviceRow(dock)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      await restageNumber(armed, high, {
+        e164: "+441632968823",
+        callId: "callrx8823",
+        agentRef: "agent-0021",
+        allocationRef: "evidence-rx-8823",
+      })
+      const split = await projection(armed.prepared.subscription)
+      expect(split).toMatchObject({
+        acceptedCount: 1,
+        awaitingCount: 1,
+        readyForTelephoneVerification: false,
+      })
+      expect((split.locations as Row[]).find(row => row.locationId === high)?.acceptanceStatus).toBe("awaiting")
+      expect((split.locations as Row[]).find(row => row.locationId === dock)?.acceptanceStatus).toBe("accepted")
+      expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+      expect((await serviceRow(dock)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted" }),
+      ])).toMatchObject({ status: "ok" })
+      expect((await serviceRow(high)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect((await serviceRow(dock)).state).toBe("READY_FOR_PROVIDER_VERIFICATION")
+      expect((await serviceRow(high)).live).toBeNull()
+      expect((await projection(armed.prepared.subscription)).readyForTelephoneVerification).toBe(true)
+    })
+
+    it("rejects cross-tenant reapproval and keeps change requests available", async () => {
+      const armed = await acceptCurrent(high, "agent-0021", "callrx8804")
+      const reference = await referenceOf(armed.prepared.subscription)
+      expect(await releaseNumber(armed, high)).toMatchObject({ status: "success" })
+      await restageNumber(armed, high, {
+        e164: "+441632968805",
+        callId: "callrx8805",
+        agentRef: "agent-0021",
+        allocationRef: "evidence-rx-8805",
+      })
+      const blakeSession = await portalSession("blake.begin@example.com", blakeAuth)
+      expect(await rpc<Row>("customer_portal_receptionist_review_v1", [blakeSession, reference])).toMatchObject({ status: "unavailable" })
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        blakeSession, randomUUID(), JSON.stringify({ reference, locationId: high, configurationVersion: 1, decision: "accepted" }),
+      ])).toMatchObject({ status: "unavailable" })
+      expect(await rpc<Row>("customer_portal_receptionist_decision_v1", [
+        session, randomUUID(), JSON.stringify({
+          reference, locationId: high, configurationVersion: 1, decision: "changes_requested",
+          comment: "Please shorten the greeting.",
+        }),
+      ])).toMatchObject({ status: "ok", decision: "changes_requested", live: false })
+      expect((await serviceRow(high)).state).toBe("AWAITING_CONFIRMATION")
+      expect((await serviceRow(high)).confirmed).toBeNull()
+      expect((await serviceRow(high)).live).toBeNull()
+      expect(await rows<{ count: number }>(
+        `select count(*)::int as count from admin_private.commercial_receptionist_acceptances
+         where subscription_id = $1 and location_id = $2`,
+        [armed.prepared.subscription, high],
+      )).toEqual([{ count: 2 }])
+    })
+  })
 })
 
 describe("connection preparation draft and record", () => {
@@ -5312,7 +5660,10 @@ describe("connection preparation draft and record", () => {
        select id, customer_id, business_id, $2, 1, 'accepted', gen_random_uuid()
        from public.commercial_subscriptions
        where id = $1
-       on conflict (subscription_id, location_id, configuration_version) do nothing`,
+         and not exists (
+           select 1
+           from admin_private.current_receptionist_acceptance_v1(id, $2, 1)
+         )`,
       [subscription, high],
     )
   }
@@ -6623,6 +6974,20 @@ describe("audited DEV test-number release", () => {
        where subscription_id = $1 and location_id = $2`,
       [first.prepared.subscription, high],
     )).toEqual([{ decision: "accepted" }])
+    const afterReleaseReview = (await rows<{ value: Row }>(
+      `select admin_private.commercial_receptionist_review_projection_v1($1) as value`,
+      [first.prepared.subscription],
+    ))[0].value
+    expect(afterReleaseReview).toMatchObject({
+      acceptedCount: 0,
+      awaitingCount: 1,
+      readyForTelephoneVerification: false,
+    })
+    expect((afterReleaseReview.locations as Row[])[0]).toMatchObject({
+      acceptanceStatus: "awaiting",
+      configurationVersion: 1,
+      demonstrationStatus: "approval_requested",
+    })
     expect(await rows<{ count: number }>(
       "select count(*)::int as count from admin_private.onboarding_request_events where onboarding_request_id = $1",
       [first.prepared.request],

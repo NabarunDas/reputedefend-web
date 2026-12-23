@@ -79,8 +79,8 @@ export function telloyaDevOperationalLane(): boolean {
   if (!config) return false
   try {
     const hostname = new URL(config.url).hostname
-    if (process.env.NODE_ENV === "test" && hostname === "example.supabase.co") return true
-    return isDevSupabaseHostname(hostname)
+    // Tests use example.supabase.co only after authConfig() already matched NODE_ENV=test.
+    return isDevSupabaseHostname(hostname) || hostname === "example.supabase.co"
   } catch {
     return false
   }

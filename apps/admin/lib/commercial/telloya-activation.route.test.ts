@@ -168,7 +168,7 @@ describe("Telloya activation controls over HTTP", () => {
     })
   })
 
-  it("does not activate when managed verification is outstanding", async () => {
+  it("does not activate production when managed verification is outstanding", async () => {
     mocks.rpc.mockImplementation((name: string) => {
       if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(true)
       return Promise.resolve({ status: "live", live: true })
@@ -178,6 +178,7 @@ describe("Telloya activation controls over HTTP", () => {
       subscriptionId,
       locationId,
       subscriptionVersion: 1,
+      environment: "production",
     }))
     expect(response.status).toBe(403)
     expect(await response.json()).toMatchObject({
@@ -186,6 +187,70 @@ describe("Telloya activation controls over HTTP", () => {
       activationPermitted: false,
     })
     expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_telloya_activation_command_v1")).toBe(false)
+  })
+
+  it("returns HTTP success when the database activates DEV operational testing", async () => {
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === "telloya_managed_activation_blocked_v1") return Promise.resolve(true)
+      return Promise.resolve({
+        status: "live",
+        live: true,
+        activationPermitted: true,
+        admissionMode: "direct_dial",
+        queued: false,
+        delivered: false,
+      })
+    })
+    const response = await POST(req({
+      operation: "release",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      environment: "dev",
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      status: "live",
+      live: true,
+      activationPermitted: true,
+      admissionMode: "direct_dial",
+    })
+    expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_telloya_activation_command_v1")).toBe(true)
+  })
+
+  it("records a bounded DEV grant through Admin", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "granted",
+      grantId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      admissionMode: "direct_dial",
+      live: false,
+    })
+    const response = await POST(req({
+      operation: "grant",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      note: "ABC Plumbing authorised DEV operational testing.",
+      authorisedFromE164: "+447700900123",
+      expiresAt: "2026-12-24T12:00:00.000Z",
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      status: "granted",
+      admissionMode: "direct_dial",
+      live: false,
+    })
+    expect(mocks.rpc.mock.calls[0]?.[0]).toBe("admin_telloya_dev_operational_grant_v1")
+    expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({
+      p_operation: "grant",
+      p_version: 1,
+      p_payload: {
+        admissionMode: "direct_dial",
+        note: "ABC Plumbing authorised DEV operational testing.",
+        authorisedFromE164: "+447700900123",
+        expiresAt: "2026-12-24T12:00:00.000Z",
+      },
+    })
   })
 
   it("returns a structured readiness report when managed verification is outstanding", async () => {

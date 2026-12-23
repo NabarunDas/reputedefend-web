@@ -43,7 +43,6 @@ INSERT INTO admin_private.dev_mail_legacy_hold (communication_id, reason)
 SELECT c.id, 'Held at DEV mail parity apply. Queued before permanent automatic dispatch.'
 FROM public.communications c
 WHERE c.lifecycle = 'QUEUED'
-  AND c.content_locked IS TRUE
   AND c.delivery_status IS DISTINCT FROM 'PROVIDER_ACCEPTED'
   AND c.delivery_status IS DISTINCT FROM 'DELIVERED'
 ON CONFLICT (communication_id) DO NOTHING;
@@ -967,6 +966,12 @@ BEGIN
   IF p_idempotency_key IS NULL
     OR p_idempotency_key <> ('send-email:' || row.id::text || ':v' || row.content_version::text)
   THEN RETURN jsonb_build_object('status', 'conflict'); END IF;
+  IF NOT admin_private.dev_mail_dispatch_gate_ok_v1(row.id) THEN
+    RETURN jsonb_build_object(
+      'status', 'denied',
+      'reason', coalesce(admin_private.dev_mail_dispatch_block_reason_v1(row.id), 'mail_paused')
+    );
+  END IF;
   IF row.delivery_status IN ('DELIVERED', 'BOUNCED', 'COMPLAINED', 'SUPPRESSED', 'FAILED')
     OR EXISTS (
       SELECT 1 FROM admin_private.email_suppressions s
@@ -1128,7 +1133,11 @@ ALTER TABLE admin_private.telloya_named_operational_grants
   ADD COLUMN IF NOT EXISTS admission_mode text NOT NULL DEFAULT 'forwarded'
     CHECK (admission_mode IN ('direct_dial', 'forwarded')),
   ADD COLUMN IF NOT EXISTS expires_at timestamptz,
-  ADD COLUMN IF NOT EXISTS granted_by uuid;
+  ADD COLUMN IF NOT EXISTS granted_by uuid,
+  ADD COLUMN IF NOT EXISTS authorised_from_e164 text
+    CHECK (authorised_from_e164 IS NULL OR authorised_from_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  ADD COLUMN IF NOT EXISTS authorised_agent_ref text
+    CHECK (authorised_agent_ref IS NULL OR authorised_agent_ref ~ '^[A-Za-z0-9_-]{8,128}$');
 
 CREATE TABLE IF NOT EXISTS admin_private.telloya_named_operational_grant_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1161,7 +1170,9 @@ AS $$
       AND grant_row.location_id = p_location
       AND grant_row.business_id = subscription.business_id
       AND grant_row.revoked_at IS NULL
-      AND (grant_row.expires_at IS NULL OR grant_row.expires_at > pg_catalog.now())
+      AND grant_row.expires_at IS NOT NULL
+      AND grant_row.expires_at > pg_catalog.now()
+      AND grant_row.authorised_from_e164 IS NOT NULL
   );
 $$;
 
@@ -1187,11 +1198,66 @@ AS $$
       AND grant_row.business_id = subscription.business_id
       AND grant_row.admission_mode = 'direct_dial'
       AND grant_row.revoked_at IS NULL
-      AND (grant_row.expires_at IS NULL OR grant_row.expires_at > pg_catalog.now())
+      AND grant_row.expires_at IS NOT NULL
+      AND grant_row.expires_at > pg_catalog.now()
+      AND grant_row.authorised_from_e164 IS NOT NULL
   );
 $$;
 
 REVOKE ALL ON FUNCTION admin_private.telloya_dev_direct_dial_grant_open_v1(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.telloya_dev_operational_grant_enforce_expiry_v1(
+  p_subscription uuid,
+  p_location uuid
+) RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  grant_row admin_private.telloya_named_operational_grants;
+  sub public.commercial_subscriptions;
+BEGIN
+  SELECT * INTO grant_row
+  FROM admin_private.telloya_named_operational_grants existing
+  WHERE existing.environment = 'dev'
+    AND existing.subscription_id = p_subscription
+    AND existing.location_id = p_location
+    AND existing.revoked_at IS NULL
+    AND existing.expires_at IS NOT NULL
+    AND existing.expires_at <= pg_catalog.now()
+  FOR UPDATE;
+  IF grant_row.id IS NULL THEN
+    RETURN false;
+  END IF;
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  UPDATE public.service_provisions provision_row
+  SET state = 'SUSPENDED',
+      suspended_at = pg_catalog.now(),
+      suspension_reason = 'DEV operational grant expired. New calls are not admitted.',
+      live_at = NULL
+  WHERE provision_row.location_id = p_location
+    AND provision_row.business_id = sub.business_id
+    AND provision_row.state = 'LIVE';
+  UPDATE admin_private.telloya_location_operational_releases
+  SET revoked_at = pg_catalog.now()
+  WHERE environment = 'dev'
+    AND subscription_id = p_subscription
+    AND location_id = p_location
+    AND revoked_at IS NULL;
+  UPDATE admin_private.telloya_named_operational_grants existing
+  SET revoked_at = pg_catalog.now()
+  WHERE existing.id = grant_row.id
+    AND existing.revoked_at IS NULL;
+  INSERT INTO admin_private.telloya_named_operational_grant_events (grant_id, action, actor_id, note)
+  VALUES (grant_row.id, 'expire', NULL, 'DEV operational grant expired automatically. New calls are not admitted.');
+  RETURN true;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_dev_operational_grant_enforce_expiry_v1(uuid, uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION admin_private.guard_service_provision_v1()
@@ -1276,6 +1342,7 @@ CREATE FUNCTION public.admin_telloya_dev_operational_grant_v1(
   p_request uuid,
   p_subscription uuid,
   p_location uuid,
+  p_version integer,
   p_operation text,
   p_payload jsonb DEFAULT NULL
 ) RETURNS jsonb
@@ -1287,11 +1354,16 @@ AS $fn$
 DECLARE
   s jsonb;
   actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
   sub public.commercial_subscriptions;
   grant_row admin_private.telloya_named_operational_grants;
+  owner admin_private.commercial_provider_number_owners%ROWTYPE;
   note text;
   expires timestamptz;
   mode text;
+  caller text;
+  outcome jsonb;
 BEGIN
   s := public.admin_session_v1(p_token);
   IF s IS NULL THEN
@@ -1299,19 +1371,62 @@ BEGIN
   END IF;
   actor := (s ->> 'userId')::uuid;
   IF p_request IS NULL OR p_subscription IS NULL OR p_location IS NULL
+    OR p_version IS NULL OR p_version < 1
     OR p_operation IS NULL OR p_operation NOT IN ('grant', 'revoke', 'expire', 'evaluate')
   THEN
     RETURN jsonb_build_object('status', 'invalid');
   END IF;
-  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  fingerprint := md5(jsonb_build_object(
+    'operation', 'dev_operational_grant',
+    'command', p_operation,
+    'subscription', p_subscription,
+    'location', p_location,
+    'version', p_version,
+    'payload', coalesce(p_payload, '{}'::jsonb)
+  )::text);
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    outcome := jsonb_build_object('status', 'reauth_required', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('telloya-dev-grant:' || p_subscription::text || ':' || p_location::text, 0));
+  PERFORM admin_private.telloya_dev_operational_grant_enforce_expiry_v1(p_subscription, p_location);
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription FOR UPDATE;
   IF sub.id IS NULL OR sub.business_id IS NULL THEN
-    RETURN jsonb_build_object('status', 'denied', 'reason', 'subscription');
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'subscription', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF sub.record_version IS DISTINCT FROM p_version THEN
+    outcome := jsonb_build_object('status', 'conflict', 'reason', 'version', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.locations loc
     WHERE loc.id = p_location AND loc.business_id = sub.business_id
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.product_entitlements entitlement
+    WHERE entitlement.commercial_subscription_id = sub.id
+      AND entitlement.location_id = p_location
+      AND entitlement.business_id = sub.business_id
+      AND entitlement.component_code = 'TELLOYA'
   ) THEN
-    RETURN jsonb_build_object('status', 'denied', 'reason', 'location');
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'cross_tenant', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   SELECT * INTO grant_row
   FROM admin_private.telloya_named_operational_grants existing
@@ -1321,46 +1436,86 @@ BEGIN
     AND existing.revoked_at IS NULL
   FOR UPDATE;
   IF p_operation = 'evaluate' THEN
-    RETURN jsonb_build_object(
+    outcome := jsonb_build_object(
       'status', 'success',
       'granted', grant_row.id IS NOT NULL,
       'admissionMode', grant_row.admission_mode,
       'expiresAt', grant_row.expires_at,
-      'open', admin_private.telloya_dev_operational_grant_open_v1(p_subscription, p_location)
+      'authorisedFromE164', grant_row.authorised_from_e164,
+      'open', admin_private.telloya_dev_operational_grant_open_v1(p_subscription, p_location),
+      'live', false
     );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   IF p_operation = 'grant' THEN
     mode := coalesce(nullif(p_payload ->> 'admissionMode', ''), 'direct_dial');
     IF mode IS DISTINCT FROM 'direct_dial' THEN
-      RETURN jsonb_build_object('status', 'invalid', 'reason', 'admission_mode');
+      outcome := jsonb_build_object('status', 'invalid', 'reason', 'admission_mode', 'live', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
     END IF;
-    note := coalesce(nullif(btrim(p_payload ->> 'note'), ''), 'DEV operational grant for authorised test customer. Direct dial. No forwarding evidence.');
-    IF char_length(note) > 240 THEN
-      RETURN jsonb_build_object('status', 'invalid', 'reason', 'note');
+    note := nullif(btrim(p_payload ->> 'note'), '');
+    IF note IS NULL OR char_length(note) > 240 THEN
+      outcome := jsonb_build_object('status', 'invalid', 'reason', 'note', 'live', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
     END IF;
-    expires := NULL;
-    IF coalesce(p_payload ->> 'expiresAt', '') <> '' THEN
-      BEGIN
-        expires := (p_payload ->> 'expiresAt')::timestamptz;
-      EXCEPTION WHEN OTHERS THEN
-        RETURN jsonb_build_object('status', 'invalid', 'reason', 'expires_at');
-      END;
-      IF expires <= pg_catalog.now() THEN
-        RETURN jsonb_build_object('status', 'invalid', 'reason', 'expires_at');
-      END IF;
+    caller := nullif(p_payload ->> 'authorisedFromE164', '');
+    IF caller IS NULL OR caller !~ '^\+[1-9][0-9]{7,14}$' THEN
+      outcome := jsonb_build_object('status', 'invalid', 'reason', 'authorised_from_e164', 'live', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    BEGIN
+      expires := (p_payload ->> 'expiresAt')::timestamptz;
+    EXCEPTION WHEN OTHERS THEN
+      expires := NULL;
+    END;
+    IF expires IS NULL
+      OR expires <= pg_catalog.now() + interval '15 minutes'
+      OR expires > pg_catalog.now() + interval '72 hours'
+    THEN
+      outcome := jsonb_build_object('status', 'invalid', 'reason', 'expires_at', 'live', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    SELECT * INTO owner
+    FROM admin_private.commercial_provider_number_owners recorded
+    WHERE recorded.provider = 'telloya_voice'
+      AND recorded.environment = 'dev'
+      AND recorded.subscription_id = p_subscription
+      AND recorded.location_id = p_location
+      AND recorded.business_id = sub.business_id
+      AND recorded.customer_id = sub.customer_id;
+    IF owner.e164 IS NULL THEN
+      outcome := jsonb_build_object('status', 'denied', 'reason', 'allocation', 'live', false);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
     END IF;
     IF grant_row.id IS NOT NULL THEN
       UPDATE admin_private.telloya_named_operational_grants existing
       SET admission_mode = mode,
           expires_at = expires,
           note = note,
-          granted_by = actor
-      WHERE existing.id = grant_row.id;
+          granted_by = actor,
+          authorised_from_e164 = caller,
+          authorised_agent_ref = owner.agent_ref
+      WHERE existing.id = grant_row.id
+      RETURNING * INTO grant_row;
     ELSE
       INSERT INTO admin_private.telloya_named_operational_grants (
-        environment, subscription_id, location_id, business_id, note, admission_mode, expires_at, granted_by
+        environment, subscription_id, location_id, business_id, note, admission_mode,
+        expires_at, granted_by, authorised_from_e164, authorised_agent_ref
       ) VALUES (
-        'dev', p_subscription, p_location, sub.business_id, note, mode, expires, actor
+        'dev', p_subscription, p_location, sub.business_id, note, mode,
+        expires, actor, caller, owner.agent_ref
       )
       RETURNING * INTO grant_row;
     END IF;
@@ -1384,20 +1539,25 @@ BEGIN
     END IF;
     INSERT INTO admin_private.telloya_named_operational_grant_events (grant_id, action, actor_id, note)
     VALUES (grant_row.id, 'grant', actor, note);
-    RETURN jsonb_build_object(
+    outcome := jsonb_build_object(
       'status', 'granted',
       'grantId', grant_row.id,
       'admissionMode', mode,
+      'expiresAt', expires,
+      'authorisedFromE164', caller,
       'live', false
     );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   IF grant_row.id IS NULL THEN
-    RETURN jsonb_build_object('status', 'denied', 'reason', 'grant_not_found');
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'grant_not_found', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   IF p_operation = 'revoke' THEN
-    UPDATE admin_private.telloya_named_operational_grants existing
-    SET revoked_at = pg_catalog.now()
-    WHERE existing.id = grant_row.id AND existing.revoked_at IS NULL;
     UPDATE public.service_provisions provision_row
     SET state = 'SUSPENDED',
         suspended_at = pg_catalog.now(),
@@ -1406,14 +1566,24 @@ BEGIN
     WHERE provision_row.location_id = p_location
       AND provision_row.business_id = sub.business_id
       AND provision_row.state = 'LIVE';
+    UPDATE admin_private.telloya_location_operational_releases
+    SET revoked_at = pg_catalog.now()
+    WHERE environment = 'dev'
+      AND subscription_id = p_subscription
+      AND location_id = p_location
+      AND revoked_at IS NULL;
+    UPDATE admin_private.telloya_named_operational_grants existing
+    SET revoked_at = pg_catalog.now()
+    WHERE existing.id = grant_row.id AND existing.revoked_at IS NULL;
     INSERT INTO admin_private.telloya_named_operational_grant_events (grant_id, action, actor_id, note)
     VALUES (grant_row.id, 'revoke', actor, coalesce(nullif(btrim(p_payload ->> 'note'), ''), 'DEV operational grant revoked.'));
-    RETURN jsonb_build_object('status', 'revoked', 'live', false);
+    outcome := jsonb_build_object('status', 'revoked', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   IF p_operation = 'expire' THEN
-    UPDATE admin_private.telloya_named_operational_grants existing
-    SET expires_at = pg_catalog.now()
-    WHERE existing.id = grant_row.id;
+    PERFORM admin_private.telloya_dev_operational_grant_enforce_expiry_v1(p_subscription, p_location);
     UPDATE public.service_provisions provision_row
     SET state = 'SUSPENDED',
         suspended_at = pg_catalog.now(),
@@ -1422,18 +1592,121 @@ BEGIN
     WHERE provision_row.location_id = p_location
       AND provision_row.business_id = sub.business_id
       AND provision_row.state = 'LIVE';
+    UPDATE admin_private.telloya_location_operational_releases
+    SET revoked_at = pg_catalog.now()
+    WHERE environment = 'dev'
+      AND subscription_id = p_subscription
+      AND location_id = p_location
+      AND revoked_at IS NULL;
+    UPDATE admin_private.telloya_named_operational_grants existing
+    SET expires_at = LEAST(existing.expires_at, pg_catalog.now()),
+        revoked_at = coalesce(existing.revoked_at, pg_catalog.now())
+    WHERE existing.id = grant_row.id;
     INSERT INTO admin_private.telloya_named_operational_grant_events (grant_id, action, actor_id, note)
     VALUES (grant_row.id, 'expire', actor, coalesce(nullif(btrim(p_payload ->> 'note'), ''), 'DEV operational grant expired.'));
-    RETURN jsonb_build_object('status', 'expired', 'live', false);
+    outcome := jsonb_build_object('status', 'expired', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   RETURN jsonb_build_object('status', 'invalid');
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION public.admin_telloya_dev_operational_grant_v1(text, uuid, uuid, uuid, text, jsonb)
+REVOKE ALL ON FUNCTION public.admin_telloya_dev_operational_grant_v1(text, uuid, uuid, uuid, integer, text, jsonb)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_telloya_dev_operational_grant_v1(text, uuid, uuid, uuid, text, jsonb)
+GRANT EXECUTE ON FUNCTION public.admin_telloya_dev_operational_grant_v1(text, uuid, uuid, uuid, integer, text, jsonb)
   TO service_role;
+
+CREATE FUNCTION admin_private.telloya_dev_direct_dial_prerequisites_v1(
+  p_subscription uuid,
+  p_location uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  sub public.commercial_subscriptions;
+  entitlement public.product_entitlements;
+  config_version integer;
+  owner admin_private.commercial_provider_number_owners%ROWTYPE;
+  unmet text[] := ARRAY[]::text[];
+  acceptance_ok boolean := false;
+BEGIN
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  IF sub.id IS NULL
+    OR sub.state IS DISTINCT FROM 'ACTIVE'
+    OR sub.grant_kind IS DISTINCT FROM 'BILLABLE'
+    OR sub.current_period_end IS NULL
+    OR sub.current_period_end <= pg_catalog.now()
+  THEN
+    unmet := array_append(unmet, 'subscription');
+  END IF;
+  SELECT * INTO entitlement
+  FROM public.product_entitlements recorded
+  WHERE recorded.commercial_subscription_id = p_subscription
+    AND recorded.location_id = p_location
+    AND recorded.business_id = sub.business_id
+    AND recorded.component_code = 'TELLOYA'
+    AND recorded.state = 'ELIGIBLE'
+    AND recorded.eligible_to IS NOT NULL
+    AND recorded.eligible_to > pg_catalog.now();
+  IF entitlement.id IS NULL THEN
+    unmet := array_append(unmet, 'entitlement');
+  END IF;
+  SELECT recorded.version INTO config_version
+  FROM admin_private.commercial_location_configurations recorded
+  WHERE recorded.subscription_id = p_subscription
+    AND recorded.location_id = p_location
+  ORDER BY recorded.version DESC
+  LIMIT 1;
+  IF config_version IS NULL THEN
+    unmet := array_append(unmet, 'configuration');
+  ELSIF NOT admin_private.current_receptionist_qa_passed_v1(p_subscription, p_location, config_version) THEN
+    unmet := array_append(unmet, 'internal_qa');
+  END IF;
+  IF config_version IS NOT NULL THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM admin_private.current_receptionist_acceptance_v1(p_subscription, p_location, config_version) decision
+      WHERE decision.decision = 'accepted'
+    ) INTO acceptance_ok;
+    IF NOT acceptance_ok THEN
+      unmet := array_append(unmet, 'acceptance');
+    END IF;
+  END IF;
+  SELECT * INTO owner
+  FROM admin_private.commercial_provider_number_owners recorded
+  WHERE recorded.provider = 'telloya_voice'
+    AND recorded.environment = 'dev'
+    AND recorded.subscription_id = p_subscription
+    AND recorded.location_id = p_location
+    AND recorded.business_id = sub.business_id
+    AND recorded.customer_id = sub.customer_id;
+  IF owner.e164 IS NULL THEN
+    unmet := array_append(unmet, 'allocation');
+  ELSIF NOT EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_telephone_provider_configurations config
+    WHERE config.e164 = owner.e164
+      AND config.environment = 'dev'
+      AND config.status = 'current'
+      AND config.revoked_at IS NULL
+      AND config.agent_ref = owner.agent_ref
+  ) THEN
+    unmet := array_append(unmet, 'provider_configuration');
+  END IF;
+  RETURN jsonb_build_object(
+    'ok', coalesce(array_length(unmet, 1), 0) = 0,
+    'unmet', to_jsonb(unmet)
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_dev_direct_dial_prerequisites_v1(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION admin_private.telloya_dev_operational_release_v1(
   p_subscription uuid,
@@ -1445,10 +1718,10 @@ SECURITY DEFINER
 SET search_path = ''
 AS $fn$
 DECLARE
-  readiness jsonb;
-  unmet integer;
+  checks jsonb;
   sub public.commercial_subscriptions;
 BEGIN
+  PERFORM admin_private.telloya_dev_operational_grant_enforce_expiry_v1(p_subscription, p_location);
   IF NOT admin_private.telloya_dev_direct_dial_grant_open_v1(p_subscription, p_location) THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'grant', 'live', false, 'activationPermitted', false);
   END IF;
@@ -1461,21 +1734,14 @@ BEGIN
   ) OR NOT admin_private.commercial_operational_release_open_v1('dev') THEN
     RETURN jsonb_build_object('status', 'denied', 'reason', 'release', 'live', false, 'activationPermitted', false);
   END IF;
-  readiness := admin_private.commercial_activation_readiness_v1(p_subscription);
-  SELECT count(*) INTO unmet
-  FROM pg_catalog.jsonb_array_elements(coalesce(readiness -> 'requirements', '[]'::jsonb)) item
-  WHERE item ->> 'id' IN (
-      'payment', 'entitlement', 'preferences', 'configuration',
-      'allocation', 'business_number', 'internal_qa', 'acceptance'
-    )
-    AND item ->> 'status' IS DISTINCT FROM 'met';
-  IF coalesce(unmet, 1) > 0 THEN
+  checks := admin_private.telloya_dev_direct_dial_prerequisites_v1(p_subscription, p_location);
+  IF checks ->> 'ok' IS DISTINCT FROM 'true' THEN
     RETURN jsonb_build_object(
       'status', 'denied',
       'reason', 'prerequisites_outstanding',
       'live', false,
       'activationPermitted', false,
-      'requirements', readiness -> 'requirements'
+      'unmet', checks -> 'unmet'
     );
   END IF;
   SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
@@ -1490,8 +1756,7 @@ BEGIN
         'AWAITING_CONFIRMATION',
         'READY_FOR_PROVIDER_VERIFICATION',
         'SUSPENDED'
-      )
-      AND provision_row.live_at IS NULL;
+      );
     IF NOT FOUND THEN
       IF EXISTS (
         SELECT 1 FROM public.service_provisions provision_row
@@ -1499,7 +1764,11 @@ BEGIN
           AND provision_row.business_id = sub.business_id
           AND provision_row.state = 'LIVE'
       ) THEN
-        RETURN jsonb_build_object('status', 'live', 'live', true, 'activationPermitted', true, 'queued', false, 'delivered', false, 'providerLive', true);
+        RETURN jsonb_build_object(
+          'status', 'live', 'live', true, 'activationPermitted', true,
+          'queued', false, 'delivered', false, 'providerLive', true,
+          'admissionMode', 'direct_dial'
+        );
       END IF;
       RETURN jsonb_build_object('status', 'denied', 'reason', 'provision', 'live', false, 'activationPermitted', false);
     END IF;
@@ -1540,8 +1809,6 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-DECLARE
-  prior jsonb;
 BEGIN
   IF p_operation = 'release'
     AND p_environment IS DISTINCT FROM 'dev'
@@ -1552,6 +1819,9 @@ BEGIN
       'live', false,
       'activationPermitted', false
     );
+  END IF;
+  IF p_operation IN ('evaluate', 'release', 'suspend', 'recover') THEN
+    PERFORM admin_private.telloya_dev_operational_grant_enforce_expiry_v1(p_subscription, p_location);
   END IF;
   IF p_operation = 'release'
     AND admin_private.telloya_managed_activation_blocked_v1(p_subscription)
@@ -1564,17 +1834,9 @@ BEGIN
       'activationPermitted', false
     );
   END IF;
-  prior := admin_private.admin_telloya_activation_command_mvp_v1(
+  RETURN admin_private.admin_telloya_activation_command_mvp_v1(
     p_token, p_request, p_subscription, p_location, p_version, p_environment, p_operation, p_payload
   );
-  IF p_operation = 'release'
-    AND p_environment = 'dev'
-    AND prior ->> 'status' IS DISTINCT FROM 'live'
-    AND admin_private.telloya_dev_direct_dial_grant_open_v1(p_subscription, p_location)
-  THEN
-    RETURN admin_private.telloya_dev_operational_release_v1(p_subscription, p_location);
-  END IF;
-  RETURN prior;
 END;
 $$;
 
@@ -1584,7 +1846,7 @@ GRANT EXECUTE ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid,
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_telloya_activation_command_v1(text, uuid, uuid, uuid, integer, text, text, jsonb) IS
-  'Evaluate returns the MVP readiness report. Release for a named DEV direct-dial grant may set LIVE without fabricating forwarding evidence. Production remains closed because it has no grants.';
+  'Auth, version, tenant and request receipts stay in the closed command. A named DEV direct-dial grant may set LIVE from that command after those checks, and the receipt stores that live outcome. Unauthorised, stale, conflict, invalid and unrelated denied results do not proceed. Production remains closed because it has no grants.';
 
 -- welcome_queue must accept the live-on v2 body as well as the closed v1 sentence.
 -- Recreated from the closed command (20261212150000) with that one render check widened.
@@ -1653,7 +1915,19 @@ BEGIN
     'location', p_location,
     'version', p_version,
     'environment', p_environment,
-    'content', coalesce(p_payload ->> 'contentFingerprint', '')
+    'content', coalesce(p_payload ->> 'contentFingerprint', ''),
+    'cycle', CASE
+      WHEN p_operation IN ('welcome', 'welcome_queue') THEN coalesce((
+        SELECT provision.live_at::text
+        FROM public.service_provisions provision
+        JOIN public.product_entitlements entitlement ON entitlement.id = provision.entitlement_id
+        WHERE entitlement.commercial_subscription_id = p_subscription
+          AND provision.location_id = p_location
+          AND provision.state = 'LIVE'
+        LIMIT 1
+      ), '')
+      ELSE ''
+    END
   )::text);
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
   SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
@@ -1795,6 +2069,24 @@ BEGIN
       SET state = 'suspended',
           environment = EXCLUDED.environment,
           updated_at = pg_catalog.now();
+    IF p_environment = 'dev'
+      AND admin_private.telloya_dev_direct_dial_grant_open_v1(sub.id, p_location)
+    THEN
+      UPDATE public.service_provisions provision_row
+      SET state = 'SUSPENDED',
+          suspended_at = pg_catalog.now(),
+          suspension_reason = 'Operator suspended this location. New calls are not admitted.',
+          live_at = NULL
+      WHERE provision_row.location_id = p_location
+        AND provision_row.business_id = sub.business_id
+        AND provision_row.state = 'LIVE';
+      UPDATE admin_private.telloya_location_operational_releases
+      SET revoked_at = pg_catalog.now()
+      WHERE environment = 'dev'
+        AND subscription_id = sub.id
+        AND location_id = p_location
+        AND revoked_at IS NULL;
+    END IF;
   ELSIF p_operation = 'recover' THEN
     UPDATE admin_private.telloya_activation_controls
     SET state = 'closed',
@@ -1803,12 +2095,59 @@ BEGIN
     WHERE subscription_id = sub.id
       AND location_id = p_location
       AND state = 'suspended';
-    UPDATE admin_private.telloya_location_operational_releases
-    SET revoked_at = pg_catalog.now()
-    WHERE subscription_id = sub.id
-      AND location_id = p_location
-      AND revoked_at IS NULL;
+    IF p_environment = 'dev'
+      AND admin_private.telloya_dev_direct_dial_grant_open_v1(sub.id, p_location)
+    THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM admin_private.telloya_location_operational_releases release
+        WHERE release.environment = 'dev'
+          AND release.subscription_id = sub.id
+          AND release.location_id = p_location
+          AND release.revoked_at IS NULL
+      ) THEN
+        INSERT INTO admin_private.telloya_location_operational_releases (
+          environment, subscription_id, location_id, business_id, note
+        ) VALUES (
+          'dev', sub.id, p_location, sub.business_id,
+          'DEV operational location release restored after recovery. It does not admit another location.'
+        );
+      END IF;
+      UPDATE public.service_provisions provision_row
+      SET state = 'LIVE', live_at = pg_catalog.now(), suspended_at = NULL, suspension_reason = NULL
+      WHERE provision_row.location_id = p_location
+        AND provision_row.business_id = sub.business_id
+        AND provision_row.state = 'SUSPENDED';
+      IF EXISTS (
+        SELECT 1 FROM public.service_provisions provision_row
+        JOIN public.product_entitlements entitlement ON entitlement.id = provision_row.entitlement_id
+        WHERE entitlement.commercial_subscription_id = sub.id
+          AND provision_row.location_id = p_location
+          AND provision_row.state = 'LIVE'
+      ) THEN
+        outcome := pg_catalog.jsonb_build_object(
+          'status', 'live', 'live', true, 'activationPermitted', true,
+          'queued', false, 'delivered', false, 'admissionMode', 'direct_dial', 'recovered', true
+        );
+        INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+        VALUES (p_request, actor, fingerprint, outcome);
+        RETURN outcome;
+      END IF;
+    ELSE
+      UPDATE admin_private.telloya_location_operational_releases
+      SET revoked_at = pg_catalog.now()
+      WHERE subscription_id = sub.id
+        AND location_id = p_location
+        AND revoked_at IS NULL;
+    END IF;
   ELSIF p_operation = 'release' THEN
+    IF p_environment = 'dev'
+      AND admin_private.telloya_dev_direct_dial_grant_open_v1(sub.id, p_location)
+    THEN
+      outcome := admin_private.telloya_dev_operational_release_v1(sub.id, p_location);
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
     outcome := pg_catalog.jsonb_build_object(
       'status', 'denied',
       'reason', CASE WHEN constraint_present THEN 'live_constraint_present' ELSE 'prerequisites_outstanding' END,
@@ -1844,7 +2183,26 @@ BEGIN
         AND admin_private.normalize_email_v1(verification.verified_value) = customer_email
     );
     IF p_operation = 'welcome_queue' THEN
-      IF template_status IS DISTINCT FROM 'APPROVED' THEN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM public.service_provisions provision
+        JOIN public.product_entitlements entitlement ON entitlement.id = provision.entitlement_id
+        WHERE entitlement.commercial_subscription_id = sub.id
+          AND provision.location_id = p_location
+          AND provision.business_id = sub.business_id
+          AND provision.state = 'LIVE'
+          AND provision.live_at IS NOT NULL
+          AND admin_private.telloya_dev_operational_grant_open_v1(sub.id, p_location)
+      ) THEN
+        outcome := pg_catalog.jsonb_build_object(
+          'status', 'denied',
+          'reason', 'service_inactive',
+          'live', false,
+          'activationPermitted', false,
+          'queued', false,
+          'delivered', false
+        );
+      ELSIF template_status IS DISTINCT FROM 'APPROVED' THEN
         outcome := pg_catalog.jsonb_build_object(
           'status', 'skipped_draft_template',
           'live', false,
@@ -1892,10 +2250,20 @@ BEGIN
         ELSE
           SELECT communication.* INTO queued
           FROM public.communications communication
+          JOIN public.service_provisions provision
+            ON provision.location_id = p_location
+           AND provision.business_id = sub.business_id
+           AND provision.state = 'LIVE'
+           AND provision.live_at IS NOT NULL
+          JOIN public.product_entitlements entitlement
+            ON entitlement.id = provision.entitlement_id
+           AND entitlement.commercial_subscription_id = sub.id
           WHERE communication.commercial_subscription_id = sub.id
             AND communication.customer_id = sub.customer_id
             AND communication.template_key = 'TELLOYA_ACTIVATION_CONFIRMATION'
             AND communication.lifecycle = 'QUEUED'
+            AND communication.queued_at >= provision.live_at
+            AND pg_catalog.strpos(coalesce(communication.body_text, ''), location_name) > 0
           ORDER BY communication.queued_at DESC
           LIMIT 1;
           IF queued.id IS NOT NULL THEN
@@ -1903,13 +2271,14 @@ BEGIN
               'status', 'replay',
               'communicationId', queued.id,
               'deliveryStatus', queued.delivery_status,
-              'live', false,
-              'activationPermitted', false,
+              'live', true,
+              'activationPermitted', true,
               'queued', true,
               'delivered', queued.delivery_status = 'DELIVERED',
               'templateKey', 'TELLOYA_ACTIVATION_CONFIRMATION',
               'templateStatus', template_status,
-              'templateVersion', template_version
+              'templateVersion', template_version,
+              'admissionMode', 'direct_dial'
             );
           ELSE
           INSERT INTO public.communications(
@@ -1938,13 +2307,14 @@ BEGIN
             'status', 'queued',
             'communicationId', queued.id,
             'deliveryStatus', 'NONE',
-            'live', false,
-            'activationPermitted', false,
+            'live', true,
+            'activationPermitted', true,
             'queued', true,
             'delivered', false,
             'templateKey', 'TELLOYA_ACTIVATION_CONFIRMATION',
             'templateStatus', template_status,
-            'templateVersion', template_version
+            'templateVersion', template_version,
+            'admissionMode', 'direct_dial'
           );
           END IF;
         END IF;
@@ -1971,8 +2341,16 @@ BEGIN
     ELSE
       outcome := pg_catalog.jsonb_build_object(
         'status', 'draft',
-        'live', false,
-        'activationPermitted', false,
+        'live', EXISTS (
+          SELECT 1
+          FROM public.service_provisions provision
+          JOIN public.product_entitlements entitlement ON entitlement.id = provision.entitlement_id
+          WHERE entitlement.commercial_subscription_id = sub.id
+            AND provision.location_id = p_location
+            AND provision.state = 'LIVE'
+            AND admin_private.telloya_dev_operational_grant_open_v1(sub.id, p_location)
+        ),
+        'activationPermitted', admin_private.telloya_dev_direct_dial_grant_open_v1(sub.id, p_location),
         'queued', false,
         'delivered', false,
         'recipientVerified', true,
@@ -1985,6 +2363,10 @@ BEGIN
         'customerName', customer_name,
         'businessName', business_name,
         'locationName', location_name,
+        'admissionMode', CASE
+          WHEN admin_private.telloya_dev_direct_dial_grant_open_v1(sub.id, p_location) THEN 'direct_dial'
+          ELSE NULL
+        END,
         'requirements', requirements
       );
     END IF;
@@ -2476,6 +2858,903 @@ $fn$;
 
 REVOKE ALL ON FUNCTION admin_private.telloya_offer_mail_provider_ready_v1(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
+
+
+-- Review corrections: inbound grant enforcement, dashboard DEV/production distinction,
+-- and remaining DEV mail prepare/preview/ready paths.
+
+CREATE OR REPLACE FUNCTION public.commercial_operational_reserve_inbound_v1(p_payload jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  env text;
+  to_number text;
+  from_number text;
+  scope text;
+  decided jsonb;
+  config admin_private.commercial_telephone_provider_configurations%ROWTYPE;
+  owner admin_private.commercial_provider_number_owners%ROWTYPE;
+  grant_row admin_private.telloya_named_operational_grants;
+  pinned integer;
+BEGIN
+  IF p_payload IS NULL OR pg_catalog.jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'rejected_payload', 'billable', false, 'controlledTest', false);
+  END IF;
+  env := p_payload ->> 'environment';
+  to_number := p_payload ->> 'toNumber';
+  from_number := p_payload ->> 'fromNumber';
+  scope := p_payload ->> 'callScope';
+  IF env NOT IN ('dev', 'production')
+    OR to_number IS NULL
+    OR to_number !~ '^\+[1-9][0-9]{7,14}$'
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'rejected_payload', 'billable', false, 'controlledTest', false);
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_telephone_test_sessions session_row
+    WHERE session_row.environment = env
+      AND session_row.allocated_e164 = to_number
+      AND session_row.status = 'open'
+      AND session_row.expires_at > pg_catalog.now()
+  ) THEN
+    RETURN public.commercial_telephone_reserve_inbound_v1(p_payload);
+  END IF;
+
+  IF scope IS DISTINCT FROM 'customer_phone' THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'customer_scope_required', 'billable', false, 'controlledTest', false);
+  END IF;
+  IF NOT admin_private.commercial_operational_release_open_v1(env) THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'operational_release_closed', 'billable', false, 'controlledTest', false);
+  END IF;
+
+  SELECT * INTO config
+  FROM admin_private.commercial_telephone_provider_configurations
+  WHERE e164 = to_number
+    AND environment = env
+    AND revoked_at IS NULL
+    AND status = 'current'
+  ORDER BY approved_at DESC
+  LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'provider_admission_unverified', 'billable', false, 'controlledTest', false);
+  END IF;
+
+  SELECT * INTO owner
+  FROM admin_private.commercial_provider_number_owners
+  WHERE provider = 'telloya_voice'
+    AND e164 = to_number
+    AND environment = env;
+  IF NOT FOUND OR owner.agent_ref IS DISTINCT FROM config.agent_ref THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'controlledTest', false);
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_activation_controls hold
+    WHERE hold.subscription_id = owner.subscription_id
+      AND hold.location_id = owner.location_id
+      AND hold.state = 'suspended'
+  ) THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'location_suspended', 'billable', false, 'controlledTest', false
+    );
+  END IF;
+
+  PERFORM admin_private.telloya_dev_operational_grant_enforce_expiry_v1(owner.subscription_id, owner.location_id);
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_location_operational_releases release
+    WHERE release.environment = env
+      AND release.subscription_id = owner.subscription_id
+      AND release.location_id = owner.location_id
+      AND release.business_id = owner.business_id
+      AND release.revoked_at IS NULL
+  ) THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'location_release_closed', 'billable', false, 'controlledTest', false
+    );
+  END IF;
+
+  IF env = 'dev' AND admin_private.telloya_dev_direct_dial_grant_open_v1(owner.subscription_id, owner.location_id) THEN
+    SELECT * INTO grant_row
+    FROM admin_private.telloya_named_operational_grants recorded
+    WHERE recorded.environment = 'dev'
+      AND recorded.subscription_id = owner.subscription_id
+      AND recorded.location_id = owner.location_id
+      AND recorded.business_id = owner.business_id
+      AND recorded.admission_mode = 'direct_dial'
+      AND recorded.revoked_at IS NULL
+      AND recorded.expires_at > pg_catalog.now();
+    IF grant_row.id IS NULL
+      OR grant_row.authorised_from_e164 IS NULL
+      OR from_number IS DISTINCT FROM grant_row.authorised_from_e164
+    THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'denied', 'reason', 'unauthorised_caller', 'billable', false, 'controlledTest', false
+      );
+    END IF;
+    IF owner.customer_id IS DISTINCT FROM (
+         SELECT subscription.customer_id FROM public.commercial_subscriptions subscription
+         WHERE subscription.id = grant_row.subscription_id
+       )
+      OR owner.location_id IS DISTINCT FROM grant_row.location_id
+      OR owner.subscription_id IS DISTINCT FROM grant_row.subscription_id
+    THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'denied', 'reason', 'grant_identity', 'billable', false, 'controlledTest', false
+      );
+    END IF;
+    IF grant_row.authorised_agent_ref IS NOT NULL
+      AND (
+        owner.agent_ref IS DISTINCT FROM grant_row.authorised_agent_ref
+        OR config.agent_ref IS DISTINCT FROM grant_row.authorised_agent_ref
+      )
+    THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'denied', 'reason', 'agent_unverified', 'billable', false, 'controlledTest', false
+      );
+    END IF;
+  END IF;
+
+  decided := public.commercial_usage_reserve_inbound_v1(p_payload);
+  decided := decided || pg_catalog.jsonb_build_object('controlledTest', false);
+  IF decided ->> 'status' IN ('admitted', 'replay') AND coalesce(decided ->> 'billable', 'false') = 'true' THEN
+    IF decided ->> 'status' = 'admitted' THEN
+      UPDATE admin_private.commercial_usage_admissions AS admission
+      SET agent_version = config.agent_version
+      WHERE admission.admission_ref = decided ->> 'admissionRef'
+        AND admission.environment = env
+        AND admission.call_scope = 'customer_phone'
+        AND admission.decision = 'admitted'
+        AND admission.agent_version IS NULL;
+    END IF;
+    SELECT admission.agent_version INTO pinned
+    FROM admin_private.commercial_usage_admissions AS admission
+    WHERE admission.admission_ref = decided ->> 'admissionRef'
+      AND admission.environment = env;
+    IF pinned IS NULL THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'denied',
+        'reason', 'agent_version_unpinned',
+        'billable', false,
+        'controlledTest', false,
+        'admissionRef', decided ->> 'admissionRef'
+      );
+    END IF;
+    decided := decided || pg_catalog.jsonb_build_object('agentVersion', pinned);
+  END IF;
+  RETURN decided;
+END;
+$fn$;
+
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_status_label_v1(p_status text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT CASE p_status
+    WHEN 'active' THEN 'Active'
+    WHEN 'pilot' THEN 'Operational testing (DEV)'
+    WHEN 'setup' THEN 'Setup in progress'
+    WHEN 'pending' THEN 'Pending activation'
+    WHEN 'suspended' THEN 'Suspended'
+    WHEN 'ended' THEN 'Ended'
+    WHEN 'unavailable' THEN 'Unavailable'
+    ELSE 'Unavailable'
+  END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_next_action_v1(
+  p_status text,
+  p_location_name text
+)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT CASE p_status
+    WHEN 'active' THEN NULL
+    WHEN 'pilot' THEN
+      'This location is on authorised DEV operational testing. Verified production forwarding is not in place.'
+    WHEN 'setup' THEN
+      'Finish setup before Telloya can take live calls. Payment does not activate the service by itself.'
+    WHEN 'pending' THEN
+      'Telloya is not active yet at ' || coalesce(nullif(btrim(p_location_name), ''), 'this location') || '.'
+    WHEN 'suspended' THEN
+      'This Telloya service is suspended. Contact ProfileRelaunch if you need help.'
+    WHEN 'ended' THEN 'This Telloya period has ended.'
+    WHEN 'unavailable' THEN 'Status temporarily unavailable.'
+    ELSE NULL
+  END;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_authorized_locations_v1(p_customer uuid)
+RETURNS TABLE (
+  location_id uuid,
+  business_id uuid,
+  subscription_id uuid,
+  entitlement_id uuid,
+  location_name text,
+  business_name text,
+  location_selector text,
+  raw_status text,
+  service_status text,
+  plan_label text,
+  period_start timestamptz,
+  period_end timestamptz,
+  included_minutes integer,
+  overage_opt_in boolean,
+  overage_rate_minor integer,
+  overage_cap_minor integer,
+  forwarding_instructed boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  WITH owned AS (
+    SELECT
+      entitlement.location_id,
+      entitlement.business_id,
+      subscription.id AS subscription_id,
+      entitlement.id AS entitlement_id,
+      entitlement.state AS entitlement_state,
+      entitlement.created_at AS entitlement_created_at,
+      COALESCE(NULLIF(btrim(location.location_name), ''), 'This location') AS location_name,
+      business.display_name AS business_name,
+      admin_private.customer_portal_telloya_location_status_v1(
+        plan.status,
+        subscription.state,
+        subscription.grant_kind,
+        subscription.pilot_ends_at,
+        subscription.current_period_end,
+        EXISTS (
+          SELECT 1
+          FROM public.commercial_payment_evidence evidence
+          WHERE evidence.subscription_id = subscription.id
+            AND subscription.current_period_end IS NOT NULL
+            AND evidence.period_end = subscription.current_period_end
+            AND evidence.period_end > pg_catalog.now()
+        ),
+        entitlement.state,
+        entitlement.eligible_to,
+        provision.state,
+        provision.profile_ready_at,
+        provision.agent_configured_at,
+        provision.number_allocated_at,
+        provision.forwarding_instructed_at,
+        provision.customer_confirmed_at,
+        provision.provider_binding_ref IS NOT NULL AND btrim(provision.provider_binding_ref) <> '',
+        provision.provider_test_outcome = 'PASSED'
+          AND provision.provider_test_call_ref IS NOT NULL
+          AND btrim(provision.provider_test_call_ref) <> '',
+        provision.agent_test_passed_at,
+        provision.live_at
+      ) AS raw_status,
+      admin_private.customer_portal_telloya_plan_label_v1(
+        acceptance.plan_tier,
+        plan.tier_code
+      ) AS plan_label,
+      subscription.current_period_start AS period_start,
+      subscription.current_period_end AS period_end,
+      acceptance.included_minutes,
+      acceptance.overage_opt_in,
+      acceptance.overage_rate_minor,
+      acceptance.overage_cap_minor,
+      provision.state AS provision_state,
+      (provision.forwarding_instructed_at IS NOT NULL) AS forwarding_instructed
+    FROM public.product_entitlements entitlement
+    JOIN public.business_memberships membership
+      ON membership.business_id = entitlement.business_id
+     AND membership.customer_id = p_customer
+     AND membership.status = 'verified'
+    JOIN public.businesses business ON business.id = entitlement.business_id
+    JOIN public.locations location
+      ON location.id = entitlement.location_id
+     AND location.business_id = entitlement.business_id
+    JOIN public.commercial_subscriptions subscription
+      ON subscription.id = entitlement.commercial_subscription_id
+     AND subscription.business_id = entitlement.business_id
+     AND subscription.plan_family = 'VOICE'
+     AND subscription.customer_id = p_customer
+    JOIN public.plan_versions plan ON plan.id = subscription.plan_version_id
+    LEFT JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
+    LEFT JOIN public.commercial_offer_acceptances acceptance
+      ON acceptance.subscription_id = subscription.id
+    WHERE entitlement.component_code = 'TELLOYA'
+  ),
+  unambiguous AS (
+    SELECT location_id
+    FROM owned
+    GROUP BY location_id
+    HAVING count(DISTINCT subscription_id) = 1
+  ),
+  chosen AS (
+    SELECT DISTINCT ON (owned.location_id)
+      owned.location_id,
+      owned.business_id,
+      owned.subscription_id,
+      owned.entitlement_id,
+      owned.location_name,
+      owned.business_name,
+      owned.raw_status,
+      owned.plan_label,
+      owned.period_start,
+      owned.period_end,
+      owned.included_minutes,
+      owned.overage_opt_in,
+      owned.overage_rate_minor,
+      owned.overage_cap_minor,
+      owned.provision_state,
+      owned.forwarding_instructed
+    FROM owned
+    JOIN unambiguous ON unambiguous.location_id = owned.location_id
+    ORDER BY owned.location_id,
+      CASE owned.entitlement_state
+        WHEN 'ELIGIBLE' THEN 0
+        WHEN 'PENDING' THEN 1
+        WHEN 'EXPIRED' THEN 2
+        ELSE 3
+      END,
+      owned.entitlement_created_at DESC
+  )
+  SELECT
+    chosen.location_id,
+    chosen.business_id,
+    chosen.subscription_id,
+    chosen.entitlement_id,
+    chosen.location_name,
+    chosen.business_name,
+    admin_private.customer_portal_telloya_location_selector_v1(chosen.location_id) AS location_selector,
+    chosen.raw_status,
+    CASE
+      WHEN EXISTS (
+        SELECT 1
+        FROM admin_private.telloya_activation_controls hold
+        WHERE hold.subscription_id = chosen.subscription_id
+          AND hold.location_id = chosen.location_id
+          AND hold.state = 'suspended'
+      ) OR chosen.provision_state = 'SUSPENDED'
+      THEN 'suspended'
+      WHEN admin_private.telloya_dev_direct_dial_grant_open_v1(chosen.subscription_id, chosen.location_id)
+        AND chosen.provision_state = 'LIVE'
+        AND chosen.forwarding_instructed IS NOT TRUE
+      THEN 'pilot'
+      ELSE admin_private.customer_portal_telloya_service_status_v1(chosen.raw_status)
+    END AS service_status,
+    chosen.plan_label,
+    chosen.period_start,
+    chosen.period_end,
+    chosen.included_minutes,
+    chosen.overage_opt_in,
+    chosen.overage_rate_minor,
+    chosen.overage_cap_minor,
+    chosen.forwarding_instructed
+  FROM chosen;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_private.telloya_test_summary_mail_ready_v1(p_communication uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  comm public.communications;
+BEGIN
+  SELECT * INTO comm FROM public.communications WHERE id = p_communication;
+  IF comm.id IS NULL OR comm.template_key IS DISTINCT FROM 'TELLOYA_TEST_SUMMARY' OR comm.case_id IS NOT NULL THEN
+    RETURN 'not_send_email';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.communication_templates template
+    WHERE template.template_key = 'TELLOYA_TEST_SUMMARY'
+      AND template.version = comm.template_version
+      AND template.status = 'APPROVED'
+  ) THEN
+    RETURN 'template_not_approved';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM admin_private.commercial_telephone_test_notices notice
+    JOIN admin_private.commercial_telephone_test_summaries summary ON summary.id = notice.summary_id
+    JOIN admin_private.commercial_telephone_test_sessions session ON session.id = notice.session_id
+    JOIN public.commercial_subscriptions sub ON sub.id = notice.subscription_id
+    JOIN public.customers customer ON customer.id = notice.customer_id
+    WHERE notice.communication_id = comm.id
+      AND notice.subscription_id = comm.commercial_subscription_id
+      AND notice.customer_id = comm.customer_id
+      AND summary.customer_id = comm.customer_id
+      AND summary.business_id = comm.business_id
+      AND summary.location_id = notice.location_id
+      AND summary.label = 'controlled_test'
+      AND session.id = notice.session_id
+      AND session.subscription_id = comm.commercial_subscription_id
+      AND session.customer_id = comm.customer_id
+      AND session.business_id = comm.business_id
+      AND sub.customer_id = comm.customer_id
+      AND sub.business_id = comm.business_id
+      AND admin_private.normalize_email_v1(comm.recipient) = admin_private.normalize_email_v1(customer.email)
+      AND EXISTS (
+        SELECT 1 FROM admin_private.commercial_telephone_test_summary_reads summary_read
+        WHERE summary_read.summary_id = summary.id AND summary_read.customer_id = summary.customer_id
+      )
+      AND EXISTS (
+        SELECT 1 FROM public.customer_contact_verifications verification
+        WHERE verification.customer_id = comm.customer_id
+          AND verification.channel = 'email'
+          AND admin_private.normalize_email_v1(verification.verified_value) = admin_private.normalize_email_v1(comm.recipient)
+      )
+  ) THEN
+    RETURN 'summary_not_linked';
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_test_summary_mail_ready_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_prepare_test_notice_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid,
+  p_payload jsonb DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  s jsonb;
+  actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
+  template_status text;
+  template_version integer;
+  template_subject text;
+  summary_row admin_private.commercial_telephone_test_summaries;
+  chosen_location uuid;
+  chosen_summary uuid;
+  customer_origin text;
+  public_ref text;
+  record_link text;
+  body_html text;
+  body_text text;
+  recipient text;
+  existing public.communications;
+  queued public.communications;
+  event_key text;
+  outcome jsonb;
+  session_intent text;
+  lead_status text;
+  lead_finalised boolean;
+  lead_duration integer;
+  lead_error boolean;
+  rendered_html text;
+  rendered_text text;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'unauthorized');
+  END IF;
+  actor := (s ->> 'userId')::uuid;
+  IF p_request IS NULL OR p_subscription IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid');
+  END IF;
+  SELECT template.status, template.version, template.subject_template
+    INTO template_status, template_version, template_subject
+  FROM admin_private.communication_templates template
+  WHERE template.template_key = 'TELLOYA_TEST_SUMMARY'
+    AND template.status = 'APPROVED'
+  ORDER BY template.version DESC
+  LIMIT 1;
+  IF template_status IS DISTINCT FROM 'APPROVED' THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'skipped_draft_template',
+      'queued', false,
+      'delivered', false,
+      'live', false,
+      'templateVersion', (
+        SELECT max(template.version)
+        FROM admin_private.communication_templates template
+        WHERE template.template_key = 'TELLOYA_TEST_SUMMARY'
+      )
+    );
+  END IF;
+  IF coalesce(p_payload ->> 'authorizeTestDelivery', '') IS DISTINCT FROM 'true' THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'authorization_required',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  IF (s ->> 'createdAt')::timestamptz < pg_catalog.now() - interval '30 minutes' THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'reauth_required', 'queued', false, 'delivered', false, 'live', false);
+  END IF;
+  IF (p_payload ->> 'summaryId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    OR (p_payload ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    OR coalesce(p_payload ->> 'customerOrigin', '') !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app$'
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid', 'queued', false, 'delivered', false, 'live', false);
+  END IF;
+  chosen_summary := (p_payload ->> 'summaryId')::uuid;
+  chosen_location := (p_payload ->> 'locationId')::uuid;
+  customer_origin := p_payload ->> 'customerOrigin';
+  SELECT summary.* INTO summary_row
+  FROM admin_private.commercial_telephone_test_summaries summary
+  JOIN admin_private.commercial_telephone_test_summary_reads summary_read
+    ON summary_read.summary_id = summary.id
+   AND summary_read.customer_id = summary.customer_id
+  JOIN admin_private.commercial_telephone_test_sessions session
+    ON session.id = summary.session_id
+  JOIN public.commercial_subscriptions sub
+    ON sub.id = session.subscription_id
+   AND sub.customer_id = summary.customer_id
+   AND sub.business_id = summary.business_id
+  WHERE summary.id = chosen_summary
+    AND summary.location_id = chosen_location
+    AND session.subscription_id = p_subscription
+    AND session.location_id = chosen_location
+    AND session.customer_id = summary.customer_id
+    AND session.business_id = summary.business_id
+    AND summary.label = 'controlled_test'
+    AND sub.public_ref ~ '^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$'
+  LIMIT 1;
+  IF summary_row.id IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'summary_not_read',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  SELECT admin_private.normalize_email_v1(customer.email) INTO recipient
+  FROM public.customers customer
+  WHERE customer.id = summary_row.customer_id;
+  IF recipient IS NULL OR NOT EXISTS (
+    SELECT 1
+    FROM public.customer_contact_verifications verification
+    WHERE verification.customer_id = summary_row.customer_id
+      AND verification.channel = 'email'
+      AND admin_private.normalize_email_v1(verification.verified_value) = recipient
+  ) THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'recipient_unverified',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  SELECT sub.public_ref INTO public_ref
+  FROM public.commercial_subscriptions sub
+  WHERE sub.id = p_subscription;
+  record_link := customer_origin || '/portal/onboarding/setup/' || public_ref || '/connection';
+  IF template_version = 1 THEN
+    body_html := '<p>' || admin_private.escape_html_v1(summary_row.summary) || '</p><p><a href="'
+      || admin_private.escape_html_v1(record_link) || '">Open the controlled test record</a></p>';
+    body_text := summary_row.summary || pg_catalog.chr(10) || record_link;
+  ELSE
+    SELECT session.intent, lead.call_status, lead.finalised, lead.duration_seconds, lead.provider_error
+      INTO session_intent, lead_status, lead_finalised, lead_duration, lead_error
+    FROM admin_private.commercial_telephone_test_sessions session
+    JOIN public.telloya_voice_leads lead
+      ON lead.id = summary_row.lead_id
+     AND lead.business_id = summary_row.business_id
+     AND lead.location_id = summary_row.location_id
+    WHERE session.id = summary_row.session_id;
+    IF session_intent IS DISTINCT FROM 'DIRECT_REACHABILITY'
+      OR lead_status IS DISTINCT FROM 'completed'
+      OR lead_finalised IS DISTINCT FROM true
+      OR coalesce(lead_duration, 0) <= 0
+      OR lead_error IS DISTINCT FROM false
+      OR template_subject IS DISTINCT FROM 'Your Telloya receptionist test was successful'
+    THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'denied', 'reason', 'not_successful_direct_test',
+        'queued', false, 'delivered', false, 'live', false
+      );
+    END IF;
+    rendered_html := p_payload ->> 'renderedHtml';
+    rendered_text := p_payload ->> 'renderedText';
+    IF rendered_html IS NULL
+      OR rendered_text IS NULL
+      OR NOT admin_private.telloya_test_notice_html_ok_v1(rendered_html, rendered_text, record_link, summary_row.summary)
+    THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'status', 'denied', 'reason', 'render_rejected',
+        'queued', false, 'delivered', false, 'live', false
+      );
+    END IF;
+    body_html := rendered_html;
+    body_text := rendered_text;
+  END IF;
+  IF coalesce(p_payload ->> 'contentFingerprint', '') !~ '^[0-9a-f]{64}$'
+    OR coalesce(p_payload ->> 'templateVersion', '') !~ '^[0-9]+$'
+    OR (p_payload ->> 'templateVersion')::integer IS DISTINCT FROM template_version
+    OR admin_private.telloya_test_notice_fingerprint_v1(
+      template_version, summary_row.id, chosen_location, p_subscription, recipient, body_html, body_text
+    ) IS DISTINCT FROM (p_payload ->> 'contentFingerprint')
+  THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied', 'reason', 'preview_stale',
+      'queued', false, 'delivered', false, 'live', false
+    );
+  END IF;
+  fingerprint := md5(pg_catalog.jsonb_build_object(
+    'operation', 'prepare_test_notice',
+    'subscription', p_subscription,
+    'summary', summary_row.id,
+    'location', chosen_location,
+    'origin', customer_origin,
+    'templateVersion', template_version,
+    'contentFingerprint', p_payload ->> 'contentFingerprint',
+    'authorizeTestDelivery', true
+  )::text);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN pg_catalog.jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  SELECT communication.* INTO existing
+  FROM public.communications communication
+  JOIN admin_private.commercial_telephone_test_notices notice
+    ON notice.communication_id = communication.id
+  WHERE notice.summary_id = summary_row.id
+    AND notice.location_id = chosen_location
+    AND notice.subscription_id = p_subscription
+    AND notice.customer_id = summary_row.customer_id
+    AND communication.template_key = 'TELLOYA_TEST_SUMMARY'
+  LIMIT 1;
+  IF existing.id IS NOT NULL THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'replay',
+      'communicationId', existing.id,
+      'deliveryStatus', existing.delivery_status,
+      'queued', true,
+      'delivered', existing.delivery_status = 'DELIVERED',
+      'live', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  INSERT INTO public.communications(
+    case_id, customer_id, business_id, commercial_subscription_id,
+    channel, communication_type, direction, recipient, subject, body_text, body_html,
+    status, lifecycle, delivery_status, template_key, template_version,
+    author_id, queued_at, sender_address, reply_to_address,
+    content_version, record_version, content_locked, link_key_version
+  ) VALUES (
+    NULL, summary_row.customer_id, summary_row.business_id, p_subscription,
+    'EMAIL', 'TELLOYA_TEST_SUMMARY', 'OUTBOUND', recipient,
+    template_subject, body_text, body_html,
+    'PENDING', 'QUEUED', 'NONE', 'TELLOYA_TEST_SUMMARY', template_version,
+    NULL, pg_catalog.now(), 'support@profilerelaunch.com', 'support@profilerelaunch.com',
+    1, 1, true, 1
+  ) RETURNING * INTO queued;
+  INSERT INTO admin_private.commercial_telephone_test_notices(
+    summary_id, communication_id, session_id, location_id, subscription_id, customer_id
+  ) VALUES (
+    summary_row.id, queued.id, summary_row.session_id, chosen_location, p_subscription, summary_row.customer_id
+  );
+  event_key := 'send-email:' || queued.id::text || ':v' || queued.content_version::text;
+  PERFORM admin_private.enqueue_outbox_v1(
+    event_key, 'SEND_EMAIL', 'communication', queued.id,
+    pg_catalog.jsonb_build_object('communicationId', queued.id, 'contentVersion', queued.content_version)
+  );
+  PERFORM admin_private.append_delivery_event_v1(
+    queued.id, 'QUEUED', 'Controlled test summary queued. Queued is not delivered and this template is not claimed for sending.'
+  );
+  outcome := pg_catalog.jsonb_build_object(
+    'status', 'queued',
+    'communicationId', queued.id,
+    'deliveryStatus', 'NONE',
+    'templateVersion', template_version,
+    'queued', true,
+    'delivered', false,
+    'live', false
+  );
+  INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+  VALUES (p_request, actor, fingerprint, outcome);
+  RETURN outcome;
+END;
+$fn$;
+CREATE OR REPLACE FUNCTION public.admin_commercial_preview_test_notice_v1(
+  p_token text,
+  p_subscription uuid,
+  p_payload jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  s jsonb;
+  summary_row admin_private.commercial_telephone_test_summaries;
+  chosen_location uuid;
+  chosen_summary uuid;
+  customer_origin text;
+  public_ref text;
+  record_link text;
+  recipient text;
+  customer_name text;
+  receptionist_name text;
+  template_status text;
+  template_version integer;
+  template_subject text;
+  session_intent text;
+  caller_name text;
+  callback_number text;
+  service_requested text;
+  job_location text;
+  callback_window text;
+  lead_status text;
+  lead_finalised boolean;
+  lead_duration integer;
+  lead_error boolean;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF p_subscription IS NULL
+    OR (p_payload ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    OR coalesce(p_payload ->> 'customerOrigin', '') !~ '^https://profilerelaunch-customer-git-develop-[a-z0-9-]+\.vercel\.app$'
+    OR (
+      nullif(p_payload ->> 'summaryId', '') IS NOT NULL
+      AND (p_payload ->> 'summaryId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    )
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid', 'queued', false, 'delivered', false);
+  END IF;
+  chosen_location := (p_payload ->> 'locationId')::uuid;
+  IF nullif(p_payload ->> 'summaryId', '') IS NULL THEN
+    SELECT summary.id INTO chosen_summary
+    FROM admin_private.commercial_telephone_test_summaries summary
+    JOIN admin_private.commercial_telephone_test_sessions session
+      ON session.id = summary.session_id
+    WHERE session.subscription_id = p_subscription
+      AND summary.location_id = chosen_location
+      AND summary.label = 'controlled_test'
+    ORDER BY summary.created_at DESC
+    LIMIT 1;
+  ELSE
+    chosen_summary := (p_payload ->> 'summaryId')::uuid;
+  END IF;
+  customer_origin := p_payload ->> 'customerOrigin';
+  SELECT summary.* INTO summary_row
+  FROM admin_private.commercial_telephone_test_summaries summary
+  JOIN admin_private.commercial_telephone_test_sessions session
+    ON session.id = summary.session_id
+  JOIN public.commercial_subscriptions sub
+    ON sub.id = session.subscription_id
+   AND sub.customer_id = summary.customer_id
+   AND sub.business_id = summary.business_id
+  WHERE summary.id = chosen_summary
+    AND summary.location_id = chosen_location
+    AND session.subscription_id = p_subscription
+    AND summary.label = 'controlled_test'
+  LIMIT 1;
+  IF summary_row.id IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'summary_missing', 'queued', false, 'delivered', false);
+  END IF;
+  SELECT customer.full_name, admin_private.normalize_email_v1(customer.email)
+    INTO customer_name, recipient
+  FROM public.customers customer
+  WHERE customer.id = summary_row.customer_id;
+  SELECT coalesce(
+    nullif(pg_catalog.btrim(review.answers #>> '{receptionist,receptionistName}'), ''),
+    business.display_name
+  )
+    INTO receptionist_name
+  FROM public.businesses business
+  LEFT JOIN admin_private.commercial_setup_preference_reviews review
+    ON review.subscription_id = p_subscription
+   AND review.status = 'confirmed'
+  WHERE business.id = summary_row.business_id
+  ORDER BY review.review_version DESC NULLS LAST
+  LIMIT 1;
+  SELECT session.intent, voice.caller_name, voice.callback_number, voice.service_requested,
+         voice.job_location, voice.callback_window, voice.call_status, voice.finalised,
+         voice.duration_seconds, voice.provider_error
+    INTO session_intent, caller_name, callback_number, service_requested,
+         job_location, callback_window, lead_status, lead_finalised,
+         lead_duration, lead_error
+  FROM admin_private.commercial_telephone_test_sessions session
+  JOIN public.telloya_voice_leads voice
+    ON voice.id = summary_row.lead_id
+   AND voice.business_id = summary_row.business_id
+   AND voice.location_id = summary_row.location_id
+  WHERE session.id = summary_row.session_id;
+  SELECT template.status, template.version, template.subject_template
+    INTO template_status, template_version, template_subject
+  FROM admin_private.communication_templates template
+  WHERE template.template_key = 'TELLOYA_TEST_SUMMARY'
+    AND (
+      template.status = 'APPROVED'
+      OR NOT EXISTS (
+        SELECT 1 FROM admin_private.communication_templates approved
+        WHERE approved.template_key = 'TELLOYA_TEST_SUMMARY'
+          AND approved.status = 'APPROVED'
+      )
+    )
+  ORDER BY template.version DESC
+  LIMIT 1;
+  SELECT sub.public_ref INTO public_ref
+  FROM public.commercial_subscriptions sub
+  WHERE sub.id = p_subscription;
+  record_link := customer_origin || '/portal/onboarding/setup/' || public_ref || '/connection';
+  RETURN pg_catalog.jsonb_build_object(
+    'status', 'ready',
+    'summaryId', summary_row.id,
+    'queued', false,
+    'delivered', false,
+    'live', false,
+    'templateStatus', template_status,
+    'templateVersion', template_version,
+    'newerDraftVersion', (
+      SELECT max(draft.version)
+      FROM admin_private.communication_templates draft
+      WHERE draft.template_key = 'TELLOYA_TEST_SUMMARY'
+        AND draft.status = 'DRAFT'
+        AND draft.version > template_version
+    ),
+    'subject', template_subject,
+    'recipient', recipient,
+    'customerName', customer_name,
+    'receptionistName', receptionist_name,
+    'summary', summary_row.summary,
+    'callerName', caller_name,
+    'callbackNumber', callback_number,
+    'serviceRequested', service_requested,
+    'jobLocation', job_location,
+    'callbackWindow', callback_window,
+    'link', record_link,
+    'locationId', summary_row.location_id,
+    'subscriptionId', p_subscription,
+    'recipientAllowlisted', recipient IS NOT NULL AND EXISTS (
+      SELECT 1
+      FROM public.customer_contact_verifications verification
+      WHERE verification.customer_id = summary_row.customer_id
+        AND verification.channel = 'email'
+        AND admin_private.normalize_email_v1(verification.verified_value) = recipient
+    ),
+    'dispatchReady', NOT EXISTS (
+      SELECT 1 FROM admin_private.dev_mail_emergency_pause pause WHERE pause.id = 1
+    ),
+    'successfulDirect', session_intent = 'DIRECT_REACHABILITY'
+      AND lead_status = 'completed'
+      AND lead_finalised
+      AND coalesce(lead_duration, 0) > 0
+      AND lead_error IS FALSE,
+    'customerRead', EXISTS (
+      SELECT 1 FROM admin_private.commercial_telephone_test_summary_reads summary_read
+      WHERE summary_read.summary_id = summary_row.id
+        AND summary_read.customer_id = summary_row.customer_id
+    ),
+    'noticeStatus', (
+      SELECT communication.delivery_status
+      FROM admin_private.commercial_telephone_test_notices notice
+      JOIN public.communications communication ON communication.id = notice.communication_id
+      WHERE notice.summary_id = summary_row.id
+      LIMIT 1
+    )
+  );
+END;
+$fn$;
 
 NOTIFY pgrst, 'reload schema';
 

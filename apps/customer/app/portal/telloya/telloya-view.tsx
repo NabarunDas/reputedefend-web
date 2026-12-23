@@ -314,6 +314,7 @@ export function TelloyaOverviewView({
           <p className="telloya-home-status">{data.statusLabel}</p>
           {active && data.receptionistName ? <p>Receptionist · {data.receptionistName}</p> : null}
           {review ? <p>Live activity and usage are unavailable until this service is activated.</p> : null}
+          {!review && data.status === "pilot" ? <p>{data.nextAction ?? "This location is on authorised DEV operational testing. Verified production forwarding is not in place."}</p> : null}
           {!review && !active && data.nextAction ? <p>{data.nextAction}</p> : null}
           {bannerAction ? <PortalLink className="ty-primary" href={bannerAction.href}>{bannerAction.label}</PortalLink> : null}
         </div>

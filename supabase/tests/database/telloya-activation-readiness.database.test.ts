@@ -313,10 +313,11 @@ describe("closed Telloya activation readiness", () => {
       "select count(*)::int as n from public.communications where status = 'SENT' or delivery_status = 'DELIVERED'",
     )).toEqual([{ n: 0 }])
     expect(await command(adaSubscription, adaLocation, "welcome_queue")).toMatchObject({
-      status: "skipped_draft_template",
+      status: "denied",
+      reason: "service_inactive",
       queued: false,
       delivered: false,
-      templateStatus: "DRAFT",
+      live: false,
     })
     expect(await rows<{ n: number }>("select count(*)::int as n from public.communications")).toEqual([{ n: beforeMail }])
 
@@ -353,40 +354,17 @@ describe("closed Telloya activation readiness", () => {
     expect(rendered).not.toBeNull()
     expect(rendered?.html).toContain("TELLOYA_ACTIVATION_CONFIRMATION")
     expect(rendered?.text).toContain(String(approved.templateBody))
-    const queued = await command(adaSubscription, adaLocation, "welcome_queue", "dev", 1, randomUUID(), {
+    expect(await command(adaSubscription, adaLocation, "welcome_queue", "dev", 1, randomUUID(), {
       renderedText: rendered?.text,
       renderedHtml: rendered?.html,
-    })
-    expect(queued).toMatchObject({
-      status: "queued",
-      deliveryStatus: "NONE",
-      queued: true,
+    })).toMatchObject({
+      status: "denied",
+      reason: "service_inactive",
+      queued: false,
       delivered: false,
       live: false,
-      activationPermitted: false,
     })
-    const again = await command(adaSubscription, adaLocation, "welcome_queue", "dev", 1, randomUUID(), {
-      renderedText: rendered?.text,
-      renderedHtml: rendered?.html,
-    })
-    expect(again).toMatchObject({ status: "replay", delivered: false, deliveryStatus: "NONE" })
-    const held = (await rows<{ result: Result }>(
-      "select public.admin_telloya_activation_welcome_claim_v1($1::uuid) as result",
-      [queued.communicationId],
-    ))[0]?.result
-    expect(held).toMatchObject({ status: "held", reason: "activation_send_closed", delivered: false, deliveryStatus: "NONE" })
-    const leased = (await rows<{ result: Result }>(
-      "select admin_private.dev_mail_lease_queued_send_v1($1::uuid, $2, false) as result",
-      [queued.communicationId, "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"],
-    ))[0]?.result
-    expect(leased).toMatchObject({ status: "denied" })
-    expect(leased?.reason).not.toBeUndefined()
-    expect(await rows<{ delivery_status: string; n: number }>(
-      `select delivery_status, count(*)::int as n
-       from public.communications
-       where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION'
-       group by delivery_status`,
-    )).toEqual([{ delivery_status: "NONE", n: 1 }])
+    expect(await rows<{ n: number }>("select count(*)::int as n from public.communications")).toEqual([{ n: beforeMail }])
     expect(appliedTemplate).toContain("'DRAFT', 'Source-only draft. Live activation stays closed, and this migration does not send mail.'")
   })
 

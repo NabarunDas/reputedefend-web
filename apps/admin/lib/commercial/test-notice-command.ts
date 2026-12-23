@@ -95,6 +95,7 @@ export async function prepareTestNotice(
   expected: PreparedNoticeExpectation,
 ) {
   const preview = await previewTestNotice(token, subscriptionId, expected.locationId, expected.summaryId)
+  if (!preview.row.recipient) return denied("recipient_unverified")
   if (preview.row.status !== "ready" || !preview.rendered || preview.fingerprint == null) return preview.row
   if (preview.row.summaryId !== expected.summaryId || preview.row.locationId !== expected.locationId || preview.row.subscriptionId !== subscriptionId) {
     return denied("preview_stale")
@@ -104,8 +105,7 @@ export async function prepareTestNotice(
   }
   if (preview.row.templateStatus !== "APPROVED") return denied("draft_template")
   if (preview.row.successfulDirect !== true) return denied("not_successful_direct_test")
-  if (preview.row.recipientAllowlisted !== true) return denied("recipient_not_allowlisted")
-  if (preview.row.dispatchReady !== true) return denied("dispatch_inactive")
+  if (!preview.row.recipient) return denied("recipient_unverified")
   return backend().rpc<NoticeRow>("admin_commercial_prepare_test_notice_v1", {
     p_token: tokenHash(token),
     p_request: requestId,

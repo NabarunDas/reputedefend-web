@@ -874,7 +874,6 @@ function TestNoticePanel({
     && shown.contentFingerprint != null
     && shown.templateStatus === "APPROVED"
     && shown.recipientAllowlisted
-    && shown.dispatchReady
     && shown.successfulDirect
     && !queuedAlready
   const canResume = shown != null
@@ -995,8 +994,8 @@ function TestNoticePanel({
         <dl className="commercial-review">
           <div><dt>Notice</dt><dd>{shown.noticeLabel}</dd></div>
           <div><dt>Recipient</dt><dd>{shown.recipient}</dd></div>
-          <div><dt>Allowlist</dt><dd>{shown.recipientAllowlisted ? "Enabled DEV test address" : "Not an enabled DEV test address"}</dd></div>
-          <div><dt>Dispatch</dt><dd>{shown.dispatchReady ? "Active" : "Inactive. This notice is not send-ready."}</dd></div>
+          <div><dt>Recipient check</dt><dd>{shown.recipientAllowlisted ? "Verified customer email" : "Not the verified customer email"}</dd></div>
+          <div><dt>Dispatch</dt><dd>{shown.dispatchReady ? "Not paused" : "Paused. Queueing is allowed. Sending is held."}</dd></div>
           <div><dt>Template</dt><dd>{shown.templateStatus} version {shown.templateVersion}.</dd></div>
         </dl>
       ) : null}
@@ -1053,7 +1052,19 @@ function requirementList(requirements: Requirement[], reference: string | null) 
   )
 }
 
-type ActivationPayload = { message?: string; requirements?: Requirement[]; html?: string; status?: string; templateStatus?: string; queued?: boolean; delivered?: boolean; nextAction?: string; reason?: string }
+type ActivationPayload = {
+  message?: string
+  requirements?: Requirement[]
+  html?: string
+  status?: string
+  templateStatus?: string
+  queued?: boolean
+  delivered?: boolean
+  nextAction?: string
+  reason?: string
+  live?: boolean
+  admissionMode?: string
+}
 
 function readinessFailed(result: { ok: boolean; payload: ActivationPayload | null }): boolean {
   return !result.ok || !result.payload || !Array.isArray(result.payload.requirements) || result.payload.requirements.length === 0
@@ -1074,9 +1085,15 @@ function LocationActivation({
   const [reports, setReports] = useState<{ label: string; requirements: Requirement[] }[] | null>(null)
   const [previewHtml, setPreviewHtml] = useState<string | null>(null)
   const [previewState, setPreviewState] = useState<string | null>(null)
-  const [hold, setHold] = useState<"unknown" | "closed" | "suspended">("unknown")
+  const [hold, setHold] = useState<"unknown" | "closed" | "suspended" | "live">("unknown")
   const [confirmSuspend, setConfirmSuspend] = useState(false)
   const [confirmRecover, setConfirmRecover] = useState(false)
+  const [confirmGrant, setConfirmGrant] = useState(false)
+  const [confirmRelease, setConfirmRelease] = useState(false)
+  const [confirmRevoke, setConfirmRevoke] = useState(false)
+  const [grantNote, setGrantNote] = useState("ABC Plumbing authorised DEV operational testing. Direct dial. No forwarding evidence.")
+  const [grantCaller, setGrantCaller] = useState("")
+  const [grantHours, setGrantHours] = useState("24")
   const [busy, setBusy] = useState(false)
   const version = item.subscriptionVersion
   function clearHold() {
@@ -1087,8 +1104,11 @@ function LocationActivation({
     setPreviewState(null)
     setConfirmSuspend(false)
     setConfirmRecover(false)
+    setConfirmGrant(false)
+    setConfirmRelease(false)
+    setConfirmRevoke(false)
   }
-  async function call(operation: string, environment: "dev" | "production") {
+  async function call(operation: string, environment: "dev" | "production", extra: Record<string, unknown> = {}) {
     const response = await fetch("/api/commercial/telloya-activation", {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
@@ -1098,6 +1118,7 @@ function LocationActivation({
         subscriptionVersion: version,
         locationId,
         environment,
+        ...extra,
       }),
     })
     const payload = await response.json().catch(() => null) as ActivationPayload | null
@@ -1107,6 +1128,9 @@ function LocationActivation({
     if (version == null) return
     if (operation === "suspend" && !confirmSuspend) return
     if (operation === "recover" && !confirmRecover) return
+    if (operation === "grant" && !confirmGrant) return
+    if (operation === "release" && !confirmRelease) return
+    if (operation === "revoke" && !confirmRevoke) return
     setBusy(true)
     setFailure(null)
     try {
@@ -1120,9 +1144,12 @@ function LocationActivation({
           return
         }
         const next = [dev.payload?.nextAction, production.payload?.nextAction].find(value => typeof value === "string" && value.length > 0)
-        setMessage(next
-          ? `Readiness is shown for development and for production. Next: ${next} Neither check turns live answering on.`
-          : "Readiness is shown for development and for production. Neither check turns live answering on.")
+        const live = dev.payload?.live === true || dev.payload?.status === "live"
+        setMessage(live
+          ? "Readiness is shown for development and for production. Development is on authorised DEV operational testing. That is not verified production forwarding."
+          : next
+            ? `Readiness is shown for development and for production. Next: ${next} Production forwarding stays unverified until it is separately evidenced.`
+            : "Readiness is shown for development and for production. Production forwarding stays unverified until it is separately evidenced.")
         setRequirements(null)
         setPreviewHtml(null)
         setPreviewState(null)
@@ -1132,10 +1159,21 @@ function LocationActivation({
           { label: "Development", requirements: dev.payload?.requirements ?? [] },
           { label: "Production", requirements: production.payload?.requirements ?? [] },
         ])
-        setHold(dev.payload?.status === "suspended" || production.payload?.status === "suspended" ? "suspended" : dev.payload?.status === "closed" ? "closed" : "unknown")
+        setHold(dev.payload?.status === "suspended" || production.payload?.status === "suspended"
+          ? "suspended"
+          : live
+            ? "live"
+            : "closed")
         return
       }
-      const result = await call(operation, "dev")
+      const extra = operation === "grant"
+        ? {
+          note: grantNote,
+          authorisedFromE164: grantCaller,
+          expiresAt: new Date(Date.now() + Math.min(72, Math.max(1, Number(grantHours) || 24)) * 60 * 60 * 1000).toISOString(),
+        }
+        : {}
+      const result = await call(operation, "dev", extra)
       if (result.locationId !== locationId) return
       if (operation === "welcome" && (!result.ok || typeof result.payload?.html !== "string")) {
         setFailure("The activation note could not be previewed. Nothing was queued and nothing was sent.")
@@ -1158,6 +1196,19 @@ function LocationActivation({
         setHold("closed")
         setConfirmSuspend(false)
         setConfirmRecover(false)
+      }
+      if (result.payload?.status === "granted") {
+        setHold("closed")
+        setConfirmGrant(false)
+        setConfirmRelease(true)
+      }
+      if (result.payload?.status === "live" || result.payload?.live === true) {
+        setHold("live")
+        setConfirmRelease(false)
+      }
+      if (result.payload?.status === "revoked" || result.payload?.status === "expired") {
+        setHold("closed")
+        setConfirmRevoke(false)
       }
       setReports(null)
       setMessage(typeof result.payload?.message === "string" ? result.payload.message : "Activation stays closed.")
@@ -1184,6 +1235,26 @@ function LocationActivation({
           <label><input type="checkbox" checked={confirmRecover} onChange={event => setConfirmRecover(event.target.checked)} /> Confirm recovery for {locationName}. This clears the suspension and revokes open releases. It does not activate the service.</label>
           <button type="button" disabled={busy || version == null || !confirmRecover} onClick={() => void post("recover")}>Recover {locationName}</button>
         </div>
+      ) : null}
+      {hold === "live" ? (
+        <div>
+          <p>This location is live for authorised DEV operational testing. Verified production forwarding is not in place.</p>
+          <label><input type="checkbox" checked={confirmRevoke} onChange={event => setConfirmRevoke(event.target.checked)} /> Confirm revoke for {locationName}. New calls will be refused. An admitted call can still finish.</label>
+          <button type="button" disabled={busy || version == null || !confirmRevoke} onClick={() => void post("revoke")}>Revoke DEV testing for {locationName}</button>
+        </div>
+      ) : null}
+      {hold === "closed" ? (
+        <details>
+          <summary>DEV operational grant for {locationName}</summary>
+          <p className="muted">This grants bounded DEV direct-dial testing of the allocated number. It does not record forwarding evidence and it is not production activation.</p>
+          <label>Authorised test caller (E.164)<input value={grantCaller} onChange={event => setGrantCaller(event.target.value)} inputMode="tel" autoComplete="off" /></label>
+          <label>Hours until expiry<input value={grantHours} onChange={event => setGrantHours(event.target.value)} inputMode="numeric" /></label>
+          <label>Note<textarea value={grantNote} onChange={event => setGrantNote(event.target.value)} rows={3} /></label>
+          <label><input type="checkbox" checked={confirmGrant} onChange={event => setConfirmGrant(event.target.checked)} /> Confirm the DEV grant for {locationName}. Production forwarding stays unverified.</label>
+          <button type="button" disabled={busy || version == null || !confirmGrant || grantCaller.trim().length < 8} onClick={() => void post("grant")}>Grant DEV testing for {locationName}</button>
+          <label><input type="checkbox" checked={confirmRelease} onChange={event => setConfirmRelease(event.target.checked)} /> Confirm activation for {locationName} after a current DEV grant. This is not verified production forwarding.</label>
+          <button type="button" disabled={busy || version == null || !confirmRelease} onClick={() => void post("release")}>Activate DEV testing for {locationName}</button>
+        </details>
       ) : null}
       {hold === "closed" ? (
         <details>
@@ -1216,8 +1287,8 @@ export function TelloyaActivationControls({ item }: { item: SetupQueueItem }) {
   return (
     <section className="connection-guide">
       <h3>Activation readiness</h3>
-      <p className="muted">Live activation stays closed. A customer release is not available while that constraint is present. The activation note stays a draft until the template is separately approved, and approval does not send it. Production provider configuration stays unverified.</p>
-      <p>A customer release is not available.</p>
+      <p className="muted">Authorised DEV operational testing uses a named grant, a bounded expiry, and the allocated number. It is not verified production forwarding. The live-on activation note stays a draft until the template is separately approved, and approval does not send it. Production provider configuration stays unverified.</p>
+      <p>DEV operational testing and verified production forwarding are separate. Production stays closed without production evidence.</p>
       {item.locations.map(location => (
         <LocationActivation key={location.locationId} item={item} locationId={location.locationId} locationName={location.locationName} />
       ))}

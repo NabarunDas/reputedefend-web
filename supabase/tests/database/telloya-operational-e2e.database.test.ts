@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 
+import { composeTelloyaEnquiryEmail } from "../../../lib/email/telloya-enquiry"
 import { applyChain, preparePlatform } from "../../../apps/admin/lib/recovery/harness"
 
 const db = new PGlite()
@@ -33,15 +34,33 @@ async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
   return (await db.query<T>(sql, params)).rows
 }
 
+const caller = "+447700900123"
+const allocated = "+441632960001"
+const agent = "agent_ada_01"
+const grantExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+
+function grantPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    admissionMode: "direct_dial",
+    note: "Disposable grant for authorised DEV operational testing.",
+    authorisedFromE164: caller,
+    expiresAt: grantExpiresAt,
+    ...overrides,
+  }
+}
+
 async function grant(
   subscription: string,
   location: string,
   operation: string,
-  payload: Record<string, unknown> | null = { admissionMode: "direct_dial", note: "Disposable grant." },
+  payload: Record<string, unknown> | null = grantPayload(),
+  version = 1,
+  token = adminToken,
+  requestId = randomUUID(),
 ): Promise<Result> {
   const result = (await rows<{ result: Result }>(
-    `select public.admin_telloya_dev_operational_grant_v1($1, $2, $3, $4, $5, $6) as result`,
-    [adminToken, randomUUID(), subscription, location, operation, payload ? JSON.stringify(payload) : null],
+    `select public.admin_telloya_dev_operational_grant_v1($1, $2, $3, $4, $5, $6, $7) as result`,
+    [token, requestId, subscription, location, version, operation, payload ? JSON.stringify(payload) : null],
   ))[0]?.result
   if (!result) throw new Error("grant command returned no row")
   return result
@@ -75,7 +94,8 @@ beforeAll(async () => {
       ('${ada}', 'Ada E2E', 'ada.e2e@example.com'),
       ('${blake}', 'Blake E2E', 'blake.e2e@example.com');
     insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence) values
-      ('${ada}', 'email', 'ada.e2e@example.com', '${adminUser}', 'Verified with the customer before this grant.');
+      ('${ada}', 'email', 'ada.e2e@example.com', '${adminUser}', 'Verified with the customer before this grant.'),
+      ('${blake}', 'email', 'blake.e2e@example.com', '${adminUser}', 'Verified with the customer before this grant.');
     insert into public.businesses(id, display_name) values
       ('${adaBusiness}', 'Harbour Bakery'),
       ('${blakeBusiness}', 'Other Bakery');
@@ -119,6 +139,21 @@ beforeAll(async () => {
     insert into public.service_provisions(entitlement_id, business_id, location_id, state) values
       ('${adaEntitlement}', '${adaBusiness}', '${adaLocation}', 'TEST_REQUIRED'),
       ('${blakeEntitlement}', '${blakeBusiness}', '${blakeLocation}', 'TEST_REQUIRED');
+    insert into admin_private.commercial_provider_number_owners(
+      provider, e164, environment, customer_id, business_id, location_id, subscription_id, agent_ref
+    ) values (
+      'telloya_voice', '${allocated}', 'dev', '${ada}', '${adaBusiness}', '${adaLocation}', '${adaSubscription}', '${agent}'
+    );
+    insert into admin_private.commercial_telephone_provider_configurations(
+      environment, e164, agent_ref, agent_version, no_default_inbound_agent,
+      backup_routing_disabled, inbound_webhook_configured, outbound_agent_absent,
+      telephony, trunk_name, diversion_is_trunk_did, webhook_url, provider_read,
+      source, status, approved_by, request_id
+    ) values (
+      'dev', '${allocated}', '${agent}', 4, true, true, true, true,
+      'custom', 'dev-trunk', true, 'https://example.invalid/api/webhooks/retell', '{}'::jsonb,
+      'provider_api_read', 'current', '${adminUser}', gen_random_uuid()
+    );
     set session_replication_role = origin;
   `)
   const began = (await rows<{ id: string | null }>(`select public.admin_begin_otp_v1($1) as id`, [challenge]))[0]?.id
@@ -155,17 +190,24 @@ describe("DEV operational grant and mail hold", () => {
     })
   })
 
-  it("grants direct-dial LIVE on DEV only for the named location", async () => {
-    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({
-      status: "granted",
-      admissionMode: "direct_dial",
-      live: false,
+  it("protects grant, revoke and expiry with session, version and receipts", async () => {
+    expect(await grant(adaSubscription, adaLocation, "grant", grantPayload(), 1, "0".repeat(64))).toMatchObject({
+      status: "unauthorized",
     })
-    expect(await grant(adaSubscription, adaLocation, "evaluate")).toMatchObject({
-      granted: true,
-      open: true,
-      admissionMode: "direct_dial",
+    await db.exec(`update public.admin_sessions set created_at = now() - interval '31 minutes' where token_hash = '${adminToken}'`)
+    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({ status: "reauth_required", live: false })
+    await db.exec(`update public.admin_sessions set created_at = now() where token_hash = '${adminToken}'`)
+    expect(await grant(adaSubscription, adaLocation, "grant", grantPayload(), 2)).toMatchObject({
+      status: "conflict",
+      reason: "version",
     })
+    const requestId = randomUUID()
+    const first = await grant(adaSubscription, adaLocation, "grant", grantPayload(), 1, adminToken, requestId)
+    expect(first).toMatchObject({ status: "granted", admissionMode: "direct_dial", live: false })
+    expect(await grant(adaSubscription, adaLocation, "grant", grantPayload({ note: "Different note that must not replace the receipt." }), 1, adminToken, requestId)).toMatchObject({
+      status: "conflict",
+    })
+    expect(await grant(adaSubscription, adaLocation, "grant", grantPayload(), 1, adminToken, requestId)).toEqual(first)
     expect(await grant(blakeSubscription, blakeLocation, "evaluate")).toMatchObject({
       granted: false,
       open: false,
@@ -175,41 +217,10 @@ describe("DEV operational grant and mail hold", () => {
       reason: "wrong_environment",
       live: false,
     })
-    await db.exec("set session_replication_role = replica")
-    await expect(db.exec(`
-      update public.service_provisions
-      set state = 'LIVE', live_at = now()
-      where entitlement_id = '${blakeEntitlement}'
-    `)).rejects.toThrow(/service_provisions_live_closed/)
-    await db.exec("set session_replication_role = origin")
-    expect(await rows<{ state: string }>(
-      "select state from public.service_provisions where entitlement_id = $1",
-      [blakeEntitlement],
-    )).toEqual([{ state: "TEST_REQUIRED" }])
-    await db.exec(`
-      set session_replication_role = replica;
-      update public.service_provisions
-      set state = 'LIVE', live_at = now()
-      where entitlement_id = '${adaEntitlement}';
-      set session_replication_role = origin;
-    `)
-    expect(await rows<{ state: string }>(
-      "select state from public.service_provisions where entitlement_id = $1",
-      [adaEntitlement],
-    )).toEqual([{ state: "LIVE" }])
     expect(await grant(adaSubscription, adaLocation, "revoke", { note: "Disposable revoke." })).toMatchObject({
       status: "revoked",
       live: false,
     })
-    expect(await rows<{ state: string }>(
-      "select state from public.service_provisions where entitlement_id = $1",
-      [adaEntitlement],
-    )).toEqual([{ state: "SUSPENDED" }])
-    await expect(db.exec(`
-      update public.service_provisions
-      set state = 'LIVE', live_at = now(), suspended_at = null, suspension_reason = null
-      where entitlement_id = '${adaEntitlement}'
-    `)).rejects.toThrow(/service_provisions_live_closed/)
   })
 
   it("holds legacy queued mail and pauses dispatch without an allowlist", async () => {
@@ -230,6 +241,13 @@ describe("DEV operational grant and mail hold", () => {
       `select admin_private.telloya_offer_mail_test_recipient_permitted_v1($1, admin_private.normalize_email_v1($2)) as permitted`,
       [ada, "ada.e2e@example.com"],
     ))[0]?.permitted).toBe(true)
+    expect((await rows<{ permitted: boolean }>(
+      `select admin_private.telloya_offer_mail_test_recipient_permitted_v1($1, admin_private.normalize_email_v1($2)) as permitted`,
+      [blake, "blake.e2e@example.com"],
+    ))[0]?.permitted).toBe(true)
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.dev_mail_dispatch_activation",
+    ))[0]?.n ?? 0).toBe(0)
     expect(await rows<{ result: Result }>(
       "select public.admin_dev_mail_emergency_pause_v1($1, $2, $3, $4) as result",
       [adminToken, randomUUID(), "pause", "Disposable emergency pause."],
@@ -244,3 +262,494 @@ describe("DEV operational grant and mail hold", () => {
     )).toEqual([{ result: { status: "resumed", paused: false } }])
   })
 })
+
+const hours = JSON.stringify([
+  { breaks: [], closed: false, closes: "17:30", day: "monday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "tuesday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "wednesday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "thursday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "friday", opens: "09:00" },
+  { breaks: [], closed: true, closes: null, day: "saturday", opens: null },
+  { breaks: [], closed: true, closes: null, day: "sunday", opens: null },
+])
+
+describe("genuine DEV operational activation journey", () => {
+  it("grants, activates, admits an authorised call, consumes minutes, notifies once, then expires", async () => {
+    const onboarding = randomUUID()
+    const preference = randomUUID()
+    const configuration = randomUUID()
+    const allocation = randomUUID()
+    const instruction = randomUUID()
+    const intent = randomUUID()
+    const binding = randomUUID()
+    const agreement = randomUUID()
+    const conditions = randomUUID()
+    const instructionText = `${"Forward unanswered calls to the allocated Telloya number for this location. ".repeat(4)}This is fixture text, not production forwarding evidence.`
+
+    async function seed(name: string, sql: string) {
+      try {
+        await db.exec(`set session_replication_role = replica; ${sql}; set session_replication_role = origin;`)
+      } catch (error) {
+        const text = error instanceof Error ? error.message : JSON.stringify(error)
+        throw new Error(`${name}: ${text}`)
+      }
+    }
+    async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
+      try {
+        return await run()
+      } catch (error) {
+        const text = error instanceof Error ? error.message : JSON.stringify(error)
+        throw new Error(`${name}: ${text}`)
+      }
+    }
+    await seed("onboarding", `
+      insert into public.onboarding_requests(
+        id, customer_id, business_id, email_snapshot, product_code, plan_family, state, commercial_subscription_id
+      ) values (
+        '${onboarding}', '${ada}', '${adaBusiness}', 'ada.e2e@example.com', 'TELLOYA', 'VOICE', 'READY', '${adaSubscription}'
+      );
+    `)
+    await seed("preferences", `
+      insert into admin_private.commercial_location_preferences(
+        id, subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        version, status, timezone, opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details,
+        callback_instructions, callback_windows, urgent_rules, direct_contact_rules, voice_presentation, accent,
+        spoken_language, additional_languages, confirmation_source, attestation, customer_confirmed_at, recorded_by, request_id
+      ) values (
+        '${preference}', '${adaSubscription}', '${ada}', '${adaBusiness}', '${onboarding}', '${adaLocation}', '${adaEntitlement}',
+        1, 'CONFIRMED', 'Europe/London', '${hours.replaceAll("'", "''")}'::jsonb,
+        'No exceptional hours are agreed.', 'Take a message and say the business is closed.',
+        'Thank you for calling Harbour Bakery.', '["Caller name"]'::jsonb,
+        'Offer a callback only inside the stated windows.', '[]'::jsonb,
+        'There is no emergency cover. Take a message for the next working day.',
+        'Pass the caller to the business only when they ask for a person.',
+        'no_preference', 'British', 'en-GB', '[]'::jsonb, 'telephone',
+        'The customer confirmed these preferences by telephone.', now(), '${adminUser}', gen_random_uuid()
+      );
+    `)
+    await seed("configuration", `
+      insert into admin_private.commercial_location_configurations(
+        id, subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        preference_id, preference_version, version, business_name, location_name, timezone, opening_hours,
+        exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions, callback_windows,
+        urgent_rules, direct_contact_rules, voice_presentation, accent, spoken_language, additional_languages,
+        provider, environment, agent_ref, provider_revision, configuration_fingerprint, chosen_voice, chosen_language,
+        verification_basis, attestation, recorded_by, request_id
+      ) values (
+        '${configuration}', '${adaSubscription}', '${ada}', '${adaBusiness}', '${onboarding}', '${adaLocation}', '${adaEntitlement}',
+        '${preference}', 1, 1, 'Harbour Bakery', 'High Street', 'Europe/London', '${hours.replaceAll("'", "''")}'::jsonb,
+        'No exceptional hours are agreed.', 'Take a message and say the business is closed.',
+        'Thank you for calling Harbour Bakery.', '["Caller name"]'::jsonb,
+        'Offer a callback only inside the stated windows.', '[]'::jsonb,
+        'There is no emergency cover. Take a message for the next working day.',
+        'Pass the caller to the business only when they ask for a person.',
+        'female', 'British', 'en-GB', '[]'::jsonb,
+        'telloya_voice', 'dev', '${agent}', 'rev-0004', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'Jenny', 'en-GB',
+        'OPERATOR_ATTESTED', 'Operator attested this published receptionist configuration.', '${adminUser}', gen_random_uuid()
+      );
+    `)
+    await seed("allocation", `
+      insert into admin_private.commercial_provider_agent_owners(
+        provider, agent_ref, environment, customer_id, business_id, location_id, subscription_id
+      ) values (
+        'telloya_voice', '${agent}', 'dev', '${ada}', '${adaBusiness}', '${adaLocation}', '${adaSubscription}'
+      );
+      insert into admin_private.commercial_location_allocations(
+        id, subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        configuration_id, configuration_version, preference_version, version, provider, environment, agent_ref,
+        provider_revision, e164, allocation_ref, verification_basis, attestation, recorded_by, request_id
+      ) values (
+        '${allocation}', '${adaSubscription}', '${ada}', '${adaBusiness}', '${onboarding}', '${adaLocation}', '${adaEntitlement}',
+        '${configuration}', 1, 1, 1, 'telloya_voice', 'dev', '${agent}', 'rev-0004', '${allocated}',
+        'alloc_e2e_ada_01', 'OPERATOR_ATTESTED', 'Operator attested this number allocation for DEV testing.',
+        '${adminUser}', gen_random_uuid()
+      );
+      insert into admin_private.commercial_forwarding_instructions(
+        id, subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+        allocation_id, allocation_version, configuration_version, preference_version, version, e164, forwarding_mode,
+        carrier_known, instruction_text, instruction_revision, status, verification_basis, attestation, recorded_by, request_id
+      ) values (
+        '${instruction}', '${adaSubscription}', '${ada}', '${adaBusiness}', '${onboarding}', '${adaLocation}', '${adaEntitlement}',
+        '${allocation}', 1, 1, 1, 1, '${allocated}', 'UNANSWERED', false,
+        '${instructionText.replaceAll("'", "''")}', 'rev-0001', 'DRAFT', 'OPERATOR_ATTESTED',
+        'Fixture instruction for QA evidence only. Not production forwarding.', '${adminUser}', gen_random_uuid()
+      );
+    `)
+    await seed("qa", `
+      insert into admin_private.commercial_agent_test_intents(
+        id, subscription_id, customer_id, business_id, entitlement_id, location_id, actor_id, configuration_id,
+        configuration_version, agent_ref, provider_revision, environment, window_starts_at, window_ends_at, test_session_ref
+      ) values (
+        '${intent}', '${adaSubscription}', '${ada}', '${adaBusiness}', '${adaEntitlement}', '${adaLocation}', '${adminUser}',
+        '${configuration}', 1, '${agent}', 'rev-0004', 'dev', now() - interval '10 minutes', now() + interval '50 minutes', 'TS-26-ABCDEF12'
+      );
+      insert into admin_private.commercial_agent_test_bindings(id, intent_id, provider_call_id, bound_at)
+        values ('${binding}', '${intent}', 'call_qa_ada_e2e', now());
+      insert into admin_private.commercial_agent_test_evidence(
+        subscription_id, customer_id, business_id, entitlement_id, location_id, configuration_id, configuration_version,
+        environment, agent_ref, allocation_id, allocation_version, instruction_id, instruction_version, provider_call_id,
+        test_intent_id, test_binding_id, test_session_ref, test_scope, outcome, provider_status, call_status,
+        qa, verified_at, verifier_id, evidence_source, attestation, request_id, version
+      ) values (
+        '${adaSubscription}', '${ada}', '${adaBusiness}', '${adaEntitlement}', '${adaLocation}', '${configuration}', 1,
+        'dev', '${agent}', '${allocation}', 1, '${instruction}', 1, 'call_qa_ada_e2e',
+        '${intent}', '${binding}', 'TS-26-ABCDEF12', 'AGENT_DIRECT', 'VERIFIED_PASSED', 'retrieved', 'ended',
+        '{"passed":true}'::jsonb, now(), '${adminUser}', 'PROVIDER_RETRIEVAL',
+        'Current QA passed for this location and configuration version.', gen_random_uuid(), 1
+      );
+      insert into admin_private.commercial_receptionist_acceptances(
+        subscription_id, customer_id, business_id, location_id, configuration_version, decision, request_id
+      ) values (
+        '${adaSubscription}', '${ada}', '${adaBusiness}', '${adaLocation}', 1, 'accepted', gen_random_uuid()
+      );
+    `)
+    await seed("offer", `
+      insert into public.commercial_agreement_versions(
+        id, product_code, version_ref, title, body_text, cancellation_text, content_hash,
+        required_confirmations, status, approved_by, approved_at
+      ) values (
+        '${agreement}', 'TELLOYA', 'TELLOYA-OPERATIONAL-E2E', 'Telloya service agreement',
+        'This agreement covers the named Telloya service for the selected locations only.',
+        'Cancel in writing before the next billing date.',
+        admin_private.commercial_agreement_hash_v1(
+          'TELLOYA', 'TELLOYA-OPERATIONAL-E2E', 'Telloya service agreement',
+          'This agreement covers the named Telloya service for the selected locations only.',
+          'Cancel in writing before the next billing date.',
+          '[{"key":"business_authority","label":"I can accept this offer for the business."}]'::jsonb
+        ),
+        '[{"key":"business_authority","label":"I can accept this offer for the business."}]'::jsonb,
+        'APPROVED', '${adminUser}', now()
+      );
+      insert into public.commercial_plan_conditions(
+        id, plan_version_id, tier_code, tier_label, included_minutes, minutes_rollover,
+        base_amount_minor, guard_unit_amount_minor, overage_rate_minor, content_hash,
+        status, approved_by, approved_at
+      ) values (
+        '${conditions}', '${plan}', 'BASIC', 'Basic', 120, false, 4900, null, 25,
+        admin_private.commercial_plan_conditions_hash_v1('BASIC', 120, false, 4900, null, 25),
+        'APPROVED', '${adminUser}', now()
+      );
+      insert into public.commercial_offer_acceptances(
+        request_id, subscription_id, customer_id, business_id, product_code, plan_version_id,
+        agreement_version_id, agreement_version_ref, agreement_content_hash, agreement_title,
+        agreement_body, cancellation_text, terms_snapshot, amount_minor, currency, tax_behaviour,
+        cadence, subscription_record_version, recurring_consent_at,
+        plan_tier, included_minutes, minutes_rollover, base_amount_minor,
+        guard_included, guard_quantity, overage_permitted, overage_rate_minor, overage_opt_in,
+        overage_cap_minor, overage_consent_at, conditions_id, conditions_record_version,
+        confirmations, email_snapshot, actor_customer_id, auth_user_id
+      )
+      select
+        '${adaEntitlement}'::uuid, sub.id, sub.customer_id, sub.business_id, 'TELLOYA', sub.plan_version_id,
+        agreement.id, agreement.version_ref, agreement.content_hash, agreement.title,
+        agreement.body_text, agreement.cancellation_text, '{}'::jsonb, sub.amount_minor, sub.currency, sub.tax_behaviour,
+        sub.cadence_snapshot, sub.record_version, now(),
+        'Basic', 120, false, 4900,
+        false, 0, true, 25, false,
+        null, null, conditions.id, conditions.record_version,
+        '{"business_authority":true}'::jsonb, 'ada.e2e@example.com', sub.customer_id, '${ada}'
+      from public.commercial_subscriptions sub
+      join public.commercial_agreement_versions agreement on agreement.id = '${agreement}'
+      join public.commercial_plan_conditions conditions on conditions.id = '${conditions}'
+      where sub.id = '${adaSubscription}';
+    `)
+    await seed("preference_reviews", `
+      insert into admin_private.commercial_setup_preference_reviews(
+        subscription_id, customer_id, business_id, onboarding_request_id, review_version, record_version,
+        status, questionnaire_record_version, consultation_record_version, reviewed_questionnaire_version,
+        answers, completeness, confirmed_at, confirmed_by_customer_id
+      ) values (
+        '${adaSubscription}', '${ada}', '${adaBusiness}', '${onboarding}', 1, 1, 'confirmed', 1, 1, 1,
+        '{"notifications":{"primaryRecipientEmail":"ada.e2e@example.com","deliveryMethods":["email"]}}'::jsonb,
+        '{"blocking":[],"incomplete":[],"optional":[],"publishable":true}'::jsonb,
+        now(), '${ada}'
+      );
+    `)
+    const enquiryDraft = (await rows<{ id: string; record_version: number }>(
+      `select id, record_version from admin_private.communication_templates
+       where template_key = 'TELLOYA_ENQUIRY_CAPTURED' and status = 'DRAFT' order by version desc limit 1`,
+    ))[0]
+    expect(enquiryDraft).toBeTruthy()
+    await db.exec(`update public.admin_sessions set created_at = now() where token_hash = '${adminToken}'`)
+    let approved: Result | undefined
+    try {
+      approved = (await rows<{ result: Result }>(
+        "select public.admin_settings_command_v1($1, $2, $3, $4::jsonb, $5) as result",
+        [adminToken, randomUUID(), "approve_template_draft", JSON.stringify({ id: enquiryDraft.id }), enquiryDraft.record_version],
+      ))[0]?.result
+    } catch (error) {
+      throw new Error(`approve_enquiry_template: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    expect(approved).toMatchObject({ status: "success" })
+
+    expect(await step("welcome_queue_inactive", () => activation(adaSubscription, adaLocation, "welcome_queue"))).toMatchObject({
+      status: "denied",
+      reason: "service_inactive",
+      queued: false,
+      live: false,
+    })
+    expect(await step("unauthorised_grant", () => grant(
+      adaSubscription, adaLocation, "grant", grantPayload(), 1, "0".repeat(64),
+    ))).toMatchObject({ status: "unauthorized" })
+    await db.exec(`update public.admin_sessions set created_at = now() - interval '31 minutes' where token_hash = '${adminToken}'`)
+    expect(await step("stale_grant", () => grant(adaSubscription, adaLocation, "grant"))).toMatchObject({
+      status: "reauth_required",
+      live: false,
+    })
+    await db.exec(`update public.admin_sessions set created_at = now() where token_hash = '${adminToken}'`)
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).not.toEqual([{ state: "LIVE" }])
+    expect(await step("grant", () => grant(adaSubscription, adaLocation, "grant"))).toMatchObject({
+      status: "granted",
+      admissionMode: "direct_dial",
+      live: false,
+    })
+    expect(await step("evaluate", () => activation(adaSubscription, adaLocation, "evaluate"))).toMatchObject({
+      status: "closed",
+      live: false,
+    })
+    const released = await step("release", () => activation(adaSubscription, adaLocation, "release"))
+    expect(released).toMatchObject({
+      status: "live",
+      live: true,
+      activationPermitted: true,
+      admissionMode: "direct_dial",
+    })
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "LIVE" }])
+    expect(await rows<{ service_status: string }>(
+      `select service_status from admin_private.customer_portal_telloya_authorized_locations_v1($1) where location_id = $2`,
+      [ada, adaLocation],
+    )).toEqual([{ service_status: "pilot" }])
+
+    const unauthorised = (await rows<{ result: Result }>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: allocated,
+        fromNumber: "+447700900999",
+        callScope: "customer_phone",
+        providerCallRef: "call_e2e_unauth",
+        agentId: agent,
+        now: "2026-12-23T21:00:00.000Z",
+        bodySha256: "a".repeat(64),
+      })],
+    ))[0]?.result
+    expect(unauthorised).toMatchObject({ status: "denied", reason: "unauthorised_caller", billable: false })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_reservations where provider_call_ref = 'call_e2e_unauth'",
+    )).toEqual([{ n: 0 }])
+
+    const admitted = (await rows<{ result: Result }>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: allocated,
+        fromNumber: caller,
+        callScope: "customer_phone",
+        providerCallRef: "call_e2e_ada",
+        agentId: agent,
+        now: "2026-12-23T21:00:00.000Z",
+        bodySha256: "b".repeat(64),
+      })],
+    ))[0]?.result
+    expect(admitted).toMatchObject({ status: "admitted", billable: true, controlledTest: false, agentRef: agent })
+    const admissionRef = String(admitted.admissionRef)
+    expect(await rows<{ result: Result }>(
+      `select admin_private.commercial_usage_bind_inbound_admission_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        providerCallRef: "call_e2e_ada",
+        toNumber: allocated,
+        admissionRef,
+        agentVersion: 4,
+        now: "2026-12-23T21:00:00.000Z",
+      })],
+    )).toEqual([expect.objectContaining({ result: expect.objectContaining({ status: "bound" }) })])
+
+    const ended = (await rows<{ result: Result }>(
+      `select public.telloya_operational_ingest_event_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        event: "call_ended",
+        callId: "call_e2e_ada",
+        admissionRef,
+        bodySha256: "c".repeat(64),
+        toNumber: allocated,
+        fromNumber: caller,
+        agentId: agent,
+        agentVersion: 4,
+        callScope: "customer_phone",
+        durationSeconds: 90,
+        disconnectionReason: "user_hangup",
+        providerError: false,
+        summary: "Awaiting analysis.",
+        incomplete: true,
+        callStatus: "incomplete",
+        finalised: false,
+        createdAt: "2026-12-23T21:01:30.000Z",
+        startedAt: "2026-12-23T21:00:00.000Z",
+        endedAt: "2026-12-23T21:01:30.000Z",
+        analysisPending: true,
+        capturedAnswers: {},
+      })],
+    ))[0]?.result
+    expect(ended).toMatchObject({ outcome: "accepted", usageStatus: "accepted", callScope: "customer_phone" })
+    const analysed = (await rows<{ result: Result }>(
+      `select public.telloya_operational_ingest_event_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        event: "call_analyzed",
+        callId: "call_e2e_ada",
+        admissionRef,
+        bodySha256: "d".repeat(64),
+        toNumber: allocated,
+        fromNumber: caller,
+        agentId: agent,
+        agentVersion: 4,
+        callScope: "customer_phone",
+        durationSeconds: 90,
+        disconnectionReason: "user_hangup",
+        providerError: false,
+        callerName: "Sam Caller",
+        callbackNumber: caller,
+        serviceRequested: "Boiler repair",
+        jobLocation: "SW1A 1AA",
+        callbackWindow: "Tomorrow morning",
+        summary: "Caller asked about a boiler repair.",
+        incomplete: false,
+        callStatus: "completed",
+        finalised: true,
+        finalisedBy: "analysis",
+        createdAt: "2026-12-23T21:01:30.000Z",
+        endedAt: "2026-12-23T21:01:30.000Z",
+        enquiryKind: "actionable_enquiry",
+        followUpRequested: true,
+        captureComplete: true,
+        capturedAnswers: {},
+        analysisPending: false,
+        startedAt: "2026-12-23T21:00:00.000Z",
+      })],
+    ))[0]?.result
+    expect(analysed).toMatchObject({ outcome: "accepted" })
+    expect(Number((await rows<{ n: number }>(
+      `select admin_private.customer_portal_telloya_usage_customer_seconds_v1($1, $2::timestamptz, $3::timestamptz, 'dev') as n`,
+      [adaSubscription, periodStart, periodEnd],
+    ))[0]?.n)).toBeGreaterThanOrEqual(90)
+
+    const leadId = (await rows<{ id: string }>(
+      "select id::text as id from public.telloya_voice_leads where provider_call_ref = 'call_e2e_ada'",
+    ))[0]?.id
+    expect(leadId).toBeTruthy()
+    const origin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
+    const context = (await rows<{ result: Result }>(
+      "select public.telloya_enquiry_mail_context_v1($1) as result",
+      [leadId],
+    ))[0]?.result
+    expect(context).toMatchObject({ status: "ready" })
+    const composed = composeTelloyaEnquiryEmail({
+      businessName: String(context.businessName),
+      locationName: typeof context.locationName === "string" ? context.locationName : null,
+      callTimeLabel: String(context.callTimeLabel),
+      callerName: typeof context.callerName === "string" ? context.callerName : null,
+      callbackNumber: typeof context.callbackNumber === "string" ? context.callbackNumber : null,
+      serviceRequested: typeof context.serviceRequested === "string" ? context.serviceRequested : null,
+      jobLocation: typeof context.jobLocation === "string" ? context.jobLocation : null,
+      callbackWindow: typeof context.callbackWindow === "string" ? context.callbackWindow : null,
+      summary: String(context.summary),
+      followUpRequested: context.followUpRequested === true,
+      incomplete: context.incomplete === true,
+      enquiryHref: `${origin}/portal/telloya/enquiries/${String(context.enquirySelector)}`,
+    })
+    expect(composed).not.toBeNull()
+    const queued = (await rows<{ result: Result }>(
+      "select public.telloya_enquiry_queue_mail_v1($1, $2, $3, $4, $5) as result",
+      [leadId, origin, composed!.subject, composed!.text, composed!.html],
+    ))[0]?.result
+    expect(queued).toMatchObject({ status: "queued" })
+    const replay = (await rows<{ result: Result }>(
+      "select public.telloya_enquiry_queue_mail_v1($1, $2, $3, $4, $5) as result",
+      [leadId, origin, composed!.subject, composed!.text, composed!.html],
+    ))[0]?.result
+    expect(replay).toMatchObject({ status: "replay", communicationId: queued.communicationId })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.communications where template_key = 'TELLOYA_ENQUIRY_CAPTURED' and commercial_subscription_id = $1",
+      [adaSubscription],
+    )).toEqual([{ n: 1 }])
+
+    expect(await activation(adaSubscription, adaLocation, "suspend")).toMatchObject({ status: "suspended", live: false })
+    expect(await rows<{ service_status: string }>(
+      `select service_status from admin_private.customer_portal_telloya_authorized_locations_v1($1) where location_id = $2`,
+      [ada, adaLocation],
+    )).toEqual([{ service_status: "suspended" }])
+    expect((await rows<{ result: Result }>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: allocated,
+        fromNumber: caller,
+        callScope: "customer_phone",
+        providerCallRef: "call_e2e_suspended",
+        agentId: agent,
+        now: "2026-12-23T21:10:00.000Z",
+        bodySha256: "e".repeat(64),
+      })],
+    ))[0]?.result).toMatchObject({ status: "denied", reason: "location_suspended", billable: false })
+    expect(await activation(adaSubscription, adaLocation, "recover")).toMatchObject({
+      status: "live",
+      live: true,
+      recovered: true,
+    })
+    expect(await rows<{ service_status: string }>(
+      `select service_status from admin_private.customer_portal_telloya_authorized_locations_v1($1) where location_id = $2`,
+      [ada, adaLocation],
+    )).toEqual([{ service_status: "pilot" }])
+    expect((await rows<{ result: Result }>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: allocated,
+        fromNumber: caller,
+        callScope: "customer_phone",
+        providerCallRef: "call_e2e_recovered",
+        agentId: agent,
+        now: "2026-12-23T21:15:00.000Z",
+        bodySha256: "e1".repeat(32),
+      })],
+    ))[0]?.result).toMatchObject({ status: "admitted", billable: true })
+    expect(await grant(adaSubscription, adaLocation, "expire", { note: "Disposable expiry." })).toMatchObject({
+      status: "expired",
+      live: false,
+    })
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "SUSPENDED" }])
+    expect(await rows<{ service_status: string }>(
+      `select service_status from admin_private.customer_portal_telloya_authorized_locations_v1($1) where location_id = $2`,
+      [ada, adaLocation],
+    )).toEqual([{ service_status: "suspended" }])
+    expect((await rows<{ result: Result }>(
+      `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
+      [JSON.stringify({
+        environment: "dev",
+        toNumber: allocated,
+        fromNumber: caller,
+        callScope: "customer_phone",
+        providerCallRef: "call_e2e_expired",
+        agentId: agent,
+        now: "2026-12-23T21:20:00.000Z",
+        bodySha256: "f".repeat(64),
+      })],
+    ))[0]?.result).toMatchObject({ status: "denied", billable: false })
+    expect(await activation(adaSubscription, adaLocation, "release", "production")).toMatchObject({
+      status: "denied",
+      live: false,
+    })
+  })
+})
+

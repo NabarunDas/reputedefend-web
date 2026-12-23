@@ -13,7 +13,7 @@ import { telloyaEmailHtmlForBrowserPreview } from "../../../../lib/email/telloya
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
 
-const operations = new Set(["evaluate", "suspend", "recover", "release", "welcome", "welcome_queue"])
+const operations = new Set(["evaluate", "suspend", "recover", "release", "welcome", "welcome_queue", "grant", "revoke", "expire"])
 
 const managedUnverifiedRequirement = {
   id: "managed_connection",
@@ -88,6 +88,49 @@ export async function adminTelloyaActivation(request: NextRequest) {
   const environment = body.environment === "production" ? "production" : "dev"
   const operation = body.operation
   try {
+    if (operation === "grant" || operation === "revoke" || operation === "expire") {
+      const result = await backend().rpc<Record<string, unknown>>("admin_telloya_dev_operational_grant_v1", {
+        p_token: tokenHash(gate.token),
+        p_request: gate.key,
+        p_subscription: body.subscriptionId,
+        p_location: body.locationId,
+        p_version: body.subscriptionVersion,
+        p_operation: operation,
+        p_payload: {
+          admissionMode: "direct_dial",
+          note: text(body.note),
+          expiresAt: text(body.expiresAt),
+          authorisedFromE164: text(body.authorisedFromE164),
+        },
+      })
+      if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+      if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+      if (result.status === "conflict") return reply("This subscription has changed. Reload the customer before trying again.", 409)
+      if (result.status === "invalid") return reply("The DEV grant request is not valid. Nothing was granted.", 400, result)
+      if (result.status === "granted") {
+        return NextResponse.json({
+          message: "A bounded DEV operational grant is recorded. This is authorised direct-dial testing, not verified production forwarding.",
+          ...result,
+          live: false,
+        }, { headers: privateResponseHeaders })
+      }
+      if (result.status === "revoked") {
+        return NextResponse.json({
+          message: "The DEV operational grant is revoked. New calls are not admitted. An admitted call can still finish.",
+          ...result,
+          live: false,
+        }, { headers: privateResponseHeaders })
+      }
+      if (result.status === "expired") {
+        return NextResponse.json({
+          message: "The DEV operational grant is expired. New calls are not admitted. An admitted call can still finish.",
+          ...result,
+          live: false,
+        }, { headers: privateResponseHeaders })
+      }
+      return reply("The DEV operational grant was not changed.", 403, { ...result, live: false })
+    }
+
     if (operation === "welcome" || operation === "welcome_queue") {
       const preview = await backend().rpc<Record<string, unknown>>("admin_telloya_activation_command_v1", {
         p_token: tokenHash(gate.token),
@@ -121,16 +164,19 @@ export async function adminTelloyaActivation(request: NextRequest) {
         : null
       if (operation === "welcome") {
         if (!rendered) return reply("The activation note could not be prepared. Nothing was sent.", 403, { queued: false, delivered: false, live: false })
+        const live = preview.live === true
         return NextResponse.json({
-          message: "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
+          message: live
+            ? "This is a preview of the live-on activation note. It was not queued and it was not sent. This is authorised DEV operational testing, not verified production forwarding."
+            : "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
           ...preview,
           html: telloyaEmailHtmlForBrowserPreview(rendered.html),
           text: rendered.text,
           subject: rendered.subject,
           queued: false,
           delivered: false,
-          live: false,
-          activationPermitted: false,
+          live,
+          activationPermitted: live,
         }, { headers: privateResponseHeaders })
       }
       if (preview.templateStatus !== "APPROVED" || !rendered) {
@@ -167,12 +213,15 @@ export async function adminTelloyaActivation(request: NextRequest) {
       })
       if (queued.status === "queued" || queued.status === "replay") {
         return NextResponse.json({
-          message: "The approved activation note is queued. Queued is not delivered, and no mail provider was called.",
+          message: queued.live === true
+            ? "The approved live-on activation note is queued. Queued is not delivered, and no mail provider was called."
+            : "The approved activation note is queued. Queued is not delivered, and no mail provider was called.",
           ...queued,
           delivered: false,
-          live: false,
-          activationPermitted: false,
         }, { headers: privateResponseHeaders })
+      }
+      if (queued.status === "denied" && queued.reason === "service_inactive") {
+        return reply("The activation note was not queued because this location is not live. Nothing was sent.", 403, { ...queued, delivered: false, live: false })
       }
       return reply("The activation note was not queued. Nothing was sent.", 403, { ...queued, delivered: false, live: false })
     }
@@ -182,7 +231,7 @@ export async function adminTelloyaActivation(request: NextRequest) {
         const blocked = await backend().rpc<boolean>("telloya_managed_activation_blocked_v1", {
           p_subscription: body.subscriptionId,
         })
-        if (blocked === true && operation === "release") {
+        if (blocked === true && operation === "release" && environment === "production") {
           return reply(
             "Managed Business Number verification is outstanding. Do not record a forwarding test as a substitute. Live answering stays off.",
             403,
@@ -235,6 +284,14 @@ export async function adminTelloyaActivation(request: NextRequest) {
     }
     if (result.status === "denied" && result.reason === "prerequisites_outstanding") {
       return reply("A customer release cannot be opened while readiness requirements are outstanding. Nothing was released.", 403, result)
+    }
+    if (result.status === "live" || result.live === true) {
+      return NextResponse.json({
+        message: "This location is live for authorised DEV operational testing. Verified production forwarding is not in place.",
+        ...result,
+        live: true,
+        activationPermitted: true,
+      }, { headers: privateResponseHeaders })
     }
     if (result.status === "suspended") {
       return NextResponse.json({

@@ -297,8 +297,8 @@ export async function adminTelephoneTest(request: NextRequest) {
       if (row.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
       if (row.status === "ready" && operation === "preview_test_notice") {
         const template = row.templateStatus === "APPROVED" ? `Template approved, version ${String(row.templateVersion ?? "")}` : "Template draft — not send-ready"
-        const allowlist = row.recipientAllowlisted === true ? "Recipient is an enabled DEV test address" : "Recipient is not an enabled DEV test address"
-        const dispatch = row.dispatchReady === true ? "DEV dispatch is active" : "DEV dispatch is inactive — not send-ready"
+        const allowlist = row.recipientAllowlisted === true ? "Recipient is the verified customer email" : "Recipient is not the verified customer email"
+        const dispatch = row.dispatchReady === true ? "DEV dispatch is not paused" : "DEV dispatch is paused — queueing is still allowed, sending is not"
         const draft = typeof row.newerDraftVersion === "number" ? ` A newer draft, version ${row.newerDraftVersion}, is not the queued snapshot.` : ""
         const lifecycle = testNoticeLifecycle(row.noticeStatus)
         return NextResponse.json({
@@ -364,8 +364,8 @@ export async function adminTelephoneTest(request: NextRequest) {
       if (row.status === "skipped_draft_template" || row.reason === "draft_template") {
         return reply("The test summary template is still a draft. Nothing was queued.", 403)
       }
-      if (row.reason === "recipient_not_allowlisted") {
-        return reply("The customer address is not an enabled DEV test recipient. Nothing was queued.", 403)
+      if (row.reason === "recipient_not_allowlisted" || row.reason === "recipient_unverified") {
+        return reply("The customer address is not a verified recipient for this account. Nothing was queued.", 403)
       }
       if (row.reason === "not_successful_direct_test") {
         return reply("The success notice is only for a verified successful controlled direct test. Nothing was queued.", 403)
@@ -376,8 +376,8 @@ export async function adminTelephoneTest(request: NextRequest) {
       if (row.reason === "preview_stale") {
         return reply("This preview no longer matches the summary. Preview it again. Nothing was queued.", 409)
       }
-      if (row.reason === "dispatch_inactive") {
-        return reply("DEV mail dispatch is not active, so this notice was not queued. Nothing was sent.", 403)
+      if (row.reason === "dispatch_inactive" || row.reason === "mail_paused") {
+        return reply("DEV mail dispatch is paused, so this notice was not sent. Queued mail stays queued.", 403)
       }
       if (row.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
       return reply("The test notice could not be prepared. Nothing was sent.", 400)

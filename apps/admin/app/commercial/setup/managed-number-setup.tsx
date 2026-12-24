@@ -6,6 +6,18 @@ import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { Notice } from "../../ui"
 
 type Prerequisite = { code?: string; message?: string }
+type ObservationFacet = "ai_fallback" | "caller_identity" | "two_way_audio"
+
+type RoutingCall = {
+  callId?: string
+  outcome?: string
+  durationSeconds?: number
+  retellConnected?: boolean
+  startedAt?: string
+  recordedFacets?: unknown
+}
+
+type RoutingFacet = { facet?: string; callId?: string }
 
 type SetupRead = {
   status?: string
@@ -24,7 +36,42 @@ type SetupRead = {
   providerSource?: string | null
   agentRef?: string | null
   agentVersion?: number | null
+  locationId?: string
+  routingEvidenceComplete?: boolean
+  routingFacets?: RoutingFacet[]
+  routingCalls?: RoutingCall[]
   missingPrerequisites?: Prerequisite[]
+  complete?: boolean
+  facet?: string
+}
+
+const OBSERVATION_ATTESTATION = "Operator observed this controlled routing test on the dedicated DID."
+
+function listedFacets(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((entry): entry is string => typeof entry === "string")
+}
+
+function callLabel(call: RoutingCall) {
+  const outcome = typeof call.outcome === "string" && call.outcome ? call.outcome.replaceAll("_", " ") : "Completed call"
+  const duration = typeof call.durationSeconds === "number" ? `${call.durationSeconds}s` : null
+  const retell = call.retellConnected === true ? "Retell connected" : "Retell not connected"
+  return [outcome, duration, retell].filter(Boolean).join(" · ")
+}
+
+function completedCalls(calls: RoutingCall[]) {
+  return calls.filter(call => typeof call.callId === "string" && typeof call.durationSeconds === "number" && call.durationSeconds >= 1)
+}
+
+function relevantCall(calls: RoutingCall[], facet: ObservationFacet) {
+  const eligible = completedCalls(calls)
+  if (eligible.length === 0) return null
+  if (facet === "ai_fallback") {
+    return eligible.find(call => call.retellConnected === true)
+      ?? eligible.find(call => call.outcome === "ai")
+      ?? eligible[0]
+  }
+  return eligible.find(call => call.outcome === "accepted") ?? eligible[0]
 }
 
 export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
@@ -54,6 +101,9 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
   const [attestation, setAttestation] = useState("")
   const [approveVerification, setApproveVerification] = useState(false)
   const [missing, setMissing] = useState<Prerequisite[]>([])
+  const [routingCalls, setRoutingCalls] = useState<RoutingCall[]>([])
+  const [routingFacets, setRoutingFacets] = useState<string[]>([])
+  const [routingEvidenceComplete, setRoutingEvidenceComplete] = useState(false)
 
   useEffect(() => {
     if (!item.subscriptionId) return
@@ -82,6 +132,11 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
         if (typeof body.agentRef === "string" && body.agentRef) setAgentRef(body.agentRef)
         if (typeof body.agentVersion === "number" && body.agentVersion >= 1) setAgentVersion(String(body.agentVersion))
         setMissing(Array.isArray(body.missingPrerequisites) ? body.missingPrerequisites : [])
+        setRoutingCalls(Array.isArray(body.routingCalls) ? body.routingCalls : [])
+        setRoutingFacets((Array.isArray(body.routingFacets) ? body.routingFacets : [])
+          .map(entry => entry.facet)
+          .filter((facet): facet is string => typeof facet === "string"))
+        setRoutingEvidenceComplete(body.routingEvidenceComplete === true)
       })
       .catch(() => undefined)
     return () => {
@@ -234,6 +289,72 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
     }
   }
 
+  async function confirmObservation(call: RoutingCall, facet: ObservationFacet) {
+    const locationId = item.locations[0]?.locationId
+    const callId = typeof call.callId === "string" ? call.callId : ""
+    if (!locationId || !callId) {
+      setTone("danger")
+      setMessage("No completed routing-test call is available to record this observation against.")
+      return
+    }
+    setPending(true)
+    setMessage(null)
+    try {
+      const response = await fetch("/api/commercial/managed-number-setup", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          operation: "confirm_observation",
+          subscriptionId: item.subscriptionId,
+          expectedVersion: version,
+          locationId,
+          callId,
+          facet,
+          observedCaller: facet === "caller_identity" ? (routingTest.caller ?? approvedCaller.trim()) : "",
+          audioObservation: facet === "two_way_audio" ? "two_way" : "",
+          retellObservation: facet === "ai_fallback" ? "answered" : "",
+          attestation: OBSERVATION_ATTESTATION,
+        }),
+      })
+      const body = await response.json().catch(() => null) as SetupRead | null
+      const complete = response.ok && body?.complete === true
+      const text = typeof body?.message === "string"
+        ? body.message
+        : "The observed routing test could not be recorded. Reload the customer before trying again."
+      setMessage(complete ? null : text)
+      if (response.ok) {
+        setTone("success")
+        setKey(crypto.randomUUID())
+        const recorded = typeof body?.facet === "string" ? body.facet : facet
+        setRoutingFacets(current => current.includes(recorded) ? current : [...current, recorded])
+        setRoutingCalls(current => current.map(entry => {
+          if (entry.callId !== callId) return entry
+          const facets = listedFacets(entry.recordedFacets)
+          return { ...entry, recordedFacets: facets.includes(recorded) ? facets : [...facets, recorded] }
+        }))
+        if (complete) setRoutingEvidenceComplete(true)
+        router.refresh()
+      } else {
+        setTone("danger")
+        if (response.status !== 408 && response.status !== 429 && response.status < 500) setKey(crypto.randomUUID())
+      }
+    } catch {
+      setTone("danger")
+      setMessage("The observed routing test could not be recorded. Check the connection and try again.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const recordedFacets = new Set([
+    ...routingFacets,
+    ...routingCalls.flatMap(call => listedFacets(call.recordedFacets)),
+  ])
+  const showCalls = providerVerified || routingCalls.length > 0 || routingEvidenceComplete
+  const aiCall = relevantCall(routingCalls, "ai_fallback")
+  const identityCall = relevantCall(routingCalls, "caller_identity")
+  const audioCall = relevantCall(routingCalls, "two_way_audio")
+
   return (
     <form
       className="setup-form"
@@ -316,6 +437,62 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
             {routingTest.expiresAt ? ` It expires at ${routingTest.expiresAt}.` : ""} Live answering stays off.
           </span>
         </Notice>
+      ) : null}
+      {showCalls ? (
+        <>
+          <h4>Completed routing test calls</h4>
+          {routingEvidenceComplete ? (
+            <Notice tone="success">
+              <span role="status">
+                Controlled routing tests are complete for this dedicated number. Continue demonstration and approval.
+                Do not allocate a separate Retell conversation-test number. Live answering stays off.
+              </span>
+            </Notice>
+          ) : (
+            <p className="muted">Record what you observed on the completed calls. Do not type a call identifier or run SQL. Duration and no-answer are not themselves proof.</p>
+          )}
+          {routingCalls.length === 0 ? (
+            <p className="muted">No completed routing-test calls yet. Open a 30-minute test and call the dedicated number from the authorised caller.</p>
+          ) : (
+            <ul>
+              {routingCalls.map(call => {
+                const callId = typeof call.callId === "string" ? call.callId : ""
+                const facets = listedFacets(call.recordedFacets)
+                return (
+                  <li key={callId || callLabel(call)}>
+                    <p>{callLabel(call)}</p>
+                    {facets.length > 0 ? (
+                      <p className="muted">Recorded: {facets.map(facet => facet.replaceAll("_", " ")).join(", ")}</p>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {!routingEvidenceComplete && completedCalls(routingCalls).length > 0 ? (
+            <p>
+              {recordedFacets.has("ai_fallback") || !aiCall ? null : (
+                <button type="button" disabled={pending} onClick={() => void confirmObservation(aiCall, "ai_fallback")}>
+                  Confirm AI answered
+                </button>
+              )}
+              {recordedFacets.has("caller_identity") || !identityCall ? null : (
+                <button
+                  type="button"
+                  disabled={pending || !(routingTest.caller || approvedCaller.trim())}
+                  onClick={() => void confirmObservation(identityCall, "caller_identity")}
+                >
+                  Confirm caller identity
+                </button>
+              )}
+              {recordedFacets.has("two_way_audio") || !audioCall ? null : (
+                <button type="button" disabled={pending} onClick={() => void confirmObservation(audioCall, "two_way_audio")}>
+                  Confirm two-way audio
+                </button>
+              )}
+            </p>
+          ) : null}
+        </>
       ) : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save managed number record"}</button>

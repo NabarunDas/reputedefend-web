@@ -315,6 +315,8 @@ describe("the migration chain manifest", () => {
     expect(journeySql).toContain("manufacture commercial_agent_test_evidence")
     expect(journeySql).toContain("telloya_managed_number_setup_verified_shape")
     expect(journeySql).toContain("telloya_managed_routing_confirm_observation_v1")
+    expect(journeySql).toContain("telloya_managed_routing_observed_calls_v1")
+    expect(journeySql).toContain("routingCalls")
     expect(journeySql).toContain("retell_connected")
     expect(journeySql).toContain("telloya_managed_routing_observation_confirmations")
     expect(journeySql).toContain("Local receptionist configuration version and published Retell version are")

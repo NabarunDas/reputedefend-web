@@ -300,6 +300,8 @@ describe("customer setup journey", () => {
     const plumbing = abcPlumbingAtConnection()
     render(<SetupJourneyView item={plumbing} requestedStage={null} flags={flags} />)
     expect(screen.getByRole("heading", { name: "Telephone connection verification" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Confirm AI answered" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Managed Business Number setup" })).toBeNull()
     fireEvent.click(screen.getByText(/Full setup journey/))
     expect(screen.getByRole("link", { name: /Telephone number registration/ })).toHaveTextContent("Complete")
     expect(screen.getByRole("link", { name: /Controlled internal testing/ })).toHaveTextContent("Complete")

@@ -43,6 +43,7 @@ export type ManagedRoutingUsageEvent = {
   carrierBillableSeconds: number
   outcome: string
   controlledTest: boolean
+  retellConnected: boolean
   startedAt: string
   endedAt: string
   callId: string | null
@@ -76,6 +77,11 @@ export function parseManagedRoutingUsageEvent(value: unknown): ManagedRoutingUsa
     if (typeof row.callId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(row.callId)) return null
     callId = row.callId
   }
+  let retellConnected = false
+  if (row.retellConnected != null) {
+    if (row.retellConnected !== true && row.retellConnected !== false) return null
+    retellConnected = row.retellConnected === true
+  }
   return {
     eventId: row.eventId,
     subscriptionId: row.subscriptionId.toLowerCase(),
@@ -84,6 +90,7 @@ export function parseManagedRoutingUsageEvent(value: unknown): ManagedRoutingUsa
     carrierBillableSeconds,
     outcome,
     controlledTest,
+    retellConnected,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
     callId,

@@ -1405,6 +1405,7 @@ BEGIN
     ),
     'complete', admin_private.telloya_managed_routing_evidence_complete_v1(p_subscription, loc, config_version),
     'facets', facets,
+    'calls', admin_private.telloya_managed_routing_observed_calls_v1(p_subscription, loc),
     'live', false
   );
 END;
@@ -1414,6 +1415,90 @@ REVOKE ALL ON FUNCTION public.telloya_managed_routing_evidence_v1(text, uuid)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_evidence_v1(text, uuid)
   TO service_role;
+
+CREATE OR REPLACE FUNCTION admin_private.telloya_managed_routing_observed_calls_v1(
+  p_subscription uuid,
+  p_location uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  listed jsonb;
+BEGIN
+  IF p_subscription IS NULL OR p_location IS NULL THEN
+    RETURN '[]'::jsonb;
+  END IF;
+  SELECT coalesce(
+    jsonb_agg(row_payload ORDER BY (row_payload ->> 'startedAt'), (row_payload ->> 'callId')),
+    '[]'::jsonb
+  )
+  INTO listed
+  FROM (
+    SELECT jsonb_build_object(
+      'callId', grouped.call_id,
+      'eventId', grouped.event_id,
+      'outcome', grouped.outcome,
+      'durationSeconds', grouped.duration_seconds,
+      'retellConnected', grouped.retell_connected,
+      'startedAt', grouped.started_at,
+      'endedAt', grouped.ended_at,
+      'recordedFacets', coalesce((
+        SELECT jsonb_agg(evidence.facet ORDER BY evidence.facet)
+        FROM admin_private.telloya_managed_routing_test_evidence evidence
+        WHERE evidence.subscription_id = p_subscription
+          AND evidence.location_id = p_location
+          AND evidence.call_id = grouped.call_id
+          AND evidence.configuration_version = grouped.configuration_version
+          AND evidence.agent_version = grouped.agent_version
+          AND evidence.assigned_e164 = grouped.assigned_e164
+          AND evidence.destination_mobile_e164 = grouped.destination_mobile_e164
+      ), '[]'::jsonb)
+    ) AS row_payload
+    FROM (
+      SELECT
+        admission.call_id,
+        (array_agg(leg.event_id ORDER BY leg.started_at DESC, leg.event_id DESC))[1] AS event_id,
+        (array_agg(leg.outcome ORDER BY leg.started_at DESC, leg.event_id DESC))[1] AS outcome,
+        bool_or(leg.retell_connected) AS retell_connected,
+        min(leg.started_at) AS started_at,
+        max(leg.ended_at) AS ended_at,
+        greatest(0, floor(extract(epoch FROM (max(leg.ended_at) - min(leg.started_at))))::integer) AS duration_seconds,
+        binding.configuration_version,
+        binding.published_version AS agent_version,
+        binding.assigned_e164,
+        binding.destination_mobile_e164
+      FROM admin_private.telloya_managed_routing_call_admissions admission
+      JOIN admin_private.telloya_managed_routing_leg_events leg
+        ON leg.call_id = admission.call_id
+       AND leg.subscription_id = admission.subscription_id
+      JOIN admin_private.telloya_managed_routing_test_bindings session_binding
+        ON session_binding.session_id = admission.session_id
+      JOIN admin_private.telloya_managed_routing_current_binding_v1(p_subscription, p_location) binding ON true
+      WHERE admission.subscription_id = p_subscription
+        AND admission.classification = 'controlled'
+        AND leg.purpose = 'controlled_setup'
+        AND session_binding.location_id = p_location
+        AND session_binding.assigned_e164 IS NOT DISTINCT FROM binding.assigned_e164
+        AND session_binding.destination_mobile_e164 IS NOT DISTINCT FROM binding.destination_mobile_e164
+        AND session_binding.agent_ref IS NOT DISTINCT FROM binding.agent_ref
+        AND session_binding.configuration_version IS NOT DISTINCT FROM binding.configuration_version
+        AND session_binding.agent_version IS NOT DISTINCT FROM binding.published_version
+      GROUP BY
+        admission.call_id,
+        binding.configuration_version,
+        binding.published_version,
+        binding.assigned_e164,
+        binding.destination_mobile_e164
+    ) grouped
+  ) listed_rows;
+  RETURN listed;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_observed_calls_v1(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.telloya_managed_routing_ingest_v1(
   p_event_id text,
@@ -2058,5 +2143,153 @@ GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_confirm_observation_v1(
 
 COMMENT ON FUNCTION public.telloya_managed_routing_confirm_observation_v1(text, uuid, uuid, integer, jsonb) IS
   'Audited Admin confirmation of an observed controlled routing test. Linked to the corresponding admit and ingest records. Rejects stale bindings. Duration, carrier seconds, no_answer, and inbound admission are not themselves proof of two-way audio, caller identity, or a successful Retell connection.';
+
+CREATE OR REPLACE FUNCTION public.telloya_managed_number_setup_v1(
+  p_token text,
+  p_subscription uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  actor uuid;
+  setup admin_private.telloya_managed_number_setup;
+  session_row admin_private.commercial_telephone_test_sessions;
+  loc uuid;
+  admission jsonb;
+  missing jsonb;
+  config_version integer;
+  facets jsonb;
+  calls jsonb;
+BEGIN
+  actor := admin_private.telloya_admin_demo_actor_v1(p_token);
+  IF actor IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF p_subscription IS NULL THEN
+    RETURN jsonb_build_object('status', 'invalid');
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+    WHERE managed.subscription_id = p_subscription
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'not_managed_number');
+  END IF;
+  SELECT * INTO setup FROM admin_private.telloya_managed_number_setup WHERE subscription_id = p_subscription;
+  SELECT * INTO session_row
+  FROM admin_private.commercial_telephone_test_sessions session
+  WHERE session.subscription_id = p_subscription
+    AND session.intent = 'DIRECT_REACHABILITY'
+    AND session.environment = 'dev'
+    AND session.status = 'open'
+    AND session.expires_at > pg_catalog.now()
+  ORDER BY session.created_at DESC
+  LIMIT 1;
+  SELECT map.location_id INTO loc
+  FROM public.onboarding_requests req
+  JOIN admin_private.onboarding_request_locations map ON map.onboarding_request_id = req.id
+  WHERE req.commercial_subscription_id = p_subscription
+  ORDER BY map.location_id
+  LIMIT 1;
+  missing := CASE
+    WHEN loc IS NULL THEN '[]'::jsonb
+    ELSE admin_private.telloya_managed_routing_missing_prerequisites_v1(p_subscription, loc)
+  END;
+  SELECT config.version INTO config_version
+  FROM admin_private.commercial_location_configurations config
+  WHERE config.subscription_id = p_subscription
+    AND config.location_id = loc
+  ORDER BY config.version DESC
+  LIMIT 1;
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'facet', evidence.facet,
+    'callId', evidence.call_id,
+    'eventId', evidence.event_id,
+    'outcome', evidence.outcome,
+    'durationSeconds', evidence.duration_seconds,
+    'capturedAt', evidence.captured_at
+  ) ORDER BY evidence.facet), '[]'::jsonb)
+  INTO facets
+  FROM admin_private.telloya_managed_routing_test_evidence evidence
+  JOIN admin_private.telloya_managed_routing_current_binding_v1(p_subscription, loc) binding ON true
+  WHERE evidence.subscription_id = p_subscription
+    AND evidence.location_id = loc
+    AND evidence.configuration_version = config_version
+    AND evidence.assigned_e164 = binding.assigned_e164
+    AND evidence.destination_mobile_e164 = binding.destination_mobile_e164
+    AND evidence.agent_ref = binding.agent_ref
+    AND evidence.agent_version = binding.published_version;
+  calls := admin_private.telloya_managed_routing_observed_calls_v1(p_subscription, loc);
+  admission := admin_private.commercial_telephone_admission_status_v1(setup.assigned_number_e164);
+  IF setup.subscription_id IS NULL THEN
+    RETURN jsonb_build_object(
+      'status', 'ready',
+      'recordVersion', 0,
+      'preferredDiallingArea', '',
+      'destinationMobileE164', NULL,
+      'assignedNumberE164', NULL,
+      'providerAllocationRef', '',
+      'configurationStatus', 'pending',
+      'testResult', 'pending',
+      'destinationVerified', false,
+      'routingTestStatus', NULL,
+      'routingTestExpiresAt', NULL,
+      'routingTestCallerE164', NULL,
+      'providerVerified', false,
+      'providerSource', NULL,
+      'agentRef', NULL,
+      'agentVersion', NULL,
+      'locationId', loc,
+      'routingEvidenceComplete', false,
+      'routingFacets', coalesce(facets, '[]'::jsonb),
+      'routingCalls', coalesce(calls, '[]'::jsonb),
+      'missingPrerequisites', missing
+    );
+  END IF;
+  RETURN jsonb_build_object(
+    'status', 'ready',
+    'recordVersion', setup.record_version,
+    'preferredDiallingArea', setup.preferred_dialling_area,
+    'destinationMobileE164', setup.destination_mobile_e164,
+    'assignedNumberE164', setup.assigned_number_e164,
+    'providerAllocationRef', setup.provider_allocation_ref,
+    'configurationStatus', setup.configuration_status,
+    'testResult', setup.test_result,
+    'destinationVerified', setup.destination_verified,
+    'routingTestStatus', session_row.status,
+    'routingTestExpiresAt', session_row.expires_at,
+    'routingTestCallerE164', session_row.approved_caller_e164,
+    'providerVerified', coalesce((admission ->> 'verified')::boolean, false),
+    'providerSource', (
+      SELECT config.source
+      FROM admin_private.commercial_telephone_provider_configurations config
+      WHERE config.e164 = setup.assigned_number_e164
+        AND config.revoked_at IS NULL
+        AND config.status = 'current'
+      ORDER BY config.approved_at DESC
+      LIMIT 1
+    ),
+    'agentRef', admission ->> 'agentRef',
+    'agentVersion', (admission ->> 'agentVersion')::integer,
+    'locationId', loc,
+    'routingEvidenceComplete', admin_private.telloya_managed_routing_evidence_complete_v1(
+      p_subscription, loc, config_version
+    ),
+    'routingFacets', coalesce(facets, '[]'::jsonb),
+    'routingCalls', coalesce(calls, '[]'::jsonb),
+    'missingPrerequisites', missing
+  );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.telloya_managed_number_setup_v1(text, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telloya_managed_number_setup_v1(text, uuid)
+  TO service_role;
+
+COMMENT ON FUNCTION public.telloya_managed_number_setup_v1(text, uuid) IS
+  'Admin Managed Business Number setup read. Returns completed controlled routing-test calls and recorded facets so operators confirm observations against listed calls. Does not require a call-id form field, SQL, a separate Retell number, or live answering.';
 
 COMMIT;

@@ -2819,6 +2819,29 @@ describe("telloya_managed_routing_admit_v1 caller gate", () => {
     })
     const facets = ((evidence.facets as Array<{ facet: string }>) ?? []).map(row => row.facet).sort()
     expect(facets).toEqual(["ai_fallback", "caller_identity", "mobile_acceptance", "two_way_audio"])
+    const listed = await rpc<Json>("telloya_managed_number_setup_v1", [token, garage.subscription])
+    expect(listed).toMatchObject({
+      status: "ready",
+      locationId: garage.location,
+      routingEvidenceComplete: true,
+    })
+    expect(((listed.routingCalls as Array<{ callId: string }>) ?? []).map(row => row.callId).sort()).toEqual([
+      "call_oakfield_ai01",
+      "call_oakfield_ok01",
+    ])
+    expect(((listed.routingFacets as Array<{ facet: string }>) ?? []).map(row => row.facet).sort()).toEqual([
+      "ai_fallback",
+      "caller_identity",
+      "mobile_acceptance",
+      "two_way_audio",
+    ])
+    const accepted = ((listed.routingCalls as Array<{ callId: string; recordedFacets?: string[]; retellConnected?: boolean }>) ?? [])
+      .find(row => row.callId === "call_oakfield_ok01")
+    expect(accepted?.recordedFacets?.sort()).toEqual(["caller_identity", "mobile_acceptance", "two_way_audio"])
+    const fallback = ((listed.routingCalls as Array<{ callId: string; retellConnected?: boolean; recordedFacets?: string[] }>) ?? [])
+      .find(row => row.callId === "call_oakfield_ai01")
+    expect(fallback?.retellConnected).toBe(true)
+    expect(fallback?.recordedFacets).toEqual(["ai_fallback"])
     expect(await privateValue<boolean>(
       "select admin_private.current_receptionist_qa_passed_v1($1, $2, 1) as value",
       [garage.subscription, garage.location],
@@ -3451,6 +3474,88 @@ describe("Managed Business Number evidence integrity", () => {
       fromNumber: first.caller,
       withheld: false,
     })).toMatchObject({ action: "unavailable", reason: "unauthorised_caller" })
+  })
+
+  it("lists completed controlled calls so Admin records observations without typing a call id", async () => {
+    const assigned = "+441632960941"
+    const destination = "+447700900941"
+    const caller = "+447700900942"
+    const garage = await verifiedRouting({
+      assigned, destination, caller, agent: "agent_setup_list01",
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: assigned,
+      callId: "call_listed_ok01",
+      fromNumber: caller,
+      withheld: false,
+    })).toMatchObject({ action: "ring_mobile", controlledTest: true })
+    expect(await ingestControlled({
+      subscription: garage.subscription,
+      number: assigned,
+      callId: "call_listed_ok01",
+      eventId: "evt_call_listed_ok01",
+      outcome: "accepted",
+    })).toMatchObject({ status: "success" })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: assigned,
+      callId: "call_listed_ai01",
+      fromNumber: caller,
+      withheld: false,
+    })).toMatchObject({ action: "ring_mobile", controlledTest: true })
+    expect(await ingestControlled({
+      subscription: garage.subscription,
+      number: assigned,
+      callId: "call_listed_ai01",
+      eventId: "evt_call_listed_ai01",
+      outcome: "ai",
+      retellConnected: true,
+      seconds: 25,
+    })).toMatchObject({ status: "success", retellConnected: true })
+    const setup = await rpc<Json>("telloya_managed_number_setup_v1", [token, garage.subscription])
+    const calls = (setup.routingCalls as Array<{
+      callId: string
+      retellConnected?: boolean
+      recordedFacets?: string[]
+    }>) ?? []
+    expect(calls.map(row => row.callId).sort()).toEqual(["call_listed_ai01", "call_listed_ok01"])
+    const accepted = calls.find(row => row.callId === "call_listed_ok01")
+    const fallback = calls.find(row => row.retellConnected === true)
+    expect(accepted?.recordedFacets).toEqual(["mobile_acceptance"])
+    expect(fallback?.callId).toBe("call_listed_ai01")
+    expect(fallback?.recordedFacets).toEqual(["ai_fallback"])
+    expect(setup.routingEvidenceComplete).toBe(false)
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: String(accepted?.callId),
+      facet: "caller_identity",
+      observedCaller: caller,
+    })).toMatchObject({ status: "ok", facet: "caller_identity", live: false })
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: String(accepted?.callId),
+      facet: "two_way_audio",
+      audioObservation: "two_way",
+    })).toMatchObject({ status: "ok", facet: "two_way_audio", complete: true, live: false })
+    const after = await rpc<Json>("telloya_managed_number_setup_v1", [token, garage.subscription])
+    expect(after.routingEvidenceComplete).toBe(true)
+    expect(((after.routingFacets as Array<{ facet: string }>) ?? []).map(row => row.facet).sort()).toEqual([
+      "ai_fallback",
+      "caller_identity",
+      "mobile_acceptance",
+      "two_way_audio",
+    ])
+    expect(await privateValue<boolean>(
+      "select admin_private.current_receptionist_qa_passed_v1($1, $2, 1) as value",
+      [garage.subscription, garage.location],
+    )).toBe(true)
   })
 })
 

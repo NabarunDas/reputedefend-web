@@ -185,12 +185,15 @@ export async function managedNumberSetupCommand(request: NextRequest) {
         return routingDenyReply(result, "The observed routing test could not be recorded. Live answering stays off.")
       }
       if (result?.status !== "ok") return reply("Check the observed routing test and try again.", 400)
+      const complete = result.complete === true
       return NextResponse.json({
-        message: "The observed controlled routing test is recorded against this dedicated number. Live answering stays off.",
+        message: complete
+          ? "Controlled routing tests are complete for this dedicated number. Continue demonstration and approval. Do not allocate a separate Retell conversation-test number. Live answering stays off."
+          : "The observed controlled routing test is recorded against this dedicated number. Live answering stays off.",
         status: "ready",
         facet: result.facet,
         callId: result.callId,
-        complete: result.complete === true,
+        complete,
         live: false,
       }, { headers: privateResponseHeaders })
     } catch {

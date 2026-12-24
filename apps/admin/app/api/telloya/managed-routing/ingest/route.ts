@@ -38,6 +38,7 @@ export async function POST(request: NextRequest) {
       minutes?: number
       carrierSeconds?: number
       controlledTest?: boolean
+      retellConnected?: boolean
     }>(
       "telloya_managed_routing_ingest_event_v1",
       {
@@ -50,6 +51,7 @@ export async function POST(request: NextRequest) {
           carrierBillableSeconds: event.carrierBillableSeconds,
           outcome: event.outcome,
           controlledTest: event.controlledTest,
+          retellConnected: event.retellConnected,
           startedAt: event.startedAt,
           endedAt: event.endedAt,
         },
@@ -62,6 +64,9 @@ export async function POST(request: NextRequest) {
         minutes: result.minutes ?? billableRoutingMinutes(event.billableSeconds),
         carrierSeconds: result.carrierSeconds ?? event.carrierBillableSeconds,
         controlledTest: result.controlledTest === true || event.controlledTest,
+        retellConnected: typeof result.retellConnected === "boolean"
+          ? result.retellConnected
+          : event.retellConnected,
         overageCharged: false,
       })
     }

@@ -341,9 +341,12 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   if (stage === "testing") {
     if (item.connectionMethod === "managed_business_number") {
       const result = item.managedNumberProgress?.testResult
-      return <p>{result === "passed"
-        ? "The 30-minute managed routing test is recorded. That is not customer acceptance or live answering."
-        : "Verify VoIPline/Asterisk admission against the dedicated DID, then open a 30-minute routing test. Do not run a Retell conversation test for this customer."}</p>
+      return <>
+        <p>{result === "passed"
+          ? "The 30-minute managed routing test is recorded. That is not customer acceptance or live answering."
+          : "Verify VoIPline/Asterisk admission against the dedicated DID, then open a 30-minute routing test. Record observed AI fallback, caller identity, and two-way audio against the completed calls. Do not run a Retell conversation test for this customer."}</p>
+        <ManagedNumberSetupPanel item={item} />
+      </>
     }
     const progress = item.testProgress
     return <p>{progress ? `${progress.passedCount} passed, ${progress.failedCount} failed, ${progress.pendingCount} pending, of ${progress.locationCount} locations.` : "No controlled test is recorded."}</p>

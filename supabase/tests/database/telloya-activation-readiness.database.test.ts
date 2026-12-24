@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 
 import { renderTelloyaActivationConfirmation } from "../../../lib/email/telloya-activation"
+import { inboundReservationFromWebhook } from "../../../apps/admin/lib/commercial/inbound-admission"
 import { applyChain, preparePlatform } from "../../../apps/admin/lib/recovery/harness"
 
 const db = new PGlite()
@@ -56,6 +57,28 @@ function admissionRefOf(value: unknown): string | undefined {
   if (!value || typeof value !== "object" || !("admissionRef" in value)) return undefined
   const ref = (value as { admissionRef?: unknown }).admissionRef
   return typeof ref === "string" ? ref : undefined
+}
+
+function operationalInboundPayload(ref: string, extras: Record<string, unknown> = {}): Record<string, unknown> {
+  const rest = { ...extras }
+  const fromNumber = "fromNumber" in rest
+    ? (rest.fromNumber as string | null | undefined)
+    : "+447700900123"
+  delete rest.fromNumber
+  delete rest.approvedCallerE164
+  const now = typeof rest.now === "string" ? rest.now : "2026-12-12T15:00:00.000Z"
+  const payload = inboundReservationFromWebhook({
+    environment: "dev",
+    fromNumber: fromNumber ?? null,
+    toNumber: "+441632960001",
+    nowMs: Date.parse(now),
+    callId: ref,
+  })
+  return {
+    ...payload,
+    now,
+    ...rest,
+  }
 }
 
 function requirement(result: Result, id: string): Result | undefined {
@@ -384,16 +407,10 @@ describe("closed Telloya activation readiness", () => {
     `)
     const unscoped = await rows<Result>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: "+441632960001",
-        fromNumber: "+447700900123",
-        callScope: "customer_phone",
-        providerCallRef: "call_activation_unscoped",
-        agentId: "agent_ada_01",
+      [JSON.stringify(operationalInboundPayload("call_activation_unscoped", {
         now: "2026-12-12T15:00:00.000Z",
         bodySha256: "a".repeat(64),
-      })],
+      }))],
     )
     expect(unscoped[0]?.result).toMatchObject({ status: "denied", reason: "grant_required", billable: false })
     await db.exec(`
@@ -462,16 +479,10 @@ describe("closed Telloya activation readiness", () => {
     `)
     const admitted = (await rows<Result>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: "+441632960001",
-        fromNumber: "+447700900123",
-        callScope: "customer_phone",
-        providerCallRef: "call_activation_admitted",
-        agentId: "agent_ada_01",
+      [JSON.stringify(operationalInboundPayload("call_activation_admitted", {
         now: "2026-12-12T15:00:00.000Z",
         bodySha256: "b".repeat(64),
-      })],
+      }))],
     ))[0]?.result
     const admissionRef = admissionRefOf(admitted)
     expect(admitted).toMatchObject({ status: "admitted", billable: true, controlledTest: false })
@@ -483,16 +494,10 @@ describe("closed Telloya activation readiness", () => {
     expect(await command(adaSubscription, adaLocation, "suspend")).toMatchObject({ status: "suspended", live: false })
     const held = (await rows<Result>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: "+441632960001",
-        fromNumber: "+447700900123",
-        callScope: "customer_phone",
-        providerCallRef: "call_activation_suspended",
-        agentId: "agent_ada_01",
+      [JSON.stringify(operationalInboundPayload("call_activation_suspended", {
         now: "2026-12-12T15:00:00.000Z",
         bodySha256: "c".repeat(64),
-      })],
+      }))],
     ))[0]?.result
     expect(held).toMatchObject({ status: "denied", reason: "location_suspended", billable: false })
     const bound = (await rows<Result>(
@@ -510,16 +515,10 @@ describe("closed Telloya activation readiness", () => {
     expect(await command(adaSubscription, adaLocation, "recover")).toMatchObject({ status: "closed", live: false })
     const afterRecover = (await rows<Result>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: "+441632960001",
-        fromNumber: "+447700900123",
-        callScope: "customer_phone",
-        providerCallRef: "call_activation_recovered",
-        agentId: "agent_ada_01",
+      [JSON.stringify(operationalInboundPayload("call_activation_recovered", {
         now: "2026-12-12T15:00:00.000Z",
         bodySha256: "d".repeat(64),
-      })],
+      }))],
     ))[0]?.result
     expect(afterRecover).toMatchObject({ status: "denied", reason: "grant_required", billable: false })
     expect(await rows<{ n: number }>(

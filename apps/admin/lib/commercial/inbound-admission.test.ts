@@ -8,7 +8,9 @@ import {
   inboundFailClosedProviderConfiguration,
   inboundLaunchBlockers,
   inboundMetadataPropagation,
+  inboundReservationFromWebhook,
   inboundReservationPayload,
+  inboundWebhookCallBody,
   INBOUND_RETELL_REJECT,
   type InboundReservationPayload,
   type InboundReservationResult,
@@ -101,6 +103,22 @@ describe("inbound call admission", () => {
     expect(JSON.stringify(built.payload)).not.toContain("agent_from_caller")
     expect(built.payload.bodySha256).not.toBe(other.payload.bodySha256)
     expect(built.payload.providerCallRef).toBe(other.payload.providerCallRef)
+    const parsed = inboundReservationFromWebhook({
+      environment: "dev",
+      fromNumber: "+447700900123",
+      toNumber: "+441111111111",
+      nowMs: NOW_MS,
+    })
+    expect(parsed.approvedCallerE164).toBe("+447700900123")
+    expect(JSON.stringify(parsed)).not.toContain("fromNumber")
+    const missing = inboundReservationFromWebhook({
+      environment: "dev",
+      fromNumber: null,
+      toNumber: "+441111111111",
+      nowMs: NOW_MS,
+    })
+    expect(missing.approvedCallerE164).toBeNull()
+    expect(inboundWebhookCallBody({ toNumber: "+441111111111", fromNumber: null })).not.toContain("from_number")
   })
 
   it("keeps an optional call id when one is supplied and drops caller content and commercial preferences", () => {

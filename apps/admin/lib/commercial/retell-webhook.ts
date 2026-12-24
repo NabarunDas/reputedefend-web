@@ -8,6 +8,7 @@ import { retellVoiceWebhookEnabled } from "./retell-webhook-flag"
 import { privateResponseHeaders } from "../access"
 import { backend } from "../auth/backend"
 import {
+  safeAdmissionRefusalReason,
   safeCallRef,
   safeDiagnosticReason,
   safeOutcome,
@@ -260,7 +261,7 @@ export async function handleRetellWebhook(
         }
       },
     })
-    const inboundReason = safeDiagnosticReason(admitted.outcome.replace(/[^a-z0-9_]/g, "_").slice(0, 64) || "inbound_rejected")
+    const inboundReason = safeAdmissionRefusalReason(admitted.reason, admitted.outcome)
     try {
       await store().rpc("telloya_operational_diagnostic_v1", {
         p_environment: lane,

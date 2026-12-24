@@ -80,6 +80,7 @@ beforeAll(async () => {
     "20261223180000_telloya_receptionist_reapproval_v1.sql",
     "20261223200000_telloya_operational_e2e_v1.sql",
     "20261223210000_telloya_activation_lifecycle_v1.sql",
+    "20261224120000_telloya_operational_inbound_caller_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)

@@ -9,6 +9,7 @@ import { PGlite } from "@electric-sql/pglite"
 
 import { composeTelloyaEnquiryEmail } from "../../../lib/email/telloya-enquiry"
 import { renderTelloyaActivationConfirmation } from "../../../lib/email/telloya-activation"
+import { inboundReservationFromWebhook } from "../../../apps/admin/lib/commercial/inbound-admission"
 import { applyChain, preparePlatform } from "../../../apps/admin/lib/recovery/harness"
 
 const db = new PGlite()
@@ -47,6 +48,33 @@ function grantPayload(overrides: Record<string, unknown> = {}): Record<string, u
     authorisedFromE164: caller,
     expiresAt: grantExpiresAt,
     ...overrides,
+  }
+}
+
+function operationalInboundPayload(ref: string, extras: Record<string, unknown> = {}): Record<string, unknown> {
+  const rest = { ...extras }
+  const fromNumber = "fromNumber" in rest
+    ? (rest.fromNumber as string | null | undefined)
+    : "approvedCallerE164" in rest
+      ? (rest.approvedCallerE164 as string | null | undefined)
+      : caller
+  delete rest.fromNumber
+  delete rest.approvedCallerE164
+  const environment = (typeof rest.environment === "string" ? rest.environment : "dev") as "dev" | "production"
+  const now = typeof rest.now === "string" ? rest.now : "2026-12-23T21:00:00.000Z"
+  const toNumber = typeof rest.toNumber === "string" ? rest.toNumber : allocated
+  const payload = inboundReservationFromWebhook({
+    environment,
+    fromNumber: fromNumber ?? null,
+    toNumber,
+    nowMs: Date.parse(now),
+    callId: ref,
+  })
+  return {
+    ...payload,
+    now,
+    bodySha256: createHash("sha256").update(ref).digest("hex"),
+    ...rest,
   }
 }
 
@@ -529,16 +557,11 @@ describe("genuine DEV operational activation journey", () => {
 
     const unauthorised = (await rows<{ result: Result }>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: allocated,
+      [JSON.stringify(operationalInboundPayload("call_e2e_unauth", {
         fromNumber: "+447700900999",
-        callScope: "customer_phone",
-        providerCallRef: "call_e2e_unauth",
-        agentId: agent,
         now: "2026-12-23T21:00:00.000Z",
         bodySha256: "a".repeat(64),
-      })],
+      }))],
     ))[0]?.result
     expect(unauthorised).toMatchObject({ status: "denied", reason: "unauthorised_caller", billable: false })
     expect(await rows<{ n: number }>(
@@ -547,16 +570,10 @@ describe("genuine DEV operational activation journey", () => {
 
     const admitted = (await rows<{ result: Result }>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: allocated,
-        fromNumber: caller,
-        callScope: "customer_phone",
-        providerCallRef: "call_e2e_ada",
-        agentId: agent,
+      [JSON.stringify(operationalInboundPayload("call_e2e_ada", {
         now: "2026-12-23T21:00:00.000Z",
         bodySha256: "b".repeat(64),
-      })],
+      }))],
     ))[0]?.result
     expect(admitted).toMatchObject({ status: "admitted", billable: true, controlledTest: false, agentRef: agent })
     const admissionRef = String(admitted.admissionRef)
@@ -689,16 +706,10 @@ describe("genuine DEV operational activation journey", () => {
     )).toEqual([{ service_status: "suspended" }])
     expect((await rows<{ result: Result }>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: allocated,
-        fromNumber: caller,
-        callScope: "customer_phone",
-        providerCallRef: "call_e2e_suspended",
-        agentId: agent,
+      [JSON.stringify(operationalInboundPayload("call_e2e_suspended", {
         now: "2026-12-23T21:10:00.000Z",
         bodySha256: "e".repeat(64),
-      })],
+      }))],
     ))[0]?.result).toMatchObject({ status: "denied", reason: "location_suspended", billable: false })
     expect(await activation(adaSubscription, adaLocation, "recover")).toMatchObject({
       status: "live",
@@ -711,16 +722,10 @@ describe("genuine DEV operational activation journey", () => {
     )).toEqual([{ service_status: "pilot" }])
     expect((await rows<{ result: Result }>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: allocated,
-        fromNumber: caller,
-        callScope: "customer_phone",
-        providerCallRef: "call_e2e_recovered",
-        agentId: agent,
+      [JSON.stringify(operationalInboundPayload("call_e2e_recovered", {
         now: "2026-12-23T21:15:00.000Z",
         bodySha256: "e1".repeat(32),
-      })],
+      }))],
     ))[0]?.result).toMatchObject({ status: "admitted", billable: true })
     expect(await grant(adaSubscription, adaLocation, "expire", { note: "Disposable expiry." })).toMatchObject({
       status: "expired",
@@ -736,16 +741,10 @@ describe("genuine DEV operational activation journey", () => {
     )).toEqual([{ service_status: "suspended" }])
     expect((await rows<{ result: Result }>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: allocated,
-        fromNumber: caller,
-        callScope: "customer_phone",
-        providerCallRef: "call_e2e_expired",
-        agentId: agent,
+      [JSON.stringify(operationalInboundPayload("call_e2e_expired", {
         now: "2026-12-23T21:20:00.000Z",
         bodySha256: "f".repeat(64),
-      })],
+      }))],
     ))[0]?.result).toMatchObject({ status: "denied", reason: "grant_expired", billable: false })
     expect(await activation(adaSubscription, adaLocation, "release", "production")).toMatchObject({
       status: "denied",
@@ -761,17 +760,7 @@ describe("targeted operational isolation", () => {
   async function inbound(ref: string, extras: Record<string, unknown> = {}): Promise<Result> {
     const result = (await rows<{ result: Result }>(
       `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
-      [JSON.stringify({
-        environment: "dev",
-        toNumber: allocated,
-        fromNumber: caller,
-        callScope: "customer_phone",
-        providerCallRef: ref,
-        agentId: agent,
-        now: "2026-12-23T22:00:00.000Z",
-        bodySha256: createHash("sha256").update(ref).digest("hex"),
-        ...extras,
-      })],
+      [JSON.stringify(operationalInboundPayload(ref, { now: "2026-12-23T22:00:00.000Z", ...extras }))],
     ))[0]?.result
     if (!result) throw new Error("inbound returned no row")
     return result

@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import { proxy } from "./proxy"
 import { GET, POST } from "./app/api/[[...path]]/route"
+import { POST as managedDecision } from "./app/api/telloya/managed-routing/decision/route"
+import { POST as managedAdmitAi } from "./app/api/telloya/managed-routing/admit-ai/route"
+import { POST as managedIngest } from "./app/api/telloya/managed-routing/ingest/route"
 import { devMailDispatchWorkerBlock, devMailScheduleInstalled } from "./lib/jobs/dev-mail-dispatch"
 
 describe("DEV public webhook-only hostname", () => {
@@ -154,6 +157,83 @@ describe("DEV public webhook-only hostname", () => {
     const stripe = await proxy(new NextRequest(`${host}/api/webhooks/stripe`, { method: "POST" }))
     if (environment === "preview") expect(stripe.headers.get("x-middleware-next")).toBe("1")
     else expect(stripe.status).toBe(404)
+  }))
+
+  const managedRoutingPaths = [
+    "/api/telloya/managed-routing/decision",
+    "/api/telloya/managed-routing/admit-ai",
+    "/api/telloya/managed-routing/ingest",
+  ]
+
+  it("forwards only exact DEV managed-routing POSTs to their own HMAC checks", () => withDevResend(async () => {
+    for (const path of managedRoutingPaths) {
+      const accepted = await proxy(new NextRequest(host + path, { method: "POST" }))
+      expect(accepted.headers.get("x-middleware-next")).toBe("1")
+      expect(accepted.headers.get("cache-control")).toContain("no-store")
+      for (const method of ["GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+        expect((await proxy(new NextRequest(host + path, { method }))).status).toBe(404)
+      }
+      for (const other of [path + "/", path + "/extra"]) {
+        expect((await proxy(new NextRequest(host + other, { method: "POST" }))).status).toBe(404)
+      }
+      for (const wrongHost of [
+        "https://admin.profilerelaunch.com",
+        "https://profilerelaunch-admin-git-develop-clientcove.vercel.app",
+        "https://dev-hooks.profilerelaunch.com.evil.example",
+      ]) {
+        expect((await proxy(new NextRequest(wrongHost + path, { method: "POST" }))).status).toBe(401)
+      }
+    }
+    expect((await proxy(new NextRequest(host + "/api/telloya/managed-routing/unknown", { method: "POST" }))).status).toBe(404)
+    expect((await proxy(new NextRequest(host + "/login"))).status).toBe(404)
+  }))
+
+  it.each([
+    ["main", devProject, "preview"],
+    ["develop", "https://example.supabase.co", "preview"],
+    ["develop", undefined, "preview"],
+    ["develop", devProject, "production"],
+    ["develop", devProject, "development"],
+  ])("blocks all managed routing hooks on branch %s, project %s, environment %s", (branch, project, environment) => withDevResend(async () => {
+    process.env.VERCEL_GIT_COMMIT_REF = branch
+    process.env.VERCEL_ENV = environment
+    if (project === undefined) delete process.env.SUPABASE_URL
+    else process.env.SUPABASE_URL = project
+    for (const path of managedRoutingPaths) {
+      expect((await proxy(new NextRequest(host + path, { method: "POST" }))).status).toBe(404)
+    }
+  }))
+
+  it("the three managed routing handlers reject missing or invalid HMAC after the proxy forwards", () => withDevResend(async () => {
+    const oldEnabled = process.env.TELLOYA_MANAGED_ROUTING_INGEST_ENABLED
+    const oldSecret = process.env.TELLOYA_MANAGED_ROUTING_INGEST_SECRET
+    const oldAdmission = process.env.TELLOYA_INBOUND_ADMISSION_ENABLED
+    process.env.TELLOYA_MANAGED_ROUTING_INGEST_ENABLED = "true"
+    process.env.TELLOYA_MANAGED_ROUTING_INGEST_SECRET = "test-only-managed-routing-secret-".repeat(2)
+    process.env.TELLOYA_INBOUND_ADMISSION_ENABLED = "true"
+    try {
+      const handlers = [managedDecision, managedAdmitAi, managedIngest]
+      for (let index = 0; index < handlers.length; index++) {
+        const path = managedRoutingPaths[index]
+        for (const signature of ["", "0".repeat(64)]) {
+          const headers = { "content-type": "application/json", "x-telloya-routing-signature": signature }
+          const request = new NextRequest(host + path, { method: "POST", headers, body: "{}" })
+          expect((await proxy(request)).headers.get("x-middleware-next")).toBe("1")
+          const response = await handlers[index](request)
+          expect(response.status).toBe(401)
+          expect((await response.json()).message).toBe("Signature rejected.")
+        }
+      }
+    } finally {
+      for (const [name, value] of [
+        ["TELLOYA_MANAGED_ROUTING_INGEST_ENABLED", oldEnabled],
+        ["TELLOYA_MANAGED_ROUTING_INGEST_SECRET", oldSecret],
+        ["TELLOYA_INBOUND_ADMISSION_ENABLED", oldAdmission],
+      ] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
   }))
 
   it("does not treat a lookalike hostname as the DEV hooks host", () => withDevResend(async () => {

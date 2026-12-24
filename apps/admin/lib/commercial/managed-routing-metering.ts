@@ -1,9 +1,17 @@
 /**
  * Mobile-leg metering for Managed Business Number.
  *
- * Asterisk CDR and CEL stay disabled. The billable duration is the connected
- * and accepted mobile leg only. Unanswered, rejected, voicemail, and
- * unanswered DTMF outcomes settle the reservation at zero seconds.
+ * Asterisk CDR and CEL stay disabled.
+ *
+ * Customer allowance: accepted press-1 conversation only. That is the agreed
+ * 1,000-minute included routing policy.
+ *
+ * Carrier-billable duration: ANSWEREDTIME of the VoIPline B-leg, including
+ * answered voicemail and unaccepted DTMF. Those seconds are recorded for
+ * reconcile. Whether they later count against the customer allowance is
+ * commercially unresolved; they are not assumed to cost zero at the carrier.
+ *
+ * One stable event identity per mobile leg: evt_<callId>_mobile.
  * Human conversations are never recorded.
  */
 
@@ -40,7 +48,7 @@ export function mobileLegOutcome(input: {
   return "invalid_dtmf"
 }
 
-/** Whole seconds of an accepted mobile conversation. Everything else is zero. */
+/** Whole seconds of an accepted mobile conversation. Everything else is zero against the customer allowance. */
 export function mobileBillableSeconds(input: {
   outcome: MobileLegOutcome
   answeredAtMs: number | null
@@ -53,7 +61,7 @@ export function mobileBillableSeconds(input: {
   return Math.min(86_400, Math.floor((input.endedAtMs - input.answeredAtMs) / 1000))
 }
 
-/** Asterisk ANSWEREDTIME / CHANNEL(billsec) after an accepted Dial. CDR stays off. */
+/** Asterisk ANSWEREDTIME after an accepted Dial. CDR stays off. Customer allowance only. */
 export function mobileBillableSecondsFromAnsweredTime(input: {
   outcome: MobileLegOutcome
   answeredTime: number | null
@@ -64,9 +72,15 @@ export function mobileBillableSecondsFromAnsweredTime(input: {
   return Math.min(86_400, input.answeredTime)
 }
 
-export function routingEventId(callId: string, outcome: MobileLegOutcome): string {
+/** VoIPline B-leg answered time, including voicemail and unaccepted DTMF. */
+export function mobileCarrierSecondsFromAnsweredTime(answeredTime: number | null): number {
+  if (answeredTime == null || !Number.isInteger(answeredTime) || answeredTime < 0) return 0
+  return Math.min(86_400, answeredTime)
+}
+
+export function routingEventId(callId: string, _outcome?: MobileLegOutcome): string {
   const safeCall = callId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80)
-  return `evt_${safeCall}_${outcome}`.slice(0, 128)
+  return `evt_${safeCall}_mobile`.slice(0, 128)
 }
 
 export function routingCallId(asteriskUniqueId: string): string {

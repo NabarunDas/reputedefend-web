@@ -8,7 +8,7 @@ const appliedChain = migrationChain.filter(entry => entry.appliedToDev)
 // copy of live DEV migration history. Live DEV is still missing the three
 // initial foundation entries tracked in issue #190. The synthetic chain ends
 // at a synthetic DEV ledger head 20261130140000 for this fixture. The verified live ledger
-// now has 181 entries ending at 20261224180000. Repository migration head is 20261224200000. 20261224200000 is pending and is not applied. 20261224180000 is applied and must not be replayed. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
+// now has 181 entries ending at 20261224180000. Repository migration head is 20261225120000. 20261224200000 and 20261225120000 are pending and are not applied. 20261224180000 is applied and must not be replayed. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
 // the three foundation files, so it is longer than the live ledger. The
 // invitation file is applied and must not be replayed. Do not apply it to
 // Production. The products projection file remains applied and must not be
@@ -34,7 +34,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql"])
+    expect(pending.map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql"])
     expect(healthyRemote.slice(-40).map(entry => entry.version)).toEqual([
       "20261205010000",
       "20261207010000",

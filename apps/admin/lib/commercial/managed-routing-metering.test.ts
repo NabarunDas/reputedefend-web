@@ -31,7 +31,7 @@ describe("managed routing mobile metering", () => {
 
   it("builds stable call and event identifiers", () => {
     expect(routingCallId("1766580000.12")).toBe("call_176658000012")
-    expect(routingEventId("call_176658000012", "accepted")).toBe("evt_call_176658000012_accepted")
-    expect(routingEventId("call_176658000012", "no_answer")).toBe("evt_call_176658000012_no_answer")
+    expect(routingEventId("call_176658000012", "accepted")).toBe("evt_call_176658000012_mobile")
+    expect(routingEventId("call_176658000012", "no_answer")).toBe("evt_call_176658000012_mobile")
   })
 })

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import io
+import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -14,12 +16,17 @@ sys.path.insert(0, str(ROOT))
 
 from telloya_routing.agi_io import get_variable, read_env, set_variable
 from telloya_routing.client import RoutingConfigError, decide, ingest, load_config, sign_body
+from telloya_routing.did import normalise_uk_e164, resolve_assigned_number
+from telloya_routing.endpoints import mobile_dial_string, retell_dial_string
 from telloya_routing.metering import (
+    mobile_allowance_seconds,
     mobile_billable_seconds,
     mobile_billable_seconds_from_answered_time,
+    mobile_carrier_seconds,
     mobile_leg_outcome,
     routing_event_id,
 )
+from telloya_routing.privacy import is_withheld
 from telloya_routing.register_retell import RetellRegisterError, register_phone_call
 from telloya_routing.spool import drain, enqueue
 
@@ -29,17 +36,42 @@ class MeteringTests(unittest.TestCase):
         self.assertEqual(mobile_leg_outcome("ANSWER", "1"), "accepted")
         self.assertEqual(mobile_billable_seconds("accepted", 1000, 61000), 60)
         self.assertEqual(mobile_billable_seconds_from_answered_time("accepted", 73), 73)
+        self.assertEqual(mobile_allowance_seconds("accepted", 73), 73)
 
-    def test_zero_for_unanswered_and_dtmf_failures(self) -> None:
+    def test_zero_allowance_for_unanswered_and_dtmf_failures(self) -> None:
         self.assertEqual(mobile_leg_outcome("NOANSWER", None), "no_answer")
         self.assertEqual(mobile_leg_outcome("BUSY", None), "rejected")
         self.assertEqual(mobile_leg_outcome("ANSWER", ""), "missing_dtmf")
         self.assertEqual(mobile_leg_outcome("ANSWER", "9"), "invalid_dtmf")
         self.assertEqual(mobile_billable_seconds("no_answer", 1, 20000), 0)
         self.assertEqual(mobile_billable_seconds_from_answered_time("missing_dtmf", 12), 0)
+        self.assertEqual(mobile_carrier_seconds(12), 12)
+        self.assertEqual(mobile_allowance_seconds("missing_dtmf", 12), 0)
 
-    def test_stable_event_ids(self) -> None:
-        self.assertEqual(routing_event_id("call_1a2b3c4d", "accepted"), "evt_call_1a2b3c4d_accepted")
+    def test_stable_event_ids_independent_of_outcome(self) -> None:
+        self.assertEqual(routing_event_id("call_1a2b3c4d", "accepted"), "evt_call_1a2b3c4d_mobile")
+        self.assertEqual(routing_event_id("call_1a2b3c4d", "no_answer"), "evt_call_1a2b3c4d_mobile")
+        self.assertEqual(routing_event_id("call_1a2b3c4d"), "evt_call_1a2b3c4d_mobile")
+
+
+class DialStringTests(unittest.TestCase):
+    def test_working_pjsip_syntax(self) -> None:
+        self.assertEqual(mobile_dial_string("+447700900444"), "PJSIP/+447700900444@voipline-outbound")
+        self.assertEqual(retell_dial_string("call_retell01"), "PJSIP/call_retell01@retell-rd")
+        self.assertIsNone(mobile_dial_string("+441632960444"))
+        self.assertIsNone(retell_dial_string("short"))
+
+    def test_did_aliases_do_not_override_unknown_numbers(self) -> None:
+        env = {"TELLOYA_DID_ALIASES": json.dumps({"441632960444": "+441632960444"})}
+        self.assertEqual(resolve_assigned_number("441632960444", env), "+441632960444")
+        self.assertEqual(resolve_assigned_number("+441632960999", env), "+441632960999")
+        self.assertNotEqual(resolve_assigned_number("+441632960999", env), "+441632960444")
+        self.assertEqual(normalise_uk_e164("07700900444"), "+447700900444")
+
+    def test_privacy_never_fabricates_a_number(self) -> None:
+        self.assertTrue(is_withheld("anonymous"))
+        self.assertTrue(is_withheld("", "id"))
+        self.assertFalse(is_withheld("+447700900111"))
 
 
 class ClientTests(unittest.TestCase):
@@ -63,8 +95,15 @@ class ClientTests(unittest.TestCase):
             "admitAi": False,
             "reason": "suspended",
             "subscriptionId": "11111111-1111-4111-8111-111111111111",
-        })):
-            result = decide({"base": "https://admin.example", "secret": "k" * 32}, "+441632960444", "call_test01")
+        })) as posted:
+            result = decide(
+                {"base": "https://admin.example", "secret": "k" * 32},
+                "+441632960444",
+                "call_test01",
+                from_number="+447700900111",
+            )
+            payload = posted.call_args.args[1]
+            self.assertEqual(payload["fromNumber"], "+447700900111")
         self.assertEqual(result["action"], "unavailable")
         self.assertFalse(result.get("admitAi"))
 
@@ -95,7 +134,7 @@ class ClientTests(unittest.TestCase):
 class SpoolTests(unittest.TestCase):
     def test_retry_and_idempotent_success(self) -> None:
         event = {
-            "eventId": "evt_call_retry01_no_answer",
+            "eventId": "evt_call_retry01_mobile",
             "subscriptionId": "11111111-1111-4111-8111-111111111111",
             "numberE164": "+441632960444",
             "callId": "call_retry01",
@@ -116,16 +155,43 @@ class SpoolTests(unittest.TestCase):
                 return {"ok": True, "duplicate": attempts["n"] > 2}
 
             self.assertEqual(drain(directory, {"secret": "k" * 32}, post), [])
-            self.assertTrue((directory / "evt_call_retry01_no_answer.json").exists())
-            self.assertEqual(drain(directory, {"secret": "k" * 32}, post), ["evt_call_retry01_no_answer"])
+            self.assertTrue((directory / "evt_call_retry01_mobile.json").exists())
+            self.assertEqual(drain(directory, {"secret": "k" * 32}, post), ["evt_call_retry01_mobile"])
             self.assertFalse(any(directory.glob("*.json")))
 
-    def test_conflict_does_not_overwrite(self) -> None:
+    def test_conflict_does_not_overwrite_or_delete_on_http_409(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             enqueue(directory, {"eventId": "evt_same_01", "billableSeconds": 0})
             with self.assertRaises(ValueError):
                 enqueue(directory, {"eventId": "evt_same_01", "billableSeconds": 9})
+
+            def conflict(_config, _payload):
+                return {"ok": False, "conflict": True, "status": 409}
+
+            drain(directory, {"secret": "k" * 32}, conflict)
+            self.assertFalse((directory / "evt_same_01.json").exists())
+            self.assertTrue((directory / "conflict" / "evt_same_01.json").exists())
+
+    def test_concurrent_enqueue(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            errors: list[BaseException] = []
+
+            def write(seconds: int) -> None:
+                try:
+                    enqueue(directory, {"eventId": "evt_concurrent_01", "billableSeconds": seconds})
+                except BaseException as error:  # noqa: BLE001
+                    errors.append(error)
+
+            first = threading.Thread(target=write, args=(0,))
+            second = threading.Thread(target=write, args=(0,))
+            first.start()
+            second.start()
+            first.join()
+            second.join()
+            self.assertEqual(errors, [])
+            self.assertTrue((directory / "evt_concurrent_01.json").exists())
 
 
 class RegisterTests(unittest.TestCase):
@@ -135,6 +201,70 @@ class RegisterTests(unittest.TestCase):
                 {"agentId": "", "admissionId": "adm_" + "ab" * 16},
                 {"TELLOYA_RETELL_DEV_API_KEY": "key-value-here"},
             )
+
+    def test_supplies_inbound_direction_and_validates_call_id(self) -> None:
+        captured: dict[str, object] = {}
+
+        class Response:
+            def read(self) -> bytes:
+                return b'{"call_id":"call_retell_ok1"}'
+
+            def __enter__(self) -> Response:
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+        def fake_urlopen(request, timeout=5):
+            captured["body"] = json.loads(request.data.decode("utf-8"))
+            captured["timeout"] = timeout
+            return Response()
+
+        with patch("telloya_routing.register_retell.urllib.request.urlopen", fake_urlopen):
+            call_id = register_phone_call(
+                {
+                    "agentId": "agent_authorised_01",
+                    "admissionId": "adm_" + "ab" * 16,
+                    "agentVersion": 2,
+                    "fromNumber": "07700900111",
+                    "toNumber": "+441632960444",
+                },
+                {"TELLOYA_RETELL_DEV_API_KEY": "key-value-here"},
+            )
+        self.assertEqual(call_id, "call_retell_ok1")
+        self.assertEqual(captured["body"]["direction"], "inbound")
+        self.assertEqual(captured["body"]["from_number"], "+447700900111")
+        self.assertEqual(captured["body"]["agent_version"], 2)
+        self.assertEqual(captured["body"]["metadata"]["admission_id"], "adm_" + "ab" * 16)
+
+    def test_withheld_caller_is_omitted(self) -> None:
+        captured: dict[str, object] = {}
+
+        class Response:
+            def read(self) -> bytes:
+                return b'{"call_id":"call_retell_ok2"}'
+
+            def __enter__(self) -> Response:
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+        def fake_urlopen(request, timeout=5):
+            captured["body"] = json.loads(request.data.decode("utf-8"))
+            return Response()
+
+        with patch("telloya_routing.register_retell.urllib.request.urlopen", fake_urlopen):
+            register_phone_call(
+                {
+                    "agentId": "agent_authorised_01",
+                    "admissionId": "adm_" + "ab" * 16,
+                    "fromNumber": "anonymous",
+                    "withheld": True,
+                },
+                {"TELLOYA_RETELL_DEV_API_KEY": "key-value-here"},
+            )
+        self.assertNotIn("from_number", captured["body"])
 
 
 class AgiIoTests(unittest.TestCase):
@@ -155,6 +285,14 @@ class IngestRetryTests(unittest.TestCase):
                 "ok": False,
                 "retry": True,
                 "status": 503,
+            })
+
+    def test_ingest_quarantines_conflict_without_ok(self) -> None:
+        with patch("telloya_routing.client.post_json", return_value=(409, {"ok": False})):
+            self.assertEqual(ingest({"base": "https://admin.example", "secret": "k" * 32}, {"eventId": "evt_x"}), {
+                "ok": False,
+                "conflict": True,
+                "status": 409,
             })
 
 

@@ -1,8 +1,7 @@
 /**
  * HTTP presentation of Managed Business Number routing for the Asterisk PBX.
- * The database RPC still returns subscriptionId and reason. This module is the
- * contract the PBX must honour: expose those fields, fail closed on ineligible
- * routing, and never treat an ineligible subscription as permission to start AI.
+ * Caller identity is required before any mobile or AI dial. The admit RPC
+ * fail-closes ordinary Twilio numbers that are not managed assigned numbers.
  */
 
 export type ManagedRoutingPurpose = "operational" | "controlled_setup"
@@ -22,6 +21,8 @@ export type ParsedManagedRoutingDecisionRequest = {
   callId: string
   reserveMinutes: number
   purpose: ManagedRoutingPurpose
+  fromNumber: string | null
+  withheld: boolean
 }
 
 export function parseManagedRoutingDecisionRequest(value: unknown): ParsedManagedRoutingDecisionRequest | null {
@@ -35,11 +36,19 @@ export function parseManagedRoutingDecisionRequest(value: unknown): ParsedManage
   }
   const purpose = row.purpose == null ? "operational" : row.purpose
   if (purpose !== "operational" && purpose !== "controlled_setup") return null
+  const withheld = row.withheld === true
+  let fromNumber: string | null = null
+  if (!withheld) {
+    if (typeof row.fromNumber !== "string" || !E164.test(row.fromNumber)) return null
+    fromNumber = row.fromNumber
+  }
   return {
     numberE164: row.numberE164,
     callId: row.callId,
     reserveMinutes,
     purpose,
+    fromNumber,
+    withheld,
   }
 }
 
@@ -55,6 +64,7 @@ export type PresentedManagedRoutingDecision = {
   admitAi: boolean
   consumeRoutingAllowance: boolean
   disconnectConnectedCall: false
+  controlledTest: boolean
   usedMinutes: number | null
   reservedMinutes: number | null
   includedMinutes: number | null
@@ -94,6 +104,7 @@ function closed(input: {
     admitAi: false,
     consumeRoutingAllowance: false,
     disconnectConnectedCall: false,
+    controlledTest: false,
     usedMinutes: null,
     reservedMinutes: null,
     includedMinutes: null,
@@ -101,7 +112,7 @@ function closed(input: {
 }
 
 /**
- * Map the RPC result to the PBX contract.
+ * Map the admit or decision RPC result to the PBX contract.
  *
  * Exhausted routing allowance may start the authorised AI receptionist.
  * Suspended, unpaid, unreleased, unverified, unknown, and API-invalid
@@ -121,6 +132,7 @@ export function presentManagedRoutingDecision(input: {
   const usedMinutes = integer(rpc.usedMinutes)
   const reservedMinutes = integer(rpc.reservedMinutes)
   const includedMinutes = integer(rpc.includedMinutes)
+  const controlledTest = rpc.controlledTest === true
 
   if (rpc.status === "denied") {
     return closed({
@@ -143,6 +155,60 @@ export function presentManagedRoutingDecision(input: {
     includedMinutes,
     subscriptionId,
     disconnectConnectedCall: false as const,
+    controlledTest,
+  }
+
+  if (rpc.action === "ring_mobile" && destination) {
+    return {
+      ok: true,
+      httpStatus: 200,
+      action: "ring_mobile",
+      decision: "ring_mobile",
+      reason: reason ?? "allowance_available",
+      destinationMobileE164: destination,
+      admitAi: false,
+      consumeRoutingAllowance: rpc.consumeRoutingAllowance === true,
+      ...base,
+    }
+  }
+  if (rpc.action === "ai_receptionist") {
+    if (rpc.admitAi === true && reason != null && (ROUTING_EXHAUSTED_REASONS as readonly string[]).includes(reason)) {
+      return {
+        ok: true,
+        httpStatus: 200,
+        action: "ai_receptionist",
+        decision: "ai_receptionist",
+        reason,
+        destinationMobileE164: null,
+        admitAi: true,
+        consumeRoutingAllowance: false,
+        ...base,
+      }
+    }
+    return {
+      ok: true,
+      httpStatus: 200,
+      action: "unavailable",
+      decision: "unavailable",
+      reason: reason ?? "unavailable",
+      destinationMobileE164: null,
+      admitAi: false,
+      consumeRoutingAllowance: false,
+      ...base,
+    }
+  }
+  if (rpc.action === "unavailable") {
+    return {
+      ok: true,
+      httpStatus: 200,
+      action: "unavailable",
+      decision: "unavailable",
+      reason: reason ?? "unavailable",
+      destinationMobileE164: null,
+      admitAi: false,
+      consumeRoutingAllowance: false,
+      ...base,
+    }
   }
 
   if (input.purpose === "controlled_setup" && reason === "not_released" && destination) {
@@ -156,6 +222,7 @@ export function presentManagedRoutingDecision(input: {
       admitAi: false,
       consumeRoutingAllowance: false,
       ...base,
+      controlledTest: true,
     }
   }
 
@@ -227,6 +294,7 @@ export function decisionHttpBody(presented: PresentedManagedRoutingDecision): Re
     admitAi: presented.admitAi,
     consumeRoutingAllowance: presented.consumeRoutingAllowance,
     disconnectConnectedCall: false,
+    controlledTest: presented.controlledTest,
     usedMinutes: presented.usedMinutes,
     reservedMinutes: presented.reservedMinutes,
     includedMinutes: presented.includedMinutes,

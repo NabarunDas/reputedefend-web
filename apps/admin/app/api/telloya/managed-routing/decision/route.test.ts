@@ -32,6 +32,8 @@ function signed(payload: Record<string, unknown>) {
 beforeEach(() => {
   vi.stubEnv("TELLOYA_MANAGED_ROUTING_INGEST_ENABLED", "true")
   vi.stubEnv("TELLOYA_MANAGED_ROUTING_INGEST_SECRET", secret)
+  vi.stubEnv("TELLOYA_INBOUND_ADMISSION_ENABLED", "true")
+  vi.stubEnv("VERCEL_ENV", "development")
   mocks.rpc.mockReset()
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -52,7 +54,19 @@ describe("POST /api/telloya/managed-routing/decision", () => {
     const response = await POST(signed({
       numberE164: "+441632960444",
       callId: "call_http_0001",
+      fromNumber: "+447700900111",
     }))
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "telloya_managed_routing_admit_v1",
+      expect.objectContaining({
+        p_payload: expect.objectContaining({
+          numberE164: "+441632960444",
+          fromNumber: "+447700900111",
+          purpose: "operational",
+          environment: "dev",
+        }),
+      }),
+    )
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toMatchObject({
       ok: true,
@@ -70,6 +84,7 @@ describe("POST /api/telloya/managed-routing/decision", () => {
     const response = await POST(signed({
       numberE164: "+441632960444",
       callId: "call_http_down1",
+      fromNumber: "+447700900111",
     }))
     expect(response.status).toBe(503)
     await expect(response.json()).resolves.toMatchObject({
@@ -92,6 +107,7 @@ describe("POST /api/telloya/managed-routing/decision", () => {
     const exhausted = await POST(signed({
       numberE164: "+441632960444",
       callId: "call_http_exh01",
+      fromNumber: "+447700900111",
     }))
     expect(exhausted.status).toBe(200)
     await expect(exhausted.json()).resolves.toMatchObject({
@@ -108,6 +124,7 @@ describe("POST /api/telloya/managed-routing/decision", () => {
     const suspended = await POST(signed({
       numberE164: "+441632960444",
       callId: "call_http_sus01",
+      fromNumber: "+447700900111",
     }))
     expect(suspended.status).toBe(200)
     await expect(suspended.json()).resolves.toMatchObject({

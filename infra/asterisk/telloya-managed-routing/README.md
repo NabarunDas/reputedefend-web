@@ -7,3 +7,5 @@ Install, verify, and rollback: `docs/telloya/asterisk-managed-routing-runbook.md
 Application contract: `docs/telloya/managed-business-number-telephony.md`.
 
 Credentials live in `/etc/asterisk/telloya-routing.env` on the host. Never commit `telloya-routing.env`.
+
+Working dial strings: `PJSIP/<mobile>@voipline-outbound` and `PJSIP/<Retell call ID>@retell-rd`. Press-1 audio is `telloya-rd/accept`. Hangup metering is `systemd/telloya-routing-drain.timer`.

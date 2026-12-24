@@ -13,15 +13,23 @@ describe("managed routing HTTP contract", () => {
     expect(parseManagedRoutingDecisionRequest({
       numberE164: "+441632960444",
       callId: "call_abc12345",
+      fromNumber: "+447700900111",
     })).toEqual({
       numberE164: "+441632960444",
       callId: "call_abc12345",
       reserveMinutes: 1,
       purpose: "operational",
+      fromNumber: "+447700900111",
+      withheld: false,
     })
+    expect(parseManagedRoutingDecisionRequest({
+      numberE164: "+441632960444",
+      callId: "call_abc12345",
+    })).toBeNull()
     expect(parseManagedRoutingDecisionRequest({
       numberE164: "01632",
       callId: "call_abc12345",
+      fromNumber: "+447700900111",
     })).toBeNull()
   })
 

@@ -1,4 +1,9 @@
-"""Durable retry spool for routing ingest. No conversation content is stored."""
+"""Durable local queue for mobile-leg metering. Hangup path enqueue-only.
+
+Concurrent writers and the systemd drain worker take an exclusive flock on
+the spool directory. HTTP 409 quarantines the event for investigation and
+does not delete it.
+"""
 
 from __future__ import annotations
 
@@ -15,28 +20,64 @@ def event_path(directory: Path, event_id: str) -> Path:
     return directory / f"{safe}.json"
 
 
-def enqueue(directory: Path, event: dict[str, Any]) -> Path:
+def _lock_path(directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    path = event_path(directory, str(event["eventId"]))
-    if path.exists():
-        existing = json.loads(path.read_text(encoding="utf-8"))
-        if existing != event:
-            raise ValueError("event_conflict")
+    return directory / ".lock"
+
+
+def _exclusive(directory: Path):
+    import fcntl
+
+    lock = _lock_path(directory)
+    handle = lock.open("a+")
+    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+    return handle
+
+
+def enqueue(directory: Path, event: dict[str, Any]) -> Path:
+    handle = _exclusive(directory)
+    try:
+        path = event_path(directory, str(event["eventId"]))
+        if path.exists():
+            existing = json.loads(path.read_text(encoding="utf-8"))
+            comparable = {key: event[key] for key in existing.keys() if key in event}
+            if existing != comparable and existing != event:
+                raise ValueError("event_conflict")
+            return path
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(event, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
         return path
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(event, separators=(",", ":"), sort_keys=True), encoding="utf-8")
-    os.replace(tmp, path)
-    return path
+    finally:
+        handle.close()
+
+
+def quarantine(directory: Path, path: Path, reason: str) -> Path:
+    dest_dir = directory / "conflict"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / path.name
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["_quarantineReason"] = reason
+    dest.write_text(json.dumps(payload, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+    path.unlink(missing_ok=True)
+    return dest
 
 
 def drain(directory: Path, config: dict[str, str], post: PostFn) -> list[str]:
     sent: list[str] = []
     if not directory.exists():
         return sent
-    for path in sorted(directory.glob("*.json")):
-        event = json.loads(path.read_text(encoding="utf-8"))
-        result = post(config, event)
-        if result.get("ok") or result.get("conflict"):
-            path.unlink(missing_ok=True)
-            sent.append(str(event.get("eventId")))
-    return sent
+    handle = _exclusive(directory)
+    try:
+        for path in sorted(directory.glob("*.json")):
+            event = json.loads(path.read_text(encoding="utf-8"))
+            result = post(config, event)
+            if result.get("conflict"):
+                quarantine(directory, path, "http_409")
+                continue
+            if result.get("ok"):
+                path.unlink(missing_ok=True)
+                sent.append(str(event.get("eventId")))
+        return sent
+    finally:
+        handle.close()

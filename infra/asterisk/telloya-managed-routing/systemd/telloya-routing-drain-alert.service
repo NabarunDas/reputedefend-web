@@ -1,0 +1,11 @@
+[Unit]
+Description=Report Telloya managed-routing drain failure
+Documentation=file:///opt/telloya-managed-routing/README.md
+
+[Service]
+Type=oneshot
+User=asterisk
+Group=asterisk
+EnvironmentFile=-/etc/asterisk/telloya-routing.env
+ExecStart=/bin/sh -c 'echo telloya-routing-drain failed: inspect journalctl -u telloya-routing-drain.service and /var/spool/asterisk/telloya-routing/conflict >&2; ls -la /var/spool/asterisk/telloya-routing /var/spool/asterisk/telloya-routing/conflict 2>/dev/null || true'
+SyslogIdentifier=telloya-routing-drain-alert

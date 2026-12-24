@@ -15,6 +15,7 @@ import { POST } from "./route"
 const secret = "k".repeat(32)
 const origin = "https://admin.example.test"
 const admissionId = "adm_" + "ab".repeat(16)
+const subscriptionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 function signed(payload: Record<string, unknown>) {
   const body = JSON.stringify(payload)
@@ -29,6 +30,13 @@ function signed(payload: Record<string, unknown>) {
   })
 }
 
+function mockAssignedThen(result: unknown) {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === "telloya_managed_assigned_subscription_v1") return subscriptionId
+    return result
+  })
+}
+
 beforeEach(() => {
   vi.stubEnv("TELLOYA_MANAGED_ROUTING_INGEST_ENABLED", "true")
   vi.stubEnv("TELLOYA_MANAGED_ROUTING_INGEST_SECRET", secret)
@@ -40,7 +48,7 @@ afterEach(() => vi.unstubAllEnvs())
 
 describe("POST /api/telloya/managed-routing/admit-ai", () => {
   it("returns the authorised agent from operational inbound admission", async () => {
-    mocks.rpc.mockResolvedValue({
+    mockAssignedThen({
       status: "admitted",
       reason: "allow_included",
       billable: true,
@@ -64,13 +72,17 @@ describe("POST /api/telloya/managed-routing/admit-ai", () => {
       controlledTest: false,
     })
     expect(mocks.rpc).toHaveBeenCalledWith(
+      "telloya_managed_assigned_subscription_v1",
+      expect.objectContaining({ p_number_e164: "+441632960444" }),
+    )
+    expect(mocks.rpc).toHaveBeenCalledWith(
       "commercial_operational_reserve_inbound_v1",
       expect.objectContaining({ p_payload: expect.objectContaining({ toNumber: "+441632960444" }) }),
     )
   })
 
   it("does not start AI for an unauthorised or expired caller", async () => {
-    mocks.rpc.mockResolvedValue({
+    mockAssignedThen({
       status: "denied",
       reason: "grant_expired",
       billable: false,
@@ -91,7 +103,7 @@ describe("POST /api/telloya/managed-routing/admit-ai", () => {
   })
 
   it("does not invent an agent when admission is missing one", async () => {
-    mocks.rpc.mockResolvedValue({
+    mockAssignedThen({
       status: "admitted",
       reason: "allow_included",
       billable: true,
@@ -111,8 +123,30 @@ describe("POST /api/telloya/managed-routing/admit-ai", () => {
     })
   })
 
+  it("refuses ordinary Twilio numbers that are not managed assigned numbers", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "telloya_managed_assigned_subscription_v1") return null
+      throw new Error("must not reserve AI for ABC Plumbing")
+    })
+    const response = await POST(signed({
+      numberE164: "+441632960010",
+      callId: "call_ai_abc01",
+      fromNumber: "+447700900111",
+    }))
+    expect(response.status).toBe(403)
+    await expect(response.json()).resolves.toMatchObject({
+      admitted: false,
+      admitAi: false,
+      reason: "not_managed_number",
+    })
+    expect(mocks.rpc).not.toHaveBeenCalledWith(
+      "commercial_operational_reserve_inbound_v1",
+      expect.anything(),
+    )
+  })
+
   it("reserves without a Retell provider call id so the webhook can bind admission_id", async () => {
-    mocks.rpc.mockResolvedValue({
+    mockAssignedThen({
       status: "admitted",
       reason: "allow_included",
       billable: true,
@@ -126,7 +160,8 @@ describe("POST /api/telloya/managed-routing/admit-ai", () => {
       callId: "call_ai_bind01",
       fromNumber: "+447700900123",
     }))
-    const payload = mocks.rpc.mock.calls[0]?.[1]?.p_payload as { providerCallRef: string | null }
+    const reserve = mocks.rpc.mock.calls.find(call => call[0] === "commercial_operational_reserve_inbound_v1")
+    const payload = reserve?.[1]?.p_payload as { providerCallRef: string | null }
     expect(payload.providerCallRef).toBeNull()
   })
 })

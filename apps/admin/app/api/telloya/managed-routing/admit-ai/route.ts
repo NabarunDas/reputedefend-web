@@ -70,6 +70,18 @@ export async function POST(request: NextRequest) {
     nowMs: Date.now(),
   })
   try {
+    const assigned = await backend().rpc<string | null>("telloya_managed_assigned_subscription_v1", {
+      p_number_e164: parsed.numberE164,
+    })
+    if (!assigned) {
+      return reply({
+        ok: false,
+        admitted: false,
+        admitAi: false,
+        message: "Number is not a managed business number.",
+        reason: "not_managed_number",
+      }, 403)
+    }
     const reserved = await backend().rpc<InboundReservationResult>("commercial_operational_reserve_inbound_v1", {
       p_payload: payload,
     })

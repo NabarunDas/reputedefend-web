@@ -72,23 +72,32 @@ def post_json(url: str, payload: dict[str, Any], secret: str, timeout: int = 5) 
         return 503, {"ok": False, "action": "unavailable", "admitAi": False, "reason": "unavailable"}
 
 
-def decide(config: dict[str, str], number_e164: str, call_id: str, purpose: str = "operational") -> dict[str, Any]:
-    status, body = post_json(
-        config["base"] + DECISION_PATH,
-        {
-            "numberE164": number_e164,
-            "callId": call_id,
-            "reserveMinutes": 1,
-            "purpose": purpose,
-        },
-        config["secret"],
-    )
+def decide(
+    config: dict[str, str],
+    number_e164: str,
+    call_id: str,
+    purpose: str = "operational",
+    from_number: str | None = None,
+    withheld: bool = False,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "numberE164": number_e164,
+        "callId": call_id,
+        "reserveMinutes": 1,
+        "purpose": purpose,
+        "withheld": withheld,
+    }
+    if from_number and not withheld:
+        payload["fromNumber"] = from_number
+    status, body = post_json(config["base"] + DECISION_PATH, payload, config["secret"])
     if status >= 500:
         return {"ok": False, "action": "unavailable", "admitAi": False, "reason": "unavailable"}
     action = body.get("action")
     if action not in {"ring_mobile", "ai_receptionist", "unavailable"}:
         return {"ok": False, "action": "unavailable", "admitAi": False, "reason": body.get("reason") or "unavailable"}
     if action == "ai_receptionist" and body.get("admitAi") is not True:
+        return {"ok": False, "action": "unavailable", "admitAi": False, "reason": body.get("reason") or "unavailable"}
+    if action == "ring_mobile" and not body.get("destinationMobileE164"):
         return {"ok": False, "action": "unavailable", "admitAi": False, "reason": body.get("reason") or "unavailable"}
     return body
 

@@ -1,4 +1,15 @@
-"""Mobile-leg metering. Asterisk CDR and CEL stay disabled."""
+"""Mobile-leg metering. Asterisk CDR and CEL stay disabled.
+
+Customer allowance policy: only an accepted press-1 conversation counts
+against the 1,000 included routing minutes.
+
+Carrier-billable duration: ANSWEREDTIME of the VoIPline B-leg, including
+answered voicemail and unaccepted DTMF. Those seconds are recorded for
+reconcile. Whether they later count against the customer allowance is
+commercially unresolved and is not assumed to be zero at the carrier.
+
+One stable event identity per mobile leg: evt_<callId>_mobile.
+"""
 
 from __future__ import annotations
 
@@ -28,6 +39,20 @@ def mobile_leg_outcome(dial_status: str, dtmf: str | None) -> str:
     return INVALID_DTMF
 
 
+def mobile_allowance_seconds(outcome: str, answered_time: int | None) -> int:
+    """Customer routing minutes: accepted press-1 conversation only."""
+    if outcome != ACCEPTED or answered_time is None or answered_time < 0:
+        return 0
+    return min(86_400, int(answered_time))
+
+
+def mobile_carrier_seconds(answered_time: int | None) -> int:
+    """VoIPline B-leg answered time, including voicemail and unaccepted DTMF."""
+    if answered_time is None or answered_time < 0:
+        return 0
+    return min(86_400, int(answered_time))
+
+
 def mobile_billable_seconds(outcome: str, answered_at_ms: int | None, ended_at_ms: int | None) -> int:
     if outcome != ACCEPTED:
         return 0
@@ -39,10 +64,7 @@ def mobile_billable_seconds(outcome: str, answered_at_ms: int | None, ended_at_m
 
 
 def mobile_billable_seconds_from_answered_time(outcome: str, answered_time: int | None) -> int:
-    """CHANNEL(billsec)/ANSWEREDTIME after an accepted Dial. CDR stays off."""
-    if outcome != ACCEPTED or answered_time is None or answered_time < 0:
-        return 0
-    return min(86_400, int(answered_time))
+    return mobile_allowance_seconds(outcome, answered_time)
 
 
 def routing_call_id(asterisk_unique_id: str) -> str:
@@ -53,6 +75,8 @@ def routing_call_id(asterisk_unique_id: str) -> str:
     return identifier[:128]
 
 
-def routing_event_id(call_id: str, outcome: str) -> str:
+def routing_event_id(call_id: str, outcome: str | None = None) -> str:
+    """One stable identity per mobile leg, independent of final outcome."""
+    del outcome
     safe_call = _SAFE.sub("", call_id)[:80]
-    return f"evt_{safe_call}_{outcome}"[:128]
+    return f"evt_{safe_call}_mobile"[:128]

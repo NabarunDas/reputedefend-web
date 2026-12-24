@@ -60,8 +60,9 @@ describe("Managed Business Number Asterisk end-to-end contract", () => {
     expect(connected.disconnectConnectedCall).toBe(false)
     expect(connected.consumeRoutingAllowance).toBe(false)
     expect(dialplan).toContain("U(telloya-mbn-confirm^s^1)")
-    expect(dialplan).toContain("Read(TELLOYA_DTMF,beep,1,,1,8)")
+    expect(dialplan).toContain("Read(TELLOYA_DTMF,telloya-rd/accept,1,,1,8)")
     expect(dialplan).toContain(",15,")
+    expect(dialplan).toContain("Dial(${TELLOYA_MOBILE_DIAL},15,")
   })
 
   it("settles no-answer, rejection, voicemail and missing DTMF at zero and falls back to authorised AI", () => {
@@ -105,6 +106,7 @@ describe("Managed Business Number Asterisk end-to-end contract", () => {
     expect(registerSource).toContain("/v2/register-phone-call")
     expect(registerSource).toContain("admission_id")
     expect(registerSource).toContain("from_number")
+    expect(registerSource).toContain('"direction": "inbound"')
     expect(registerSource).not.toContain("agent_default")
     expect(dialplan).not.toMatch(/\bagent_/)
     expect(parseManagedRoutingAdmitRequest({
@@ -205,7 +207,7 @@ describe("Managed Business Number Asterisk end-to-end contract", () => {
   it("does not require Echo() and uses a 600-second authorised AI cap", () => {
     expect(dialplan).not.toContain("Echo()")
     expect(dialplan).toContain("Playback(ss-noservice)")
-    expect(dialplan).toContain(",600)")
+    expect(dialplan).toContain("Dial(${TELLOYA_RETELL_DIAL},20,L(600000))")
     expect(dialplan).not.toContain(",180)")
   })
 

@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(true)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261224200000_telloya_service_lifecycle_v1.sql")
-    expect(migrationHead.version).toBe("20261224200000")
+    expect(migrationHead.filename).toBe("20261225120000_telloya_managed_routing_admit_v1.sql")
+    expect(migrationHead.version).toBe("20261225120000")
     expect(migrationHead.appliedToDev).toBe(false)
     const lifecycleSql = readFileSync(new URL("20261214120000_commercial_subscription_lifecycle_reads_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(lifecycleSql)).toBe(33275)
@@ -259,6 +259,15 @@ describe("the migration chain manifest", () => {
     expect(lifecyclePortalSql).toContain("Do not apply 20261224200000 to hosted DEV")
     expect(lifecyclePortalSql).toContain("Do not apply 20261224200000 to Production")
     expect(lifecyclePortalSql).not.toMatch(/\bretell\b/i)
+    const admitSql = readFileSync(new URL("20261225120000_telloya_managed_routing_admit_v1.sql", directory), "utf8")
+    expect(admitSql).toContain("telloya_managed_routing_admit_v1")
+    expect(admitSql).toContain("telloya_managed_assigned_subscription_v1")
+    expect(admitSql).toContain("controlled_setup")
+    expect(admitSql).toContain("DIRECT_REACHABILITY")
+    expect(admitSql).toContain("not_managed_number")
+    expect(admitSql).toContain("Do not apply 20261225120000 to hosted DEV")
+    expect(admitSql).toContain("Do not apply 20261225120000 to Production")
+    expect(admitSql).not.toContain("UPDATE admin_private.telloya_managed_number_setup")
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261015230000_dev_stripe_one_shot_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261019163645_admin_journey_05_assessment_dev_v1.sql")?.appliedToDev).toBe(true)
@@ -271,7 +280,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -536,9 +545,13 @@ describe("the migration chain manifest", () => {
       category: "Telloya operational inbound caller",
       probe: "public.commercial_operational_reserve_inbound_v1",
     })
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+    expect(findMigration("20261224200000_telloya_service_lifecycle_v1.sql")?.verification).toEqual({
       category: "Telloya service lifecycle",
       probe: "admin_private.customer_portal_telloya_next_action_v1",
+    })
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya managed routing admission",
+      probe: "public.telloya_managed_routing_admit_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

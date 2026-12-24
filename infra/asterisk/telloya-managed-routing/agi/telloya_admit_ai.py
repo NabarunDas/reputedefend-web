@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -13,14 +12,16 @@ if str(ROOT) not in sys.path:
 
 from telloya_routing.agi_io import get_variable, read_env, set_variable  # noqa: E402
 from telloya_routing.client import RoutingConfigError, admit_ai, load_config  # noqa: E402
+from telloya_routing.privacy import is_withheld  # noqa: E402
 
 
 def main() -> int:
     agi = read_env()
-    number = os.environ.get("TELLOYA_ASSIGNED_NUMBER") or agi.get("agi_dnid") or ""
+    number = get_variable("TELLOYA_ASSIGNED_NUMBER") or agi.get("agi_dnid") or ""
     call_id = get_variable("TELLOYA_CALLID")
-    caller = agi.get("agi_callerid") or ""
-    withheld = caller in {"", "anonymous", "restricted", "unknown"}
+    caller = get_variable("CALLERID(num)") or agi.get("agi_callerid") or ""
+    privacy = get_variable("CALLERID(pres)") or ""
+    withheld = is_withheld(caller, privacy)
     try:
         config = load_config()
         result = admit_ai(config, number, call_id, None if withheld else caller, withheld)

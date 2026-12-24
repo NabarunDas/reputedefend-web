@@ -1,0 +1,19 @@
+[Unit]
+Description=Telloya managed-routing spool drain
+Documentation=file:///opt/telloya-managed-routing/README.md
+After=network-online.target
+Wants=network-online.target
+OnFailure=telloya-routing-drain-alert.service
+
+[Service]
+Type=oneshot
+User=asterisk
+Group=asterisk
+EnvironmentFile=-/etc/asterisk/telloya-routing.env
+ExecStart=/usr/bin/python3 /var/lib/asterisk/agi-bin/telloya_drain_spool.py
+Nice=10
+TimeoutStartSec=30
+SyslogIdentifier=telloya-routing-drain
+
+[Install]
+WantedBy=multi-user.target

@@ -98,6 +98,7 @@ describe("Asterisk SIP admission onto existing inbound controls", () => {
     expect(admitSource).toContain("commercial_operational_reserve_inbound_v1")
     expect(admitSource).not.toContain("register-phone-call")
     expect(decisionSource).toContain("subscriptionId")
-    expect(decisionSource).toContain("telloya_managed_routing_decision_v1")
+    expect(decisionSource).toContain("telloya_managed_routing_admit_v1")
+    expect(admitSource).toContain("telloya_managed_assigned_subscription_v1")
   })
 })

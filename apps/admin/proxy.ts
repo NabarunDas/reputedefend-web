@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { isDevSupabaseUrl } from "../../lib/supabase/projects"
+import { CLEAN_DEV_SUPABASE_URL, isDevSupabaseUrl } from "../../lib/supabase/projects"
 import { isPublicRead, privateResponseHeaders } from "./lib/access"
 import { sessionFromToken } from "./lib/auth/backend"
 import { isProductionAdminEnvironment, PROD_ADMIN_ORIGIN, sessionCookie } from "./lib/auth/config"
@@ -33,9 +33,23 @@ function devHooksRetellPost(request: NextRequest): boolean {
     && request.nextUrl.pathname === "/api/webhooks/retell"
 }
 
+/** The PBX uses this existing DEV-only machine ingress, never staff sessions.
+ * Each exact POST handler independently verifies the routing HMAC. */
+function devHooksManagedRoutingPost(request: NextRequest): boolean {
+  return request.nextUrl.hostname === DEV_WEBHOOK_HOST
+    && process.env.VERCEL_ENV === "preview"
+    && process.env.VERCEL_GIT_COMMIT_REF === "develop"
+    && (process.env.SUPABASE_URL ?? "").trim().replace(/\/$/, "") === CLEAN_DEV_SUPABASE_URL
+    && request.method === "POST"
+    && (request.nextUrl.pathname === "/api/telloya/managed-routing/decision"
+      || request.nextUrl.pathname === "/api/telloya/managed-routing/admit-ai"
+      || request.nextUrl.pathname === "/api/telloya/managed-routing/ingest")
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
-  if (request.nextUrl.hostname === DEV_WEBHOOK_HOST && !devHooksStripePost(request) && !devHooksResendPost(request) && !devHooksRetellPost(request)) {
+  const managedRoutingPost = devHooksManagedRoutingPost(request)
+  if (request.nextUrl.hostname === DEV_WEBHOOK_HOST && !devHooksStripePost(request) && !devHooksResendPost(request) && !devHooksRetellPost(request) && !managedRoutingPost) {
     const denied = NextResponse.json({ error: "Not found." }, { status: 404 })
     for (const [key, value] of Object.entries(privateResponseHeaders)) denied.headers.set(key, value)
     return denied
@@ -71,7 +85,7 @@ export async function proxy(request: NextRequest) {
   const visualFixtureRead = process.env.NODE_ENV !== "production"
     && (request.method === "GET" || request.method === "HEAD")
     && (pathname === "/commercial/setup/visual" || pathname === "/enquiries/visual" || pathname === "/money/visual" || pathname === "/operations/telloya/visual" || pathname === "/workspace/preview" || pathname.startsWith("/workspace/preview/"))
-  if (isPublicRead(pathname, request.method) || authPost || cronRead || devPaymentCronRead || devMailCronRead || devMailEventPost || providerWebhook || visualFixtureRead || await sessionFromToken(request.cookies.get(sessionCookie)?.value)) {
+  if (isPublicRead(pathname, request.method) || authPost || cronRead || devPaymentCronRead || devMailCronRead || devMailEventPost || providerWebhook || managedRoutingPost || visualFixtureRead || await sessionFromToken(request.cookies.get(sessionCookie)?.value)) {
     response = NextResponse.next()
   } else if (pathname === "/api" || pathname.startsWith("/api/") || !["GET", "HEAD"].includes(request.method)) {
     response = NextResponse.json({ error: "Staff sign-in is required." }, { status: 401 })

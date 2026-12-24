@@ -37,7 +37,7 @@ Required:
 
 - `TELLOYA_MANAGED_ROUTING_INGEST_ENABLED=true`
 - `TELLOYA_MANAGED_ROUTING_INGEST_SECRET` (≥32 characters, same value as Admin DEV)
-- `TELLOYA_ROUTING_API_BASE` (`https://` Admin DEV origin)
+- `TELLOYA_ROUTING_API_BASE=https://dev-hooks.profilerelaunch.com` (existing DEV-only signed machine ingress; do not use the Vercel-authenticated Admin preview URL)
 - `TELLOYA_VOIPLINE_ENDPOINT=voipline-outbound`
 - `TELLOYA_RETELL_ENDPOINT=retell-rd`
 - `TELLOYA_DID_ALIASES` JSON map of this inbound context only, including the existing Birmingham DID (see below)
@@ -97,16 +97,16 @@ After independent review, connect it as follows.
    #include "extensions_telloya_mbn.conf"
    ```
 
-   In `[voipline-inbound-test]`, replace the first priority of the canonical extension and each alias. Do not rely on `include => telloya-mbn-inbound`.
+   In `[voipline-inbound-test]`, replace the complete previous canonical extension body with priority 1 below. Keep the existing aliases pointing to the numeric canonical extension in the original context, because the new context matches numeric extensions. Do not rely on `include => telloya-mbn-inbound`.
 
    ```
    [voipline-inbound-test]
    ; PREVIOUS PoC body for 441216306954 is preserved in $BACKUP/extensions.conf
    ; include => telloya-mbn-inbound   ; insufficient: existing match wins
-   exten => 441216306954,1,Goto(telloya-mbn-inbound,${EXTEN},1)
-   exten => +441216306954,1,Goto(telloya-mbn-inbound,${EXTEN},1)
-   exten => 01216306954,1,Goto(telloya-mbn-inbound,${EXTEN},1)
-   exten => T750067,1,Goto(telloya-mbn-inbound,${EXTEN},1)
+   exten => 441216306954,1,Goto(telloya-mbn-inbound,441216306954,1)
+   exten => +441216306954,1,Goto(441216306954,1)
+   exten => 01216306954,1,Goto(441216306954,1)
+   exten => T750067,1,Goto(441216306954,1)
    ```
 
 5. Confirm `pjsip show endpoint voipline-outbound` and `pjsip show endpoint retell-rd` and the current transport/NAT objects are unchanged.

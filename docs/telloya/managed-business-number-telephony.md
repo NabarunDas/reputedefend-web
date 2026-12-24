@@ -19,8 +19,12 @@ Source-only. This file does not authorise live AWS Asterisk, VoIPline, Retell, o
 | Ingest flag | `TELLOYA_MANAGED_ROUTING_INGEST_ENABLED=true` (fail closed) |
 | Ingest HMAC | `TELLOYA_MANAGED_ROUTING_INGEST_SECRET` (≥32 characters) |
 | Routing decision | `apps/admin/lib/commercial/managed-routing-decision.ts` |
+| HTTP presentation | `apps/admin/lib/commercial/managed-routing-http.ts` |
 | Usage ingest HTTP | `POST /api/telloya/managed-routing/ingest` |
 | Routing decision HTTP | `POST /api/telloya/managed-routing/decision` |
+| AI admission HTTP | `POST /api/telloya/managed-routing/admit-ai` |
+| Asterisk package | `infra/asterisk/telloya-managed-routing/` |
+| Install runbook | `docs/telloya/asterisk-managed-routing-runbook.md` |
 | Ledger | `admin_private.telloya_managed_routing_usage` (idempotent on `event_id`) |
 | Commercial add-on row | `admin_private.commercial_offer_managed_number` |
 | Manual setup | `admin_private.telloya_managed_number_setup` |
@@ -56,11 +60,20 @@ The same HMAC authenticates `POST /api/telloya/managed-routing/decision` with:
 {
   "numberE164": "+44...",
   "callId": "call_unique_id",
-  "reserveMinutes": 1
+  "reserveMinutes": 1,
+  "purpose": "operational"
 }
 ```
 
-The database binds each reservation to that call, subscription, assigned number and authoritative billing period. A retry of the same `callId` continues an already connected human call and never asks the PBX to tear it down. The response names `ring_mobile` or `ai_receptionist` and may include the verified destination mobile.
+`purpose` is `operational` (default) or `controlled_setup`. Controlled setup may ring a verified but unreleased destination without consuming the customer routing allowance and without starting operational AI.
+
+The HTTP decision body exposes `subscriptionId` and `reason`. Ingest requires that subscription id. The database RPC still returns those fields; the HTTP mapper is the contract the PBX must honour.
+
+The mapper fails closed. Exhausted routing allowance may start the authorised AI receptionist (`admitAi: true`). Suspended, unpaid, unreleased, unverified, unknown, and invalid results return `action: "unavailable"` and `admitAi: false`. An ineligible subscription is not permission to start an AI call.
+
+The database binds each reservation to that call, subscription, assigned number and authoritative billing period. A retry of the same `callId` continues an already connected human call and never asks the PBX to tear it down. The response names `ring_mobile`, `ai_receptionist`, or `unavailable` and may include the verified destination mobile.
+
+`POST /api/telloya/managed-routing/admit-ai` uses the same HMAC and the existing `commercial_operational_reserve_inbound_v1` path. It does not invent an agent id. `providerCallRef` stays null so a later signed Retell webhook can bind the real call id through `metadata.admission_id`. Open telephone test sessions remain `controlledTest` and non-billable. The ABC Plumbing Twilio journey stays on `POST /api/webhooks/retell` and is not routed through these HMAC endpoints.
 
 ## Routing decision the PBX must honour
 

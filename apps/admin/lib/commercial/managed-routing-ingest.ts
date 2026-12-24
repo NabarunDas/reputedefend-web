@@ -1,6 +1,7 @@
 /**
  * Fail-closed ingest gate for Managed Business Number carrier usage.
  * The HMAC contract is documented in docs/telloya/managed-business-number-telephony.md.
+ * The same secret authenticates decision, AI admission, and usage ingest.
  * This module does not call Asterisk, VoIPline, Retell, or Twilio.
  */
 

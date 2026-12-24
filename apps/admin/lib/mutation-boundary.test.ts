@@ -36,6 +36,7 @@ const unauthenticatedPosts: Record<string, string> = {
   "/api/webhooks/retell": "Retell signature",
   "/api/telloya/managed-routing/ingest": "HMAC SHA-256 signature",
   "/api/telloya/managed-routing/decision": "HMAC SHA-256 signature",
+  "/api/telloya/managed-routing/admit-ai": "HMAC SHA-256 signature",
   "/api/[[...path]]": "catch-all that only refuses",
 }
 
@@ -69,6 +70,7 @@ describe("mutation entry points", () => {
     // the list itself is asserted rather than only consulted.
     expect(Object.keys(unauthenticatedPosts).sort()).toEqual([
       "/api/[[...path]]",
+      "/api/telloya/managed-routing/admit-ai",
       "/api/telloya/managed-routing/decision",
       "/api/telloya/managed-routing/ingest",
       "/api/webhooks/resend",
@@ -86,6 +88,7 @@ describe("mutation entry points", () => {
       "/api/webhooks/retell",
       "/api/telloya/managed-routing/ingest",
       "/api/telloya/managed-routing/decision",
+      "/api/telloya/managed-routing/admit-ai",
     ]) {
       const entry = routeFiles().find(candidate => candidate.route === route)!
       const sources = delegateSources(entry.file).join("\n")

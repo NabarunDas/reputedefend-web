@@ -78,6 +78,7 @@ export type SetupCommandId =
   | "demonstrate"
   | "revise"
   | "connection"
+  | "activation"
 
 const stageByPhrase: Record<string, SetupStageId> = {
   "begin setup": "payment",
@@ -186,6 +187,7 @@ type SetupActionInput = Pick<SetupQueueItem,
   | "forwardingProgress"
   | "testProgress"
   | "demonstrationProgress"
+  | "connectionProgress"
 > & {
   connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
   managedNumberProgress?: SetupQueueItem["managedNumberProgress"]
@@ -291,6 +293,11 @@ function preferenceAction(item: SetupActionInput): SetupAction | null {
   return null
 }
 
+function connectionVerified(item: SetupActionInput): boolean {
+  const progress = item.connectionProgress
+  return !!progress && progress.locationCount > 0 && progress.verifiedCount === progress.locationCount
+}
+
 function laterAction(item: SetupActionInput): SetupAction {
   if (!checklistComplete(item, "agent")) {
     return described("record_receptionist", "configuration", "configuration", "Record the receptionist configuration", "Record the manually configured Retell agent. Recording it does not provision or activate the service.")
@@ -371,6 +378,15 @@ function laterAction(item: SetupActionInput): SetupAction {
     }
     return described("record_demonstration", "demonstration", "demonstrate", "Customer demonstration", "The internal conversation test is recorded. Arrange the demonstration, record that it happened, and ask the customer to approve this published configuration.")
   }
+  if (connectionVerified(item)) {
+    return described(
+      "activation_readiness",
+      "activation",
+      "activation",
+      "Activation readiness",
+      "Telephone connection is recorded. Authorised DEV operational testing uses a named grant, a bounded expiry, and the allocated number. It is not verified production forwarding. Do not begin setup again.",
+    )
+  }
   return described(
     "telephone_connection",
     "connection",
@@ -389,18 +405,18 @@ function unsupported(item: SetupActionInput, explanation: string): SetupAction {
 export function resolveSetupAction(item: SetupActionInput): SetupAction {
   if (item.operationalStatus === "active") {
     return described(
-      "unsupported",
+      "activation_readiness",
       "activation",
-      null,
+      "activation",
       "Manage live service",
       "Onboarding is complete. This is authorised DEV testing, not production live answering. Use activation and number controls to manage this service. Do not begin setup again.",
     )
   }
   if (item.operationalStatus === "suspended") {
     return described(
-      "unsupported",
+      "activation_readiness",
       "activation",
-      null,
+      "activation",
       "Manage suspended service",
       "This service is suspended. Renew a DEV operational grant or use activation controls. Do not begin setup again.",
     )

@@ -118,9 +118,11 @@ function periodCountLabel(count: number, singular: string, plural: string) {
 
 function forwardingFor(state: TelloyaFixtureState) {
   if (state === "pending") return "Call forwarding is not active yet."
-  if (state === "suspended") return "Call forwarding is paused while this service is suspended."
+  if (state === "suspended") return "Call forwarding is paused while this service is suspended. Historical records remain available."
   return "Forwarding from your own number is still outstanding and is not verified. A direct test and a delivered test notice do not verify it."
 }
+
+const SUSPENDED_NEXT_ACTION = "This Telloya service is suspended. New calls are paused. Historical calls, enquiries and usage remain available."
 
 export function telloyaOverviewFixture(
   state: TelloyaFixtureState = "active",
@@ -164,57 +166,49 @@ export function telloyaOverviewFixture(
       activity: null,
     }
   }
-  if (state === "suspended") {
-    return {
-      asOf: "2026-12-01T18:00:00.000Z",
-      status: "suspended",
-      statusLabel: "Suspended",
-      nextAction: "This Telloya service is suspended. Contact ProfileRelaunch if you need help.",
-      businessName: "ABC Plumbing",
-      receptionistName: null,
-      locations: [locations[0]],
-      selectedLocationSelector: locations[0].selector,
-      planLabel: "Basic plan",
-      callsHandled: { state: "unavailable", value: null, label: "Paused while suspended" },
-      enquiriesCaptured: { state: "unavailable", value: null, label: "Paused while suspended" },
-      minutesRemaining: { state: "unavailable", value: null, label: "Unavailable while suspended" },
-      recentEnquiries: [],
-      periodLabel: "1–31 Dec 2026",
-      activity: null,
-    }
-  }
-
   const selected = resolveLocation(locationSelector)
   const locationCalls = filterCalls(selected.name)
   const locationEnquiries = filterEnquiries(selected.name)
   const incomplete = locationEnquiries.find(item => item.incomplete)
+  const historical = {
+    asOf: "2026-12-01T18:00:00.000Z",
+    businessName: "ABC Plumbing",
+    receptionistName: "Suzzane" as string | null,
+    locations: [...locations],
+    selectedLocationSelector: selected.selector,
+    planLabel: "Basic plan",
+    callsHandled: {
+      state: locationCalls.length === 0 ? "zero" as const : "ready" as const,
+      value: locationCalls.length,
+      label: periodCountLabel(locationCalls.length, "call", "calls"),
+    },
+    enquiriesCaptured: {
+      state: locationEnquiries.length === 0 ? "zero" as const : "ready" as const,
+      value: locationEnquiries.length,
+      label: periodCountLabel(locationEnquiries.length, "enquiry", "enquiries"),
+    },
+    minutesRemaining: { state: "ready" as const, value: 94, label: "94 of 120 minutes remaining" },
+    recentEnquiries: locationEnquiries,
+    periodLabel: "1–31 Dec 2026",
+    activity: null as TelloyaOverview["activity"],
+  }
+
+  if (state === "suspended") {
+    return {
+      ...historical,
+      status: "suspended",
+      statusLabel: "Suspended",
+      nextAction: SUSPENDED_NEXT_ACTION,
+    }
+  }
 
   return {
-    asOf: "2026-12-01T18:00:00.000Z",
+    ...historical,
     status: "active",
     statusLabel: "Active",
     nextAction: incomplete
       ? `Review the incomplete enquiry capture at ${selected.name}.`
       : "No incomplete enquiry captures for this location.",
-    businessName: "ABC Plumbing",
-    receptionistName: "Suzzane",
-    locations: [...locations],
-    selectedLocationSelector: selected.selector,
-    planLabel: "Basic plan",
-    callsHandled: {
-      state: locationCalls.length === 0 ? "zero" : "ready",
-      value: locationCalls.length,
-      label: periodCountLabel(locationCalls.length, "call", "calls"),
-    },
-    enquiriesCaptured: {
-      state: locationEnquiries.length === 0 ? "zero" : "ready",
-      value: locationEnquiries.length,
-      label: periodCountLabel(locationEnquiries.length, "enquiry", "enquiries"),
-    },
-    minutesRemaining: { state: "ready", value: 94, label: "94 of 120 minutes remaining" },
-    recentEnquiries: locationEnquiries,
-    periodLabel: "1–31 Dec 2026",
-    activity: null,
   }
 }
 
@@ -245,7 +239,7 @@ export function telloyaCallsFixture(
   state: TelloyaFixtureState = "active",
   locationSelector?: string | null,
 ): TelloyaCallSummary[] {
-  if (state === "empty" || state === "pending" || state === "suspended") return []
+  if (state === "empty" || state === "pending") return []
   if (!locationSelector) return calls
   return filterCalls(resolveLocation(locationSelector).name)
 }
@@ -254,7 +248,7 @@ export function telloyaEnquiriesFixture(
   state: TelloyaFixtureState = "active",
   locationSelector?: string | null,
 ): TelloyaEnquirySummary[] {
-  if (state === "empty" || state === "pending" || state === "suspended") return []
+  if (state === "empty" || state === "pending") return []
   if (!locationSelector) return enquirySummaries()
   return filterEnquiries(resolveLocation(locationSelector).name)
 }
@@ -286,13 +280,16 @@ export function telloyaUsageFixture(state: TelloyaFixtureState = "active"): Tell
       asOf: "2026-12-01T18:00:00.000Z",
       periodLabel: "1–31 Dec 2026",
       includedMinutes: 120,
-      usedMinutes: null,
-      remainingMinutes: null,
-      metricState: "unavailable",
-      overageOptIn: false,
+      usedMinutes: 26,
+      remainingMinutes: 94,
+      metricState: "ready",
+      overageOptIn: true,
       overageRateMinor: 25,
-      overageCapMinor: null,
-      notes: ["Usage details are paused while this Telloya service is suspended."],
+      overageCapMinor: 1000,
+      notes: [
+        "New calls are paused while this Telloya service is suspended. Recorded usage is unchanged.",
+        "Usage minutes are counted across your subscription.",
+      ],
     }
   }
   if (state === "empty") {

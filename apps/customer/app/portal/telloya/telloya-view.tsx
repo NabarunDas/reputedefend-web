@@ -316,6 +316,7 @@ export function TelloyaOverviewView({
           {review ? <p>Live activity and usage are unavailable until this service is activated.</p> : null}
           {!review && data.status === "pilot" ? <p>{data.nextAction ?? "This location is on authorised DEV operational testing. Verified production forwarding is not in place."}</p> : null}
           {!review && !active && data.nextAction ? <p>{data.nextAction}</p> : null}
+          {!review && data.status === "suspended" && !data.nextAction ? <p>This Telloya service is suspended. New calls are paused. Historical calls, enquiries and usage remain available.</p> : null}
           {bannerAction ? <PortalLink className="ty-primary" href={bannerAction.href}>{bannerAction.label}</PortalLink> : null}
         </div>
       </header>
@@ -546,10 +547,12 @@ export function TelloyaCallsView({
   page,
   locations,
   selected,
+  paused = false,
 }: {
   page: TelloyaListPage<TelloyaCallSummary>
   locations: TelloyaOverview["locations"]
   selected: string | null
+  paused?: boolean
 }) {
   const calls = page.items
   return (
@@ -558,6 +561,7 @@ export function TelloyaCallsView({
         <div className="telloya-page-head-copy">
           <h1>Call history</h1>
           <p className="lead">Answered customer calls for this location. Recordings are not included.</p>
+          {paused ? <p role="status">This Telloya service is suspended. New calls are paused. Historical calls remain available.</p> : null}
         </div>
       </header>
       <TelloyaLocationFilter
@@ -624,10 +628,12 @@ export function TelloyaEnquiriesView({
   page,
   locations,
   selected,
+  paused = false,
 }: {
   page: TelloyaListPage<TelloyaEnquirySummary>
   locations: TelloyaOverview["locations"]
   selected: string | null
+  paused?: boolean
 }) {
   const enquiries = [...page.items].sort((left, right) => {
     if (left.createdAt === right.createdAt) return left.selector < right.selector ? 1 : -1
@@ -639,6 +645,7 @@ export function TelloyaEnquiriesView({
         <div className="telloya-page-head-copy">
           <h1>Enquiries</h1>
           <p className="lead">Caller details captured from permitted Telloya calls. Only information the receptionist recorded is shown.</p>
+          {paused ? <p role="status">This Telloya service is suspended. New calls are paused. Historical enquiries remain available.</p> : null}
         </div>
       </header>
       <TelloyaLocationFilter

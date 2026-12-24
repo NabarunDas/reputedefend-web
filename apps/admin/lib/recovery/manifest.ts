@@ -2570,14 +2570,14 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Customer setup projection. Not applied on DEV. Do not apply it until the
-    // owner approves this file. It does not release a number by itself, mark
+    // Customer setup projection. Applied to DEV. Do not replay. Do not apply
+    // it to Production. It does not release a number by itself, mark
     // forwarding verified, or turn answering on.
     version: "20261214000000",
     filename: "20261214000000_telloya_setup_handover_projection_v1.sql",
     step: "Telloya setup handover projection",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2586,14 +2586,14 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Subscription lifecycle reads and the stale-failure guard. Not applied
-    // on DEV. Do not apply it until the owner approves this file. It does not
-    // call Stripe, send mail, change a price, or turn answering on.
+    // Subscription lifecycle reads and the stale-failure guard. Applied to
+    // DEV. Do not replay. Do not apply it to Production. It does not call
+    // Stripe, send mail, change a price, or turn answering on.
     version: "20261214120000",
     filename: "20261214120000_commercial_subscription_lifecycle_reads_v1.sql",
     step: "Commercial subscription lifecycle reads",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2603,14 +2603,14 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Managed Business Number add-on schema, catalogue amount extension, and
-    // application-side routing ledger. Not applied on DEV. Do not apply it
-    // until the owner approves this file. It does not provision a telephone
-    // number, call Stripe, send mail, change a live price, or turn answering on.
+    // application-side routing ledger. Applied to DEV. Do not replay. Do not
+    // apply it to Production. It does not provision a telephone number, call
+    // Stripe, send mail, change a live price, or turn answering on.
     version: "20261218230000",
     filename: "20261218230000_telloya_managed_business_number_v1.sql",
     step: "Telloya Managed Business Number",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2620,14 +2620,14 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Corrective Telloya enquiry allowlist for connectionPreference and
-    // forwardingSupport. Not applied on DEV. Do not apply it until the owner
-    // approves this file. It does not send mail, change a live price, or
-    // replay 20261218230000.
+    // forwardingSupport. Applied to DEV. Do not replay. Do not apply it to
+    // Production. It does not send mail, change a live price, or replay
+    // 20261218230000.
     version: "20261219180000",
     filename: "20261219180000_telloya_enquiry_connection_preference_v1.sql",
     step: "Telloya enquiry connection preference",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2637,14 +2637,14 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Forward-only offer email composition from the saved draft or issued offer,
-    // including Managed Business Number. Not applied on DEV. Do not apply it
-    // until the owner approves this file. It does not send mail, change a live
-    // price, or replay 20261201120000, 20261218230000, or 20261219180000.
+    // including Managed Business Number. Applied to DEV. Do not replay. Do not
+    // apply it to Production. It does not send mail, change a live price, or
+    // replay 20261201120000, 20261218230000, or 20261219180000.
     version: "20261220120000",
     filename: "20261220120000_telloya_offer_email_managed_number_v1.sql",
     step: "Telloya offer email Managed Business Number",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2655,14 +2655,14 @@ export const migrationChain: readonly MigrationEntry[] = [
   {
     // Forward-only prepare_offer transaction that persists Managed Business
     // Number, the £9.99 charge and 1,000 routing minutes before OFFERED.
-    // Not applied on DEV. Do not apply it until the owner approves this file.
-    // It does not send mail, change a live price, or replay 20261130140000,
+    // Applied to DEV. Do not replay. Do not apply it to Production. It does
+    // not send mail, change a live price, or replay 20261130140000,
     // 20261218230000, or 20261220120000.
     version: "20261220180000",
     filename: "20261220180000_telloya_prepare_offer_managed_number_v1.sql",
     step: "Telloya prepare offer Managed Business Number",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2672,15 +2672,15 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Forward-only offer-mail amount validation, HTML/text composition, and a
-    // staff-authorised read-only readiness RPC. Not applied on DEV. Do not
-    // apply it until the owner approves this file. It does not send mail,
-    // change a live price, queue email, or replay 20261201120000,
-    // 20261220120000, or 20261220180000.
+    // staff-authorised read-only readiness RPC. Applied to DEV. Do not replay.
+    // Do not apply it to Production. It does not send mail, change a live
+    // price, queue email, or replay 20261201120000, 20261220120000, or
+    // 20261220180000.
     version: "20261220190000",
     filename: "20261220190000_telloya_offer_mail_managed_number_v1.sql",
     step: "Telloya offer mail Managed Business Number",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2692,17 +2692,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Forward-only customer onboarding eligibility that reuses
     // commercial_offer_classify_v1, plus Managed Business Number services,
     // invitation-bound offer continue, and dual-wording email validation.
-    // Apply SQL before the Customer application that calls
-    // public.customer_portal_invitation_offer_ref_v1. Not applied on DEV.
-    // Do not apply it until the owner approves this file. It does not change
-    // catalogue prices, Stripe, telephony, DEV offer rows, or approved
-    // agreements. Do not replay 20261103120000, 20261202200000,
+    // Applied to DEV. Do not replay. Do not apply it to Production. It does
+    // not change catalogue prices, Stripe, telephony, DEV offer rows, or
+    // approved agreements. Do not replay 20261103120000, 20261202200000,
     // 20261218230000, or 20261220190000.
     version: "20261220200000",
     filename: "20261220200000_customer_offer_eligibility_managed_number_v1.sql",
     step: "Customer offer eligibility Managed Business Number",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2714,12 +2712,13 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Owner-approved Telloya connection agreement TELLOYA-REVIEW-2026-12-20-C.
     // Inserts the approved row and retargets currently effective Telloya
     // plans that still name TELLOYA-REVIEW-2026-11-28-B. Issued offers keep
-    // their snapshotted terms. Not applied on DEV. Do not apply to Production.
+    // their snapshotted terms. Applied to DEV. Do not replay. Do not apply to
+    // Production.
     version: "20261220210000",
     filename: "20261220210000_telloya_connection_agreement_v1.sql",
     step: "Telloya connection agreement",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
@@ -2732,7 +2731,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261221120000_telloya_issued_offer_revision_v1.sql",
     step: "Telloya issued offer revision",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2745,7 +2744,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261221140000_telloya_payment_prepare_managed_number_v1.sql",
     step: "Telloya payment prepare Managed Business Number",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2758,7 +2757,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261221180000_telloya_post_payment_setup_v1.sql",
     step: "Telloya post-payment Setup Centre and payment confirmation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
@@ -2771,7 +2770,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261222120000_telloya_setup_defect_remediation_v1.sql",
     step: "Telloya setup defect remediation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2784,7 +2783,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261222180000_telloya_mbn_provisioning_progress_v1.sql",
     step: "Telloya Managed Business Number provisioning progress",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2797,7 +2796,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261222210000_telloya_dev_test_number_release_v1.sql",
     step: "Telloya DEV test-number release",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2810,7 +2809,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261223120000_telloya_setup_activation_readiness_v1.sql",
     step: "Telloya telephone setup and activation readiness",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2823,7 +2822,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261223140000_telloya_customer_journey_polish_v1.sql",
     step: "Telloya customer journey polish",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2836,7 +2835,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261223180000_telloya_receptionist_reapproval_v1.sql",
     step: "Telloya receptionist reapproval after setup invalidation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2849,7 +2848,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261223200000_telloya_operational_e2e_v1.sql",
     step: "Telloya operational E2E, DEV mail parity, and email brand",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
@@ -2862,7 +2861,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261223210000_telloya_activation_lifecycle_v1.sql",
     step: "Telloya paid entitlement lifecycle and DEV activation confirmation v3",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
@@ -2875,7 +2874,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261224120000_telloya_operational_inbound_caller_v1.sql",
     step: "Telloya operational inbound caller contract",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2888,12 +2887,31 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261224180000_telloya_e2e_remediation_v1.sql",
     step: "Telloya final Twilio E2E remediation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
       category: "Telloya E2E remediation",
       probe: "admin_private.telloya_dev_operational_grant_enforce_due_v1",
+    },
+  },
+  {
+    // Source-only. Distinguishes DEV operational suspension from incomplete
+    // setup in Customer Portal historical reads. Cancellation, a revoked
+    // entitlement and an expired entitlement take precedence over a
+    // SUSPENDED provision and over an activation hold. Do not apply
+    // 20261224200000 to hosted DEV or Production. It does not send mail,
+    // change provider routing, or restart onboarding.
+    version: "20261224200000",
+    filename: "20261224200000_telloya_service_lifecycle_v1.sql",
+    step: "Telloya service lifecycle historical portal reads",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya service lifecycle",
+      probe: "admin_private.customer_portal_telloya_next_action_v1",
     },
   },
 ]
@@ -2907,14 +2925,14 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Newest DEV-applied migration recorded in this manifest is the verified DEV
- * ledger head `20261213210000` (entry 159). Repository migration head is
- * `20261224180000`. `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000`, `20261220200000`, `20261220210000`, `20261221120000`, `20261221140000`, `20261221180000`, `20261222120000`, `20261222180000`, `20261222210000`, `20261223120000`, `20261223140000`, `20261223180000`, `20261223200000`, `20261223210000`, `20261224120000` and `20261224180000` are not applied on DEV.
- * Do not apply it to DEV or Production. `20261213210000` was applied once and must not be replayed. `20261213000000` was applied once to DEV and must not be
+ * ledger head `20261224180000` (entry 181). Repository migration head is
+ * `20261224200000`. `20261224200000` is not applied on DEV. Do not apply it to
+ * DEV or Production. `20261224180000` was applied once and must not be replayed. `20261213210000` was applied once and must not be replayed. `20261213000000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212230000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212150000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261211210000` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
- * pendingMigrations() contains `20261214000000`, `20261214120000`, `20261218230000`, `20261219180000`, `20261220120000`, `20261220180000`, `20261220190000`, `20261220200000`, `20261220210000`, `20261221120000`, `20261221140000`, `20261221180000`, `20261222120000`, `20261222210000`, `20261223120000`, `20261223140000`, `20261223180000`, `20261223200000`, `20261223210000`, `20261224120000` and `20261224180000`. `20261211160000` was applied once and
+ * pendingMigrations() contains `20261224200000`. `20261224180000` was applied once and `20261211160000` was applied once and
  * must not be replayed. `20261210140000`, `20261210120000`,
  * `20261209160000`, and `20261209140000` are applied on DEV and must not be
  * replayed. Do not apply them to Production. Earlier notes that called

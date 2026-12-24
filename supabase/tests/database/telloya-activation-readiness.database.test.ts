@@ -272,7 +272,7 @@ describe("closed Telloya activation readiness", () => {
     expect(await rows<{ next_action: string }>(
       `select admin_private.customer_portal_telloya_next_action_v1('suspended', 'High Street') as next_action`,
     )).toEqual([{
-      next_action: "This Telloya service is suspended. Contact ProfileRelaunch if you need help.",
+      next_action: "This Telloya service is suspended. New calls are paused. Historical calls, enquiries and usage remain available.",
     }])
     const recovered = await command(adaSubscription, adaLocation, "recover")
     expect(recovered).toMatchObject({

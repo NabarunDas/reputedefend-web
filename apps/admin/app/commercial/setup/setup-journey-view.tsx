@@ -416,6 +416,12 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   }
   if (command === "demonstrate" || command === "revise") return <ReceptionistDemonstration item={item} />
   if (command === "connection") return <ConnectionVerification item={item} />
+  if (command === "activation") {
+    return <>
+      <ActivationReadinessList readiness={item.activationReadiness} reference={item.reference} />
+      <TelloyaActivationControls item={item} />
+    </>
+  }
   if (command === null) return null
   return <Notice tone="warning">This step has no form on this page. Reload the customer. Nothing was recorded.</Notice>
 }

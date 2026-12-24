@@ -104,6 +104,62 @@ async function canExecute(role: string, signature: string) {
   return (await rows<{ ok: boolean }>("select has_function_privilege($1, $2, 'EXECUTE') as ok", [role, signature]))[0].ok
 }
 
+async function expectUnauthorizedWorkspace(session: string, locationSelector: string, enquirySel?: string) {
+  expect(await rpc<Json>("customer_portal_telloya_overview_v1", [session, locationSelector, ENV]))
+    .toEqual({ status: "unauthorized" })
+  expect(await rpc<Json>("customer_portal_telloya_calls_v1", [session, locationSelector, ENV, 25, 0]))
+    .toEqual({ status: "unauthorized" })
+  expect(await rpc<Json>("customer_portal_telloya_enquiries_v1", [session, locationSelector, ENV, 25, 0]))
+    .toEqual({ status: "unauthorized" })
+  expect(await rpc<Json>("customer_portal_telloya_usage_v1", [session, locationSelector, ENV]))
+    .toEqual({ status: "unauthorized" })
+  if (enquirySel) {
+    expect(await rpc<Json>("customer_portal_telloya_enquiry_v1", [session, enquirySel, ENV]))
+      .toEqual({ status: "unauthorized" })
+  }
+}
+
+async function locationStatuses(customerId: string, locationId: string, selector: string) {
+  const owned = await rows<{ raw_status: string; service_status: string }>(
+    `select raw_status, service_status
+       from admin_private.customer_portal_telloya_authorized_locations_v1($1)
+      where location_id = $2`,
+    [customerId, locationId],
+  )
+  const resolved = await rows<{ raw_status: string; service_status: string }>(
+    `select raw_status, service_status
+       from admin_private.customer_portal_telloya_resolve_location_v1($1, $2)`,
+    [customerId, selector],
+  )
+  return { owned: owned[0], resolved: resolved[0] }
+}
+
+async function seedHistoricalActivity(options: {
+  subscriptionId: string
+  callRef: string
+  callerName: string
+  locationId?: string
+  businessId?: string
+}) {
+  const locationId = options.locationId ?? high
+  const businessId = options.businessId ?? bakery
+  await usageEvent({
+    environment: ENV,
+    providerCallRef: options.callRef,
+    subscriptionId: options.subscriptionId,
+    businessId,
+    locationId,
+    durationSeconds: 90,
+  })
+  return lead({
+    environment: ENV,
+    businessId,
+    locationId,
+    providerCallRef: options.callRef,
+    callerName: options.callerName,
+  })
+}
+
 function assertNoSecrets(payload: unknown) {
   const serialised = JSON.stringify(payload)
   expect(serialised).not.toContain("provider_call_ref")
@@ -519,6 +575,7 @@ describe("customer_portal_telloya workspace reads", () => {
     "admin_private.customer_portal_telloya_usage_v1(text,text,text)",
     "admin_private.customer_portal_telloya_settings_v1(text,text,text)",
     "admin_private.customer_portal_telloya_authorized_locations_v1(uuid)",
+    "admin_private.customer_portal_telloya_historical_access_v1(text,text,uuid)",
     "admin_private.customer_portal_telloya_usage_customer_seconds_v1(uuid,timestamptz,timestamptz,text)",
   ]
 
@@ -789,6 +846,220 @@ describe("customer_portal_telloya workspace reads", () => {
     const detail = await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, await enquirySelector(enquiryId), ENV])
     expect(detail.status === "unavailable" || detail.status === "unauthorized").toBe(true)
     if (detail.status === "unavailable") expect(detail.reason).toBe("service_not_active")
+  })
+
+  it("keeps historical calls, enquiries and usage after DEV operational suspension", async () => {
+    const seeded = await seedActiveLocation({
+      binding: "bindPortalSuspendedHistory545",
+      testCall: "callPortalSuspendedHistory545",
+    })
+    const callRef = "call_suspended_history"
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: callRef,
+      subscriptionId: seeded.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 90,
+    })
+    const enquiryId = await lead({
+      environment: ENV,
+      businessId: bakery,
+      locationId: high,
+      providerCallRef: callRef,
+      callerName: "Ada History",
+    })
+    const selector = await enquirySelector(enquiryId)
+    const activeCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const activeEnquiries = await rpc<Json>("customer_portal_telloya_enquiries_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const activeUsage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    const activeDetail = await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, selector, ENV])
+    expect(activeCalls.status).toBe("ready")
+    expect(activeEnquiries.status).toBe("ready")
+    expect(activeUsage.status).toBe("ready")
+    expect(activeDetail.status).toBe("ready")
+    const activeUsageData = activeUsage.usage as Json
+    const activeCallRows = activeCalls.calls as Json[]
+    const activeEnquiryRows = activeEnquiries.enquiries as Json[]
+
+    await db.exec(
+      `update public.service_provisions set state = 'SUSPENDED', suspended_at = now(), live_at = null, suspension_reason = 'DEV operational grant expired. New calls are not admitted.' where entitlement_id = '${seeded.entitlementId}'`,
+    )
+
+    const overview = await rpc<Json>("customer_portal_telloya_overview_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(overview.status).toBe("ready")
+    const data = overview.data as Json
+    expect(data.status).toBe("suspended")
+    expect(String(data.statusLabel)).toMatch(/suspended/i)
+    expect(String(data.nextAction)).toMatch(/New calls are paused/)
+    expect((data.callsHandled as Json).value).toBe(1)
+    expect((data.enquiriesCaptured as Json).value).toBe(1)
+
+    const suspendedCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const suspendedEnquiries = await rpc<Json>("customer_portal_telloya_enquiries_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const suspendedUsage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    const suspendedDetail = await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, selector, ENV])
+    expect(suspendedCalls.status).toBe("ready")
+    expect(suspendedEnquiries.status).toBe("ready")
+    expect(suspendedUsage.status).toBe("ready")
+    expect(suspendedDetail.status).toBe("ready")
+    expect(suspendedCalls.calls).toEqual(activeCallRows)
+    expect(suspendedEnquiries.enquiries).toEqual(activeEnquiryRows)
+    expect((suspendedUsage.usage as Json).usedMinutes).toBe(activeUsageData.usedMinutes)
+    expect((suspendedUsage.usage as Json).remainingMinutes).toBe(activeUsageData.remainingMinutes)
+    expect(JSON.stringify((suspendedUsage.usage as Json).notes)).toMatch(/New calls are paused/)
+    expect((suspendedDetail.enquiry as Json).callerName).toBe("Ada History")
+
+    expect(await rpc<Json>("customer_portal_telloya_enquiry_v1", [samSession, selector, ENV]))
+      .toEqual({ status: "unauthorized" })
+    expect(await rpc<Json>("customer_portal_telloya_calls_v1", [samSession, seeded.locationSelector, ENV, 25, 0]))
+      .toEqual({ status: "unauthorized" })
+
+    await db.exec(`
+      insert into admin_private.telloya_named_operational_grants(
+        environment, subscription_id, location_id, business_id, note, admission_mode,
+        expires_at, authorised_from_e164, authorised_agent_ref, allocated_e164
+      ) values (
+        'dev', '${seeded.subscriptionId}', '${high}', '${bakery}',
+        'Expired DEV operational grant after the test window.', 'direct_dial',
+        now() - interval '1 hour', '+447700900123', 'agent_history_01', '+441632960001'
+      );
+    `)
+
+    const expiredGrantCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    expect(expiredGrantCalls.status).toBe("ready")
+    expect(expiredGrantCalls.calls).toEqual(activeCallRows)
+
+    await db.exec(
+      `update admin_private.telloya_named_operational_grants
+          set expires_at = now() + interval '1 day'
+        where subscription_id = '${seeded.subscriptionId}'
+          and location_id = '${high}'`,
+    )
+    await allowLive()
+    await db.exec(
+      `update public.service_provisions
+          set state = 'LIVE', live_at = now(), suspended_at = null, suspension_reason = null
+        where entitlement_id = '${seeded.entitlementId}'`,
+    )
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [seeded.entitlementId],
+    )).toEqual([{ state: "LIVE" }])
+
+    const recoveredOverview = await rpc<Json>("customer_portal_telloya_overview_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(recoveredOverview.status).toBe("ready")
+    const recoveredData = recoveredOverview.data as Json
+    expect(["active", "pilot"]).toContain(recoveredData.status)
+    expect((recoveredData.callsHandled as Json).value).toBe(1)
+    expect((recoveredData.enquiriesCaptured as Json).value).toBe(1)
+
+    const recoveredCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const recoveredEnquiries = await rpc<Json>("customer_portal_telloya_enquiries_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const recoveredUsage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    const recoveredDetail = await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, selector, ENV])
+    expect(recoveredCalls.status).toBe("ready")
+    expect(recoveredEnquiries.status).toBe("ready")
+    expect(recoveredUsage.status).toBe("ready")
+    expect(recoveredDetail.status).toBe("ready")
+    expect(recoveredCalls.calls).toEqual(activeCallRows)
+    expect(recoveredEnquiries.enquiries).toEqual(activeEnquiryRows)
+    expect((recoveredUsage.usage as Json).usedMinutes).toBe(activeUsageData.usedMinutes)
+    expect((recoveredUsage.usage as Json).remainingMinutes).toBe(activeUsageData.remainingMinutes)
+    expect((recoveredDetail.enquiry as Json).callerName).toBe("Ada History")
+  })
+
+  it("denies revoked entitlement even when the provision is SUSPENDED", async () => {
+    const seeded = await seedActiveLocation({
+      binding: "bindPortalRevokedSuspended545",
+      testCall: "callPortalRevokedSuspended545",
+    })
+    const enquiryId = await seedHistoricalActivity({
+      subscriptionId: seeded.subscriptionId,
+      callRef: "call_revoked_suspended",
+      callerName: "Revoked Caller",
+    })
+    const selector = await enquirySelector(enquiryId)
+    await db.exec(
+      `update public.service_provisions
+          set state = 'SUSPENDED', suspended_at = now(), live_at = null,
+              suspension_reason = 'DEV operational grant expired. New calls are not admitted.'
+        where entitlement_id = '${seeded.entitlementId}'`,
+    )
+    await db.query(
+      `update public.product_entitlements
+          set state = 'REVOKED', revoked_at = now(), revoked_by = $2,
+              revocation_reason = 'Access was withdrawn after a commercial review.'
+        where id = $1`,
+      [seeded.entitlementId, actor],
+    )
+    const statuses = await locationStatuses(alex, high, seeded.locationSelector)
+    expect(statuses.owned).toMatchObject({ raw_status: "cancelled", service_status: "ended" })
+    expect(statuses.resolved).toMatchObject({ raw_status: "cancelled", service_status: "ended" })
+    await expectUnauthorizedWorkspace(alexSession, seeded.locationSelector, selector)
+    await expectUnauthorizedWorkspace(samSession, seeded.locationSelector, selector)
+  })
+
+  it("denies a cancelled subscription even when an activation hold is suspended", async () => {
+    const seeded = await seedActiveLocation({
+      binding: "bindPortalCanceledHold545",
+      testCall: "callPortalCanceledHold545",
+    })
+    const enquiryId = await seedHistoricalActivity({
+      subscriptionId: seeded.subscriptionId,
+      callRef: "call_canceled_hold",
+      callerName: "Canceled Caller",
+    })
+    const selector = await enquirySelector(enquiryId)
+    await db.query(
+      `insert into admin_private.telloya_activation_controls(
+        environment, subscription_id, location_id, business_id, state, live
+      ) values ('dev', $1, $2, $3, 'suspended', false)`,
+      [seeded.subscriptionId, high, bakery],
+    )
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `update public.commercial_subscriptions
+          set state = 'CANCELED', canceled_at = now()
+        where id = $1`,
+      [seeded.subscriptionId],
+    )
+    await db.exec("set local session_replication_role = origin")
+    const statuses = await locationStatuses(alex, high, seeded.locationSelector)
+    expect(statuses.owned).toMatchObject({ raw_status: "cancelled", service_status: "ended" })
+    expect(statuses.resolved).toMatchObject({ raw_status: "cancelled", service_status: "ended" })
+    await expectUnauthorizedWorkspace(alexSession, seeded.locationSelector, selector)
+    await expectUnauthorizedWorkspace(samSession, seeded.locationSelector, selector)
+  })
+
+  it("denies an expired entitlement even when the provision is SUSPENDED", async () => {
+    const seeded = await seedActiveLocation({
+      binding: "bindPortalExpiredSuspended545",
+      testCall: "callPortalExpiredSuspended545",
+    })
+    const enquiryId = await seedHistoricalActivity({
+      subscriptionId: seeded.subscriptionId,
+      callRef: "call_expired_suspended",
+      callerName: "Expired Caller",
+    })
+    const selector = await enquirySelector(enquiryId)
+    await db.exec(
+      `update public.service_provisions
+          set state = 'SUSPENDED', suspended_at = now(), live_at = null,
+              suspension_reason = 'DEV operational grant expired. New calls are not admitted.'
+        where entitlement_id = '${seeded.entitlementId}'`,
+    )
+    await db.query(
+      `update public.product_entitlements
+          set state = 'EXPIRED', eligible_to = now() - interval '1 hour'
+        where id = $1`,
+      [seeded.entitlementId],
+    )
+    const statuses = await locationStatuses(alex, high, seeded.locationSelector)
+    expect(statuses.owned).toMatchObject({ raw_status: "expired", service_status: "ended" })
+    expect(statuses.resolved).toMatchObject({ raw_status: "expired", service_status: "ended" })
+    await expectUnauthorizedWorkspace(alexSession, seeded.locationSelector, selector)
+    await expectUnauthorizedWorkspace(samSession, seeded.locationSelector, selector)
   })
 
   it("reports zero and corrected usage for the trusted environment only", async () => {

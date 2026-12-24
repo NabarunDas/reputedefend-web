@@ -137,6 +137,92 @@ describe("customer setup journey", () => {
     expect(screen.getAllByText(/authorised DEV testing/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/not production live answering/).length).toBeGreaterThan(0)
     expect(screen.queryByText("This service is already live.")).toBeNull()
+    expect(screen.getAllByRole("heading", { name: "Activation readiness" }).length).toBeGreaterThan(0)
+    expect(screen.getByRole("button", { name: "Check readiness for High Street" })).toBeTruthy()
+    expect(screen.queryByText("Return to customer setup")).toBeNull()
+    expect(screen.queryByText("No command opened")).toBeNull()
+  })
+
+  it("keeps activation and recovery controls when activation is the current stage", () => {
+    const locationId = "a033a000-0000-4000-8000-000000000021"
+    render(<SetupJourneyView
+      item={item({
+        nextAction: "Telephone connection verification",
+        checklist: [
+          { key: "payment", label: "Payment", state: "complete" },
+          { key: "preferences", label: "Preferences", state: "complete" },
+          { key: "agent", label: "Agent", state: "complete" },
+          { key: "number", label: "Number", state: "complete" },
+          { key: "test", label: "Test", state: "complete" },
+          { key: "activation", label: "Activation", state: "planned" },
+        ],
+        allocationProgress: { recordedCount: 1, reviewCount: 0, locationCount: 1, locations: [] },
+        forwardingProgress: { sharedCount: 1, reviewCount: 0, draftCount: 0, locationCount: 1, locations: [] },
+        demonstrationProgress: {
+          acceptedCount: 1,
+          changesCount: 0,
+          awaitingCount: 0,
+          locationCount: 1,
+          readyForTelephoneVerification: true,
+          locations: [{
+            locationId,
+            locationName: "High Street",
+            configurationVersion: 1,
+            agentRef: "agent-0021",
+            internalQa: "passed",
+            demonstrationStatus: "completed",
+            arrangedFor: null,
+            completedAt: "2026-12-08T15:20:00.000Z",
+            staffNote: null,
+            demonstrationVersion: 3,
+            acceptanceStatus: "accepted",
+            acceptanceComment: null,
+            provisionVersion: 3,
+          }],
+        },
+        connectionProgress: {
+          verifiedCount: 1,
+          locationCount: 1,
+          forwardingEvidence: "unavailable",
+          dependency: "Telephone connection is recorded.",
+          locations: [],
+        },
+        activationReadiness: {
+          activationPermitted: false,
+          blocker: "live_activation_closed",
+          requirements: [{
+            id: "dev_grant",
+            label: "DEV operational grant",
+            status: "outstanding",
+            explanation: "A named DEV grant is required before this location can admit calls.",
+          }],
+        },
+      })}
+      requestedStage={null}
+      flags={flags}
+    />)
+    expect(screen.getByText("Current step")).toBeTruthy()
+    expect(screen.getAllByRole("heading", { name: "Activation readiness" }).length).toBeGreaterThan(0)
+    expect(screen.getByRole("button", { name: "Check readiness for High Street" })).toBeTruthy()
+    expect(screen.queryByText("Return to customer setup")).toBeNull()
+    expect(screen.queryByText("No command opened")).toBeNull()
+    expect(screen.queryByText("This step has no form on this page.")).toBeNull()
+  })
+
+  it("keeps grant renewal and recovery controls for a suspended service", () => {
+    render(<SetupJourneyView
+      item={item({
+        operationalStatus: "suspended",
+        nextAction: "Manage suspended service",
+        customerDisplay: "Service suspended",
+      })}
+      requestedStage={null}
+      flags={flags}
+    />)
+    expect(screen.getByText("Suspended")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Check readiness for High Street" })).toBeTruthy()
+    expect(screen.queryByText("Return to customer setup")).toBeNull()
+    expect(screen.queryByText("No command opened")).toBeNull()
   })
 
   it("replaces forwarding with managed-number routing and still offers a controlled test", () => {

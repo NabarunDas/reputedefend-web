@@ -3139,6 +3139,10 @@ describe("Managed Business Number controlled tests do not require customer forwa
   })
 
   it("keeps command handover contracts through a genuine Managed Business Number journey from payment to blocked activation", async () => {
+    const oakfieldDid = "+441216306954"
+    const dest = "+447700900954"
+    const caller = "+447700900955"
+    const agent = "agent-0021"
     const armed = await pay({ locations: [high], managed: true })
     expect(armed.amount).toBe(8899)
     expect(await rows<{ n: number }>(
@@ -3149,13 +3153,13 @@ describe("Managed Business Number controlled tests do not require customer forwa
     expect(await confirm(armed, high)).toMatchObject({ status: "success", preferenceVersion: 1 })
     expect(await confirm(armed, high, {
       version: 1,
-      patch: { preferences: { greeting: "Thank you for calling Willowbrook Plumbing." } },
+      patch: { preferences: { greeting: "Thank you for calling Oakfield Garage." } },
     })).toMatchObject({ status: "success", preferenceVersion: 2 })
     expect(await confirm(armed, high, {
       version: 2,
-      patch: { preferences: { greeting: "Thank you for calling Willowbrook Plumbing on the High Street." } },
+      patch: { preferences: { greeting: "Thank you for calling Oakfield Garage in Birmingham." } },
     })).toMatchObject({ status: "success", preferenceVersion: 3 })
-    const configured = await configure(armed, high, { preferenceVersion: 3, agentRef: "agent-0021" })
+    const configured = await configure(armed, high, { preferenceVersion: 3, agentRef: agent })
     expect(configured).toMatchObject({
       status: "success",
       preferenceVersion: 3,
@@ -3173,8 +3177,8 @@ describe("Managed Business Number controlled tests do not require customer forwa
     })
     const allocated = await allocate(armed, high, {
       preferenceVersion: 3,
-      e164: "+441632960809",
-      agentRef: "agent-0021",
+      e164: oakfieldDid,
+      agentRef: agent,
     })
     expect(allocated).toMatchObject({
       status: "success",
@@ -3200,42 +3204,86 @@ describe("Managed Business Number controlled tests do not require customer forwa
     expect((queued?.checklist as Row[]).find(step => step.key === "number")?.label).toBe("Telephone number and forwarding")
     expect((await provisionSnapshot(high)).state).toBe("FORWARDING_REQUIRED")
     expect((await serviceRow(high)).forwarding).toBeNull()
-    const version = (await versions(armed.prepared.subscription)).subscription_version
-    const context = { ...(await managedContext(armed, high)), preferenceVersion: 3 }
-    const request = randomUUID()
-    expect(await rpc<Row>("admin_commercial_prepare_agent_test_call_v1", [
-      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "prepared", attemptState: "INTENT_RECORDED" })
-    expect(await rpc<Row>("admin_commercial_claim_agent_test_creation_v1", [
-      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({ status: "claimed", attemptState: "CREATION_IN_PROGRESS" })
-    expect(await rpc<Row>("admin_commercial_record_agent_test_creation_v1", [
-      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(createdRecord("callmbnjour1")),
-    ])).toMatchObject({ status: "recorded", attemptState: "PROVIDER_CREATED" })
-    expect(await rpc<Row>("admin_commercial_bind_agent_test_call_v1", [
-      adminToken, request, armed.prepared.subscription, version, "dev", JSON.stringify(context),
-    ])).toMatchObject({
-      status: "success",
-      attemptState: "BOUND",
-      callId: "callmbnjour1",
-      provisionState: "FORWARDING_REQUIRED",
-    })
-    const binding = (await rows<{ bound_at: string | Date }>(
-      `select bound_at from admin_private.commercial_agent_test_bindings where provider_call_id = 'callmbnjour1'`,
-    ))[0]
-    const started = binding.bound_at instanceof Date ? binding.bound_at.toISOString() : new Date(binding.bound_at).toISOString()
-    const ended = new Date(Date.parse(started) + 60_000).toISOString()
-    expect(await verify(armed, high, {
-      preferenceVersion: 3,
-      instructionId: null,
-      instructionVersion: 0,
-      evidence: { callId: "callmbnjour1", agentId: "agent-0021", agentVersion: 4, startedAt: started, endedAt: ended },
-    })).toMatchObject({
-      evidenceOutcome: "VERIFIED_PASSED",
-      provisionState: "AWAITING_CONFIRMATION",
-      forwardingVerified: false,
-      testPassed: true,
-      nextAction: "Record forwarding instructions",
+    expect(await rpc<Row>("telloya_managed_number_setup_command_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, 0,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: dest,
+        assignedNumberE164: oakfieldDid,
+        providerAllocationRef: "T750067",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])).toMatchObject({ status: "success", recordVersion: 1 })
+    expect(await rpc<Row>("telloya_managed_routing_verify_provider_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, 1,
+      JSON.stringify({
+        locationId: high,
+        assignedE164: oakfieldDid,
+        agentRef: agent,
+        agentVersion: 1,
+        inboundContext: "voipline-inbound-test",
+        canonicalExtension: "441216306954",
+        voiplineEndpoint: "voipline-outbound",
+        retellEndpoint: "retell-rd",
+        inboundWebhookUrl: "https://example.test/api/webhooks/retell",
+        attestation: "Operator attested VoIPline/Asterisk inbound context voipline-inbound-test for this dedicated DID.",
+        approveProviderVerification: "true",
+      }),
+    ])).toMatchObject({ status: "ok", verified: true, source: "asterisk_voipline_attested", live: false })
+    expect(await rpc<Row>("telloya_managed_routing_open_test_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, 1,
+      JSON.stringify({ locationId: high, approvedCaller: caller }),
+    ])).toMatchObject({ status: "ok", allocatedE164: oakfieldDid, controlledTest: true, live: false })
+    expect(await rpc<Row>("telloya_managed_routing_admit_v1", [{
+      environment: "dev",
+      purpose: "operational",
+      numberE164: oakfieldDid,
+      callId: "call_mbn_jour_mobile",
+      fromNumber: caller,
+      withheld: false,
+    }])).toMatchObject({ action: "ring_mobile", reason: "controlled_setup", controlledTest: true })
+    expect(await rpc<Row>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_mbn_jour_mobile",
+      subscriptionId: armed.prepared.subscription,
+      numberE164: oakfieldDid,
+      callId: "call_mbn_jour_mobile",
+      billableSeconds: 40,
+      carrierBillableSeconds: 40,
+      outcome: "accepted",
+      controlledTest: true,
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:00:40.000Z",
+    }])).toMatchObject({ status: "success", minutes: 0, controlledTest: true })
+    expect(await rpc<Row>("telloya_managed_routing_admit_v1", [{
+      environment: "dev",
+      purpose: "operational",
+      numberE164: oakfieldDid,
+      callId: "call_mbn_jour_ai",
+      fromNumber: caller,
+      withheld: false,
+    }])).toMatchObject({ action: "ring_mobile", controlledTest: true })
+    expect(await rpc<Row>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_mbn_jour_ai",
+      subscriptionId: armed.prepared.subscription,
+      numberE164: oakfieldDid,
+      callId: "call_mbn_jour_ai",
+      billableSeconds: 25,
+      carrierBillableSeconds: 25,
+      outcome: "ai",
+      controlledTest: true,
+      startedAt: "2026-12-24T12:02:00.000Z",
+      endedAt: "2026-12-24T12:02:25.000Z",
+    }])).toMatchObject({ status: "success", minutes: 0, controlledTest: true })
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.commercial_agent_test_evidence
+       where subscription_id = $1`,
+      [armed.prepared.subscription],
+    )).toEqual([{ n: 0 }])
+    expect(await rpc<Row>("telloya_managed_routing_evidence_v1", [adminToken, armed.prepared.subscription])).toMatchObject({
+      status: "ready",
+      complete: true,
+      live: false,
     })
     expect((await serviceRow(high)).forwarding).toBeNull()
     expect((await serviceRow(high)).live).toBeNull()

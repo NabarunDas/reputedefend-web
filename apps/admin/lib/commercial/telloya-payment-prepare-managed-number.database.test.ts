@@ -424,7 +424,7 @@ function invoiceFacts(options: {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261225180000_telloya_managed_routing_provider_verify_v1.sql")
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261225200000_telloya_managed_routing_journey_v1.sql")
   expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
   expect(pendingMigrations().at(-1)?.containsDataChange).toBe(false)
   await preparePlatform(db)

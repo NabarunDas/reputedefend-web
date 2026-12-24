@@ -13,6 +13,7 @@ CREATE FUNCTION admin_private.telloya_paid_entitlement_request_v1(
 ) RETURNS uuid
 LANGUAGE sql
 IMMUTABLE
+SET search_path = ''
 AS $$
   SELECT (
     substr(digest, 1, 8) || '-' ||
@@ -194,6 +195,7 @@ CREATE FUNCTION admin_private.telloya_prerequisite_requirement_v1(p_code text)
 RETURNS jsonb
 LANGUAGE sql
 IMMUTABLE
+SET search_path = ''
 AS $$
   SELECT CASE p_code
     WHEN 'subscription' THEN jsonb_build_object(

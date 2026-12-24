@@ -505,7 +505,7 @@ describe("audited admin begin setup", () => {
        where entitlement.commercial_subscription_id = $1 order by entitlement.location_id`,
       [armed.prepared.subscription],
     )
-    expect(states.map(row => row.state)).toEqual(["PENDING", "PENDING"])
+    expect(states.map(row => row.state)).toEqual(["ELIGIBLE", "ELIGIBLE"])
     const queue = await rpc<{ items: Row[] }>("admin_commercial_setup_queue_v1", [adminToken])
     const item = queue?.items.find(entry => entry.reference === armed.prepared.ref)
     expect(item).toMatchObject({
@@ -527,7 +527,7 @@ describe("audited admin begin setup", () => {
     const products = await rpc<Row>("customer_portal_products_v1", [session])
     const text = JSON.stringify(products)
     expect(text).not.toMatch(/"status":"active"/)
-    expect(text).toContain("Telloya is not active yet.")
+    expect(text).toContain("Setup is still in progress")
   })
 
   it("starts a paid Complete subscription without creating Guard coverage", async () => {

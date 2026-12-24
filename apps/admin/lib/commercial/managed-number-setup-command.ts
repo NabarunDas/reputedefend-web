@@ -7,6 +7,7 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
+import { normaliseUkE164 } from "./managed-routing-http"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
@@ -62,6 +63,50 @@ export async function managedNumberSetupCommand(request: NextRequest) {
   }
   if (!isUuid(body.subscriptionId) || !Number.isInteger(body.expectedVersion) || (body.expectedVersion as number) < 0) {
     return reply("Check the managed number details and try again.", 400)
+  }
+  if (body.operation === "open_routing_test") {
+    if (!isUuid(body.locationId) || (body.expectedVersion as number) < 1) {
+      return reply("Check the managed routing test and try again.", 400)
+    }
+    const approvedCaller = typeof body.approvedCaller === "string" ? normaliseUkE164(body.approvedCaller) : null
+    if (!approvedCaller) return reply("Enter the authorised caller in UK or E.164 form.", 400)
+    try {
+      const result = await backend().rpc<Record<string, unknown>>("telloya_managed_routing_open_test_v1", {
+        p_token: tokenHash(auth.token),
+        p_request: key,
+        p_subscription: body.subscriptionId,
+        p_expected_version: body.expectedVersion,
+        p_payload: {
+          locationId: body.locationId,
+          approvedCaller,
+        },
+      })
+      if (result?.status === "unauthorized") return reply("Please sign in again.", 401)
+      if (result?.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+      if (result?.status === "conflict") return reply("This managed number record has changed. Reload the customer before trying again.", 409)
+      if (result?.reason === "not_configured") {
+        return reply("Save a configured assigned number and destination mobile before opening a routing test. Live answering stays off.", 403)
+      }
+      if (result?.reason === "session_open") {
+        return reply("A managed routing test window is already open for this location. Wait for it to expire or finish.", 409)
+      }
+      if (result?.reason === "caller_is_assigned") {
+        return reply("The authorised caller cannot be the dedicated managed number.", 400)
+      }
+      if (result?.status === "denied") return reply("This subscription is not ready for a managed routing test. Live answering stays off.", 403)
+      if (result?.status !== "ok") return reply("The managed routing test could not be opened. Nothing was placed.", 400)
+      return NextResponse.json({
+        message: "A 30-minute managed routing test is open. Call the dedicated number from the authorised caller. This does not consume customer routing minutes, mark the test passed, or turn live answering on.",
+        status: "ready",
+        sessionId: result.sessionId,
+        expiresAt: result.expiresAt,
+        allocatedE164: result.allocatedE164,
+        destinationMobileE164: result.destinationMobileE164,
+        approvedCallerE164: result.approvedCallerE164,
+      }, { headers: privateResponseHeaders })
+    } catch {
+      return reply("Managed routing tests are unavailable until the source-only migration is applied.", 503)
+    }
   }
   try {
     const result = await backend().rpc<Record<string, unknown>>("telloya_managed_number_setup_command_v1", {

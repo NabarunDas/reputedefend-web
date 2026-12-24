@@ -10,6 +10,7 @@ import {
   type InboundAdmissionEnvironment,
   type InboundReservationResult,
 } from "./inbound-admission"
+import { normaliseUkE164 } from "./managed-routing-http"
 
 const PHONE = /^\+[1-9][0-9]{7,14}$/
 const CALL_ID = /^[A-Za-z0-9_-]{8,128}$/
@@ -25,16 +26,18 @@ export type ParsedManagedRoutingAdmitRequest = {
 export function parseManagedRoutingAdmitRequest(value: unknown): ParsedManagedRoutingAdmitRequest | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const row = value as Record<string, unknown>
-  if (typeof row.numberE164 !== "string" || !PHONE.test(row.numberE164)) return null
+  const numberE164 = typeof row.numberE164 === "string" ? normaliseUkE164(row.numberE164) : null
+  if (!numberE164 || !PHONE.test(numberE164)) return null
   if (typeof row.callId !== "string" || !CALL_ID.test(row.callId)) return null
   const withheld = row.withheld === true
   let fromNumber: string | null = null
   if (!withheld && row.fromNumber != null) {
-    if (typeof row.fromNumber !== "string" || !PHONE.test(row.fromNumber)) return null
-    fromNumber = row.fromNumber
+    if (typeof row.fromNumber !== "string") return null
+    fromNumber = normaliseUkE164(row.fromNumber)
+    if (!fromNumber || !PHONE.test(fromNumber)) return null
   }
   return {
-    numberE164: row.numberE164,
+    numberE164,
     callId: row.callId,
     fromNumber,
     withheld,

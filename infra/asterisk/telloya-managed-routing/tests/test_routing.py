@@ -71,7 +71,10 @@ class DialStringTests(unittest.TestCase):
     def test_privacy_never_fabricates_a_number(self) -> None:
         self.assertTrue(is_withheld("anonymous"))
         self.assertTrue(is_withheld("", "id"))
+        self.assertTrue(is_withheld("", "prohibited"))
+        self.assertTrue(is_withheld("unavailable", "id;user"))
         self.assertFalse(is_withheld("+447700900111"))
+        self.assertEqual(mobile_dial_string("+447700900444"), "PJSIP/+447700900444@voipline-outbound")
 
 
 class ClientTests(unittest.TestCase):
@@ -104,6 +107,7 @@ class ClientTests(unittest.TestCase):
             )
             payload = posted.call_args.args[1]
             self.assertEqual(payload["fromNumber"], "+447700900111")
+            self.assertEqual(payload["purpose"], "operational")
         self.assertEqual(result["action"], "unavailable")
         self.assertFalse(result.get("admitAi"))
 
@@ -192,6 +196,43 @@ class SpoolTests(unittest.TestCase):
             second.join()
             self.assertEqual(errors, [])
             self.assertTrue((directory / "evt_concurrent_01.json").exists())
+
+    def test_drain_does_not_hold_the_lock_during_http(self) -> None:
+        event = {
+            "eventId": "evt_lock_http01",
+            "subscriptionId": "11111111-1111-4111-8111-111111111111",
+            "numberE164": "+441632960444",
+            "callId": "call_lock01",
+            "billableSeconds": 0,
+            "carrierBillableSeconds": 12,
+            "controlledTest": True,
+            "outcome": "missing_dtmf",
+            "startedAt": "2026-12-24T12:00:00.000Z",
+            "endedAt": "2026-12-24T12:00:12.000Z",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            enqueue(directory, event)
+            during_post = {"enqueued": False}
+
+            def post(_config, payload):
+                enqueue(directory, {**event, "eventId": "evt_lock_http02"})
+                during_post["enqueued"] = (directory / "evt_lock_http02.json").exists()
+                self.assertEqual(payload["controlledTest"], True)
+                self.assertEqual(payload["carrierBillableSeconds"], 12)
+                self.assertEqual(payload["billableSeconds"], 0)
+                return {"ok": True}
+
+            self.assertEqual(drain(directory, {"secret": "k" * 32}, post), ["evt_lock_http01"])
+            self.assertTrue(during_post["enqueued"])
+            self.assertTrue((directory / "evt_lock_http02.json").exists())
+
+    def test_decision_to_hangup_payload_keeps_carrier_seconds_off_allowance(self) -> None:
+        self.assertEqual(mobile_allowance_seconds("accepted", 73), 73)
+        self.assertEqual(mobile_carrier_seconds(73), 73)
+        self.assertEqual(mobile_allowance_seconds("missing_dtmf", 12), 0)
+        self.assertEqual(mobile_carrier_seconds(12), 12)
+        self.assertEqual(routing_event_id("call_seq_0001"), "evt_call_seq_0001_mobile")
 
 
 class RegisterTests(unittest.TestCase):

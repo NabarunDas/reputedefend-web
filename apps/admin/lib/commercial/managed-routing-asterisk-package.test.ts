@@ -32,6 +32,7 @@ describe("Asterisk Managed Business Number package", () => {
     expect(dialplan).toContain("telloya_routing_hangup.py")
     expect(dialplan).not.toMatch(/\+\d{10,}/)
     expect(decisionAgi).not.toContain('os.environ.get("TELLOYA_ASSIGNED_NUMBER")')
+    expect(decisionAgi).not.toContain("TELLOYA_ROUTING_PURPOSE")
     expect(timer).toContain("telloya-routing-drain.service")
   })
 })

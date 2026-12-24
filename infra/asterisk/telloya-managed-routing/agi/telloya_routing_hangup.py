@@ -39,7 +39,8 @@ def main() -> int:
     )
     answered_raw = get_variable("TELLOYA_ANSWEREDTIME") or get_variable("ANSWEREDTIME")
     answered = int(answered_raw) if answered_raw.isdigit() else None
-    allowance = mobile_allowance_seconds(outcome, answered)
+    controlled = get_variable("TELLOYA_CONTROLLED_TEST") == "1"
+    allowance = 0 if controlled else mobile_allowance_seconds(outcome, answered)
     carrier = mobile_carrier_seconds(answered)
     ended = int(time.time())
     started = ended - max(allowance, carrier, 0)
@@ -49,8 +50,10 @@ def main() -> int:
         "numberE164": number,
         "callId": call_id,
         "billableSeconds": allowance,
+        "allowanceSeconds": allowance,
         "carrierBillableSeconds": carrier,
         "outcome": outcome,
+        "controlledTest": controlled,
         "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
         "endedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ended)),
     }

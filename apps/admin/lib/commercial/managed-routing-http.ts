@@ -16,6 +16,18 @@ const E164 = /^\+[1-9]\d{7,14}$/
 const CALL_ID = /^[A-Za-z0-9_-]{8,128}$/
 const UUID = /^[0-9a-f-]{36}$/i
 
+export function normaliseUkE164(presented: string | null | undefined): string | null {
+  const raw = (presented ?? "").trim()
+  if (E164.test(raw)) return raw
+  const kept = raw.replace(/[^\d+]/g, "")
+  if (E164.test(kept)) return kept
+  const digits = raw.replace(/\D/g, "")
+  if (/^0[1-9]\d{8,9}$/.test(digits)) return `+44${digits.slice(1)}`
+  if (/^44[1-9]\d{8,9}$/.test(digits)) return `+${digits}`
+  if (/^0044[1-9]\d{8,9}$/.test(digits)) return `+44${digits.slice(4)}`
+  return null
+}
+
 export type ParsedManagedRoutingDecisionRequest = {
   numberE164: string
   callId: string
@@ -28,7 +40,7 @@ export type ParsedManagedRoutingDecisionRequest = {
 export function parseManagedRoutingDecisionRequest(value: unknown): ParsedManagedRoutingDecisionRequest | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const row = value as Record<string, unknown>
-  if (typeof row.numberE164 !== "string" || !E164.test(row.numberE164)) return null
+  if (typeof row.numberE164 !== "string") return null
   if (typeof row.callId !== "string" || !CALL_ID.test(row.callId)) return null
   const reserveMinutes = row.reserveMinutes == null ? 1 : row.reserveMinutes
   if (typeof reserveMinutes !== "number" || !Number.isInteger(reserveMinutes) || reserveMinutes < 1 || reserveMinutes > 180) {
@@ -37,13 +49,16 @@ export function parseManagedRoutingDecisionRequest(value: unknown): ParsedManage
   const purpose = row.purpose == null ? "operational" : row.purpose
   if (purpose !== "operational" && purpose !== "controlled_setup") return null
   const withheld = row.withheld === true
+  const numberE164 = normaliseUkE164(row.numberE164)
+  if (!numberE164) return null
   let fromNumber: string | null = null
   if (!withheld) {
-    if (typeof row.fromNumber !== "string" || !E164.test(row.fromNumber)) return null
-    fromNumber = row.fromNumber
+    if (typeof row.fromNumber !== "string") return null
+    fromNumber = normaliseUkE164(row.fromNumber)
+    if (!fromNumber) return null
   }
   return {
-    numberE164: row.numberE164,
+    numberE164,
     callId: row.callId,
     reserveMinutes,
     purpose,

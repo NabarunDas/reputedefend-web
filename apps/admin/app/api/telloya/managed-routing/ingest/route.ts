@@ -32,16 +32,27 @@ export async function POST(request: NextRequest) {
   const event = parseManagedRoutingUsageEvent(parsed)
   if (!event) return reply("Invalid usage event.", 400)
   try {
-    const result = await backend().rpc<{ status?: string; duplicate?: boolean; minutes?: number }>(
-      "telloya_managed_routing_ingest_v1",
+    const result = await backend().rpc<{
+      status?: string
+      duplicate?: boolean
+      minutes?: number
+      carrierSeconds?: number
+      controlledTest?: boolean
+    }>(
+      "telloya_managed_routing_ingest_event_v1",
       {
-        p_event_id: event.eventId,
-        p_subscription: event.subscriptionId,
-        p_number_e164: event.numberE164,
-        p_billable_seconds: event.billableSeconds,
-        p_started_at: event.startedAt,
-        p_ended_at: event.endedAt,
-        p_call_id: event.callId,
+        p_payload: {
+          eventId: event.eventId,
+          subscriptionId: event.subscriptionId,
+          numberE164: event.numberE164,
+          callId: event.callId,
+          billableSeconds: event.billableSeconds,
+          carrierBillableSeconds: event.carrierBillableSeconds,
+          outcome: event.outcome,
+          controlledTest: event.controlledTest,
+          startedAt: event.startedAt,
+          endedAt: event.endedAt,
+        },
       },
     )
     if (result?.status === "success") {
@@ -49,6 +60,9 @@ export async function POST(request: NextRequest) {
         ok: true,
         duplicate: result.duplicate === true,
         minutes: result.minutes ?? billableRoutingMinutes(event.billableSeconds),
+        carrierSeconds: result.carrierSeconds ?? event.carrierBillableSeconds,
+        controlledTest: result.controlledTest === true || event.controlledTest,
+        overageCharged: false,
       })
     }
     if (result?.status === "conflict") return reply("Event conflict.", 409)

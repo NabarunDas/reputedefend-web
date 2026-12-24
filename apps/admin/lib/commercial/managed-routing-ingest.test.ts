@@ -39,7 +39,29 @@ describe("managed routing ingest contract", () => {
       endedAt: "2026-12-18T10:01:01.000Z",
     })
     expect(event?.billableSeconds).toBe(61)
+    expect(event?.carrierBillableSeconds).toBe(61)
+    expect(event?.controlledTest).toBe(false)
     expect(billableRoutingMinutes(61)).toBe(2)
     expect(parseManagedRoutingUsageEvent({ ...event, billableSeconds: -1 })).toBeNull()
+  })
+
+  it("zeros customer allowance on a controlled-test event while keeping carrier seconds", () => {
+    const event = parseManagedRoutingUsageEvent({
+      eventId: "evt_ctrl-1234",
+      subscriptionId: "11111111-1111-4111-8111-111111111111",
+      numberE164: "+447700900123",
+      billableSeconds: 40,
+      carrierBillableSeconds: 40,
+      controlledTest: true,
+      outcome: "accepted",
+      startedAt: "2026-12-18T10:00:00.000Z",
+      endedAt: "2026-12-18T10:00:40.000Z",
+    })
+    expect(event).toMatchObject({
+      billableSeconds: 0,
+      carrierBillableSeconds: 40,
+      controlledTest: true,
+      outcome: "accepted",
+    })
   })
 })

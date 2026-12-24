@@ -52,15 +52,6 @@ export async function POST(request: NextRequest) {
   if (!parsed) {
     return reply({ ok: false, message: "Invalid decision request.", action: "unavailable", admitAi: false }, 400)
   }
-  if (parsed.purpose === "operational" && !inboundAdmissionEnabled()) {
-    return reply({
-      ok: false,
-      message: "Inbound admission is closed.",
-      action: "unavailable",
-      admitAi: false,
-      reason: "admission_disabled",
-    }, 503)
-  }
   if (parsed.purpose === "controlled_setup" && lane !== "dev") {
     return reply({
       ok: false,
@@ -71,6 +62,7 @@ export async function POST(request: NextRequest) {
     }, 403)
   }
   try {
+    const purpose = inboundAdmissionEnabled() ? parsed.purpose : "controlled_setup"
     const result = await backend().rpc<Record<string, unknown>>("telloya_managed_routing_admit_v1", {
       p_payload: {
         environment: lane,
@@ -78,12 +70,28 @@ export async function POST(request: NextRequest) {
         callId: parsed.callId,
         fromNumber: parsed.fromNumber,
         withheld: parsed.withheld,
-        purpose: parsed.purpose,
+        purpose,
         reserveMinutes: parsed.reserveMinutes,
       },
     })
-    const presented = presentManagedRoutingDecision({ rpc: result, purpose: parsed.purpose })
-    return reply(decisionHttpBody(presented), presented.httpStatus) // subscriptionId and reason are required by ingest
+    const presented = presentManagedRoutingDecision({
+      rpc: result,
+      purpose: result?.controlledTest === true ? "controlled_setup" : purpose,
+    })
+    if (
+      presented.controlledTest !== true
+      && purpose === "operational"
+      && !inboundAdmissionEnabled()
+    ) {
+      return reply({
+        ok: false,
+        message: "Inbound admission is closed.",
+        action: "unavailable",
+        admitAi: false,
+        reason: "admission_disabled",
+      }, 503)
+    }
+    return reply(decisionHttpBody(presented), presented.httpStatus)
   } catch {
     return reply({
       ok: false,

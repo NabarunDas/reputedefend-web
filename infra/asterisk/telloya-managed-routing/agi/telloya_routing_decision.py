@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -13,7 +12,7 @@ if str(ROOT) not in sys.path:
 
 from telloya_routing.agi_io import get_variable, read_env, set_variable  # noqa: E402
 from telloya_routing.client import RoutingConfigError, decide, load_config  # noqa: E402
-from telloya_routing.did import resolve_assigned_number  # noqa: E402
+from telloya_routing.did import normalise_uk_e164, resolve_assigned_number  # noqa: E402
 from telloya_routing.endpoints import mobile_dial_string, retell_endpoint, voipline_endpoint  # noqa: E402
 from telloya_routing.metering import routing_call_id  # noqa: E402
 from telloya_routing.privacy import is_withheld  # noqa: E402
@@ -38,13 +37,17 @@ def main() -> int:
     )
     number = resolve_assigned_number(presented)
     unique = agi.get("agi_uniqueid") or ""
-    purpose = os.environ.get("TELLOYA_ROUTING_PURPOSE") or "operational"
-    if purpose not in {"operational", "controlled_setup"}:
-        purpose = "operational"
     call_id = routing_call_id(unique)
     caller = get_variable("CALLERID(num)") or agi.get("agi_callerid") or ""
-    privacy = get_variable("CALLERID(pres)") or get_variable("CHANNEL(pjsip,from_privacy)") or ""
+    privacy = (
+        get_variable("CALLERID(pres)")
+        or get_variable("CHANNEL(pjsip,from_privacy)")
+        or get_variable("CHANNEL(pjsip,privacy)")
+        or agi.get("agi_calleridname")
+        or ""
+    )
     withheld = is_withheld(caller, privacy)
+    caller_e164 = None if withheld else normalise_uk_e164(caller)
     voipline = voipline_endpoint()
     retell = retell_endpoint()
     set_variable("TELLOYA_CALLID", call_id)
@@ -60,8 +63,8 @@ def main() -> int:
             config,
             number,
             call_id,
-            purpose,
-            None if withheld else caller,
+            "operational",
+            caller_e164,
             withheld,
         )
     except RoutingConfigError:
@@ -74,7 +77,8 @@ def main() -> int:
     if action == "ring_mobile" and not mobile_dial:
         action = "unavailable"
         destination = ""
-    consume = result.get("consumeRoutingAllowance") is True
+    controlled = result.get("controlledTest") is True
+    consume = (not controlled) and result.get("consumeRoutingAllowance") is True
     settle = action == "ring_mobile" and bool(result.get("subscriptionId"))
     set_variable("TELLOYA_ACTION", action)
     set_variable("TELLOYA_SUBSCRIPTION", str(result.get("subscriptionId") or ""))
@@ -83,7 +87,7 @@ def main() -> int:
     set_variable("TELLOYA_CONSUME", "1" if consume else "0")
     set_variable("TELLOYA_SETTLE", "1" if settle else "0")
     set_variable("TELLOYA_ADMIT_AI", "1" if result.get("admitAi") is True else "0")
-    set_variable("TELLOYA_CONTROLLED_TEST", "1" if result.get("controlledTest") is True else "0")
+    set_variable("TELLOYA_CONTROLLED_TEST", "1" if controlled else "0")
     return 0
 
 

@@ -240,7 +240,7 @@ function acceptPayload(offer: Result) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261225120000_telloya_managed_routing_admit_v1.sql")
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261225140000_telloya_managed_routing_settlement_v1.sql")
   expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
   expect(pendingMigrations().at(-1)?.containsDataChange).toBe(false)
   await preparePlatform(db)

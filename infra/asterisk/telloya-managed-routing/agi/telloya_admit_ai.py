@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
 
 from telloya_routing.agi_io import get_variable, read_env, set_variable  # noqa: E402
 from telloya_routing.client import RoutingConfigError, admit_ai, load_config  # noqa: E402
+from telloya_routing.did import normalise_uk_e164  # noqa: E402
 from telloya_routing.privacy import is_withheld  # noqa: E402
 
 
@@ -20,11 +21,17 @@ def main() -> int:
     number = get_variable("TELLOYA_ASSIGNED_NUMBER") or agi.get("agi_dnid") or ""
     call_id = get_variable("TELLOYA_CALLID")
     caller = get_variable("CALLERID(num)") or agi.get("agi_callerid") or ""
-    privacy = get_variable("CALLERID(pres)") or ""
+    privacy = (
+        get_variable("CALLERID(pres)")
+        or get_variable("CHANNEL(pjsip,from_privacy)")
+        or get_variable("CHANNEL(pjsip,privacy)")
+        or ""
+    )
     withheld = is_withheld(caller, privacy)
+    caller_e164 = None if withheld else normalise_uk_e164(caller)
     try:
         config = load_config()
-        result = admit_ai(config, number, call_id, None if withheld else caller, withheld)
+        result = admit_ai(config, number, call_id, caller_e164, withheld)
     except RoutingConfigError:
         result = {"admitted": False}
     admitted = result.get("admitted") is True

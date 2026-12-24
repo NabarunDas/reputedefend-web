@@ -31,6 +31,18 @@ describe("managed routing HTTP contract", () => {
       callId: "call_abc12345",
       fromNumber: "+447700900111",
     })).toBeNull()
+    expect(parseManagedRoutingDecisionRequest({
+      numberE164: "01632960444",
+      callId: "call_abc12345",
+      fromNumber: "07700900111",
+    })).toEqual({
+      numberE164: "+441632960444",
+      callId: "call_abc12345",
+      reserveMinutes: 1,
+      purpose: "operational",
+      fromNumber: "+447700900111",
+      withheld: false,
+    })
   })
 
   it("exposes subscriptionId and reason on an authorised mobile ring", () => {

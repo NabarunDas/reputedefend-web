@@ -58,6 +58,62 @@ export function safeDiagnosticReason(code: string | null | undefined): string {
   return code && SAFE_REASON.test(code) ? code : "rejected_schema"
 }
 
+const SAFE_ADMISSION_REASONS = new Set([
+  "admitted",
+  "admission_closed",
+  "admission_disabled",
+  "agent_unverified",
+  "agent_version_unpinned",
+  "allow_included",
+  "allow_overage",
+  "allowance_exhausted",
+  "already_reserved",
+  "attempt_already_bound",
+  "conflict",
+  "cross_tenant",
+  "customer_scope_required",
+  "database_unavailable",
+  "denied",
+  "direct_test",
+  "excluded",
+  "grant_expired",
+  "grant_identity",
+  "grant_number",
+  "grant_required",
+  "internal_admin_web_call",
+  "invalid_billing_period",
+  "location_release_closed",
+  "location_suspended",
+  "missing_event_timestamp",
+  "no_open_test",
+  "operational_release_closed",
+  "provider_admission_unverified",
+  "provider_fail_open_unverified",
+  "provider_response_invalid",
+  "provision_inactive",
+  "rejected_payload",
+  "rejected_signature",
+  "replay",
+  "spending_cap_exhausted",
+  "subscription_absent",
+  "subscription_inactive",
+  "subscription_unpaid",
+  "unauthorised_caller",
+  "unexpected_caller",
+  "unknown_admission",
+  "unknown_number",
+  "window_already_bound",
+  "wrong_environment",
+  "wrong_lane",
+])
+
+export function safeAdmissionRefusalReason(reason: string | null | undefined, outcome: string): string {
+  if (reason && SAFE_ADMISSION_REASONS.has(reason)) return reason
+  const outcomeCode = outcome.replace(/[^a-z0-9_]/g, "_").slice(0, 64)
+  if (SAFE_ADMISSION_REASONS.has(outcomeCode)) return outcomeCode
+  return "denied"
+}
+
 export function safeCallRef(value: string | null | undefined): string {
   return value && SAFE_CALL.test(value) ? value : "invalid"
 }

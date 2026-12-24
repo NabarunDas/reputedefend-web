@@ -22,6 +22,7 @@ import { migrationChain } from "../recovery/manifest"
 import { platformPrelude } from "../recovery/harness"
 import { unavailableStorageError } from "../auth/backend"
 import { renderTelloyaControlledTestNotice, telloyaTestNoticeFingerprint } from "../../../../lib/email/telloya-test-notice"
+import { inboundWebhookCallBody } from "./inbound-admission"
 import { handleRetellWebhook, type VoiceRpc } from "./retell-webhook"
 import { VoiceIntegrationHealth } from "../../app/operations/telloya/voice-health"
 import type { VoiceHealth, VoiceHealthCall } from "./voice-health"
@@ -41,6 +42,7 @@ const PLAN = "33333333-3333-4333-8333-333333333331"
 const AGREEMENT = "66666666-6666-4666-8666-666666666661"
 const CONDITIONS = "77777777-7777-4777-8777-777777777771"
 const SUB_A = "44444444-4444-4444-8444-444444444441"
+const ENTITLEMENT = "55555555-5555-4555-8555-555555555551"
 const NUMBER = "+441632960010"
 const CALLER = "+447700900111"
 const AGENT = "agent_ops_a"
@@ -115,6 +117,7 @@ function lifecycle(event: string, callId: string, admissionRef: string) {
     call: {
       call_id: callId,
       agent_id: AGENT,
+      agent_version: 0,
       call_type: "phone_call",
       direction: "inbound",
       to_number: NUMBER,
@@ -777,5 +780,202 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     expect(hiddenTokenMarkup).toContain("Observed admission")
     expect(hiddenTokenMarkup).not.toContain(boundToken)
     expect(hiddenTokenMarkup).not.toMatch(/adm_[0-9a-f]{32}/i)
+  })
+
+  it("admits one signed DEV customer-phone call through the parser and records usage and an enquiry", async () => {
+    logs.length = 0
+    const inboundEnv = {
+      TELLOYA_VOICE_WEBHOOK_ENABLED: "true",
+      TELLOYA_RETELL_DEV_API_KEY: KEY,
+      TELLOYA_INBOUND_ADMISSION_ENABLED: "true",
+    }
+    await psql(`
+      update admin_private.commercial_telephone_test_sessions
+      set status = 'expired'
+      where allocated_e164 = '${NUMBER}' and status = 'open';
+      alter table public.service_provisions drop constraint if exists service_provisions_live_closed;
+      set session_replication_role = replica;
+      update public.commercial_subscriptions
+        set state = 'ACTIVE',
+            current_period_start = '2026-11-01T00:00:00Z',
+            current_period_end = '2027-01-01T00:00:00Z'
+        where id = '${SUB_A}';
+      insert into public.product_entitlements(
+        id, business_id, location_id, component_code, source_kind, commercial_subscription_id, state,
+        eligible_from, eligible_to
+      ) values (
+        '${ENTITLEMENT}', '${BUSINESS}', '${LOCATION}', 'TELLOYA', 'COMMERCIAL_SUBSCRIPTION', '${SUB_A}',
+        'ELIGIBLE', '2026-11-01T00:00:00Z', '2027-01-01T00:00:00Z'
+      );
+      insert into public.service_provisions(entitlement_id, business_id, location_id, state, live_at)
+      values ('${ENTITLEMENT}', '${BUSINESS}', '${LOCATION}', 'LIVE', now());
+      set session_replication_role = origin;
+      insert into admin_private.commercial_operational_releases(environment, purpose, note)
+      values ('dev', 'customer_phone', 'Disposable operational release for the signed webhook.');
+      insert into admin_private.telloya_location_operational_releases(
+        environment, subscription_id, location_id, business_id, note
+      ) values (
+        'dev', '${SUB_A}', '${LOCATION}', '${BUSINESS}', 'Disposable location release for the signed webhook.'
+      );
+      insert into admin_private.telloya_named_operational_grants(
+        environment, subscription_id, location_id, business_id, note, admission_mode,
+        expires_at, authorised_from_e164, authorised_agent_ref, allocated_e164
+      ) values (
+        'dev', '${SUB_A}', '${LOCATION}', '${BUSINESS}',
+        'Disposable named grant for the signed webhook.', 'direct_dial',
+        now() + interval '24 hours', '${CALLER}', '${AGENT}', '${NUMBER}'
+      );
+    `)
+
+    const missing = inboundWebhookCallBody({
+      toNumber: NUMBER,
+      callId: "call_ops_missing_caller",
+      eventTimestamp: Date.now(),
+    })
+    const missingResponse = await handleRetellWebhook(signed(missing), inboundEnv, restBackend())
+    expect(missingResponse.status).toBe(200)
+    await expect(missingResponse.json()).resolves.toEqual({ call_inbound: { reject: true } })
+    expect(logs.join("\n")).toContain("\"reason\":\"unauthorised_caller\"")
+
+    const unauthorised = inboundWebhookCallBody({
+      fromNumber: "+447700900999",
+      toNumber: NUMBER,
+      callId: "call_ops_unauth_caller",
+      eventTimestamp: Date.now(),
+    })
+    const unauthorisedResponse = await handleRetellWebhook(signed(unauthorised), inboundEnv, restBackend())
+    expect(unauthorisedResponse.status).toBe(200)
+    await expect(unauthorisedResponse.json()).resolves.toEqual({ call_inbound: { reject: true } })
+
+    vi.stubEnv("VERCEL_ENV", "production")
+    const productionKey = "synthetic_retell_production_key_lane"
+    const productionBody = inboundWebhookCallBody({
+      fromNumber: CALLER,
+      toNumber: NUMBER,
+      callId: "call_ops_production",
+      eventTimestamp: Date.now(),
+    })
+    const production = await handleRetellWebhook(
+      new NextRequest("https://admin.profilerelaunch.com/api/webhooks/retell", {
+        method: "POST",
+        headers: { "x-retell-signature": signRetellSignature(productionBody, productionKey, String(Date.now())) },
+        body: productionBody,
+      }),
+      {
+        TELLOYA_VOICE_WEBHOOK_ENABLED: "true",
+        TELLOYA_RETELL_PRODUCTION_API_KEY: productionKey,
+        TELLOYA_INBOUND_ADMISSION_ENABLED: "true",
+      },
+      restBackend(),
+    )
+    expect(production.status).toBe(200)
+    await expect(production.json()).resolves.toEqual({ call_inbound: { reject: true } })
+    vi.stubEnv("VERCEL_ENV", "preview")
+    expect(await psql("select count(*) from admin_private.commercial_usage_admissions")).toBe("0")
+    expect(await psql("select count(*) from public.telloya_voice_leads where call_scope = 'customer_phone'")).toBe("0")
+
+    const inbound = inboundWebhookCallBody({
+      fromNumber: CALLER,
+      toNumber: NUMBER,
+      callId: "call_ops_customer_phone",
+      eventTimestamp: Date.now(),
+    })
+    const admitted = await handleRetellWebhook(signed(inbound), inboundEnv, restBackend())
+    expect(admitted.status).toBe(200)
+    const admittedBody = await admitted.json() as {
+      call_inbound?: { override_agent_id?: string; metadata?: { admission_id?: string } }
+    }
+    expect(admittedBody.call_inbound?.override_agent_id).toBe(AGENT)
+    const admissionRef = String(admittedBody.call_inbound?.metadata?.admission_id)
+    expect(admissionRef).toMatch(/^adm_[0-9a-f]{32}$/)
+    expect(await psql(`select decision from admin_private.commercial_usage_admissions where admission_ref = '${admissionRef}'`)).toBe("admitted")
+
+    const started = await handleRetellWebhook(signed(lifecycle("call_started", "call_ops_customer_phone", admissionRef)), inboundEnv, restBackend())
+    expect(started.status).toBe(204)
+    const ended = await handleRetellWebhook(signed(lifecycle("call_ended", "call_ops_customer_phone", admissionRef)), inboundEnv, restBackend())
+    expect(ended.status).toBe(204)
+    const analyzed = JSON.stringify({
+      event: "call_analyzed",
+      call: {
+        call_id: "call_ops_customer_phone",
+        agent_id: AGENT,
+        agent_version: 0,
+        call_type: "phone_call",
+        direction: "inbound",
+        to_number: NUMBER,
+        from_number: CALLER,
+        call_status: "ended",
+        start_timestamp: Date.now() - 90_000,
+        end_timestamp: Date.now() - 1_000,
+        disconnection_reason: "user_hangup",
+        transcript: TRANSCRIPT,
+        recording_url: "https://recordings.example.invalid/secret",
+        metadata: { admission_id: admissionRef },
+        call_analysis: {
+          custom_analysis_data: {
+            caller_name: "Sam Caller",
+            callback_number: CALLER,
+            service_requested: "Boiler repair",
+            job_location: "SW1A 1AA",
+            callback_window: "Tomorrow morning",
+            follow_up_requested: true,
+            information_capture_complete: true,
+          },
+        },
+      },
+    })
+    const analysed = await handleRetellWebhook(signed(analyzed), inboundEnv, restBackend())
+    expect(analysed.status).toBe(204)
+    expect(Number(await psql("select duration_seconds from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_customer_phone'"))).toBeGreaterThanOrEqual(50)
+    expect(await psql("select enquiry_kind from public.telloya_voice_leads where provider_call_ref = 'call_ops_customer_phone'")).toBe("actionable_enquiry")
+    expect(await psql("select call_scope from public.telloya_voice_leads where provider_call_ref = 'call_ops_customer_phone'")).toBe("customer_phone")
+
+    await psql(`
+      update admin_private.telloya_named_operational_grants
+      set expires_at = now() - interval '1 hour'
+      where subscription_id = '${SUB_A}' and location_id = '${LOCATION}' and revoked_at is null
+    `)
+    const expired = inboundWebhookCallBody({
+      fromNumber: CALLER,
+      toNumber: NUMBER,
+      callId: "call_ops_expired_grant",
+      eventTimestamp: Date.now(),
+    })
+    const expiredResponse = await handleRetellWebhook(signed(expired), inboundEnv, restBackend())
+    expect(expiredResponse.status).toBe(200)
+    await expect(expiredResponse.json()).resolves.toEqual({ call_inbound: { reject: true } })
+    expect(logs.join("\n")).toContain("\"reason\":\"grant_expired\"")
+
+    await psql(`
+      insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, request_id
+      ) values (
+        '${SUB_A}', '${CUSTOMER}', '${BUSINESS}', '${LOCATION}', 1, '${NUMBER}', '${AGENT}', 0, '${CALLER}',
+        'DIRECT_REACHABILITY', 'dev', 'open', now() + interval '30 minutes', gen_random_uuid()
+      )
+    `)
+    const controlled = inboundWebhookCallBody({
+      fromNumber: CALLER,
+      toNumber: NUMBER,
+      callId: "call_ops_controlled_after",
+      eventTimestamp: Date.now(),
+    })
+    const controlledResponse = await handleRetellWebhook(signed(controlled), inboundEnv, restBackend())
+    expect(controlledResponse.status).toBe(200)
+    const controlledBody = await controlledResponse.json() as { call_inbound?: { override_agent_id?: string } }
+    expect(controlledBody.call_inbound?.override_agent_id).toBe(AGENT)
+    expect(await psql("select count(*) from admin_private.commercial_usage_events where provider_call_ref = 'call_ops_controlled_after'")).toBe("0")
+
+    const text = logs.join("\n")
+    expect(text).toContain("\"reason\":\"unauthorised_caller\"")
+    expect(text).toContain("\"reason\":\"provider_fail_open_unverified\"")
+    expect(text).not.toContain(CALLER)
+    expect(text).not.toContain(TRANSCRIPT)
+    expect(text).not.toContain(admissionRef)
+    expect(text).not.toContain(KEY)
+    expect(text).not.toContain("recordings.example")
+    expect(text).not.toContain("+447700900999")
   })
 })

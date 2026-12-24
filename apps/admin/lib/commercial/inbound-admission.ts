@@ -233,6 +233,52 @@ export function inboundReservationPayload(input: {
   }
 }
 
+/** Signed call_inbound body. Tests must parse this rather than inventing fromNumber. */
+export function inboundWebhookCallBody(input: {
+  fromNumber?: string | null
+  toNumber: string
+  callId?: string | null
+  eventTimestamp?: number | null
+}): string {
+  const callInbound: Record<string, unknown> = {
+    to_number: input.toNumber,
+  }
+  if (input.fromNumber != null) callInbound.from_number = input.fromNumber
+  if (input.callId) callInbound.call_id = input.callId
+  return JSON.stringify({
+    event: "call_inbound",
+    ...(input.eventTimestamp != null ? { event_timestamp: input.eventTimestamp } : {}),
+    call_inbound: callInbound,
+  })
+}
+
+/**
+ * Builds the operational reserve payload with the same parser the webhook uses.
+ * The authorised caller is approvedCallerE164. fromNumber is not emitted.
+ */
+export function inboundReservationFromWebhook(input: {
+  environment: InboundAdmissionEnvironment
+  fromNumber?: string | null
+  toNumber: string
+  nowMs: number
+  callId?: string | null
+  eventTimestamp?: number | null
+}): InboundReservationPayload {
+  const rawBody = inboundWebhookCallBody({
+    fromNumber: input.fromNumber,
+    toNumber: input.toNumber,
+    callId: input.callId,
+    eventTimestamp: input.eventTimestamp ?? input.nowMs,
+  })
+  const built = inboundReservationPayload({
+    environment: input.environment,
+    rawBody,
+    nowMs: input.nowMs,
+  })
+  if ("error" in built) throw new Error("rejected_payload")
+  return built.payload
+}
+
 /**
  * Reads a later call_started or call_ended event for correlation.
  * The raw body, transcript, recording, and token are not copied.

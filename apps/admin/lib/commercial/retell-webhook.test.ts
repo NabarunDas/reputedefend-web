@@ -389,6 +389,38 @@ describe("Retell operational webhook", () => {
     )
     expect(closed.status).toBe(200)
     await expect(closed.json()).resolves.toEqual({ call_inbound: { reject: true } })
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_operational_diagnostic_v1", expect.objectContaining({
+      p_event_type: "call_inbound",
+      p_reason: "operational_release_closed",
+    }))
+  })
+
+  it("records the allowlisted admission refusal reason instead of only denied", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "commercial_telephone_admission_decision_v1") return { verified: true }
+      if (name === "commercial_operational_reserve_inbound_v1") {
+        return { status: "denied", reason: "unauthorised_caller", billable: false, controlledTest: false }
+      }
+      return {}
+    })
+    const inbound = JSON.stringify({
+      event: "call_inbound",
+      call_inbound: { from_number: "+447700900999", to_number: "+441632960010" },
+    })
+    const response = await handleRetellWebhook(
+      req(inbound, signRetellSignature(inbound, KEY, String(NOW_MS))),
+      { ...enabledEnv, TELLOYA_INBOUND_ADMISSION_ENABLED: "true" },
+    )
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ call_inbound: { reject: true } })
+    const diagnostic = mocks.rpc.mock.calls.find(call => call[0] === "telloya_operational_diagnostic_v1")
+    expect(diagnostic?.[1]).toEqual(expect.objectContaining({
+      p_event_type: "call_inbound",
+      p_reason: "unauthorised_caller",
+    }))
+    expect(JSON.stringify(diagnostic)).not.toContain("+447700900999")
+    expect(JSON.stringify(diagnostic)).not.toContain("from_number")
+    expect(JSON.stringify(diagnostic)).not.toContain("approvedCallerE164")
   })
 
   it("returns 413 for an oversized body without verifying a signature", async () => {

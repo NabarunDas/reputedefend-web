@@ -424,9 +424,9 @@ function invoiceFacts(options: {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261223210000_telloya_activation_lifecycle_v1.sql")
+  expect(pendingMigrations().at(-1)?.filename).toBe("20261224120000_telloya_operational_inbound_caller_v1.sql")
   expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
-  expect(pendingMigrations().at(-1)?.containsDataChange).toBe(true)
+  expect(pendingMigrations().at(-1)?.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

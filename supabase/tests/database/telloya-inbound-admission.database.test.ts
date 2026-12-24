@@ -18,6 +18,7 @@ import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 
+import { inboundReservationFromWebhook } from "../../../apps/admin/lib/commercial/inbound-admission"
 import { applyChain, migrationSql, preparePlatform } from "../../../apps/admin/lib/recovery/harness"
 import { migrationChain } from "../../../apps/admin/lib/recovery/manifest"
 
@@ -83,12 +84,27 @@ function command(seatKey: string, overrides: Record<string, unknown> = {}): Reco
   const label = String(overrides.bodyLabel ?? overrides.providerCallRef ?? "default")
   const rest = { ...overrides }
   delete rest.bodyLabel
+  const fromNumber = "fromNumber" in rest
+    ? (rest.fromNumber as string | null | undefined)
+    : "approvedCallerE164" in rest
+      ? (rest.approvedCallerE164 as string | null | undefined)
+      : "+447700900123"
+  delete rest.fromNumber
+  delete rest.approvedCallerE164
+  const environment = (typeof rest.environment === "string" ? rest.environment : "dev") as "dev" | "production"
+  const now = typeof rest.now === "string" ? rest.now : NOW
+  const toNumber = typeof rest.toNumber === "string" ? rest.toNumber : item[6]
+  const payload = inboundReservationFromWebhook({
+    environment,
+    fromNumber: fromNumber ?? null,
+    toNumber,
+    nowMs: Date.parse(now),
+    callId: typeof rest.providerCallRef === "string" ? rest.providerCallRef : null,
+    eventTimestamp: typeof rest.eventTimestamp === "number" ? rest.eventTimestamp : Date.parse(now),
+  })
   return {
-    environment: "dev",
-    callScope: "customer_phone",
-    toNumber: item[6],
-    fromNumber: "+447700900123",
-    now: NOW,
+    ...payload,
+    now,
     bodySha256: hashFor(`${seatKey}:${label}`),
     ...rest,
   }
@@ -1067,6 +1083,25 @@ describe("operational call admission", () => {
     await db.exec(configSql(seat("B"), "agent_seat_b"))
     await db.exec(configSql(seat("E"), "agent_seat_e"))
     await db.exec(configSql(seat("F"), "agent_seat_f"))
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", {
+      providerCallRef: "call_ops_missing_caller",
+      fromNumber: null,
+    }))).toMatchObject({
+      status: "denied",
+      reason: "unauthorised_caller",
+      billable: false,
+      controlledTest: false,
+    })
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", {
+      providerCallRef: "call_ops_unauth_caller",
+      fromNumber: "+447700900999",
+    }))).toMatchObject({
+      status: "denied",
+      reason: "unauthorised_caller",
+      billable: false,
+      controlledTest: false,
+    })
+    expect(JSON.stringify(command("A", { providerCallRef: "call_ops_parser_shape", fromNumber: "+447700900123" }))).not.toContain("fromNumber")
     const included = await callSql("commercial_operational_reserve_inbound_v1", command("A", { providerCallRef: "call_ops_included" }))
     expect(included).toMatchObject({
       status: "admitted",
@@ -1125,7 +1160,6 @@ describe("operational call admission", () => {
     const blocked = await callSql("commercial_operational_reserve_inbound_v1", command("A", {
       providerCallRef: "call_ops_fallback",
       fromNumber: "+447700900333",
-      approvedCallerE164: "+447700900333",
       eventTimestamp: Date.parse(NOW),
     }))
     expect(blocked).toMatchObject({ status: "denied", reason: "unexpected_caller", billable: false, controlledTest: false })
@@ -1133,7 +1167,6 @@ describe("operational call admission", () => {
     const direct = await callSql("commercial_operational_reserve_inbound_v1", command("A", {
       providerCallRef: "call_ops_direct",
       fromNumber: "+447700900222",
-      approvedCallerE164: "+447700900222",
       eventTimestamp: Date.parse(NOW) + 5,
     }))
     expect(direct).toMatchObject({
@@ -1149,6 +1182,43 @@ describe("operational call admission", () => {
       update admin_private.commercial_telephone_test_sessions
       set status = 'expired'
       where allocated_e164 = '${seat("A")[6]}' and status = 'open'
+    `)
+  })
+
+  it("denies an expired named grant without creating usage", async () => {
+    const admissions = Number((await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_admissions"))[0]?.n ?? 0)
+    await db.exec(`
+      update admin_private.telloya_named_operational_grants
+      set expires_at = now() - interval '1 hour'
+      where subscription_id = '${seat("A")[3]}' and location_id = '${seat("A")[2]}' and revoked_at is null
+    `)
+    expect(await callSql("commercial_operational_reserve_inbound_v1", command("A", {
+      providerCallRef: "call_ops_expired_grant",
+    }))).toMatchObject({
+      status: "denied",
+      reason: "grant_expired",
+      billable: false,
+      controlledTest: false,
+    })
+    expect(await rows<{ n: number }>("select count(*)::int as n from admin_private.commercial_usage_admissions")).toEqual([{ n: admissions }])
+    await db.exec(`
+      update admin_private.telloya_named_operational_grants
+      set expires_at = now() + interval '24 hours',
+          revoked_at = null
+      where subscription_id = '${seat("A")[3]}' and location_id = '${seat("A")[2]}';
+      update admin_private.telloya_location_operational_releases
+      set revoked_at = null
+      where environment = 'dev'
+        and subscription_id = '${seat("A")[3]}'
+        and location_id = '${seat("A")[2]}';
+      set session_replication_role = replica;
+      update public.service_provisions
+      set state = 'LIVE',
+          live_at = now(),
+          suspended_at = null,
+          suspension_reason = null
+      where entitlement_id = '${seat("A")[4]}';
+      set session_replication_role = origin;
     `)
   })
 

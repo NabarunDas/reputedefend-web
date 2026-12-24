@@ -13,6 +13,7 @@ import {
   TELLOYA_ACTIVATION_DEV_SENTENCE,
   TELLOYA_ACTIVATION_LIVE_SENTENCE,
 } from "../../../lib/email/telloya-activation"
+import { inboundReservationFromWebhook } from "../../../apps/admin/lib/commercial/inbound-admission"
 import { applyChain, preparePlatform } from "../../../apps/admin/lib/recovery/harness"
 
 const db = new PGlite()
@@ -104,18 +105,26 @@ async function entitlementEvents(id: string) {
 }
 
 async function inbound(ref: string, extras: Record<string, unknown> = {}): Promise<Result> {
+  const rest = { ...extras }
+  const fromNumber = "fromNumber" in rest
+    ? (rest.fromNumber as string | null | undefined)
+    : caller
+  delete rest.fromNumber
+  delete rest.approvedCallerE164
+  const payload = inboundReservationFromWebhook({
+    environment: "dev",
+    fromNumber: fromNumber ?? null,
+    toNumber: allocated,
+    nowMs: Date.parse("2026-12-23T21:00:00.000Z"),
+    callId: ref,
+  })
   const result = (await rows<{ result: Result }>(
     `select public.commercial_operational_reserve_inbound_v1($1::jsonb) as result`,
     [JSON.stringify({
-      environment: "dev",
-      toNumber: allocated,
-      fromNumber: caller,
-      callScope: "customer_phone",
-      providerCallRef: ref,
-      agentId: agent,
+      ...payload,
       now: "2026-12-23T21:00:00.000Z",
       bodySha256: "a".repeat(64),
-      ...extras,
+      ...rest,
     })],
   ))[0]?.result
   if (!result) throw new Error("inbound returned no row")

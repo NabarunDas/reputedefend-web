@@ -2897,9 +2897,11 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Source-only. Distinguishes DEV operational suspension from incomplete
-    // setup in Customer Portal historical reads. Do not apply 20261224200000
-    // to hosted DEV or Production. It does not send mail, change provider
-    // routing, or restart onboarding.
+    // setup in Customer Portal historical reads. Cancellation, a revoked
+    // entitlement and an expired entitlement take precedence over a
+    // SUSPENDED provision and over an activation hold. Do not apply
+    // 20261224200000 to hosted DEV or Production. It does not send mail,
+    // change provider routing, or restart onboarding.
     version: "20261224200000",
     filename: "20261224200000_telloya_service_lifecycle_v1.sql",
     step: "Telloya service lifecycle historical portal reads",

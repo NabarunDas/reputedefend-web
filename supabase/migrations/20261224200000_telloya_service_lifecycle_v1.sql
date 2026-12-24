@@ -1,7 +1,10 @@
 -- Telloya service lifecycle: Admin activation-stage controls stay out of
 -- this SQL file (application code). This statement restores historical
 -- Customer Portal reads after DEV operational suspension and distinguishes
--- that state from incomplete setup.
+-- that state from incomplete setup. Cancellation, a revoked entitlement,
+-- and an expired entitlement take precedence over a SUSPENDED provision
+-- and over an activation hold. Historical reads stay available only while
+-- the entitlement remains valid.
 -- Source-only. appliedToDev stays false until a human applies this file.
 -- Do not apply 20261224200000 to hosted DEV.
 -- Do not apply 20261224200000 to Production.
@@ -35,6 +38,337 @@ AS $$
     ELSE NULL
   END;
 $$;
+
+-- Ready historical reads need an open entitlement. Cancelled, revoked and
+-- expired entitlements are unauthorized even when a provision is SUSPENDED
+-- or an activation hold is present.
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_historical_access_v1(
+  p_raw_status text,
+  p_service_status text,
+  p_entitlement_id uuid
+)
+RETURNS text
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN p_raw_status = 'cancelled' THEN 'unauthorized'
+    WHEN EXISTS (
+      SELECT 1
+      FROM public.product_entitlements entitlement
+      WHERE entitlement.id = p_entitlement_id
+        AND entitlement.state = 'EXPIRED'
+    ) THEN 'unauthorized'
+    WHEN p_service_status IN ('active', 'pilot', 'suspended') THEN 'ready'
+    ELSE 'unavailable'
+  END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_historical_access_v1(text, text, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.customer_portal_telloya_historical_access_v1(text, text, uuid) IS
+  'Historical Telloya workspace reads: cancelled subscriptions, revoked entitlements and expired entitlements are unauthorized even when a provision is SUSPENDED. A missing billing period stays readable. Suspended stays ready only while the entitlement remains valid. Setup and pending stay unavailable.';
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_authorized_locations_v1(p_customer uuid)
+RETURNS TABLE (
+  location_id uuid,
+  business_id uuid,
+  subscription_id uuid,
+  entitlement_id uuid,
+  location_name text,
+  business_name text,
+  location_selector text,
+  raw_status text,
+  service_status text,
+  plan_label text,
+  period_start timestamptz,
+  period_end timestamptz,
+  included_minutes integer,
+  overage_opt_in boolean,
+  overage_rate_minor integer,
+  overage_cap_minor integer,
+  forwarding_instructed boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  WITH owned AS (
+    SELECT
+      entitlement.location_id,
+      entitlement.business_id,
+      subscription.id AS subscription_id,
+      entitlement.id AS entitlement_id,
+      entitlement.state AS entitlement_state,
+      entitlement.created_at AS entitlement_created_at,
+      COALESCE(NULLIF(btrim(location.location_name), ''), 'This location') AS location_name,
+      business.display_name AS business_name,
+      admin_private.customer_portal_telloya_location_status_v1(
+        plan.status,
+        subscription.state,
+        subscription.grant_kind,
+        subscription.pilot_ends_at,
+        subscription.current_period_end,
+        EXISTS (
+          SELECT 1
+          FROM public.commercial_payment_evidence evidence
+          WHERE evidence.subscription_id = subscription.id
+            AND subscription.current_period_end IS NOT NULL
+            AND evidence.period_end = subscription.current_period_end
+            AND evidence.period_end > pg_catalog.now()
+        ),
+        entitlement.state,
+        entitlement.eligible_to,
+        provision.state,
+        provision.profile_ready_at,
+        provision.agent_configured_at,
+        provision.number_allocated_at,
+        provision.forwarding_instructed_at,
+        provision.customer_confirmed_at,
+        provision.provider_binding_ref IS NOT NULL AND btrim(provision.provider_binding_ref) <> '',
+        provision.provider_test_outcome = 'PASSED'
+          AND provision.provider_test_call_ref IS NOT NULL
+          AND btrim(provision.provider_test_call_ref) <> '',
+        provision.agent_test_passed_at,
+        provision.live_at
+      ) AS raw_status,
+      admin_private.customer_portal_telloya_plan_label_v1(
+        acceptance.plan_tier,
+        plan.tier_code
+      ) AS plan_label,
+      subscription.current_period_start AS period_start,
+      subscription.current_period_end AS period_end,
+      acceptance.included_minutes,
+      acceptance.overage_opt_in,
+      acceptance.overage_rate_minor,
+      acceptance.overage_cap_minor,
+      provision.state AS provision_state,
+      (provision.forwarding_instructed_at IS NOT NULL) AS forwarding_instructed
+    FROM public.product_entitlements entitlement
+    JOIN public.business_memberships membership
+      ON membership.business_id = entitlement.business_id
+     AND membership.customer_id = p_customer
+     AND membership.status = 'verified'
+    JOIN public.businesses business ON business.id = entitlement.business_id
+    JOIN public.locations location
+      ON location.id = entitlement.location_id
+     AND location.business_id = entitlement.business_id
+    JOIN public.commercial_subscriptions subscription
+      ON subscription.id = entitlement.commercial_subscription_id
+     AND subscription.business_id = entitlement.business_id
+     AND subscription.plan_family = 'VOICE'
+     AND subscription.customer_id = p_customer
+    JOIN public.plan_versions plan ON plan.id = subscription.plan_version_id
+    LEFT JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
+    LEFT JOIN public.commercial_offer_acceptances acceptance
+      ON acceptance.subscription_id = subscription.id
+    WHERE entitlement.component_code = 'TELLOYA'
+  ),
+  unambiguous AS (
+    SELECT location_id
+    FROM owned
+    GROUP BY location_id
+    HAVING count(DISTINCT subscription_id) = 1
+  ),
+  chosen AS (
+    SELECT DISTINCT ON (owned.location_id)
+      owned.location_id,
+      owned.business_id,
+      owned.subscription_id,
+      owned.entitlement_id,
+      owned.location_name,
+      owned.business_name,
+      owned.raw_status,
+      owned.plan_label,
+      owned.period_start,
+      owned.period_end,
+      owned.included_minutes,
+      owned.overage_opt_in,
+      owned.overage_rate_minor,
+      owned.overage_cap_minor,
+      owned.provision_state,
+      owned.forwarding_instructed
+    FROM owned
+    JOIN unambiguous ON unambiguous.location_id = owned.location_id
+    ORDER BY owned.location_id,
+      CASE owned.entitlement_state
+        WHEN 'ELIGIBLE' THEN 0
+        WHEN 'PENDING' THEN 1
+        WHEN 'EXPIRED' THEN 2
+        ELSE 3
+      END,
+      owned.entitlement_created_at DESC
+  )
+  SELECT
+    chosen.location_id,
+    chosen.business_id,
+    chosen.subscription_id,
+    chosen.entitlement_id,
+    chosen.location_name,
+    chosen.business_name,
+    admin_private.customer_portal_telloya_location_selector_v1(chosen.location_id) AS location_selector,
+    chosen.raw_status,
+    CASE
+      WHEN chosen.raw_status IN ('cancelled', 'expired') THEN
+        admin_private.customer_portal_telloya_service_status_v1(chosen.raw_status)
+      WHEN EXISTS (
+        SELECT 1
+        FROM admin_private.telloya_activation_controls hold
+        WHERE hold.subscription_id = chosen.subscription_id
+          AND hold.location_id = chosen.location_id
+          AND hold.state = 'suspended'
+      ) OR chosen.provision_state = 'SUSPENDED'
+      THEN 'suspended'
+      WHEN admin_private.telloya_dev_direct_dial_grant_open_v1(chosen.subscription_id, chosen.location_id)
+        AND chosen.provision_state = 'LIVE'
+        AND chosen.forwarding_instructed IS NOT TRUE
+      THEN 'pilot'
+      ELSE admin_private.customer_portal_telloya_service_status_v1(chosen.raw_status)
+    END AS service_status,
+    chosen.plan_label,
+    chosen.period_start,
+    chosen.period_end,
+    chosen.included_minutes,
+    chosen.overage_opt_in,
+    chosen.overage_rate_minor,
+    chosen.overage_cap_minor,
+    chosen.forwarding_instructed
+  FROM chosen;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_authorized_locations_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.customer_portal_telloya_authorized_locations_v1(uuid) IS
+  'Owned Telloya locations. Cancellation, a revoked entitlement and an expired entitlement take precedence over a SUSPENDED provision and over an activation hold. A DEV grant does not keep history available after those closures.';
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_resolve_location_v1(
+  p_customer uuid,
+  p_location_selector text
+)
+RETURNS TABLE (
+  location_id uuid,
+  business_id uuid,
+  subscription_id uuid,
+  entitlement_id uuid,
+  location_name text,
+  business_name text,
+  location_selector text,
+  raw_status text,
+  service_status text,
+  plan_label text,
+  period_start timestamptz,
+  period_end timestamptz,
+  included_minutes integer,
+  overage_opt_in boolean,
+  overage_rate_minor integer,
+  overage_cap_minor integer,
+  forwarding_instructed boolean
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  match_count integer;
+BEGIN
+  IF p_customer IS NULL THEN
+    RETURN;
+  END IF;
+
+  IF p_location_selector IS NULL OR btrim(p_location_selector) = '' THEN
+    RETURN QUERY
+    SELECT
+      loc.location_id,
+      loc.business_id,
+      loc.subscription_id,
+      loc.entitlement_id,
+      loc.location_name,
+      loc.business_name,
+      loc.location_selector,
+      CASE
+        WHEN loc.raw_status IN ('cancelled', 'expired') THEN loc.raw_status
+        WHEN hold.state = 'suspended' THEN 'suspended'
+        ELSE loc.raw_status
+      END,
+      CASE
+        WHEN loc.raw_status IN ('cancelled', 'expired') THEN loc.service_status
+        WHEN hold.state = 'suspended' THEN 'suspended'
+        ELSE loc.service_status
+      END,
+      loc.plan_label,
+      loc.period_start,
+      loc.period_end,
+      loc.included_minutes,
+      loc.overage_opt_in,
+      loc.overage_rate_minor,
+      loc.overage_cap_minor,
+      loc.forwarding_instructed
+    FROM admin_private.customer_portal_telloya_authorized_locations_v1(p_customer) loc
+    LEFT JOIN admin_private.telloya_activation_controls hold
+      ON hold.subscription_id = loc.subscription_id
+     AND hold.location_id = loc.location_id
+    ORDER BY loc.business_name, loc.location_name, loc.location_id
+    LIMIT 1;
+    RETURN;
+  END IF;
+
+  IF p_location_selector !~ '^tl-[0-9a-f]{64}$' THEN
+    RETURN;
+  END IF;
+
+  SELECT count(*)::integer INTO match_count
+  FROM admin_private.customer_portal_telloya_authorized_locations_v1(p_customer) loc
+  WHERE loc.location_selector = p_location_selector;
+
+  IF match_count IS DISTINCT FROM 1 THEN
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    loc.location_id,
+    loc.business_id,
+    loc.subscription_id,
+    loc.entitlement_id,
+    loc.location_name,
+    loc.business_name,
+    loc.location_selector,
+    CASE
+      WHEN loc.raw_status IN ('cancelled', 'expired') THEN loc.raw_status
+      WHEN hold.state = 'suspended' THEN 'suspended'
+      ELSE loc.raw_status
+    END,
+    CASE
+      WHEN loc.raw_status IN ('cancelled', 'expired') THEN loc.service_status
+      WHEN hold.state = 'suspended' THEN 'suspended'
+      ELSE loc.service_status
+    END,
+    loc.plan_label,
+    loc.period_start,
+    loc.period_end,
+    loc.included_minutes,
+    loc.overage_opt_in,
+    loc.overage_rate_minor,
+    loc.overage_cap_minor,
+    loc.forwarding_instructed
+  FROM admin_private.customer_portal_telloya_authorized_locations_v1(p_customer) loc
+  LEFT JOIN admin_private.telloya_activation_controls hold
+    ON hold.subscription_id = loc.subscription_id
+   AND hold.location_id = loc.location_id
+  WHERE loc.location_selector = p_location_selector;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.customer_portal_telloya_resolve_location_v1(uuid, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.customer_portal_telloya_resolve_location_v1(uuid, text) IS
+  'Resolves one authorized Telloya location. Cancellation, a revoked entitlement and an expired entitlement take precedence over a suspended activation control. A closed control does not mark the location active.';
 
 CREATE OR REPLACE FUNCTION admin_private.customer_portal_telloya_overview_v1(
   p_token_hash text,
@@ -84,6 +418,9 @@ BEGIN
   SELECT * INTO selected
   FROM admin_private.customer_portal_telloya_resolve_location_v1(customer, p_location_selector);
   IF selected.location_id IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF admin_private.customer_portal_telloya_historical_access_v1(selected.raw_status, selected.service_status, selected.entitlement_id) = 'unauthorized' THEN
     RETURN jsonb_build_object('status', 'unauthorized');
   END IF;
 
@@ -369,9 +706,14 @@ BEGIN
   lim := admin_private.customer_portal_telloya_clamp_limit_v1(p_limit);
   off := admin_private.customer_portal_telloya_clamp_offset_v1(p_offset);
 
-  -- Historical call lists remain available after DEV operational suspension.
-  -- Setup and pending stay unavailable. Ended, cancelled, and revoked stay unauthorized or unavailable.
-  IF selected.service_status NOT IN ('active', 'pilot', 'suspended') THEN
+  -- Historical call lists remain available after DEV operational suspension
+  -- only while the entitlement remains valid. Cancellation, a revoked
+  -- entitlement and an expired entitlement are unauthorized even when a
+  -- provision is SUSPENDED. Setup and pending stay unavailable.
+  IF admin_private.customer_portal_telloya_historical_access_v1(selected.raw_status, selected.service_status, selected.entitlement_id) = 'unauthorized' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF admin_private.customer_portal_telloya_historical_access_v1(selected.raw_status, selected.service_status, selected.entitlement_id) IS DISTINCT FROM 'ready' THEN
     RETURN jsonb_build_object(
       'status', 'unavailable',
       'reason', 'service_not_active'
@@ -494,7 +836,14 @@ BEGIN
   lim := admin_private.customer_portal_telloya_clamp_limit_v1(p_limit);
   off := admin_private.customer_portal_telloya_clamp_offset_v1(p_offset);
 
-  IF selected.service_status NOT IN ('active', 'pilot', 'suspended') THEN
+  -- Historical enquiry lists remain available after DEV operational
+  -- suspension only while the entitlement remains valid. Cancellation, a
+  -- revoked entitlement and an expired entitlement are unauthorized even
+  -- when a provision is SUSPENDED. Setup and pending stay unavailable.
+  IF admin_private.customer_portal_telloya_historical_access_v1(selected.raw_status, selected.service_status, selected.entitlement_id) = 'unauthorized' THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF admin_private.customer_portal_telloya_historical_access_v1(selected.raw_status, selected.service_status, selected.entitlement_id) IS DISTINCT FROM 'ready' THEN
     RETURN jsonb_build_object(
       'status', 'unavailable',
       'reason', 'service_not_active'
@@ -577,6 +926,7 @@ DECLARE
   sess jsonb;
   customer uuid;
   match_count integer;
+  denied_count integer;
   active_count integer;
   lead_id uuid;
   lead_created_at timestamptz;
@@ -631,6 +981,24 @@ BEGIN
   IF match_count IS DISTINCT FROM 1 THEN
     RETURN jsonb_build_object('status', 'unauthorized');
   END IF;
+  SELECT count(*)::integer INTO denied_count
+  FROM public.telloya_voice_leads lead
+  JOIN admin_private.customer_portal_telloya_authorized_locations_v1(customer) loc
+    ON loc.location_id = lead.location_id
+   AND loc.business_id = lead.business_id
+  WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(lead.id) = p_enquiry_selector
+    AND lead.environment = p_environment
+    AND admin_private.customer_portal_telloya_historical_access_v1(loc.raw_status, loc.service_status, loc.entitlement_id) = 'unauthorized'
+    AND lead.call_scope = 'customer_phone'
+    AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+      lead.id, lead.created_at, lead.summary, lead.finalised
+    )
+    AND admin_private.customer_portal_telloya_lead_authorized_v1(
+      lead.environment, lead.provider_call_ref, lead.business_id, lead.location_id, loc.subscription_id
+    );
+  IF denied_count IS DISTINCT FROM 0 THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
   SELECT count(*)::integer INTO active_count
   FROM public.telloya_voice_leads lead
   JOIN admin_private.customer_portal_telloya_authorized_locations_v1(customer) loc
@@ -638,7 +1006,7 @@ BEGIN
    AND loc.business_id = lead.business_id
   WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(lead.id) = p_enquiry_selector
     AND lead.environment = p_environment
-    AND loc.service_status IN ('active', 'pilot', 'suspended')
+    AND admin_private.customer_portal_telloya_historical_access_v1(loc.raw_status, loc.service_status, loc.entitlement_id) = 'ready'
     AND lead.call_scope = 'customer_phone'
     AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
       lead.id, lead.created_at, lead.summary, lead.finalised
@@ -664,7 +1032,7 @@ BEGIN
    AND loc.business_id = lead.business_id
   WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(lead.id) = p_enquiry_selector
     AND lead.environment = p_environment
-    AND loc.service_status IN ('active', 'pilot', 'suspended')
+    AND admin_private.customer_portal_telloya_historical_access_v1(loc.raw_status, loc.service_status, loc.entitlement_id) = 'ready'
     AND lead.call_scope = 'customer_phone'
     AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
       lead.id, lead.created_at, lead.summary, lead.finalised
@@ -752,6 +1120,9 @@ BEGIN
   SELECT * INTO selected
   FROM admin_private.customer_portal_telloya_resolve_location_v1(customer, p_location_selector);
   IF selected.location_id IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF admin_private.customer_portal_telloya_historical_access_v1(selected.raw_status, selected.service_status, selected.entitlement_id) = 'unauthorized' THEN
     RETURN jsonb_build_object('status', 'unauthorized');
   END IF;
 

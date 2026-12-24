@@ -9,18 +9,18 @@ Package: `infra/asterisk/telloya-managed-routing/`.
 Working dial strings on this host (do not change):
 
 ```
-PJSIP/<mobile>@voipline-outbound
+PJSIP/<UK national mobile>@voipline-outbound
 PJSIP/<Retell call ID>@retell-rd
 ```
 
-The mobile user part is the destination E.164 including `+`, for example `PJSIP/+447700900444@voipline-outbound`. That is the carrier-compatible format already working on this VoIPline trunk.
+The mobile user part is UK national digits, as evidenced by the existing dialplan, for example `PJSIP/07700900444@voipline-outbound`. Do not dial `PJSIP/+447…@voipline-outbound` on this trunk. The Retell endpoint is `retell-rd`.
 
 ## What this package changes
 
 - Before any mobile Dial, AGI calls authenticated `POST /api/telloya/managed-routing/decision` with a normalised UK caller identity. The admit RPC refuses ordinary Twilio numbers such as ABC Plumbing.
 - There is no global `TELLOYA_ROUTING_PURPOSE` switch. An Admin-opened DIRECT_REACHABILITY session for this DID and approved caller is auto-detected. Controlled tests never consume customer routing minutes or operational AI allowance.
 - Dialplan uses the working PJSIP syntax above. Process environment is not treated as Asterisk channel variables; the decision AGI SET VARIABLEs validated endpoints.
-- DID aliases are an explicit presented-DID map. There is no global assigned-number override.
+- DID aliases are an explicit presented-DID map for `[voipline-inbound-test]`. There is no global assigned-number override. An `include` of `telloya-mbn-inbound` does not replace the existing matching canonical extension.
 - Press-1 uses `Playback` of `telloya-rd/accept`, 15-second ringing, 8-second acceptance.
 - Mobile metering is hangup-handler enqueue onto a flocked local spool. Drain snapshots under the lock, posts without holding it, then locks again to unlink or quarantine. HTTP 409 quarantines; it does not delete.
 - Customer allowance remains accepted press-1 seconds. Carrier B-leg ANSWEREDTIME is stored separately for VoIPline reconcile. Voicemail and unaccepted answered legs are not assumed to cost zero at the carrier; whether they later count against the 1,000-minute allowance is commercially unresolved. There is no automatic overage charging.
@@ -55,35 +55,65 @@ Admin DEV also requires:
 
 ## Existing Birmingham number → new routing context
 
-The live Birmingham inbound DID is already answered by the working `[from-voipline]` context. Do not replace that context, trunk, SIP transport, NAT, or inbound aliases.
+Verified server configuration (do not invent a different inbound context):
 
-After independent review, connect it as follows. Do not invent the digits here; read them from the host.
+| Item | Value |
+| --- | --- |
+| Inbound context | `voipline-inbound-test` |
+| Canonical extension | `441216306954` |
+| Existing aliases | `+441216306954`, `01216306954`, `T750067` |
+| Outbound endpoint | `voipline-outbound` |
+| Mobile dial format | UK national digits (`07700…`, not `+447…`) |
+| Retell endpoint | `retell-rd` |
 
-1. On the Asterisk host, record the presented DID Asterisk currently sees for that inbound:
+The canonical extension already matches in `[voipline-inbound-test]`. **An `include => telloya-mbn-inbound` alone will not replace that matching extension.** Asterisk prefers the existing extension in the current context over any included context. Preserve the aliases and the existing PoC body in the backup so the change is reversible.
+
+After independent review, connect it as follows.
+
+1. On the Asterisk host, record the live matching extensions before any edit:
 
    ```bash
-   asterisk -rx "pjsip show history" | head
-   asterisk -rx "dialplan show from-voipline"
+   asterisk -rx "dialplan show voipline-inbound-test" | tee "$BACKUP/voipline-inbound-test-before.txt"
+   asterisk -rx "dialplan show 441216306954@voipline-inbound-test"
+   asterisk -rx "pjsip show endpoint voipline-outbound"
+   asterisk -rx "pjsip show endpoint retell-rd"
    ```
 
-   Typical presented forms are `44121…`, `+44121…`, or `s`.
-2. The assigned E.164 in Admin (`telloya_managed_number_setup.assigned_number_e164`) must be that number in `+44121…` form.
-3. Put every presented form in `TELLOYA_DID_ALIASES`. Example shape only — replace with the real DID from step 1:
+2. The assigned E.164 in Admin (`telloya_managed_number_setup.assigned_number_e164`) must be `+441216306954`.
+3. Put every presented form in `TELLOYA_DID_ALIASES`:
 
    ```json
-   {"44121xxxxxxx":"+44121xxxxxxx","+44121xxxxxxx":"+44121xxxxxxx","s":"+44121xxxxxxx"}
+   {
+     "441216306954": "+441216306954",
+     "+441216306954": "+441216306954",
+     "01216306954": "+441216306954",
+     "T750067": "+441216306954"
+   }
    ```
 
-4. Include the new context from the **existing** inbound mapping. Do not remove current extensions:
+4. Load the new context, then **rewrite the existing matching extensions** to Goto it. Comment out the previous PoC bodies in place; do not delete them. `#include` the new file from `extensions.conf` if it is not already included:
 
    ```
-   [from-voipline]
-   include => telloya-mbn-inbound
+   #include "extensions_telloya_mbn.conf"
    ```
 
-5. Confirm `pjsip show endpoint voipline-outbound` and the current transport/NAT objects are unchanged.
+   In `[voipline-inbound-test]`, replace the first priority of the canonical extension and each alias. Do not rely on `include => telloya-mbn-inbound`.
 
-A missing alias fails closed (`ss-noservice`). A global assigned-number override is forbidden.
+   ```
+   [voipline-inbound-test]
+   ; PREVIOUS PoC body for 441216306954 is preserved in $BACKUP/extensions.conf
+   ; include => telloya-mbn-inbound   ; insufficient: existing match wins
+   exten => 441216306954,1,Goto(telloya-mbn-inbound,${EXTEN},1)
+   exten => +441216306954,1,Goto(telloya-mbn-inbound,${EXTEN},1)
+   exten => 01216306954,1,Goto(telloya-mbn-inbound,${EXTEN},1)
+   exten => T750067,1,Goto(telloya-mbn-inbound,${EXTEN},1)
+   ```
+
+5. Confirm `pjsip show endpoint voipline-outbound` and `pjsip show endpoint retell-rd` and the current transport/NAT objects are unchanged.
+
+Rollback restores `$BACKUP/extensions.conf`, which returns the PoC bodies and aliases.
+
+A missing alias fails closed (`ss-noservice`). A global assigned-number override is forbidden. Failed Retell SIP (`DIALSTATUS` other than `ANSWER` after `Dial(...,20,L(600000))`) plays `ss-noservice` then Hangup.
 
 ## Generate the archive from the approved Git commit
 
@@ -152,7 +182,7 @@ systemctl cat asterisk > "$BACKUP/asterisk.service.txt" || true
 asterisk -rx "pjsip show endpoint voipline-outbound" | tee "$BACKUP/voipline-outbound.txt"
 asterisk -rx "pjsip show endpoint retell-rd" | tee "$BACKUP/retell-rd.txt"
 asterisk -rx "pjsip show transports" | tee "$BACKUP/pjsip-transports.txt"
-asterisk -rx "dialplan show from-voipline" | tee "$BACKUP/from-voipline.txt"
+asterisk -rx "dialplan show voipline-inbound-test" | tee "$BACKUP/voipline-inbound-test.txt"
 
 # Required modules and audio.
 asterisk -rx "module show like res_agi" | grep -q res_agi
@@ -198,14 +228,18 @@ cat >/etc/systemd/system/asterisk.service.d/telloya-routing.conf <<'EOF'
 EnvironmentFile=-/etc/asterisk/telloya-routing.env
 EOF
 
-# Include the new context from the EXISTING inbound mapping. Do not replace it.
-grep -n "telloya-mbn-inbound\|from-voipline\|\[from-" /etc/asterisk/extensions.conf | tee "$BACKUP/inbound-map.txt"
+# Load the new context, then Goto the existing matching canonical extension.
+# An include alone will not replace 441216306954 in [voipline-inbound-test].
+grep -n "telloya-mbn-inbound\|voipline-inbound-test\|441216306954\|T750067" /etc/asterisk/extensions.conf | tee "$BACKUP/inbound-map.txt"
 
 systemctl daemon-reload
 systemctl restart asterisk
 asterisk -rx "core show version" | grep "20.6.0"
 asterisk -rx "dialplan show telloya-mbn-inbound"
 asterisk -rx "dialplan show telloya-mbn-confirm"
+asterisk -rx "dialplan show 441216306954@voipline-inbound-test"
+asterisk -rx "dialplan show 441216306954@telloya-mbn-inbound"
+asterisk -rx "dialplan show voipline-inbound-test"
 asterisk -rx "pjsip show endpoint voipline-outbound"
 asterisk -rx "pjsip show endpoint retell-rd"
 systemctl enable --now telloya-routing-drain.timer
@@ -262,7 +296,9 @@ fi
 # Leave /etc/asterisk/telloya-routing.env in place (mode 0600) unless this install created it.
 systemctl restart asterisk
 asterisk -rx "pjsip show endpoint voipline-outbound"
-asterisk -rx "dialplan show from-voipline"
+asterisk -rx "pjsip show endpoint retell-rd"
+asterisk -rx "dialplan show voipline-inbound-test"
+asterisk -rx "dialplan show 441216306954@voipline-inbound-test"
 # Leave /var/spool/asterisk/telloya-routing until remaining JSON has been inspected.
 ```
 

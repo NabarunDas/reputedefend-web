@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -17,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from telloya_routing.agi_io import get_variable, read_env, set_variable
 from telloya_routing.client import RoutingConfigError, decide, ingest, load_config, sign_body
 from telloya_routing.did import normalise_uk_e164, resolve_assigned_number
-from telloya_routing.endpoints import mobile_dial_string, retell_dial_string
+from telloya_routing.endpoints import mobile_dial_string, retell_dial_string, uk_national_mobile
 from telloya_routing.metering import (
     mobile_allowance_seconds,
     mobile_billable_seconds,
@@ -56,7 +57,8 @@ class MeteringTests(unittest.TestCase):
 
 class DialStringTests(unittest.TestCase):
     def test_working_pjsip_syntax(self) -> None:
-        self.assertEqual(mobile_dial_string("+447700900444"), "PJSIP/+447700900444@voipline-outbound")
+        self.assertEqual(uk_national_mobile("+447700900444"), "07700900444")
+        self.assertEqual(mobile_dial_string("+447700900444"), "PJSIP/07700900444@voipline-outbound")
         self.assertEqual(retell_dial_string("call_retell01"), "PJSIP/call_retell01@retell-rd")
         self.assertIsNone(mobile_dial_string("+441632960444"))
         self.assertIsNone(retell_dial_string("short"))
@@ -74,7 +76,7 @@ class DialStringTests(unittest.TestCase):
         self.assertTrue(is_withheld("", "prohibited"))
         self.assertTrue(is_withheld("unavailable", "id;user"))
         self.assertFalse(is_withheld("+447700900111"))
-        self.assertEqual(mobile_dial_string("+447700900444"), "PJSIP/+447700900444@voipline-outbound")
+        self.assertEqual(mobile_dial_string("+447700900444"), "PJSIP/07700900444@voipline-outbound")
 
 
 class ClientTests(unittest.TestCase):
@@ -317,6 +319,49 @@ class AgiIoTests(unittest.TestCase):
         set_variable("TELLOYA_CALLID", "call_abc", stdin, stdout)
         self.assertEqual(get_variable("TELLOYA_CALLID", stdin, stdout), "call_abc")
         self.assertIn('SET VARIABLE TELLOYA_CALLID "call_abc"', stdout.getvalue())
+
+
+class DialplanTests(unittest.TestCase):
+    def test_failed_retell_sip_plays_ss_noservice(self) -> None:
+        source = (ROOT / "dialplan" / "extensions_telloya_mbn.conf").read_text(encoding="utf-8")
+        self.assertIn("Dial(${TELLOYA_RETELL_DIAL},20,L(600000))", source)
+        self.assertIn('GotoIf($["${DIALSTATUS}" = "ANSWER"]?hangup,1)', source)
+        self.assertIn("Goto(unavailable,1)", source)
+        self.assertIn("Playback(ss-noservice)", source)
+        self.assertNotRegex(
+            source,
+            r"Dial\(\$\{TELLOYA_RETELL_DIAL\},20,L\(600000\)\)\n same => n,Hangup\(\)",
+        )
+
+
+class ReconcileTests(unittest.TestCase):
+    def test_compares_carrier_seconds_including_voicemail_and_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            events = Path(tmp) / "events.json"
+            cdr = Path(tmp) / "cdr.csv"
+            events.write_text(
+                json.dumps([
+                    {"callId": "call_vm01", "billableSeconds": 0, "carrierBillableSeconds": 18, "numberE164": "+441216306954"},
+                    {"callId": "call_rj01", "billableSeconds": 0, "carrierBillableSeconds": 8, "numberE164": "+441216306954"},
+                    {"callId": "call_ok01", "billableSeconds": 60, "carrierBillableSeconds": 61, "numberE164": "+441216306954"},
+                ]),
+                encoding="utf-8",
+            )
+            cdr.write_text(
+                "uniqueid,billsec,disposition\n"
+                "vm01,18,ANSWERED\n"
+                "rj01,8,BUSY\n"
+                "ok01,61,ANSWERED\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "reconcile_voipline_cdr.py"), str(events), str(cdr)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("reconciled", result.stdout)
 
 
 class IngestRetryTests(unittest.TestCase):

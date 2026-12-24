@@ -42,7 +42,11 @@ def main() -> int:
         cdr_rows = list(reader)
     for event in events:
         call_id = str(event.get("callId") or "")
-        billable = int(event.get("billableSeconds") or 0)
+        carrier = int(
+            event.get("carrierBillableSeconds")
+            if event.get("carrierBillableSeconds") is not None
+            else event.get("carrierSeconds") or 0
+        )
         matched = [
             row for row in cdr_rows
             if call_id and call_id.replace("call_", "") in "".join(ch for ch in str(row.get("uniqueid") or row.get("UniqueID") or "") if ch.isalnum() or ch in "._-")
@@ -52,10 +56,8 @@ def main() -> int:
             mismatches += 1
             continue
         cdr_seconds = int(float(matched[0].get("billsec") or matched[0].get("Billsec") or 0))
-        if event.get("billableSeconds") == 0:
-            continue
-        if abs(cdr_seconds - billable) > 2:
-            sys.stdout.write(f"mismatch {call_id} ingest={billable} cdr={cdr_seconds} dest={mask(str(event.get('numberE164') or ''))}\n")
+        if abs(cdr_seconds - carrier) > 2:
+            sys.stdout.write(f"mismatch {call_id} ingest={carrier} cdr={cdr_seconds} dest={mask(str(event.get('numberE164') or ''))}\n")
             mismatches += 1
     if mismatches:
         return 1

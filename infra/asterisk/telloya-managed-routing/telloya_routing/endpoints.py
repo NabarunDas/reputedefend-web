@@ -20,14 +20,22 @@ def retell_endpoint(env: dict[str, str] | None = None) -> str | None:
     return validated_pjsip_endpoint("TELLOYA_RETELL_ENDPOINT", RETELL_ENDPOINT, env)
 
 
-def mobile_dial_string(mobile_e164: str, env: dict[str, str] | None = None) -> str | None:
-    """PJSIP/<mobile>@voipline-outbound — carrier-compatible E.164 user part."""
+def uk_national_mobile(mobile_e164: str) -> str | None:
+    """UK national digits for the working VoIPline trunk, e.g. +447700900444 → 07700900444."""
     if not MOBILE_E164.fullmatch(mobile_e164 or ""):
+        return None
+    return "0" + mobile_e164[3:]
+
+
+def mobile_dial_string(mobile_e164: str, env: dict[str, str] | None = None) -> str | None:
+    """PJSIP/<UK national mobile>@voipline-outbound — the working host dial format."""
+    national = uk_national_mobile(mobile_e164)
+    if not national:
         return None
     endpoint = voipline_endpoint(env)
     if not endpoint:
         return None
-    return f"PJSIP/{mobile_e164}@{endpoint}"
+    return f"PJSIP/{national}@{endpoint}"
 
 
 def retell_dial_string(call_id: str, env: dict[str, str] | None = None) -> str | None:

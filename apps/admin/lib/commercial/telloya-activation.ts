@@ -11,6 +11,7 @@ import {
   renderTelloyaActivationConfirmation,
   telloyaActivationDashboardHref,
   telloyaActivationFingerprint,
+  telloyaActivationStateFromPreview,
 } from "../../../../lib/email/telloya-activation"
 import { telloyaEmailHtmlForBrowserPreview } from "../../../../lib/email/telloya-inline-logo"
 import { isDevSupabaseHostname } from "../../../../lib/supabase/projects"
@@ -178,6 +179,12 @@ export async function adminTelloyaActivation(request: NextRequest) {
         return reply(reason, 403, { live: false, activationPermitted: false, queued: false, delivered: false })
       }
       const lane = telloyaDevOperationalLane() ? "dev" : "production"
+      const live = preview.live === true
+      const activationState = telloyaActivationStateFromPreview({
+        lane,
+        live,
+        activationState: text(preview.activationState),
+      })
       const rendered = preview.status === "draft" || preview.templateStatus === "APPROVED"
         ? renderTelloyaActivationConfirmation({
           customerName: text(preview.customerName),
@@ -189,15 +196,17 @@ export async function adminTelloyaActivation(request: NextRequest) {
           templateVersion: typeof preview.templateVersion === "number" ? preview.templateVersion : 0,
           dashboardHref: telloyaActivationDashboardHref(lane),
           lane,
+          activationState,
         })
         : null
       if (operation === "welcome") {
         if (!rendered) return reply("The activation note could not be prepared. Nothing was sent.", 403, { queued: false, delivered: false, live: false })
-        const live = preview.live === true
         return NextResponse.json({
-          message: live
-            ? "This is a preview of the live-on activation note. It was not queued and it was not sent. This is authorised DEV operational testing, not verified production forwarding."
-            : "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
+          message: activationState === "dev_testing"
+            ? "This is a preview of the DEV operational testing note. It was not queued and it was not sent. This is authorised DEV operational testing, not verified production forwarding."
+            : activationState === "production"
+              ? "This is a preview of the live-on activation note. It was not queued and it was not sent."
+              : "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
           ...preview,
           html: telloyaEmailHtmlForBrowserPreview(rendered.html),
           text: rendered.text,

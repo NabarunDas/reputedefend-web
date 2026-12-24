@@ -49,10 +49,20 @@ async function activation(
   environment = "dev",
   version = 1,
   payload: Record<string, unknown> | null = null,
+  extras: { token?: string; request?: string } = {},
 ): Promise<Result> {
   const result = (await rows<{ result: Result }>(
     `select public.admin_telloya_activation_command_v1($1, $2, $3, $4, $5, $6, $7, $8) as result`,
-    [adminToken, randomUUID(), subscription, location, version, environment, operation, payload ? JSON.stringify(payload) : null],
+    [
+      extras.token ?? adminToken,
+      extras.request ?? randomUUID(),
+      subscription,
+      location,
+      version,
+      environment,
+      operation,
+      payload ? JSON.stringify(payload) : null,
+    ],
   ))[0]?.result
   if (!result) throw new Error("activation command returned no row")
   return result
@@ -68,13 +78,29 @@ async function grant(
     authorisedFromE164: caller,
     expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   },
+  extras: { token?: string; request?: string; version?: number } = {},
 ): Promise<Result> {
   const result = (await rows<{ result: Result }>(
     `select public.admin_telloya_dev_operational_grant_v1($1, $2, $3, $4, $5, $6, $7) as result`,
-    [adminToken, randomUUID(), subscription, location, 1, operation, payload ? JSON.stringify(payload) : null],
+    [
+      extras.token ?? adminToken,
+      extras.request ?? randomUUID(),
+      subscription,
+      location,
+      extras.version ?? 1,
+      operation,
+      payload ? JSON.stringify(payload) : null,
+    ],
   ))[0]?.result
   if (!result) throw new Error("grant command returned no row")
   return result
+}
+
+async function entitlementEvents(id: string) {
+  return rows<{ n: number }>(
+    `select count(*)::int as n from public.entitlement_events where entitlement_id = $1`,
+    [id],
+  )
 }
 
 async function inbound(ref: string, extras: Record<string, unknown> = {}): Promise<Result> {
@@ -211,6 +237,91 @@ describe("paid Telloya entitlement lifecycle", () => {
       "select state from public.service_provisions where entitlement_id = $1",
       [adaEntitlement],
     )).toEqual([{ state: "READY_FOR_PROVIDER_VERIFICATION" }])
+  })
+
+  it("does not change entitlement records for invalid, revoked, stale or conflicting requests", async () => {
+    const beforeEvents = (await entitlementEvents(adaEntitlement))[0]?.n
+    expect(await activation(adaSubscription, adaLocation, "evaluate", "dev", 1, null, { token: "0".repeat(64) })).toMatchObject({
+      status: "unauthorized",
+    })
+    expect(await grant(adaSubscription, adaLocation, "grant", null, { token: "0".repeat(64) })).toMatchObject({
+      status: "unauthorized",
+    })
+    await db.query(`update public.admin_sessions set revoked_at = now() where token_hash = $1`, [adminToken])
+    expect(await activation(adaSubscription, adaLocation, "evaluate")).toMatchObject({ status: "unauthorized" })
+    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({ status: "unauthorized" })
+    await db.query(`update public.admin_sessions set revoked_at = null where token_hash = $1`, [adminToken])
+    await db.query(`update public.admin_sessions set created_at = now() - interval '31 minutes' where token_hash = $1`, [adminToken])
+    expect(await activation(adaSubscription, adaLocation, "evaluate")).toMatchObject({
+      status: "reauth_required",
+      live: false,
+    })
+    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({
+      status: "reauth_required",
+      live: false,
+    })
+    await db.query(`update public.admin_sessions set created_at = now() where token_hash = $1`, [adminToken])
+    expect(await activation(adaSubscription, adaLocation, "evaluate", "dev", 99)).toMatchObject({
+      status: "conflict",
+      reason: "version",
+      live: false,
+    })
+    expect(await grant(adaSubscription, adaLocation, "grant", undefined, { version: 99 })).toMatchObject({
+      status: "conflict",
+      live: false,
+    })
+    expect(await activation(adaSubscription, blakeLocation, "evaluate")).toMatchObject({
+      status: "denied",
+      reason: "cross_tenant",
+      live: false,
+    })
+    expect(await grant(adaSubscription, blakeLocation, "grant")).toMatchObject({
+      status: "denied",
+      live: false,
+    })
+    const request = randomUUID()
+    expect(await activation(adaSubscription, adaLocation, "evaluate", "dev", 99, null, { request })).toMatchObject({
+      status: "conflict",
+      reason: "version",
+    })
+    expect(await activation(adaSubscription, adaLocation, "welcome", "dev", 1, null, { request })).toMatchObject({
+      status: "conflict",
+    })
+    const grantRequest = randomUUID()
+    expect(await grant(adaSubscription, adaLocation, "grant", undefined, { request: grantRequest, version: 99 })).toMatchObject({
+      status: "conflict",
+      live: false,
+    })
+    expect(await grant(adaSubscription, adaLocation, "grant", undefined, { request: grantRequest, version: 1 })).toMatchObject({
+      status: "conflict",
+    })
+    expect(await activation(adaSubscription, adaLocation, "nope")).toMatchObject({
+      status: "invalid",
+      live: false,
+    })
+    expect(await grant(adaSubscription, adaLocation, "nope")).toMatchObject({
+      status: "invalid",
+    })
+    expect(await grant(adaSubscription, adaLocation, "grant", {
+      admissionMode: "direct_dial",
+      note: "",
+      authorisedFromE164: caller,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    })).toMatchObject({
+      status: "invalid",
+      reason: "note",
+      live: false,
+    })
+    expect(await rows<{ state: string }>(
+      "select state from public.product_entitlements where id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "PENDING" }])
+    expect(await entitlementEvents(adaEntitlement)).toEqual([{ n: beforeEvents }])
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from public.entitlement_events
+       where entitlement_id = $1 and to_state = 'ELIGIBLE'`,
+      [adaEntitlement],
+    )).toEqual([{ n: 0 }])
   })
 
   it("applies ELIGIBLE from matching payment evidence without activating the service", async () => {
@@ -493,8 +604,10 @@ describe("paid Telloya entitlement lifecycle", () => {
     expect(preview).toMatchObject({
       templateStatus: "DRAFT",
       templateVersion: 3,
+      activationState: "dev_testing",
       queued: false,
       delivered: false,
+      live: true,
     })
     expect(String(preview.templateBody)).toContain(TELLOYA_ACTIVATION_DEV_SENTENCE)
     const rendered = renderTelloyaActivationConfirmation({
@@ -506,10 +619,11 @@ describe("paid Telloya entitlement lifecycle", () => {
       templateBody: String(preview.templateBody),
       templateVersion: Number(preview.templateVersion),
       lane: "dev",
+      activationState: "dev_testing",
     })
     expect(rendered).not.toBeNull()
     expect(rendered?.text).toContain(TELLOYA_ACTIVATION_DEV_SENTENCE)
-    expect(rendered?.text).toContain("Live answering stays off.")
+    expect(rendered?.text).not.toContain("Live answering stays off.")
     expect(rendered?.text).not.toContain(TELLOYA_ACTIVATION_LIVE_SENTENCE)
     expect(rendered?.html).toContain("TELLOYA_ACTIVATION_CONFIRMATION")
     expect(rendered?.html).toContain("#10261F")
@@ -518,6 +632,30 @@ describe("paid Telloya entitlement lifecycle", () => {
     expect(rendered?.text.match(/Harbour Bakery/g)).toEqual(["Harbour Bakery"])
     expect(rendered?.text.match(/High Street/g)).toEqual(["High Street"])
     expect(rendered?.text.match(/Kind regards,/g)).toEqual(["Kind regards,"])
+    await db.exec(`
+      update admin_private.communication_templates
+      set status = 'APPROVED',
+          approval_source = 'ADMIN',
+          approved_by = '${adminUser}',
+          approved_at = now(),
+          record_version = record_version + 1
+      where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION' and version = 3
+    `)
+    const queued = await activation(adaSubscription, adaLocation, "welcome_queue", "dev", 1, {
+      renderedText: rendered!.text,
+      renderedHtml: rendered!.html,
+    })
+    expect(queued).toMatchObject({
+      status: "queued",
+      queued: true,
+      delivered: false,
+      templateVersion: 3,
+      activationState: "dev_testing",
+    })
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from public.communications
+       where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION' and template_version = 3 and lifecycle = 'QUEUED'`,
+    )).toEqual([{ n: 1 }])
     expect((await rows<{ ok: boolean }>(
       "select admin_private.dev_mail_dispatch_gate_ok_v1($1) as ok",
       [randomUUID()],

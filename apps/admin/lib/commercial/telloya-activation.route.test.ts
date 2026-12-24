@@ -16,6 +16,7 @@ vi.mock("../auth/backend", async original => ({
 }))
 
 import { POST } from "@/app/api/commercial/telloya-activation/route"
+import { TELLOYA_ACTIVATION_DEV_SENTENCE } from "../../../../lib/email/telloya-activation"
 
 const origin = "https://admin.profilerelaunch.com"
 const token = "a".repeat(64)
@@ -101,6 +102,43 @@ describe("Telloya activation controls over HTTP", () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(1)
     expect(mocks.rpc.mock.calls[0]?.[0]).toBe("admin_telloya_activation_command_v1")
     expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({ p_operation: "welcome" })
+  })
+
+  it("previews authorised DEV testing for ABC Plumbing without the closed sentence", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "draft",
+      live: true,
+      activationPermitted: true,
+      queued: false,
+      delivered: false,
+      recipientVerified: true,
+      recipient: "alex@example.test",
+      templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
+      templateStatus: "DRAFT",
+      templateVersion: 3,
+      templateSubject: "Your Telloya DEV operational testing note",
+      templateBody: TELLOYA_ACTIVATION_DEV_SENTENCE,
+      customerName: "Alex Owner",
+      businessName: "ABC Plumbing",
+      locationName: "ABC Plumbing",
+      activationState: "dev_testing",
+    })
+    const response = await POST(req({
+      operation: "welcome",
+      subscriptionId,
+      locationId,
+      subscriptionVersion: 1,
+      environment: "dev",
+    }))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.message).toContain("DEV operational testing note")
+    expect(body.message).not.toContain("Live answering stays off.")
+    expect(body.text).toContain("This note is for ABC Plumbing.")
+    expect(body.text).not.toContain("This note is for ABC Plumbing at ABC Plumbing.")
+    expect(body.text).toContain(TELLOYA_ACTIVATION_DEV_SENTENCE)
+    expect(body.text).not.toContain("Live answering stays off.")
+    expect(body.live).toBe(true)
   })
 
   it("refuses to queue while the template is a draft", async () => {

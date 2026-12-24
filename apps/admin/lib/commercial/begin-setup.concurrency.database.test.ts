@@ -463,7 +463,7 @@ describe.skipIf(!pgBin)("simultaneous admin begin setup", () => {
     expect(started.code, started.text).toBe(0)
     expect(started.text).toContain("setup_started")
     expect(await psql(`select count(*)::text from admin_private.commercial_setup_events where subscription_id = '${armed.subscription}'`)).toBe("1")
-    expect(await psql(`select count(*)::text from public.product_entitlements where commercial_subscription_id = '${armed.subscription}' and state = 'PENDING'`)).toBe("1")
+    expect(await psql(`select count(*)::text from public.product_entitlements where commercial_subscription_id = '${armed.subscription}' and state = 'ELIGIBLE'`)).toBe("1")
 
     const unauthorised = await psqlScript(`
       begin;

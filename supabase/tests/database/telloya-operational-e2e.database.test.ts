@@ -877,7 +877,12 @@ describe("targeted operational isolation", () => {
       where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION' and status = 'DRAFT'
     `)
     const preview = await activation(adaSubscription, adaLocation, "welcome")
-    expect(preview).toMatchObject({ templateStatus: "APPROVED", live: true })
+    expect(preview).toMatchObject({
+      templateStatus: "APPROVED",
+      live: true,
+      templateVersion: 3,
+      activationState: "dev_testing",
+    })
     const rendered = renderTelloyaActivationConfirmation({
       customerName: String(preview.customerName),
       businessName: String(preview.businessName),
@@ -886,7 +891,11 @@ describe("targeted operational isolation", () => {
       templateSubject: String(preview.templateSubject),
       templateBody: String(preview.templateBody),
       templateVersion: Number(preview.templateVersion),
+      lane: "dev",
+      activationState: "dev_testing",
     })
+    expect(rendered?.text).toContain("Authorised DEV operational testing is in place for this location.")
+    expect(rendered?.text).not.toContain("Live answering stays off.")
     expect(rendered).not.toBeNull()
     const queued = await rows<{ result: Result }>(
       `select public.admin_telloya_activation_command_v1($1, $2, $3, $4, $5, $6, $7, $8::jsonb) as result`,

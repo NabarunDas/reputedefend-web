@@ -24,6 +24,8 @@ const yard = "a033a000-0000-4000-8000-000000000026"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-11-01T00:00:00.000Z"
 const periodEnd = "2027-01-01T00:00:00.000Z"
+const renewalStart = "2027-01-01T00:00:00.000Z"
+const renewalEnd = "2027-02-01T00:00:00.000Z"
 const adminToken = "a".repeat(64)
 const challenge = "c".repeat(64)
 const reason = "Begin setup after the verified payment."
@@ -528,6 +530,74 @@ describe("audited admin begin setup", () => {
     const text = JSON.stringify(products)
     expect(text).not.toMatch(/"status":"active"/)
     expect(text).toContain("Setup is still in progress")
+  })
+
+  it("applies paid entitlement from the actual settlement functions without Admin intervention", async () => {
+    const pending = await prepareCheckout({ locations: [high] })
+    const pendingEntitlement = randomUUID()
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into public.product_entitlements(
+        id, business_id, location_id, component_code, source_kind, commercial_subscription_id, state
+      ) values (
+        '${pendingEntitlement}', '${pending.prepared.business}', '${high}', 'TELLOYA',
+        'COMMERCIAL_SUBSCRIPTION', '${pending.prepared.subscription}', 'PENDING'
+      );
+      insert into public.service_provisions(entitlement_id, business_id, location_id, state)
+        values ('${pendingEntitlement}', '${pending.prepared.business}', '${high}', 'PROFILE_REQUIRED');
+      set session_replication_role = origin;
+    `)
+    await rpc("payment_receive_stripe_event_v1", [pending.eventId, "invoice.paid", pending.invoiceId, false])
+    const leased = await rpc<Row>("commercial_payment_invoice_claim_v1", [pending.eventId, pending.priceId, stripeCustomer])
+    const settled = await rpc<Row>("commercial_payment_settle_initial_invoice_v1", [
+      leased.jobId, leased.leaseToken, JSON.stringify(facts(pending)),
+    ])
+    expect(settled).toMatchObject({ status: "settled", state: "ACTIVE" })
+    const afterInitial = await rows<{ state: string; eligible_from: string; eligible_to: string }>(
+      `select state, eligible_from::text, eligible_to::text from public.product_entitlements where id = $1`,
+      [pendingEntitlement],
+    )
+    expect(afterInitial[0]?.state).toBe("ELIGIBLE")
+    expect(new Date(afterInitial[0]!.eligible_from).toISOString()).toBe(periodStart)
+    expect(new Date(afterInitial[0]!.eligible_to).toISOString()).toBe(periodEnd)
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [pendingEntitlement],
+    )).toEqual([{ state: "PROFILE_REQUIRED" }])
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from public.entitlement_events
+       where entitlement_id = $1 and to_state = 'ELIGIBLE' and reason = 'verified_paid_period'`,
+      [pendingEntitlement],
+    )).toEqual([{ n: 1 }])
+
+    const renewalIds = stripeIds()
+    await rpc("payment_receive_stripe_event_v1", [renewalIds.eventId, "invoice.paid", renewalIds.invoiceId, false])
+    const renewalLease = await rpc<Row>("commercial_payment_invoice_claim_v1", [renewalIds.eventId, pending.priceId, stripeCustomer])
+    const renewed = await rpc<Row>("commercial_payment_settle_renewal_invoice_v1", [
+      renewalLease.jobId, renewalLease.leaseToken, JSON.stringify(facts(pending, {
+        eventId: renewalIds.eventId,
+        invoiceId: renewalIds.invoiceId,
+        billingReason: "subscription_cycle",
+        periodStart: renewalStart,
+        periodEnd: renewalEnd,
+        subscriptionPeriodStart: renewalStart,
+        subscriptionPeriodEnd: renewalEnd,
+      })),
+    ])
+    expect(renewed).toMatchObject({ status: "settled", state: "ACTIVE" })
+    const afterRenewal = await rows<{ state: string; eligible_from: string; eligible_to: string }>(
+      `select state, eligible_from::text, eligible_to::text from public.product_entitlements where id = $1`,
+      [pendingEntitlement],
+    )
+    expect(afterRenewal[0]?.state).toBe("ELIGIBLE")
+    expect(new Date(afterRenewal[0]!.eligible_from).toISOString()).toBe(renewalStart)
+    expect(new Date(afterRenewal[0]!.eligible_to).toISOString()).toBe(renewalEnd)
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from public.entitlement_events
+       where entitlement_id = $1 and to_state = 'ELIGIBLE' and reason = 'verified_renewal_period'`,
+      [pendingEntitlement],
+    )).toEqual([{ n: 1 }])
+    expect((await effects(pending.prepared.subscription)).live).toBe(0)
   })
 
   it("starts a paid Complete subscription without creating Guard coverage", async () => {

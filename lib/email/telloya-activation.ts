@@ -12,6 +12,8 @@ import {
 import { renderCustomerEmail, trustedCustomerLink, type CustomerEmailBlock } from "./customer-message"
 import { telloyaCustomerEmailBrand } from "./telloya-brand"
 
+export type TelloyaActivationState = "inactive" | "dev_testing" | "production"
+
 export type TelloyaActivationPreviewFields = {
   customerName: string | null
   businessName: string
@@ -22,6 +24,7 @@ export type TelloyaActivationPreviewFields = {
   templateVersion: number
   dashboardHref?: string | null
   lane?: "dev" | "production"
+  activationState?: TelloyaActivationState
 }
 
 const CLOSED_SENTENCE = "Live answering stays off."
@@ -73,6 +76,44 @@ function bodyParagraphs(templateBody: string): string[] {
     .filter(part => !/^the telloya team\.?$/i.test(part))
 }
 
+export function telloyaActivationPlaceLine(businessName: string, locationName: string): string {
+  const business = businessName.trim()
+  const location = locationName.trim()
+  const businessKey = business.toLowerCase()
+  const locationKey = location.toLowerCase()
+  if (businessKey === locationKey) return `This note is for ${business}.`
+  if (locationKey.includes(businessKey)) return `This note is for ${location}.`
+  if (businessKey.includes(locationKey)) return `This note is for ${business}.`
+  return `This note is for ${business} at ${location}.`
+}
+
+export function telloyaActivationStateFromPreview(input: {
+  lane: "dev" | "production"
+  live?: boolean
+  activationState?: string | null
+}): TelloyaActivationState {
+  if (input.activationState === "inactive" || input.activationState === "dev_testing" || input.activationState === "production") {
+    return input.activationState
+  }
+  if (input.lane === "production") return "production"
+  if (input.live === true) return "dev_testing"
+  return "inactive"
+}
+
+function inferActivationState(
+  fields: TelloyaActivationPreviewFields,
+  lane: "dev" | "production",
+  live: boolean,
+  testing: boolean,
+): TelloyaActivationState {
+  if (fields.activationState === "inactive" || fields.activationState === "dev_testing" || fields.activationState === "production") {
+    return fields.activationState
+  }
+  if (lane === "production" || (live && !testing)) return "production"
+  if (testing) return "dev_testing"
+  return "inactive"
+}
+
 export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPreviewFields): { html: string; text: string; subject: string } | null {
   const businessName = present(fields.businessName)
   const locationName = present(fields.locationName)
@@ -85,10 +126,15 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   const testing = templateBody.includes(TELLOYA_ACTIVATION_DEV_SENTENCE)
   if (!live && !closed && !testing) return null
   const lane = fields.lane ?? (live && !testing ? "production" : "dev")
-  if (lane === "dev" && live && !testing) return null
+  const state = inferActivationState(fields, lane, live, testing)
+  if (lane === "dev" && (state === "production" || (live && !testing))) return null
+  if (lane === "production" && state === "dev_testing") return null
+  if (state === "dev_testing" && !testing) return null
+  if (state === "production" && !live) return null
+  if (state === "inactive" && live) return null
   const customerName = present(fields.customerName)
   const greeting = customerName ? `Hello ${customerName},` : "Hello,"
-  const place = `This note is for ${businessName} at ${locationName}.`
+  const place = telloyaActivationPlaceLine(businessName, locationName)
   const templateHasGreeting = /^\s*hello\b/i.test(templateBody)
   const templateHasSignOff = /\btelloya\.?\s*$/i.test(templateBody) || /kind regards/i.test(templateBody)
   const structured = testing || (!templateHasGreeting && !templateHasSignOff)
@@ -101,9 +147,11 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
       if (text.toLowerCase() === place.toLowerCase()) continue
       blocks.push({ type: "paragraph", text })
     }
-    const closing = testing || lane === "dev" || closed ? CLOSED_SENTENCE : TELLOYA_ACTIVATION_LIVE_SENTENCE
-    if (!blocks.some(block => block.type === "paragraph" && block.text.includes(closing))) {
-      blocks.push({ type: "paragraph", text: closing })
+    if (state === "inactive" && !blocks.some(block => block.type === "paragraph" && block.text.includes(CLOSED_SENTENCE))) {
+      blocks.push({ type: "paragraph", text: CLOSED_SENTENCE })
+    }
+    if (state === "production" && !blocks.some(block => block.type === "paragraph" && block.text.includes(TELLOYA_ACTIVATION_LIVE_SENTENCE))) {
+      blocks.push({ type: "paragraph", text: TELLOYA_ACTIVATION_LIVE_SENTENCE })
     }
   } else {
     if (!templateBody.toLowerCase().includes(place.toLowerCase()) && !templateBody.includes(businessName)) {
@@ -129,10 +177,16 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   if (!rendered) return null
   if (structured) {
     if (occurrences(rendered.text, greeting) !== 1) return null
-    if (occurrences(rendered.text, businessName) !== 1) return null
-    if (occurrences(rendered.text, locationName) !== 1) return null
+    if (occurrences(rendered.text, place) !== 1) return null
     if (occurrences(rendered.text, TELLOYA_ACTIVATION_CLOSING) !== 1) return null
   }
+  if (state === "dev_testing") {
+    if (!rendered.text.includes(TELLOYA_ACTIVATION_DEV_SENTENCE)) return null
+    if (rendered.text.includes(TELLOYA_ACTIVATION_LIVE_SENTENCE)) return null
+    if (rendered.text.includes(CLOSED_SENTENCE)) return null
+  }
+  if (state === "inactive" && rendered.text.includes(TELLOYA_ACTIVATION_LIVE_SENTENCE)) return null
+  if (state === "production" && rendered.text.includes(TELLOYA_ACTIVATION_DEV_SENTENCE)) return null
   if (lane === "dev" && rendered.text.includes(TELLOYA_ACTIVATION_LIVE_SENTENCE)) return null
   if (!rendered.text.includes(templateBody) && !bodyParagraphs(templateBody).every(part => rendered.text.includes(part))) {
     return null

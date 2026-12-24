@@ -289,8 +289,11 @@ describe("closed Telloya activation readiness", () => {
       recipient: "ada.activation@example.com",
       templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
       templateStatus: "DRAFT",
+      templateVersion: 1,
+      activationState: "inactive",
     })
-    expect(String(preview.templateBody)).toContain("Authorised DEV operational testing is in place for this location.")
+    expect(String(preview.templateBody)).toContain("Live answering stays off.")
+    expect(String(preview.templateBody)).not.toContain("Authorised DEV operational testing is in place for this location.")
     expect(String(preview.businessName)).toBe("Harbour Bakery")
     expect(String(preview.locationName)).toBe("High Street")
     const request = randomUUID()

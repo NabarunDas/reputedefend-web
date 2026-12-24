@@ -112,6 +112,7 @@ export function renderTelloyaControlledTestNotice(fields: TelloyaTestNoticeField
   const customerName = present(fields.customerName)
   const rendered = renderCustomerEmail({
     title: TELLOYA_TEST_SUCCESS_SUBJECT,
+    previewText: "This was a controlled test. Live answering stays off.",
     caseRef: null,
     brand: telloyaCustomerEmailBrand({
       htmlComment: "TELLOYA_TEST_SUMMARY",

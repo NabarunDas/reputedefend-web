@@ -485,7 +485,7 @@ describe("commercial setup preference review", () => {
       tables_service: false,
     })
     const templates = await rows<{ template_key: string; status: string }>(
-      `select template_key, status from admin_private.communication_templates
+      `select distinct template_key, status from admin_private.communication_templates
        where template_key like 'SETUP_%' order by template_key`,
     )
     expect(templates.map(row => row.template_key)).toEqual([

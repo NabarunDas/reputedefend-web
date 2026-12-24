@@ -41,6 +41,9 @@ describe("Telloya enquiry captured email", () => {
     expect(rendered?.text).toContain("Follow-up requested.")
     expect(rendered?.html).not.toMatch(/<script|javascript:/i)
     expect(rendered?.html).toContain("white-space:pre-line")
+    expect(rendered?.html).toContain("Open this enquiry in your Telloya workspace")
+    expect(rendered?.html).not.toMatch(/display:none[^>]*>[^<]*Ada Baker/)
+    expect(rendered?.subject).not.toContain("Ada Baker")
   })
 
   it("does not repeat an identical business and location name", () => {

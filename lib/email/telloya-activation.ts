@@ -177,6 +177,11 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   }
   const rendered = renderCustomerEmail({
     title: subject,
+    previewText: state === "dev_testing"
+      ? "Authorised DEV operational testing. This is not live answering."
+      : state === "production"
+        ? "Your receptionist is answering for this location."
+        : "Live answering stays off until activation is complete.",
     caseRef: null,
     brand: telloyaCustomerEmailBrand({
       htmlComment: "TELLOYA_ACTIVATION_CONFIRMATION",

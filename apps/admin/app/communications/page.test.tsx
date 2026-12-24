@@ -204,7 +204,7 @@ describe("communications page", () => {
         deliveryStatus: "NONE",
         legacyStatus: null,
         recipient: "alex@example.com",
-        subject: "Your Telloya receptionist is ready to review",
+        subject: "Your Telloya receptionist is ready for your review",
         bodyText: "Review your receptionist.",
         provider: null,
         providerMessageId: null,

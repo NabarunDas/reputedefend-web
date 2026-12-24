@@ -137,6 +137,18 @@ export function invitedContinueFromInvitation(
   return offerContinuePathFromRef(match.offerRef, match.product)
 }
 
+/**
+ * A continue token may only resume when the enquiry RPC proves ownership.
+ * `unavailable` without `service_not_active` includes read_failed before a
+ * tenant match, so it is not treated as owned.
+ */
+export function enquiryOwned(row: unknown): boolean {
+  if (!row || typeof row !== "object") return false
+  const payload = row as Record<string, unknown>
+  if (payload.status === "ready") return payload.enquiry != null
+  return payload.status === "unavailable" && payload.reason === "service_not_active"
+}
+
 export function setupContinueFromInvitation(
   requests: readonly OnboardingRequestView[],
   offerRef: string,

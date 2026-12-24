@@ -3,10 +3,9 @@
  * Extends existing enquiry email infrastructure with Telloya-specific templates
  */
 
-import { brandName } from "@/lib/brand"
 import { countryLabel } from "@shared/countries"
 import { renderCustomerEmail } from "@shared/email/customer-message"
-import { telloyaCustomerEmailBrand } from "@shared/email/telloya-brand"
+import { TELLOYA_SENDER_DISPLAY_NAME, telloyaCustomerEmailBrand } from "@shared/email/telloya-brand"
 import { escapeHtml } from "@shared/enquiry-email"
 
 const FIRST_NAME = /^[A-Za-z][A-Za-z'-]{1,39}$/
@@ -27,20 +26,17 @@ export function telloyaCustomerFromAddress(fromEmail: string): string {
   const mailbox = fromEmail.includes("<")
     ? fromEmail.replace(/^[\s\S]*<([^>]+)>[\s\S]*$/, "$1").trim()
     : fromEmail.trim()
-  return `Telloya <${mailbox || fromEmail.trim()}>`
+  return `${TELLOYA_SENDER_DISPLAY_NAME} <${mailbox || fromEmail.trim()}>`
 }
 
 function telloyaAcknowledgementBrand() {
   return telloyaCustomerEmailBrand({ referenceLabel: "Your reference" })
 }
 
-function brandedSubject(rest: string) {
-  return `[${brandName}] ${rest}`
-}
-
 export function telloyaCustomerAcknowledgementSubject(ref: string, requestIntent?: string) {
-  const title = isPersonalisedDemo(requestIntent) ? "Your demo request is in" : "Your enquiry is in"
-  return brandedSubject(`${title} — ${ref}`)
+  return isPersonalisedDemo(requestIntent)
+    ? `We've received your Telloya demo request — ${ref}`
+    : `We've received your Telloya enquiry — ${ref}`
 }
 
 function isPersonalisedDemo(requestIntent: string | undefined) {
@@ -53,7 +49,10 @@ export function telloyaCustomerAcknowledgement(ref: string, requestIntent?: stri
   const personalisedDemo = isPersonalisedDemo(requestIntent)
   const greeting = telloyaCustomerGreeting(customerName)
   return renderCustomerEmail({
-    title: personalisedDemo ? "Your demo request is in!" : "Your enquiry is in!",
+    title: personalisedDemo ? "Your demonstration request" : "Your enquiry",
+    previewText: personalisedDemo
+      ? "We'll be in touch to arrange a time. This does not confirm an appointment."
+      : "We'll review your requirements and get in touch.",
     blocks: personalisedDemo
       ? [
           { type: "paragraph", text: greeting },
@@ -121,7 +120,7 @@ interface TelloyaEnquiryData {
 export function telloyaInternalNotificationSubject(data: TelloyaEnquiryData, ref: string) {
   const business = data.businessName.replaceAll(/\s+/g, " ").trim().slice(0, 80) || "Business"
   const product = data.product === "complete" ? "Complete" : "Telloya"
-  return brandedSubject(`New ${product} enquiry (${ref}) — ${business}`)
+  return `[Telloya] New ${product} enquiry (${ref}) — ${business}`
 }
 
 function productLabel(product: string): string {

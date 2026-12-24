@@ -1,9 +1,11 @@
 import Link from "next/link"
-import { telloyaAttentionFigure, telloyaLiveFigure, telloyaSalesFigure, telloyaSetupFigure } from "@/lib/commercial/telloya-dashboard"
+import { telloyaActiveFigure, telloyaAttentionFigure, telloyaSalesFigure, telloyaSetupFigure, telloyaSuspendedFigure } from "@/lib/commercial/telloya-dashboard"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
 import { loadSetupQueue } from "@/lib/commercial/setup-queue"
+import { countManagedServices } from "@/lib/commercial/managed-service-counts"
 import { allocatedNumberLabel, setupServiceLabel } from "@/lib/commercial/telloya-service-status"
 import { setupActionLabel } from "@/lib/commercial/setup-journey"
+import { loadManagedTelloyaServices } from "@/lib/commercial/telloya-managed-services"
 import { loadTelloyaOperations } from "@/lib/commercial/telloya-operational-monitor"
 import { listEnquiries } from "@/lib/enquiries/queries"
 import { requireStaff } from "@/lib/require-staff"
@@ -14,10 +16,11 @@ export const metadata = { title: "Telloya" }
 export default async function TelloyaOverviewPage() {
   await requireStaff()
   const queueEnabled = commercialSetupQueueEnabled()
-  const [enquiries, items, operations] = await Promise.all([
+  const [enquiries, items, operations, managed] = await Promise.all([
     listEnquiries({ state: "active", q: "", time: null, before: null, filter: "all" }),
     queueEnabled ? loadSetupQueue() : Promise.resolve(undefined),
     loadTelloyaOperations(),
+    loadManagedTelloyaServices(),
   ])
   const telloyaOnPage = enquiries.slice(0, 50).filter(row => row.source === "telloya").length
   const sales = telloyaSalesFigure({ telloyaOnPage, pageFull: enquiries.length > 50 })
@@ -27,9 +30,16 @@ export default async function TelloyaOverviewPage() {
     unavailable: items === null,
     count: setupItems.length,
   })
-  const live = telloyaLiveFigure({
-    unavailable: operations === null,
-    count: (operations ?? []).filter(row => row.reference).length,
+  const managedCounts = managed === null
+    ? { unavailable: true, active: 0, suspended: 0 }
+    : { unavailable: false, ...countManagedServices(managed) }
+  const activeServices = telloyaActiveFigure({
+    unavailable: managedCounts.unavailable,
+    count: managedCounts.active,
+  })
+  const suspendedServices = telloyaSuspendedFigure({
+    unavailable: managedCounts.unavailable,
+    count: managedCounts.suspended,
   })
   const attentionRows = operations?.filter(row => row.attention) ?? []
   const attention = telloyaAttentionFigure({ unavailable: operations === null, count: attentionRows.length })
@@ -59,7 +69,8 @@ export default async function TelloyaOverviewPage() {
     <div className="kpi-grid dashboard-kpis">
       <Kpi label="Sales opportunities" figure={sales} href="/telloya/pipeline" />
       <Kpi label="Customers in setup" figure={setup} href="/telloya/setup" />
-      <Kpi label="Live services" figure={live} href="/telloya/services" />
+      <Kpi label="Active services" figure={activeServices} href="/telloya/services" />
+      <Kpi label="Suspended services" figure={suspendedServices} href="/telloya/services" />
       <Kpi label="Needs attention" figure={attention} href="/telloya/calls" />
     </div>
     <section className="panel">

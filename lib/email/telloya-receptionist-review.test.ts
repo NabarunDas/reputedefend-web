@@ -18,6 +18,7 @@ describe("Telloya receptionist review email", () => {
     })
     expect(rendered).not.toBeNull()
     expect(rendered?.subject).toBe(TELLOYA_RECEPTIONIST_REVIEW_SUBJECT)
+    expect(rendered?.html).toContain("Review your receptionist in Setup Centre. Live answering stays off.")
     expect(rendered?.html).toContain("Hello Alex Willowbrook,")
     expect(rendered?.html).toContain("Willowbrook Plumbing")
     expect(rendered?.html).toContain("Workshop")

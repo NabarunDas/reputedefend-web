@@ -32,7 +32,8 @@ export function voiceHealthNoticeLabel(status: string | null, scope: string | nu
   if (status === "pending") return "Pending"
   if (status === "queued" || status === "QUEUED") return "Queued"
   if (status === "accepted" || status === "PROVIDER_ACCEPTED") return "Accepted"
-  if (status === "sent" || status === "delivered" || status === "DELIVERED") return "Delivered"
+  if (status === "delivered" || status === "DELIVERED") return "Delivered"
+  if (status === "sent") return "Sent"
   if (status === "NONE") return "Queued"
   return status
 }

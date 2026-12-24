@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   INVITED_CONTINUE_PORTAL,
+  enquiryOwned,
   invitedContinueFromInvitation,
   invitedContinuePath,
   offerContinuePathFromRef,
@@ -97,5 +98,16 @@ describe("invited continue destination", () => {
     expect(portalContinuePathFromToken("telloya")).toBe("/portal/telloya")
     expect(portalContinuePathFromToken("setup-rx-VC-26-T49EBU")).toBe("/portal/onboarding/setup/VC-26-T49EBU/receptionist")
     expect(portalContinuePathFromToken("not-a-token")).toBe(INVITED_CONTINUE_PORTAL)
+  })
+
+  it("treats only a ready enquiry or an owned inactive service as a continue destination", () => {
+    const selector = `te-${"ab".repeat(32)}`
+    expect(enquiryOwned({ status: "ready", enquiry: { selector } })).toBe(true)
+    expect(enquiryOwned({ status: "unavailable", reason: "service_not_active" })).toBe(true)
+    expect(enquiryOwned({ status: "unavailable", reason: "read_failed" })).toBe(false)
+    expect(enquiryOwned({ status: "unavailable" })).toBe(false)
+    expect(enquiryOwned({ status: "unauthorized" })).toBe(false)
+    expect(enquiryOwned({ status: "ready" })).toBe(false)
+    expect(enquiryOwned(null)).toBe(false)
   })
 })

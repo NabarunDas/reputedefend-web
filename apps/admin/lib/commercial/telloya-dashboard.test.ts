@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { telloyaAttentionFigure, telloyaLiveFigure, telloyaSalesFigure, telloyaSetupFigure } from "./telloya-dashboard"
+import { telloyaActiveFigure, telloyaAttentionFigure, telloyaSalesFigure, telloyaSetupFigure, telloyaSuspendedFigure } from "./telloya-dashboard"
 
 describe("Telloya overview figures", () => {
   it("does not turn an unread older page into zero sales", () => {
@@ -24,9 +24,14 @@ describe("Telloya overview figures", () => {
   })
 
   it("does not invent live receptionists from allocated numbers", () => {
-    expect(telloyaLiveFigure().value).toBe("Unavailable")
-    expect(telloyaLiveFigure({ unavailable: false, count: 0 }).value).toBe("0")
-    expect(telloyaLiveFigure({ unavailable: false, count: 2 }).hint).toBe("Active and suspended Telloya services")
+    expect(telloyaActiveFigure().value).toBe("Unavailable")
+    expect(telloyaActiveFigure({ unavailable: false, count: 0 })).toEqual({
+      value: "0",
+      hint: "No active Telloya service",
+    })
+    expect(telloyaActiveFigure({ unavailable: false, count: 2 }).hint).toBe("Active Telloya services")
+    expect(telloyaSuspendedFigure({ unavailable: false, count: 1 }).hint).toBe("Suspended Telloya services")
+    expect(telloyaSuspendedFigure({ unavailable: false, count: 0 }).hint).toBe("No suspended Telloya service")
   })
 
   it("keeps an unread operations list off the attention count", () => {

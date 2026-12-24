@@ -58,6 +58,8 @@ export type CustomerEmailContent = {
   blocks: CustomerEmailBlock[]
   caseRef?: string | null
   brand?: CustomerEmailBrand | null
+  /** Hidden inbox preview. Must not repeat the subject or include sensitive caller details. */
+  previewText?: string | null
 }
 
 function escapeHtml(value: string): string {
@@ -285,6 +287,12 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
   const commentPrefix = htmlComment && /^[A-Z0-9_]+$/.test(htmlComment)
     ? `<!-- ${htmlComment} -->\n`
     : ""
+  const previewRaw = content.previewText?.trim() ?? ""
+  if (previewRaw && (!safeText(previewRaw) || previewRaw.length > 140)) return null
+  if (previewRaw && previewRaw.toLowerCase() === content.title.trim().toLowerCase()) return null
+  const previewHtml = previewRaw
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(previewRaw)}</div>\n`
+    : ""
 
   // Dark Telloya headers already carry the Connected T wordmark in the PNG.
   // Keep a text wordmark only when the logo is missing (image-disabled fallback
@@ -316,7 +324,7 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:${paper};">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:${paper};border-collapse:collapse;">
+${previewHtml}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:${paper};border-collapse:collapse;">
   <tr>
     <td align="center" style="padding:24px 12px;">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="email-container" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid ${mist};border-collapse:collapse;">

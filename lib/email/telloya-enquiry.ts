@@ -101,6 +101,7 @@ export function composeTelloyaEnquiryEmail(input: TelloyaEnquiryEmailInput): Tel
   ].filter((row): row is { label: string; value: string } => row != null)
   const rendered = renderCustomerEmail({
     title: subject,
+    previewText: "Open this enquiry in your Telloya workspace. This is not an appointment.",
     brand: telloyaBrand(),
     blocks: [
       { type: "paragraph", text: customerName ? `Hello ${customerName},` : "Hello," },

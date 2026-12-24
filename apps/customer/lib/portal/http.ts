@@ -30,6 +30,7 @@ import { commercialOfferReadEnabled, onboardingStatusReadEnabled } from "./onboa
 import { parseOnboardingStatus } from "./onboarding/types"
 import {
   INVITED_CONTINUE_PORTAL,
+  enquiryOwned,
   invitedContinueFromInvitation,
   parsePortalContinueToken,
   setupContinueFromInvitation,
@@ -397,14 +398,6 @@ async function returningOfferContinuePath(sessionHash: string, offerRef: string)
   } catch {
     return INVITED_CONTINUE_PORTAL
   }
-}
-
-function enquiryOwned(row: unknown): boolean {
-  if (!row || typeof row !== "object") return false
-  const payload = row as Record<string, unknown>
-  if (payload.status === "ready") return payload.enquiry != null
-  // Match count was 1; the service is not live yet or the projection failed.
-  return payload.status === "unavailable"
 }
 
 async function returningEnquiryContinuePath(sessionHash: string, selector: string): Promise<string> {

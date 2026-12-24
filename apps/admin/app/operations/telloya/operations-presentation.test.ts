@@ -182,9 +182,15 @@ describe("Call operations presentation", () => {
     expect(markup).not.toMatch(/healthy status|live-service score="pass"/i)
   })
 
-  it("labels canonical enquiry delivery as Delivered, including a synced legacy outbox sent row", () => {
+  it("does not label provider acceptance as delivered", () => {
     expect(voiceHealthNoticeLabel("DELIVERED", "customer_phone")).toBe("Delivered")
-    expect(voiceHealthNoticeLabel("sent", "customer_phone")).toBe("Delivered")
+    expect(voiceHealthNoticeLabel("delivered", "customer_phone")).toBe("Delivered")
+    expect(voiceHealthNoticeLabel("PROVIDER_ACCEPTED", "customer_phone")).toBe("Accepted")
+    expect(voiceHealthNoticeLabel("accepted", "customer_phone")).toBe("Accepted")
+    expect(voiceHealthNoticeLabel("queued", "customer_phone")).toBe("Queued")
+    expect(voiceHealthNoticeLabel("failed", "customer_phone")).toBe("Failed")
     expect(voiceHealthNoticeLabel("pending", "customer_phone")).toBe("Pending")
+    expect(voiceHealthNoticeLabel("sent", "customer_phone")).toBe("Sent")
+    expect(voiceHealthNoticeLabel("sent", "customer_phone")).not.toBe("Delivered")
   })
 })

@@ -27,9 +27,11 @@ describe("Telloya overview figures", () => {
     expect(telloyaActiveFigure().value).toBe("Unavailable")
     expect(telloyaActiveFigure({ unavailable: false, count: 0 })).toEqual({
       value: "0",
-      hint: "No active Telloya service",
+      hint: "No Telloya service is active for DEV testing",
     })
-    expect(telloyaActiveFigure({ unavailable: false, count: 2 }).hint).toBe("Active Telloya services")
+    expect(telloyaActiveFigure({ unavailable: false, count: 2 }).hint).toBe(
+      "Active for DEV testing. This is not production live answering.",
+    )
     expect(telloyaSuspendedFigure({ unavailable: false, count: 1 }).hint).toBe("Suspended Telloya services")
     expect(telloyaSuspendedFigure({ unavailable: false, count: 0 }).hint).toBe("No suspended Telloya service")
   })

@@ -10,14 +10,14 @@ export type SetupServiceLabel =
   | "Configured"
   | "Testing"
   | "Ready for activation"
-  | "Active"
+  | "Active for DEV testing"
   | "Suspended"
 
 export function setupServiceLabel(input: {
   operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active" | "suspended"
   checklist: Array<{ key: string; state: "complete" | "planned" }>
 }): SetupServiceLabel {
-  if (input.operationalStatus === "active") return "Active"
+  if (input.operationalStatus === "active") return "Active for DEV testing"
   if (input.operationalStatus === "suspended") return "Suspended"
   if (input.operationalStatus === "awaiting_verification") return "Ready for activation"
   if (input.operationalStatus === "not_started") return "In setup"

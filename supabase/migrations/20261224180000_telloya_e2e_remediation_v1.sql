@@ -48,7 +48,7 @@ REVOKE ALL ON FUNCTION admin_private.telloya_dev_operational_grant_enforce_due_v
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION admin_private.telloya_dev_operational_grant_enforce_due_v1() IS
-  'Applies the audited DEV operational grant expiry to every due grant on the verified DEV database only. Callers must already have authenticated. New calls are not admitted. An already admitted call can still finish. It does not send mail or change provider routing.';
+  'Applies the audited DEV operational grant expiry to every due grant on the verified DEV database only. Callers must already have authenticated. Admin operations, managed services, setup queue and setup item each run this after session validation so concurrent Overview and Services reads agree. New calls are not admitted. An already admitted call can still finish. It does not send mail or change provider routing.';
 
 CREATE FUNCTION admin_private.telloya_dev_operational_grant_enforce_due_for_customer_v1(p_customer uuid)
 RETURNS integer
@@ -134,9 +134,9 @@ BEGIN
   FROM public.communications comm
   WHERE comm.id = NEW.communication_id;
   mapped := CASE
+    WHEN delivery = 'DELIVERED' THEN 'delivered'
     WHEN NEW.status LIKE 'skipped_%' THEN 'skipped'
     WHEN NEW.status = 'failed' THEN 'failed'
-    WHEN delivery = 'DELIVERED' THEN 'delivered'
     WHEN delivery = 'PROVIDER_ACCEPTED' THEN 'accepted'
     WHEN NEW.status = 'delivered' THEN 'delivered'
     WHEN NEW.status IN ('queued', 'accepted') THEN 'queued'
@@ -148,13 +148,16 @@ BEGIN
   WHERE outbox.lead_id = NEW.lead_id
     AND outbox.delivery_status IS DISTINCT FROM mapped
     AND NOT (outbox.delivery_status = 'failed' AND mapped IS DISTINCT FROM 'failed')
-    AND NOT (outbox.delivery_status = 'delivered' AND mapped IN ('accepted', 'queued', 'pending', 'sent'));
+    AND NOT (outbox.delivery_status = 'delivered');
   RETURN NEW;
 END;
 $fn$;
 
 REVOKE ALL ON FUNCTION admin_private.telloya_enquiry_intent_sync_outbox_v1()
   FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.telloya_enquiry_intent_sync_outbox_v1() IS
+  'Copies enquiry intent status onto the legacy voice outbox. Confirmed provider delivery on the communication takes precedence over a later failed or skipped intent. It does not send mail.';
 
 DROP TRIGGER IF EXISTS telloya_enquiry_intent_sync_outbox ON admin_private.telloya_enquiry_notification_intents;
 CREATE TRIGGER telloya_enquiry_intent_sync_outbox
@@ -165,9 +168,9 @@ EXECUTE FUNCTION admin_private.telloya_enquiry_intent_sync_outbox_v1();
 
 UPDATE public.telloya_voice_notification_outbox outbox
 SET delivery_status = CASE
+      WHEN comm.delivery_status = 'DELIVERED' THEN 'delivered'
       WHEN intent.status LIKE 'skipped_%' THEN 'skipped'
       WHEN intent.status = 'failed' THEN 'failed'
-      WHEN comm.delivery_status = 'DELIVERED' THEN 'delivered'
       WHEN comm.delivery_status = 'PROVIDER_ACCEPTED' THEN 'accepted'
       WHEN intent.status = 'delivered' THEN 'delivered'
       WHEN intent.status IN ('queued', 'accepted') THEN 'queued'
@@ -400,6 +403,9 @@ BEGIN
   IF public.admin_session_v1(p_token) IS NULL THEN
     RETURN NULL;
   END IF;
+  IF admin_private.telloya_dev_database_identity_ok_v1() THEN
+    PERFORM admin_private.telloya_dev_operational_grant_enforce_due_v1();
+  END IF;
   SELECT COALESCE(jsonb_agg(
     built.item || jsonb_build_object(
       'subscriptionId', built.subscription_id,
@@ -588,7 +594,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.admin_commercial_setup_queue_v1(text) IS
-  'Read-only Admin queue of paid Telloya and Complete subscriptions that are not operationally active or suspended. Includes connectionMethod, managed-number routing progress, a stable nextActionId, telephone connection progress and activation readiness. Preference-readiness wording cannot replace a customer demonstration, acceptance, revision, or telephone verification action. It does not provision a service, confirm preferences, dispatch mail, or call Retell.';
+  'Read-only Admin queue of paid Telloya and Complete subscriptions that are not operationally active or suspended. Authenticates the Admin session first, then applies due DEV grant expiry only on the verified DEV database so the queue matches Overview, Services and customer detail. Includes connectionMethod, managed-number routing progress, a stable nextActionId, telephone connection progress and activation readiness. Preference-readiness wording cannot replace a customer demonstration, acceptance, revision, or telephone verification action. It does not provision a service, confirm preferences, dispatch mail, or call Retell.';
 
 REVOKE ALL ON FUNCTION public.admin_commercial_setup_queue_v1(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_queue_v1(text) TO service_role;
@@ -605,6 +611,9 @@ DECLARE
 BEGIN
   IF public.admin_session_v1(p_token) IS NULL THEN
     RETURN NULL;
+  END IF;
+  IF admin_private.telloya_dev_database_identity_ok_v1() THEN
+    PERFORM admin_private.telloya_dev_operational_grant_enforce_due_v1();
   END IF;
   IF p_reference IS NULL OR p_reference !~ '^[A-Za-z0-9-]{4,40}$' THEN
     RETURN jsonb_build_object('items', '[]'::jsonb);
@@ -802,7 +811,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.admin_commercial_setup_item_v1(text, text) IS
-  'Read-only Admin lookup of one paid Telloya or Complete subscription by public reference, including active and suspended services. It does not begin setup, send mail, or call Retell.';
+  'Read-only Admin lookup of one paid Telloya or Complete subscription by public reference, including active and suspended services. Authenticates the Admin session first, then applies due DEV grant expiry only on the verified DEV database so opening a customer directly matches Overview and Services. It does not begin setup, send mail, or call Retell.';
 
 REVOKE ALL ON FUNCTION public.admin_commercial_setup_item_v1(text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_item_v1(text, text) TO service_role;
@@ -1027,6 +1036,9 @@ BEGIN
   IF public.admin_session_v1(p_token) IS NULL THEN
     RETURN jsonb_build_object('status', 'unauthorized');
   END IF;
+  IF admin_private.telloya_dev_database_identity_ok_v1() THEN
+    PERFORM admin_private.telloya_dev_operational_grant_enforce_due_v1();
+  END IF;
   SELECT COALESCE(jsonb_agg(row_value ORDER BY business_name, reference), '[]'::jsonb)
     INTO items
   FROM (
@@ -1079,7 +1091,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.admin_telloya_managed_services_v1(text) IS
-  'Read-only Admin list of distinct Telloya subscriptions that have a LIVE or SUSPENDED provision. Number allocation is not evidence of an active service. It does not send mail or change provider routing.';
+  'Read-only Admin list of distinct Telloya subscriptions that have a LIVE or SUSPENDED provision. Authenticates the Admin session first, then applies due DEV grant expiry only on the verified DEV database so Overview and Services agree without opening Call Operations. Number allocation is not evidence of an active service. LIVE here is authorised DEV testing, not production live answering. It does not send mail or change provider routing.';
 
 REVOKE ALL ON FUNCTION public.admin_telloya_managed_services_v1(text)
   FROM PUBLIC, anon, authenticated;

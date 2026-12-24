@@ -123,6 +123,22 @@ describe("customer setup journey", () => {
     expect(screen.queryByText(/Telloya assigns and routes this business number/)).toBeNull()
   })
 
+  it("labels an operationally active service as DEV testing, not production live answering", () => {
+    render(<SetupJourneyView
+      item={item({
+        operationalStatus: "active",
+        nextAction: "Manage live service",
+        customerDisplay: "Service active",
+      })}
+      requestedStage={null}
+      flags={flags}
+    />)
+    expect(screen.getByText("Active for DEV testing")).toBeTruthy()
+    expect(screen.getAllByText(/authorised DEV testing/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/not production live answering/).length).toBeGreaterThan(0)
+    expect(screen.queryByText("This service is already live.")).toBeNull()
+  })
+
   it("replaces forwarding with managed-number routing and still offers a controlled test", () => {
     render(<SetupJourneyView
       item={item({ connectionMethod: "managed_business_number", forwardingProgress: { sharedCount: 0, reviewCount: 0, draftCount: 0, locationCount: 1, locations: [] } })}

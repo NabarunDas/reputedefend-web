@@ -393,7 +393,7 @@ export function resolveSetupAction(item: SetupActionInput): SetupAction {
       "activation",
       null,
       "Manage live service",
-      "Onboarding is complete. Use activation and number controls to manage this service. Do not begin setup again.",
+      "Onboarding is complete. This is authorised DEV testing, not production live answering. Use activation and number controls to manage this service. Do not begin setup again.",
     )
   }
   if (item.operationalStatus === "suspended") {

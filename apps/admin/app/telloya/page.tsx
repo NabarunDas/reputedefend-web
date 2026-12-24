@@ -69,7 +69,7 @@ export default async function TelloyaOverviewPage() {
     <div className="kpi-grid dashboard-kpis">
       <Kpi label="Sales opportunities" figure={sales} href="/telloya/pipeline" />
       <Kpi label="Customers in setup" figure={setup} href="/telloya/setup" />
-      <Kpi label="Active services" figure={activeServices} href="/telloya/services" />
+      <Kpi label="Active for DEV testing" figure={activeServices} href="/telloya/services" />
       <Kpi label="Suspended services" figure={suspendedServices} href="/telloya/services" />
       <Kpi label="Needs attention" figure={attention} href="/telloya/calls" />
     </div>

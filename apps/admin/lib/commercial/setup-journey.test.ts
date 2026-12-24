@@ -98,6 +98,7 @@ describe("Telloya setup journey", () => {
       command: null,
       title: "Manage live service",
     })
+    expect(action.explanation).toMatch(/authorised DEV testing, not production live answering/)
     expect(action.explanation).toMatch(/Do not begin setup again/)
   })
 

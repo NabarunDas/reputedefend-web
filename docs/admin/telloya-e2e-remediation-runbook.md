@@ -22,11 +22,11 @@ Call operations no longer says zero operational calls are expected. KPI copy dis
 
 ## 4. DEV grant expiry
 
-Inbound admission already enforced expiry. Reads now call `telloya_dev_operational_grant_enforce_due_v1`, which applies the existing audited expiry. Expired grants cannot admit new calls. An already admitted call can still finish. Admin grant / recover / welcome remains the renewal path.
+Inbound admission already enforced expiry. Authenticated Admin reads now call `telloya_dev_operational_grant_enforce_due_v1` after session validation and the DEV database identity guard: operations, managed services, setup queue, and setup item. Concurrent Overview and Services reads therefore agree, and opening a customer directly also applies due expiry. The customer portal still expires only the authenticated customer. LIVE is authorised DEV testing, not production live answering. Expired grants cannot admit new calls. An already admitted call can still finish. Admin grant / recover / welcome remains the renewal path.
 
 ## 5. Notification reliability
 
-Canonical status is `telloya_enquiry_notification_intents` plus `communications.delivery_status`. The legacy `telloya_voice_notification_outbox` CHECK only allowed `pending` / `failed` / `skipped`, so delivered operational mail stayed Pending there. The outbox is no longer a second dispatcher: the CHECK includes `queued` / `sent`, a sync trigger copies intent and communication status, and a one-time backfill aligns existing rows. Duplicate webhooks remain idempotent on ingest and mail queue. DEV mail and environment isolation are unchanged.
+Canonical status is `telloya_enquiry_notification_intents` plus `communications.delivery_status`. The legacy `telloya_voice_notification_outbox` CHECK only allowed `pending` / `failed` / `skipped`, so delivered operational mail stayed Pending there. The outbox is no longer a second dispatcher: the CHECK includes `queued` / `accepted` / `delivered` / `sent`, a sync trigger copies intent and communication status, and a one-time backfill aligns existing rows. Confirmed provider delivery takes precedence over a later failed or skipped intent. Duplicate webhooks remain idempotent on ingest and mail queue. DEV mail and environment isolation are unchanged.
 
 ## 6. Retell preset assessment (provider-specific)
 

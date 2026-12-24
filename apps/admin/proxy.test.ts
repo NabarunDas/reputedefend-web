@@ -191,6 +191,8 @@ describe("DEV public webhook-only hostname", () => {
   it.each([
     ["main", devProject, "preview"],
     ["develop", "https://example.supabase.co", "preview"],
+    ["develop", "https://rmzozuiamjcclvtgutgd.supabase.co", "preview"],
+    ["develop", "https://cxwwekdzkkjjbiyofrov.supabase.co", "preview"],
     ["develop", undefined, "preview"],
     ["develop", devProject, "production"],
     ["develop", devProject, "development"],

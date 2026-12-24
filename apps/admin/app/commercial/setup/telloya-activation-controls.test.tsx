@@ -193,6 +193,44 @@ describe("Telloya activation controls", () => {
     expect(screen.queryByRole("button", { name: "Suspend High Street" })).toBeNull()
   })
 
+  it("shows grant revocation while the hold is closed and a DEV grant is open", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { operation?: string; environment?: string }
+      if (body.operation === "revoke") {
+        return new Response(JSON.stringify({
+          message: "The DEV operational grant is revoked. New calls are not admitted. An admitted call can still finish.",
+          status: "revoked",
+          live: false,
+        }), { status: 200, headers: { "content-type": "application/json" } })
+      }
+      return new Response(JSON.stringify({
+        message: "Live activation stays closed.",
+        status: "closed",
+        grantOpen: true,
+        nextAction: "No valid named DEV operational grant is open. Unsuccessful and expired grants cannot admit calls.",
+        requirements: [{
+          id: "dev_grant",
+          label: "DEV operational grant",
+          status: "met",
+          explanation: "A current authorised DEV operational grant is open for this location.",
+        }],
+      }), { status: 200, headers: { "content-type": "application/json" } })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<TelloyaActivationControls item={item} />)
+    fireEvent.click(screen.getByRole("button", { name: "Check readiness for High Street" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Revoke DEV grant for High Street" })).toBeInTheDocument())
+    expect(screen.getByRole("button", { name: "Expire DEV grant for High Street" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("checkbox", { name: /Confirm revoke for High Street/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Revoke DEV grant for High Street" }))
+    await waitFor(() => expect(screen.getByText(/The DEV operational grant is revoked/)).toBeInTheDocument())
+    expect(posted(fetchMock.mock.calls.find(call => posted(call).operation === "revoke"))).toMatchObject({
+      operation: "revoke",
+      environment: "dev",
+      locationId,
+    })
+  })
+
   it("does not expose one location's hold on another location", async () => {
     const dock = "d2d2d2d2-d2d2-42d2-82d2-d2d2d2d2d2d2"
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {

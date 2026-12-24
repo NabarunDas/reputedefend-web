@@ -1064,6 +1064,8 @@ type ActivationPayload = {
   reason?: string
   live?: boolean
   admissionMode?: string
+  grantOpen?: boolean
+  unmetRequirement?: string
 }
 
 function readinessFailed(result: { ok: boolean; payload: ActivationPayload | null }): boolean {
@@ -1091,6 +1093,8 @@ function LocationActivation({
   const [confirmGrant, setConfirmGrant] = useState(false)
   const [confirmRelease, setConfirmRelease] = useState(false)
   const [confirmRevoke, setConfirmRevoke] = useState(false)
+  const [confirmExpire, setConfirmExpire] = useState(false)
+  const [grantOpen, setGrantOpen] = useState(false)
   const [grantNote, setGrantNote] = useState("Authorised DEV operational testing. Direct dial. No forwarding evidence.")
   const [grantCaller, setGrantCaller] = useState("")
   const [grantHours, setGrantHours] = useState("24")
@@ -1107,6 +1111,8 @@ function LocationActivation({
     setConfirmGrant(false)
     setConfirmRelease(false)
     setConfirmRevoke(false)
+    setConfirmExpire(false)
+    setGrantOpen(false)
   }
   async function call(operation: string, environment: "dev" | "production", extra: Record<string, unknown> = {}) {
     const response = await fetch("/api/commercial/telloya-activation", {
@@ -1131,6 +1137,7 @@ function LocationActivation({
     if (operation === "grant" && !confirmGrant) return
     if (operation === "release" && !confirmRelease) return
     if (operation === "revoke" && !confirmRevoke) return
+    if (operation === "expire" && !confirmExpire) return
     setBusy(true)
     setFailure(null)
     try {
@@ -1164,6 +1171,7 @@ function LocationActivation({
           : live
             ? "live"
             : "closed")
+        setGrantOpen(dev.payload?.grantOpen === true)
         return
       }
       const extra = operation === "grant"
@@ -1185,6 +1193,7 @@ function LocationActivation({
       if (!result.ok) {
         setFailure(typeof result.payload?.message === "string" ? result.payload.message : "Activation stays closed. The request failed.")
         setMessage(null)
+        setRequirements(Array.isArray(result.payload?.requirements) && result.payload.requirements.length > 0 ? result.payload.requirements : null)
         return
       }
       if (operation === "suspend" && result.payload?.status === "suspended") {
@@ -1199,16 +1208,20 @@ function LocationActivation({
       }
       if (result.payload?.status === "granted") {
         setHold("closed")
+        setGrantOpen(true)
         setConfirmGrant(false)
         setConfirmRelease(true)
       }
       if (result.payload?.status === "live" || result.payload?.live === true) {
         setHold("live")
+        setGrantOpen(true)
         setConfirmRelease(false)
       }
       if (result.payload?.status === "revoked" || result.payload?.status === "expired") {
         setHold("closed")
+        setGrantOpen(false)
         setConfirmRevoke(false)
+        setConfirmExpire(false)
       }
       setReports(null)
       setMessage(typeof result.payload?.message === "string" ? result.payload.message : "Activation stays closed.")
@@ -1254,6 +1267,15 @@ function LocationActivation({
           <button type="button" disabled={busy || version == null || !confirmGrant || grantCaller.trim().length < 8} onClick={() => void post("grant")}>Grant DEV testing for {locationName}</button>
           <label><input type="checkbox" checked={confirmRelease} onChange={event => setConfirmRelease(event.target.checked)} /> Confirm activation for {locationName} after a current DEV grant. This is not verified production forwarding.</label>
           <button type="button" disabled={busy || version == null || !confirmRelease} onClick={() => void post("release")}>Activate DEV testing for {locationName}</button>
+          {grantOpen ? (
+            <>
+              <p>An authorised DEV operational grant is open. Unsuccessful and expired grants cannot admit calls.</p>
+              <label><input type="checkbox" checked={confirmRevoke} onChange={event => setConfirmRevoke(event.target.checked)} /> Confirm revoke for {locationName}. New calls will be refused. An admitted call can still finish.</label>
+              <button type="button" disabled={busy || version == null || !confirmRevoke} onClick={() => void post("revoke")}>Revoke DEV grant for {locationName}</button>
+              <label><input type="checkbox" checked={confirmExpire} onChange={event => setConfirmExpire(event.target.checked)} /> Confirm expiry for {locationName}. New calls will be refused. An admitted call can still finish.</label>
+              <button type="button" disabled={busy || version == null || !confirmExpire} onClick={() => void post("expire")}>Expire DEV grant for {locationName}</button>
+            </>
+          ) : null}
         </details>
       ) : null}
       {hold === "closed" ? (

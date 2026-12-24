@@ -128,6 +128,25 @@ describe("Telloya customer email previews", () => {
             templateSubject: "Your Telloya receptionist is now answering",
             templateBody: "Your Telloya receptionist is now answering calls for this location.",
             templateVersion: 2,
+            lane: "production",
+            activationState: "production",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "activation-dev",
+        ...(() => {
+          const rendered = renderTelloyaActivationConfirmation({
+            customerName: "Alex Owner",
+            businessName: "ABC Plumbing",
+            locationName: "ABC Plumbing",
+            recipient: "alex@example.test",
+            templateSubject: "Your Telloya DEV operational testing note",
+            templateBody: "Authorised DEV operational testing is in place for this location. This is not a live business telephone service, and forwarding has not been verified.",
+            templateVersion: 3,
+            lane: "dev",
+            activationState: "dev_testing",
           })
           return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
         })(),

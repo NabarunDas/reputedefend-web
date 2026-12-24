@@ -7,7 +7,12 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { authConfig, isProductionAdminEnvironment, sessionCookie } from "../auth/config"
 import { isUuid } from "../records/model"
 import { commercialSetupQueueEnabled } from "./setup-queue-flag"
-import { renderTelloyaActivationConfirmation, telloyaActivationFingerprint } from "../../../../lib/email/telloya-activation"
+import {
+  renderTelloyaActivationConfirmation,
+  telloyaActivationDashboardHref,
+  telloyaActivationFingerprint,
+  telloyaActivationStateFromPreview,
+} from "../../../../lib/email/telloya-activation"
 import { telloyaEmailHtmlForBrowserPreview } from "../../../../lib/email/telloya-inline-logo"
 import { isDevSupabaseHostname } from "../../../../lib/supabase/projects"
 
@@ -173,6 +178,13 @@ export async function adminTelloyaActivation(request: NextRequest) {
           : "Activation stays closed."
         return reply(reason, 403, { live: false, activationPermitted: false, queued: false, delivered: false })
       }
+      const lane = telloyaDevOperationalLane() ? "dev" : "production"
+      const live = preview.live === true
+      const activationState = telloyaActivationStateFromPreview({
+        lane,
+        live,
+        activationState: text(preview.activationState),
+      })
       const rendered = preview.status === "draft" || preview.templateStatus === "APPROVED"
         ? renderTelloyaActivationConfirmation({
           customerName: text(preview.customerName),
@@ -182,15 +194,19 @@ export async function adminTelloyaActivation(request: NextRequest) {
           templateSubject: text(preview.templateSubject) ?? "",
           templateBody: text(preview.templateBody) ?? "",
           templateVersion: typeof preview.templateVersion === "number" ? preview.templateVersion : 0,
+          dashboardHref: telloyaActivationDashboardHref(lane),
+          lane,
+          activationState,
         })
         : null
       if (operation === "welcome") {
         if (!rendered) return reply("The activation note could not be prepared. Nothing was sent.", 403, { queued: false, delivered: false, live: false })
-        const live = preview.live === true
         return NextResponse.json({
-          message: live
-            ? "This is a preview of the live-on activation note. It was not queued and it was not sent. This is authorised DEV operational testing, not verified production forwarding."
-            : "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
+          message: activationState === "dev_testing"
+            ? "This is a preview of the DEV operational testing note. It was not queued and it was not sent. This is authorised DEV operational testing, not verified production forwarding."
+            : activationState === "production"
+              ? "This is a preview of the live-on activation note. It was not queued and it was not sent."
+              : "This is a preview of the draft activation note. It was not queued and it was not sent. Live answering stays off.",
           ...preview,
           html: telloyaEmailHtmlForBrowserPreview(rendered.html),
           text: rendered.text,
@@ -304,11 +320,23 @@ export async function adminTelloyaActivation(request: NextRequest) {
         { ...result, live: false, activationPermitted: false },
       )
     }
-    if (result.status === "denied" && result.reason === "live_constraint_present") {
-      return reply("A customer release cannot be opened while live activation is constrained. Nothing was released.", 403, result)
-    }
-    if (result.status === "denied" && result.reason === "prerequisites_outstanding") {
-      return reply("A customer release cannot be opened while readiness requirements are outstanding. Nothing was released.", 403, result)
+    if (result.status === "denied" && (result.reason === "live_constraint_present" || result.reason === "prerequisites_outstanding")) {
+      const listed = Array.isArray(result.requirements)
+        ? result.requirements as Array<{ id?: string; status?: string; explanation?: string }>
+        : []
+      const outstanding = listed.find(item => item.status === "outstanding")
+      const fallback = result.reason === "live_constraint_present"
+        ? "A customer release cannot be opened while live activation is constrained. Nothing was released."
+        : "A customer release cannot be opened while readiness requirements are outstanding. Nothing was released."
+      const explanation = text(result.nextAction)
+        ?? text(outstanding?.explanation)
+        ?? fallback
+      return reply(explanation, 403, {
+        ...result,
+        live: false,
+        activationPermitted: false,
+        unmetRequirement: result.unmetRequirement ?? outstanding?.id ?? null,
+      })
     }
     if (result.status === "live" || result.live === true) {
       return NextResponse.json({

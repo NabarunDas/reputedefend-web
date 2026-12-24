@@ -289,8 +289,11 @@ describe("closed Telloya activation readiness", () => {
       recipient: "ada.activation@example.com",
       templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
       templateStatus: "DRAFT",
+      templateVersion: 1,
+      activationState: "inactive",
     })
-    expect(String(preview.templateBody)).toContain("Your Telloya receptionist is now answering calls for this location.")
+    expect(String(preview.templateBody)).toContain("Live answering stays off.")
+    expect(String(preview.templateBody)).not.toContain("Authorised DEV operational testing is in place for this location.")
     expect(String(preview.businessName)).toBe("Harbour Bakery")
     expect(String(preview.locationName)).toBe("High Street")
     const request = randomUUID()
@@ -308,7 +311,7 @@ describe("closed Telloya activation readiness", () => {
     expect(await rows<{ n: number }>(
       `select count(*)::int as n from admin_private.communication_templates
        where template_key = 'TELLOYA_ACTIVATION_CONFIRMATION' and status = 'DRAFT'`,
-    )).toEqual([{ n: 2 }])
+    )).toEqual([{ n: 3 }])
     expect(await rows<{ n: number }>(
       "select count(*)::int as n from public.communications where status = 'SENT' or delivery_status = 'DELIVERED'",
     )).toEqual([{ n: 0 }])

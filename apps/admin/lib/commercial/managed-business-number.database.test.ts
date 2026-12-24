@@ -14,6 +14,7 @@ import { pendingMigrations } from "../recovery/manifest"
 import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
 import { composeTelloyaReceptionistReviewEmail } from "../../../../lib/email/telloya-receptionist-review"
 import { installTelloyaCatalogueFixture, telloyaCataloguePlans } from "./telloya-catalogue.fixture"
+import { asteriskAdmitReservationPayload } from "./managed-routing-asterisk"
 
 const db = new PGlite()
 const admin = "c01c0000-0000-4000-8000-00000000ac01"
@@ -306,6 +307,36 @@ async function seat(options: {
   return { business, location, subscription, ref, amount }
 }
 
+async function bindVerifiedAgent(options: {
+  assigned: string
+  location: string
+  business: string
+  subscription: string
+  agent?: string
+  version?: number
+}) {
+  const agent = options.agent ?? "agent_garage_ok_01"
+  const version = options.version ?? 1
+  await db.query(
+    `insert into admin_private.commercial_provider_number_owners (
+       provider, e164, environment, customer_id, business_id, location_id, subscription_id, agent_ref
+     ) values ('telloya_voice', $1, 'dev', $2, $3, $4, $5, $6)`,
+    [options.assigned, alex, options.business, options.location, options.subscription, agent],
+  )
+  await db.query(
+    `insert into admin_private.commercial_telephone_provider_configurations(
+       environment, e164, agent_ref, agent_version, no_default_inbound_agent, backup_routing_disabled,
+       inbound_webhook_configured, outbound_agent_absent, telephony, trunk_name, diversion_is_trunk_did,
+       webhook_url, provider_read, source, status, approved_by, request_id
+     ) values (
+       'dev', $1, $2, $3, true, true, true, true, 'custom', 'profilerelaunch-retell-test', true,
+       'https://example.test/api/webhooks/retell', '{}'::jsonb, 'provider_api_read', 'current', $4, $5
+     )`,
+    [options.assigned, agent, version, admin, randomUUID()],
+  )
+  return { agent, version }
+}
+
 async function recordEvidence(
   subscription: string,
   amount: number,
@@ -329,6 +360,9 @@ async function recordEvidence(
 beforeAll(async () => {
   expect(pendingMigrations().map(entry => entry.filename)).toEqual([
     "20261224200000_telloya_service_lifecycle_v1.sql",
+    "20261225120000_telloya_managed_routing_admit_v1.sql",
+    "20261225140000_telloya_managed_routing_settlement_v1.sql",
+    "20261225160000_telloya_managed_routing_admission_bind_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -1498,3 +1532,729 @@ describe("Managed Business Number database contract", () => {
     })
   })
 })
+
+describe("telloya_managed_routing_admit_v1 caller gate", () => {
+  const garageAssigned = "+441632960851"
+  const garageDestination = "+447700900851"
+  const garageCaller = "+447700900851"
+  const unknownAssigned = "+441632960852"
+  const abcTwilio = "+441632960010"
+
+  async function admit(payload: Record<string, unknown>) {
+    return rpc<Json>("telloya_managed_routing_admit_v1", [payload])
+  }
+
+  it("lets a configured-but-not-verified garage run a bounded controlled setup test", async () => {
+    const garage = await seat({
+      assigned: garageAssigned,
+      destination: garageDestination,
+      verified: false,
+      released: false,
+    })
+    const beforeUsage = await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_usage where subscription_id = $1",
+      [garage.subscription],
+    )
+    const beforeMail = await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_enquiry_notification_intents where subscription_id = $1",
+      [garage.subscription],
+    )
+    await db.query(
+      `insert into admin_private.commercial_telephone_test_sessions(
+        subscription_id, customer_id, business_id, location_id, configuration_version,
+        allocated_e164, agent_ref, agent_version, approved_caller_e164, intent, environment,
+        status, expires_at, created_at, request_id
+      ) values (
+        $1, $2, $3, $4, 1, $5, 'agent_mbn_admit_01', 0, $6,
+        'DIRECT_REACHABILITY', 'dev', 'open', now() + interval '30 minutes', now() - interval '5 minutes', $7
+      )`,
+      [garage.subscription, alex, garage.business, garage.location, garageAssigned, garageCaller, randomUUID()],
+    )
+    const allowed = await admit({
+      environment: "dev",
+      purpose: "controlled_setup",
+      numberE164: garageAssigned,
+      callId: "call_setup_ok01",
+      fromNumber: garageCaller,
+      withheld: false,
+      reserveMinutes: 1,
+    })
+    expect(allowed).toMatchObject({
+      status: "ready",
+      action: "ring_mobile",
+      reason: "controlled_setup",
+      destinationMobileE164: garageDestination,
+      admitAi: false,
+      consumeRoutingAllowance: false,
+      controlledTest: true,
+      billable: false,
+      subscriptionId: garage.subscription,
+    })
+    const setup = await rows<{ test_result: string; destination_verified: boolean }>(
+      `select test_result, destination_verified
+       from admin_private.telloya_managed_number_setup
+       where subscription_id = $1`,
+      [garage.subscription],
+    )
+    expect(setup[0]).toMatchObject({ test_result: "pending", destination_verified: false })
+    expect(await admit({
+      environment: "dev",
+      purpose: "controlled_setup",
+      numberE164: garageAssigned,
+      callId: "call_setup_bad1",
+      fromNumber: "+447700900999",
+      withheld: false,
+    })).toMatchObject({
+      action: "unavailable",
+      reason: "unauthorised_caller",
+      admitAi: false,
+      consumeRoutingAllowance: false,
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "controlled_setup",
+      numberE164: unknownAssigned,
+      callId: "call_setup_iso1",
+      fromNumber: garageCaller,
+      withheld: false,
+    })).toMatchObject({
+      action: "unavailable",
+      reason: "not_managed_number",
+      admitAi: false,
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "controlled_setup",
+      numberE164: abcTwilio,
+      callId: "call_setup_abc1",
+      fromNumber: garageCaller,
+      withheld: false,
+    })).toMatchObject({
+      status: "denied",
+      reason: "not_managed_number",
+      admitAi: false,
+    })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_usage where subscription_id = $1",
+      [garage.subscription],
+    )).toEqual(beforeUsage)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_enquiry_notification_intents where subscription_id = $1",
+      [garage.subscription],
+    )).toEqual(beforeMail)
+  })
+
+  it("blocks operational mobile until the named DEV caller grant is valid", async () => {
+    const live = await seat({
+      assigned: "+441632960853",
+      destination: "+447700900853",
+      verified: true,
+      released: true,
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: "+441632960853",
+      callId: "call_ops_unauth1",
+      fromNumber: "+447700900111",
+      withheld: false,
+    })).toMatchObject({
+      action: "unavailable",
+      admitAi: false,
+      consumeRoutingAllowance: false,
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: "+441632960853",
+      callId: "call_ops_hold01",
+      withheld: true,
+    })).toMatchObject({
+      action: "unavailable",
+      reason: "unauthorised_caller",
+      admitAi: false,
+    })
+    expect(await rpc<string | null>("telloya_managed_assigned_subscription_v1", [abcTwilio])).toBeNull()
+    expect(await rpc<string | null>("telloya_managed_assigned_subscription_v1", ["+441632960853"])).toBe(live.subscription)
+  })
+
+  it("opens an Admin routing test without activation and never consumes allowance", async () => {
+    const garageAssigned = "+441632960861"
+    const garageDestination = "+447700900861"
+    const garageCaller = "07700900862"
+    const garage = await seat({
+      assigned: garageAssigned,
+      destination: garageDestination,
+      verified: false,
+      released: false,
+    })
+    const configured = await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), garage.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: garageDestination,
+        assignedNumberE164: garageAssigned,
+        providerAllocationRef: "alloc-route-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    expect(configured).toMatchObject({ status: "success", destinationVerified: false, recordVersion: 2 })
+    expect(await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: garageCaller }),
+    ])).toMatchObject({ status: "denied", reason: "provider_admission_unverified", live: false })
+    const bound = await bindVerifiedAgent({
+      assigned: garageAssigned,
+      location: garage.location,
+      business: garage.business,
+      subscription: garage.subscription,
+    })
+    const opened = await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: garageCaller }),
+    ])
+    expect(opened).toMatchObject({
+      status: "ok",
+      live: false,
+      destinationVerified: false,
+      allocatedE164: garageAssigned,
+      destinationMobileE164: garageDestination,
+      approvedCallerE164: "+447700900862",
+      agentRef: bound.agent,
+      agentVersion: bound.version,
+      controlledTest: true,
+    })
+    const replay = await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, opened.sessionId ? randomUUID() : randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: garageCaller }),
+    ])
+    expect(replay).toMatchObject({ status: "denied", reason: "session_open", live: false })
+
+    const admitted = await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: garageAssigned,
+      callId: "call_admin_ok01",
+      fromNumber: garageCaller,
+      withheld: false,
+    })
+    expect(admitted).toMatchObject({
+      action: "ring_mobile",
+      reason: "controlled_setup",
+      consumeRoutingAllowance: false,
+      controlledTest: true,
+      admitAi: false,
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: garageAssigned,
+      callId: "call_admin_bad1",
+      fromNumber: "+447700900999",
+      withheld: false,
+    })).toMatchObject({ action: "unavailable", reason: "unauthorised_caller" })
+
+    const accepted = await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_admin_ok01_mobile",
+      subscriptionId: garage.subscription,
+      numberE164: garageAssigned,
+      callId: "call_admin_ok01",
+      billableSeconds: 40,
+      carrierBillableSeconds: 40,
+      outcome: "accepted",
+      controlledTest: true,
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:00:40.000Z",
+    }])
+    expect(accepted).toMatchObject({
+      status: "success",
+      minutes: 0,
+      carrierSeconds: 40,
+      controlledTest: true,
+      overageCharged: false,
+    })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_usage where subscription_id = $1",
+      [garage.subscription],
+    )).toEqual([{ n: 0 }])
+    expect(await rows<{ allowance_seconds: number; carrier_seconds: number }>(
+      `select allowance_seconds, carrier_seconds from admin_private.telloya_managed_routing_leg_events
+       where event_id = 'evt_call_admin_ok01_mobile'`,
+    )).toEqual([{ allowance_seconds: 0, carrier_seconds: 40 }])
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_admin_ok01_mobile",
+      subscriptionId: garage.subscription,
+      numberE164: garageAssigned,
+      callId: "call_admin_ok01",
+      billableSeconds: 40,
+      carrierBillableSeconds: 40,
+      outcome: "accepted",
+      controlledTest: true,
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:00:40.000Z",
+    }])).toMatchObject({ status: "success", duplicate: true, controlledTest: true })
+
+    await db.query(
+      `update admin_private.commercial_telephone_test_sessions
+       set status = 'revoked' where id = $1`,
+      [opened.sessionId],
+    )
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: garageAssigned,
+      callId: "call_admin_rev1",
+      fromNumber: "+447700900862",
+      withheld: false,
+    })).toMatchObject({ action: "unavailable", reason: "operational_release_closed" })
+    expect(await admit({
+      environment: "dev",
+      purpose: "controlled_setup",
+      numberE164: garageAssigned,
+      callId: "call_admin_rev2",
+      fromNumber: "+447700900862",
+      withheld: false,
+    })).toMatchObject({ action: "unavailable", reason: "unauthorised_caller" })
+
+    const expiredCaller = "+447700900863"
+    const second = await seat({
+      assigned: "+441632960863",
+      destination: "+447700900864",
+      verified: false,
+      released: false,
+    })
+    await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), second.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: "+447700900864",
+        assignedNumberE164: "+441632960863",
+        providerAllocationRef: "alloc-route-2",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    await bindVerifiedAgent({
+      assigned: "+441632960863",
+      location: second.location,
+      business: second.business,
+      subscription: second.subscription,
+      agent: "agent_garage_ok_02",
+    })
+    const expiredOpen = await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), second.subscription, 2,
+      JSON.stringify({ locationId: second.location, approvedCaller: expiredCaller }),
+    ])
+    expect(expiredOpen.status).toBe("ok")
+    await db.query(
+      `update admin_private.commercial_telephone_test_sessions
+       set expires_at = now() - interval '1 minute' where id = $1`,
+      [expiredOpen.sessionId],
+    )
+    expect(await admit({
+      environment: "dev",
+      purpose: "controlled_setup",
+      numberE164: "+441632960863",
+      callId: "call_admin_exp1",
+      fromNumber: expiredCaller,
+      withheld: false,
+    })).toMatchObject({ action: "unavailable", reason: "unauthorised_caller" })
+
+    const admissions = await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_admissions where to_number = $1",
+      [garageAssigned],
+    )
+    expect(admissions[0]?.n ?? 0).toBe(0)
+
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: garageAssigned,
+      callId: "call_admin_uk01",
+      fromNumber: "07700900862",
+      withheld: false,
+    })).toMatchObject({ action: "unavailable", reason: "operational_release_closed" })
+  })
+
+  it("admits controlled AI fallback through the real telephone admission RPC without consuming allowance", async () => {
+    const assigned = "+441632960865"
+    const dest = "+447700900865"
+    const caller = "+447700900866"
+    const garage = await seat({ assigned, destination: dest, verified: false, released: false })
+    await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), garage.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: dest,
+        assignedNumberE164: assigned,
+        providerAllocationRef: "alloc-ai-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    const bound = await bindVerifiedAgent({
+      assigned,
+      location: garage.location,
+      business: garage.business,
+      subscription: garage.subscription,
+      agent: "agent_garage_ai_01",
+      version: 3,
+    })
+    const opened = await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: caller }),
+    ])
+    expect(opened).toMatchObject({
+      status: "ok",
+      agentRef: bound.agent,
+      agentVersion: bound.version,
+      controlledTest: true,
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: assigned,
+      callId: "call_admin_ai01",
+      fromNumber: caller,
+      withheld: false,
+    })).toMatchObject({ action: "ring_mobile", reason: "controlled_setup", controlledTest: true })
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_admin_ai01_mobile",
+      subscriptionId: garage.subscription,
+      numberE164: assigned,
+      callId: "call_admin_ai01",
+      billableSeconds: 0,
+      carrierBillableSeconds: 15,
+      outcome: "no_answer",
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:00:15.000Z",
+    }])).toMatchObject({ status: "success", minutes: 0, controlledTest: true, overageCharged: false })
+
+    const payload = asteriskAdmitReservationPayload({
+      environment: "dev",
+      numberE164: assigned,
+      callId: "call_admin_ai01",
+      fromNumber: caller,
+      nowMs: Date.now(),
+    })
+    const reserved = await rpc<Json>("commercial_operational_reserve_inbound_v1", [payload])
+    expect(reserved).toMatchObject({
+      status: "admitted",
+      reason: "direct_test",
+      billable: false,
+      controlledTest: true,
+      agentRef: bound.agent,
+      agentVersion: bound.version,
+    })
+    expect(String(reserved.admissionRef)).toMatch(/^adm_[0-9a-f]{32}$/)
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_admin_ai01_ai",
+      subscriptionId: garage.subscription,
+      numberE164: assigned,
+      callId: "call_admin_ai01",
+      billableSeconds: 45,
+      carrierBillableSeconds: 45,
+      outcome: "ai",
+      startedAt: "2026-12-24T12:00:20.000Z",
+      endedAt: "2026-12-24T12:01:05.000Z",
+    }])).toMatchObject({
+      status: "success",
+      minutes: 0,
+      carrierSeconds: 45,
+      controlledTest: true,
+      overageCharged: false,
+    })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_usage where subscription_id = $1",
+      [garage.subscription],
+    )).toEqual([{ n: 0 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_admissions where to_number = $1",
+      [assigned],
+    )).toEqual([{ n: 0 }])
+  })
+
+  it("invalidates an open routing test when the bound configuration changes", async () => {
+    const assigned = "+441632960867"
+    const dest = "+447700900867"
+    const caller = "+447700900868"
+    const garage = await seat({ assigned, destination: dest, verified: false, released: false })
+    await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), garage.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: dest,
+        assignedNumberE164: assigned,
+        providerAllocationRef: "alloc-cfg-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    await bindVerifiedAgent({
+      assigned,
+      location: garage.location,
+      business: garage.business,
+      subscription: garage.subscription,
+      agent: "agent_garage_cf_01",
+    })
+    expect(await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: caller }),
+    ])).toMatchObject({ status: "ok" })
+    await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: "+447700900869",
+        assignedNumberE164: assigned,
+        providerAllocationRef: "alloc-cfg-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: assigned,
+      callId: "call_admin_cfg1",
+      fromNumber: caller,
+      withheld: false,
+    })).toMatchObject({ action: "unavailable", reason: "configuration_changed" })
+  })
+
+  it("classifies delayed spool retries from the admitted call identity, not a later test window", async () => {
+    const number = "+441632960870"
+    const dest = "+447700900870"
+    const live = await seat({ assigned: number, destination: dest, verified: true, released: true })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_delay_op01", 1])).toMatchObject({
+      status: "ready",
+      decision: "ring_mobile",
+    })
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_delay_early_mobile",
+      subscriptionId: live.subscription,
+      numberE164: number,
+      callId: "call_delay_op01",
+      billableSeconds: 61,
+      carrierBillableSeconds: 61,
+      outcome: "accepted",
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:01:01.000Z",
+    }])).toMatchObject({ status: "success", minutes: 2, controlledTest: false })
+    await bindVerifiedAgent({
+      assigned: number,
+      location: live.location,
+      business: live.business,
+      subscription: live.subscription,
+      agent: "agent_garage_op_01",
+    })
+    expect(await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), live.subscription, 1,
+      JSON.stringify({ locationId: live.location, approvedCaller: "+447700900880" }),
+    ])).toMatchObject({ status: "ok" })
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_delay_early_mobile",
+      subscriptionId: live.subscription,
+      numberE164: number,
+      callId: "call_delay_op01",
+      billableSeconds: 61,
+      carrierBillableSeconds: 61,
+      outcome: "accepted",
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:01:01.000Z",
+    }])).toMatchObject({ status: "success", duplicate: true, minutes: 2, controlledTest: false })
+
+    const garage = await seat({
+      assigned: "+441632960872",
+      destination: "+447700900872",
+      verified: false,
+      released: false,
+    })
+    await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), garage.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: "+447700900872",
+        assignedNumberE164: "+441632960872",
+        providerAllocationRef: "alloc-delay-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    await bindVerifiedAgent({
+      assigned: "+441632960872",
+      location: garage.location,
+      business: garage.business,
+      subscription: garage.subscription,
+      agent: "agent_garage_dl_01",
+    })
+    const opened = await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: "+447700900873" }),
+    ])
+    expect(opened.status).toBe("ok")
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: "+441632960872",
+      callId: "call_delay_ct01",
+      fromNumber: "+447700900873",
+      withheld: false,
+    })).toMatchObject({ action: "ring_mobile", controlledTest: true })
+
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_delay_before_admit",
+      subscriptionId: live.subscription,
+      numberE164: number,
+      callId: "call_delay_na01",
+      billableSeconds: 40,
+      carrierBillableSeconds: 40,
+      outcome: "accepted",
+      startedAt: "2026-12-24T12:10:00.000Z",
+      endedAt: "2026-12-24T12:10:40.000Z",
+    }])).toMatchObject({ status: "denied", reason: "admission_required", minutes: 0 })
+
+    await db.query(
+      `update admin_private.commercial_telephone_test_sessions
+       set expires_at = now() - interval '1 minute' where id = $1`,
+      [opened.sessionId],
+    )
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_delay_ct01_mobile",
+      subscriptionId: garage.subscription,
+      numberE164: "+441632960872",
+      callId: "call_delay_ct01",
+      billableSeconds: 40,
+      carrierBillableSeconds: 40,
+      outcome: "accepted",
+      startedAt: "2026-12-24T12:20:00.000Z",
+      endedAt: "2026-12-24T12:20:40.000Z",
+    }])).toMatchObject({
+      status: "success",
+      minutes: 0,
+      carrierSeconds: 40,
+      controlledTest: true,
+      overageCharged: false,
+    })
+    await db.query(
+      `update admin_private.commercial_telephone_test_sessions
+       set status = 'revoked' where id = $1`,
+      [opened.sessionId],
+    )
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_delay_ct01_retry",
+      subscriptionId: garage.subscription,
+      numberE164: "+441632960872",
+      callId: "call_delay_ct01",
+      billableSeconds: 12,
+      carrierBillableSeconds: 12,
+      outcome: "accepted",
+      startedAt: "2026-12-24T12:21:00.000Z",
+      endedAt: "2026-12-24T12:21:12.000Z",
+    }])).toMatchObject({ status: "success", minutes: 0, controlledTest: true })
+
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.telloya_managed_routing_usage
+       where subscription_id = $1 and billable_minutes > 0`,
+      [live.subscription],
+    )).toEqual([{ n: 1 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_usage where subscription_id = $1",
+      [garage.subscription],
+    )).toEqual([{ n: 0 }])
+  })
+
+  it("keeps concurrent ingest retries idempotent and records carrier seconds for every mobile outcome", async () => {
+    const number = "+441632960871"
+    const dest = "+447700900871"
+    const live = await seat({ assigned: number, destination: dest, verified: true, released: true })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_conc_ok01", 1])).toMatchObject({
+      status: "ready",
+      decision: "ring_mobile",
+    })
+    const event = {
+      eventId: "evt_call_conc_ok01_mobile",
+      subscriptionId: live.subscription,
+      numberE164: number,
+      callId: "call_conc_ok01",
+      billableSeconds: 61,
+      carrierBillableSeconds: 61,
+      outcome: "accepted",
+      controlledTest: false,
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:01:01.000Z",
+    }
+    const concurrent = await Promise.all([
+      rpc<Json>("telloya_managed_routing_ingest_event_v1", [event]),
+      rpc<Json>("telloya_managed_routing_ingest_event_v1", [event]),
+      rpc<Json>("telloya_managed_routing_ingest_event_v1", [event]),
+    ])
+    expect(concurrent.every(row => row.status === "success")).toBe(true)
+    expect(concurrent.some(row => row.duplicate === true)).toBe(true)
+    expect(concurrent.filter(row => row.duplicate !== true)).toHaveLength(1)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_usage where event_id = $1",
+      [event.eventId],
+    )).toEqual([{ n: 1 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_leg_events where event_id = $1",
+      [event.eventId],
+    )).toEqual([{ n: 1 }])
+
+    const outcomes = [
+      { eventId: "evt_call_conc_na01_mobile", callId: "call_conc_na01", outcome: "no_answer", seconds: 0, carrier: 0 },
+      { eventId: "evt_call_conc_rj01_mobile", callId: "call_conc_rj01", outcome: "rejected", seconds: 0, carrier: 8 },
+      { eventId: "evt_call_conc_vm01_mobile", callId: "call_conc_vm01", outcome: "voicemail", seconds: 0, carrier: 18 },
+      { eventId: "evt_call_conc_ai01_mobile", callId: "call_conc_ai01", outcome: "failed_ai", seconds: 0, carrier: 0 },
+    ]
+    for (const row of outcomes) {
+      expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+        eventId: row.eventId,
+        subscriptionId: live.subscription,
+        numberE164: number,
+        callId: row.callId,
+        billableSeconds: row.seconds,
+        carrierBillableSeconds: row.carrier,
+        outcome: row.outcome,
+        controlledTest: false,
+        startedAt: "2026-12-24T12:10:00.000Z",
+        endedAt: "2026-12-24T12:10:20.000Z",
+      }])).toMatchObject({
+        status: "success",
+        minutes: 0,
+        carrierSeconds: row.carrier,
+        controlledTest: false,
+        overageCharged: false,
+      })
+    }
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.telloya_managed_routing_usage
+       where subscription_id = $1 and billable_minutes > 0`,
+      [live.subscription],
+    )).toEqual([{ n: 1 }])
+
+    const first = await rpc<Json>("telloya_managed_routing_admit_v1", [{
+      environment: "dev",
+      purpose: "operational",
+      numberE164: number,
+      callId: "call_conc_a1",
+      fromNumber: dest,
+      withheld: false,
+    }])
+    const second = await rpc<Json>("telloya_managed_routing_admit_v1", [{
+      environment: "dev",
+      purpose: "operational",
+      numberE164: number,
+      callId: "call_conc_a2",
+      fromNumber: dest,
+      withheld: false,
+    }])
+    expect([first.action, second.action].every(action => action === "unavailable" || action === "ring_mobile" || action === "ai_receptionist")).toBe(true)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_admissions where to_number = $1",
+      [number],
+    )).toEqual([{ n: 0 }])
+  })
+})
+

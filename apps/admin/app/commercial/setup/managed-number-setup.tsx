@@ -15,6 +15,9 @@ type SetupRead = {
   providerAllocationRef?: string
   configurationStatus?: "pending" | "configured"
   testResult?: "pending" | "passed" | "failed"
+  routingTestStatus?: string | null
+  routingTestExpiresAt?: string | null
+  routingTestCallerE164?: string | null
 }
 
 export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
@@ -30,6 +33,12 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
   const [allocationRef, setAllocationRef] = useState("")
   const [configuration, setConfiguration] = useState<"pending" | "configured">("pending")
   const [testResult, setTestResult] = useState<"pending" | "passed" | "failed">("pending")
+  const [approvedCaller, setApprovedCaller] = useState("")
+  const [routingTest, setRoutingTest] = useState<{ status: string | null; expiresAt: string | null; caller: string | null }>({
+    status: null,
+    expiresAt: null,
+    caller: null,
+  })
 
   useEffect(() => {
     if (!item.subscriptionId) return
@@ -45,6 +54,14 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
         setAllocationRef(body.providerAllocationRef ?? "")
         setConfiguration(body.configurationStatus === "configured" ? "configured" : "pending")
         setTestResult(body.testResult === "passed" || body.testResult === "failed" ? body.testResult : "pending")
+        setRoutingTest({
+          status: typeof body.routingTestStatus === "string" ? body.routingTestStatus : null,
+          expiresAt: typeof body.routingTestExpiresAt === "string" ? body.routingTestExpiresAt : null,
+          caller: typeof body.routingTestCallerE164 === "string" ? body.routingTestCallerE164 : null,
+        })
+        if (typeof body.routingTestCallerE164 === "string" && body.routingTestCallerE164) {
+          setApprovedCaller(body.routingTestCallerE164)
+        }
       })
       .catch(() => undefined)
     return () => {
@@ -96,6 +113,53 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
     }
   }
 
+  async function openRoutingTest() {
+    const locationId = item.locations[0]?.locationId
+    if (!locationId) {
+      setTone("danger")
+      setMessage("This customer has no location recorded, so a managed routing test cannot be opened.")
+      return
+    }
+    setPending(true)
+    setMessage(null)
+    try {
+      const response = await fetch("/api/commercial/managed-number-setup", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          operation: "open_routing_test",
+          subscriptionId: item.subscriptionId,
+          expectedVersion: version,
+          locationId,
+          approvedCaller: approvedCaller.trim(),
+        }),
+      })
+      const body = await response.json().catch(() => null) as SetupRead & { expiresAt?: string; approvedCallerE164?: string } | null
+      const text = typeof body?.message === "string"
+        ? body.message
+        : "The managed routing test could not be opened. Reload the customer before trying again."
+      setMessage(text)
+      if (response.ok) {
+        setTone("success")
+        setKey(crypto.randomUUID())
+        setRoutingTest({
+          status: "open",
+          expiresAt: typeof body?.expiresAt === "string" ? body.expiresAt : null,
+          caller: typeof body?.approvedCallerE164 === "string" ? body.approvedCallerE164 : approvedCaller.trim(),
+        })
+        router.refresh()
+      } else {
+        setTone("danger")
+        if (response.status !== 408 && response.status !== 429 && response.status < 500) setKey(crypto.randomUUID())
+      }
+    } catch {
+      setTone("danger")
+      setMessage("The managed routing test could not be opened. Check the connection and try again.")
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
     <form
       className="setup-form"
@@ -133,8 +197,28 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
         </select>
       </label>
       <p className="muted">Telephone verification stays incomplete until these routing tests have passed: the dedicated number rings the destination mobile, DTMF 1 acceptance, AI fallback when the call is not accepted, caller identity passthrough, and two-way audio. Do not mark Passed from a Retell conversation test or a customer forwarding test. Recording Passed does not turn live answering on.</p>
+      <h4>Controlled routing test</h4>
+      <p className="muted">Open a 30-minute window before activation. The authorised caller rings the dedicated number, which rings the saved destination mobile. These calls do not consume the customer&apos;s mobile routing or operational AI allowance, and they do not turn live answering on. Do not insert database rows or switch a global Asterisk purpose.</p>
+      <label>Authorised caller (UK or E.164)
+        <input value={approvedCaller} maxLength={16} onChange={event => setApprovedCaller(event.target.value)} placeholder="07700… or +447…" />
+      </label>
+      {routingTest.status === "open" ? (
+        <Notice tone="warning">
+          <span role="status">
+            A routing test is open{routingTest.caller ? ` for ${routingTest.caller}` : ""}.
+            {routingTest.expiresAt ? ` It expires at ${routingTest.expiresAt}.` : ""} Live answering stays off.
+          </span>
+        </Notice>
+      ) : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}
       <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save managed number record"}</button>
+      <button
+        type="button"
+        disabled={pending || configuration !== "configured" || version < 1}
+        onClick={() => void openRoutingTest()}
+      >
+        {pending ? "Working…" : "Open a 30-minute managed routing test"}
+      </button>
     </form>
   )
 }

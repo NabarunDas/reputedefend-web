@@ -25,6 +25,8 @@ describe("Telloya overview figures", () => {
 
   it("does not invent live receptionists from allocated numbers", () => {
     expect(telloyaLiveFigure().value).toBe("Unavailable")
+    expect(telloyaLiveFigure({ unavailable: false, count: 0 }).value).toBe("0")
+    expect(telloyaLiveFigure({ unavailable: false, count: 2 }).hint).toBe("Active and suspended Telloya services")
   })
 
   it("keeps an unread operations list off the attention count", () => {

@@ -18,6 +18,7 @@ export type TelloyaActivationPreviewFields = {
   customerName: string | null
   businessName: string
   locationName: string
+  receptionistName?: string | null
   recipient: string
   templateSubject: string
   templateBody: string
@@ -133,8 +134,12 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   if (state === "production" && !live) return null
   if (state === "inactive" && live) return null
   const customerName = present(fields.customerName)
+  const receptionistName = present(fields.receptionistName)
   const greeting = customerName ? `Hello ${customerName},` : "Hello,"
   const place = telloyaActivationPlaceLine(businessName, locationName)
+  const receptionistLine = receptionistName
+    ? `Your AI receptionist is ${receptionistName}.`
+    : null
   const templateHasGreeting = /^\s*hello\b/i.test(templateBody)
   const templateHasSignOff = /\btelloya\.?\s*$/i.test(templateBody) || /kind regards/i.test(templateBody)
   const structured = testing || (!templateHasGreeting && !templateHasSignOff)
@@ -143,8 +148,12 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   if (structured) {
     blocks.push({ type: "paragraph", text: greeting })
     blocks.push({ type: "paragraph", text: place })
+    if (receptionistLine) {
+      blocks.push({ type: "paragraph", text: receptionistLine })
+    }
     for (const text of bodyParagraphs(templateBody)) {
       if (text.toLowerCase() === place.toLowerCase()) continue
+      if (receptionistLine && text.toLowerCase() === receptionistLine.toLowerCase()) continue
       blocks.push({ type: "paragraph", text })
     }
     if (state === "inactive" && !blocks.some(block => block.type === "paragraph" && block.text.includes(CLOSED_SENTENCE))) {

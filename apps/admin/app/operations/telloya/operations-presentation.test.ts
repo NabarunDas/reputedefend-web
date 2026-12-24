@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest"
 import type { TelloyaOperationRow } from "@/lib/commercial/telloya-operational-monitor"
 import type { VoiceHealth } from "@/lib/commercial/voice-health"
 import { TelloyaOperationsView } from "./telloya-operations-view"
-import { VoiceIntegrationHealth } from "./voice-health"
+import { VoiceIntegrationHealth, voiceHealthNoticeLabel } from "./voice-health"
 
 const operational: TelloyaOperationRow = {
   subscriptionId: "a033a000-0000-4000-8000-000000000031",
+  reference: "VC-26-HND2AB",
   businessName: "Harbour Bakery",
   locationName: "High Street",
   environment: "dev",
@@ -49,9 +50,9 @@ describe("Call operations presentation", () => {
     const markup = renderToStaticMarkup(createElement(TelloyaOperationsView, { items: [operational] }))
     expect(markup).toContain("Calls received")
     expect(markup).toContain("Enquiries captured")
-    expect(markup).toContain("Operational customer-phone calls")
-    expect(markup).toContain("Controlled tests are not counted")
-    expect(markup).toContain("zero is expected")
+    expect(markup).toContain("Operational customer calls")
+    expect(markup).toContain("Internal QA and controlled telephone tests are excluded")
+    expect(markup).not.toContain("zero is expected")
     expect(markup).toContain("Voice integration health")
   })
 
@@ -179,5 +180,11 @@ describe("Call operations presentation", () => {
     expect(markup).toContain("Not a health pass")
     expect(markup).toContain("not a live-service or pass/fail health score")
     expect(markup).not.toMatch(/healthy status|live-service score="pass"/i)
+  })
+
+  it("labels canonical enquiry delivery as Delivered, including a synced legacy outbox sent row", () => {
+    expect(voiceHealthNoticeLabel("DELIVERED", "customer_phone")).toBe("Delivered")
+    expect(voiceHealthNoticeLabel("sent", "customer_phone")).toBe("Delivered")
+    expect(voiceHealthNoticeLabel("pending", "customer_phone")).toBe("Pending")
   })
 })

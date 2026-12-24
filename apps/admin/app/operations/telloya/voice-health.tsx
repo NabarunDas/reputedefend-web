@@ -30,9 +30,10 @@ export function voiceHealthNoticeLabel(status: string | null, scope: string | nu
   if (status.startsWith("skipped_")) return "Skipped"
   if (status === "failed") return "Failed"
   if (status === "pending") return "Pending"
-  if (status === "queued") return "Queued"
-  if (status === "accepted") return "Accepted"
-  if (status === "delivered") return "Delivered"
+  if (status === "queued" || status === "QUEUED") return "Queued"
+  if (status === "accepted" || status === "PROVIDER_ACCEPTED") return "Accepted"
+  if (status === "sent" || status === "delivered" || status === "DELIVERED") return "Delivered"
+  if (status === "NONE") return "Queued"
   return status
 }
 

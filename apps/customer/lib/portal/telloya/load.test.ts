@@ -165,4 +165,33 @@ describe("telloya workspace loaders", () => {
     })
     expect(await loadTelloyaCalls()).toEqual({ status: "unavailable", reason: "invalid_projection" })
   })
+
+  it("corrects singular grammar on overview metric labels", async () => {
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    jar.get.mockReturnValue({ value: token })
+    api.rpc.mockResolvedValueOnce({
+      status: "ready",
+      data: {
+        asOf: "2026-12-01T18:00:00.000Z",
+        status: "active",
+        statusLabel: "Active",
+        nextAction: null,
+        businessName: "ABC Plumbing",
+        locations: [],
+        selectedLocationSelector: null,
+        planLabel: "Basic plan",
+        callsHandled: { state: "ready", value: 1, label: "1 calls this period" },
+        enquiriesCaptured: { state: "ready", value: 1, label: "1 enquiries this period" },
+        minutesRemaining: { state: "ready", value: 118, label: "118 of 120 minutes remaining" },
+        recentEnquiries: [],
+        periodLabel: "1–31 Dec 2026",
+      },
+    })
+    const overview = await loadTelloyaOverview()
+    expect(overview.status).toBe("ready")
+    if (overview.status === "ready") {
+      expect(overview.data.callsHandled.label).toBe("1 call this period")
+      expect(overview.data.enquiriesCaptured.label).toBe("1 enquiry this period")
+    }
+  })
 })

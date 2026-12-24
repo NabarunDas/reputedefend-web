@@ -405,9 +405,9 @@ export function TelloyaOverviewView({
                   {item.reviewStatus === "resolved"
                     ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
                     : item.reviewStatus === "reviewed"
-                      ? <span className="telloya-status-pill">Reviewed</span>
+                      ? <span className="telloya-status-pill" data-tone="neutral">Reviewed</span>
                       : item.reviewStatus === "new"
-                        ? <span className="telloya-status-pill">New</span>
+                        ? <span className="telloya-status-pill" data-tone="new">New enquiry</span>
                         : null}
                 </PortalLink>
               </li>
@@ -661,9 +661,9 @@ export function TelloyaEnquiriesView({
                     {item.reviewStatus === "resolved"
                       ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
                       : item.reviewStatus === "reviewed"
-                        ? <span className="telloya-status-pill">Reviewed</span>
+                        ? <span className="telloya-status-pill" data-tone="neutral">Reviewed</span>
                         : item.reviewStatus === "new"
-                          ? <span className="telloya-status-pill">New</span>
+                          ? <span className="telloya-status-pill" data-tone="new">New enquiry</span>
                           : null}
                   </span>
                   {item.serviceRequested ? <span>{item.serviceRequested}</span> : null}
@@ -702,8 +702,10 @@ export function TelloyaEnquiriesView({
                         : item.reviewStatus === "resolved"
                           ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
                           : item.reviewStatus === "reviewed"
-                            ? <span className="telloya-status-pill">Reviewed</span>
-                            : <span className="telloya-status-pill" data-tone="ready">Details captured</span>}
+                            ? <span className="telloya-status-pill" data-tone="neutral">Reviewed</span>
+                            : item.reviewStatus === "new"
+                              ? <span className="telloya-status-pill" data-tone="new">New enquiry</span>
+                              : <span className="telloya-status-pill" data-tone="ready">Details captured</span>}
                     </td>
                   </tr>
                 ))}
@@ -793,7 +795,7 @@ export function TelloyaEnquiryDetailView({
 
       <section className="telloya-panel-card telloya-summary-card" aria-labelledby="telloya-summary-heading">
         <h2 id="telloya-summary-heading">Summary</h2>
-        <p>{enquiry.summary ?? enquiry.summaryPreview ?? "No summary available."}</p>
+        <p className="telloya-summary-text">{enquiry.summary ?? enquiry.summaryPreview ?? "No summary available."}</p>
       </section>
       {enquiry.capturedAnswers.length > 0 ? (
         <section className="telloya-panel-card" aria-labelledby="telloya-answers-heading">
@@ -845,7 +847,7 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
           percent={percent}
           label={
             data.remainingMinutes != null
-              ? `${data.remainingMinutes} minutes remaining`
+              ? `${data.remainingMinutes} ${data.remainingMinutes === 1 ? "minute" : "minutes"} remaining`
               : data.metricState === "pending"
                 ? "Minutes appear after activation"
                 : "Remaining minutes unavailable"

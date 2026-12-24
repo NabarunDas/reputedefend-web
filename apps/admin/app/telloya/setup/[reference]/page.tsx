@@ -2,7 +2,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { setupCommandFlags } from "@/lib/commercial/setup-command-flags"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
-import { loadSetupQueue } from "@/lib/commercial/setup-queue"
+import { loadSetupItem, loadSetupQueue } from "@/lib/commercial/setup-queue"
 import { isSetupStage } from "@/lib/commercial/setup-journey"
 import { requireStaff } from "@/lib/require-staff"
 import { Notice } from "../../../ui"
@@ -34,7 +34,14 @@ export default async function TelloyaSetupCustomerPage({
       <Notice tone="warning">The setup queue could not be read. This does not say whether this customer is in setup.</Notice>
     </section>
   }
-  const item = items.find(entry => entry.reference.toLowerCase() === reference.toLowerCase())
+  const queued = items.find(entry => entry.reference.toLowerCase() === reference.toLowerCase())
+  const managed = queued ? undefined : await loadSetupItem(reference)
+  if (managed === undefined) {
+    return <section className="page">
+      <Notice tone="warning">This service could not be read. Reload and try again.</Notice>
+    </section>
+  }
+  const item = queued ?? managed
   if (!item) notFound()
   const stage = isSetupStage(query.stage) ? query.stage : null
   return <section className="page">

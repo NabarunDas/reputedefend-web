@@ -23,9 +23,12 @@ export function telloyaSetupFigure(input: { enabled: boolean; unavailable: boole
   return { value: String(input.count), hint: "Paid Telloya subscriptions in setup" }
 }
 
-/** The operations read has no activation state, so a live count is not offered. */
-export function telloyaLiveFigure(): DashboardFigure {
-  return { value: "Unavailable", hint: "Activation is not on the operations record" }
+/** Active and suspended Telloya services from the managed-service read. */
+export function telloyaLiveFigure(input?: { unavailable: boolean; count: number }): DashboardFigure {
+  if (!input) return { value: "Unavailable", hint: "Managed services could not be read" }
+  if (input.unavailable) return { value: "Unavailable", hint: "Managed services could not be read" }
+  if (input.count === 0) return { value: "0", hint: "No active or suspended Telloya service" }
+  return { value: String(input.count), hint: "Active and suspended Telloya services" }
 }
 
 export function telloyaAttentionFigure(input: { unavailable: boolean; count: number }): DashboardFigure {

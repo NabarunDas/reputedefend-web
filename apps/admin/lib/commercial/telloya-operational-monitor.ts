@@ -6,6 +6,7 @@ import { requireStaff } from "../require-staff"
 
 export type TelloyaOperationRow = {
   subscriptionId: string
+  reference: string | null
   businessName: string
   locationName: string
   environment: "dev" | "production"
@@ -45,6 +46,10 @@ function int(value: unknown): number | null {
 function parseRow(value: unknown): TelloyaOperationRow | null {
   if (!isRecord(value)) return null
   const subscriptionId = text(value.subscriptionId, 36)
+  const reference = value.reference == null
+    ? null
+    : text(value.reference, 16)
+  if (value.reference != null && !reference) return null
   const businessName = text(value.businessName, 200)
   const locationName = text(value.locationName, 200)
   const environment = value.environment === "dev" || value.environment === "production" ? value.environment : null
@@ -77,6 +82,7 @@ function parseRow(value: unknown): TelloyaOperationRow | null {
   ) return null
   return {
     subscriptionId,
+    reference,
     businessName,
     locationName,
     environment,

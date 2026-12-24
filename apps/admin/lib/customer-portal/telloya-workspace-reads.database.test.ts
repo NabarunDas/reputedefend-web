@@ -1015,8 +1015,8 @@ describe("customer_portal_telloya workspace reads", () => {
     expect(highOverview.status).toBe("ready")
     const highData = highOverview.data as Json
     expect(highData.selectedLocationSelector).toBe(highSeed.locationSelector)
-    expect(highData.callsHandled).toMatchObject({ state: "ready", value: 1 })
-    expect(highData.enquiriesCaptured).toMatchObject({ state: "ready", value: 1 })
+    expect(highData.callsHandled).toMatchObject({ state: "ready", value: 1, label: "1 call this period" })
+    expect(highData.enquiriesCaptured).toMatchObject({ state: "ready", value: 1, label: "1 enquiry this period" })
     const highRecent = highData.recentEnquiries as Json[]
     expect(highRecent).toHaveLength(1)
     expect(highRecent[0].callerName).toBe("High Street Caller")

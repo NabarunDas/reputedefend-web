@@ -18,7 +18,7 @@ export default async function TelloyaServicesPage() {
   const subscriptions = (queue ?? []).filter(item => item.product === "Telloya")
   return <section className="page">
     <Link className="back-link" href="/telloya">Back to Telloya</Link>
-    <PageHeader title="Services" description="Subscriptions still in setup, and allocated numbers. Live, Suspended, Ended and customer acceptance are not on these reads, so they are not shown as states." />
+    <PageHeader title="Services" description="Subscriptions still in setup, allocated numbers, and active or suspended services that can be managed without repeating onboarding." />
     <section className="panel">
       <h2>Subscriptions in setup</h2>
       {queue === undefined ? <p>The setup queue is not enabled.</p> : queue === null ? <Notice tone="warning">The setup queue could not be read.</Notice> : subscriptions.length === 0 ? <EmptyState>No paid Telloya subscription is waiting for setup.</EmptyState> : (
@@ -59,7 +59,12 @@ export default async function TelloyaServicesPage() {
               {numbers.map(item => <tr key={`${item.subscriptionId}:${item.environment}:${item.e164}`}>
                 <td>{item.businessName}</td>
                 <td>{item.locationName}</td>
-                <td><Link href="/telloya/calls">{item.e164}</Link><br /><span className="muted">{item.environment}</span></td>
+                <td>
+                  {item.reference
+                    ? <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.e164}</Link>
+                    : <Link href="/telloya/calls">{item.e164}</Link>}
+                  <br /><span className="muted">{item.environment}</span>
+                </td>
                 <td>{allocatedNumberLabel(item.agentBound)}</td>
                 <td>{item.callsReceived}</td>
                 <td>{item.notificationsFailed}</td>

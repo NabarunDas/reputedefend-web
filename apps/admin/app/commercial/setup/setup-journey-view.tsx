@@ -63,8 +63,14 @@ export function SetupJourneyView({
         <h1>{item.businessName}</h1>
         <p>{item.customerName} · {item.reference} · {item.product}</p>
       </div>
-      <Badge tone={item.operationalStatus === "not_started" ? "warning" : "info"}>
-        {item.operationalStatus === "not_started" || item.operationalStatus === "setup_started" ? "In setup" : "Awaiting verification"}
+      <Badge tone={item.operationalStatus === "active" ? "success" : item.operationalStatus === "suspended" ? "warning" : item.operationalStatus === "not_started" ? "warning" : "info"}>
+        {item.operationalStatus === "active"
+          ? "Active"
+          : item.operationalStatus === "suspended"
+            ? "Suspended"
+            : item.operationalStatus === "not_started" || item.operationalStatus === "setup_started"
+              ? "In setup"
+              : "Awaiting verification"}
       </Badge>
     </header>
     <p className="setup-progress" aria-label={`Setup progress, ${complete} of ${journey.stages.length} complete`}>
@@ -74,6 +80,8 @@ export function SetupJourneyView({
       </span>
       <span>{stage?.label}</span>
     </p>
+    {item.operationalStatus === "active" ? <Notice tone="info">This service is already live. Manage activation and the allocated number here. Do not begin onboarding again.</Notice> : null}
+    {item.operationalStatus === "suspended" ? <Notice tone="warning">This service is suspended. Renew a DEV operational grant or use activation controls. Do not begin onboarding again.</Notice> : null}
     {outstandingLocations.length > 0 ? <p className="setup-outstanding">
       Customer review is separate from location adoption. Still to record: {outstandingLocations.map(location => location.locationName).join(", ")}.
     </p> : null}

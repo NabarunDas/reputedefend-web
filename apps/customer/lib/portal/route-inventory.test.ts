@@ -187,6 +187,15 @@ describe("customer portal route inventory", () => {
     expect(home.headers.getSetCookie().join("\n")).not.toContain(`${portalContinueCookieName()}=`)
   })
 
+  it("keeps a signed-out enquiry destination in a host-only continue cookie", async () => {
+    const selector = `te-${"ab".repeat(32)}`
+    const unsigned = await ask(`/portal/telloya/enquiries/${selector}`)
+    expect(unsigned.status).toBe(303)
+    expect(unsigned.headers.get("location")).toBe(`${origin}/login`)
+    expect(unsigned.headers.getSetCookie().join("\n")).toContain(`${portalContinueCookieName()}=${selector}`)
+    expect(unsigned.headers.getSetCookie().join("\n")).not.toMatch(/https?:\/\//)
+  })
+
   it("matches the proxy behaviour recorded for every classified route", async () => {
     const portalCookie = `${portalSessionCookieName()}=${portalToken}`
     const actionCookie = `${sessionCookie}=${actionToken}`

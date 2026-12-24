@@ -117,6 +117,8 @@ Configure Retell post-call analysis `custom_analysis_data` with this allowlist. 
 | `information_capture_complete` | boolean or null | |
 | Additional keys | string values only | Persist only keys listed in `telloya_approved_extraction_fields` for that location and subscription. Labels come from that table. Unknown, unapproved and unnecessary sensitive keys are discarded. If no additional fields are configured, persist none. Syntax still `^[a-z][a-z0-9_]{0,47}$`, max 8 keys, max 280 chars each. |
 
+The application gate for a captured enquiry is `custom_analysis_data`, especially `enquiry_classification` and the structured fields above. Retell's dashboard preset **Successful / Unsuccessful** uses a separate provider field (`call_analysis.call_successful`) whose default success criteria are often “task completed / appointment booked”. A completed operational call with a fully captured enquiry can therefore show Unsuccessful in Retell while Telloya records an actionable enquiry. Do not change the working agent prompt, admission contract, or provider configuration to chase that dashboard label. See `docs/admin/telloya-e2e-remediation-runbook.md`.
+
 Privacy: Retell Basic Attributes Only, subject to owner verification. Do not enable transcript or recording storage in this application. Existing 90-day lead redaction remains. Owner still needs to confirm long-term retention.
 
 ## Notifications

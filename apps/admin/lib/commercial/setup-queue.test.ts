@@ -170,6 +170,21 @@ describe("parseSetupQueue SETUP-03 enrichment", () => {
     })
   })
 
+  it("parses active and suspended managed-service rows", () => {
+    expect(parseSetupQueue({
+      items: [{ ...baseItem, operationalStatus: "active", nextAction: "Manage live service", customerDisplay: "Service active" }],
+    })?.[0]).toMatchObject({
+      operationalStatus: "active",
+      nextAction: "Manage live service",
+    })
+    expect(parseSetupQueue({
+      items: [{ ...baseItem, operationalStatus: "suspended", nextAction: "Manage suspended service", customerDisplay: "Service suspended" }],
+    })?.[0]).toMatchObject({
+      operationalStatus: "suspended",
+      nextAction: "Manage suspended service",
+    })
+  })
+
   it("rejects invalid enrichment enums", () => {
     expect(parseSetupQueue({
       items: [{ ...baseItem, questionnaireStatus: "confirmed" }],

@@ -108,14 +108,21 @@ function parseLocation(value: unknown): TelloyaLocationOption | null {
   return { selector, name, businessName }
 }
 
+function grammarLabel(label: string, value: number | null): string {
+  if (value !== 1) return label
+  return label.replace(/\b1 calls\b/, "1 call").replace(/\b1 enquiries\b/, "1 enquiry")
+}
+
 function parseMetric(value: unknown): TelloyaOverview["callsHandled"] | null {
   const row = asRecord(value)
   if (!row) return null
   const state = metricState(row.state)
-  const label = text(row.label, 200)
-  if (!state || !label) return null
+  const rawLabel = text(row.label, 200)
+  if (!state || !rawLabel) return null
   const metricValue = row.value == null ? null : intOrNull(row.value)
   if (row.value != null && metricValue == null) return null
+  const label = grammarLabel(rawLabel, metricValue)
+  if (label.length > 200) return null
   return { state, value: metricValue, label }
 }
 

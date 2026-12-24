@@ -190,6 +190,7 @@ export async function adminTelloyaActivation(request: NextRequest) {
           customerName: text(preview.customerName),
           businessName: text(preview.businessName) ?? "",
           locationName: text(preview.locationName) ?? "",
+          receptionistName: text(preview.receptionistName),
           recipient: text(preview.recipient) ?? "",
           templateSubject: text(preview.templateSubject) ?? "",
           templateBody: text(preview.templateBody) ?? "",

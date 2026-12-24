@@ -49,7 +49,7 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByText(/No calls are recorded for this period/)).toBeNull()
     expect(screen.getAllByText("Enquiries").length).toBeGreaterThan(0)
     expect(screen.getByText("Latest enquiries shown")).toBeTruthy()
-    expect(screen.getByText(/calls answered this period/)).toBeTruthy()
+    expect(screen.getByText("2 calls this period")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Usage & billing" })).toHaveAttribute("href", "/portal/telloya/usage")
     expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole("link", { name: "Dashboard" }).length).toBeGreaterThan(0)
@@ -152,11 +152,14 @@ describe("Telloya workspace views", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: "Enquiries" })).toBeTruthy()
-    expect(screen.getByText("Details captured")).toBeTruthy()
+    const newBadges = screen.getAllByText("New enquiry")
+    expect(newBadges.length).toBeGreaterThan(0)
+    expect(newBadges[0]).toHaveAttribute("data-tone", "new")
 
     const enquiry = telloyaEnquiryDetailFixture("enq-1001")
     expect(enquiry).toBeTruthy()
     rerender(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    expect(screen.getByText("Details captured")).toBeTruthy()
     expect(screen.getByText("Boiler service")).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Contact details" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Service request" })).toBeTruthy()
@@ -168,6 +171,7 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("link", { name: "All enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
     expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Mark resolved" })).toBeTruthy()
+    expect(document.querySelector(".telloya-summary-text")?.textContent).toContain("They left a morning callback window.")
 
     rerender(<TelloyaEnquiryDetailView enquiry={{ ...enquiry!, followUpRequested: false }} />)
     expect(screen.getByText("Follow-up not requested")).toBeTruthy()

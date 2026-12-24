@@ -1,0 +1,943 @@
+-- Telloya E2E remediation: customer email deep-link grammar, DEV grant
+-- expiry on reads, managed-service access, and canonical enquiry notice status.
+-- Source-only. appliedToDev stays false until a human applies this file.
+-- Do not apply 20261224180000 to hosted DEV.
+-- Do not apply 20261224180000 to Production.
+-- Does not send mail, change provider routing, or charge a customer.
+-- Does not rewrite previously applied migrations.
+
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- DEV grant expiry on portal and Admin reads. Inbound admission already
+-- enforces expiry. This keeps Admin and Customer Portal current without a
+-- manual database update. An already admitted call can still finish.
+-- ---------------------------------------------------------------------------
+
+CREATE FUNCTION admin_private.telloya_dev_operational_grant_enforce_due_v1()
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  n integer := 0;
+  rec record;
+BEGIN
+  FOR rec IN
+    SELECT existing.subscription_id, existing.location_id
+    FROM admin_private.telloya_named_operational_grants existing
+    WHERE existing.environment = 'dev'
+      AND existing.revoked_at IS NULL
+      AND existing.expires_at IS NOT NULL
+      AND existing.expires_at <= pg_catalog.now()
+  LOOP
+    IF admin_private.telloya_dev_operational_grant_enforce_expiry_v1(rec.subscription_id, rec.location_id) THEN
+      n := n + 1;
+    END IF;
+  END LOOP;
+  RETURN n;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_dev_operational_grant_enforce_due_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.telloya_dev_operational_grant_enforce_due_v1() IS
+  'Applies the audited DEV operational grant expiry to every grant that is due. New calls are not admitted. An already admitted call can still finish. It does not send mail or change provider routing.';
+
+-- ---------------------------------------------------------------------------
+-- Canonical enquiry notification status: intent + communications.
+-- The legacy voice notification outbox only allowed pending/failed/skipped,
+-- so delivered operational mail stayed Pending there.
+-- ---------------------------------------------------------------------------
+
+DO $do$
+DECLARE
+  cons name;
+BEGIN
+  SELECT con.conname INTO cons
+  FROM pg_catalog.pg_constraint con
+  JOIN pg_catalog.pg_class rel ON rel.oid = con.conrelid
+  JOIN pg_catalog.pg_namespace nsp ON nsp.oid = rel.relnamespace
+  WHERE nsp.nspname = 'public'
+    AND rel.relname = 'telloya_voice_notification_outbox'
+    AND con.contype = 'c'
+    AND pg_catalog.pg_get_constraintdef(con.oid) LIKE '%delivery_status%';
+  IF cons IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE public.telloya_voice_notification_outbox DROP CONSTRAINT %I', cons);
+  END IF;
+END;
+$do$;
+
+ALTER TABLE public.telloya_voice_notification_outbox
+  ADD CONSTRAINT telloya_voice_notification_outbox_delivery_status_check
+  CHECK (delivery_status IN ('pending', 'queued', 'sent', 'failed', 'skipped'));
+
+CREATE FUNCTION admin_private.telloya_enquiry_intent_sync_outbox_v1()
+RETURNS trigger
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  mapped text;
+  delivery text;
+BEGIN
+  SELECT comm.delivery_status INTO delivery
+  FROM public.communications comm
+  WHERE comm.id = NEW.communication_id;
+  mapped := CASE
+    WHEN NEW.status LIKE 'skipped_%' THEN 'skipped'
+    WHEN NEW.status = 'failed' THEN 'failed'
+    WHEN delivery IN ('DELIVERED', 'PROVIDER_ACCEPTED') THEN 'sent'
+    WHEN NEW.status IN ('queued', 'accepted', 'delivered') THEN 'queued'
+    ELSE 'pending'
+  END;
+  UPDATE public.telloya_voice_notification_outbox outbox
+  SET delivery_status = mapped,
+      updated_at = pg_catalog.now()
+  WHERE outbox.lead_id = NEW.lead_id
+    AND outbox.delivery_status IS DISTINCT FROM mapped;
+  RETURN NEW;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_enquiry_intent_sync_outbox_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS telloya_enquiry_intent_sync_outbox ON admin_private.telloya_enquiry_notification_intents;
+CREATE TRIGGER telloya_enquiry_intent_sync_outbox
+AFTER INSERT OR UPDATE OF status, communication_id
+ON admin_private.telloya_enquiry_notification_intents
+FOR EACH ROW
+EXECUTE FUNCTION admin_private.telloya_enquiry_intent_sync_outbox_v1();
+
+UPDATE public.telloya_voice_notification_outbox outbox
+SET delivery_status = CASE
+      WHEN intent.status LIKE 'skipped_%' THEN 'skipped'
+      WHEN intent.status = 'failed' THEN 'failed'
+      WHEN comm.delivery_status IN ('DELIVERED', 'PROVIDER_ACCEPTED') THEN 'sent'
+      WHEN intent.status IN ('queued', 'accepted', 'delivered') THEN 'queued'
+      ELSE outbox.delivery_status
+    END,
+    updated_at = pg_catalog.now()
+FROM admin_private.telloya_enquiry_notification_intents intent
+LEFT JOIN public.communications comm ON comm.id = intent.communication_id
+WHERE outbox.lead_id = intent.lead_id
+  AND outbox.delivery_status = 'pending'
+  AND (
+    intent.status LIKE 'skipped_%'
+    OR intent.status IN ('failed', 'queued', 'accepted', 'delivered')
+    OR comm.delivery_status IN ('DELIVERED', 'PROVIDER_ACCEPTED')
+  );
+
+CREATE FUNCTION admin_private.telloya_enquiry_communication_sync_outbox_v1()
+RETURNS trigger
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  mapped text;
+BEGIN
+  mapped := CASE
+    WHEN NEW.delivery_status IN ('DELIVERED', 'PROVIDER_ACCEPTED') THEN 'sent'
+    WHEN NEW.delivery_status IN ('FAILED', 'BOUNCED', 'COMPLAINED', 'SUPPRESSED') THEN 'failed'
+    ELSE NULL
+  END;
+  IF mapped IS NULL THEN
+    RETURN NEW;
+  END IF;
+  UPDATE public.telloya_voice_notification_outbox outbox
+  SET delivery_status = mapped,
+      updated_at = pg_catalog.now()
+  FROM admin_private.telloya_enquiry_notification_intents intent
+  WHERE intent.communication_id = NEW.id
+    AND outbox.lead_id = intent.lead_id
+    AND outbox.delivery_status IS DISTINCT FROM mapped;
+  RETURN NEW;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_enquiry_communication_sync_outbox_v1()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS telloya_enquiry_communication_sync_outbox ON public.communications;
+CREATE TRIGGER telloya_enquiry_communication_sync_outbox
+AFTER UPDATE OF delivery_status ON public.communications
+FOR EACH ROW
+WHEN (NEW.template_key = 'TELLOYA_ENQUIRY_CAPTURED')
+EXECUTE FUNCTION admin_private.telloya_enquiry_communication_sync_outbox_v1();
+
+COMMENT ON TABLE public.telloya_voice_notification_outbox IS
+  'Legacy voice notice row. Canonical operational enquiry status is telloya_enquiry_notification_intents plus communications.delivery_status. This outbox is synced from that path and is not a second dispatcher.';
+
+-- ---------------------------------------------------------------------------
+-- Customer portal grammar and grant-expiry on overview reads.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.customer_portal_telloya_overview_v1(
+  p_token_hash text,
+  p_location_selector text,
+  p_environment text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+  calls integer;
+  enquiries integer;
+BEGIN
+  PERFORM admin_private.telloya_dev_operational_grant_enforce_due_v1();
+  result := admin_private.customer_portal_telloya_overview_v1(
+    p_token_hash, p_location_selector, p_environment
+  );
+  IF result IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF result -> 'data' ? 'callsHandled' AND (result -> 'data' -> 'callsHandled' ->> 'state') IN ('ready', 'zero') THEN
+    BEGIN
+      calls := (result -> 'data' -> 'callsHandled' ->> 'value')::integer;
+    EXCEPTION WHEN others THEN
+      calls := NULL;
+    END;
+    IF calls IS NOT NULL THEN
+      result := jsonb_set(
+        result,
+        '{data,callsHandled,label}',
+        to_jsonb(
+          CASE
+            WHEN calls = 1 THEN '1 call this period'
+            ELSE calls::text || ' calls this period'
+          END
+        )
+      );
+    END IF;
+  END IF;
+  IF result -> 'data' ? 'enquiriesCaptured' AND (result -> 'data' -> 'enquiriesCaptured' ->> 'state') IN ('ready', 'zero') THEN
+    BEGIN
+      enquiries := (result -> 'data' -> 'enquiriesCaptured' ->> 'value')::integer;
+    EXCEPTION WHEN others THEN
+      enquiries := NULL;
+    END;
+    IF enquiries IS NOT NULL THEN
+      result := jsonb_set(
+        result,
+        '{data,enquiriesCaptured,label}',
+        to_jsonb(
+          CASE
+            WHEN enquiries = 1 THEN '1 enquiry this period'
+            ELSE enquiries::text || ' enquiries this period'
+          END
+        )
+      );
+    END IF;
+  END IF;
+  RETURN result;
+END;
+$$;
+
+COMMENT ON FUNCTION public.customer_portal_telloya_overview_v1(text, text, text) IS
+  'Customer Telloya overview. Enforces due DEV operational grant expiry before the read. Metric labels use singular grammar for a count of one. It does not send mail or change provider routing.';
+
+REVOKE ALL ON FUNCTION public.customer_portal_telloya_overview_v1(text, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.customer_portal_telloya_overview_v1(text, text, text)
+  TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- Handover overlay: suspended provisions stay off the setup queue and remain
+-- reachable as managed services.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION admin_private.commercial_setup_handover_v1(p_subscription uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  result jsonb;
+  live_count integer := 0;
+  suspended_count integer := 0;
+  provision_count integer := 0;
+BEGIN
+  result := admin_private.commercial_setup_handover_standard_v1(p_subscription);
+  IF result IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT count(*) FILTER (WHERE provision.state = 'LIVE'),
+         count(*) FILTER (WHERE provision.state = 'SUSPENDED'),
+         count(*)
+    INTO live_count, suspended_count, provision_count
+  FROM public.product_entitlements entitlement
+  JOIN public.service_provisions provision ON provision.entitlement_id = entitlement.id
+  WHERE entitlement.commercial_subscription_id = p_subscription
+    AND entitlement.component_code = 'TELLOYA'
+    AND entitlement.state IN ('PENDING', 'ELIGIBLE');
+  IF provision_count > 0 AND live_count = 0 AND suspended_count = provision_count THEN
+    result := result || jsonb_build_object(
+      'operationalStatus', 'suspended',
+      'customerDisplay', 'Service suspended',
+      'nextAction', 'Manage suspended service'
+    );
+  ELSIF result ->> 'operationalStatus' = 'active'
+    AND (result ->> 'nextAction' IS NULL OR btrim(result ->> 'nextAction') = '') THEN
+    result := result || jsonb_build_object(
+      'nextAction', 'Manage live service',
+      'customerDisplay', coalesce(nullif(btrim(result ->> 'customerDisplay'), ''), 'Service active')
+    );
+  END IF;
+  IF NOT admin_private.telloya_subscription_managed_number_v1(p_subscription) THEN
+    RETURN result;
+  END IF;
+  -- Command postconditions keep the standard contract:
+  -- Record provider and number allocation, Record forwarding instructions,
+  -- and Telephone number and forwarding. Admin and customer UI present
+  -- Managed Business Number terminology from connectionMethod. The
+  -- customer-facing message is not a command postcondition.
+  IF coalesce(result ->> 'message', '') ~* 'forwarding' THEN
+    result := result || jsonb_build_object(
+      'message',
+      'Telloya assigns and configures this business number. You do not need to set up call forwarding. The receptionist is not answering live calls.'
+    );
+  END IF;
+  RETURN result;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.commercial_setup_handover_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+COMMENT ON FUNCTION admin_private.commercial_setup_handover_v1(uuid) IS
+  'Setup handover for one paid Telloya or Complete subscription. Suspended provisions are labelled suspended so they leave the setup queue and remain reachable as managed services. Command postconditions keep Record provider and number allocation, Record forwarding instructions, and Telephone number and forwarding. Managed Business Number presentation uses connectionMethod in Admin and customer UI. Number allocation is not activation.';
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_setup_queue_v1(p_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  items jsonb;
+BEGIN
+  IF public.admin_session_v1(p_token) IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT COALESCE(jsonb_agg(
+    built.item || jsonb_build_object(
+      'subscriptionId', built.subscription_id,
+      'subscriptionVersion', built.subscription_version,
+      'customerId', built.customer_id,
+      'onboardingRequestId', built.request_id,
+      'onboardingVersion', built.request_version,
+      'setupStartedAt', built.started_at,
+      'questionnaireStatus', built.questionnaire_status,
+      'questionnaireUpdatedAt', built.questionnaire_updated_at,
+      'questionnaireStep', built.questionnaire_step,
+      'questionnaireRecordVersion', built.questionnaire_record_version,
+      'assistanceStatus', built.assistance_status,
+      'assistanceUpdatedAt', built.assistance_updated_at,
+      'assistanceRecordVersion', built.assistance_record_version,
+      'consultationStatus', built.consultation_status,
+      'consultationArrangedAt', built.consultation_arranged_at,
+      'consultationRecordVersion', built.consultation_record_version,
+      'preferenceReviewStatus', built.preference_review_status,
+      'preferenceReviewVersion', built.preference_review_version,
+      'preferenceReviewRecordVersion', built.preference_review_record_version,
+      'configurationReadinessStatus', built.configuration_readiness_status,
+      'setupFilter', built.setup_filter,
+      'nextAction', built.next_action,
+      'nextActionId', admin_private.commercial_next_action_id_v1(built.next_action),
+      'connectionProgress', admin_private.commercial_connection_projection_v1(built.subscription_id),
+      'activationReadiness', admin_private.commercial_activation_readiness_v1(built.subscription_id),
+      'reviewNotice', admin_private.receptionist_review_notice_status_v1(built.subscription_id),
+      'connectionMethod', CASE
+        WHEN EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_offer_managed_number managed
+          WHERE managed.subscription_id = built.subscription_id
+        ) THEN 'managed_business_number'
+        ELSE 'existing_forwarding'
+      END,
+      'managedNumberProgress', (
+        SELECT jsonb_build_object(
+          'destinationRecorded', setup.destination_mobile_e164 IS NOT NULL AND btrim(setup.destination_mobile_e164) <> '',
+          'assignedRecorded', setup.assigned_number_e164 IS NOT NULL AND btrim(setup.assigned_number_e164) <> '',
+          'configurationStatus', coalesce(setup.configuration_status, 'pending'),
+          'testResult', coalesce(setup.test_result, 'pending')
+        )
+        FROM admin_private.telloya_managed_number_setup setup
+        WHERE setup.subscription_id = built.subscription_id
+      )
+    )
+    ORDER BY built.item ->> 'paymentConfirmedAt', built.item ->> 'reference'
+  ), '[]'::jsonb)
+  INTO items
+  FROM (
+    SELECT
+      subscription.id AS subscription_id,
+      subscription.record_version AS subscription_version,
+      subscription.customer_id AS customer_id,
+      request.id AS request_id,
+      request.record_version AS request_version,
+      (
+        SELECT event.created_at
+        FROM admin_private.commercial_setup_events event
+        WHERE event.subscription_id = subscription.id
+          AND event.operation = 'begin_setup'
+        ORDER BY event.id
+        LIMIT 1
+      ) AS started_at,
+      handover_row.item AS item,
+      CASE
+        WHEN draft.subscription_id IS NULL THEN 'none'
+        WHEN draft.status = 'submitted' THEN 'submitted'
+        ELSE 'draft'
+      END AS questionnaire_status,
+      draft.updated_at AS questionnaire_updated_at,
+      draft.current_step AS questionnaire_step,
+      draft.record_version AS questionnaire_record_version,
+      CASE
+        WHEN assistance.subscription_id IS NULL THEN 'none'
+        ELSE assistance.status
+      END AS assistance_status,
+      assistance.updated_at AS assistance_updated_at,
+      assistance.record_version AS assistance_record_version,
+      CASE
+        WHEN consultation.subscription_id IS NULL THEN 'none'
+        ELSE consultation.status
+      END AS consultation_status,
+      consultation.arranged_at AS consultation_arranged_at,
+      consultation.record_version AS consultation_record_version,
+      CASE
+        WHEN review.id IS NULL THEN 'none'
+        ELSE review.status
+      END AS preference_review_status,
+      review.review_version AS preference_review_version,
+      review.record_version AS preference_review_record_version,
+      readiness.status AS configuration_readiness_status,
+      CASE
+        WHEN readiness.status = 'input_ready' THEN 'preparing_receptionist'
+        WHEN review.status = 'confirmed' THEN 'preferences_confirmed'
+        WHEN review.status = 'change_requested' THEN 'preferences_change_requested'
+        WHEN review.status = 'ready_for_review' THEN 'preferences_ready_for_review'
+        WHEN review.status = 'draft' OR consultation.status = 'completed' THEN 'preferences_preparing'
+        WHEN consultation.status = 'arranged' THEN 'consultation_arranged'
+        WHEN assistance.status = 'open' THEN 'assistance_requested'
+        WHEN consultation.status IN ('to_arrange', 'requested', 'reschedule_required') THEN 'consultation_to_arrange'
+        WHEN draft.status = 'submitted' THEN 'submitted_for_review'
+        WHEN draft.status = 'draft' THEN 'questionnaire_in_progress'
+        ELSE 'awaiting_questionnaire'
+      END AS setup_filter,
+      CASE
+        WHEN staged_action.authoritative THEN NULL
+        WHEN readiness.status = 'input_ready' THEN 'Configuration input ready — do not provision yet'
+        WHEN review.status = 'confirmed' THEN 'Preferences confirmed — prepare receptionist input'
+        WHEN review.status = 'change_requested' THEN 'Review requested preference changes'
+        WHEN review.status = 'ready_for_review' THEN 'Waiting for customer preference confirmation'
+        WHEN review.status = 'draft' THEN 'Finish final preferences for customer review'
+        WHEN consultation.status = 'completed' THEN 'Prepare final preferences'
+        WHEN consultation.status = 'arranged' THEN 'Complete setup consultation'
+        WHEN assistance.status = 'open' THEN 'Review assistance request'
+        WHEN consultation.status IN ('to_arrange', 'requested', 'reschedule_required')
+          OR draft.status = 'submitted'
+        THEN 'Arrange setup consultation'
+        WHEN draft.status = 'draft' THEN 'Review questionnaire progress'
+        ELSE NULL
+      END AS next_action_override
+    FROM public.commercial_subscriptions subscription
+    LEFT JOIN public.onboarding_requests request
+      ON request.commercial_subscription_id = subscription.id
+     AND request.state NOT IN ('CLOSED', 'DECLINED')
+    LEFT JOIN admin_private.commercial_setup_questionnaire_drafts draft
+      ON draft.subscription_id = subscription.id
+    LEFT JOIN admin_private.commercial_setup_assistance_requests assistance
+      ON assistance.subscription_id = subscription.id
+    LEFT JOIN admin_private.commercial_setup_consultations consultation
+      ON consultation.subscription_id = subscription.id
+    LEFT JOIN LATERAL (
+      SELECT working.*
+      FROM admin_private.commercial_setup_preference_reviews working
+      WHERE working.subscription_id = subscription.id
+        AND working.status IN ('draft', 'ready_for_review', 'change_requested', 'confirmed')
+      ORDER BY CASE working.status
+        WHEN 'change_requested' THEN 1
+        WHEN 'ready_for_review' THEN 2
+        WHEN 'draft' THEN 3
+        WHEN 'confirmed' THEN 4
+        ELSE 5
+      END, working.review_version DESC
+      LIMIT 1
+    ) review ON true
+    LEFT JOIN admin_private.commercial_setup_configuration_readiness readiness
+      ON readiness.subscription_id = subscription.id
+    LEFT JOIN LATERAL (
+      SELECT admin_private.commercial_setup_handover_v1(subscription.id) AS item
+    ) handover_row ON true
+    LEFT JOIN LATERAL (
+      SELECT (
+        handover_row.item ->> 'nextAction' IN (
+          'Arrange customer demonstration',
+          'Complete customer demonstration',
+          'Request customer receptionist approval',
+          'Waiting for customer receptionist approval',
+          'Review customer change request',
+          'Telephone connection verification'
+        )
+        OR (
+          handover_row.item ->> 'nextAction' = 'Verify AI receptionist test call'
+          AND EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(coalesce(handover_row.item -> 'demonstrationProgress' -> 'locations', '[]'::jsonb)) location
+            WHERE coalesce((location ->> 'configurationVersion')::integer, 0) > 1
+          )
+        )
+      ) AS authoritative
+    ) staged_action ON true
+    WHERE subscription.state = 'ACTIVE'
+      AND subscription.grant_kind = 'BILLABLE'
+  ) staged,
+  LATERAL (
+    SELECT
+      staged.*,
+      coalesce(staged.next_action_override, staged.item ->> 'nextAction') AS next_action
+  ) built
+  WHERE built.item IS NOT NULL
+    AND built.item ->> 'financialStatus' = 'verified'
+    AND built.item ->> 'operationalStatus' IS DISTINCT FROM 'active'
+    AND built.item ->> 'operationalStatus' IS DISTINCT FROM 'suspended';
+  RETURN jsonb_build_object('items', items);
+END;
+$$;
+
+COMMENT ON FUNCTION public.admin_commercial_setup_queue_v1(text) IS
+  'Read-only Admin queue of paid Telloya and Complete subscriptions that are not operationally active or suspended. Includes connectionMethod, managed-number routing progress, a stable nextActionId, telephone connection progress and activation readiness. Preference-readiness wording cannot replace a customer demonstration, acceptance, revision, or telephone verification action. It does not provision a service, confirm preferences, dispatch mail, or call Retell.';
+
+REVOKE ALL ON FUNCTION public.admin_commercial_setup_queue_v1(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_queue_v1(text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_commercial_setup_item_v1(p_token text, p_reference text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  items jsonb;
+BEGIN
+  IF public.admin_session_v1(p_token) IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF p_reference IS NULL OR p_reference !~ '^[A-Za-z0-9-]{4,40}$' THEN
+    RETURN jsonb_build_object('items', '[]'::jsonb);
+  END IF;
+  SELECT COALESCE(jsonb_agg(
+    built.item || jsonb_build_object(
+      'subscriptionId', built.subscription_id,
+      'subscriptionVersion', built.subscription_version,
+      'customerId', built.customer_id,
+      'onboardingRequestId', built.request_id,
+      'onboardingVersion', built.request_version,
+      'setupStartedAt', built.started_at,
+      'questionnaireStatus', built.questionnaire_status,
+      'questionnaireUpdatedAt', built.questionnaire_updated_at,
+      'questionnaireStep', built.questionnaire_step,
+      'questionnaireRecordVersion', built.questionnaire_record_version,
+      'assistanceStatus', built.assistance_status,
+      'assistanceUpdatedAt', built.assistance_updated_at,
+      'assistanceRecordVersion', built.assistance_record_version,
+      'consultationStatus', built.consultation_status,
+      'consultationArrangedAt', built.consultation_arranged_at,
+      'consultationRecordVersion', built.consultation_record_version,
+      'preferenceReviewStatus', built.preference_review_status,
+      'preferenceReviewVersion', built.preference_review_version,
+      'preferenceReviewRecordVersion', built.preference_review_record_version,
+      'configurationReadinessStatus', built.configuration_readiness_status,
+      'setupFilter', built.setup_filter,
+      'nextAction', built.next_action,
+      'nextActionId', admin_private.commercial_next_action_id_v1(built.next_action),
+      'connectionProgress', admin_private.commercial_connection_projection_v1(built.subscription_id),
+      'activationReadiness', admin_private.commercial_activation_readiness_v1(built.subscription_id),
+      'reviewNotice', admin_private.receptionist_review_notice_status_v1(built.subscription_id),
+      'connectionMethod', CASE
+        WHEN EXISTS (
+          SELECT 1
+          FROM admin_private.commercial_offer_managed_number managed
+          WHERE managed.subscription_id = built.subscription_id
+        ) THEN 'managed_business_number'
+        ELSE 'existing_forwarding'
+      END,
+      'managedNumberProgress', (
+        SELECT jsonb_build_object(
+          'destinationRecorded', setup.destination_mobile_e164 IS NOT NULL AND btrim(setup.destination_mobile_e164) <> '',
+          'assignedRecorded', setup.assigned_number_e164 IS NOT NULL AND btrim(setup.assigned_number_e164) <> '',
+          'configurationStatus', coalesce(setup.configuration_status, 'pending'),
+          'testResult', coalesce(setup.test_result, 'pending')
+        )
+        FROM admin_private.telloya_managed_number_setup setup
+        WHERE setup.subscription_id = built.subscription_id
+      )
+    )
+    ORDER BY built.item ->> 'paymentConfirmedAt', built.item ->> 'reference'
+  ), '[]'::jsonb)
+  INTO items
+  FROM (
+    SELECT
+      subscription.id AS subscription_id,
+      subscription.record_version AS subscription_version,
+      subscription.customer_id AS customer_id,
+      request.id AS request_id,
+      request.record_version AS request_version,
+      (
+        SELECT event.created_at
+        FROM admin_private.commercial_setup_events event
+        WHERE event.subscription_id = subscription.id
+          AND event.operation = 'begin_setup'
+        ORDER BY event.id
+        LIMIT 1
+      ) AS started_at,
+      handover_row.item AS item,
+      CASE
+        WHEN draft.subscription_id IS NULL THEN 'none'
+        WHEN draft.status = 'submitted' THEN 'submitted'
+        ELSE 'draft'
+      END AS questionnaire_status,
+      draft.updated_at AS questionnaire_updated_at,
+      draft.current_step AS questionnaire_step,
+      draft.record_version AS questionnaire_record_version,
+      CASE
+        WHEN assistance.subscription_id IS NULL THEN 'none'
+        ELSE assistance.status
+      END AS assistance_status,
+      assistance.updated_at AS assistance_updated_at,
+      assistance.record_version AS assistance_record_version,
+      CASE
+        WHEN consultation.subscription_id IS NULL THEN 'none'
+        ELSE consultation.status
+      END AS consultation_status,
+      consultation.arranged_at AS consultation_arranged_at,
+      consultation.record_version AS consultation_record_version,
+      CASE
+        WHEN review.id IS NULL THEN 'none'
+        ELSE review.status
+      END AS preference_review_status,
+      review.review_version AS preference_review_version,
+      review.record_version AS preference_review_record_version,
+      readiness.status AS configuration_readiness_status,
+      CASE
+        WHEN readiness.status = 'input_ready' THEN 'preparing_receptionist'
+        WHEN review.status = 'confirmed' THEN 'preferences_confirmed'
+        WHEN review.status = 'change_requested' THEN 'preferences_change_requested'
+        WHEN review.status = 'ready_for_review' THEN 'preferences_ready_for_review'
+        WHEN review.status = 'draft' OR consultation.status = 'completed' THEN 'preferences_preparing'
+        WHEN consultation.status = 'arranged' THEN 'consultation_arranged'
+        WHEN assistance.status = 'open' THEN 'assistance_requested'
+        WHEN consultation.status IN ('to_arrange', 'requested', 'reschedule_required') THEN 'consultation_to_arrange'
+        WHEN draft.status = 'submitted' THEN 'submitted_for_review'
+        WHEN draft.status = 'draft' THEN 'questionnaire_in_progress'
+        ELSE 'awaiting_questionnaire'
+      END AS setup_filter,
+      CASE
+        WHEN staged_action.authoritative THEN NULL
+        WHEN readiness.status = 'input_ready' THEN 'Configuration input ready — do not provision yet'
+        WHEN review.status = 'confirmed' THEN 'Preferences confirmed — prepare receptionist input'
+        WHEN review.status = 'change_requested' THEN 'Review requested preference changes'
+        WHEN review.status = 'ready_for_review' THEN 'Waiting for customer preference confirmation'
+        WHEN review.status = 'draft' THEN 'Finish final preferences for customer review'
+        WHEN consultation.status = 'completed' THEN 'Prepare final preferences'
+        WHEN consultation.status = 'arranged' THEN 'Complete setup consultation'
+        WHEN assistance.status = 'open' THEN 'Review assistance request'
+        WHEN consultation.status IN ('to_arrange', 'requested', 'reschedule_required')
+          OR draft.status = 'submitted'
+        THEN 'Arrange setup consultation'
+        WHEN draft.status = 'draft' THEN 'Review questionnaire progress'
+        ELSE NULL
+      END AS next_action_override
+    FROM public.commercial_subscriptions subscription
+    LEFT JOIN public.onboarding_requests request
+      ON request.commercial_subscription_id = subscription.id
+     AND request.state NOT IN ('CLOSED', 'DECLINED')
+    LEFT JOIN admin_private.commercial_setup_questionnaire_drafts draft
+      ON draft.subscription_id = subscription.id
+    LEFT JOIN admin_private.commercial_setup_assistance_requests assistance
+      ON assistance.subscription_id = subscription.id
+    LEFT JOIN admin_private.commercial_setup_consultations consultation
+      ON consultation.subscription_id = subscription.id
+    LEFT JOIN LATERAL (
+      SELECT working.*
+      FROM admin_private.commercial_setup_preference_reviews working
+      WHERE working.subscription_id = subscription.id
+        AND working.status IN ('draft', 'ready_for_review', 'change_requested', 'confirmed')
+      ORDER BY CASE working.status
+        WHEN 'change_requested' THEN 1
+        WHEN 'ready_for_review' THEN 2
+        WHEN 'draft' THEN 3
+        WHEN 'confirmed' THEN 4
+        ELSE 5
+      END, working.review_version DESC
+      LIMIT 1
+    ) review ON true
+    LEFT JOIN admin_private.commercial_setup_configuration_readiness readiness
+      ON readiness.subscription_id = subscription.id
+    LEFT JOIN LATERAL (
+      SELECT admin_private.commercial_setup_handover_v1(subscription.id) AS item
+    ) handover_row ON true
+    LEFT JOIN LATERAL (
+      SELECT (
+        handover_row.item ->> 'nextAction' IN (
+          'Arrange customer demonstration',
+          'Complete customer demonstration',
+          'Request customer receptionist approval',
+          'Waiting for customer receptionist approval',
+          'Review customer change request',
+          'Telephone connection verification'
+        )
+        OR (
+          handover_row.item ->> 'nextAction' = 'Verify AI receptionist test call'
+          AND EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(coalesce(handover_row.item -> 'demonstrationProgress' -> 'locations', '[]'::jsonb)) location
+            WHERE coalesce((location ->> 'configurationVersion')::integer, 0) > 1
+          )
+        )
+      ) AS authoritative
+    ) staged_action ON true
+    WHERE subscription.state = 'ACTIVE'
+      AND subscription.grant_kind = 'BILLABLE'
+  ) staged,
+  LATERAL (
+    SELECT
+      staged.*,
+      coalesce(
+        CASE
+          WHEN staged.item ->> 'operationalStatus' IN ('active', 'suspended') THEN staged.item ->> 'nextAction'
+          ELSE staged.next_action_override
+        END,
+        staged.item ->> 'nextAction'
+      ) AS next_action
+  ) built
+  WHERE built.item IS NOT NULL
+    AND built.item ->> 'financialStatus' = 'verified'
+    AND lower(built.item ->> 'reference') = lower(p_reference);
+  RETURN jsonb_build_object('items', items);
+END;
+$$;
+
+COMMENT ON FUNCTION public.admin_commercial_setup_item_v1(text, text) IS
+  'Read-only Admin lookup of one paid Telloya or Complete subscription by public reference, including active and suspended services. It does not begin setup, send mail, or call Retell.';
+
+REVOKE ALL ON FUNCTION public.admin_commercial_setup_item_v1(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_commercial_setup_item_v1(text, text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_telloya_operations_v1(p_token text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  s jsonb;
+  items jsonb;
+BEGIN
+  s := public.admin_session_v1(p_token);
+  IF s IS NULL THEN
+    RETURN jsonb_build_object('status', 'unauthorized');
+  END IF;
+  PERFORM admin_private.telloya_dev_operational_grant_enforce_due_v1();
+  SELECT COALESCE(jsonb_agg(row_value ORDER BY business_name, location_name), '[]'::jsonb)
+    INTO items
+  FROM (
+    SELECT
+      jsonb_build_object(
+        'subscriptionId', owner.subscription_id,
+        'reference', sub.public_ref,
+        'businessName', bus.display_name,
+        'locationName', COALESCE(NULLIF(loc.location_name, ''), 'Location'),
+        'environment', owner.environment,
+        'e164', owner.e164,
+        'agentBound', owner.agent_ref IS NOT NULL,
+        'callsReceived', (
+          SELECT count(*)::integer
+          FROM admin_private.commercial_usage_events event
+          WHERE event.subscription_id = owner.subscription_id
+            AND event.location_id = owner.location_id
+            AND event.environment = owner.environment
+            AND event.call_scope = 'customer_phone'
+        ),
+        'enquiriesCaptured', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.enquiry_kind = 'actionable_enquiry'
+        ),
+        'lastProcessedAt', (
+          SELECT max(receipt.updated_at)
+          FROM public.telloya_voice_event_receipts receipt
+          JOIN public.telloya_voice_leads lead
+            ON lead.environment = receipt.environment
+           AND lead.provider_call_ref = receipt.provider_call_ref
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND receipt.processing_status = 'accepted'
+        ),
+        'activeCalls', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.summary = 'Call in progress.'
+            AND lead.analysis_pending
+        ),
+        'awaitingAnalysis', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.summary = 'Awaiting analysis.'
+            AND lead.analysis_pending
+            AND lead.updated_at >= pg_catalog.now() - interval '15 minutes'
+        ),
+        'missingAnalysis', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.summary = 'Awaiting analysis.'
+            AND lead.analysis_pending
+            AND lead.updated_at < pg_catalog.now() - interval '15 minutes'
+        ),
+        'providerFailures', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.provider_error
+        ),
+        'callsFinalised', (
+          SELECT count(*)::integer
+          FROM public.telloya_voice_leads lead
+          WHERE lead.business_id = owner.business_id
+            AND lead.location_id = owner.location_id
+            AND lead.environment = owner.environment
+            AND lead.call_scope = 'customer_phone'
+            AND lead.finalised
+        ),
+        'bindingErrors', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_operational_event_diagnostics d
+          WHERE d.environment = owner.environment
+            AND d.reason IN ('unknown_binding', 'binding_mismatch')
+            AND d.created_at > now() - interval '7 days'
+        ),
+        'webhookFailures', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_operational_event_diagnostics d
+          WHERE d.environment = owner.environment
+            AND d.reason LIKE 'usage_%'
+            AND d.created_at > now() - interval '7 days'
+        ),
+        'notificationsQueued', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_enquiry_notification_intents intent
+          JOIN public.communications comm ON comm.id = intent.communication_id
+          WHERE intent.subscription_id = owner.subscription_id
+            AND intent.status = 'queued'
+            AND comm.delivery_status = 'NONE'
+        ),
+        'notificationsAccepted', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_enquiry_notification_intents intent
+          JOIN public.communications comm ON comm.id = intent.communication_id
+          WHERE intent.subscription_id = owner.subscription_id
+            AND comm.delivery_status = 'PROVIDER_ACCEPTED'
+        ),
+        'notificationsDelivered', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_enquiry_notification_intents intent
+          JOIN public.communications comm ON comm.id = intent.communication_id
+          WHERE intent.subscription_id = owner.subscription_id
+            AND comm.delivery_status = 'DELIVERED'
+        ),
+        'notificationsFailed', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_enquiry_notification_intents intent
+          LEFT JOIN public.communications comm ON comm.id = intent.communication_id
+          WHERE intent.subscription_id = owner.subscription_id
+            AND (
+              intent.status = 'failed'
+              OR comm.delivery_status IN ('FAILED', 'BOUNCED', 'COMPLAINED', 'SUPPRESSED')
+            )
+        ),
+        'notificationsSkipped', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_enquiry_notification_intents intent
+          WHERE intent.subscription_id = owner.subscription_id
+            AND intent.status LIKE 'skipped_%'
+        ),
+        'usageIssues', (
+          SELECT count(*)::integer
+          FROM admin_private.telloya_operational_event_diagnostics d
+          WHERE d.environment = owner.environment
+            AND d.reason LIKE 'usage_%'
+        ),
+        'attention', (
+          EXISTS (
+            SELECT 1 FROM public.telloya_voice_leads lead
+            WHERE lead.business_id = owner.business_id
+              AND lead.location_id = owner.location_id
+              AND lead.call_scope = 'customer_phone'
+              AND lead.summary = 'Awaiting analysis.'
+              AND lead.analysis_pending
+              AND lead.updated_at < pg_catalog.now() - interval '15 minutes'
+          )
+          OR EXISTS (
+            SELECT 1 FROM admin_private.telloya_operational_event_diagnostics d
+            WHERE d.environment = owner.environment
+              AND (
+                d.reason IN ('unknown_binding', 'binding_mismatch')
+                OR d.reason LIKE 'usage_%'
+              )
+              AND d.created_at > now() - interval '7 days'
+          )
+        )
+      ) AS row_value,
+      bus.display_name AS business_name,
+      COALESCE(NULLIF(loc.location_name, ''), 'Location') AS location_name
+    FROM admin_private.commercial_provider_number_owners owner
+    JOIN public.businesses bus ON bus.id = owner.business_id
+    JOIN public.locations loc ON loc.id = owner.location_id
+    LEFT JOIN public.commercial_subscriptions sub ON sub.id = owner.subscription_id
+  ) staged;
+  RETURN jsonb_build_object('status', 'ready', 'items', items);
+END;
+$$;
+
+COMMENT ON FUNCTION public.admin_telloya_operations_v1(text) IS
+  'Admin Telloya operations read. Enforces due DEV operational grant expiry, counts operational customer-phone activity, and includes the commercial public reference for service management. Controlled tests and internal QA are excluded from those counts.';
+
+REVOKE ALL ON FUNCTION public.admin_telloya_operations_v1(text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_telloya_operations_v1(text) TO service_role;
+
+COMMIT;

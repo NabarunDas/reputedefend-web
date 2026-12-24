@@ -387,6 +387,24 @@ function unsupported(item: SetupActionInput, explanation: string): SetupAction {
 }
 
 export function resolveSetupAction(item: SetupActionInput): SetupAction {
+  if (item.operationalStatus === "active") {
+    return described(
+      "unsupported",
+      "activation",
+      null,
+      "Manage live service",
+      "Onboarding is complete. Use activation and number controls to manage this service. Do not begin setup again.",
+    )
+  }
+  if (item.operationalStatus === "suspended") {
+    return described(
+      "unsupported",
+      "activation",
+      null,
+      "Manage suspended service",
+      "This service is suspended. Renew a DEV operational grant or use activation controls. Do not begin setup again.",
+    )
+  }
   if (item.operationalStatus === "not_started") {
     return described("begin_setup", "payment", "begin", "Begin setup", "Payment is verified and setup has not started.")
   }

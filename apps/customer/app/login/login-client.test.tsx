@@ -262,4 +262,33 @@ describe("portal login OTP slots", () => {
     expect(replaceContinue).toHaveBeenCalledWith("/portal/onboarding/offer/VC-26-T49EBU")
     expect(replaceDocument).not.toHaveBeenCalled()
   })
+
+  it("opens the server-validated enquiry after ordinary OTP when the destination is returned", async () => {
+    const code = await openCodeScreen()
+    fireEvent.change(code, { target: { value: "12345678" } })
+    const enquiry = `/portal/telloya/enquiries/te-${"ab".repeat(32)}`
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "ok", continuePath: enquiry }),
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
+    await waitFor(() => expect(replaceContinue).toHaveBeenCalledTimes(1))
+    expect(replaceContinue).toHaveBeenCalledWith(enquiry)
+    expect(replaceDocument).not.toHaveBeenCalled()
+  })
+
+  it("does not follow a client-supplied open redirect after ordinary OTP", async () => {
+    const code = await openCodeScreen()
+    fireEvent.change(code, { target: { value: "12345678" } })
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "ok", continuePath: "https://evil.example/portal" }),
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }))
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledTimes(1))
+    expect(replaceDocument).toHaveBeenCalledWith("portal")
+    expect(replaceContinue).not.toHaveBeenCalled()
+  })
 })

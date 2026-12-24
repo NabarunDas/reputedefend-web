@@ -46,6 +46,21 @@ function captured(value: string | null | undefined): string | null {
   return trimmed
 }
 
+export function telloyaEnquiryPlaceLine(businessName: string, locationName: string | null): string {
+  const business = businessName.trim()
+  const location = locationName?.trim() ?? ""
+  if (!location || business.toLowerCase() === location.toLowerCase()) {
+    return `A telephone enquiry was captured for ${business}.`
+  }
+  if (location.toLowerCase().includes(business.toLowerCase())) {
+    return `A telephone enquiry was captured for ${location}.`
+  }
+  if (business.toLowerCase().includes(location.toLowerCase())) {
+    return `A telephone enquiry was captured for ${business}.`
+  }
+  return `A telephone enquiry was captured for ${business} (${location}).`
+}
+
 function additionalRows(answers: { label: string; value: string }[] | undefined): { label: string; value: string }[] {
   if (!Array.isArray(answers)) return []
   return answers.flatMap(answer => {
@@ -67,6 +82,7 @@ export function composeTelloyaEnquiryEmail(input: TelloyaEnquiryEmailInput): Tel
   const urgency = captured(input.urgency)
     ?? extra.find(row => /urgenc/i.test(row.label))?.value
     ?? null
+  const summary = captured(input.summary)
   const rows = [
     captured(input.callTimeLabel) ? { label: "Call time", value: captured(input.callTimeLabel)! } : null,
     captured(input.callerName) ? { label: "Caller", value: captured(input.callerName)! } : null,
@@ -75,7 +91,6 @@ export function composeTelloyaEnquiryEmail(input: TelloyaEnquiryEmailInput): Tel
     captured(input.jobLocation) ? { label: "Location", value: captured(input.jobLocation)! } : null,
     captured(input.callbackWindow) ? { label: "Callback preference", value: captured(input.callbackWindow)! } : null,
     urgency ? { label: "Urgency", value: urgency } : null,
-    captured(input.summary) ? { label: "Call summary", value: captured(input.summary)! } : null,
     input.followUpRequested === true
       ? { label: "Follow-up", value: "Follow-up requested." }
       : input.followUpRequested === false
@@ -91,11 +106,10 @@ export function composeTelloyaEnquiryEmail(input: TelloyaEnquiryEmailInput): Tel
       { type: "paragraph", text: customerName ? `Hello ${customerName},` : "Hello," },
       {
         type: "paragraph",
-        text: location
-          ? `A telephone enquiry was captured for ${businessName} (${location}).`
-          : `A telephone enquiry was captured for ${businessName}.`,
+        text: telloyaEnquiryPlaceLine(businessName, location),
       },
       ...(rows.length > 0 ? [{ type: "summary" as const, title: "Enquiry", rows }] : []),
+      ...(summary ? [{ type: "preformatted" as const, title: "Call summary", text: summary }] : []),
       {
         type: "paragraph",
         text: "This message does not mean an appointment was booked. A transcript and recording are not included.",

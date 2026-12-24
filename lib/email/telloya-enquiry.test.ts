@@ -40,6 +40,28 @@ describe("Telloya enquiry captured email", () => {
     expect(rendered?.html).not.toMatch(/full transcript|recording url|recording_url/i)
     expect(rendered?.text).toContain("Follow-up requested.")
     expect(rendered?.html).not.toMatch(/<script|javascript:/i)
+    expect(rendered?.html).toContain("white-space:pre-line")
+  })
+
+  it("does not repeat an identical business and location name", () => {
+    const rendered = composeTelloyaEnquiryEmail({
+      customerName: "Alex Owner",
+      businessName: "ABC Plumbing",
+      locationName: "ABC Plumbing",
+      callTimeLabel: "5 December 2026, 12:04",
+      callerName: "Sam Rivera",
+      callbackNumber: "+447700900123",
+      serviceRequested: "Boiler service",
+      jobLocation: null,
+      callbackWindow: null,
+      summary: "Caller asked for a boiler service.\nMorning callback.",
+      followUpRequested: true,
+      incomplete: false,
+      enquiryHref,
+    })
+    expect(rendered?.text).toContain("A telephone enquiry was captured for ABC Plumbing.")
+    expect(rendered?.text).not.toContain("ABC Plumbing (ABC Plumbing)")
+    expect(rendered?.html).toContain("Caller asked for a boiler service.")
   })
 
   it("omits fields that were not captured", () => {

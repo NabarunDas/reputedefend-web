@@ -5577,6 +5577,21 @@ button.login-text-action:disabled {
   color: var(--ink);
 }
 
+.telloya-status-pill[data-tone="new"] {
+  background: var(--champagne, #f3ead8);
+  color: #10261f;
+  border: 1px solid color-mix(in srgb, #10261f 28%, transparent);
+}
+
+.telloya-cinematic .telloya-status-pill[data-tone="new"] {
+  background: #f3ead8;
+  color: #10261f;
+}
+
+.telloya-summary-text {
+  white-space: pre-line;
+}
+
 .telloya-kpi-grid,
 .telloya-kpi-grid-overview {
   display: grid;

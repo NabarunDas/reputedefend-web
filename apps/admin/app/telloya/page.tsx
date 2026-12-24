@@ -27,7 +27,10 @@ export default async function TelloyaOverviewPage() {
     unavailable: items === null,
     count: setupItems.length,
   })
-  const live = telloyaLiveFigure()
+  const live = telloyaLiveFigure({
+    unavailable: operations === null,
+    count: (operations ?? []).filter(row => row.reference).length,
+  })
   const attentionRows = operations?.filter(row => row.attention) ?? []
   const attention = telloyaAttentionFigure({ unavailable: operations === null, count: attentionRows.length })
   const services = [

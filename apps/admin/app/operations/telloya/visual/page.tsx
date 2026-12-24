@@ -11,6 +11,7 @@ export const metadata = { title: "Telloya operations visual" }
 const fixture: TelloyaOperationRow[] = [
   {
     subscriptionId: "a033a000-0000-4000-8000-000000000031",
+    reference: "VC-26-HND2AB",
     businessName: "Harbour Bakery",
     locationName: "High Street",
     environment: "dev",

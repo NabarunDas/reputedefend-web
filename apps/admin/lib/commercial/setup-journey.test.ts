@@ -87,6 +87,34 @@ function forwarding(shared: number, locations: number): ForwardingProgress {
 }
 
 describe("Telloya setup journey", () => {
+  it("manages an active service without opening begin setup", () => {
+    const action = resolveSetupAction(item({
+      operationalStatus: "active",
+      nextAction: "Manage live service",
+      customerDisplay: "Service active",
+    }))
+    expect(action).toMatchObject({
+      id: "unsupported",
+      command: null,
+      title: "Manage live service",
+    })
+    expect(action.explanation).toMatch(/Do not begin setup again/)
+  })
+
+  it("manages a suspended service without opening begin setup", () => {
+    const action = resolveSetupAction(item({
+      operationalStatus: "suspended",
+      nextAction: "Manage suspended service",
+      customerDisplay: "Service suspended",
+    }))
+    expect(action).toMatchObject({
+      id: "unsupported",
+      command: null,
+      title: "Manage suspended service",
+    })
+    expect(action.explanation).toMatch(/Do not begin setup again/)
+  })
+
   it("keeps begin setup for ABC Plumbing when the enriched phrase is questionnaire progress", () => {
     const customer = item({
       reference: "VC-26-W6WUPJ",

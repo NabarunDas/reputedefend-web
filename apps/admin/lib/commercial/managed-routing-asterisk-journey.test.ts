@@ -211,6 +211,15 @@ describe("Managed Business Number Asterisk end-to-end contract", () => {
     expect(dialplan).not.toContain(",180)")
   })
 
+  it("identifies the AWS Retell-leg enqueue as a later package, not a silent requirement", () => {
+    const hangup = readFileSync(new URL("../../../../infra/asterisk/telloya-managed-routing/agi/telloya_routing_hangup.py", import.meta.url), "utf8")
+    expect(hangup).toContain("mobile-leg")
+    expect(hangup).not.toContain("retellConnected")
+    expect(dialplan).toContain("AGI(telloya_routing_hangup.py)")
+    expect(dialplan).toContain("Dial(${TELLOYA_RETELL_DIAL},20,L(600000))")
+    expect(dialplan).toContain('GotoIf($["${DIALSTATUS}" = "ANSWER"]?hangup,1)')
+  })
+
   it("preserves the ABC Plumbing Twilio journey on the Retell webhook", () => {
     expect(webhook).toContain("admitInboundCall")
     expect(webhook).not.toContain("managed-routing")

@@ -30,6 +30,10 @@ const routingDenyMessages: Record<string, string> = {
   session_open: "A managed routing test window is already open for this location. Wait for it to expire or finish.",
   caller_is_assigned: "The authorised caller cannot be the dedicated managed number.",
   approval_required: "Confirm VoIPline/Asterisk verification before recording it. This does not turn live answering on.",
+  observation_unlinked: "Link the observation to a completed controlled call on this dedicated DID.",
+  identity_mismatch: "The observed caller identity does not match the authorised caller for this controlled test.",
+  audio_not_two_way: "Two-way audio is not confirmed from the observed controlled call. Duration and carrier seconds are not proof.",
+  retell_not_answered: "A successful Retell connection was not observed on this controlled call. no_answer and an attempted fallback are not proof Retell answered.",
 }
 
 function routingDenyReply(result: Record<string, unknown> | null, fallback: string) {
@@ -146,6 +150,51 @@ export async function managedNumberSetupCommand(request: NextRequest) {
       }, { headers: privateResponseHeaders })
     } catch {
       return reply("Managed routing provider verification is unavailable until the source-only migration is applied.", 503)
+    }
+  }
+  if (body.operation === "confirm_observation") {
+    if (!isUuid(body.locationId) || (body.expectedVersion as number) < 1) {
+      return reply("Check the observed routing test and try again.", 400)
+    }
+    const callId = typeof body.callId === "string" ? body.callId.trim() : ""
+    const facet = typeof body.facet === "string" ? body.facet.trim() : ""
+    const attestation = typeof body.attestation === "string" ? body.attestation.trim() : ""
+    if (!callId || (facet !== "ai_fallback" && facet !== "caller_identity" && facet !== "two_way_audio") || attestation.length < 20) {
+      return reply("Check the observed routing test and try again.", 400)
+    }
+    try {
+      const result = await backend().rpc<Record<string, unknown>>("telloya_managed_routing_confirm_observation_v1", {
+        p_token: tokenHash(auth.token),
+        p_request: key,
+        p_subscription: body.subscriptionId,
+        p_expected_version: body.expectedVersion,
+        p_payload: {
+          locationId: body.locationId,
+          callId,
+          facet,
+          observedCaller: typeof body.observedCaller === "string" ? body.observedCaller.trim() : "",
+          audioObservation: typeof body.audioObservation === "string" ? body.audioObservation.trim() : "",
+          retellObservation: typeof body.retellObservation === "string" ? body.retellObservation.trim() : "",
+          attestation,
+        },
+      })
+      if (result?.status === "unauthorized") return reply("Please sign in again.", 401)
+      if (result?.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+      if (result?.status === "conflict") return reply("This managed number record has changed. Reload the customer before trying again.", 409)
+      if (result?.status === "denied") {
+        return routingDenyReply(result, "The observed routing test could not be recorded. Live answering stays off.")
+      }
+      if (result?.status !== "ok") return reply("Check the observed routing test and try again.", 400)
+      return NextResponse.json({
+        message: "The observed controlled routing test is recorded against this dedicated number. Live answering stays off.",
+        status: "ready",
+        facet: result.facet,
+        callId: result.callId,
+        complete: result.complete === true,
+        live: false,
+      }, { headers: privateResponseHeaders })
+    } catch {
+      return reply("Managed routing observations are unavailable until the source-only migration is applied.", 503)
     }
   }
   if (body.operation === "open_routing_test") {

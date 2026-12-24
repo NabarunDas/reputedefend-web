@@ -314,6 +314,10 @@ describe("the migration chain manifest", () => {
     expect(journeySql).toContain("version_mismatch")
     expect(journeySql).toContain("manufacture commercial_agent_test_evidence")
     expect(journeySql).toContain("telloya_managed_number_setup_verified_shape")
+    expect(journeySql).toContain("telloya_managed_routing_confirm_observation_v1")
+    expect(journeySql).toContain("retell_connected")
+    expect(journeySql).toContain("telloya_managed_routing_observation_confirmations")
+    expect(journeySql).toContain("Local receptionist configuration version and published Retell version are")
     expect(journeySql).toContain("Do not apply 20261225200000 to hosted DEV")
     expect(journeySql).toContain("Do not apply 20261225200000 to Production")
     expect(findMigration("20261225200000_telloya_managed_routing_journey_v1.sql")?.verification).toEqual({

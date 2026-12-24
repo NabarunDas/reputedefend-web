@@ -3221,7 +3221,7 @@ describe("Managed Business Number controlled tests do not require customer forwa
         locationId: high,
         assignedE164: oakfieldDid,
         agentRef: agent,
-        agentVersion: 1,
+        agentVersion: 4,
         inboundContext: "voipline-inbound-test",
         canonicalExtension: "441216306954",
         voiplineEndpoint: "voipline-outbound",
@@ -3271,10 +3271,31 @@ describe("Managed Business Number controlled tests do not require customer forwa
       billableSeconds: 25,
       carrierBillableSeconds: 25,
       outcome: "ai",
+      retellConnected: true,
       controlledTest: true,
       startedAt: "2026-12-24T12:02:00.000Z",
       endedAt: "2026-12-24T12:02:25.000Z",
-    }])).toMatchObject({ status: "success", minutes: 0, controlledTest: true })
+    }])).toMatchObject({ status: "success", minutes: 0, controlledTest: true, retellConnected: true })
+    expect(await rpc<Row>("telloya_managed_routing_confirm_observation_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, 1,
+      JSON.stringify({
+        locationId: high,
+        callId: "call_mbn_jour_mobile",
+        facet: "caller_identity",
+        observedCaller: caller,
+        attestation: "Operator observed the authorised caller on this controlled routing test.",
+      }),
+    ])).toMatchObject({ status: "ok", facet: "caller_identity", live: false })
+    expect(await rpc<Row>("telloya_managed_routing_confirm_observation_v1", [
+      adminToken, randomUUID(), armed.prepared.subscription, 1,
+      JSON.stringify({
+        locationId: high,
+        callId: "call_mbn_jour_mobile",
+        facet: "two_way_audio",
+        audioObservation: "two_way",
+        attestation: "Operator heard two-way audio on this controlled routing test.",
+      }),
+    ])).toMatchObject({ status: "ok", facet: "two_way_audio", complete: true, live: false })
     expect(await rows<{ n: number }>(
       `select count(*)::int as n from admin_private.commercial_agent_test_evidence
        where subscription_id = $1`,

@@ -8,9 +8,19 @@
 -- Controlled routing tests on the dedicated DID are the Managed Business
 -- Number QA evidence. A separate Retell conversation-test number is not
 -- required. Twilio/Retell journeys stay on commercial_agent_test_evidence.
--- Live answering stays off until a named DEV grant and activation command.
+-- Local receptionist configuration version and published Retell version are
+-- separate. AI fallback requires a successful Retell connection, not no_answer.
+-- Caller identity and two-way audio require audited Admin observation of the
+-- actual calls. The current Asterisk hangup AGI enqueues the mobile B-leg
+-- only. A later AWS package can enqueue outcome=ai with retellConnected=true
+-- after Dial(TELLOYA_RETELL_DIAL) answers; until then Admin observation of
+-- that same controlled call is the hosted Retell-connection evidence.
+-- Live answering stays off until a named DEV grant and activation.
 
 BEGIN;
+
+ALTER TABLE admin_private.telloya_managed_routing_leg_events
+  ADD COLUMN IF NOT EXISTS retell_connected boolean NOT NULL DEFAULT false;
 
 ALTER TABLE admin_private.telloya_managed_number_setup
   DROP CONSTRAINT IF EXISTS telloya_managed_number_setup_verified_shape;
@@ -33,6 +43,7 @@ CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_test_evidence (
   location_id uuid NOT NULL,
   configuration_version integer NOT NULL CHECK (configuration_version >= 1),
   assigned_e164 text NOT NULL CHECK (assigned_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  destination_mobile_e164 text NOT NULL CHECK (destination_mobile_e164 ~ '^\+447[0-9]{9}$'),
   agent_ref text NOT NULL CHECK (agent_ref ~ '^[A-Za-z0-9_-]{8,128}$'),
   agent_version integer NOT NULL CHECK (agent_version >= 1),
   facet text NOT NULL CHECK (facet IN (
@@ -44,7 +55,10 @@ CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_test_evidence (
   duration_seconds integer CHECK (duration_seconds IS NULL OR duration_seconds >= 0),
   captured_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   CONSTRAINT telloya_managed_routing_test_evidence_facet_key
-    UNIQUE (subscription_id, location_id, configuration_version, facet)
+    UNIQUE (
+      subscription_id, location_id, configuration_version, agent_version,
+      assigned_e164, destination_mobile_e164, facet
+    )
 );
 
 ALTER TABLE admin_private.telloya_managed_routing_test_evidence ENABLE ROW LEVEL SECURITY;
@@ -56,7 +70,38 @@ CREATE TRIGGER telloya_managed_routing_test_evidence_append_only
   FOR EACH STATEMENT EXECUTE FUNCTION admin_private.reject_commercial_append_only_v1();
 
 COMMENT ON TABLE admin_private.telloya_managed_routing_test_evidence IS
-  'Genuine controlled routing-test facets for a Managed Business Number DID. Captured from admit/ingest. Not commercial_agent_test_evidence and not an automatic test_result=passed write.';
+  'Genuine controlled routing-test facets for a Managed Business Number DID. Bound to subscription, location, DID, destination mobile, local configuration version, and published Retell version. Mobile acceptance and AI fallback come from ingest. Caller identity and two-way audio require audited Admin observation of the actual calls. Not commercial_agent_test_evidence and not an automatic test_result=passed write.';
+
+CREATE TABLE IF NOT EXISTS admin_private.telloya_managed_routing_observation_confirmations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_id uuid NOT NULL UNIQUE,
+  subscription_id uuid NOT NULL REFERENCES public.commercial_subscriptions(id) ON DELETE RESTRICT,
+  location_id uuid NOT NULL,
+  configuration_version integer NOT NULL CHECK (configuration_version >= 1),
+  agent_version integer NOT NULL CHECK (agent_version >= 1),
+  assigned_e164 text NOT NULL CHECK (assigned_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  destination_mobile_e164 text NOT NULL CHECK (destination_mobile_e164 ~ '^\+447[0-9]{9}$'),
+  facet text NOT NULL CHECK (facet IN ('ai_fallback', 'caller_identity', 'two_way_audio')),
+  call_id text NOT NULL CHECK (char_length(call_id) BETWEEN 8 AND 128),
+  event_id text CHECK (event_id IS NULL OR char_length(event_id) BETWEEN 8 AND 128),
+  observed_caller_e164 text CHECK (observed_caller_e164 IS NULL OR observed_caller_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  audio_observation text CHECK (audio_observation IS NULL OR audio_observation IN ('two_way', 'one_way', 'missing')),
+  retell_observation text CHECK (retell_observation IS NULL OR retell_observation IN ('answered', 'failed')),
+  attestation text NOT NULL CHECK (char_length(btrim(attestation)) BETWEEN 20 AND 500),
+  recorded_by uuid NOT NULL,
+  captured_at timestamptz NOT NULL DEFAULT pg_catalog.now()
+);
+
+ALTER TABLE admin_private.telloya_managed_routing_observation_confirmations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE admin_private.telloya_managed_routing_observation_confirmations
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER telloya_managed_routing_observation_confirmations_append_only
+  BEFORE UPDATE OR DELETE OR TRUNCATE ON admin_private.telloya_managed_routing_observation_confirmations
+  FOR EACH STATEMENT EXECUTE FUNCTION admin_private.reject_commercial_append_only_v1();
+
+COMMENT ON TABLE admin_private.telloya_managed_routing_observation_confirmations IS
+  'Audited Admin confirmations of observed controlled routing tests. Linked to the corresponding admit/ingest records. Duration, carrier seconds, and inbound admission are not themselves proof of two-way audio or caller-identity passthrough.';
 
 CREATE OR REPLACE FUNCTION admin_private.telloya_managed_routing_prerequisite_message_v1(p_code text, p_did text)
 RETURNS text
@@ -86,9 +131,9 @@ AS $fn$
     WHEN 'version_required' THEN
       'Enter the published Retell agent version for this receptionist. Version 0 is not a published configuration.'
     WHEN 'version_mismatch' THEN
-      'The published agent version does not match the recorded receptionist configuration version. Re-verify the dedicated DID against the current published version.'
+      'The attested published Retell version does not match the recorded receptionist published version. Local configuration version is a separate value. Re-verify against the current published Retell version.'
     WHEN 'verification_stale' THEN
-      'The bound receptionist configuration changed after provider verification. Re-verify the dedicated DID before opening a routing test. Live answering stays off.'
+      'The bound DID, destination mobile, agent, local configuration, or published Retell version changed after verification. Capture fresh controlled routing tests. Live answering stays off.'
     WHEN 'asterisk_context' THEN
       'Inbound context must be voipline-inbound-test, matching the working Asterisk host.'
     WHEN 'canonical_extension' THEN
@@ -109,14 +154,39 @@ $fn$;
 REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_prerequisite_message_v1(text, text)
   FROM PUBLIC, anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION admin_private.telloya_recorded_published_retell_version_v1(
+  p_subscription uuid,
+  p_location uuid
+) RETURNS integer
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $fn$
+  SELECT CASE
+    WHEN config.provider_revision ~ '^rev-0*[1-9][0-9]*$'
+    THEN substring(config.provider_revision from 'rev-0*([1-9][0-9]*)$')::integer
+    ELSE NULL
+  END
+  FROM admin_private.commercial_location_configurations config
+  WHERE config.subscription_id = p_subscription
+    AND config.location_id = p_location
+  ORDER BY config.version DESC
+  LIMIT 1;
+$fn$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_recorded_published_retell_version_v1(uuid, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION admin_private.telloya_managed_routing_current_binding_v1(
   p_subscription uuid,
   p_location uuid
 ) RETURNS TABLE (
   assigned_e164 text,
+  destination_mobile_e164 text,
   agent_ref text,
   configuration_version integer,
   published_version integer,
+  recorded_published_version integer,
   verified boolean,
   stale boolean
 )
@@ -131,6 +201,7 @@ DECLARE
   loc_version integer;
   admission jsonb;
   published integer;
+  recorded integer;
 BEGIN
   SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
   SELECT * INTO setup FROM admin_private.telloya_managed_number_setup WHERE subscription_id = p_subscription;
@@ -146,17 +217,20 @@ BEGIN
     WHEN (admission ->> 'agentVersion') ~ '^[0-9]+$' THEN (admission ->> 'agentVersion')::integer
     ELSE NULL
   END;
+  recorded := admin_private.telloya_recorded_published_retell_version_v1(p_subscription, p_location);
   assigned_e164 := setup.assigned_number_e164;
+  destination_mobile_e164 := setup.destination_mobile_e164;
   agent_ref := loc_agent;
   configuration_version := loc_version;
   published_version := published;
+  recorded_published_version := recorded;
   verified := coalesce((admission ->> 'verified')::boolean, false)
     AND loc_agent IS NOT NULL
     AND loc_version IS NOT NULL
     AND published IS NOT NULL
     AND published >= 1
     AND loc_agent IS NOT DISTINCT FROM (admission ->> 'agentRef')
-    AND published IS NOT DISTINCT FROM loc_version
+    AND (recorded IS NULL OR published IS NOT DISTINCT FROM recorded)
     AND EXISTS (
       SELECT 1
       FROM admin_private.commercial_telephone_provider_configurations config
@@ -166,14 +240,35 @@ BEGIN
         AND config.status = 'current'
         AND config.source = 'asterisk_voipline_attested'
         AND config.agent_ref = loc_agent
-        AND config.agent_version = loc_version
+        AND config.agent_version = published
+    )
+    AND EXISTS (
+      SELECT 1
+      FROM admin_private.telloya_managed_routing_provider_verifications verification
+      WHERE verification.subscription_id = p_subscription
+        AND verification.location_id = p_location
+        AND verification.assigned_e164 = setup.assigned_number_e164
+        AND verification.destination_mobile_e164 = setup.destination_mobile_e164
+        AND verification.agent_ref = loc_agent
+        AND verification.agent_version = published
+        AND verification.configuration_version = loc_version
     );
   stale := coalesce((admission ->> 'verified')::boolean, false)
     AND loc_version IS NOT NULL
-    AND published IS NOT NULL
     AND (
       loc_agent IS DISTINCT FROM (admission ->> 'agentRef')
-      OR published IS DISTINCT FROM loc_version
+      OR published IS DISTINCT FROM recorded
+      OR NOT EXISTS (
+        SELECT 1
+        FROM admin_private.telloya_managed_routing_provider_verifications verification
+        WHERE verification.subscription_id = p_subscription
+          AND verification.location_id = p_location
+          AND verification.assigned_e164 = setup.assigned_number_e164
+          AND verification.destination_mobile_e164 = setup.destination_mobile_e164
+          AND verification.agent_ref = loc_agent
+          AND verification.agent_version = coalesce(published, recorded)
+          AND verification.configuration_version = loc_version
+      )
     );
   RETURN NEXT;
 END;
@@ -200,6 +295,8 @@ AS $fn$
       AND p_configuration_version IS NOT NULL
       AND binding.verified
       AND binding.configuration_version IS NOT DISTINCT FROM p_configuration_version
+      AND binding.published_version IS NOT NULL
+      AND binding.destination_mobile_e164 IS NOT NULL
       AND (
         SELECT count(DISTINCT evidence.facet)
         FROM admin_private.telloya_managed_routing_test_evidence evidence
@@ -209,6 +306,7 @@ AS $fn$
           AND evidence.agent_ref = binding.agent_ref
           AND evidence.agent_version = binding.published_version
           AND evidence.assigned_e164 = binding.assigned_e164
+          AND evidence.destination_mobile_e164 = binding.destination_mobile_e164
           AND evidence.facet IN ('mobile_acceptance', 'ai_fallback', 'caller_identity', 'two_way_audio')
       ) = 4
   );
@@ -276,7 +374,11 @@ BEGIN
   SET state = 'AWAITING_CONFIRMATION',
       record_version = provision.record_version + 1,
       updated_at = pg_catalog.now()
-  WHERE provision.location_id = p_location
+  FROM public.product_entitlements entitlement
+  WHERE provision.entitlement_id = entitlement.id
+    AND entitlement.commercial_subscription_id = p_subscription
+    AND entitlement.component_code = 'TELLOYA'
+    AND provision.location_id = p_location
     AND provision.business_id = sub.business_id
     AND provision.live_at IS NULL
     AND provision.customer_confirmed_at IS NULL
@@ -309,6 +411,7 @@ SET search_path = ''
 AS $fn$
 DECLARE
   binding record;
+  session_binding admin_private.telloya_managed_routing_test_bindings;
 BEGIN
   IF p_subscription IS NULL OR p_location IS NULL
     OR p_facet NOT IN ('mobile_acceptance', 'ai_fallback', 'caller_identity', 'two_way_audio')
@@ -319,6 +422,7 @@ BEGIN
   SELECT * INTO binding
   FROM admin_private.telloya_managed_routing_current_binding_v1(p_subscription, p_location);
   IF binding.assigned_e164 IS NULL
+    OR binding.destination_mobile_e164 IS NULL
     OR binding.verified IS DISTINCT FROM true
     OR binding.configuration_version IS NULL
     OR binding.agent_ref IS NULL
@@ -326,14 +430,34 @@ BEGIN
   THEN
     RETURN;
   END IF;
+  SELECT test_binding.* INTO session_binding
+  FROM admin_private.telloya_managed_routing_call_admissions admission
+  JOIN admin_private.telloya_managed_routing_test_bindings test_binding
+    ON test_binding.session_id = admission.session_id
+  WHERE admission.call_id = p_call_id
+    AND admission.subscription_id = p_subscription
+    AND admission.classification = 'controlled';
+  IF session_binding.session_id IS NULL
+    OR session_binding.location_id IS DISTINCT FROM p_location
+    OR session_binding.assigned_e164 IS DISTINCT FROM binding.assigned_e164
+    OR session_binding.destination_mobile_e164 IS DISTINCT FROM binding.destination_mobile_e164
+    OR session_binding.agent_ref IS DISTINCT FROM binding.agent_ref
+    OR session_binding.configuration_version IS DISTINCT FROM binding.configuration_version
+    OR session_binding.agent_version IS DISTINCT FROM binding.published_version
+  THEN
+    RETURN;
+  END IF;
   INSERT INTO admin_private.telloya_managed_routing_test_evidence (
-    subscription_id, location_id, configuration_version, assigned_e164,
+    subscription_id, location_id, configuration_version, assigned_e164, destination_mobile_e164,
     agent_ref, agent_version, facet, call_id, event_id, outcome, duration_seconds
   ) VALUES (
-    p_subscription, p_location, binding.configuration_version, binding.assigned_e164,
+    p_subscription, p_location, binding.configuration_version, binding.assigned_e164, binding.destination_mobile_e164,
     binding.agent_ref, binding.published_version, p_facet, p_call_id, p_event_id, p_outcome, p_duration
   )
-  ON CONFLICT (subscription_id, location_id, configuration_version, facet) DO NOTHING;
+  ON CONFLICT (
+    subscription_id, location_id, configuration_version, agent_version,
+    assigned_e164, destination_mobile_e164, facet
+  ) DO NOTHING;
   IF admin_private.telloya_managed_routing_evidence_complete_v1(
     p_subscription, p_location, binding.configuration_version
   ) THEN
@@ -363,9 +487,6 @@ BEGIN
   IF loc IS NULL THEN
     RETURN NEW;
   END IF;
-  PERFORM admin_private.telloya_managed_routing_record_facet_v1(
-    NEW.subscription_id, loc, 'caller_identity', NEW.call_id, NULL, 'admitted', NULL
-  );
   RETURN NEW;
 END;
 $fn$;
@@ -408,17 +529,12 @@ BEGIN
       NEW.subscription_id, loc, 'mobile_acceptance', NEW.call_id, NEW.event_id, NEW.outcome, duration
     );
   END IF;
-  IF NEW.outcome IN ('ai', 'no_answer') AND duration > 0 THEN
-    PERFORM admin_private.telloya_managed_routing_record_facet_v1(
-      NEW.subscription_id, loc, 'ai_fallback', NEW.call_id, NEW.event_id, NEW.outcome, duration
-    );
-  END IF;
-  IF NEW.outcome IN ('accepted', 'ai')
-    AND duration >= 5
-    AND coalesce(NEW.carrier_seconds, 0) > 0
+  IF NEW.outcome = 'ai'
+    AND NEW.retell_connected IS TRUE
+    AND duration > 0
   THEN
     PERFORM admin_private.telloya_managed_routing_record_facet_v1(
-      NEW.subscription_id, loc, 'two_way_audio', NEW.call_id, NEW.event_id, NEW.outcome, duration
+      NEW.subscription_id, loc, 'ai_fallback', NEW.call_id, NEW.event_id, NEW.outcome, duration
     );
   END IF;
   RETURN NEW;
@@ -510,8 +626,22 @@ BEGIN
       'message', admin_private.telloya_managed_routing_prerequisite_message_v1('agent_mismatch', did)
     ));
   ELSIF did IS NOT NULL AND loc_version IS NOT NULL
-    AND published IS NOT NULL
-    AND published IS DISTINCT FROM loc_version
+    AND (
+      published IS DISTINCT FROM admin_private.telloya_recorded_published_retell_version_v1(p_subscription, p_location)
+      OR NOT EXISTS (
+        SELECT 1
+        FROM admin_private.telloya_managed_number_setup setup_row
+        JOIN admin_private.telloya_managed_routing_provider_verifications verification
+          ON verification.subscription_id = setup_row.subscription_id
+        WHERE setup_row.subscription_id = p_subscription
+          AND verification.location_id = p_location
+          AND verification.assigned_e164 = setup_row.assigned_number_e164
+          AND verification.destination_mobile_e164 = setup_row.destination_mobile_e164
+          AND verification.agent_ref = loc_agent
+          AND verification.agent_version = published
+          AND verification.configuration_version = loc_version
+      )
+    )
   THEN
     missing := missing || jsonb_build_array(jsonb_build_object(
       'code', 'verification_stale',
@@ -680,6 +810,8 @@ DECLARE
   ready boolean;
   evidence boolean;
   verified boolean;
+  summary_visible boolean;
+  notification_delivered boolean;
 BEGIN
   result := admin_private.commercial_activation_readiness_standard_v1(p_subscription);
   managed := EXISTS (
@@ -692,6 +824,39 @@ BEGIN
   ready := admin_private.telloya_managed_connection_ready_v1(p_subscription);
   evidence := admin_private.telloya_managed_routing_location_evidence_complete_v1(p_subscription);
   verified := evidence;
+  summary_visible := EXISTS (
+    SELECT 1
+    FROM public.onboarding_requests req
+    JOIN admin_private.onboarding_request_locations map ON map.onboarding_request_id = req.id
+    JOIN admin_private.commercial_telephone_test_sessions session
+      ON session.subscription_id = p_subscription
+     AND session.location_id = map.location_id
+    JOIN admin_private.commercial_telephone_test_summaries summary
+      ON summary.session_id = session.id
+    JOIN admin_private.commercial_telephone_test_summary_reads summary_read
+      ON summary_read.summary_id = summary.id
+     AND summary_read.customer_id = summary.customer_id
+    WHERE req.commercial_subscription_id = p_subscription
+      AND summary.label = 'controlled_test'
+      AND session.intent = 'DIRECT_REACHABILITY'
+  );
+  notification_delivered := EXISTS (
+    SELECT 1
+    FROM public.onboarding_requests req
+    JOIN admin_private.onboarding_request_locations map ON map.onboarding_request_id = req.id
+    JOIN admin_private.commercial_telephone_test_notices notice
+      ON notice.subscription_id = p_subscription
+     AND notice.location_id = map.location_id
+    JOIN admin_private.commercial_telephone_test_summaries summary
+      ON summary.id = notice.summary_id
+    JOIN public.communications communication
+      ON communication.id = notice.communication_id
+    WHERE req.commercial_subscription_id = p_subscription
+      AND summary.label = 'controlled_test'
+      AND communication.template_key = 'TELLOYA_TEST_SUMMARY'
+      AND communication.delivery_status = 'DELIVERED'
+      AND communication.commercial_subscription_id = p_subscription
+  );
   FOR item IN SELECT jsonb_array_elements(coalesce(result -> 'requirements', '[]'::jsonb))
   LOOP
     IF item ->> 'id' = 'forwarding_verified' THEN
@@ -751,10 +916,10 @@ BEGIN
       );
     ELSIF item ->> 'id' = 'call_summary' THEN
       item := item || jsonb_build_object(
-        'status', CASE WHEN evidence THEN 'met' ELSE 'outstanding' END,
+        'status', CASE WHEN summary_visible THEN 'met' ELSE 'outstanding' END,
         'explanation', CASE
-          WHEN evidence THEN 'The controlled routing-test facets are the customer-visible test summary for this Managed Business Number.'
-          ELSE 'The labelled controlled-test summary stays outstanding until the four routing-test facets are captured.'
+          WHEN summary_visible THEN 'The customer opened the labelled controlled-test summary for this Managed Business Number.'
+          ELSE 'A stored routing-test facet is not proof the customer can see the labelled test summary.'
         END
       );
     ELSIF item ->> 'id' = 'usage' THEN
@@ -767,10 +932,10 @@ BEGIN
       );
     ELSIF item ->> 'id' = 'notification' THEN
       item := item || jsonb_build_object(
-        'status', CASE WHEN evidence THEN 'met' ELSE 'outstanding' END,
+        'status', CASE WHEN notification_delivered THEN 'met' ELSE 'outstanding' END,
         'explanation', CASE
-          WHEN evidence THEN 'Controlled routing-test capture is recorded for this Managed Business Number. Operational enquiry mail still uses the existing develop dispatch path.'
-          ELSE 'No controlled routing-test capture is recorded. Do not treat a Retell conversation-test notice as a substitute.'
+          WHEN notification_delivered THEN 'The controlled-test summary notice for this subscription is recorded as delivered. Provider acceptance is not delivery.'
+          ELSE 'No controlled-test summary notice is recorded as delivered. Routing-test facets are not a substitute.'
         END
       );
     END IF;
@@ -804,6 +969,7 @@ DECLARE
   chosen_location uuid;
   loc_agent text;
   loc_version integer;
+  recorded_published integer;
   agent text;
   agent_version integer;
   allocated text;
@@ -978,7 +1144,8 @@ BEGIN
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
   END IF;
-  IF agent_version IS DISTINCT FROM loc_version THEN
+  recorded_published := admin_private.telloya_recorded_published_retell_version_v1(sub.id, chosen_location);
+  IF recorded_published IS NOT NULL AND agent_version IS DISTINCT FROM recorded_published THEN
     outcome := pg_catalog.jsonb_build_object(
       'status', 'denied',
       'reason', 'version_mismatch',
@@ -1165,7 +1332,7 @@ GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_verify_provider_v1(text
   TO service_role;
 
 COMMENT ON FUNCTION public.telloya_managed_routing_verify_provider_v1(text, uuid, uuid, integer, jsonb) IS
-  'Audited VoIPline/Asterisk verification of a Managed Business Number DID. The published agent version must match the current receptionist configuration version. Re-verification is required after that configuration changes. Does not fabricate a Retell phone-number API read or set LIVE.';
+  'Audited VoIPline/Asterisk verification of a Managed Business Number DID. The attested published Retell version must match the recorded receptionist published version. Local configuration version is a separate value. Re-verification is required after DID, destination, agent, configuration, or published version changes. Does not fabricate a Retell phone-number API read or set LIVE.';
 
 CREATE OR REPLACE FUNCTION public.telloya_managed_routing_evidence_v1(
   p_token text,
@@ -1213,17 +1380,29 @@ BEGIN
     'eventId', evidence.event_id,
     'outcome', evidence.outcome,
     'durationSeconds', evidence.duration_seconds,
-    'capturedAt', evidence.captured_at
+    'capturedAt', evidence.captured_at,
+    'assignedE164', evidence.assigned_e164,
+    'destinationMobileE164', evidence.destination_mobile_e164,
+    'agentVersion', evidence.agent_version
   ) ORDER BY evidence.facet), '[]'::jsonb)
   INTO facets
   FROM admin_private.telloya_managed_routing_test_evidence evidence
+  JOIN admin_private.telloya_managed_routing_current_binding_v1(p_subscription, loc) binding ON true
   WHERE evidence.subscription_id = p_subscription
     AND evidence.location_id = loc
-    AND evidence.configuration_version = config_version;
+    AND evidence.configuration_version = config_version
+    AND evidence.assigned_e164 = binding.assigned_e164
+    AND evidence.destination_mobile_e164 = binding.destination_mobile_e164
+    AND evidence.agent_ref = binding.agent_ref
+    AND evidence.agent_version = binding.published_version;
   RETURN jsonb_build_object(
     'status', 'ready',
     'locationId', loc,
     'configurationVersion', config_version,
+    'publishedRetellVersion', (
+      SELECT binding.published_version
+      FROM admin_private.telloya_managed_routing_current_binding_v1(p_subscription, loc) binding
+    ),
     'complete', admin_private.telloya_managed_routing_evidence_complete_v1(p_subscription, loc, config_version),
     'facets', facets,
     'live', false
@@ -1432,5 +1611,452 @@ GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, t
 
 COMMENT ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, text, integer, timestamptz, timestamptz, text) IS
   'Operational mobile-leg ingest. AI-fallback outcomes do not write customer routing minutes. Controlled DIRECT_REACHABILITY evidence never reaches this function with billable seconds.';
+
+CREATE OR REPLACE FUNCTION public.telloya_managed_routing_ingest_event_v1(p_payload jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  chosen_event text;
+  subscription uuid;
+  number_e164 text;
+  call_id text;
+  allowance integer;
+  carrier integer;
+  outcome text;
+  retell_connected boolean;
+  controlled boolean;
+  started timestamptz;
+  ended timestamptz;
+  existing admin_private.telloya_managed_routing_leg_events;
+  inserted_event text;
+  usage_row jsonb;
+  purpose text;
+  class text;
+  authorised boolean;
+BEGIN
+  IF p_payload IS NULL OR pg_catalog.jsonb_typeof(p_payload) IS DISTINCT FROM 'object' THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid');
+  END IF;
+  chosen_event := p_payload ->> 'eventId';
+  subscription := NULLIF(p_payload ->> 'subscriptionId', '')::uuid;
+  number_e164 := admin_private.telloya_uk_e164_v1(p_payload ->> 'numberE164');
+  call_id := NULLIF(p_payload ->> 'callId', '');
+  allowance := coalesce((p_payload ->> 'billableSeconds')::integer, (p_payload ->> 'allowanceSeconds')::integer);
+  carrier := coalesce((p_payload ->> 'carrierBillableSeconds')::integer, allowance, 0);
+  outcome := coalesce(NULLIF(p_payload ->> 'outcome', ''), 'hangup');
+  retell_connected := coalesce((p_payload ->> 'retellConnected')::boolean, false);
+  started := (p_payload ->> 'startedAt')::timestamptz;
+  ended := (p_payload ->> 'endedAt')::timestamptz;
+  IF chosen_event IS NULL OR char_length(chosen_event) < 8 OR char_length(chosen_event) > 128
+    OR subscription IS NULL
+    OR number_e164 IS NULL
+    OR allowance IS NULL OR allowance < 0 OR allowance > 86400
+    OR carrier < 0 OR carrier > 86400
+    OR char_length(outcome) < 1 OR char_length(outcome) > 64
+    OR started IS NULL OR ended IS NULL OR ended < started
+    OR (call_id IS NOT NULL AND (char_length(call_id) < 8 OR char_length(call_id) > 128))
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid');
+  END IF;
+
+  PERFORM admin_private.telloya_managed_routing_lock_v1(subscription);
+
+  PERFORM 1
+  FROM admin_private.commercial_telephone_test_sessions session
+  WHERE session.subscription_id = subscription
+    AND session.allocated_e164 = number_e164
+  ORDER BY session.id
+  FOR UPDATE;
+
+  class := admin_private.telloya_managed_routing_call_classification_v1(
+    subscription, number_e164, call_id
+  );
+  authorised := admin_private.telloya_managed_routing_allowance_authorised_v1(
+    subscription, number_e164, call_id
+  );
+  IF class IS NOT DISTINCT FROM 'controlled' THEN
+    controlled := true;
+  ELSIF class IS NOT DISTINCT FROM 'operational' THEN
+    controlled := false;
+  ELSE
+    controlled := false;
+  END IF;
+  IF controlled THEN
+    allowance := 0;
+  ELSIF allowance > 0 AND NOT authorised THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'denied',
+      'reason', 'admission_required',
+      'minutes', 0,
+      'carrierSeconds', carrier,
+      'controlledTest', false,
+      'overageCharged', false
+    );
+  END IF;
+  purpose := CASE WHEN controlled THEN 'controlled_setup' ELSE 'operational' END;
+
+  SELECT * INTO existing
+  FROM admin_private.telloya_managed_routing_leg_events
+  WHERE telloya_managed_routing_leg_events.event_id = chosen_event;
+  IF existing.event_id IS NULL THEN
+    INSERT INTO admin_private.telloya_managed_routing_leg_events (
+      event_id, subscription_id, number_e164, call_id, purpose, outcome,
+      allowance_seconds, carrier_seconds, billable, started_at, ended_at, retell_connected
+    ) VALUES (
+      chosen_event, subscription, number_e164, call_id, purpose, outcome,
+      allowance, carrier, purpose = 'operational' AND allowance > 0, started, ended, retell_connected
+    )
+    ON CONFLICT (event_id) DO NOTHING
+    RETURNING telloya_managed_routing_leg_events.event_id INTO inserted_event;
+    IF inserted_event IS NULL THEN
+      SELECT * INTO existing
+      FROM admin_private.telloya_managed_routing_leg_events
+      WHERE telloya_managed_routing_leg_events.event_id = chosen_event;
+    END IF;
+  END IF;
+  IF existing.event_id IS NOT NULL THEN
+    IF existing.subscription_id IS DISTINCT FROM subscription
+      OR existing.number_e164 IS DISTINCT FROM number_e164
+      OR existing.call_id IS DISTINCT FROM call_id
+      OR existing.purpose IS DISTINCT FROM purpose
+      OR existing.allowance_seconds IS DISTINCT FROM allowance
+      OR existing.carrier_seconds IS DISTINCT FROM carrier
+      OR existing.retell_connected IS DISTINCT FROM retell_connected
+    THEN
+      RETURN pg_catalog.jsonb_build_object('status', 'conflict');
+    END IF;
+    IF purpose = 'operational' AND authorised THEN
+      usage_row := public.telloya_managed_routing_ingest_v1(
+        chosen_event, subscription, number_e164, allowance, started, ended, call_id
+      );
+    END IF;
+    RETURN coalesce(usage_row, pg_catalog.jsonb_build_object('status', 'success'))
+      || pg_catalog.jsonb_build_object(
+        'duplicate', true,
+        'carrierSeconds', existing.carrier_seconds,
+        'controlledTest', purpose = 'controlled_setup',
+        'retellConnected', existing.retell_connected,
+        'overageCharged', false
+      );
+  END IF;
+
+  IF purpose = 'controlled_setup' OR NOT authorised THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'status', 'success',
+      'duplicate', false,
+      'minutes', 0,
+      'carrierSeconds', carrier,
+      'controlledTest', purpose = 'controlled_setup',
+      'retellConnected', retell_connected,
+      'overageCharged', false
+    );
+  END IF;
+
+  usage_row := public.telloya_managed_routing_ingest_v1(
+    chosen_event, subscription, number_e164, allowance, started, ended, call_id
+  );
+  RETURN coalesce(usage_row, pg_catalog.jsonb_build_object('status', 'invalid'))
+    || pg_catalog.jsonb_build_object(
+      'carrierSeconds', carrier,
+      'controlledTest', false,
+      'retellConnected', retell_connected,
+      'overageCharged', false
+    );
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.telloya_managed_routing_ingest_event_v1(jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_ingest_event_v1(jsonb)
+  TO service_role;
+
+COMMENT ON FUNCTION public.telloya_managed_routing_ingest_event_v1(jsonb) IS
+  'Idempotent mobile-leg ingest. retellConnected is stored, never inferred from no_answer, duration, or carrier seconds. Classification is the call-identity admission. Customer allowance requires a matching authorised admission or reservation. overageCharged is always false.';
+
+CREATE OR REPLACE FUNCTION public.telloya_managed_routing_confirm_observation_v1(
+  p_token text,
+  p_request uuid,
+  p_subscription uuid,
+  p_expected_version integer,
+  p_payload jsonb
+) RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  actor uuid;
+  fingerprint text;
+  receipt admin_private.commercial_command_receipts;
+  sub public.commercial_subscriptions;
+  setup admin_private.telloya_managed_number_setup;
+  chosen_location uuid;
+  chosen_call text;
+  facet text;
+  observed_caller text;
+  audio_observation text;
+  retell_observation text;
+  attestation text;
+  binding record;
+  session_row admin_private.commercial_telephone_test_sessions;
+  session_binding admin_private.telloya_managed_routing_test_bindings;
+  admission admin_private.telloya_managed_routing_call_admissions;
+  leg admin_private.telloya_managed_routing_leg_events;
+  duration integer;
+  outcome jsonb;
+BEGIN
+  actor := admin_private.telloya_admin_demo_actor_v1(p_token);
+  IF actor IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'unauthorized');
+  END IF;
+  IF p_request IS NULL OR p_subscription IS NULL OR p_expected_version IS NULL OR p_expected_version < 1
+    OR p_payload IS NULL OR pg_catalog.jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
+    OR (p_payload ->> 'locationId') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid');
+  END IF;
+  chosen_location := (p_payload ->> 'locationId')::uuid;
+  chosen_call := NULLIF(p_payload ->> 'callId', '');
+  facet := p_payload ->> 'facet';
+  observed_caller := admin_private.telloya_uk_e164_v1(p_payload ->> 'observedCaller');
+  audio_observation := NULLIF(p_payload ->> 'audioObservation', '');
+  retell_observation := NULLIF(p_payload ->> 'retellObservation', '');
+  attestation := pg_catalog.btrim(coalesce(p_payload ->> 'attestation', ''));
+  IF chosen_call IS NULL OR char_length(chosen_call) < 8 OR char_length(chosen_call) > 128
+    OR facet NOT IN ('ai_fallback', 'caller_identity', 'two_way_audio')
+    OR char_length(attestation) < 20 OR char_length(attestation) > 500
+    OR (audio_observation IS NOT NULL AND audio_observation NOT IN ('two_way', 'one_way', 'missing'))
+    OR (retell_observation IS NOT NULL AND retell_observation NOT IN ('answered', 'failed'))
+  THEN
+    RETURN pg_catalog.jsonb_build_object('status', 'invalid', 'live', false);
+  END IF;
+  fingerprint := pg_catalog.md5(pg_catalog.jsonb_build_object(
+    'operation', 'confirm_managed_routing_observation',
+    'subscription', p_subscription,
+    'version', p_expected_version,
+    'location', chosen_location,
+    'payload', p_payload
+  )::text);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_request::text, 0));
+  SELECT * INTO receipt FROM admin_private.commercial_command_receipts WHERE request_id = p_request;
+  IF receipt.request_id IS NOT NULL THEN
+    IF receipt.actor_id IS DISTINCT FROM actor OR receipt.fingerprint IS DISTINCT FROM fingerprint THEN
+      RETURN pg_catalog.jsonb_build_object('status', 'conflict');
+    END IF;
+    RETURN receipt.response;
+  END IF;
+  IF (
+    SELECT session.created_at
+    FROM public.admin_sessions session
+    WHERE session.token_hash = p_token
+    LIMIT 1
+  ) < pg_catalog.now() - interval '30 minutes' THEN
+    outcome := pg_catalog.jsonb_build_object('status', 'reauth_required', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+
+  PERFORM admin_private.telloya_managed_routing_lock_v1(p_subscription);
+  SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
+  IF sub.id IS NULL THEN
+    outcome := pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'missing', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+    WHERE managed.subscription_id = p_subscription
+  ) THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'denied',
+      'reason', 'not_managed_number',
+      'message', admin_private.telloya_managed_routing_prerequisite_message_v1('not_managed_number', NULL),
+      'live', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.locations loc
+    WHERE loc.id = chosen_location AND loc.business_id = sub.business_id
+  ) THEN
+    outcome := pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'location', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  SELECT * INTO setup
+  FROM admin_private.telloya_managed_number_setup
+  WHERE subscription_id = p_subscription;
+  IF setup.subscription_id IS NULL OR setup.record_version IS DISTINCT FROM p_expected_version THEN
+    outcome := pg_catalog.jsonb_build_object('status', 'conflict', 'reason', 'version', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+
+  SELECT * INTO binding
+  FROM admin_private.telloya_managed_routing_current_binding_v1(p_subscription, chosen_location);
+  IF binding.verified IS DISTINCT FROM true THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'denied',
+      'reason', 'provider_admission_unverified',
+      'message', admin_private.telloya_managed_routing_prerequisite_message_v1('provider_admission_unverified', binding.assigned_e164),
+      'live', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+
+  SELECT * INTO admission
+  FROM admin_private.telloya_managed_routing_call_admissions stored
+  WHERE stored.call_id = chosen_call
+    AND stored.subscription_id = p_subscription
+    AND stored.classification = 'controlled';
+  IF admission.call_id IS NULL THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'denied',
+      'reason', 'observation_unlinked',
+      'message', 'Link the observation to a completed controlled call on this dedicated DID.',
+      'live', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  SELECT * INTO session_row
+  FROM admin_private.commercial_telephone_test_sessions session
+  WHERE session.id = admission.session_id;
+  SELECT * INTO session_binding
+  FROM admin_private.telloya_managed_routing_test_bindings stored
+  WHERE stored.session_id = admission.session_id;
+  IF session_binding.session_id IS NULL
+    OR session_binding.location_id IS DISTINCT FROM chosen_location
+    OR session_binding.assigned_e164 IS DISTINCT FROM binding.assigned_e164
+    OR session_binding.destination_mobile_e164 IS DISTINCT FROM binding.destination_mobile_e164
+    OR session_binding.agent_ref IS DISTINCT FROM binding.agent_ref
+    OR session_binding.configuration_version IS DISTINCT FROM binding.configuration_version
+    OR session_binding.agent_version IS DISTINCT FROM binding.published_version
+  THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'denied',
+      'reason', 'verification_stale',
+      'message', admin_private.telloya_managed_routing_prerequisite_message_v1('verification_stale', binding.assigned_e164),
+      'live', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+
+  SELECT * INTO leg
+  FROM admin_private.telloya_managed_routing_leg_events stored
+  WHERE stored.call_id = chosen_call
+    AND stored.subscription_id = p_subscription
+    AND stored.purpose = 'controlled_setup'
+  ORDER BY stored.started_at DESC, stored.event_id DESC
+  LIMIT 1;
+  IF leg.event_id IS NULL THEN
+    outcome := pg_catalog.jsonb_build_object(
+      'status', 'denied',
+      'reason', 'observation_unlinked',
+      'message', 'Link the observation to a completed controlled call on this dedicated DID.',
+      'live', false
+    );
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  duration := greatest(0, floor(extract(epoch FROM (leg.ended_at - leg.started_at)))::integer);
+
+  IF facet = 'caller_identity' THEN
+    IF observed_caller IS NULL
+      OR session_row.approved_caller_e164 IS DISTINCT FROM observed_caller
+    THEN
+      outcome := pg_catalog.jsonb_build_object(
+        'status', 'denied',
+        'reason', 'identity_mismatch',
+        'message', 'The observed caller identity does not match the authorised caller for this controlled test.',
+        'live', false
+      );
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+  ELSIF facet = 'two_way_audio' THEN
+    IF audio_observation IS DISTINCT FROM 'two_way' OR duration < 1 THEN
+      outcome := pg_catalog.jsonb_build_object(
+        'status', 'denied',
+        'reason', 'audio_not_two_way',
+        'message', 'Two-way audio is not confirmed from the observed controlled call. Duration and carrier seconds are not proof.',
+        'live', false
+      );
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+  ELSIF facet = 'ai_fallback' THEN
+    IF retell_observation IS DISTINCT FROM 'answered' OR duration < 1 THEN
+      outcome := pg_catalog.jsonb_build_object(
+        'status', 'denied',
+        'reason', 'retell_not_answered',
+        'message', 'A successful Retell connection was not observed on this controlled call. no_answer and an attempted fallback are not proof Retell answered.',
+        'live', false
+      );
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+  END IF;
+
+  INSERT INTO admin_private.telloya_managed_routing_observation_confirmations (
+    request_id, subscription_id, location_id, configuration_version, agent_version,
+    assigned_e164, destination_mobile_e164, facet, call_id, event_id,
+    observed_caller_e164, audio_observation, retell_observation, attestation, recorded_by
+  ) VALUES (
+    p_request, p_subscription, chosen_location, binding.configuration_version, binding.published_version,
+    binding.assigned_e164, binding.destination_mobile_e164, facet, chosen_call, leg.event_id,
+    observed_caller, audio_observation, retell_observation, attestation, actor
+  );
+  PERFORM admin_private.telloya_managed_routing_record_facet_v1(
+    p_subscription, chosen_location, facet, chosen_call, leg.event_id,
+    CASE
+      WHEN facet = 'ai_fallback' THEN 'ai'
+      WHEN facet = 'two_way_audio' THEN 'observed_two_way'
+      ELSE 'observed_identity'
+    END,
+    duration
+  );
+  outcome := pg_catalog.jsonb_build_object(
+    'status', 'ok',
+    'facet', facet,
+    'callId', chosen_call,
+    'complete', admin_private.telloya_managed_routing_evidence_complete_v1(
+      p_subscription, chosen_location, binding.configuration_version
+    ),
+    'live', false
+  );
+  INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+  VALUES (p_request, actor, fingerprint, outcome);
+  RETURN outcome;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.telloya_managed_routing_confirm_observation_v1(text, uuid, uuid, integer, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_confirm_observation_v1(text, uuid, uuid, integer, jsonb)
+  TO service_role;
+
+COMMENT ON FUNCTION public.telloya_managed_routing_confirm_observation_v1(text, uuid, uuid, integer, jsonb) IS
+  'Audited Admin confirmation of an observed controlled routing test. Linked to the corresponding admit and ingest records. Rejects stale bindings. Duration, carrier seconds, no_answer, and inbound admission are not themselves proof of two-way audio, caller identity, or a successful Retell connection.';
 
 COMMIT;

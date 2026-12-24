@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { isDevSupabaseUrl } from "../../lib/supabase/projects"
+import { CLEAN_DEV_SUPABASE_URL, isDevSupabaseUrl } from "../../lib/supabase/projects"
 import { isPublicRead, privateResponseHeaders } from "./lib/access"
 import { sessionFromToken } from "./lib/auth/backend"
 import { isProductionAdminEnvironment, PROD_ADMIN_ORIGIN, sessionCookie } from "./lib/auth/config"
@@ -39,7 +39,7 @@ function devHooksManagedRoutingPost(request: NextRequest): boolean {
   return request.nextUrl.hostname === DEV_WEBHOOK_HOST
     && process.env.VERCEL_ENV === "preview"
     && process.env.VERCEL_GIT_COMMIT_REF === "develop"
-    && isDevSupabaseUrl(process.env.SUPABASE_URL)
+    && (process.env.SUPABASE_URL ?? "").trim().replace(/\/$/, "") === CLEAN_DEV_SUPABASE_URL
     && request.method === "POST"
     && (request.nextUrl.pathname === "/api/telloya/managed-routing/decision"
       || request.nextUrl.pathname === "/api/telloya/managed-routing/admit-ai"

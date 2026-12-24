@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { Notice } from "../../ui"
 
+type Prerequisite = { code?: string; message?: string }
+
 type SetupRead = {
   status?: string
   message?: string
@@ -18,6 +20,11 @@ type SetupRead = {
   routingTestStatus?: string | null
   routingTestExpiresAt?: string | null
   routingTestCallerE164?: string | null
+  providerVerified?: boolean
+  providerSource?: string | null
+  agentRef?: string | null
+  agentVersion?: number | null
+  missingPrerequisites?: Prerequisite[]
 }
 
 export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
@@ -39,6 +46,14 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
     expiresAt: null,
     caller: null,
   })
+  const [providerVerified, setProviderVerified] = useState(false)
+  const [providerSource, setProviderSource] = useState<string | null>(null)
+  const [agentRef, setAgentRef] = useState("")
+  const [agentVersion, setAgentVersion] = useState("1")
+  const [inboundWebhook, setInboundWebhook] = useState("")
+  const [attestation, setAttestation] = useState("")
+  const [approveVerification, setApproveVerification] = useState(false)
+  const [missing, setMissing] = useState<Prerequisite[]>([])
 
   useEffect(() => {
     if (!item.subscriptionId) return
@@ -62,6 +77,11 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
         if (typeof body.routingTestCallerE164 === "string" && body.routingTestCallerE164) {
           setApprovedCaller(body.routingTestCallerE164)
         }
+        setProviderVerified(body.providerVerified === true)
+        setProviderSource(typeof body.providerSource === "string" ? body.providerSource : null)
+        if (typeof body.agentRef === "string" && body.agentRef) setAgentRef(body.agentRef)
+        if (typeof body.agentVersion === "number" && body.agentVersion >= 1) setAgentVersion(String(body.agentVersion))
+        setMissing(Array.isArray(body.missingPrerequisites) ? body.missingPrerequisites : [])
       })
       .catch(() => undefined)
     return () => {
@@ -108,6 +128,60 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
     } catch {
       setTone("danger")
       setMessage("The managed number record could not be saved. Check the connection and try again.")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function verifyProvider() {
+    const locationId = item.locations[0]?.locationId
+    if (!locationId) {
+      setTone("danger")
+      setMessage("This customer has no location recorded, so VoIPline/Asterisk verification cannot be recorded.")
+      return
+    }
+    setPending(true)
+    setMessage(null)
+    try {
+      const response = await fetch("/api/commercial/managed-number-setup", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          operation: "verify_provider",
+          subscriptionId: item.subscriptionId,
+          expectedVersion: version,
+          locationId,
+          assignedE164: assigned.trim(),
+          agentRef: agentRef.trim(),
+          agentVersion: Number(agentVersion),
+          inboundContext: "voipline-inbound-test",
+          canonicalExtension: assigned.trim().replace(/^\+/, ""),
+          voiplineEndpoint: "voipline-outbound",
+          retellEndpoint: "retell-rd",
+          inboundWebhookUrl: inboundWebhook.trim(),
+          attestation: attestation.trim(),
+          approveProviderVerification: approveVerification,
+        }),
+      })
+      const body = await response.json().catch(() => null) as SetupRead | null
+      const text = typeof body?.message === "string"
+        ? body.message
+        : "VoIPline/Asterisk verification could not be recorded. Reload the customer before trying again."
+      setMessage(text)
+      setMissing(Array.isArray(body?.missingPrerequisites) ? body.missingPrerequisites : [])
+      if (response.ok) {
+        setTone("success")
+        setKey(crypto.randomUUID())
+        setProviderVerified(true)
+        setProviderSource(typeof body?.providerSource === "string" ? body.providerSource : "asterisk_voipline_attested")
+        router.refresh()
+      } else {
+        setTone("danger")
+        if (response.status !== 408 && response.status !== 429 && response.status < 500) setKey(crypto.randomUUID())
+      }
+    } catch {
+      setTone("danger")
+      setMessage("VoIPline/Asterisk verification could not be recorded. Check the connection and try again.")
     } finally {
       setPending(false)
     }
@@ -170,7 +244,7 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
       }}
     >
       <h3 id="managed-number-setup-title">Managed Business Number setup</h3>
-      <p className="muted">Record the dedicated Managed Business Number customers will call. This is not the Retell receptionist number used for conversation tests. This does not provision a live telephone number, change Asterisk, or mark the service live.</p>
+      <p className="muted">Record the dedicated Managed Business Number customers will call. That DID is the customer-facing number. Do not allocate a separate Retell conversation-test number. This does not provision a live telephone number, change Asterisk, or mark the service live.</p>
       <label>Preferred dialling area
         <input value={area} maxLength={80} onChange={event => setArea(event.target.value)} />
       </label>
@@ -197,8 +271,41 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
         </select>
       </label>
       <p className="muted">Telephone verification stays incomplete until these routing tests have passed: the dedicated number rings the destination mobile, DTMF 1 acceptance, AI fallback when the call is not accepted, caller identity passthrough, and two-way audio. Do not mark Passed from a Retell conversation test or a customer forwarding test. Recording Passed does not turn live answering on.</p>
+      <h4>VoIPline/Asterisk provider verification</h4>
+      <p className="muted">Record verified admission against this dedicated DID. This is an audited VoIPline/Asterisk binding for the recorded customer, location, receptionist agent, and published version. It is not a Retell phone-number API result and it does not turn live answering on.</p>
+      {missing.length > 0 ? (
+        <Notice tone="warning">
+          <span role="status">
+            {missing.map(entry => entry.message).filter(Boolean).join(" ")}
+          </span>
+        </Notice>
+      ) : null}
+      {providerVerified ? (
+        <Notice tone="success">
+          <span role="status">
+            Provider admission is verified{providerSource ? ` (${providerSource})` : ""} for {assigned || "this dedicated number"}.
+            A 30-minute routing test can be opened. Live answering stays off.
+          </span>
+        </Notice>
+      ) : null}
+      <label>Recorded Retell agent reference
+        <input value={agentRef} maxLength={128} onChange={event => setAgentRef(event.target.value)} placeholder="agent_…" />
+      </label>
+      <label>Published agent version
+        <input value={agentVersion} maxLength={8} onChange={event => setAgentVersion(event.target.value)} placeholder="1" />
+      </label>
+      <label>Inbound webhook URL
+        <input value={inboundWebhook} maxLength={240} onChange={event => setInboundWebhook(event.target.value)} placeholder="https://…/api/webhooks/retell" />
+      </label>
+      <label>Verification attestation
+        <textarea value={attestation} maxLength={500} onChange={event => setAttestation(event.target.value)} rows={3} />
+      </label>
+      <label>
+        <input type="checkbox" checked={approveVerification} onChange={event => setApproveVerification(event.target.checked)} />
+        Confirm VoIPline/Asterisk facts for this dedicated DID. This does not turn live answering on.
+      </label>
       <h4>Controlled routing test</h4>
-      <p className="muted">Open a 30-minute window before activation. The authorised caller rings the dedicated number, which rings the saved destination mobile. These calls do not consume the customer&apos;s mobile routing or operational AI allowance, and they do not turn live answering on. Do not insert database rows or switch a global Asterisk purpose.</p>
+      <p className="muted">Open a 30-minute window after provider verification. The authorised caller rings the dedicated number, which rings the saved destination mobile. These calls do not consume the customer&apos;s mobile routing or operational AI allowance, and they do not turn live answering on. Do not insert database rows or switch a global Asterisk purpose.</p>
       <label>Authorised caller (UK or E.164)
         <input value={approvedCaller} maxLength={16} onChange={event => setApprovedCaller(event.target.value)} placeholder="07700… or +447…" />
       </label>
@@ -214,7 +321,14 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
       <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save managed number record"}</button>
       <button
         type="button"
-        disabled={pending || configuration !== "configured" || version < 1}
+        disabled={pending || configuration !== "configured" || version < 1 || !approveVerification}
+        onClick={() => void verifyProvider()}
+      >
+        {pending ? "Working…" : "Record VoIPline/Asterisk verification"}
+      </button>
+      <button
+        type="button"
+        disabled={pending || configuration !== "configured" || version < 1 || !providerVerified}
         onClick={() => void openRoutingTest()}
       >
         {pending ? "Working…" : "Open a 30-minute managed routing test"}

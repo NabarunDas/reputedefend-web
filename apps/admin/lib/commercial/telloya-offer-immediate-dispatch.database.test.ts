@@ -70,7 +70,7 @@ function invitationHashes(requestId: string) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql", "20261225180000_telloya_managed_routing_provider_verify_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

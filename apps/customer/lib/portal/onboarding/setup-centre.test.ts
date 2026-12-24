@@ -227,6 +227,8 @@ describe("presentSetupCentre", () => {
     expect(ready.primaryAction?.href).toBe("/portal/onboarding/setup/VC-26-W6WUPJ/preferences")
     expect(ready.nextActionLabel).toBe("Ready for your review")
     expect(ready.milestones.find(step => step.key === "preferences")?.state).toBe("waiting_customer")
+    expect(ready.milestones.find(step => step.key === "preferences")?.detail).toMatch(/A preference review is ready/i)
+    expect(ready.milestones.find(step => step.key === "preferences")?.detail).not.toMatch(/revised/i)
     expect(ready.primaryAction?.note).toMatch(/does not turn the receptionist on/i)
 
     const requested = presentSetupCentre(

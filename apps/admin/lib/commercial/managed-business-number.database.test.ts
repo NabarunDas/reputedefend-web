@@ -337,6 +337,114 @@ async function bindVerifiedAgent(options: {
   return { agent, version }
 }
 
+const openingHours = JSON.stringify([
+  { breaks: [], closed: false, closes: "17:30", day: "monday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "tuesday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "wednesday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "thursday", opens: "09:00" },
+  { breaks: [], closed: false, closes: "17:30", day: "friday", opens: "09:00" },
+  { breaks: [], closed: true, closes: null, day: "saturday", opens: null },
+  { breaks: [], closed: true, closes: null, day: "sunday", opens: null },
+])
+
+async function recordReceptionist(options: {
+  subscription: string
+  location: string
+  business: string
+  agent?: string
+}) {
+  const agent = options.agent ?? "agent_garage_ok_01"
+  const onboarding = (await rows<{ id: string }>(
+    `select id from public.onboarding_requests where commercial_subscription_id = $1 limit 1`,
+    [options.subscription],
+  ))[0]
+  const entitlement = (await rows<{ id: string }>(
+    `select id from public.product_entitlements where commercial_subscription_id = $1 limit 1`,
+    [options.subscription],
+  ))[0]
+  const preference = randomUUID()
+  try {
+    await db.exec("set session_replication_role = replica")
+    await db.query(
+      `insert into public.service_provisions(entitlement_id, business_id, location_id, state)
+       values ($1, $2, $3, 'READY_FOR_PROVIDER_VERIFICATION')
+       on conflict (entitlement_id) do nothing`,
+      [entitlement.id, options.business, options.location],
+    )
+  } finally {
+    await db.exec("set session_replication_role = origin")
+  }
+  await db.query(
+    `insert into admin_private.commercial_location_preferences(
+       id, subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+       version, status, timezone, opening_hours, exceptional_hours, out_of_hours, greeting, enquiry_details,
+       callback_instructions, callback_windows, urgent_rules, direct_contact_rules, voice_presentation, accent,
+       spoken_language, additional_languages, confirmation_source, attestation, customer_confirmed_at, recorded_by, request_id
+     ) values (
+       $1, $2, $3, $4, $5, $6, $7,
+       1, 'CONFIRMED', 'Europe/London', $8::jsonb,
+       'No exceptional hours are agreed.', 'Take a message and say the business is closed.',
+       'Thank you for calling.', '["Caller name"]'::jsonb,
+       'Offer a callback only inside the stated windows.', '[]'::jsonb,
+       'There is no emergency cover. Take a message for the next working day.',
+       'Pass the caller to the business only when they ask for a person.',
+       'no_preference', 'British', 'en-GB', '[]'::jsonb, 'telephone',
+       'The customer confirmed these preferences by telephone.', now(), $9, $10
+     )`,
+    [preference, options.subscription, alex, options.business, onboarding.id, options.location, entitlement.id, openingHours, admin, randomUUID()],
+  )
+  await db.query(
+    `insert into admin_private.commercial_location_configurations(
+       id, subscription_id, customer_id, business_id, onboarding_request_id, location_id, entitlement_id,
+       preference_id, preference_version, version, business_name, location_name, timezone, opening_hours,
+       exceptional_hours, out_of_hours, greeting, enquiry_details, callback_instructions, callback_windows,
+       urgent_rules, direct_contact_rules, voice_presentation, accent, spoken_language, additional_languages,
+       provider, environment, agent_ref, provider_revision, configuration_fingerprint, chosen_voice, chosen_language,
+       verification_basis, attestation, recorded_by, request_id
+     ) values (
+       $1, $2, $3, $4, $5, $6, $7,
+       $8, 1, 1, 'Oakfield Garage', 'Birmingham', 'Europe/London', $9::jsonb,
+       'No exceptional hours are agreed.', 'Take a message and say the business is closed.',
+       'Thank you for calling.', '["Caller name"]'::jsonb,
+       'Offer a callback only inside the stated windows.', '[]'::jsonb,
+       'There is no emergency cover. Take a message for the next working day.',
+       'Pass the caller to the business only when they ask for a person.',
+       'female', 'British', 'en-GB', '[]'::jsonb,
+       'telloya_voice', 'dev', $10, 'rev-0001', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'Jenny', 'en-GB',
+       'OPERATOR_ATTESTED', 'Operator attested this published receptionist configuration.', $11, $12
+     )`,
+    [randomUUID(), options.subscription, alex, options.business, onboarding.id, options.location, entitlement.id, preference, openingHours, agent, admin, randomUUID()],
+  )
+  return { agent }
+}
+
+function asteriskVerifyPayload(options: {
+  locationId: string
+  assigned: string
+  agent: string
+  version?: number
+  inboundContext?: string
+  canonicalExtension?: string
+  voiplineEndpoint?: string
+  retellEndpoint?: string
+  webhook?: string
+  approve?: string
+}) {
+  return JSON.stringify({
+    locationId: options.locationId,
+    assignedE164: options.assigned,
+    agentRef: options.agent,
+    agentVersion: options.version ?? 1,
+    inboundContext: options.inboundContext ?? "voipline-inbound-test",
+    canonicalExtension: options.canonicalExtension ?? options.assigned.replace(/^\+/, ""),
+    voiplineEndpoint: options.voiplineEndpoint ?? "voipline-outbound",
+    retellEndpoint: options.retellEndpoint ?? "retell-rd",
+    inboundWebhookUrl: options.webhook ?? "https://example.test/api/webhooks/retell",
+    attestation: "Operator attested VoIPline/Asterisk inbound context voipline-inbound-test for this dedicated DID.",
+    approveProviderVerification: options.approve ?? "true",
+  })
+}
+
 async function recordEvidence(
   subscription: string,
   amount: number,
@@ -363,6 +471,7 @@ beforeAll(async () => {
     "20261225120000_telloya_managed_routing_admit_v1.sql",
     "20261225140000_telloya_managed_routing_settlement_v1.sql",
     "20261225160000_telloya_managed_routing_admission_bind_v1.sql",
+    "20261225180000_telloya_managed_routing_provider_verify_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)
@@ -2255,6 +2364,168 @@ describe("telloya_managed_routing_admit_v1 caller gate", () => {
       "select count(*)::int as n from admin_private.commercial_usage_admissions where to_number = $1",
       [number],
     )).toEqual([{ n: 0 }])
+  })
+
+  it("verifies VoIPline/Asterisk against the existing dedicated DID without a Retell number", async () => {
+    const oakfieldDid = "+441216306954"
+    const dest = "+447700900954"
+    const caller = "+447700900955"
+    const agent = "agent_fc0f9eea1d5f59bc95c4306f87"
+    const garage = await seat({
+      assigned: oakfieldDid,
+      destination: dest,
+      verified: false,
+      released: false,
+    })
+    const configured = await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), garage.subscription, 1,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: dest,
+        assignedNumberE164: oakfieldDid,
+        providerAllocationRef: "T750067",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])
+    expect(configured).toMatchObject({ status: "success", recordVersion: 2 })
+    const before = await rpc<Json>("telloya_managed_number_setup_v1", [token, garage.subscription])
+    expect(before).toMatchObject({
+      status: "ready",
+      assignedNumberE164: oakfieldDid,
+      configurationStatus: "configured",
+      providerVerified: false,
+    })
+    expect(JSON.stringify(before.missingPrerequisites)).toMatch(/provider_admission_unverified/)
+    expect(JSON.stringify(before.missingPrerequisites)).toMatch(/receptionist_unrecorded/)
+    expect(await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: caller }),
+    ])).toMatchObject({ status: "denied", reason: "provider_admission_unverified", live: false })
+
+    await recordReceptionist({
+      subscription: garage.subscription,
+      location: garage.location,
+      business: garage.business,
+      agent,
+    })
+    expect(await rpc<Json>("telloya_managed_routing_verify_provider_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      asteriskVerifyPayload({ locationId: garage.location, assigned: oakfieldDid, agent, inboundContext: "from-pstn" }),
+    ])).toMatchObject({ status: "denied", reason: "asterisk_context", live: false })
+    expect(await rpc<Json>("telloya_managed_routing_verify_provider_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      asteriskVerifyPayload({ locationId: garage.location, assigned: oakfieldDid, agent: "agent_wrong_01" }),
+    ])).toMatchObject({ status: "denied", reason: "agent_mismatch", live: false })
+    expect(await rpc<Json>("telloya_managed_routing_verify_provider_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      asteriskVerifyPayload({ locationId: garage.location, assigned: "+441216306999", agent }),
+    ])).toMatchObject({ status: "denied", reason: "did_mismatch", live: false })
+    expect(await rpc<Json>("telloya_managed_routing_verify_provider_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      asteriskVerifyPayload({ locationId: garage.location, assigned: oakfieldDid, agent, version: 0 }),
+    ])).toMatchObject({ status: "denied", reason: "version_required", live: false })
+    const otherLocation = randomUUID()
+    expect(await rpc<Json>("telloya_managed_routing_verify_provider_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      asteriskVerifyPayload({ locationId: otherLocation, assigned: oakfieldDid, agent }),
+    ])).toMatchObject({ status: "denied", reason: "location", live: false })
+
+    const verified = await rpc<Json>("telloya_managed_routing_verify_provider_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      asteriskVerifyPayload({ locationId: garage.location, assigned: oakfieldDid, agent, version: 1 }),
+    ])
+    expect(verified).toMatchObject({
+      status: "ok",
+      e164: oakfieldDid,
+      agentRef: agent,
+      agentVersion: 1,
+      source: "asterisk_voipline_attested",
+      verified: true,
+      live: false,
+      callPlaced: false,
+    })
+    const stored = (await rows<{ source: string; provider_read: Json }>(
+      `select source, provider_read from admin_private.commercial_telephone_provider_configurations
+       where e164 = $1 and revoked_at is null and status = 'current'`,
+      [oakfieldDid],
+    ))[0]
+    expect(stored.source).toBe("asterisk_voipline_attested")
+    expect(stored.provider_read).toMatchObject({
+      architecture: "asterisk_voipline",
+      inboundContext: "voipline-inbound-test",
+      canonicalExtension: "441216306954",
+      assignedE164: oakfieldDid,
+    })
+    expect(JSON.stringify(stored.provider_read)).not.toMatch(/phone_number_type/)
+    expect(JSON.stringify(stored.provider_read)).not.toMatch(/inbound_agent_id/)
+    const owners = await rows<{ customer_id: string; location_id: string; agent_ref: string }>(
+      `select customer_id, location_id, agent_ref from admin_private.commercial_provider_number_owners
+       where e164 = $1`,
+      [oakfieldDid],
+    )
+    expect(owners).toEqual([{ customer_id: alex, location_id: garage.location, agent_ref: agent }])
+
+    const after = await rpc<Json>("telloya_managed_number_setup_v1", [token, garage.subscription])
+    expect(after).toMatchObject({
+      providerVerified: true,
+      providerSource: "asterisk_voipline_attested",
+      agentRef: agent,
+      agentVersion: 1,
+    })
+    expect(after.missingPrerequisites).toEqual([])
+
+    const opened = await rpc<Json>("telloya_managed_routing_open_test_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({ locationId: garage.location, approvedCaller: caller }),
+    ])
+    expect(opened).toMatchObject({
+      status: "ok",
+      live: false,
+      allocatedE164: oakfieldDid,
+      agentRef: agent,
+      agentVersion: 1,
+      controlledTest: true,
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: oakfieldDid,
+      callId: "call_oakfield_bad1",
+      fromNumber: "+447700900999",
+      withheld: false,
+    })).toMatchObject({ action: "unavailable", reason: "unauthorised_caller" })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: oakfieldDid,
+      callId: "call_oakfield_ok01",
+      fromNumber: caller,
+      withheld: false,
+    })).toMatchObject({
+      action: "ring_mobile",
+      reason: "controlled_setup",
+      consumeRoutingAllowance: false,
+      controlledTest: true,
+      admitAi: false,
+    })
+    expect(await rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
+      eventId: "evt_call_oakfield_ok01_mobile",
+      subscriptionId: garage.subscription,
+      numberE164: oakfieldDid,
+      callId: "call_oakfield_ok01",
+      billableSeconds: 40,
+      carrierBillableSeconds: 40,
+      outcome: "accepted",
+      controlledTest: true,
+      startedAt: "2026-12-24T12:00:00.000Z",
+      endedAt: "2026-12-24T12:00:40.000Z",
+    }])).toMatchObject({ status: "success", minutes: 0, controlledTest: true, overageCharged: false })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_managed_routing_usage where subscription_id = $1",
+      [garage.subscription],
+    )).toEqual([{ n: 0 }])
+    expect(await rpc<string | null>("telloya_managed_assigned_subscription_v1", ["+441632960001"])).toBeNull()
   })
 })
 

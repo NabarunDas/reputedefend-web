@@ -94,12 +94,22 @@ describe("Telloya setup journey", () => {
       customerDisplay: "Service active",
     }))
     expect(action).toMatchObject({
-      id: "unsupported",
-      command: null,
+      id: "activation_readiness",
+      command: "activation",
+      stage: "activation",
       title: "Manage live service",
     })
     expect(action.explanation).toMatch(/authorised DEV testing, not production live answering/)
     expect(action.explanation).toMatch(/Do not begin setup again/)
+    const journey = setupJourney(item({
+      operationalStatus: "active",
+      nextAction: "Manage live service",
+      customerDisplay: "Service active",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+    }))
+    expect(journey.current).toBe("activation")
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("current")
   })
 
   it("manages a suspended service without opening begin setup", () => {
@@ -109,8 +119,9 @@ describe("Telloya setup journey", () => {
       customerDisplay: "Service suspended",
     }))
     expect(action).toMatchObject({
-      id: "unsupported",
-      command: null,
+      id: "activation_readiness",
+      command: "activation",
+      stage: "activation",
       title: "Manage suspended service",
     })
     expect(action.explanation).toMatch(/Do not begin setup again/)
@@ -368,6 +379,30 @@ describe("Telloya setup journey", () => {
     expect(journey.stages.find(stage => stage.id === "demonstration")?.state).toBe("complete")
     expect(journey.stages.find(stage => stage.id === "connection")?.state).toBe("current")
     expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("pending")
+    const verified = item({
+      nextAction: "Telephone connection verification",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+      demonstrationProgress: { ...demonstration, acceptedCount: 1, awaitingCount: 0, readyForTelephoneVerification: true, locations: [{ ...demonstration.locations[0], acceptanceStatus: "accepted" }] },
+      connectionProgress: {
+        verifiedCount: 1,
+        locationCount: 1,
+        forwardingEvidence: "unavailable",
+        dependency: "Telephone connection is recorded.",
+        locations: [],
+      },
+    })
+    expect(resolveSetupAction(verified)).toMatchObject({
+      id: "activation_readiness",
+      command: "activation",
+      stage: "activation",
+    })
+    const verifiedJourney = setupJourney(verified)
+    expect(verifiedJourney.current).toBe("activation")
+    expect(verifiedJourney.stages.find(stage => stage.id === "connection")?.state).toBe("complete")
+    expect(verifiedJourney.stages.find(stage => stage.id === "activation")?.state).toBe("current")
   })
 
   it("keeps setup incomplete when demonstration progress is unavailable", () => {

@@ -964,4 +964,69 @@ describe("paid Telloya entitlement lifecycle", () => {
       ["call_due_ok"],
     )).toEqual([{ n: 1 }])
   })
+
+  it("recovers a suspended DEV service after grant expiry without changing historical records", async () => {
+    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({
+      status: "granted",
+      live: false,
+    })
+    expect(await activation(adaSubscription, adaLocation, "release")).toMatchObject({
+      status: "live",
+      live: true,
+    })
+    const leadId = randomUUID()
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into public.telloya_voice_leads (
+        id, environment, business_id, location_id, provider_call_ref, summary,
+        incomplete, call_status, finalised, finalised_by, provider_error, created_at
+      ) values (
+        '${leadId}', 'dev', '${adaBusiness}', '${adaLocation}', 'call_lifecycle_history',
+        'Historical enquiry.', false, 'completed', true, 'analysis', false, now()
+      );
+      set session_replication_role = origin;
+    `)
+    const beforeLeads = await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where location_id = $1 and provider_call_ref = $2",
+      [adaLocation, "call_lifecycle_history"],
+    )
+    expect(beforeLeads).toEqual([{ n: 1 }])
+    expect(await grant(adaSubscription, adaLocation, "expire", { note: "Expire after historical capture." })).toMatchObject({
+      status: "expired",
+      live: false,
+    })
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "SUSPENDED" }])
+    expect(await inbound("call_lifecycle_suspended_new", { providerCallRef: "call_lifecycle_suspended_new", bodySha256: "7".repeat(64) })).toMatchObject({
+      status: "denied",
+      billable: false,
+    })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where location_id = $1 and provider_call_ref = $2",
+      [adaLocation, "call_lifecycle_history"],
+    )).toEqual(beforeLeads)
+    expect(await activation(adaSubscription, adaLocation, "recover")).toMatchObject({
+      live: false,
+    })
+    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({
+      status: "granted",
+    })
+    expect(await activation(adaSubscription, adaLocation, "release")).toMatchObject({
+      status: "live",
+      live: true,
+    })
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "LIVE" }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.telloya_voice_leads where location_id = $1 and provider_call_ref = $2",
+      [adaLocation, "call_lifecycle_history"],
+    )).toEqual(beforeLeads)
+    expect(await inbound("call_lifecycle_restored", { providerCallRef: "call_lifecycle_restored", bodySha256: "8".repeat(64) })).toMatchObject({
+      status: "admitted",
+    })
+  })
 })

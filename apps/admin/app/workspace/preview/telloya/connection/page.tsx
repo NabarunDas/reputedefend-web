@@ -263,8 +263,22 @@ export default async function SyntheticConnection({
     connection.releaseId = "a033a000-0000-4000-8000-000000000044"
     connection.releaseBlockers = []
   }
+  if (scenario === "activation" && fixture.connectionProgress) {
+    fixture.connectionProgress.verifiedCount = fixture.connectionProgress.locationCount
+    fixture.connectionProgress.dependency = "Telephone connection is recorded."
+  }
+  if (scenario === "active" || scenario === "suspended") {
+    fixture.operationalStatus = scenario
+    fixture.nextAction = scenario === "active" ? "Manage live service" : "Manage suspended service"
+    fixture.customerDisplay = scenario === "active" ? "Service active" : "Service suspended"
+    if (fixture.connectionProgress) {
+      fixture.connectionProgress.verifiedCount = fixture.connectionProgress.locationCount
+      fixture.connectionProgress.dependency = "Telephone connection is recorded."
+    }
+  }
+  const lifecyclePreview = scenario === "activation" || scenario === "active" || scenario === "suspended"
   return <section className="page">
     <Link className="back-link" href="/workspace/preview/telloya">Back to Telloya overview</Link>
-    <SetupJourneyView item={fixture} requestedStage={params.stage ?? (view === "connection" ? "connection" : null)} flags={flags} />
+    <SetupJourneyView item={fixture} requestedStage={params.stage ?? (lifecyclePreview ? null : view === "connection" ? "connection" : null)} flags={flags} />
   </section>
 }

@@ -334,6 +334,31 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByRole("link", { name: "View calls" })).toBeNull()
   })
 
+  it("keeps historical records after DEV operational suspension and says new calls are paused", () => {
+    render(
+      <>
+        <TelloyaOverviewView
+          data={telloyaOverviewFixture("suspended")}
+          recentCalls={telloyaCallsFixture("suspended")}
+          usage={telloyaUsageFixture("suspended")}
+        />
+        <TelloyaCallsView
+          page={{ items: telloyaCallsFixture("suspended"), total: 3, limit: 25, offset: 0, hasMore: false }}
+          locations={telloyaOverviewFixture("suspended").locations}
+          selected={telloyaOverviewFixture("suspended").selectedLocationSelector}
+          paused
+        />
+      </>,
+    )
+    expect(screen.getByText("Suspended")).toBeTruthy()
+    expect(screen.getAllByText(/New calls are paused/).length).toBeGreaterThan(0)
+    expect(screen.getByText("2 calls this period")).toBeTruthy()
+    expect(screen.getByText("26 of 120 minutes")).toBeTruthy()
+    expect(screen.queryByText(/still being set up/)).toBeNull()
+    expect(screen.queryByRole("link", { name: "Continue in Setup Centre" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View setup" })).toBeNull()
+  })
+
   it("explains pre-activation Calls and Enquiries without a refresh error", () => {
     const { rerender } = render(
       <TelloyaUnavailable title="Call history will appear after activation" reason="service_not_active" />,

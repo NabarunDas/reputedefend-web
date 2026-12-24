@@ -791,6 +791,74 @@ describe("customer_portal_telloya workspace reads", () => {
     if (detail.status === "unavailable") expect(detail.reason).toBe("service_not_active")
   })
 
+  it("keeps historical calls, enquiries and usage after DEV operational suspension", async () => {
+    const seeded = await seedActiveLocation({
+      binding: "bindPortalSuspendedHistory545",
+      testCall: "callPortalSuspendedHistory545",
+    })
+    const callRef = "call_suspended_history"
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: callRef,
+      subscriptionId: seeded.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 90,
+    })
+    const enquiryId = await lead({
+      environment: ENV,
+      businessId: bakery,
+      locationId: high,
+      providerCallRef: callRef,
+      callerName: "Ada History",
+    })
+    const selector = await enquirySelector(enquiryId)
+    const activeCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const activeEnquiries = await rpc<Json>("customer_portal_telloya_enquiries_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const activeUsage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    const activeDetail = await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, selector, ENV])
+    expect(activeCalls.status).toBe("ready")
+    expect(activeEnquiries.status).toBe("ready")
+    expect(activeUsage.status).toBe("ready")
+    expect(activeDetail.status).toBe("ready")
+    const activeUsageData = activeUsage.usage as Json
+    const activeCallRows = activeCalls.calls as Json[]
+    const activeEnquiryRows = activeEnquiries.enquiries as Json[]
+
+    await db.exec(
+      `update public.service_provisions set state = 'SUSPENDED', suspended_at = now(), live_at = null, suspension_reason = 'DEV operational grant expired. New calls are not admitted.' where entitlement_id = '${seeded.entitlementId}'`,
+    )
+
+    const overview = await rpc<Json>("customer_portal_telloya_overview_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(overview.status).toBe("ready")
+    const data = overview.data as Json
+    expect(data.status).toBe("suspended")
+    expect(String(data.statusLabel)).toMatch(/suspended/i)
+    expect(String(data.nextAction)).toMatch(/New calls are paused/)
+    expect((data.callsHandled as Json).value).toBe(1)
+    expect((data.enquiriesCaptured as Json).value).toBe(1)
+
+    const suspendedCalls = await rpc<Json>("customer_portal_telloya_calls_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const suspendedEnquiries = await rpc<Json>("customer_portal_telloya_enquiries_v1", [alexSession, seeded.locationSelector, ENV, 25, 0])
+    const suspendedUsage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    const suspendedDetail = await rpc<Json>("customer_portal_telloya_enquiry_v1", [alexSession, selector, ENV])
+    expect(suspendedCalls.status).toBe("ready")
+    expect(suspendedEnquiries.status).toBe("ready")
+    expect(suspendedUsage.status).toBe("ready")
+    expect(suspendedDetail.status).toBe("ready")
+    expect(suspendedCalls.calls).toEqual(activeCallRows)
+    expect(suspendedEnquiries.enquiries).toEqual(activeEnquiryRows)
+    expect((suspendedUsage.usage as Json).usedMinutes).toBe(activeUsageData.usedMinutes)
+    expect((suspendedUsage.usage as Json).remainingMinutes).toBe(activeUsageData.remainingMinutes)
+    expect(JSON.stringify((suspendedUsage.usage as Json).notes)).toMatch(/New calls are paused/)
+    expect((suspendedDetail.enquiry as Json).callerName).toBe("Ada History")
+
+    expect(await rpc<Json>("customer_portal_telloya_enquiry_v1", [samSession, selector, ENV]))
+      .toEqual({ status: "unauthorized" })
+    expect(await rpc<Json>("customer_portal_telloya_calls_v1", [samSession, seeded.locationSelector, ENV, 25, 0]))
+      .toEqual({ status: "unauthorized" })
+  })
+
   it("reports zero and corrected usage for the trusted environment only", async () => {
     const seeded = await seedActiveLocation()
     const zero = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])

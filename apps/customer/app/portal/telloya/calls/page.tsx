@@ -51,6 +51,7 @@ export default async function TelloyaCallsPage({
       page={calls.data}
       locations={overview.data.locations}
       selected={overview.data.selectedLocationSelector}
+      paused={overview.data.status === "suspended"}
     />
   )
 }

@@ -116,6 +116,7 @@ export default async function TelloyaVisualPage({
         }}
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
+        paused={overview.status === "suspended"}
       />
       </>
     )
@@ -137,6 +138,7 @@ export default async function TelloyaVisualPage({
         }}
         locations={overview.locations}
         selected={overview.selectedLocationSelector}
+        paused={overview.status === "suspended"}
       />
       </>
     )

@@ -529,23 +529,31 @@ async function ingestControlled(options: {
   outcome: string
   retellConnected?: boolean
   seconds?: number
+  carrierSeconds?: number
   startedAt?: string
   endedAt?: string
 }) {
   const seconds = options.seconds ?? 40
+  const startedAt = options.startedAt ?? "2026-12-24T14:00:00.000Z"
+  const endedAt = options.endedAt ?? new Date(Date.parse(startedAt) + seconds * 1000).toISOString()
   return rpc<Json>("telloya_managed_routing_ingest_event_v1", [{
     eventId: options.eventId,
     subscriptionId: options.subscription,
     numberE164: options.number,
     callId: options.callId,
     billableSeconds: seconds,
-    carrierBillableSeconds: seconds,
+    carrierBillableSeconds: options.carrierSeconds ?? seconds,
     outcome: options.outcome,
     retellConnected: options.retellConnected === true,
     controlledTest: true,
-    startedAt: options.startedAt ?? "2026-12-24T14:00:00.000Z",
-    endedAt: options.endedAt ?? "2026-12-24T14:00:40.000Z",
+    startedAt,
+    endedAt,
   }])
+}
+
+function requirementStatus(readiness: Json, id: string) {
+  return ((readiness.requirements as Array<{ id: string; status?: string }>) ?? [])
+    .find(item => item.id === id)?.status
 }
 
 async function evidenceFacets(subscription: string) {
@@ -3474,6 +3482,252 @@ describe("Managed Business Number evidence integrity", () => {
       fromNumber: first.caller,
       withheld: false,
     })).toMatchObject({ action: "unavailable", reason: "unauthorised_caller" })
+  })
+
+  it("lists a zero-duration unanswered Asterisk mobile leg separately from the accepted conversation", async () => {
+    const assigned = "+441632960951"
+    const destination = "+447700900951"
+    const caller = "+447700900952"
+    const garage = await verifiedRouting({
+      assigned, destination, caller, agent: "agent_asterisk_fb01",
+    })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: assigned,
+      callId: "call_asterisk_ok01",
+      fromNumber: caller,
+      withheld: false,
+    })).toMatchObject({ action: "ring_mobile", controlledTest: true })
+    expect(await ingestControlled({
+      subscription: garage.subscription,
+      number: assigned,
+      callId: "call_asterisk_ok01",
+      eventId: "evt_call_asterisk_ok01_mobile",
+      outcome: "accepted",
+      seconds: 40,
+      carrierSeconds: 40,
+      startedAt: "2026-12-24T14:00:00.000Z",
+      endedAt: "2026-12-24T14:00:40.000Z",
+    })).toMatchObject({ status: "success" })
+    expect(await admit({
+      environment: "dev",
+      purpose: "operational",
+      numberE164: assigned,
+      callId: "call_asterisk_na01",
+      fromNumber: caller,
+      withheld: false,
+    })).toMatchObject({ action: "ring_mobile", controlledTest: true })
+    expect(await ingestControlled({
+      subscription: garage.subscription,
+      number: assigned,
+      callId: "call_asterisk_na01",
+      eventId: "evt_call_asterisk_na01_mobile",
+      outcome: "no_answer",
+      seconds: 0,
+      carrierSeconds: 0,
+      startedAt: "2026-12-24T14:05:00.000Z",
+      endedAt: "2026-12-24T14:05:00.000Z",
+    })).toMatchObject({ status: "success", retellConnected: false })
+    const listed = await rpc<Json>("telloya_managed_number_setup_v1", [token, garage.subscription])
+    const calls = (listed.routingCalls as Array<{
+      callId: string
+      outcome?: string
+      durationSeconds?: number
+      retellConnected?: boolean
+      startedAt?: string
+      eligibleFacets?: string[]
+      recordedFacets?: string[]
+    }>) ?? []
+    expect(calls.map(row => row.callId).sort()).toEqual(["call_asterisk_na01", "call_asterisk_ok01"])
+    const accepted = calls.find(row => row.callId === "call_asterisk_ok01")
+    const unanswered = calls.find(row => row.callId === "call_asterisk_na01")
+    expect(accepted).toMatchObject({
+      outcome: "accepted",
+      durationSeconds: 40,
+      retellConnected: false,
+      recordedFacets: ["mobile_acceptance"],
+    })
+    expect(accepted?.eligibleFacets?.sort()).toEqual(["caller_identity", "two_way_audio"])
+    expect(unanswered).toMatchObject({
+      outcome: "no_answer",
+      durationSeconds: 0,
+      retellConnected: false,
+    })
+    expect(String(unanswered?.startedAt)).toContain("2026-12-24")
+    expect(String(unanswered?.startedAt)).toContain("14:05:00")
+    expect(unanswered?.eligibleFacets).toEqual(["ai_fallback"])
+    expect(unanswered?.recordedFacets ?? []).toEqual([])
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: "call_asterisk_ok01",
+      facet: "ai_fallback",
+      retellObservation: "answered",
+    })).toMatchObject({ status: "denied", reason: "facet_call_mismatch", live: false })
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: "call_asterisk_na01",
+      facet: "caller_identity",
+      observedCaller: caller,
+    })).toMatchObject({ status: "denied", reason: "facet_call_mismatch", live: false })
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: "call_asterisk_na01",
+      facet: "two_way_audio",
+      audioObservation: "two_way",
+    })).toMatchObject({ status: "denied", reason: "facet_call_mismatch", live: false })
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: "call_asterisk_na01",
+      facet: "ai_fallback",
+      retellObservation: "failed",
+    })).toMatchObject({ status: "denied", reason: "retell_not_answered", live: false })
+    expect(await evidenceFacets(garage.subscription)).toEqual({ complete: false, facets: ["mobile_acceptance"] })
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: "call_asterisk_na01",
+      facet: "ai_fallback",
+      retellObservation: "answered",
+    })).toMatchObject({ status: "ok", facet: "ai_fallback", callId: "call_asterisk_na01", live: false })
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: "call_asterisk_ok01",
+      facet: "caller_identity",
+      observedCaller: caller,
+    })).toMatchObject({ status: "ok", facet: "caller_identity", live: false })
+    expect(await confirmObservation({
+      subscription: garage.subscription,
+      version: 2,
+      location: garage.location,
+      callId: "call_asterisk_ok01",
+      facet: "two_way_audio",
+      audioObservation: "two_way",
+    })).toMatchObject({ status: "ok", facet: "two_way_audio", complete: true, live: false })
+    expect(await evidenceFacets(garage.subscription)).toEqual({
+      complete: true,
+      facets: ["ai_fallback", "caller_identity", "mobile_acceptance", "two_way_audio"],
+    })
+    const after = await rpc<Json>("telloya_managed_number_setup_v1", [token, garage.subscription])
+    expect(after.routingEvidenceComplete).toBe(true)
+    expect(await privateValue<boolean>(
+      "select admin_private.current_receptionist_qa_passed_v1($1, $2, 1) as value",
+      [garage.subscription, garage.location],
+    )).toBe(true)
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [garage.subscription])).toBe(false)
+    expect((await rows<{ state: string }>(
+      "select state from public.service_provisions where location_id = $1",
+      [garage.location],
+    ))[0]?.state).toBe("AWAITING_CONFIRMATION")
+  })
+
+  it("does not count a historical controlled-test summary or notice after the verified destination changes", async () => {
+    const assigned = "+441632960961"
+    const destination = "+447700900961"
+    const nextDestination = "+447700900964"
+    const caller = "+447700900962"
+    const garage = await verifiedRouting({
+      assigned, destination, caller, agent: "agent_integrity_sm01",
+    })
+    const lead = (await rows<{ id: string }>(
+      `insert into public.telloya_voice_leads(
+         environment, business_id, location_id, provider_call_ref, summary, incomplete, call_status,
+         finalised, finalised_by, duration_seconds, disconnection_reason, provider_error, created_at, call_scope
+       )
+       select environment, business_id, location_id, 'call_asterisk_summary_01',
+         'Current verified configuration controlled-test summary.', false, 'completed',
+         true, 'analysis', 40, 'user_hangup', false, now(), 'controlled_telephone_test'
+       from admin_private.commercial_telephone_test_sessions where id = $1
+       returning id`,
+      [garage.sessionId],
+    ))[0]
+    const summary = (await rows<{ id: string }>(
+      `insert into admin_private.commercial_telephone_test_summaries(
+         session_id, lead_id, customer_id, business_id, location_id, summary, label
+       )
+       select session.id, $2, session.customer_id, session.business_id, session.location_id,
+         'Current verified configuration controlled-test summary.', 'controlled_test'
+       from admin_private.commercial_telephone_test_sessions session
+       where session.id = $1
+       returning id`,
+      [garage.sessionId, lead.id],
+    ))[0]
+    await db.query(
+      `insert into admin_private.commercial_telephone_test_summary_reads(summary_id, customer_id)
+       select $1, customer_id from admin_private.commercial_telephone_test_sessions where id = $2`,
+      [summary.id, garage.sessionId],
+    )
+    const noticeId = randomUUID()
+    try {
+      await db.exec("set session_replication_role = replica")
+      await db.query(
+        `insert into public.communications(
+           id, customer_id, business_id, commercial_subscription_id, channel, communication_type, direction,
+           recipient, subject, body_text, body_html, status, lifecycle, delivery_status, template_key, template_version,
+           content_version, record_version, content_locked, sender_address
+         ) values (
+           $1, $2, $3, $4, 'EMAIL', 'TELLOYA_TEST_SUMMARY', 'OUTBOUND',
+           'alex.mbn@example.com', 'Your controlled test summary', 'Current verified configuration controlled-test summary.',
+           '<p>Current verified configuration controlled-test summary.</p>',
+           'PENDING', 'QUEUED', 'DELIVERED', 'TELLOYA_TEST_SUMMARY', 1, 1, 1, true, 'support@profilerelaunch.com'
+         )`,
+        [noticeId, alex, garage.business, garage.subscription],
+      )
+    } finally {
+      await db.exec("set session_replication_role = origin")
+    }
+    await db.query(
+      `insert into admin_private.commercial_telephone_test_notices(
+         summary_id, communication_id, session_id, location_id, subscription_id, customer_id
+       )
+       select $1, $2, session.id, session.location_id, session.subscription_id, session.customer_id
+       from admin_private.commercial_telephone_test_sessions session
+       where session.id = $3`,
+      [summary.id, noticeId, garage.sessionId],
+    )
+    const current = (await rows<{ value: Json }>(
+      `select admin_private.commercial_activation_readiness_v1($1) as value`,
+      [garage.subscription],
+    ))[0].value
+    expect(requirementStatus(current, "call_summary")).toBe("met")
+    expect(requirementStatus(current, "notification")).toBe("met")
+    expect(await rpc<Json>("telloya_managed_number_setup_command_v1", [
+      token, randomUUID(), garage.subscription, 2,
+      JSON.stringify({
+        preferredDiallingArea: "Birmingham",
+        destinationMobileE164: nextDestination,
+        assignedNumberE164: assigned,
+        providerAllocationRef: "alloc-evidence-1",
+        configurationStatus: "configured",
+        testResult: "pending",
+      }),
+    ])).toMatchObject({ status: "success" })
+    expect(await rpc<Json>("telloya_managed_routing_verify_provider_v1", [
+      token, randomUUID(), garage.subscription, 3,
+      asteriskVerifyPayload({
+        locationId: garage.location,
+        assigned,
+        agent: "agent_integrity_sm01",
+        version: 1,
+      }),
+    ])).toMatchObject({ status: "ok", verified: true, live: false })
+    const after = (await rows<{ value: Json }>(
+      `select admin_private.commercial_activation_readiness_v1($1) as value`,
+      [garage.subscription],
+    ))[0].value
+    expect(requirementStatus(after, "call_summary")).toBe("outstanding")
+    expect(requirementStatus(after, "notification")).toBe("outstanding")
   })
 
   it("lists completed controlled calls so Admin records observations without typing a call id", async () => {

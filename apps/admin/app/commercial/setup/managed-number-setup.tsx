@@ -15,6 +15,7 @@ type RoutingCall = {
   retellConnected?: boolean
   startedAt?: string
   recordedFacets?: unknown
+  eligibleFacets?: unknown
 }
 
 type RoutingFacet = { facet?: string; callId?: string }
@@ -52,26 +53,37 @@ function listedFacets(value: unknown): string[] {
   return value.filter((entry): entry is string => typeof entry === "string")
 }
 
+const FALLBACK_OUTCOMES = new Set([
+  "no_answer",
+  "rejected",
+  "missing_dtmf",
+  "invalid_dtmf",
+  "voicemail_or_unaccepted",
+  "ai",
+])
+
 function callLabel(call: RoutingCall) {
   const outcome = typeof call.outcome === "string" && call.outcome ? call.outcome.replaceAll("_", " ") : "Completed call"
   const duration = typeof call.durationSeconds === "number" ? `${call.durationSeconds}s` : null
+  const when = typeof call.startedAt === "string" && call.startedAt ? call.startedAt : null
   const retell = call.retellConnected === true ? "Retell connected" : "Retell not connected"
-  return [outcome, duration, retell].filter(Boolean).join(" · ")
+  return [outcome, duration, when, retell].filter(Boolean).join(" · ")
 }
 
-function completedCalls(calls: RoutingCall[]) {
-  return calls.filter(call => typeof call.callId === "string" && typeof call.durationSeconds === "number" && call.durationSeconds >= 1)
+function listedCall(call: RoutingCall) {
+  return typeof call.callId === "string" && call.callId.length >= 8
 }
 
-function relevantCall(calls: RoutingCall[], facet: ObservationFacet) {
-  const eligible = completedCalls(calls)
-  if (eligible.length === 0) return null
-  if (facet === "ai_fallback") {
-    return eligible.find(call => call.retellConnected === true)
-      ?? eligible.find(call => call.outcome === "ai")
-      ?? eligible[0]
+function eligibleFacets(call: RoutingCall): ObservationFacet[] {
+  const recorded = new Set(listedFacets(call.eligibleFacets))
+  if (recorded.size > 0) {
+    return (["ai_fallback", "caller_identity", "two_way_audio"] as const).filter(facet => recorded.has(facet))
   }
-  return eligible.find(call => call.outcome === "accepted") ?? eligible[0]
+  const outcome = typeof call.outcome === "string" ? call.outcome : ""
+  const duration = typeof call.durationSeconds === "number" ? call.durationSeconds : 0
+  if (outcome === "accepted" && duration >= 1) return ["caller_identity", "two_way_audio"]
+  if (FALLBACK_OUTCOMES.has(outcome)) return ["ai_fallback"]
+  return []
 }
 
 export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
@@ -351,9 +363,7 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
     ...routingCalls.flatMap(call => listedFacets(call.recordedFacets)),
   ])
   const showCalls = providerVerified || routingCalls.length > 0 || routingEvidenceComplete
-  const aiCall = relevantCall(routingCalls, "ai_fallback")
-  const identityCall = relevantCall(routingCalls, "caller_identity")
-  const audioCall = relevantCall(routingCalls, "two_way_audio")
+  const observationCalls = routingCalls.filter(listedCall)
 
   return (
     <form
@@ -449,49 +459,50 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
               </span>
             </Notice>
           ) : (
-            <p className="muted">Record what you observed on the completed calls. Do not type a call identifier or run SQL. Duration and no-answer are not themselves proof.</p>
+            <p className="muted">Record what you observed on each listed call. Confirm AI answered on the unanswered mobile call that fell back to Retell. Confirm caller identity and two-way audio on the accepted mobile conversation. An unanswered Asterisk mobile leg may show 0s; that is not proof Retell answered. Do not type a call identifier or run SQL.</p>
           )}
           {routingCalls.length === 0 ? (
             <p className="muted">No completed routing-test calls yet. Open a 30-minute test and call the dedicated number from the authorised caller.</p>
           ) : (
             <ul>
-              {routingCalls.map(call => {
+              {observationCalls.map(call => {
                 const callId = typeof call.callId === "string" ? call.callId : ""
                 const facets = listedFacets(call.recordedFacets)
+                const remaining = eligibleFacets(call).filter(facet => !recordedFacets.has(facet) && !facets.includes(facet))
                 return (
                   <li key={callId || callLabel(call)}>
                     <p>{callLabel(call)}</p>
                     {facets.length > 0 ? (
                       <p className="muted">Recorded: {facets.map(facet => facet.replaceAll("_", " ")).join(", ")}</p>
                     ) : null}
+                    {!routingEvidenceComplete && remaining.length > 0 ? (
+                      <p>
+                        {remaining.includes("ai_fallback") ? (
+                          <button type="button" disabled={pending} onClick={() => void confirmObservation(call, "ai_fallback")}>
+                            Confirm AI answered
+                          </button>
+                        ) : null}
+                        {remaining.includes("caller_identity") ? (
+                          <button
+                            type="button"
+                            disabled={pending || !(routingTest.caller || approvedCaller.trim())}
+                            onClick={() => void confirmObservation(call, "caller_identity")}
+                          >
+                            Confirm caller identity
+                          </button>
+                        ) : null}
+                        {remaining.includes("two_way_audio") ? (
+                          <button type="button" disabled={pending} onClick={() => void confirmObservation(call, "two_way_audio")}>
+                            Confirm two-way audio
+                          </button>
+                        ) : null}
+                      </p>
+                    ) : null}
                   </li>
                 )
               })}
             </ul>
           )}
-          {!routingEvidenceComplete && completedCalls(routingCalls).length > 0 ? (
-            <p>
-              {recordedFacets.has("ai_fallback") || !aiCall ? null : (
-                <button type="button" disabled={pending} onClick={() => void confirmObservation(aiCall, "ai_fallback")}>
-                  Confirm AI answered
-                </button>
-              )}
-              {recordedFacets.has("caller_identity") || !identityCall ? null : (
-                <button
-                  type="button"
-                  disabled={pending || !(routingTest.caller || approvedCaller.trim())}
-                  onClick={() => void confirmObservation(identityCall, "caller_identity")}
-                >
-                  Confirm caller identity
-                </button>
-              )}
-              {recordedFacets.has("two_way_audio") || !audioCall ? null : (
-                <button type="button" disabled={pending} onClick={() => void confirmObservation(audioCall, "two_way_audio")}>
-                  Confirm two-way audio
-                </button>
-              )}
-            </p>
-          ) : null}
         </>
       ) : null}
       {message ? <Notice tone={tone}><span role="status">{message}</span></Notice> : null}

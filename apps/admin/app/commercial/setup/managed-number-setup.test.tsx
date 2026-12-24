@@ -94,8 +94,8 @@ describe("Managed number setup observations", () => {
     vi.stubGlobal("fetch", fetchMock)
     render(<ManagedNumberSetupPanel item={item} />)
     await waitFor(() => expect(screen.getByRole("heading", { name: "Completed routing test calls" })).toBeInTheDocument())
-    expect(screen.getByText(/accepted · 40s · Retell not connected/i)).toBeInTheDocument()
-    expect(screen.getByText(/ai · 25s · Retell connected/i)).toBeInTheDocument()
+    expect(screen.getByText(/accepted · 40s · 2026-12-24T12:00:00.000Z · Retell not connected/i)).toBeInTheDocument()
+    expect(screen.getByText(/ai · 25s · 2026-12-24T12:03:00.000Z · Retell connected/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/call id/i)).toBeNull()
     expect(screen.queryByRole("textbox", { name: /call id/i })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Confirm caller identity" }))
@@ -167,6 +167,65 @@ describe("Managed number setup observations", () => {
       callId: "call_listed_ai01",
       facet: "ai_fallback",
       retellObservation: "answered",
+    })
+  })
+
+  it("lists a zero-duration unanswered mobile call and confirms AI against that call, not the accepted conversation", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (!init?.method || init.method === "GET") {
+        return new Response(JSON.stringify(setupRead({
+          routingFacets: [{ facet: "mobile_acceptance", callId: "call_listed_ok01" }],
+          routingCalls: [
+            {
+              callId: "call_listed_ok01",
+              outcome: "accepted",
+              durationSeconds: 40,
+              retellConnected: false,
+              startedAt: "2026-12-24T12:00:00.000Z",
+              recordedFacets: ["mobile_acceptance"],
+              eligibleFacets: ["caller_identity", "two_way_audio"],
+            },
+            {
+              callId: "call_listed_na01",
+              outcome: "no_answer",
+              durationSeconds: 0,
+              retellConnected: false,
+              startedAt: "2026-12-24T12:05:00.000Z",
+              recordedFacets: [],
+              eligibleFacets: ["ai_fallback"],
+            },
+          ],
+        })), { status: 200, headers: { "content-type": "application/json" } })
+      }
+      const body = JSON.parse(String(init.body)) as { facet?: string }
+      return new Response(JSON.stringify({
+        message: "The observed controlled routing test is recorded against this dedicated number. Live answering stays off.",
+        status: "ready",
+        facet: body.facet,
+        callId: body.facet === "ai_fallback" ? "call_listed_na01" : "call_listed_ok01",
+        complete: false,
+        live: false,
+      }), { status: 200, headers: { "content-type": "application/json" } })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<ManagedNumberSetupPanel item={item} />)
+    await waitFor(() => expect(screen.getByText(/no answer · 0s · 2026-12-24T12:05:00.000Z · Retell not connected/i)).toBeInTheDocument())
+    expect(screen.getByText(/accepted · 40s · 2026-12-24T12:00:00.000Z · Retell not connected/i)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Confirm AI answered" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Confirm AI answered" }))
+    await waitFor(() => expect(fetchMock.mock.calls.some(call => call[1]?.method === "POST")).toBe(true))
+    expect(posted(fetchMock.mock.calls.find(call => call[1]?.method === "POST"))).toMatchObject({
+      operation: "confirm_observation",
+      callId: "call_listed_na01",
+      facet: "ai_fallback",
+      retellObservation: "answered",
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Confirm caller identity" }))
+    await waitFor(() => expect(fetchMock.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(2))
+    expect(posted(fetchMock.mock.calls.filter(call => call[1]?.method === "POST")[1])).toMatchObject({
+      operation: "confirm_observation",
+      callId: "call_listed_ok01",
+      facet: "caller_identity",
     })
   })
 })

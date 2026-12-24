@@ -10,11 +10,18 @@
 -- required. Twilio/Retell journeys stay on commercial_agent_test_evidence.
 -- Local receptionist configuration version and published Retell version are
 -- separate. AI fallback requires a successful Retell connection, not no_answer.
--- Caller identity and two-way audio require audited Admin observation of the
--- actual calls. The current Asterisk hangup AGI enqueues the mobile B-leg
--- only. A later AWS package can enqueue outcome=ai with retellConnected=true
--- after Dial(TELLOYA_RETELL_DIAL) answers; until then Admin observation of
--- that same controlled call is the hosted Retell-connection evidence.
+-- The installed hangup AGI sets started = ended - max(allowance, carrier, 0),
+-- so a genuinely unanswered mobile leg has zero duration even when Retell later
+-- answers. That duration is not proof of two-way audio, caller identity, or a
+-- successful Retell connection. Admin confirms AI answered on the unanswered
+-- fallback call, and confirms identity and two-way audio on the accepted mobile
+-- conversation. Incorrect call/facet pairs are rejected. Customer-visible
+-- call_summary and notification require the current verified configuration,
+-- not a historical test. The current Asterisk hangup AGI enqueues the mobile
+-- B-leg only and does not set retellConnected. A later AWS package can enqueue
+-- outcome=ai with retellConnected=true after Dial(TELLOYA_RETELL_DIAL) answers;
+-- until then Admin observation of that same unanswered controlled call is the
+-- hosted Retell-connection evidence.
 -- Live answering stays off until a named DEV grant and activation.
 
 BEGIN;
@@ -831,6 +838,15 @@ BEGIN
     JOIN admin_private.commercial_telephone_test_sessions session
       ON session.subscription_id = p_subscription
      AND session.location_id = map.location_id
+    JOIN admin_private.telloya_managed_routing_test_bindings session_binding
+      ON session_binding.session_id = session.id
+    JOIN admin_private.telloya_managed_routing_current_binding_v1(p_subscription, map.location_id) binding
+      ON binding.verified
+     AND session_binding.assigned_e164 IS NOT DISTINCT FROM binding.assigned_e164
+     AND session_binding.destination_mobile_e164 IS NOT DISTINCT FROM binding.destination_mobile_e164
+     AND session_binding.agent_ref IS NOT DISTINCT FROM binding.agent_ref
+     AND session_binding.configuration_version IS NOT DISTINCT FROM binding.configuration_version
+     AND session_binding.agent_version IS NOT DISTINCT FROM binding.published_version
     JOIN admin_private.commercial_telephone_test_summaries summary
       ON summary.session_id = session.id
     JOIN admin_private.commercial_telephone_test_summary_reads summary_read
@@ -847,6 +863,15 @@ BEGIN
     JOIN admin_private.commercial_telephone_test_notices notice
       ON notice.subscription_id = p_subscription
      AND notice.location_id = map.location_id
+    JOIN admin_private.telloya_managed_routing_test_bindings session_binding
+      ON session_binding.session_id = notice.session_id
+    JOIN admin_private.telloya_managed_routing_current_binding_v1(p_subscription, map.location_id) binding
+      ON binding.verified
+     AND session_binding.assigned_e164 IS NOT DISTINCT FROM binding.assigned_e164
+     AND session_binding.destination_mobile_e164 IS NOT DISTINCT FROM binding.destination_mobile_e164
+     AND session_binding.agent_ref IS NOT DISTINCT FROM binding.agent_ref
+     AND session_binding.configuration_version IS NOT DISTINCT FROM binding.configuration_version
+     AND session_binding.agent_version IS NOT DISTINCT FROM binding.published_version
     JOIN admin_private.commercial_telephone_test_summaries summary
       ON summary.id = notice.summary_id
     JOIN public.communications communication
@@ -1454,17 +1479,57 @@ BEGIN
           AND evidence.agent_version = grouped.agent_version
           AND evidence.assigned_e164 = grouped.assigned_e164
           AND evidence.destination_mobile_e164 = grouped.destination_mobile_e164
-      ), '[]'::jsonb)
+      ), '[]'::jsonb),
+      'eligibleFacets', (
+        SELECT coalesce(jsonb_agg(facet ORDER BY facet), '[]'::jsonb)
+        FROM (
+          SELECT 'ai_fallback'::text AS facet
+          WHERE grouped.fallback_leg
+          UNION ALL
+          SELECT 'caller_identity'
+          WHERE grouped.accepted_conversation
+          UNION ALL
+          SELECT 'two_way_audio'
+          WHERE grouped.accepted_conversation
+        ) facets
+      )
     ) AS row_payload
     FROM (
       SELECT
         admission.call_id,
-        (array_agg(leg.event_id ORDER BY leg.started_at DESC, leg.event_id DESC))[1] AS event_id,
-        (array_agg(leg.outcome ORDER BY leg.started_at DESC, leg.event_id DESC))[1] AS outcome,
+        (array_agg(leg.event_id ORDER BY
+          CASE WHEN leg.outcome IN (
+            'no_answer', 'rejected', 'missing_dtmf', 'invalid_dtmf', 'voicemail_or_unaccepted'
+          ) THEN 0 ELSE 1 END,
+          leg.started_at ASC,
+          leg.event_id ASC
+        ))[1] AS event_id,
+        (array_agg(leg.outcome ORDER BY
+          CASE WHEN leg.outcome IN (
+            'no_answer', 'rejected', 'missing_dtmf', 'invalid_dtmf', 'voicemail_or_unaccepted'
+          ) THEN 0 ELSE 1 END,
+          leg.started_at ASC,
+          leg.event_id ASC
+        ))[1] AS outcome,
         bool_or(leg.retell_connected) AS retell_connected,
         min(leg.started_at) AS started_at,
         max(leg.ended_at) AS ended_at,
-        greatest(0, floor(extract(epoch FROM (max(leg.ended_at) - min(leg.started_at))))::integer) AS duration_seconds,
+        (array_agg(
+          greatest(0, floor(extract(epoch FROM (leg.ended_at - leg.started_at))))::integer
+          ORDER BY
+            CASE WHEN leg.outcome IN (
+              'no_answer', 'rejected', 'missing_dtmf', 'invalid_dtmf', 'voicemail_or_unaccepted'
+            ) THEN 0 ELSE 1 END,
+            leg.started_at ASC,
+            leg.event_id ASC
+        ))[1] AS duration_seconds,
+        bool_or(leg.outcome IN (
+          'no_answer', 'rejected', 'missing_dtmf', 'invalid_dtmf', 'voicemail_or_unaccepted', 'ai'
+        )) AS fallback_leg,
+        bool_or(
+          leg.outcome = 'accepted'
+          AND greatest(0, floor(extract(epoch FROM (leg.ended_at - leg.started_at))))::integer >= 1
+        ) AS accepted_conversation,
         binding.configuration_version,
         binding.published_version AS agent_version,
         binding.assigned_e164,
@@ -2061,9 +2126,21 @@ BEGIN
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
   END IF;
-  duration := greatest(0, floor(extract(epoch FROM (leg.ended_at - leg.started_at)))::integer);
 
   IF facet = 'caller_identity' THEN
+    SELECT * INTO leg
+    FROM admin_private.telloya_managed_routing_leg_events stored
+    WHERE stored.call_id = chosen_call
+      AND stored.subscription_id = p_subscription
+      AND stored.purpose = 'controlled_setup'
+      AND stored.outcome = 'accepted'
+      AND greatest(0, floor(extract(epoch FROM (stored.ended_at - stored.started_at)))::integer) >= 1
+    ORDER BY stored.started_at DESC, stored.event_id DESC
+    LIMIT 1;
+    duration := CASE
+      WHEN leg.event_id IS NULL THEN 0
+      ELSE greatest(0, floor(extract(epoch FROM (leg.ended_at - leg.started_at)))::integer)
+    END;
     IF observed_caller IS NULL
       OR session_row.approved_caller_e164 IS DISTINCT FROM observed_caller
     THEN
@@ -2077,12 +2154,41 @@ BEGIN
       VALUES (p_request, actor, fingerprint, outcome);
       RETURN outcome;
     END IF;
+    IF leg.event_id IS NULL THEN
+      outcome := pg_catalog.jsonb_build_object(
+        'status', 'denied',
+        'reason', 'facet_call_mismatch',
+        'message', 'Caller identity must be confirmed on the accepted mobile conversation, not on an unanswered fallback call.',
+        'live', false
+      );
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
   ELSIF facet = 'two_way_audio' THEN
+    SELECT * INTO leg
+    FROM admin_private.telloya_managed_routing_leg_events stored
+    WHERE stored.call_id = chosen_call
+      AND stored.subscription_id = p_subscription
+      AND stored.purpose = 'controlled_setup'
+      AND stored.outcome = 'accepted'
+      AND greatest(0, floor(extract(epoch FROM (stored.ended_at - stored.started_at)))::integer) >= 1
+    ORDER BY stored.started_at DESC, stored.event_id DESC
+    LIMIT 1;
+    duration := CASE
+      WHEN leg.event_id IS NULL THEN 0
+      ELSE greatest(0, floor(extract(epoch FROM (leg.ended_at - leg.started_at)))::integer)
+    END;
     IF audio_observation IS DISTINCT FROM 'two_way' OR duration < 1 THEN
       outcome := pg_catalog.jsonb_build_object(
         'status', 'denied',
-        'reason', 'audio_not_two_way',
-        'message', 'Two-way audio is not confirmed from the observed controlled call. Duration and carrier seconds are not proof.',
+        'reason', CASE WHEN audio_observation IS DISTINCT FROM 'two_way' THEN 'audio_not_two_way' ELSE 'facet_call_mismatch' END,
+        'message', CASE
+          WHEN audio_observation IS DISTINCT FROM 'two_way' THEN
+            'Two-way audio is not confirmed from the observed controlled call. Duration and carrier seconds are not proof.'
+          ELSE
+            'Two-way audio must be confirmed on the accepted mobile conversation, not on an unanswered fallback call. Mobile-leg duration is not proof.'
+        END,
         'live', false
       );
       INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
@@ -2090,11 +2196,36 @@ BEGIN
       RETURN outcome;
     END IF;
   ELSIF facet = 'ai_fallback' THEN
-    IF retell_observation IS DISTINCT FROM 'answered' OR duration < 1 THEN
+    SELECT * INTO leg
+    FROM admin_private.telloya_managed_routing_leg_events stored
+    WHERE stored.call_id = chosen_call
+      AND stored.subscription_id = p_subscription
+      AND stored.purpose = 'controlled_setup'
+      AND stored.outcome IN (
+        'no_answer', 'rejected', 'missing_dtmf', 'invalid_dtmf', 'voicemail_or_unaccepted', 'ai'
+      )
+    ORDER BY stored.started_at DESC, stored.event_id DESC
+    LIMIT 1;
+    duration := CASE
+      WHEN leg.event_id IS NULL THEN 0
+      ELSE greatest(0, floor(extract(epoch FROM (leg.ended_at - leg.started_at)))::integer)
+    END;
+    IF retell_observation IS DISTINCT FROM 'answered' THEN
       outcome := pg_catalog.jsonb_build_object(
         'status', 'denied',
         'reason', 'retell_not_answered',
-        'message', 'A successful Retell connection was not observed on this controlled call. no_answer and an attempted fallback are not proof Retell answered.',
+        'message', 'A successful Retell connection was not observed on this controlled call. no_answer, an attempted fallback, and mobile-leg duration are not proof Retell answered.',
+        'live', false
+      );
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    IF leg.event_id IS NULL THEN
+      outcome := pg_catalog.jsonb_build_object(
+        'status', 'denied',
+        'reason', 'facet_call_mismatch',
+        'message', 'AI fallback must be confirmed on the unanswered mobile call that fell back to Retell, not on an accepted mobile conversation. Mobile-leg duration is not proof Retell answered.',
         'live', false
       );
       INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
@@ -2142,7 +2273,7 @@ GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_confirm_observation_v1(
   TO service_role;
 
 COMMENT ON FUNCTION public.telloya_managed_routing_confirm_observation_v1(text, uuid, uuid, integer, jsonb) IS
-  'Audited Admin confirmation of an observed controlled routing test. Linked to the corresponding admit and ingest records. Rejects stale bindings. Duration, carrier seconds, no_answer, and inbound admission are not themselves proof of two-way audio, caller identity, or a successful Retell connection.';
+  'Audited Admin confirmation of an observed controlled routing test. Linked to the corresponding admit and ingest records. Rejects stale bindings and incorrect call/facet pairs. An unanswered Asterisk mobile leg may have zero duration; that duration is not proof of two-way audio, caller identity, or a successful Retell connection. AI fallback is confirmed on the unanswered fallback call, not on an accepted mobile conversation.';
 
 CREATE OR REPLACE FUNCTION public.telloya_managed_number_setup_v1(
   p_token text,

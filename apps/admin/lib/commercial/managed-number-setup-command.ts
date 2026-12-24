@@ -33,7 +33,8 @@ const routingDenyMessages: Record<string, string> = {
   observation_unlinked: "Link the observation to a completed controlled call on this dedicated DID.",
   identity_mismatch: "The observed caller identity does not match the authorised caller for this controlled test.",
   audio_not_two_way: "Two-way audio is not confirmed from the observed controlled call. Duration and carrier seconds are not proof.",
-  retell_not_answered: "A successful Retell connection was not observed on this controlled call. no_answer and an attempted fallback are not proof Retell answered.",
+  retell_not_answered: "A successful Retell connection was not observed on this controlled call. no_answer, an attempted fallback, and mobile-leg duration are not proof Retell answered.",
+  facet_call_mismatch: "That observation does not belong on this call. Confirm AI answered on the unanswered mobile call that fell back to Retell, and confirm caller identity and two-way audio on the accepted mobile conversation.",
 }
 
 function routingDenyReply(result: Record<string, unknown> | null, fallback: string) {

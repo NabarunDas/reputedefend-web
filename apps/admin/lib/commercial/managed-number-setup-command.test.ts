@@ -142,4 +142,28 @@ describe("managed number setup HTTP", () => {
     expect(unknown.status).toBe(400)
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
+
+  it("rejects an AI observation recorded against an accepted mobile call", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "denied",
+      reason: "facet_call_mismatch",
+      message: "AI fallback must be confirmed on the unanswered mobile call that fell back to Retell, not on an accepted mobile conversation. Mobile-leg duration is not proof Retell answered.",
+      live: false,
+    })
+    const response = await POST(postRequest({
+      operation: "confirm_observation",
+      subscriptionId,
+      expectedVersion: 2,
+      locationId,
+      callId: "call_listed_ok01",
+      facet: "ai_fallback",
+      retellObservation: "answered",
+      attestation: "Operator observed this controlled routing test on the dedicated DID.",
+    }))
+    expect(response.status).toBe(403)
+    await expect(response.json()).resolves.toMatchObject({
+      reason: "facet_call_mismatch",
+      message: expect.stringMatching(/unanswered mobile call/i),
+    })
+  })
 })

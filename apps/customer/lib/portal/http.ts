@@ -28,8 +28,16 @@ import {
 import { productsHubEnabled } from "./products-hub"
 import { commercialOfferReadEnabled, onboardingStatusReadEnabled } from "./onboarding/flag"
 import { parseOnboardingStatus } from "./onboarding/types"
-import { INVITED_CONTINUE_PORTAL, invitedContinueFromInvitation, offerContinuePathFromRef } from "./invited-continue"
+import {
+  INVITED_CONTINUE_PORTAL,
+  enquiryOwned,
+  invitedContinueFromInvitation,
+  parsePortalContinueToken,
+  setupContinueFromInvitation,
+} from "./invited-continue"
 import { portalSessionFromToken, type PortalSession } from "./session"
+import { telloyaWorkspaceEnabled } from "./telloya/flag"
+import { telloyaProviderLane } from "./telloya/lane"
 
 const refused = (http = 401) =>
   NextResponse.json({ message: PORTAL_UNAVAILABLE }, { status: http, headers: privateResponseHeaders })
@@ -212,7 +220,7 @@ export async function verifyLogin(request: NextRequest) {
     if (finished.status !== "ok") return verifyDenied()
     const session = await service.rpc<Record<string, unknown> | null>("customer_portal_session_v1", { p_token_hash: tokenHash(token) })
     if (!session) return verifyDenied()
-    const continuePath = await returningOfferContinuePath(
+    const continuePath = await returningContinuePath(
       tokenHash(token),
       request.cookies.get(portalContinueCookieName())?.value,
     )
@@ -355,9 +363,30 @@ async function invitedOfferContinuePath(sessionHash: string, invitationHash: str
   }
 }
 
-async function returningOfferContinuePath(sessionHash: string, offerRef: unknown): Promise<string> {
-  const path = offerContinuePathFromRef(offerRef)
-  if (path === INVITED_CONTINUE_PORTAL) return INVITED_CONTINUE_PORTAL
+async function returningContinuePath(sessionHash: string, token: unknown): Promise<string> {
+  const destination = parsePortalContinueToken(token)
+  if (!destination) return INVITED_CONTINUE_PORTAL
+  if (destination.kind === "offer") {
+    return returningOfferContinuePath(sessionHash, destination.value)
+  }
+  if (destination.kind === "enquiry") {
+    return returningEnquiryContinuePath(sessionHash, destination.value)
+  }
+  if (destination.kind === "telloya") {
+    if (!telloyaWorkspaceEnabled()) return INVITED_CONTINUE_PORTAL
+    return destination.path
+  }
+  if (destination.kind === "payments") {
+    if (!productsHubEnabled()) return INVITED_CONTINUE_PORTAL
+    return destination.path
+  }
+  if (destination.kind === "setup") {
+    return returningSetupContinuePath(sessionHash, destination.path, destination.value)
+  }
+  return INVITED_CONTINUE_PORTAL
+}
+
+async function returningOfferContinuePath(sessionHash: string, offerRef: string): Promise<string> {
   if (!productsHubEnabled() || !onboardingStatusReadEnabled() || !commercialOfferReadEnabled()) {
     return INVITED_CONTINUE_PORTAL
   }
@@ -365,7 +394,45 @@ async function returningOfferContinuePath(sessionHash: string, offerRef: unknown
     const row = await backend().rpc<unknown>("customer_portal_onboarding_status_v1", { p_token_hash: sessionHash })
     const parsed = parseOnboardingStatus(row)
     if (!parsed) return INVITED_CONTINUE_PORTAL
-    return invitedContinueFromInvitation(parsed.requests, typeof offerRef === "string" ? offerRef : null)
+    return invitedContinueFromInvitation(parsed.requests, offerRef)
+  } catch {
+    return INVITED_CONTINUE_PORTAL
+  }
+}
+
+async function returningEnquiryContinuePath(sessionHash: string, selector: string): Promise<string> {
+  if (!telloyaWorkspaceEnabled()) return INVITED_CONTINUE_PORTAL
+  const environment = telloyaProviderLane()
+  if (!environment) return INVITED_CONTINUE_PORTAL
+  try {
+    const row = await backend().rpc<unknown>("customer_portal_telloya_enquiry_v1", {
+      p_token_hash: sessionHash,
+      p_enquiry_selector: selector,
+      p_environment: environment,
+    })
+    if (!enquiryOwned(row)) return INVITED_CONTINUE_PORTAL
+    return `/portal/telloya/enquiries/${selector}`
+  } catch {
+    return INVITED_CONTINUE_PORTAL
+  }
+}
+
+async function returningSetupContinuePath(sessionHash: string, path: string, token: string): Promise<string> {
+  if (!productsHubEnabled()) return INVITED_CONTINUE_PORTAL
+  if (token === "setup") return path
+  const offerRef = token.startsWith("setup-conn-")
+    ? token.slice("setup-conn-".length)
+    : token.startsWith("setup-rx-")
+      ? token.slice("setup-rx-".length)
+      : null
+  if (!offerRef) return INVITED_CONTINUE_PORTAL
+  if (!onboardingStatusReadEnabled() || !commercialOfferReadEnabled()) return INVITED_CONTINUE_PORTAL
+  try {
+    const row = await backend().rpc<unknown>("customer_portal_onboarding_status_v1", { p_token_hash: sessionHash })
+    const parsed = parseOnboardingStatus(row)
+    if (!parsed) return INVITED_CONTINUE_PORTAL
+    const suffix = token.startsWith("setup-conn-") ? "connection" : "receptionist"
+    return setupContinueFromInvitation(parsed.requests, offerRef, suffix)
   } catch {
     return INVITED_CONTINUE_PORTAL
   }

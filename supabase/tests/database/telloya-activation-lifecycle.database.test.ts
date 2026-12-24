@@ -609,6 +609,28 @@ describe("paid Telloya entitlement lifecycle", () => {
       admissionMode: "direct_dial",
     })
     expect(await inbound("call_lifecycle_ok")).toMatchObject({ status: "admitted", billable: true })
+    const liveManaged = (await rows<{ result: Result }>(
+      "select public.admin_telloya_managed_services_v1($1) as result",
+      [adminToken],
+    ))[0]?.result
+    const liveItems = Array.isArray(liveManaged?.items) ? liveManaged.items as Result[] : []
+    expect(liveItems.some(item => item.reference === "VC-26-KFYADA" && item.operationalStatus === "active")).toBe(true)
+    expect(liveItems.some(item => item.reference === "VC-26-KFYBLK")).toBe(false)
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into admin_private.commercial_setup_preference_reviews (
+        subscription_id, customer_id, business_id, onboarding_request_id,
+        review_version, record_version, status,
+        questionnaire_record_version, consultation_record_version, reviewed_questionnaire_version,
+        answers, uncertainty, location_overrides, completeness
+      ) values (
+        '${adaSubscription}', '${ada}', '${adaBusiness}', gen_random_uuid(),
+        1, 1, 'confirmed', 1, 1, 1,
+        '{"receptionist":{"receptionistName":"Suzzane"}}'::jsonb,
+        '{}'::jsonb, '[]'::jsonb, '{}'::jsonb
+      );
+      set session_replication_role = origin;
+    `)
     const preview = await activation(adaSubscription, adaLocation, "welcome")
     expect(preview).toMatchObject({
       templateStatus: "DRAFT",
@@ -617,12 +639,14 @@ describe("paid Telloya entitlement lifecycle", () => {
       queued: false,
       delivered: false,
       live: true,
+      receptionistName: "Suzzane",
     })
     expect(String(preview.templateBody)).toContain(TELLOYA_ACTIVATION_DEV_SENTENCE)
     const rendered = renderTelloyaActivationConfirmation({
       customerName: String(preview.customerName),
       businessName: String(preview.businessName),
       locationName: String(preview.locationName),
+      receptionistName: String(preview.receptionistName),
       recipient: String(preview.recipient),
       templateSubject: String(preview.templateSubject),
       templateBody: String(preview.templateBody),
@@ -638,6 +662,7 @@ describe("paid Telloya entitlement lifecycle", () => {
     expect(rendered?.html).toContain("#10261F")
     expect(rendered?.html).toContain("#0A6E3C")
     expect(rendered?.text.match(/Hello Ada Lifecycle,/g)).toEqual(["Hello Ada Lifecycle,"])
+    expect(rendered?.text).toContain("Your AI receptionist is Suzzane.")
     expect(rendered?.text.match(/Harbour Bakery/g)).toEqual(["Harbour Bakery"])
     expect(rendered?.text.match(/High Street/g)).toEqual(["High Street"])
     expect(rendered?.text.match(/Kind regards,/g)).toEqual(["Kind regards,"])
@@ -698,5 +723,245 @@ describe("paid Telloya entitlement lifecycle", () => {
       reason: "wrong_environment",
       live: false,
     })
+    const managed = (await rows<{ result: Result }>(
+      "select public.admin_telloya_managed_services_v1($1) as result",
+      [adminToken],
+    ))[0]?.result
+    expect(managed?.status).toBe("ready")
+    const managedItems = Array.isArray(managed?.items) ? managed.items as Result[] : []
+    expect(managedItems.some(item => item.reference === "VC-26-KFYADA" && item.operationalStatus === "suspended")).toBe(true)
+    expect(managedItems.some(item => item.reference === "VC-26-KFYBLK")).toBe(false)
+  })
+
+  it("does not expire DEV grants without the verified DEV identity, and keeps confirmed delivery ahead of stale intents", async () => {
+    expect((await rows<{ n: number }>(
+      "select admin_private.telloya_dev_operational_grant_enforce_due_v1() as n",
+    ))[0]?.n).toBe(0)
+    await db.exec("delete from admin_private.telloya_dev_database_identity")
+    try {
+      expect((await rows<{ n: number }>(
+        "select admin_private.telloya_dev_operational_grant_enforce_due_v1() as n",
+      ))[0]?.n).toBe(0)
+      expect((await rows<{ n: number }>(
+        "select admin_private.telloya_dev_operational_grant_enforce_due_for_customer_v1($1) as n",
+        [ada],
+      ))[0]?.n).toBe(0)
+    } finally {
+      await db.exec(`
+        insert into admin_private.telloya_dev_database_identity (singleton, project_ref)
+        values (true, 'zxrpyhqjlkkyjphctiam')
+        on conflict (singleton) do nothing
+      `)
+    }
+    const leadId = randomUUID()
+    const communicationId = randomUUID()
+    await db.exec(`
+      set session_replication_role = replica;
+      insert into public.telloya_voice_leads (
+        id, environment, business_id, location_id, provider_call_ref, summary,
+        incomplete, call_status, finalised, finalised_by, provider_error, created_at
+      ) values (
+        '${leadId}', 'dev', '${adaBusiness}', '${adaLocation}', 'call_outbox_status',
+        'Caller asked about a cake.', false, 'completed', true, 'analysis', false, now()
+      );
+      insert into public.telloya_voice_notification_outbox (
+        lead_id, idempotency_key, delivery_status
+      ) values (
+        '${leadId}', 'lead_dev_${leadId}_call_outbox_status-business', 'pending'
+      );
+      insert into public.communications (
+        id, customer_id, business_id, commercial_subscription_id, channel, communication_type, direction,
+        recipient, subject, body_text, status, lifecycle, delivery_status, template_key, template_version,
+        content_version, record_version, content_locked, sender_address
+      ) values (
+        '${communicationId}', '${ada}', '${adaBusiness}', '${adaSubscription}', 'EMAIL', 'TELLOYA_ENQUIRY_CAPTURED', 'OUTBOUND',
+        'ada.lifecycle@example.com', 'New Telloya enquiry — Harbour Bakery', 'Open this enquiry.',
+        'PENDING', 'QUEUED', 'NONE', 'TELLOYA_ENQUIRY_CAPTURED', 1, 1, 1, true, 'support@profilerelaunch.com'
+      );
+      insert into admin_private.telloya_enquiry_notification_intents (
+        lead_id, subscription_id, environment, communication_id, status
+      ) values (
+        '${leadId}', '${adaSubscription}', 'dev', '${communicationId}', 'queued'
+      );
+      set session_replication_role = origin;
+    `)
+    await db.exec(`
+      update public.communications
+      set delivery_status = 'PROVIDER_ACCEPTED'
+      where id = '${communicationId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "accepted" }])
+    await db.exec(`
+      update public.communications
+      set delivery_status = 'DELIVERED'
+      where id = '${communicationId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "delivered" }])
+    await db.exec(`
+      update admin_private.telloya_enquiry_notification_intents
+      set status = 'failed'
+      where lead_id = '${leadId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "delivered" }])
+    await db.exec(`
+      update admin_private.telloya_enquiry_notification_intents
+      set status = 'skipped_test'
+      where lead_id = '${leadId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "delivered" }])
+    await db.exec(`
+      update admin_private.telloya_enquiry_notification_intents
+      set status = 'queued'
+      where lead_id = '${leadId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "delivered" }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from public.communications where id = $1",
+      [communicationId],
+    )).toEqual([{ n: 1 }])
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_enquiry_notification_intents where lead_id = $1",
+      [leadId],
+    )).toEqual([{ n: 1 }])
+    await db.exec(`
+      update public.communications
+      set delivery_status = 'PROVIDER_ACCEPTED'
+      where id = '${communicationId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "delivered" }])
+    let duplicateIntent = false
+    try {
+      await db.exec(`
+        insert into admin_private.telloya_enquiry_notification_intents (
+          lead_id, subscription_id, environment, communication_id, status
+        ) values (
+          '${leadId}', '${adaSubscription}', 'dev', '${communicationId}', 'queued'
+        )
+      `)
+    } catch {
+      duplicateIntent = true
+    }
+    expect(duplicateIntent).toBe(true)
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.telloya_enquiry_notification_intents where lead_id = $1",
+      [leadId],
+    )).toEqual([{ n: 1 }])
+    await db.exec(`
+      update public.communications
+      set delivery_status = 'FAILED'
+      where id = '${communicationId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "failed" }])
+    await db.exec(`
+      update admin_private.telloya_enquiry_notification_intents
+      set status = 'queued'
+      where lead_id = '${leadId}'
+    `)
+    expect(await rows<{ delivery_status: string }>(
+      "select delivery_status from public.telloya_voice_notification_outbox where lead_id = $1",
+      [leadId],
+    )).toEqual([{ delivery_status: "failed" }])
+  })
+
+  it("expires a due DEV grant from managed-service and setup reads without Call Operations", async () => {
+    expect(await grant(adaSubscription, adaLocation, "grant")).toMatchObject({
+      status: "granted",
+      live: false,
+    })
+    expect(await activation(adaSubscription, adaLocation, "release")).toMatchObject({
+      status: "live",
+      live: true,
+    })
+    const admitted = await inbound("call_due_ok", { providerCallRef: "call_due_ok", bodySha256: "d".repeat(64) })
+    expect(admitted).toMatchObject({ status: "admitted", billable: true })
+    await db.exec(`
+      update admin_private.telloya_named_operational_grants
+      set expires_at = now() - interval '1 second'
+      where subscription_id = '${adaSubscription}'
+        and location_id = '${adaLocation}'
+        and revoked_at is null
+    `)
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "LIVE" }])
+    expect((await rows<{ result: Result }>(
+      "select public.admin_telloya_managed_services_v1($1) as result",
+      ["0".repeat(64)],
+    ))[0]?.result).toMatchObject({ status: "unauthorized" })
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "LIVE" }])
+    // First authenticated Admin read is the customer detail, not Call Operations.
+    // This disposable fixture is financially unverified, so the item list is empty.
+    // The due pass still runs, and handover reports suspended for a verified customer.
+    const detail = (await rows<{ result: { items?: Result[] } | null }>(
+      "select public.admin_commercial_setup_item_v1($1, $2) as result",
+      [adminToken, "VC-26-KFYADA"],
+    ))[0]?.result
+    expect(detail).toEqual({ items: [] })
+    expect(await rows<{ state: string }>(
+      "select state from public.service_provisions where entitlement_id = $1",
+      [adaEntitlement],
+    )).toEqual([{ state: "SUSPENDED" }])
+    expect((await rows<{ result: Result }>(
+      "select admin_private.commercial_setup_handover_v1($1) as result",
+      [adaSubscription],
+    ))[0]?.result).toMatchObject({
+      reference: "VC-26-KFYADA",
+      operationalStatus: "suspended",
+    })
+    const managed = (await rows<{ result: Result }>(
+      "select public.admin_telloya_managed_services_v1($1) as result",
+      [adminToken],
+    ))[0]?.result
+    const managedItems = Array.isArray(managed?.items) ? managed.items as Result[] : []
+    expect(managedItems.some(item => item.reference === "VC-26-KFYADA" && item.operationalStatus === "suspended")).toBe(true)
+    const queue = (await rows<{ result: { items?: Result[] } }>(
+      "select public.admin_commercial_setup_queue_v1($1) as result",
+      [adminToken],
+    ))[0]?.result
+    expect((queue?.items ?? []).some(item => item.reference === "VC-26-KFYADA")).toBe(false)
+    expect(await inbound("call_due_new", { providerCallRef: "call_due_new", bodySha256: "e".repeat(64) })).toMatchObject({
+      status: "denied",
+    })
+    const bound = (await rows<{ result: Result }>(
+      "select admin_private.commercial_usage_bind_inbound_admission_v1($1::jsonb) as result",
+      [JSON.stringify({
+        environment: "dev",
+        providerCallRef: "call_due_ok",
+        toNumber: allocated,
+        admissionRef: admitted.admissionRef,
+        agentVersion: 4,
+        now: "2026-12-23T21:00:00.000Z",
+      })],
+    ))[0]?.result
+    expect(bound).toMatchObject({ status: "bound", admissionRef: admitted.admissionRef })
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.commercial_usage_admissions where provider_call_ref = $1 and decision = 'admitted'",
+      ["call_due_ok"],
+    )).toEqual([{ n: 1 }])
   })
 })

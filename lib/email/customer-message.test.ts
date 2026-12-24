@@ -146,4 +146,21 @@ describe("shared customer email", () => {
     expect(rendered?.html).toMatch(/bgcolor="#10261F"[^>]*>\s*<img[^>]+alt="Telloya"[^>]*>\s*<\/td>/)
     expect(rendered?.text.startsWith("Telloya\n\n")).toBe(true)
   })
+
+  it("hides inbox preview text that does not repeat the subject", () => {
+    const repeated = renderCustomerEmail({
+      title: "Your Telloya payment is confirmed",
+      previewText: "Your Telloya payment is confirmed",
+      blocks: [{ type: "paragraph", text: "Hello," }],
+    })
+    expect(repeated).toBeNull()
+    const rendered = renderCustomerEmail({
+      title: "Your Telloya payment is confirmed",
+      previewText: "Your payment is recorded. Setup still needs to be completed.",
+      blocks: [{ type: "paragraph", text: "Hello," }],
+    })
+    expect(rendered?.html).toContain("display:none")
+    expect(rendered?.html).toContain("Your payment is recorded. Setup still needs to be completed.")
+    expect(rendered?.text).not.toContain("Your payment is recorded. Setup still needs to be completed.")
+  })
 })

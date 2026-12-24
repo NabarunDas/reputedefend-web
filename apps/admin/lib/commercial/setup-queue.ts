@@ -333,7 +333,7 @@ export type SetupQueueItem = {
   paymentScope: "initial_settlement"
   periodStart: string
   periodEnd: string
-  operationalStatus: "not_started" | "setup_started" | "awaiting_verification"
+  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active" | "suspended"
   customerDisplay: string
   message: string | null
   paymentConfirmedAt: string
@@ -1100,7 +1100,13 @@ export function parseSetupQueue(value: unknown): SetupQueueItem[] | null {
     if (typeof periodStart !== "string" || Number.isNaN(new Date(periodStart).getTime())) return null
     if (typeof periodEnd !== "string" || Number.isNaN(new Date(periodEnd).getTime())) return null
     if (new Date(periodEnd).getTime() <= new Date(periodStart).getTime()) return null
-    if (row.operationalStatus !== "not_started" && row.operationalStatus !== "setup_started" && row.operationalStatus !== "awaiting_verification") return null
+    if (
+      row.operationalStatus !== "not_started"
+      && row.operationalStatus !== "setup_started"
+      && row.operationalStatus !== "awaiting_verification"
+      && row.operationalStatus !== "active"
+      && row.operationalStatus !== "suspended"
+    ) return null
     if (typeof row.customerDisplay !== "string" || row.customerDisplay.trim().length === 0) return null
     if (row.message !== null && typeof row.message !== "string") return null
     if (typeof row.paymentConfirmedAt !== "string" || Number.isNaN(new Date(row.paymentConfirmedAt).getTime())) return null
@@ -1272,4 +1278,19 @@ export async function loadSetupQueue(): Promise<SetupQueueItem[] | null> {
   const result = await backend().rpc<unknown>("admin_commercial_setup_queue_v1", { p_token: tokenHash(token) })
   if (result === null) redirect("/login")
   return parseSetupQueue(result)
+}
+
+export async function loadSetupItem(reference: string): Promise<SetupQueueItem | null | undefined> {
+  if (!commercialSetupQueueEnabled()) return null
+  await requireStaff()
+  const token = (await cookies()).get(sessionCookie)?.value
+  if (!token) redirect("/login")
+  const result = await backend().rpc<unknown>("admin_commercial_setup_item_v1", {
+    p_token: tokenHash(token),
+    p_reference: reference,
+  })
+  if (result === null) redirect("/login")
+  const items = parseSetupQueue(result)
+  if (items === null) return undefined
+  return items.find(item => item.reference.toLowerCase() === reference.toLowerCase()) ?? null
 }

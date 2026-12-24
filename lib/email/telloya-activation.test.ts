@@ -106,6 +106,24 @@ describe("Telloya activation confirmation composer", () => {
     })).toBeNull()
   })
 
+  it("names the receptionist when supplied without dispatching mail", () => {
+    const rendered = renderTelloyaActivationConfirmation({
+      ...shared,
+      receptionistName: "Suzzane",
+      templateSubject: "Your Telloya DEV operational testing note",
+      templateBody: TELLOYA_ACTIVATION_DEV_SENTENCE,
+      templateVersion: 3,
+      lane: "dev",
+      activationState: "dev_testing",
+    })
+    expect(rendered).not.toBeNull()
+    expect(rendered?.text).toContain("Your AI receptionist is Suzzane.")
+    expect(count(rendered!.text, "Hello Alex Owner,")).toBe(1)
+    expect(count(rendered!.text, "ABC Plumbing")).toBe(1)
+    expect(rendered?.text).toContain(TELLOYA_ACTIVATION_DEV_SENTENCE)
+    expect(rendered?.text).not.toContain("Live answering stays off.")
+  })
+
   it("keeps the closed v1 body intact for inactive draft previews", () => {
     const templateBody = "Hello,\n\nThis draft is not sent. Live answering stays off.\n\nTelloya"
     const rendered = renderTelloyaActivationConfirmation({

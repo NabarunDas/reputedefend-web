@@ -23,9 +23,20 @@ export function telloyaSetupFigure(input: { enabled: boolean; unavailable: boole
   return { value: String(input.count), hint: "Paid Telloya subscriptions in setup" }
 }
 
-/** The operations read has no activation state, so a live count is not offered. */
-export function telloyaLiveFigure(): DashboardFigure {
-  return { value: "Unavailable", hint: "Activation is not on the operations record" }
+/** Distinct subscriptions with a LIVE Telloya provision. Allocation is not this count. LIVE is authorised DEV testing, not production live answering. */
+export function telloyaActiveFigure(input?: { unavailable: boolean; count: number }): DashboardFigure {
+  if (!input) return { value: "Unavailable", hint: "Managed services could not be read" }
+  if (input.unavailable) return { value: "Unavailable", hint: "Managed services could not be read" }
+  if (input.count === 0) return { value: "0", hint: "No Telloya service is active for DEV testing" }
+  return { value: String(input.count), hint: "Active for DEV testing. This is not production live answering." }
+}
+
+/** Distinct subscriptions with only SUSPENDED Telloya provisions. */
+export function telloyaSuspendedFigure(input?: { unavailable: boolean; count: number }): DashboardFigure {
+  if (!input) return { value: "Unavailable", hint: "Managed services could not be read" }
+  if (input.unavailable) return { value: "Unavailable", hint: "Managed services could not be read" }
+  if (input.count === 0) return { value: "0", hint: "No suspended Telloya service" }
+  return { value: String(input.count), hint: "Suspended Telloya services" }
 }
 
 export function telloyaAttentionFigure(input: { unavailable: boolean; count: number }): DashboardFigure {

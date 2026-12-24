@@ -124,6 +124,7 @@ describe("Telloya customer email previews", () => {
             customerName: "Alex Owner",
             businessName: "ABC Plumbing",
             locationName: "Workshop",
+            receptionistName: "Maya",
             recipient: "alex@example.test",
             templateSubject: "Your Telloya receptionist is now answering",
             templateBody: "Your Telloya receptionist is now answering calls for this location.",

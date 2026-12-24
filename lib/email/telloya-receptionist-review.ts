@@ -6,7 +6,7 @@
 import { renderCustomerEmail } from "./customer-message"
 import { telloyaCustomerEmailBrand } from "./telloya-brand"
 
-export const TELLOYA_RECEPTIONIST_REVIEW_SUBJECT = "Your Telloya receptionist is ready to review"
+export const TELLOYA_RECEPTIONIST_REVIEW_SUBJECT = "Your Telloya receptionist is ready for your review"
 export const TELLOYA_RECEPTIONIST_REVIEW_CTA = "Review your receptionist"
 export const TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF =
   "Your telephone service is not live yet. Reviewing this receptionist does not turn answering on."
@@ -52,6 +52,7 @@ export function composeTelloyaReceptionistReviewEmail(
   const place = locationName ? `${businessName} (${locationName})` : businessName
   const rendered = renderCustomerEmail({
     title: TELLOYA_RECEPTIONIST_REVIEW_SUBJECT,
+    previewText: "Review your receptionist in Setup Centre. Live answering stays off.",
     brand: telloyaBrand(),
     blocks: [
       { type: "paragraph", text: customerName ? `Hello ${customerName},` : "Hello," },

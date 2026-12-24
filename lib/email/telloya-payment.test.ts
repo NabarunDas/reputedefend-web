@@ -27,5 +27,7 @@ describe("Telloya payment confirmation email", () => {
     expect(html).toContain("The receptionist will not start answering calls")
     expect(rendered!.text.startsWith("Telloya")).toBe(true)
     expect(rendered!.subject).toBe("Your Telloya payment is confirmed")
+    expect(html).toContain("Your payment is recorded. Setup still needs to be completed before answering starts.")
+    expect(html).not.toContain("Telloya — a ProfileRelaunch company")
   })
 })

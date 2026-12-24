@@ -133,6 +133,7 @@ export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): Telloya
 
   const rendered = renderCustomerEmail({
     title: draft ? "Draft Telloya proposal" : "Your Telloya proposal",
+    previewText: "Review your proposal in the Customer Portal. This is not a payment link.",
     caseRef: input.enquiryRef,
     blocks,
     brand: telloyaBrand(),

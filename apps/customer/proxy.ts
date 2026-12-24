@@ -10,7 +10,7 @@ import {
   portalCookieOptions,
   portalSessionCookieName,
 } from "./lib/portal/config"
-import { offerContinueRefFromPath } from "./lib/portal/invited-continue"
+import { portalContinueTokenFromPath } from "./lib/portal/invited-continue"
 import { parseProductContext } from "./lib/portal/product-context"
 import { portalSessionFromToken } from "./lib/portal/session"
 
@@ -42,9 +42,9 @@ function redirectTo(request: NextRequest, pathname: string, search = "") {
 
 function redirectToLogin(request: NextRequest, search = "") {
   const response = redirectTo(request, "/login", search)
-  const offerRef = offerContinueRefFromPath(request.nextUrl.pathname)
-  if (!offerRef) return response
-  response.cookies.set(portalContinueCookieName(), offerRef, {
+  const token = portalContinueTokenFromPath(request.nextUrl.pathname)
+  if (!token) return response
+  response.cookies.set(portalContinueCookieName(), token, {
     ...portalCookieOptions(),
     maxAge: PORTAL_PENDING_SECONDS,
   })

@@ -498,4 +498,77 @@ describe("invited portal login routes", () => {
       "customer_portal_onboarding_status_v1",
     ])
   })
+
+  it("returns the preserved enquiry destination after ordinary OTP when the customer owns that enquiry", async () => {
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    vi.stubEnv("VERCEL_ENV", "development")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    const selector = `te-${"ab".repeat(32)}`
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId }
+      if (name === "customer_portal_telloya_enquiry_v1") {
+        return { status: "ready", enquiry: { selector } }
+      }
+      return { status: "unavailable" }
+    })
+    state.verifyOtp.mockResolvedValue(confirmedUser())
+    const owned = await ordinaryVerify(req("/api/portal/auth/verify", { code: "12345678" }, {
+      cookie: `${portalPendingCookieName()}=${pending}; ${portalContinueCookieName()}=${selector}`,
+    }))
+    expect(await owned.json()).toEqual({ status: "ok", continuePath: `/portal/telloya/enquiries/${selector}` })
+
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId }
+      if (name === "customer_portal_telloya_enquiry_v1") return { status: "unauthorized" }
+      return { status: "unavailable" }
+    })
+    const other = await ordinaryVerify(req("/api/portal/auth/verify", { code: "12345678" }, {
+      cookie: `${portalPendingCookieName()}=${pending}; ${portalContinueCookieName()}=${selector}`,
+    }))
+    expect(await other.json()).toEqual({ status: "ok" })
+
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId }
+      if (name === "customer_portal_telloya_enquiry_v1") {
+        return { status: "unavailable", reason: "service_not_active" }
+      }
+      return { status: "oops" }
+    })
+    const ownedNotLive = await ordinaryVerify(req("/api/portal/auth/verify", { code: "12345678" }, {
+      cookie: `${portalPendingCookieName()}=${pending}; ${portalContinueCookieName()}=${selector}`,
+    }))
+    expect(await ownedNotLive.json()).toEqual({ status: "ok", continuePath: `/portal/telloya/enquiries/${selector}` })
+
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId }
+      if (name === "customer_portal_telloya_enquiry_v1") {
+        return { status: "unavailable", reason: "read_failed" }
+      }
+      return { status: "oops" }
+    })
+    const readFailed = await ordinaryVerify(req("/api/portal/auth/verify", { code: "12345678" }, {
+      cookie: `${portalPendingCookieName()}=${pending}; ${portalContinueCookieName()}=${selector}`,
+    }))
+    expect(await readFailed.json()).toEqual({ status: "ok" })
+
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_attempt_otp_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_finish_otp_v1") return { status: "ok" }
+      if (name === "customer_portal_session_v1") return { customerId }
+      if (name === "customer_portal_telloya_enquiry_v1") return { status: "unavailable" }
+      return { status: "oops" }
+    })
+    const genericUnavailable = await ordinaryVerify(req("/api/portal/auth/verify", { code: "12345678" }, {
+      cookie: `${portalPendingCookieName()}=${pending}; ${portalContinueCookieName()}=${selector}`,
+    }))
+    expect(await genericUnavailable.json()).toEqual({ status: "ok" })
+  })
 })

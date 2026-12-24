@@ -15,12 +15,14 @@ describe("authenticated document boundary", () => {
     expect(authenticatedDocumentPath("login")).toBe("/login")
     expect(expiredPortalLoginPath()).toBe("/login?ended=security")
     replaceInvitedContinueDocument("/portal/onboarding/offer/VC-26-T49EBU", navigate)
+    replaceInvitedContinueDocument(`/portal/telloya/enquiries/te-${"ab".repeat(32)}`, navigate)
     replaceInvitedContinueDocument("/portal/account", navigate)
     expect(navigate.mock.calls).toEqual([
       ["/portal"],
       ["/login"],
       ["/login?ended=security"],
       ["/portal/onboarding/offer/VC-26-T49EBU"],
+      [`/portal/telloya/enquiries/te-${"ab".repeat(32)}`],
       ["/portal"],
     ])
   })

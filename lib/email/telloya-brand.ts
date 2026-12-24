@@ -17,6 +17,8 @@ import { publicLegalDisclosure } from "../legal"
 import type { CustomerEmailBrand } from "./customer-message"
 
 export const TELLOYA_SENDING_MAILBOX = "support@profilerelaunch.com"
+export const TELLOYA_SENDER_DISPLAY_NAME = "Telloya"
+export const TELLOYA_SUPPORT_SENDER_DISPLAY_NAME = "Telloya Support"
 export const TELLOYA_HEADER_FOREST = telloyaColors.forest
 export const TELLOYA_CTA_GREEN = telloyaColors.green
 
@@ -58,14 +60,39 @@ export function telloyaCustomerEmailBrand(
   }
 }
 
-/** Branded From display for the verified support mailbox. Stored sender stays the mailbox only. */
-export function telloyaFromDisplay(senderAddress: string | null | undefined): string {
-  const mailbox = (senderAddress ?? "").trim()
-  if (mailbox !== TELLOYA_SENDING_MAILBOX) return mailbox
-  return `Telloya <${mailbox}>`
+export function telloyaMailbox(senderAddress: string | null | undefined): string {
+  const raw = (senderAddress ?? "").trim()
+  const angled = /<([^>]+)>/.exec(raw)
+  return (angled ? angled[1] : raw).trim().toLowerCase()
 }
+
+/** Branded From display for automated Telloya customer mail. Stored sender stays the mailbox. */
+export function telloyaFromDisplay(senderAddress: string | null | undefined): string {
+  const mailbox = telloyaMailbox(senderAddress)
+  if (!mailbox) return (senderAddress ?? "").trim()
+  if (mailbox !== TELLOYA_SENDING_MAILBOX) return (senderAddress ?? "").trim()
+  return `${TELLOYA_SENDER_DISPLAY_NAME} <${TELLOYA_SENDING_MAILBOX}>`
+}
+
+/** Human support correspondence. Automated Telloya mail must not use this. */
+export function telloyaSupportFromDisplay(senderAddress: string | null | undefined): string {
+  const mailbox = telloyaMailbox(senderAddress)
+  if (!mailbox) return (senderAddress ?? "").trim()
+  if (mailbox !== TELLOYA_SENDING_MAILBOX) return (senderAddress ?? "").trim()
+  return `${TELLOYA_SUPPORT_SENDER_DISPLAY_NAME} <${TELLOYA_SENDING_MAILBOX}>`
+}
+
+const TELLOYA_SETUP_TEMPLATES = new Set([
+  "SETUP_RECEPTIONIST_REVIEW",
+  "SETUP_ASSISTANCE_ACKNOWLEDGEMENT",
+  "SETUP_CONSULTATION_ARRANGED",
+  "SETUP_CONSULTATION_RESCHEDULED",
+  "SETUP_CONSULTATION_CANCELLED",
+  "SETUP_PREFERENCES_READY",
+  "SETUP_PREFERENCES_CONFIRMED",
+])
 
 export function isTelloyaCustomerTemplate(templateKey: string | null | undefined): boolean {
   if (!templateKey) return false
-  return templateKey.startsWith("TELLOYA_") || templateKey === "SETUP_RECEPTIONIST_REVIEW"
+  return templateKey.startsWith("TELLOYA_") || TELLOYA_SETUP_TEMPLATES.has(templateKey)
 }

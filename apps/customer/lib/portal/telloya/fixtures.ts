@@ -25,7 +25,7 @@ const enquiries: TelloyaEnquiryDetail[] = [
     incomplete: false,
     locationName: "Workshop",
     summaryPreview: "Caller asked for a boiler service and left a morning callback window.",
-    summary: "Caller asked for a boiler service and left a morning callback window.",
+    summary: "Caller asked for a boiler service.\nThey left a morning callback window.",
     enquiryKind: "actionable_enquiry",
     followUpRequested: true,
     captureComplete: true,
@@ -109,6 +109,11 @@ function filterCalls(locationName: string) {
 
 function filterEnquiries(locationName: string) {
   return enquirySummaries().filter(item => item.locationName === locationName)
+}
+
+function periodCountLabel(count: number, singular: string, plural: string) {
+  if (count === 1) return `1 ${singular} this period`
+  return `${count} ${plural} this period`
 }
 
 function forwardingFor(state: TelloyaFixtureState) {
@@ -199,12 +204,12 @@ export function telloyaOverviewFixture(
     callsHandled: {
       state: locationCalls.length === 0 ? "zero" : "ready",
       value: locationCalls.length,
-      label: "This period",
+      label: periodCountLabel(locationCalls.length, "call", "calls"),
     },
     enquiriesCaptured: {
       state: locationEnquiries.length === 0 ? "zero" : "ready",
       value: locationEnquiries.length,
-      label: "This period",
+      label: periodCountLabel(locationEnquiries.length, "enquiry", "enquiries"),
     },
     minutesRemaining: { state: "ready", value: 94, label: "94 of 120 minutes remaining" },
     recentEnquiries: locationEnquiries,

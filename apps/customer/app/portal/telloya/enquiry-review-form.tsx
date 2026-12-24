@@ -13,6 +13,7 @@ export function EnquiryReviewForm({
   note: string | null
 }) {
   const [message, setMessage] = useState<string | null>(note)
+  const [current, setCurrent] = useState(status)
   const [pending, setPending] = useState(false)
   const key = useRef<string | null>(null)
 
@@ -32,7 +33,8 @@ export function EnquiryReviewForm({
       const payload = await response.json().catch(() => null) as { message?: string } | null
       if (response.ok) {
         key.current = null
-        setMessage(payload?.message ?? "Saved.")
+        setCurrent(next)
+        setMessage(payload?.message ?? (next === "resolved" ? "Marked resolved." : "Marked reviewed."))
         return
       }
       if (response.status < 500 && response.status !== 408 && response.status !== 429) key.current = null
@@ -50,11 +52,11 @@ export function EnquiryReviewForm({
     <form className="telloya-panel-card" aria-labelledby={headingId} onSubmit={event => event.preventDefault()}>
       <h2 id={headingId}>Your follow-up</h2>
       <p>
-        {status === "resolved"
-          ? "You marked this enquiry resolved."
-          : status === "reviewed"
-            ? "You marked this enquiry reviewed."
-            : "Mark this enquiry once you have looked at it. This does not book a visit or promise a call back."}
+        {current === "resolved"
+          ? "You marked this enquiry resolved. You can still add a note."
+          : current === "reviewed"
+            ? "You marked this enquiry reviewed. Mark it resolved when the follow-up is finished."
+            : "Mark this enquiry reviewed after you have looked at it, then resolved when your follow-up is finished. This does not book a visit or promise a call back."}
       </p>
       <label htmlFor={noteId}>Follow-up note, optional</label>
       <textarea id={noteId} name="note" maxLength={500} rows={3} defaultValue={note ?? ""} />

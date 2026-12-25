@@ -236,7 +236,32 @@ describe("My Products", () => {
     expect(active.querySelector("a")).toHaveTextContent("Open dashboard")
     expect(active.querySelector("a")).toHaveAttribute("href", "/portal/telloya")
     expect(active.textContent).not.toMatch(/Service setup|Continue setup|View progress/)
-    expect(active.textContent).toMatch(/Authorised DEV operational testing/)
+    expect(active.textContent).not.toMatch(/Authorised DEV operational testing/)
+    cleanup()
+    vi.stubEnv("VERCEL_ENV", "preview")
+    render(<ProductsView products={presentProducts({
+      recovery,
+      guard,
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: {
+        status: "ready",
+        services: [{
+          reference: "VC-26-AB2347",
+          businessName: "ABC Plumbing",
+          plan: "Growth",
+          financialStatus: "verified",
+          operationalStatus: "active",
+        }],
+      },
+    })} />)
+    expect(tile("Telloya").textContent).toMatch(/Authorised DEV operational testing/)
     cleanup()
     render(<ProductsView products={presentProducts({
       recovery,

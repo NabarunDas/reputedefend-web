@@ -65,8 +65,14 @@ describe("portal chrome decision", () => {
   it("denies a Telloya query when the commercial phase is unknown", async () => {
     headerBag.pathname = "/portal/payments"
     headerBag.product = "telloya"
-    state.mockResolvedValue({ phase: "unknown", setupReferences: [], dashboardPreview: false })
+    state.mockResolvedValue({ phase: "unknown", setupReferences: [], dashboardPreview: false, entitlementKnown: true })
     await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ telloyaResolved: true, telloyaEntitled: false })
+  })
+
+  it("does not treat a failed entitlement read as a Telloya denial", async () => {
+    headerBag.pathname = "/portal/telloya"
+    state.mockResolvedValue({ phase: "unknown", setupReferences: [], dashboardPreview: false, entitlementKnown: false })
+    await expect(resolvePortalChromeDecision()).resolves.toMatchObject({ telloyaResolved: false, telloyaEntitled: false, phase: "unknown" })
   })
 
   it("uses the loaded offer product when a direct proposal URL has no product query", async () => {

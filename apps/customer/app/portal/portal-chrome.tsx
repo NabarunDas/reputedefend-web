@@ -41,8 +41,19 @@ function useNarrowDrawer() {
 }
 
 function asNavState(value: TelloyaNavState | TelloyaNavPhase): TelloyaNavState {
-  if (typeof value === "string") return { phase: value, setupReferences: [], dashboardPreview: false }
-  return { ...value, dashboardPreview: value.dashboardPreview === true }
+  if (typeof value === "string") {
+    return {
+      phase: value,
+      setupReferences: [],
+      dashboardPreview: false,
+      entitlementKnown: value !== "unknown",
+    }
+  }
+  return {
+    ...value,
+    dashboardPreview: value.dashboardPreview === true,
+    entitlementKnown: value.entitlementKnown !== false,
+  }
 }
 
 /**
@@ -130,6 +141,7 @@ function PortalChromeFrame({
     phase: presentation.phase,
     setupReferences: presentation.setupReferences,
     dashboardPreview: presentation.dashboardPreview,
+    entitlementKnown: presentation.phase !== "unknown" || decision.telloyaResolved || held.telloyaResolved,
   }
 
   useEffect(() => {
@@ -142,7 +154,7 @@ function PortalChromeFrame({
       adopt({
         pathname,
         requestedProduct: requested,
-        telloyaResolved: true,
+        telloyaResolved: allowed || state.entitlementKnown === true,
         telloyaEntitled: allowed,
         phase: state.phase,
         setupReferences: state.setupReferences,
@@ -153,7 +165,7 @@ function PortalChromeFrame({
       adopt({
         pathname,
         requestedProduct: requested,
-        telloyaResolved: true,
+        telloyaResolved: false,
         telloyaEntitled: false,
         phase: "unknown",
         setupReferences: [],

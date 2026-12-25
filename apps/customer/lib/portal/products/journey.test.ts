@@ -101,6 +101,22 @@ describe("Telloya product journey", () => {
       telloyaServices: { status: "unavailable" },
     }))[2]
     expect(card.actions[0]).toMatchObject({ label: "Try Setup Centre again", kind: "view_setup", href: "/portal/onboarding/setup" })
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    const alreadyActive = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: { status: "unavailable" },
+    }))[2]
+    expect(alreadyActive.statusLabel).toBe("Active")
+    expect(alreadyActive.actions[0]).toMatchObject({ kind: "open_workspace", href: "/portal/telloya" })
+    expect(alreadyActive.actions.some(action => action.label === "Try Setup Centre again")).toBe(false)
+    expect(alreadyActive.unavailableReason).toBeNull()
     expect(card.actions.map(action => action.label)).toContain("Contact support")
     const offer = card.actions.findIndex(action => action.kind === "view_accepted_offer")
     if (offer >= 0) expect(offer).toBeGreaterThan(0)
@@ -127,8 +143,34 @@ describe("Telloya product journey", () => {
     expect(card.actions.some(action => action.kind === "view_setup")).toBe(false)
     expect(card.actions.map(action => action.label)).not.toContain("View progress")
     expect(card.statusLabel).toBe("Active")
-    expect(card.context).toMatch(/Authorised DEV operational testing/)
     expect(card.context).not.toMatch(/Service setup/i)
+    vi.stubEnv("VERCEL_ENV", "preview")
+    const dev = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: { status: "ready", services: [service({ operationalStatus: "active" })] },
+    }))[2]
+    expect(dev.context).toMatch(/Authorised DEV operational testing/)
+    vi.stubEnv("VERCEL_ENV", "production")
+    const production = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: { status: "ready", services: [service({ operationalStatus: "active" })] },
+    }))[2]
+    expect(production.context).not.toMatch(/Authorised DEV operational testing/)
+    vi.stubEnv("VERCEL_ENV", "")
   })
 
   it("starts setup for a paid subscription that has not begun onboarding", () => {
@@ -236,5 +278,62 @@ describe("Telloya product journey", () => {
       services: [service({ operationalStatus: "active" })],
       workspaceEnabled: true,
     })).toBe("/portal/telloya")
+  })
+
+  it("labels mixed active and setup locations as partially active and never labels non-active mixes that way", () => {
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED", "true")
+    const mixedActive = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: {
+            status: "setup",
+            locations: [
+              { locationName: "High Street", status: "active", nextStep: null },
+              { locationName: "Depot", status: "setup", nextStep: "Continue setup." },
+            ],
+          },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: {
+        status: "ready",
+        services: [
+          service({ operationalStatus: "active" }),
+          service({ reference: "VC-26-CD5678", businessName: "ABC Plumbing", operationalStatus: "setup_started" }),
+        ],
+      },
+    }))[2]
+    expect(mixedActive.statusLabel).toBe("Partially active")
+    expect(mixedActive.actions.some(action => action.kind === "open_workspace")).toBe(true)
+    expect(mixedActive.actions.some(action => action.kind === "view_setup")).toBe(true)
+
+    const mixedSuspended = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: {
+            status: "setup",
+            locations: [
+              { locationName: "High Street", status: "suspended", nextStep: null },
+              { locationName: "Depot", status: "setup", nextStep: "Continue setup." },
+            ],
+          },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: {
+        status: "ready",
+        services: [
+          service({ operationalStatus: "suspended" }),
+          service({ reference: "VC-26-CD5678", businessName: "ABC Plumbing", operationalStatus: "setup_started" }),
+        ],
+      },
+    }))[2]
+    expect(mixedSuspended.statusLabel).not.toBe("Partially active")
+    expect(mixedSuspended.statusLabel).toBe("Status varies by location")
   })
 })

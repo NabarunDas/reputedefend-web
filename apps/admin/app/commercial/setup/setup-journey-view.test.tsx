@@ -153,6 +153,70 @@ describe("customer setup journey", () => {
     expect(screen.queryByText("No command opened")).toBeNull()
   })
 
+  it("does not label a production-lane active service as DEV testing", () => {
+    render(<SetupJourneyView
+      item={item({
+        operationalStatus: "active",
+        nextAction: "Manage live service",
+        customerDisplay: "Service active",
+      })}
+      requestedStage={null}
+      flags={{ ...flags, providerLane: "production" }}
+    />)
+    expect(screen.getByText("Active")).toBeTruthy()
+    expect(screen.queryByText("Active for DEV testing")).toBeNull()
+    expect(screen.queryByText(/authorised DEV testing, not production/)).toBeNull()
+    expect(screen.getAllByText(/This service is active/).length).toBeGreaterThan(0)
+  })
+
+  it("does not say activation stays closed for an already activated service", () => {
+    render(<SetupJourneyView
+      item={item({
+        operationalStatus: "active",
+        nextAction: "Manage live service",
+        customerDisplay: "Service active",
+        activationReadiness: {
+          activationPermitted: false,
+          blocker: "live_activation_closed",
+          requirements: [{
+            id: "dev_grant",
+            label: "DEV operational grant",
+            status: "outstanding",
+            explanation: "A named DEV grant is required before this location can admit calls.",
+          }],
+        },
+      })}
+      requestedStage="activation"
+      flags={flags}
+    />)
+    expect(screen.getByText("1 operational requirements outstanding.")).toBeTruthy()
+    expect(screen.queryByText("1 requirements outstanding. Activation stays closed.")).toBeNull()
+    expect(screen.queryByText("Requirements outstanding. Activation stays closed.")).toBeNull()
+  })
+
+  it("does not mark onboarding complete for a suspension before activation", () => {
+    render(<SetupJourneyView
+      item={item({
+        operationalStatus: "suspended",
+        nextAction: "Confirm business preferences",
+        customerDisplay: "Setup in progress",
+        checklist: [
+          { key: "payment", label: "Payment", state: "complete" },
+          { key: "preferences", label: "Preferences", state: "planned" },
+          { key: "agent", label: "Agent", state: "planned" },
+          { key: "number", label: "Number", state: "planned" },
+          { key: "test", label: "Test", state: "planned" },
+          { key: "activation", label: "Activation", state: "planned" },
+        ],
+      })}
+      requestedStage={null}
+      flags={flags}
+    />)
+    expect(screen.queryByText("Onboarding complete")).toBeNull()
+    expect(screen.getByText(/Onboarding is not complete/)).toBeTruthy()
+    expect(screen.queryByText(/Do not begin onboarding again/)).toBeNull()
+  })
+
   it("keeps activation and recovery controls when activation is the current stage", () => {
     const locationId = "a033a000-0000-4000-8000-000000000021"
     render(<SetupJourneyView

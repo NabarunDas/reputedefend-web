@@ -2,6 +2,7 @@ import type { CustomerDashboard } from "@/lib/portal/cases/parse"
 import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import type { OnboardingRead, OnboardingRequestView } from "@/lib/portal/onboarding/types"
 import { telloyaWorkspaceEnabled } from "@/lib/portal/telloya/flag"
+import { telloyaDevTestingNotice } from "@/lib/portal/telloya/lane"
 import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { discoverAction, requestAccessAction } from "./enquiry"
@@ -149,7 +150,6 @@ const PROGRESS_HREF = telloyaJourneyHref("/portal/onboarding")
 const SETUP_HREF = "/portal/onboarding/setup"
 const WORKSPACE_HREF = "/portal/telloya"
 const ACCOUNT_HREF = "/portal/account"
-const DEV_TESTING_NOTICE = "Authorised DEV operational testing. This is not an unrestricted production telephone service."
 const SUSPENDED_NOTICE = "This service is suspended. Historical calls, enquiries, usage and billing remain available."
 const GUARD_PACKAGE_STEP = "Included in your package. Monitoring setup is pending."
 const GUARD_ALLOCATION_STEP = "Guard monitoring is not active from this bundle."
@@ -570,7 +570,7 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
   }
   const contextParts = [
     lines ? sentence(lines) : null,
-    statuses.includes("active") || statuses.includes("pilot") ? DEV_TESTING_NOTICE : null,
+    statuses.includes("active") || statuses.includes("pilot") ? telloyaDevTestingNotice() : null,
     statuses.includes("suspended") && !statuses.includes("active") ? SUSPENDED_NOTICE : null,
   ]
   const endedActions = cancelledOnly ? [viewAccount()] : []
@@ -742,8 +742,16 @@ function serviceContext(services: readonly TelloyaServiceRecord[]): string | nul
  * Payment and setup come from the handover projection, not from a next-step sentence
  * and not from an accepted offer on its own. A failed handover read leaves the card unchanged.
  */
+function operationalEntitlement(card: ProductCard): boolean {
+  return card.statusLabel === STATUS_LABEL.active
+    || card.statusLabel === STATUS_LABEL.pilot
+    || card.statusLabel === STATUS_LABEL.suspended
+    || card.statusLabel === "Partially active"
+}
+
 function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | undefined): ProductCard {
   if (services?.status === "unavailable") {
+    if (operationalEntitlement(card) && telloyaWorkspaceEnabled()) return card
     const retained = card.actions.filter(action => action.kind !== "complete_payment" && action.kind !== "review_offer" && action.kind !== "view_setup")
     return {
       ...card,
@@ -851,19 +859,19 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
     ...card,
     group: "yours",
     status: workspaceOpen ? "open" : "exploring",
-    statusLabel: live.length > 0 && verifiedSetup.length > 0
+    statusLabel: live.length > 0 && (verifiedSetup.length > 0 || suspended.length > 0)
       ? "Partially active"
       : live.length > 0
         ? "Active"
         : suspended.length > 0 && verifiedSetup.length > 0
-          ? "Partially active"
+          ? "Status varies by location"
           : suspended.length > 0
             ? "Suspended"
             : "Setup in progress",
     context: (() => {
       const place = serviceContext(described)
       const notice = live.length > 0
-        ? DEV_TESTING_NOTICE
+        ? telloyaDevTestingNotice()
         : suspended.length > 0 && live.length === 0
           ? SUSPENDED_NOTICE
           : null

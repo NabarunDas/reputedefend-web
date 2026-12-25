@@ -56,7 +56,7 @@ export const resolvePortalChromeDecision = cache(async (): Promise<PortalChromeD
   return {
     pathname,
     requestedProduct,
-    telloyaResolved: true,
+    telloyaResolved: telloyaEntitled || state.entitlementKnown === true,
     telloyaEntitled,
     phase: state.phase,
     setupReferences: state.setupReferences,

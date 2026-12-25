@@ -187,6 +187,52 @@ describe("portal chrome presentation", () => {
     expect(presented.shellPath).toBe("/portal/cases")
   })
 
+  it("keeps Telloya chrome after activation and suspension across workspace and shared URLs", () => {
+    for (const phase of ["operational", "history"] as const) {
+      for (const pathname of ["/portal/telloya", "/portal/telloya/calls", "/portal/telloya/enquiries", "/portal/telloya/usage"]) {
+        const granted = decision({ pathname, telloyaResolved: true, telloyaEntitled: true, phase })
+        const presented = presentPortalChrome({
+          pathname,
+          requested: null,
+          decision: granted,
+          held: granted,
+        })
+        expect(presented.phase).toBe(phase)
+        expect(presented.shellPath).toBe(pathname)
+        expect(presented.pendingVerification).toBe(false)
+      }
+      const messages = decision({ pathname: "/portal/messages", requestedProduct: "telloya", telloyaResolved: true, telloyaEntitled: true, phase })
+      const shared = presentPortalChrome({
+        pathname: "/portal/messages",
+        requested: "telloya",
+        decision: messages,
+        held: messages,
+      })
+      expect(shared.product).toBe("telloya")
+      expect(shared.phase).toBe(phase)
+      const account = decision({ pathname: "/portal/account", requestedProduct: "telloya", telloyaResolved: true, telloyaEntitled: true, phase })
+      const accountChrome = presentPortalChrome({
+        pathname: "/portal/account",
+        requested: "telloya",
+        decision: account,
+        held: account,
+      })
+      expect(accountChrome.product).toBe("telloya")
+      expect(accountChrome.phase).toBe(phase)
+    }
+  })
+
+  it("does not fall back to the generic account shell when a Telloya read is still unresolved", () => {
+    const unresolved = presentPortalChrome({
+      pathname: "/portal/telloya",
+      requested: null,
+      decision: decision({ pathname: "/portal/telloya" }),
+      held: decision({ pathname: "/portal/telloya" }),
+    })
+    expect(unresolved.shellPath).toBe("/portal/telloya")
+    expect(unresolved.pendingVerification).toBe(true)
+  })
+
   it("clears Telloya chrome when the fresh read denies it", () => {
     const denied = presentPortalChrome({
       pathname: "/portal/telloya",

@@ -16,6 +16,7 @@ import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
+import { telloyaDevTestingNotice } from "@/lib/portal/telloya/lane"
 
 function when(value: string) {
   try {
@@ -303,6 +304,9 @@ export function TelloyaOverviewView({
       ? { href: "/portal/onboarding/setup", label: "View setup" }
       : null
   const meta = [data.planLabel, data.periodLabel].filter(Boolean).join(" · ")
+  const activeNotice = !review && (data.status === "active" || data.status === "pilot")
+    ? (data.status === "pilot" && data.nextAction ? data.nextAction : telloyaDevTestingNotice())
+    : null
 
   return (
     <div className="telloya-page telloya-home">
@@ -314,13 +318,7 @@ export function TelloyaOverviewView({
           <p className="telloya-home-status">{data.statusLabel}</p>
           {active && data.receptionistName ? <p>Receptionist · {data.receptionistName}</p> : null}
           {review ? <p>Live activity and usage are unavailable until this service is activated.</p> : null}
-          {!review && (data.status === "active" || data.status === "pilot") ? (
-            <p>
-              {data.status === "pilot" && data.nextAction
-                ? data.nextAction
-                : "Authorised DEV operational testing. This is not an unrestricted production telephone service."}
-            </p>
-          ) : null}
+          {activeNotice ? <p>{activeNotice}</p> : null}
           {!review && !active && data.nextAction ? <p>{data.nextAction}</p> : null}
           {!review && data.status === "suspended" && !data.nextAction ? <p>This Telloya service is suspended. New calls are paused. Historical calls, enquiries and usage remain available.</p> : null}
           {bannerAction ? <PortalLink className="ty-primary" href={bannerAction.href}>{bannerAction.label}</PortalLink> : null}

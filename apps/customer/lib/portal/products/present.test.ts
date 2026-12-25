@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { CustomerCaseRow, CustomerDashboard } from "@/lib/portal/cases/parse"
 import type { OnboardingRequestView } from "@/lib/portal/onboarding/types"
 import { presentProducts, type ProductCard, type ProductKey, type ProductSources } from "./present"
@@ -75,6 +75,8 @@ function labels(card: ProductCard) {
 }
 
 describe("product launcher", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   it("lists three services and does not treat a sign-in or a case as a subscription", () => {
     const cards = presentProducts(sources())
     expect(cards.map(card => card.key)).toEqual(["recovery", "guard", "telloya"])
@@ -703,8 +705,36 @@ describe("product launcher", () => {
     expect(tile(active, "telloya").actions.map(action => action.label)).not.toContain("Open dashboard")
     expect(tile(active, "telloya").actions.map(action => action.label)).not.toContain("View progress")
     expect(tile(active, "telloya").context).not.toMatch(/Service setup/i)
-    expect(tile(active, "telloya").context).toMatch(/Authorised DEV operational testing/)
-    expect(tile(active, "telloya").context).toMatch(/not an unrestricted production telephone service/)
+    expect(tile(active, "telloya").context).not.toMatch(/Authorised DEV operational testing/)
+
+    vi.stubEnv("VERCEL_ENV", "preview")
+    const activeDev = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "Harbour Bakery",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      onboarding: { status: "ready", requests: [progress({ stage: "ready", statusLabel: "Ready for use" })] },
+    }))
+    expect(tile(activeDev, "telloya").context).toMatch(/Authorised DEV operational testing/)
+    expect(tile(activeDev, "telloya").context).toMatch(/not an unrestricted production telephone service/)
+    vi.stubEnv("VERCEL_ENV", "production")
+    const activeProduction = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "Harbour Bakery",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+    }))
+    expect(tile(activeProduction, "telloya").statusLabel).toBe("Active")
+    expect(tile(activeProduction, "telloya").context).not.toMatch(/Authorised DEV operational testing/)
+    vi.stubEnv("VERCEL_ENV", "")
 
     vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
     const open = presentProducts(sources({

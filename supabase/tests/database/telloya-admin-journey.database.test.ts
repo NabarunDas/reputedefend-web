@@ -68,8 +68,8 @@ describe("Telloya admin journey migration", () => {
       containsDataChange: true,
       safeToReplay: false,
     })
-    expect(migrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     const privileges = await rows<{ role: string; allowed: boolean }>(

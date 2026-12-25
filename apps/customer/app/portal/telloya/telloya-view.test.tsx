@@ -98,10 +98,10 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText("Used")).toBeTruthy()
     expect(screen.getByText("Allowance")).toBeTruthy()
     expect(screen.getByText("Remaining")).toBeTruthy()
-    expect(screen.getByLabelText(/of included minutes used/)).toBeTruthy()
-    expect(screen.getAllByText("26").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("120").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("94").length).toBeGreaterThan(0)
+    expect(screen.getByLabelText(/of included allowance used/)).toBeTruthy()
+    expect(screen.getAllByText("26 min").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("120 min").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("94 min").length).toBeGreaterThan(0)
     expect(screen.getByText(/Completed/)).toBeTruthy()
     expect(screen.queryByText(/Open Calls for the list/)).toBeNull()
 
@@ -206,9 +206,9 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
 
     rerender(<TelloyaUsageViewPanel data={telloyaUsageFixture("active")} />)
-    expect(screen.getByText("94")).toBeTruthy()
+    expect(screen.getByText("94 min")).toBeTruthy()
     expect(document.body.innerHTML).not.toMatch(/provider_call_ref|recording|transcript/i)
-    expect(screen.getByRole("img", { name: /22% of included minutes used/i })).toBeTruthy()
+    expect(screen.getByRole("img", { name: /22% of included allowance used/i })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Additional usage" })).toBeTruthy()
     expect(screen.getByText("25p per minute")).toBeTruthy()
     expect(screen.getByText("£10.00")).toBeTruthy()
@@ -221,13 +221,15 @@ describe("Telloya workspace views", () => {
           ...telloyaUsageFixture("active"),
           usedMinutes: 124,
           remainingMinutes: 0,
+          usedSeconds: 7440,
+          remainingSeconds: 0,
           overageOptIn: false,
           overageCapMinor: null,
           notes: ["Minutes recorded above the allowance are not charged."],
         }}
       />,
     )
-    expect(screen.getByText(/124 minutes recorded, 4 above the included allowance/i)).toBeTruthy()
+    expect(screen.getByText(/124 min recorded, 4 min above the included allowance/i)).toBeTruthy()
     expect(screen.getByText(/Another call waits for a new allowance/i)).toBeTruthy()
     expect(screen.getByText(/A call already connected can finish/i)).toBeTruthy()
     expect(screen.getByText(/No charge is taken here/i)).toBeTruthy()
@@ -239,6 +241,8 @@ describe("Telloya workspace views", () => {
           ...telloyaUsageFixture("active"),
           usedMinutes: 121,
           remainingMinutes: 0,
+          usedSeconds: 7260,
+          remainingSeconds: 0,
         }}
       />,
     )
@@ -371,7 +375,7 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText("Suspended")).toBeTruthy()
     expect(screen.getAllByText(/New calls are paused/).length).toBeGreaterThan(0)
     expect(screen.getByText("2 calls this period")).toBeTruthy()
-    expect(screen.getByText("26 of 120 minutes")).toBeTruthy()
+    expect(screen.getByText("26 min of 120 min")).toBeTruthy()
     expect(screen.queryByText(/still being set up/)).toBeNull()
     expect(screen.queryByRole("link", { name: "Continue in Setup Centre" })).toBeNull()
     expect(screen.queryByRole("link", { name: "View setup" })).toBeNull()
@@ -422,12 +426,41 @@ describe("Telloya workspace views", () => {
     )
     expect(screen.getByText("21 Dec 2026–21 Jan 2027")).toBeTruthy()
     expect(screen.getByText("AI receptionist allowance")).toBeTruthy()
-    expect(screen.getByText("300")).toBeTruthy()
+    expect(screen.getByText("300 min")).toBeTruthy()
     expect(screen.getAllByText("Not recorded yet").length).toBeGreaterThan(0)
     expect(screen.getByRole("heading", { name: "Managed Business Number routing" })).toBeTruthy()
     expect(screen.getByText("Mobile routing allowance")).toBeTruthy()
-    expect(screen.getByText("1,000")).toBeTruthy()
+    expect(screen.getByText("1000 min")).toBeTruthy()
     expect(screen.getByText(/separate from AI receptionist minutes/)).toBeTruthy()
+  })
+
+  it("shows leftover seconds on AI and mobile routing allowances", () => {
+    render(
+      <TelloyaUsageViewPanel
+        data={{
+          ...telloyaUsageFixture("active"),
+          usedMinutes: 1,
+          remainingMinutes: 118,
+          includedSeconds: 7200,
+          usedSeconds: 90,
+          remainingSeconds: 7110,
+          connectionMethod: "managed_business_number",
+          routingIncludedMinutes: 1000,
+          routingUsedMinutes: 0,
+          routingRemainingMinutes: 999,
+          routingIncludedSeconds: 60_000,
+          routingUsedSeconds: 15,
+          routingRemainingSeconds: 59_985,
+        }}
+      />,
+    )
+    expect(screen.getByText("120 min")).toBeTruthy()
+    expect(screen.getAllByText("1 min 30 sec").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("118 min 30 sec").length).toBeGreaterThan(0)
+    expect(screen.getByText("1000 min")).toBeTruthy()
+    expect(screen.getByText("15 sec")).toBeTruthy()
+    expect(screen.getByText("999 min 45 sec")).toBeTruthy()
+    expect(screen.getByRole("img", { name: /1% of included allowance used/i })).toBeTruthy()
   })
 
   it("counts only new and reviewed recent enquiries as awaiting follow-up", () => {

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { appliedMigrationHead, chainAfter, findMigration, pendingMigrations } from "../recovery/manifest"
+import { appliedMigrationHead, chainAfter, findMigration, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import {
   installTelloyaCatalogueFixture,
@@ -36,7 +36,7 @@ describe("Telloya commercial migration chain", () => {
     const pending = pendingMigrations()
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
-    expect(pending).toEqual([])
+    expect(pending.map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,

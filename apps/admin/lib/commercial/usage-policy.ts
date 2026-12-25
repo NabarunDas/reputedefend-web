@@ -3,9 +3,9 @@
  * A dashboard warning is not this check. This module does not create a Stripe
  * charge, invoice, or subscription, and it does not place a call.
  *
- * Partial minutes are REVIEW_BEFORE_CHARGE. The proposed customer-facing rule
- * rounds provider-confirmed seconds up to the next whole minute and prices
- * that minute at the accepted integer rate. No charge is created here.
+ * Customer allowance consumption uses confirmed seconds. Partial minutes
+ * remain REVIEW_BEFORE_CHARGE only for the proposed overage price review.
+ * That review does not consume the included allowance and creates no charge.
  */
 
 export const TELLOYA_OVERAGE_RATE_MINOR = 25

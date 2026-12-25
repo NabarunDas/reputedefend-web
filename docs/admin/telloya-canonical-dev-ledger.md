@@ -18,13 +18,14 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 
 | Fact | Value |
 | --- | --- |
-| Repository canonical versions | 189 |
-| Latest repository version | `20261225240000` |
-| `pendingMigrations()` | empty |
+| Repository canonical versions | 190 |
+| Latest applied repository version | `20261225240000` |
+| Latest repository version | `20261226010000` |
+| `pendingMigrations()` | `20261226010000_telloya_usage_seconds_metering_v1.sql` until independently applied |
 | Hosted canonical DEV ledger entries | 190 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-Every repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The eight files previously listed as pending were already applied and must not be replayed:
+Do not apply `20261226010000` to hosted DEV or Production from this change. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The eight files previously listed as pending were already applied and must not be replayed:
 
 - `20261224200000`
 - `20261225120000`

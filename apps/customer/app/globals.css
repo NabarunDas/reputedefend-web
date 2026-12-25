@@ -6046,10 +6046,10 @@ button.login-text-action:disabled {
 
 .telloya-usage-facts dd {
   font-family: var(--font-display), sans-serif;
-  font-size: clamp(1.2rem, 1.8vw, 1.7rem);
+  font-size: clamp(1.05rem, 1.6vw, 1.55rem);
   font-weight: 800;
   letter-spacing: -0.03em;
-  line-height: 1.15;
+  line-height: 1.2;
   overflow-wrap: normal;
   word-break: normal;
   hyphens: none;
@@ -6090,7 +6090,7 @@ button.login-text-action:disabled {
   display: grid;
   gap: 1rem 1.25rem;
   grid-template-columns: minmax(0, 1fr) minmax(11rem, 12.5rem);
-  align-items: center;
+  align-items: start;
 }
 
 .telloya-usage-hero-copy {
@@ -6100,13 +6100,21 @@ button.login-text-action:disabled {
 }
 
 .telloya-usage-hero .telloya-usage-ring {
-  grid-row: 1 / span 2;
+  grid-row: 1;
   grid-column: 2;
 }
 
 .telloya-usage-facts {
-  grid-column: 1;
+  grid-column: 1 / -1;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.telloya-usage-facts > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.telloya-usage-facts dd {
+  white-space: nowrap;
 }
 
 .telloya-usage-ring {
@@ -6298,6 +6306,10 @@ button.login-text-action:disabled {
   .telloya-cinematic-mobile { display: block; }
   .telloya-cinematic-media img { object-position: center 30%; opacity: 0.36; }
   .telloya-facts > div { grid-template-columns: minmax(0, 1fr); }
+  .telloya-usage-facts,
+  .telloya-usage-lines {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (min-width: 641px) {

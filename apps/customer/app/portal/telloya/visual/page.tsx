@@ -182,6 +182,8 @@ export default async function TelloyaVisualPage({
         ...telloyaUsageFixture("active"),
         usedMinutes: 124,
         remainingMinutes: 0,
+        usedSeconds: 7440,
+        remainingSeconds: 0,
         overageOptIn: false,
         overageCapMinor: null,
         notes: [
@@ -194,11 +196,33 @@ export default async function TelloyaVisualPage({
           ...telloyaUsageFixture("active"),
           usedMinutes: 121,
           remainingMinutes: 0,
+          usedSeconds: 7260,
+          remainingSeconds: 0,
           notes: [
             "Used minutes reflect eligible customer calls after recorded corrections.",
             "Accepted additional minutes may still allow another call. This page does not take a payment.",
           ],
         }
+      : params.meter === "seconds"
+        ? {
+            ...telloyaUsageFixture("active"),
+            usedMinutes: 1,
+            remainingMinutes: 118,
+            includedSeconds: 7200,
+            usedSeconds: 90,
+            remainingSeconds: 7110,
+            connectionMethod: "managed_business_number" as const,
+            routingIncludedMinutes: 1000,
+            routingUsedMinutes: 0,
+            routingRemainingMinutes: 999,
+            routingIncludedSeconds: 60_000,
+            routingUsedSeconds: 15,
+            routingRemainingSeconds: 59_985,
+            notes: [
+              "AI receptionist used 1 min 30 sec of 120 min. Remaining 118 min 30 sec.",
+              "Mobile routing used 15 sec of 1000 min. Remaining 999 min 45 sec.",
+            ],
+          }
       : telloyaUsageFixture(fixture)
   if (view === "usage") return <>{banner}<TelloyaUsageViewPanel data={usage} /></>
   if (view === "settings") return <>{banner}<TelloyaSettingsViewPanel data={telloyaSettingsFixture(fixture)} /></>

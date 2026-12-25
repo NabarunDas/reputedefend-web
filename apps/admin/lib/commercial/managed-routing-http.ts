@@ -83,6 +83,9 @@ export type PresentedManagedRoutingDecision = {
   usedMinutes: number | null
   reservedMinutes: number | null
   includedMinutes: number | null
+  usedSeconds: number | null
+  reservedSeconds: number | null
+  includedSeconds: number | null
 }
 
 function text(value: unknown): string | null {
@@ -123,6 +126,9 @@ function closed(input: {
     usedMinutes: null,
     reservedMinutes: null,
     includedMinutes: null,
+    usedSeconds: null,
+    reservedSeconds: null,
+    includedSeconds: null,
   }
 }
 
@@ -147,6 +153,9 @@ export function presentManagedRoutingDecision(input: {
   const usedMinutes = integer(rpc.usedMinutes)
   const reservedMinutes = integer(rpc.reservedMinutes)
   const includedMinutes = integer(rpc.includedMinutes)
+  const usedSeconds = integer(rpc.usedSeconds)
+  const reservedSeconds = integer(rpc.reservedSeconds)
+  const includedSeconds = integer(rpc.includedSeconds)
   const controlledTest = rpc.controlledTest === true
 
   if (rpc.status === "denied") {
@@ -168,6 +177,9 @@ export function presentManagedRoutingDecision(input: {
     usedMinutes,
     reservedMinutes,
     includedMinutes,
+    usedSeconds,
+    reservedSeconds,
+    includedSeconds,
     subscriptionId,
     disconnectConnectedCall: false as const,
     controlledTest,
@@ -313,5 +325,8 @@ export function decisionHttpBody(presented: PresentedManagedRoutingDecision): Re
     usedMinutes: presented.usedMinutes,
     reservedMinutes: presented.reservedMinutes,
     includedMinutes: presented.includedMinutes,
+    usedSeconds: presented.usedSeconds,
+    reservedSeconds: presented.reservedSeconds,
+    includedSeconds: presented.includedSeconds,
   }
 }

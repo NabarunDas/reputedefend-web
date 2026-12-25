@@ -38,7 +38,23 @@ describe("managed routing decision", () => {
     expect(decideManagedRouting({ ...base, connectionMethod: "existing_forwarding" }).decision).toBe("ai_receptionist")
   })
 
-  it("warns at 80 percent and 100 percent", () => {
+  it("warns at 80 percent and 100 percent of included seconds", () => {
     expect(routingWarningThresholds(1000)).toEqual({ warn: 800, exhausted: 1000 })
+    expect(routingWarningThresholds(60_000)).toEqual({ warn: 48_000, exhausted: 60_000 })
+  })
+
+  it("admits a short remaining allowance without rounding it up to a whole minute", () => {
+    expect(decideManagedRouting({
+      ...base,
+      routingUsedSeconds: 59_985,
+      routingIncludedSeconds: 60_000,
+      reservedSeconds: 0,
+    }).decision).toBe("ring_mobile")
+    expect(decideManagedRouting({
+      ...base,
+      routingUsedSeconds: 60_000,
+      routingIncludedSeconds: 60_000,
+      reservedSeconds: 0,
+    }).decision).toBe("ai_receptionist")
   })
 })

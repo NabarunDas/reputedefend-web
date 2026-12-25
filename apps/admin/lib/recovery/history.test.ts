@@ -29,10 +29,11 @@ const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}
 // versions, including the three foundation files). That is the correct remote
 // history for a local rehearsal. Current canonical DEV
 // (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 189
-// repository versions plus the separate DEV-only infrastructure row
+// applied repository versions plus the separate DEV-only infrastructure row
 // 20261223232003, which is not in this synthetic chain. Historical
 // profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
-// is not the current canonical DEV database. pendingMigrations() is empty.
+// is not the current canonical DEV database. pendingMigrations() contains
+// 20261226010000_telloya_usage_seconds_metering_v1.sql until independently applied.
 // 20261224180000 is applied and must not be replayed. Production remains at
 // SEC-08 and is NOT represented by this synthetic ledger.
 const healthyRemote: RemoteMigration[] = appliedChain.map(entry => ({
@@ -55,7 +56,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending).toEqual([])
+    expect(pending.map(entry => entry.version)).toEqual(["20261226010000"])
     expect(healthyRemote.slice(-48).map(entry => entry.version)).toEqual([
       "20261205010000",
       "20261207010000",

@@ -57,6 +57,9 @@ describe("managed routing HTTP contract", () => {
         usedMinutes: 10,
         reservedMinutes: 1,
         includedMinutes: 1000,
+        usedSeconds: 601,
+        reservedSeconds: 15,
+        includedSeconds: 60_000,
         disconnectConnectedCall: false,
       },
     })
@@ -68,8 +71,16 @@ describe("managed routing HTTP contract", () => {
       destinationMobileE164: destination,
       admitAi: false,
       disconnectConnectedCall: false,
+      usedSeconds: 601,
+      reservedSeconds: 15,
+      includedSeconds: 60_000,
     })
-    expect(decisionHttpBody(presented).subscriptionId).toBe(subscriptionId)
+    expect(decisionHttpBody(presented)).toMatchObject({
+      subscriptionId,
+      usedSeconds: 601,
+      reservedSeconds: 15,
+      includedSeconds: 60_000,
+    })
   })
 
   it("allows AI only when routing allowance is exhausted", () => {

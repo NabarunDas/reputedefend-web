@@ -2,10 +2,12 @@
  * Repository migration chain, in the order a rebuild applies it.
  *
  * Current verified state (2026-12-25): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). All 189 repository
- * migration versions are applied there. pendingMigrations() is empty.
- * Hosted ledger count is 190 because of a separate DEV-only infrastructure
- * entry, recorded in apps/admin/lib/recovery/canonical-dev.ts, not here.
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 189 repository
+ * migration versions are applied there through 20261225240000.
+ * pendingMigrations() contains 20261226010000_telloya_usage_seconds_metering_v1.sql
+ * until independently applied. Hosted ledger count is 190 because of a
+ * separate DEV-only infrastructure entry, recorded in
+ * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
  * not the current target of the three develop Preview applications.
  *
@@ -3052,6 +3054,23 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.commercial_connection_projection_managed_v1",
     },
   },
+  {
+    // Source-only until independently applied. Do not apply from this change.
+    // Customer AI and Managed Business Number allowances consume eligible
+    // seconds. Historical usage rows are not rewritten. Provider ceil-minutes
+    // stay on the raw routing row. Automated overage charging stays disabled.
+    version: "20261226010000",
+    filename: "20261226010000_telloya_usage_seconds_metering_v1.sql",
+    step: "Telloya usage seconds metering",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya usage seconds metering",
+      probe: "admin_private.telloya_managed_routing_used_seconds_v1",
+    },
+  },
 ]
 
 /**
@@ -3063,10 +3082,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Current verified state (2026-12-25): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 190 entries, latest canonical version
- * `20261225240000`. Repository chain 189 versions. pendingMigrations() empty.
- * Extra hosted entry `20261223232003` is DEV-only infrastructure provenance
- * and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 190 entries, latest applied version
+ * `20261225240000`. Repository chain 190 versions. pendingMigrations() contains
+ * `20261226010000_telloya_usage_seconds_metering_v1.sql` until independently
+ * applied. Extra hosted entry `20261223232003` is DEV-only infrastructure
+ * provenance and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.
  *
  * Historical observations (not the active gate): earlier comments recorded
  * ledger head `20261224180000` (entry 181) with eight pending files. Those
@@ -3380,7 +3400,7 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  */
 export const appliedMigrationHead = [...migrationChain].reverse().find(entry => entry.appliedToDev)!
 
-/** Migrations that exist in source review but have not reached canonical DEV. Currently empty. */
+/** Migrations that exist in source review but have not reached canonical DEV. */
 export function pendingMigrations(): MigrationEntry[] {
   return migrationChain.filter(entry => !entry.appliedToDev)
 }
@@ -3390,6 +3410,7 @@ export {
   CANONICAL_DEV_LEDGER,
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   HISTORICAL_PRODUCTION_HEAD,
+  PENDING_USAGE_SECONDS_METERING,
 } from "./canonical-dev"
 
 export function manifestFilenames(): string[] {

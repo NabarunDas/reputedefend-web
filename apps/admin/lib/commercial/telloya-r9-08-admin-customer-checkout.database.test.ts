@@ -16,7 +16,7 @@ import {
 import type { CommercialCheckoutPreparation } from "../../../../lib/payments/commercial-checkout-initiation"
 import { createFakePaymentProvider } from "../../../../lib/payments/fake"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { pendingMigrations } from "../recovery/manifest"
+import { pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import {
   installTelloyaCatalogueFixture,
@@ -336,7 +336,7 @@ function fakePrep(args: {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations()).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

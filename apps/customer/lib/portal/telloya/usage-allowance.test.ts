@@ -5,11 +5,17 @@ import { authorisedExtraMinutes, usageAllowanceNote } from "./usage-allowance"
 const base = telloyaUsageFixture("active")
 
 describe("usage allowance wording", () => {
-  it("keeps an accepted extra allowance open when the included minutes are shown as used", () => {
-    const note = usageAllowanceNote({ ...base, usedMinutes: 120, remainingMinutes: 0 })
+  it("keeps an accepted extra allowance open when the included seconds are used", () => {
+    const note = usageAllowanceNote({
+      ...base,
+      usedMinutes: 120,
+      remainingMinutes: 0,
+      usedSeconds: 7200,
+      remainingSeconds: 0,
+    })
     expect(authorisedExtraMinutes(base)).toBe(40)
     expect(note).toMatch(/Accepted additional minutes may still be available, up to 40 extra minutes/i)
-    expect(note).toMatch(/does not decide whether the next call can start/i)
+    expect(note).toMatch(/The included allowance is used/i)
     expect(note).toMatch(/A call already connected can finish/i)
     expect(note).toMatch(/No charge is taken here/i)
     expect(note).toMatch(/proposed figure/i)
@@ -17,7 +23,13 @@ describe("usage allowance wording", () => {
   })
 
   it("says another call can start while completed use is inside the accepted extra minutes", () => {
-    const note = usageAllowanceNote({ ...base, usedMinutes: 121, remainingMinutes: 0 })
+    const note = usageAllowanceNote({
+      ...base,
+      usedMinutes: 121,
+      remainingMinutes: 0,
+      usedSeconds: 7260,
+      remainingSeconds: 0,
+    })
     expect(note).toMatch(/still inside the accepted additional minutes/i)
     expect(note).toMatch(/Another call can start/i)
     expect(note).toMatch(/No charge is taken here/i)
@@ -29,11 +41,12 @@ describe("usage allowance wording", () => {
       ...base,
       usedMinutes: 121,
       remainingMinutes: 0,
+      usedSeconds: 7260,
+      remainingSeconds: 0,
       overageCapMinor: 25,
     })
     expect(authorisedExtraMinutes({ ...base, overageCapMinor: 25 })).toBe(1)
-    expect(note).toMatch(/shown at the accepted additional limit/i)
-    expect(note).toMatch(/cannot tell whether the next call can start/i)
+    expect(note).toMatch(/at the accepted additional limit/i)
     expect(note).toMatch(/proposed figure/i)
     expect(note).not.toMatch(/waits/i)
   })
@@ -43,6 +56,8 @@ describe("usage allowance wording", () => {
       ...base,
       usedMinutes: 122,
       remainingMinutes: 0,
+      usedSeconds: 7320,
+      remainingSeconds: 0,
       overageCapMinor: 25,
     })
     expect(note).toMatch(/above the accepted additional limit/i)
@@ -56,6 +71,8 @@ describe("usage allowance wording", () => {
       ...base,
       usedMinutes: 124,
       remainingMinutes: 0,
+      usedSeconds: 7440,
+      remainingSeconds: 0,
       overageOptIn: false,
       overageCapMinor: null,
     })
@@ -65,11 +82,13 @@ describe("usage allowance wording", () => {
     expect(note).not.toMatch(/proposed figure/i)
   })
 
-  it("withholds a decision when the included boundary may still hold unused seconds", () => {
+  it("withholds a decision when only whole minutes are known", () => {
     const note = usageAllowanceNote({
       ...base,
       usedMinutes: 120,
       remainingMinutes: 0,
+      usedSeconds: null,
+      remainingSeconds: null,
       overageOptIn: false,
       overageCapMinor: null,
     })
@@ -83,6 +102,8 @@ describe("usage allowance wording", () => {
       ...base,
       usedMinutes: 120,
       remainingMinutes: 0,
+      usedSeconds: 7200,
+      remainingSeconds: 0,
       overageOptIn: null,
       overageRateMinor: null,
       overageCapMinor: null,

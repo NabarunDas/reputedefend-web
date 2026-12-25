@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../../../../admin/lib/recovery/harness"
 import { syntheticPurchasingEstablishmentSql } from "../../../../admin/lib/commercial/purchasing-establishment.fixture"
-import { appliedMigrationHead, pendingMigrations } from "../../../../admin/lib/recovery/manifest"
+import { appliedMigrationHead, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../../../../admin/lib/recovery/manifest"
 
 const db = new PGlite()
 const alex = "a033a100-0000-4000-8000-0000000000a1"
@@ -34,7 +34,7 @@ async function rpc<T>(name: string, args: unknown[] = []): Promise<T> {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations()).toEqual([])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
   expect(appliedMigrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
   await preparePlatform(db)
   await applyChain(db)

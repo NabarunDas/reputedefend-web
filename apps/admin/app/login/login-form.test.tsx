@@ -5,10 +5,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LoginForm } from "./login-form"
 import "@testing-library/jest-dom/vitest"
 
+const turnstile = vi.hoisted(() => ({
+  waitForToken: vi.fn(async () => "admin-widget-token"),
+  reset: vi.fn(),
+}))
+vi.mock("../../../../lib/security/turnstile-widget", () => ({
+  TurnstileField: React.forwardRef(function MockTurnstile(_props: unknown, ref: React.ForwardedRef<{ waitForToken: () => Promise<string>; reset: () => void }>) {
+    React.useImperativeHandle(ref, () => ({
+      waitForToken: turnstile.waitForToken,
+      reset: turnstile.reset,
+    }))
+    return React.createElement("div", { "data-testid": "turnstile" })
+  }),
+}))
+
 const fetchMock = vi.fn()
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock)
   fetchMock.mockReset()
+  turnstile.waitForToken.mockReset()
+  turnstile.waitForToken.mockResolvedValue("admin-widget-token")
+  turnstile.reset.mockReset()
 })
 afterEach(() => {
   cleanup()
@@ -164,5 +181,44 @@ describe("admin login code entry", () => {
     await vi.waitFor(() => expect(input).toHaveValue(""))
     expect(slots().every(slot => slot.textContent === "")).toBe(true)
     expect(screen.getByRole("button", { name: "Send another code in 60s" })).toBeDisabled()
+  })
+
+  it("does not load the widget when Turnstile is disabled", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "Your code has been sent." }))
+    render(<LoginForm />)
+    expect(screen.queryByTestId("turnstile")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(turnstile.waitForToken).not.toHaveBeenCalled()
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({})
+  })
+
+  it("ignores a second click while the first OTP send is still waiting for Turnstile", async () => {
+    let release: (token: string) => void = () => {}
+    turnstile.waitForToken.mockReturnValue(new Promise<string>(resolve => { release = resolve }))
+    fetchMock.mockResolvedValue(jsonResponse({ message: "Your code has been sent." }))
+    render(<LoginForm turnstile={{ siteKey: "site-admin-live" }} />)
+    const send = screen.getByRole("button", { name: "Send sign-in code" })
+    fireEvent.click(send)
+    fireEvent.click(send)
+    expect(turnstile.waitForToken).toHaveBeenCalledTimes(1)
+    expect(fetchMock).not.toHaveBeenCalled()
+    release("admin-widget-token")
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+  })
+
+  it("sends a Turnstile token with OTP send and omits it from verify", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "Your code has been sent." }))
+    render(<LoginForm turnstile={{ siteKey: "site-admin-live" }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ turnstileToken: "admin-widget-token" })
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === "/auth/verify") return jsonResponse({ message: "That code is not valid." }, 401)
+      return jsonResponse({ message: "Your code has been sent." })
+    })
+    fireEvent.change(screen.getByLabelText("Eight-digit code"), { target: { value: "12345678" } })
+    await waitFor(() => expect(verifyCalls()).toHaveLength(1))
+    expect(JSON.parse(String(verifyCalls()[0][1].body))).toEqual({ code: "12345678" })
   })
 })

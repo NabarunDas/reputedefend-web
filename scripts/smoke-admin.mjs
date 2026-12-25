@@ -35,7 +35,10 @@ try {
     assert.match(policy, /default-src 'self'/)
     assert.match(policy, /connect-src 'self' https:\/\/\*\.amazonaws\.com/)
     assert.match(policy, /frame-ancestors 'none'/)
-    assert.match(policy, /frame-src 'none'/)
+    assert.match(policy, /frame-src https:\/\/challenges\.cloudflare\.com(?:;|$)/)
+    assert.match(policy, /script-src[^;]* https:\/\/challenges\.cloudflare\.com/)
+    assert.match(policy, /connect-src[^;]* https:\/\/challenges\.cloudflare\.com/)
+    assert.doesNotMatch(policy, /\*\.cloudflare\.com/)
     assert.match(policy, /script-src-attr 'none'/)
     assert.match(policy, /object-src 'none'/)
     assert.equal(
@@ -87,7 +90,7 @@ try {
     const response = await fetch(`${origin}${path}`, { redirect: "manual" })
     const policy = response.headers.get("content-security-policy") ?? ""
     assert.equal(policy.split("connect-src").length - 1, 1, path)
-    assert.match(policy, /connect-src 'self' https:\/\/\*\.amazonaws\.com https:\/\/api\.retellai\.com(?=;|$)/, path)
+    assert.match(policy, /connect-src 'self' https:\/\/\*\.amazonaws\.com https:\/\/challenges\.cloudflare\.com https:\/\/api\.retellai\.com(?=;|$)/, path)
     assert.doesNotMatch(policy, /wss:|stun:|turn:|https:\/\/\*\.retellai/, path)
     assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(self), geolocation=()", path)
     assert.match(policy, /default-src 'self'/, path)

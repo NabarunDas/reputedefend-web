@@ -38,6 +38,13 @@ import {
 import { portalSessionFromToken, type PortalSession } from "./session"
 import { telloyaWorkspaceEnabled } from "./telloya/flag"
 import { telloyaProviderLane } from "./telloya/lane"
+import {
+  TURNSTILE_ACTIONS,
+  readTurnstileToken,
+  verifyTurnstileToken,
+  withoutTurnstileToken,
+  type TurnstileAction,
+} from "../../../../lib/security/turnstile"
 
 const refused = (http = 401) =>
   NextResponse.json({ message: PORTAL_UNAVAILABLE }, { status: http, headers: privateResponseHeaders })
@@ -70,6 +77,23 @@ function deadlinesFrom(session: PortalSession): PortalDeadlines | null {
 
 function sessionEnded() {
   return NextResponse.json({ message: SESSION_ENDED }, { status: 401, headers: privateResponseHeaders })
+}
+
+const LOGIN_START_BODY_LIMIT = 4096
+const LOGIN_RESEND_BODY_LIMIT = 3072
+
+function captchaReply(message: string, status: number, invited = false) {
+  return NextResponse.json({ message }, { status, headers: invited ? invitedResponseHeaders : privateResponseHeaders })
+}
+
+async function requireTurnstile(action: TurnstileAction, body: Record<string, unknown> | null, invited = false) {
+  const challenge = await verifyTurnstileToken({
+    app: "customer",
+    action,
+    token: readTurnstileToken(body),
+  })
+  if (challenge.ok) return null
+  return captchaReply(challenge.message, challenge.status, invited)
 }
 
 async function readJson(request: NextRequest, limit: number) {
@@ -155,8 +179,10 @@ async function sendTrustedOtp(email: string, pendingHash: string, confirmRpc = "
 export async function startLogin(request: NextRequest) {
   if (!portalAvailable()) return refused(404)
   if (!originOk(request) || !jsonRequest(request)) return refused()
-  const body = await readJson(request, 2048)
-  if (!body || !exactKeys(body, ["email"])) return refused()
+  const body = await readJson(request, LOGIN_START_BODY_LIMIT)
+  if (!body || !exactKeys(withoutTurnstileToken(body), ["email"])) return refused()
+  const blocked = await requireTurnstile(TURNSTILE_ACTIONS.customerLogin, body)
+  if (blocked) return blocked
   const email = normalizePortalEmail(body.email)
   if (!email) return NextResponse.json({ message: PORTAL_EMAIL_INVALID }, { status: 400, headers: privateResponseHeaders })
   const pending = newToken()
@@ -175,8 +201,10 @@ export async function startLogin(request: NextRequest) {
 export async function resendLogin(request: NextRequest) {
   if (!portalAvailable()) return refused(404)
   if (!originOk(request) || !jsonRequest(request)) return refused()
-  const body = await readJson(request, 256)
-  if (!body || !exactKeys(body, [])) return refused()
+  const body = await readJson(request, LOGIN_RESEND_BODY_LIMIT)
+  if (!body || !exactKeys(withoutTurnstileToken(body), [])) return refused()
+  const blocked = await requireTurnstile(TURNSTILE_ACTIONS.customerLoginResend, body)
+  if (blocked) return blocked
   const pending = request.cookies.get(portalPendingCookieName())?.value
   if (!validToken(pending)) return loginAccepted()
   try {
@@ -261,9 +289,11 @@ function invitedCookies(request: NextRequest) {
 export async function startInvitedLogin(request: NextRequest) {
   if (!invitedLoginAvailable()) return invitedClosed(404)
   if (!originOk(request) || !jsonRequest(request)) return invitedClosed()
-  const body = await readJson(request, 2048)
+  const body = await readJson(request, LOGIN_START_BODY_LIMIT)
   const token = typeof body?.token === "string" ? body.token : undefined
-  if (!body || !exactKeys(body, ["token"]) || !validToken(token)) return invitedUnavailable()
+  if (!body || !exactKeys(withoutTurnstileToken(body), ["token"]) || !validToken(token)) return invitedUnavailable()
+  const blocked = await requireTurnstile(TURNSTILE_ACTIONS.customerInvite, body, true)
+  if (blocked) return blocked
   const pending = newToken()
   const invitationHash = tokenHash(token)
   if (pending === token) return invitedUnavailable()
@@ -284,9 +314,11 @@ export async function startInvitedLogin(request: NextRequest) {
 export async function resendInvitedLogin(request: NextRequest) {
   if (!invitedLoginAvailable()) return invitedClosed(404)
   if (!originOk(request) || !jsonRequest(request)) return invitedClosed()
-  const body = await readJson(request, 256)
+  const body = await readJson(request, LOGIN_RESEND_BODY_LIMIT)
   const cookies = invitedCookies(request)
-  if (!body || !exactKeys(body, []) || !cookies) return invitedUnavailable()
+  if (!body || !exactKeys(withoutTurnstileToken(body), []) || !cookies) return invitedUnavailable()
+  const blocked = await requireTurnstile(TURNSTILE_ACTIONS.customerInviteResend, body, true)
+  if (blocked) return blocked
   try {
     const started = await backend().rpc<LoginStart>("customer_portal_begin_invited_resend_v1", {
       p_pending_hash: tokenHash(cookies.pending),

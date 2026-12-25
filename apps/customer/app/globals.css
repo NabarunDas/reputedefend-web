@@ -4818,6 +4818,16 @@ main.customer-main .auth-card {
   margin: 0.35rem 0 0;
 }
 
+.turnstile-field {
+  margin: 0.45rem 0 0.15rem;
+}
+
+.turnstile-field p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .login-email-field {
   position: relative;
 }

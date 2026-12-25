@@ -1,9 +1,11 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ADMIN_OTP_DIGITS } from "@/lib/auth/otp"
+import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "../../../../lib/security/turnstile-public"
+import { TurnstileField, type TurnstileFieldHandle } from "../../../../lib/security/turnstile-widget"
 import { OtpInput } from "./otp-input"
 
-export function LoginForm() {
+export function LoginForm({ turnstile }: { turnstile?: { siteKey: string } } = {}) {
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState("")
   const [busy, setBusy] = useState(false)
@@ -12,6 +14,7 @@ export function LoginForm() {
   const codeInput = useRef<HTMLInputElement>(null)
   const busyRef = useRef(false)
   const autoSubmitted = useRef<string | null>(null)
+  const turnstileRef = useRef<TurnstileFieldHandle>(null)
   useEffect(() => {
     if (!cooldown) return
     const timer = setTimeout(() => setCooldown(value => value - 1), 1000)
@@ -25,7 +28,16 @@ export function LoginForm() {
     setMessage("")
     let refocus = false
     try {
-      const response = await fetch(`/auth/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action === "verify" ? { code } : {}) })
+      let payload: Record<string, unknown> = action === "verify" ? { code } : {}
+      if (action === "send" && turnstile?.siteKey) {
+        const token = await turnstileRef.current?.waitForToken() ?? ""
+        if (!token) {
+          setMessage(TURNSTILE_USER_MESSAGE.retry)
+          return
+        }
+        payload = { [TURNSTILE_TOKEN_FIELD]: token }
+      }
+      const response = await fetch(`/auth/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
       const data = await response.json()
       setMessage(data.message)
       if (response.ok && action === "verify") {
@@ -43,15 +55,17 @@ export function LoginForm() {
         setMessage("A sign-in code has been sent to the registered admin email.")
       }
       if (response.status === 429 && action === "send") setCooldown(60)
+      if (action === "send") turnstileRef.current?.reset()
     } catch {
       setMessage("We couldn’t reach the server. Check your connection and try again.")
       if (action === "verify") refocus = true
+      if (action === "send") turnstileRef.current?.reset()
     } finally {
       busyRef.current = false
       setBusy(false)
       if (refocus) codeInput.current?.focus()
     }
-  }, [code])
+  }, [code, turnstile])
   useEffect(() => {
     if (!sent || code.length !== ADMIN_OTP_DIGITS) {
       if (code.length !== ADMIN_OTP_DIGITS) autoSubmitted.current = null
@@ -69,6 +83,9 @@ export function LoginForm() {
       <p id="code-help" className="muted">Use your latest code within 10 minutes. You have five attempts.</p>
       <button type="submit" disabled={busy || code.length !== ADMIN_OTP_DIGITS}>{busy ? "Please wait…" : "Sign in"}</button>
     </form>}
+    {turnstile?.siteKey ? (
+      <TurnstileField ref={turnstileRef} siteKey={turnstile.siteKey} action={TURNSTILE_ACTIONS.adminLogin} className="turnstile-field" />
+    ) : null}
     <button type="button" className={sent ? "secondary" : ""} disabled={busy || cooldown > 0} onClick={() => void submit("send")}>
       {cooldown > 0 ? `Send another code in ${cooldown}s` : busy ? "Please wait…" : sent ? "Send another code" : "Send sign-in code"}
     </button>

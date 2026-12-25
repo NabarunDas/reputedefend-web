@@ -12,6 +12,8 @@ import { telloyaPlans, relaunchGuardAddon, managedBusinessNumberAddon, overagePo
 import type { TelloyaEnquiryConnectionPreference, TelloyaEnquiryForwardingSupport } from "@/lib/managed-business-number"
 import { sendTelloyaLeadConversion } from "@/lib/analytics"
 import { ENQUIRY_FETCH_TIMEOUT_MS, enquiryFetchTimedOut } from "@/lib/enquiry-http"
+import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "@shared/security/turnstile-public"
+import { TurnstileField, type TurnstileFieldHandle } from "@shared/security/turnstile-widget"
 
 type PlanTierInterest = TelloyaPlanTier | ""
 type EnquiryPathway = "advice" | "detailed"
@@ -206,12 +208,14 @@ export function TelloyaEnquiryForm({
   initialGuardInterested = false,
   initialRequestIntent = "",
   initialConnectionPreference = "",
+  turnstile,
 }: { 
   capabilities?: TelloyaEnquiryCapabilities; 
   initialPlanTier?: PlanTierInterest;
   initialGuardInterested?: boolean;
   initialRequestIntent?: "personalised-demo" | "";
   initialConnectionPreference?: TelloyaEnquiryConnectionPreference;
+  turnstile?: { siteKey: string }
 }) {
   const submissionEnabled = capabilities?.submissionEnabled ?? false
   const managedNumberEnabled = capabilities?.managedBusinessNumberEnabled === true
@@ -242,6 +246,8 @@ export function TelloyaEnquiryForm({
   const submissionKeyRef = useRef("")
   const lastPayloadRef = useRef("")
   const submittingRef = useRef(false)
+  const turnstileRef = useRef<TurnstileFieldHandle>(null)
+  const turnstileAction = demoRequest ? TURNSTILE_ACTIONS.telloyaDemo : TURNSTILE_ACTIONS.telloyaEnquiry
   const [focusKey, setFocusKey] = useState(0)
   const focusWhat = useRef<"heading" | "summary" | "success">("heading")
 
@@ -415,7 +421,9 @@ export function TelloyaEnquiryForm({
   async function submitEnquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submittingRef.current) return
+    submittingRef.current = true
     if (!demoRequest && step < 2) {
+      submittingRef.current = false
       continueToNext()
       return
     }
@@ -427,6 +435,7 @@ export function TelloyaEnquiryForm({
       setDeliveryError(false)
       setStatusText("Please correct the highlighted fields before submitting.")
       requestFocus("summary")
+      submittingRef.current = false
       return
     }
 
@@ -459,10 +468,10 @@ export function TelloyaEnquiryForm({
       setStatus("idle")
       setStatusText("Please correct the highlighted fields before submitting.")
       requestFocus("summary")
+      submittingRef.current = false
       return
     }
 
-    submittingRef.current = true
     let persisted = false
     setStatus("loading")
     setDeliveryError(false)
@@ -555,6 +564,18 @@ export function TelloyaEnquiryForm({
     payload.submissionKey = submissionKeyRef.current
 
     try {
+      if (turnstile?.siteKey) {
+        const token = await turnstileRef.current?.waitForToken() ?? ""
+        if (!token) {
+          setStatus("idle")
+          setDeliveryError(true)
+          setStatusText(TURNSTILE_USER_MESSAGE.retry)
+          requestFocus("summary")
+          return
+        }
+        Object.assign(payload, { [TURNSTILE_TOKEN_FIELD]: token })
+      }
+
       const res = await fetch("/api/telloya/enquiry", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -610,7 +631,10 @@ export function TelloyaEnquiryForm({
       )
       requestFocus("summary")
     } finally {
-      if (!persisted) submittingRef.current = false
+      if (!persisted) {
+        submittingRef.current = false
+        turnstileRef.current?.reset()
+      }
     }
   }
 
@@ -1352,6 +1376,15 @@ export function TelloyaEnquiryForm({
               </span>
             </label>
             {errors.privacyAccepted && <p id={`${formId}-privacyAccepted-error`} className={styles.error}>{errors.privacyAccepted}</p>}
+            {turnstile?.siteKey ? (
+              <TurnstileField
+                ref={turnstileRef}
+                siteKey={turnstile.siteKey}
+                action={turnstileAction}
+                theme="dark"
+                className={styles.turnstile}
+              />
+            ) : null}
           </div>
         )}
       </div>

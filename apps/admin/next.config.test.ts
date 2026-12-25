@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { retellSignallingOrigin, turnstileChallengeOrigin } from "../../lib/security/content-security-policy.mjs"
 
 type NextConfigLike = {
   poweredByHeader: boolean
@@ -55,7 +56,7 @@ describe("Admin response headers", () => {
       expect(rule.headers.map(header => header.key)).toEqual(["Permissions-Policy", "Content-Security-Policy"])
       expect(rule.headers[0]).toEqual({ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" })
       const policy = rule.headers[1]?.value ?? ""
-      expect(policy).toContain("connect-src 'self' https://*.amazonaws.com https://api.retellai.com")
+      expect(policy).toContain(`connect-src 'self' https://*.amazonaws.com ${turnstileChallengeOrigin} ${retellSignallingOrigin}`)
       expect(policy).not.toContain("wss:")
       expect(policy).not.toContain("stun:")
       expect(policy.match(/https:\/\/api\.retellai\.com/g)).toEqual(["https://api.retellai.com"])
@@ -69,10 +70,11 @@ describe("Admin response headers", () => {
     expect(customerPolicy).not.toContain("retellai")
   })
 
-  it("restricts content to the same origin, with the presigned upload and public logo as the only exceptions", async () => {
+  it("restricts content to the same origin, with upload, logo and Turnstile as the only exceptions", async () => {
     // Every directive except images must match the customer app. Admin also
     // allows the public ProfileRelaunch logo so a sandboxed email preview can
     // show the stored HTML. No other external image host is permitted.
+    // Turnstile is allowed on both apps as an exact challenge origin.
     const admin = await headerMap(adminConfig)
     const customer = await headerMap(customerConfig)
     const directives = Object.fromEntries(
@@ -90,13 +92,15 @@ describe("Admin response headers", () => {
       expect(directives[name]).toBe(value)
     }
     expect(directives["default-src"]).toBe("default-src 'self'")
-    expect(directives["connect-src"]).toBe("connect-src 'self' https://*.amazonaws.com")
+    expect(directives["connect-src"]).toBe(`connect-src 'self' https://*.amazonaws.com ${turnstileChallengeOrigin}`)
+    expect(directives["frame-src"]).toBe(`frame-src ${turnstileChallengeOrigin}`)
     expect(directives["frame-ancestors"]).toBe("frame-ancestors 'none'")
     expect(directives["object-src"]).toBe("object-src 'none'")
     expect(directives["form-action"]).toBe("form-action 'self'")
-    expect(directives["script-src"]).toBe("script-src 'self' 'unsafe-inline'")
+    expect(directives["script-src"]).toBe(`script-src 'self' 'unsafe-inline' ${turnstileChallengeOrigin}`)
     expect(directives["script-src-attr"]).toBe("script-src-attr 'none'")
     expect(admin["Content-Security-Policy"]).not.toContain("unsafe-eval")
+    expect(admin["Content-Security-Policy"]).not.toContain("*.cloudflare.com")
     expect(admin["Content-Security-Policy"]).not.toMatch(/google|stripe|unsafe-eval/)
   })
 

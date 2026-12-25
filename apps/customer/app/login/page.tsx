@@ -1,4 +1,5 @@
 import { portalAvailable } from "@/lib/portal/config"
+import { turnstileBrowserConfig } from "../../../../lib/security/turnstile"
 import { LoginClient } from "./login-client"
 
 export const metadata = { title: "Sign in" }
@@ -17,5 +18,6 @@ export default async function LoginPage({
   const query = searchParams ? await searchParams : {}
   const ended = query.ended
   const sessionEnded = ended === "security" || (Array.isArray(ended) && ended.includes("security"))
-  return <LoginClient sessionEnded={sessionEnded} />
+  const turnstile = turnstileBrowserConfig("customer")
+  return <LoginClient sessionEnded={sessionEnded} turnstile={turnstile.enabled ? { siteKey: turnstile.siteKey } : undefined} />
 }

@@ -43,10 +43,13 @@ describe("Telloya receptionist review email", () => {
       locationName: "Oakfield Garage",
       reviewHref,
     })
-    expect(rendered?.text).toContain("Your Telloya receptionist for Oakfield Garage is ready")
-    expect(rendered?.text).not.toContain("Oakfield Garage (Oakfield Garage)")
-    expect(rendered?.html).not.toContain("Oakfield Garage (Oakfield Garage)")
-    expect(rendered?.text.split(TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF).length - 1).toBe(1)
+    expect(rendered).not.toBeNull()
+    if (!rendered) return
+    expect(rendered.text).toContain("Your Telloya receptionist for Oakfield Garage is ready")
+    expect(rendered.text).not.toContain("Oakfield Garage (Oakfield Garage)")
+    expect(rendered.html).not.toContain("Oakfield Garage (Oakfield Garage)")
+    expect(rendered.text.split(TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF)).toHaveLength(2)
+    expect(rendered.html.split(TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF)).toHaveLength(2)
   })
 
   it("keeps a generic greeting when the customer name is missing", () => {

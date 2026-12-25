@@ -150,6 +150,7 @@ export const setupActionIds = [
   "register_number",
   "record_forwarding",
   "prepare_managed_routing",
+  "verify_managed_routing",
   "start_controlled_test",
   "verify_controlled_test",
   "record_demonstration",
@@ -227,18 +228,6 @@ function managedRoutingPrepared(item: { managedNumberProgress?: SetupActionInput
   return !!progress && progress.destinationRecorded && progress.assignedRecorded
 }
 
-function controlledTestStarted(item: SetupActionInput): boolean {
-  if (checklistComplete(item, "test")) return true
-  const progress = item.testProgress
-  if (!progress) return false
-  return progress.passedCount > 0
-    || progress.reviewCount > 0
-    || progress.failedCount > 0
-    || progress.pendingCount > 0
-    || (progress.awaitingCount ?? 0) > 0
-    || progress.locations.some(location => location.status !== "needed")
-}
-
 export function isManagedBusinessNumber(item: { connectionMethod?: SetupActionInput["connectionMethod"] }): boolean {
   return item.connectionMethod === "managed_business_number"
 }
@@ -302,19 +291,27 @@ function laterAction(item: SetupActionInput): SetupAction {
   if (!checklistComplete(item, "agent")) {
     return described("record_receptionist", "configuration", "configuration", "Record the receptionist configuration", "Record the manually configured Retell agent. Recording it does not provision or activate the service.")
   }
-  if (!allocationRecorded(item)) {
-    return described("register_number", "number", "number", "Register the telephone number", "Register the number that already exists. Allocation is not proof of a live service.")
-  }
   if (isManagedBusinessNumber(item)) {
-    if (!managedRoutingPrepared(item) && !controlledTestStarted(item)) {
+    if (!managedRoutingPrepared(item)) {
       return described(
         "prepare_managed_routing",
         "forwarding",
         "routing",
         "Prepare managed number routing",
-        "Record the destination mobile and assigned business number for Telloya-managed telephony. This is not customer call forwarding, does not mark the location ready, and does not activate the receptionist. A controlled receptionist test can start once the number is allocated.",
+        "Record the destination mobile and the dedicated Managed Business Number customers will call. This is not customer call forwarding, does not require a separate Retell conversation-test number, does not mark the location ready, and does not activate the receptionist.",
       )
     }
+    if (item.managedNumberProgress?.testResult !== "passed") {
+      return described(
+        "verify_managed_routing",
+        "testing",
+        "routing",
+        "Verify managed routing",
+        "Verify VoIPline/Asterisk admission against the dedicated Managed Business Number, then open a 30-minute routing test from an authorised caller. Do not allocate a separate Retell conversation-test number. Live answering stays off.",
+      )
+    }
+  } else if (!allocationRecorded(item)) {
+    return described("register_number", "number", "number", "Register the telephone number", "Register the number that already exists. Allocation is not proof of a live service.")
   } else if (!forwardingRecorded(item)) {
     const progress = item.forwardingProgress
     const explanation = progress
@@ -322,7 +319,7 @@ function laterAction(item: SetupActionInput): SetupAction {
       : "Forwarding progress is missing, so this step stays outstanding. A completed number allocation is not forwarding instructions."
     return described("record_forwarding", "forwarding", "forwarding", "Record forwarding instructions", explanation)
   }
-  if (!checklistComplete(item, "test")) {
+  if (!isManagedBusinessNumber(item) && !checklistComplete(item, "test")) {
     const progress = item.testProgress
     const awaiting = !!progress && ((progress.awaitingCount ?? 0) > 0 || progress.locations.some(location => location.status === "awaiting_qa"))
     if (progress && awaiting && progress.pendingCount === 0 && progress.reviewCount === 0) {
@@ -563,7 +560,11 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
   return { current, stages }
 }
 
-function checklistState(item: Pick<SetupQueueItem, "checklist">, id: SetupStageId): "complete" | "planned" | null {
+function checklistState(item: Pick<SetupQueueItem, "checklist"> & { connectionMethod?: SetupActionInput["connectionMethod"]; managedNumberProgress?: SetupActionInput["managedNumberProgress"] }, id: SetupStageId): "complete" | "planned" | null {
+  if (isManagedBusinessNumber(item)) {
+    if (id === "number") return item.managedNumberProgress?.assignedRecorded ? "complete" : "planned"
+    if (id === "testing") return item.managedNumberProgress?.testResult === "passed" ? "complete" : "planned"
+  }
   const key = checklistKey[id]
   if (!key) return null
   const step = item.checklist.find(entry => entry.key === key)
@@ -592,7 +593,7 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
   if (id === "configuration" && state === "complete") return "Receptionist configuration is recorded."
   if (id === "number" && state === "complete") {
     return isManagedBusinessNumber(item)
-      ? "The Retell receptionist number is recorded for conversation tests. It is not the dedicated Managed Business Number and it is not live answering."
+      ? "The dedicated Managed Business Number is recorded. It is the customer-facing DID, not a separate Retell conversation-test number, and it is not live answering."
       : "A telephone number is recorded. It is not yet the live answering number."
   }
   if (id === "forwarding") {
@@ -604,7 +605,11 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
     if (!item.forwardingProgress) return "Forwarding has not been recorded."
     return `${item.forwardingProgress.sharedCount} of ${item.forwardingProgress.locationCount} locations have shared instructions.`
   }
-  if (id === "testing" && state === "complete") return "The controlled internal test is recorded. That is not the customer’s demonstration or acceptance of the configured service."
+  if (id === "testing" && state === "complete") {
+    return isManagedBusinessNumber(item)
+      ? "The 30-minute managed routing test is recorded. That is not the customer’s demonstration, acceptance, or live answering."
+      : "The controlled internal test is recorded. That is not the customer’s demonstration or acceptance of the configured service."
+  }
   if (id === "demonstration" && state === "complete") return "Customer approval is recorded for the current configuration."
   if (id === "demonstration") return "The customer demonstration follows the internal test."
   if (id === "connection") return "Telephone connection verification follows customer approval. It does not turn the receptionist on."

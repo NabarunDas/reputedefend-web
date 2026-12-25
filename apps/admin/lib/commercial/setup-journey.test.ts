@@ -485,6 +485,32 @@ describe("Telloya setup journey", () => {
     })).command).toBe("forwarding")
   })
 
+  it("does not require a Retell conversation-test number for managed business numbers", () => {
+    const unallocated = item({
+      nextAction: "Record provider and number allocation",
+      connectionMethod: "managed_business_number",
+      checklist: laterChecklist("planned"),
+      allocationProgress: allocation(0, 1),
+      forwardingProgress: forwarding(0, 1),
+    })
+    const action = resolveSetupAction(unallocated)
+    expect(action.id).toBe("prepare_managed_routing")
+    expect(action.command).toBe("routing")
+    expect(action.explanation).toMatch(/does not require a separate Retell/i)
+    expect(action.explanation).toMatch(/not customer call forwarding/i)
+  })
+
+  it("still requires number allocation for existing-forwarding Twilio journeys", () => {
+    const action = resolveSetupAction(item({
+      nextAction: "Record provider and number allocation",
+      connectionMethod: "existing_forwarding",
+      checklist: laterChecklist("planned"),
+      allocationProgress: allocation(0, 1),
+    }))
+    expect(action.id).toBe("register_number")
+    expect(action.command).toBe("number")
+  })
+
   it("replaces customer forwarding with managed-number routing after allocation", () => {
     const allocated = item({
       nextAction: "Record forwarding instructions",
@@ -508,7 +534,7 @@ describe("Telloya setup journey", () => {
     expect(journey.stages.find(stage => stage.id === "testing")?.state).toBe("pending")
   })
 
-  it("allows a managed-number controlled test without shared customer forwarding", () => {
+  it("opens VoIPline verification instead of a Retell conversation test", () => {
     const prepared = item({
       nextAction: "Start controlled receptionist test",
       connectionMethod: "managed_business_number",
@@ -518,15 +544,18 @@ describe("Telloya setup journey", () => {
       managedNumberProgress: {
         destinationRecorded: true,
         assignedRecorded: true,
-        configurationStatus: "pending",
+        configurationStatus: "configured",
         testResult: "pending",
       },
     })
     const action = resolveSetupAction(prepared)
-    expect(action.id).toBe("start_controlled_test")
-    expect(action.command).toBe("test")
+    expect(action.id).toBe("verify_managed_routing")
+    expect(action.command).toBe("routing")
+    expect(action.explanation).toMatch(/VoIPline\/Asterisk/i)
+    expect(action.explanation).toMatch(/Do not allocate a separate Retell/i)
     const journey = setupJourney(prepared)
     expect(journey.current).toBe("testing")
+    expect(journey.stages.find(stage => stage.id === "number")?.state).toBe("complete")
     expect(journey.stages.find(stage => stage.id === "forwarding")).toMatchObject({
       label: "Managed number routing",
       state: "complete",

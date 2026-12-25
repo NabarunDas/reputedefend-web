@@ -41,6 +41,7 @@ describe("managed routing ingest contract", () => {
     expect(event?.billableSeconds).toBe(61)
     expect(event?.carrierBillableSeconds).toBe(61)
     expect(event?.controlledTest).toBe(false)
+    expect(event?.retellConnected).toBe(false)
     expect(billableRoutingMinutes(61)).toBe(2)
     expect(parseManagedRoutingUsageEvent({ ...event, billableSeconds: -1 })).toBeNull()
   })
@@ -62,6 +63,26 @@ describe("managed routing ingest contract", () => {
       carrierBillableSeconds: 40,
       controlledTest: true,
       outcome: "accepted",
+      retellConnected: false,
     })
+  })
+
+  it("preserves boolean retellConnected and rejects a non-boolean value", () => {
+    const base = {
+      eventId: "evt_retell-1234",
+      subscriptionId: "11111111-1111-4111-8111-111111111111",
+      numberE164: "+447700900123",
+      billableSeconds: 25,
+      carrierBillableSeconds: 25,
+      controlledTest: true,
+      outcome: "ai",
+      startedAt: "2026-12-18T10:00:00.000Z",
+      endedAt: "2026-12-18T10:00:25.000Z",
+      callId: "call_retell_01",
+    }
+    expect(parseManagedRoutingUsageEvent({ ...base, retellConnected: true })?.retellConnected).toBe(true)
+    expect(parseManagedRoutingUsageEvent({ ...base, retellConnected: false })?.retellConnected).toBe(false)
+    expect(parseManagedRoutingUsageEvent({ ...base, retellConnected: "true" })).toBeNull()
+    expect(parseManagedRoutingUsageEvent({ ...base, retellConnected: 1 })).toBeNull()
   })
 })

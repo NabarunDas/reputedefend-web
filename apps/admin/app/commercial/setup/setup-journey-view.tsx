@@ -315,16 +315,18 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
   }
   if (stage === "number") {
     const progress = item.allocationProgress
-    return <>
-      <p>{item.connectionMethod === "managed_business_number"
-        ? progress
-          ? `${progress.recordedCount} Retell receptionist numbers recorded of ${progress.locationCount} locations. This is not the dedicated Managed Business Number.`
-          : "No Retell receptionist number is recorded. Record it separately from the dedicated Managed Business Number."
-        : progress
-          ? `${progress.recordedCount} numbers recorded of ${progress.locationCount} locations.`
-          : "No telephone number is recorded."}</p>
-      {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
-    </>
+    if (item.connectionMethod === "managed_business_number") {
+      const assigned = item.managedNumberProgress?.assignedRecorded
+      return <>
+        <p>{assigned
+          ? "The dedicated Managed Business Number is recorded. It is the customer-facing DID, not a separate Retell conversation-test number."
+          : "Record the dedicated Managed Business Number customers will call. Do not allocate a separate Retell conversation-test number for this customer."}</p>
+        <ManagedNumberSetupPanel item={item} />
+      </>
+    }
+    return <p>{progress
+      ? `${progress.recordedCount} numbers recorded of ${progress.locationCount} locations.`
+      : "No telephone number is recorded."}</p>
   }
   if (stage === "forwarding") {
     if (item.connectionMethod === "managed_business_number") {
@@ -337,6 +339,15 @@ function StageEvidence({ item, stage }: { item: SetupQueueItem; stage: SetupStag
     return <p>{progress ? `${progress.sharedCount} shared, ${progress.reviewCount} needing review, ${progress.draftCount} saved as draft, of ${progress.locationCount} locations.` : "No forwarding instructions are recorded."}</p>
   }
   if (stage === "testing") {
+    if (item.connectionMethod === "managed_business_number") {
+      const result = item.managedNumberProgress?.testResult
+      return <>
+        <p>{result === "passed"
+          ? "The 30-minute managed routing test is recorded. That is not customer acceptance or live answering."
+          : "Verify VoIPline/Asterisk admission against the dedicated DID, then open a 30-minute routing test. Record observed AI fallback, caller identity, and two-way audio against the completed calls. Do not run a Retell conversation test for this customer."}</p>
+        <ManagedNumberSetupPanel item={item} />
+      </>
+    }
     const progress = item.testProgress
     return <p>{progress ? `${progress.passedCount} passed, ${progress.failedCount} failed, ${progress.pendingCount} pending, of ${progress.locationCount} locations.` : "No controlled test is recorded."}</p>
   }
@@ -382,6 +393,9 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       : <Notice tone="blocked">Recording receptionist configuration is not enabled.</Notice>
   }
   if (command === "number") {
+    if (item.connectionMethod === "managed_business_number") {
+      return <ManagedRoutingCommand item={item} flags={flags} />
+    }
     return <>
       {flags.recordNumberAllocationEnabled
         ? <RecordNumberAllocation item={item} providerLane={lane} explainUnavailable />
@@ -389,7 +403,6 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
       {flags.releaseTestNumberEnabled && lane === "dev"
         ? <ReleaseTestNumber item={item} providerLane={lane} explainUnavailable />
         : null}
-      {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
     </>
   }
   if (command === "forwarding") {
@@ -402,12 +415,12 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   }
   if (command === "routing") return <ManagedRoutingCommand item={item} flags={flags} />
   if (command === "test") {
-    return <>
-      {item.connectionMethod === "managed_business_number" ? <ManagedNumberSetupPanel item={item} /> : null}
-      {flags.initiateAgentTestCallEnabled && lane
-        ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />
-        : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>}
-    </>
+    if (item.connectionMethod === "managed_business_number") {
+      return <ManagedRoutingCommand item={item} flags={flags} />
+    }
+    return flags.initiateAgentTestCallEnabled && lane
+      ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />
+      : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>
   }
   if (command === "verify") {
     return flags.verifyAgentTestCallEnabled && lane
@@ -426,13 +439,9 @@ function PrimaryCommand({ item, command, flags }: { item: SetupQueueItem; comman
   return <Notice tone="warning">This step has no form on this page. Reload the customer. Nothing was recorded.</Notice>
 }
 
-function ManagedRoutingCommand({ item, flags }: { item: SetupQueueItem; flags: SetupCommandFlags }) {
-  const lane = flags.providerLane
+function ManagedRoutingCommand({ item }: { item: SetupQueueItem; flags: SetupCommandFlags }) {
   return <>
-    <p>Telloya assigns and routes this dedicated Managed Business Number. It is not the Retell receptionist number used for conversation tests. Do not record customer call-forwarding instructions. Saving destination and assigned-number details does not mark telephone verification complete. Verification stays outstanding until the routing tests pass, and it does not activate the receptionist.</p>
+    <p>Telloya assigns and routes this dedicated Managed Business Number. It is the customer-facing DID. Do not allocate a separate Retell conversation-test number, and do not record customer call-forwarding instructions. Saving destination and assigned-number details does not mark telephone verification complete. Verify VoIPline/Asterisk admission against this DID, then open a 30-minute routing test. That does not activate the receptionist.</p>
     <ManagedNumberSetupPanel item={item} />
-    {flags.initiateAgentTestCallEnabled && lane
-      ? <InitiateAgentTestCall item={item} lane={lane} explainUnavailable />
-      : <Notice tone="blocked">The controlled receptionist test is not enabled.</Notice>}
   </>
 }

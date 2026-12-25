@@ -451,7 +451,9 @@ export function presentSetupCentre(
           : reviewState === "change_requested"
             ? "You asked for adjustments. The current review is preserved until a revised version is ready."
             : reviewState === "ready_for_review"
-              ? "A revised preference review is ready. Confirming this version does not turn the receptionist on. Earlier confirmations stay on record."
+              ? (preferenceReview?.reviewVersion ?? 1) > 1
+                ? "A revised preference review is ready. Confirming this version does not turn the receptionist on. Earlier confirmations stay on record."
+                : "A preference review is ready. Confirming this version does not turn the receptionist on."
               : reviewState === "preparing" || consultation?.status === "completed"
                 ? "Preferences being prepared from your answers and consultation."
                 : !reviewState && prefsComplete

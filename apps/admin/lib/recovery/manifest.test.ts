@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(true)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261225160000_telloya_managed_routing_admission_bind_v1.sql")
-    expect(migrationHead.version).toBe("20261225160000")
+    expect(migrationHead.filename).toBe("20261225200000_telloya_managed_routing_journey_v1.sql")
+    expect(migrationHead.version).toBe("20261225200000")
     expect(migrationHead.appliedToDev).toBe(false)
     const lifecycleSql = readFileSync(new URL("20261214120000_commercial_subscription_lifecycle_reads_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(lifecycleSql)).toBe(33275)
@@ -295,6 +295,41 @@ describe("the migration chain manifest", () => {
       category: "Telloya managed routing admission binding",
       probe: "public.telloya_managed_routing_open_test_v1",
     })
+    const verifySql = readFileSync(new URL("20261225180000_telloya_managed_routing_provider_verify_v1.sql", directory), "utf8")
+    expect(verifySql).toContain("telloya_managed_routing_verify_provider_v1")
+    expect(verifySql).toContain("asterisk_voipline_attested")
+    expect(verifySql).toContain("telloya_managed_routing_provider_verifications")
+    expect(verifySql).toContain("telloya_managed_routing_missing_prerequisites_v1")
+    expect(verifySql).not.toContain("phone_number_type")
+    expect(verifySql).toContain("Do not apply 20261225180000 to hosted DEV")
+    expect(verifySql).toContain("Do not apply 20261225180000 to Production")
+    expect(findMigration("20261225180000_telloya_managed_routing_provider_verify_v1.sql")?.verification).toEqual({
+      category: "Telloya managed routing provider verification",
+      probe: "public.telloya_managed_routing_verify_provider_v1",
+    })
+    const journeySql = readFileSync(new URL("20261225200000_telloya_managed_routing_journey_v1.sql", directory), "utf8")
+    expect(journeySql).toContain("telloya_managed_routing_test_evidence")
+    expect(journeySql).toContain("telloya_managed_routing_evidence_complete_v1")
+    expect(journeySql).toContain("current_receptionist_qa_passed_v1")
+    expect(journeySql).toContain("version_mismatch")
+    expect(journeySql).toContain("manufacture commercial_agent_test_evidence")
+    expect(journeySql).toContain("telloya_managed_number_setup_verified_shape")
+    expect(journeySql).toContain("telloya_managed_routing_confirm_observation_v1")
+    expect(journeySql).toContain("telloya_managed_routing_observed_calls_v1")
+    expect(journeySql).toContain("routingCalls")
+    expect(journeySql).toContain("retell_connected")
+    expect(journeySql).toContain("telloya_managed_routing_observation_confirmations")
+    expect(journeySql).toContain("eligibleFacets")
+    expect(journeySql).toContain("facet_call_mismatch")
+    expect(journeySql).toContain("started = ended - max(allowance, carrier, 0)")
+    expect(journeySql).toContain("current verified configuration")
+    expect(journeySql).toContain("Local receptionist configuration version and published Retell version are")
+    expect(journeySql).toContain("Do not apply 20261225200000 to hosted DEV")
+    expect(journeySql).toContain("Do not apply 20261225200000 to Production")
+    expect(findMigration("20261225200000_telloya_managed_routing_journey_v1.sql")?.verification).toEqual({
+      category: "Telloya managed routing journey",
+      probe: "public.telloya_managed_routing_evidence_v1",
+    })
     expect(findMigration("20261013153000_public_request_rate_limit_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261015230000_dev_stripe_one_shot_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261019163645_admin_journey_05_assessment_dev_v1.sql")?.appliedToDev).toBe(true)
@@ -307,7 +342,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql", "20261225180000_telloya_managed_routing_provider_verify_v1.sql", "20261225200000_telloya_managed_routing_journey_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -580,9 +615,17 @@ describe("the migration chain manifest", () => {
       category: "Telloya managed routing admission",
       probe: "public.telloya_managed_routing_admit_v1",
     })
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+    expect(findMigration("20261225160000_telloya_managed_routing_admission_bind_v1.sql")?.verification).toEqual({
       category: "Telloya managed routing admission binding",
       probe: "public.telloya_managed_routing_open_test_v1",
+    })
+    expect(findMigration("20261225180000_telloya_managed_routing_provider_verify_v1.sql")?.verification).toEqual({
+      category: "Telloya managed routing provider verification",
+      probe: "public.telloya_managed_routing_verify_provider_v1",
+    })
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya managed routing journey",
+      probe: "public.telloya_managed_routing_evidence_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

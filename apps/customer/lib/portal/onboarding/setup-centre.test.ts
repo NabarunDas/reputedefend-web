@@ -424,21 +424,50 @@ describe("presentSetupCentre", () => {
     expect(model.milestones.find(step => step.key === "preview")?.state).toBe("upcoming")
     expect(model.milestones.find(step => step.key === "consultation")?.detail).toMatch(/when that record is available/i)
     expect(model.milestones.find(step => step.key === "preview")?.detail).toMatch(/when that record is available/i)
+    expect(model.milestones.find(step => step.key === "telephone")?.state).not.toBe("complete")
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/part of the active service/)
+    expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/Your service is active/)
     expect(model.nextActionLabel).toBe("Service active")
   })
 
-  it("does not send a suspended service back through questionnaire onboarding", () => {
+  it("keeps dashboard access after activation while labelling the service as suspended", () => {
     const model = presentSetupCentre({
       ...base,
       operationalStatus: "suspended",
+      customerDisplay: "Service suspended",
       checklist: base.checklist.map(step => ({ ...step, state: "complete" as const })),
     }, confirmation)
-    expect(model.heroMode).toBe("active")
+    expect(model.heroMode).toBe("suspended")
     expect(model.showQuestionnaireIntro).toBe(false)
+    expect(model.workspaceHref).toBe("/portal/telloya")
     expect(model.primaryAction?.kind).toBe("workspace")
     expect(model.primaryAction?.href).toBe("/portal/telloya")
+    expect(model.primaryAction?.note).toMatch(/This service is suspended/)
+    expect(model.primaryAction?.note).not.toMatch(/Your service is active/)
     expect(model.nextActionLabel).toBe("Service suspended")
     expect(model.telephoneHelp).toBeNull()
+    expect(model.milestones.find(step => step.key === "telephone")?.state).not.toBe("complete")
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/part of the active service/)
+    expect(model.milestones.find(step => step.key === "activation")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "activation")?.detail).toMatch(/This service is suspended/)
+    expect(model.milestones.find(step => step.key === "activation")?.detail).not.toMatch(/Your service is active/)
+  })
+
+  it("does not present incomplete onboarding as complete when suspension happens before activation", () => {
+    const model = presentSetupCentre({
+      ...base,
+      operationalStatus: "suspended",
+      customerDisplay: "Service suspended",
+    }, confirmation)
+    expect(model.heroMode).toBe("progress")
+    expect(model.showQuestionnaireIntro).toBe(true)
+    expect(model.workspaceHref).toBeNull()
+    expect(model.primaryAction?.kind).not.toBe("workspace")
+    expect(model.nextActionLabel).toBe("Service suspended")
+    expect(model.milestones.find(step => step.key === "activation")?.state).not.toBe("complete")
+    expect(model.milestones.find(step => step.key === "activation")?.detail).not.toMatch(/Your service is active/)
+    expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/part of the active service/)
+    expect(model.milestones.find(step => step.key === "preview")?.detail).not.toMatch(/approval is recorded/i)
   })
 
   it("reflects Guard assignment evidence rather than a fixed monitoring pending phrase alone", () => {

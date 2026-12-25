@@ -377,6 +377,68 @@ describe("premium Setup Centre", () => {
     expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
   })
 
+  it("keeps dashboard access for a previously activated suspended service without calling it active", () => {
+    render(<HandoverView subscriptions={[{
+      ...paid,
+      operationalStatus: "suspended",
+      customerDisplay: "Service suspended",
+      checklist: paid.checklist.map(step => ({ ...step, state: "complete" as const })),
+    }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Pro" } }} />)
+    expect(screen.queryByText(/Your Telloya service is active/i)).toBeNull()
+    expect(screen.getByText(/This Telloya service is suspended/i)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Your Telloya workspace" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open your Telloya workspace" })).toHaveAttribute("href", "/portal/telloya")
+    expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
+    expect(screen.getByText("Testing and activation").closest("li")?.textContent).not.toMatch(/Your service is active/)
+    expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
+  })
+
+  it("does not present incomplete onboarding as complete when the service is suspended before activation", () => {
+    render(<HandoverView subscriptions={[{
+      ...paid,
+      operationalStatus: "suspended",
+      customerDisplay: "Service suspended",
+    }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Pro" } }} />)
+    expect(screen.queryByText(/Your Telloya service is active/i)).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Your Telloya workspace" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Open your Telloya workspace" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "Personalise your AI receptionist" })).toBeTruthy()
+    expect(screen.getByText("Testing and activation").closest("li")?.textContent).not.toContain("Complete")
+  })
+
+  it("labels multi-location cards as active or suspended from recorded operational status", () => {
+    const locations = [
+      { locationId: "a033a000-0000-4000-8000-000000000024", locationName: "Main depot" },
+      { locationId: "a033a000-0000-4000-8000-000000000025", locationName: "North depot" },
+    ]
+    const { rerender } = render(<HandoverView subscriptions={[{
+      ...paid,
+      locations,
+      operationalStatus: "active",
+      customerDisplay: "Service active",
+      checklist: paid.checklist.map(step => ({ ...step, state: "complete" as const })),
+    }]} confirmations={{ [paid.reference]: confirmation }} />)
+    expect(screen.getAllByText("Active location").length).toBe(2)
+    expect(screen.queryByText("Suspended location")).toBeNull()
+    rerender(<HandoverView subscriptions={[{
+      ...paid,
+      locations,
+      operationalStatus: "suspended",
+      customerDisplay: "Service suspended",
+      checklist: paid.checklist.map(step => ({ ...step, state: "complete" as const })),
+    }]} confirmations={{ [paid.reference]: confirmation }} />)
+    expect(screen.getAllByText("Suspended location").length).toBe(2)
+    expect(screen.queryByText("Active location")).toBeNull()
+    rerender(<HandoverView subscriptions={[{
+      ...paid,
+      locations,
+      operationalStatus: "suspended",
+      customerDisplay: "Service suspended",
+    }]} confirmations={{ [paid.reference]: confirmation }} />)
+    expect(screen.queryByText("Active location")).toBeNull()
+    expect(screen.queryByText("Suspended location")).toBeNull()
+  })
+
   it("links the outstanding telephone help card to the provider guide without showing the answering number", () => {
     render(
       <HandoverView

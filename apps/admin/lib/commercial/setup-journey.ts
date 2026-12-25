@@ -290,16 +290,16 @@ function resolvedLane(lane?: CommercialProviderLane | null): CommercialProviderL
 }
 
 /**
- * Historical activation from recorded evidence, not from a suspended row alone.
- * LIVE operational status, a completed activation checklist, a met DEV grant or
- * operational admission, or the post-activation suspension overlay count.
- * Suspension during incomplete onboarding does not.
+ * Historical activation from recorded evidence, not from a suspended row or
+ * generic display text. LIVE operational status, a completed activation
+ * checklist, a met DEV grant or operational admission, or the post-activation
+ * “Manage suspended service” overlay count. Suspension during incomplete
+ * onboarding does not. “Service suspended” display text is not evidence.
  */
 export function historicallyActivated(item: {
   operationalStatus?: SetupQueueItem["operationalStatus"]
   checklist?: SetupQueueItem["checklist"]
   nextAction?: string
-  customerDisplay?: string | null
   activationReadiness?: SetupQueueItem["activationReadiness"]
 }): boolean {
   if (item.operationalStatus === "active") return true
@@ -309,8 +309,7 @@ export function historicallyActivated(item: {
     requirement => requirement.id === "dev_grant" || requirement.id === "operational_admission",
   )
   if (grant?.status === "met") return true
-  if (phrase(item.nextAction ?? "") === "manage suspended service") return true
-  return item.customerDisplay === "Service suspended"
+  return phrase(item.nextAction ?? "") === "manage suspended service"
 }
 
 function connectionVerified(item: SetupActionInput): boolean {
@@ -610,29 +609,29 @@ function applyHistoricalOnboarding(
   lane: CommercialProviderLane | null,
 ) {
   for (const stage of stages) {
-    if (stage.id === "demonstration") {
-      stage.state = "complete"
-      stage.note = item.demonstrationProgress?.readyForTelephoneVerification
-        ? noteFor(stage.id, item, "complete")
-        : "Customer approval is recorded for the current configuration."
-      continue
-    }
-    if (stage.id === "connection") {
-      const verified = connectionVerified(item)
-      stage.state = "complete"
-      stage.note = verified
-        ? noteFor(stage.id, item, "complete")
-        : connectionActivatedWithoutProductionForwarding(item, lane)
-      continue
-    }
     if (stage.id === "activation") {
       stage.state = "complete"
       stage.note = activationCompleteNote(item, lane)
       continue
     }
-    if (stage.state === "complete") continue
-    stage.state = "complete"
-    stage.note = noteFor(stage.id, item, "complete")
+    if (stage.id === "demonstration") {
+      if (item.demonstrationProgress?.readyForTelephoneVerification) {
+        stage.state = "complete"
+        stage.note = noteFor(stage.id, item, "complete")
+      }
+      continue
+    }
+    if (stage.id === "connection") {
+      if (connectionVerified(item)) {
+        stage.state = "complete"
+        stage.note = noteFor(stage.id, item, "complete")
+      } else if (stage.state === "complete") {
+        stage.state = "pending"
+        stage.note = connectionActivatedWithoutProductionForwarding(item, lane)
+      } else {
+        stage.note = connectionActivatedWithoutProductionForwarding(item, lane)
+      }
+    }
   }
 }
 

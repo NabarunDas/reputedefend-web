@@ -142,7 +142,9 @@ describe("customer setup journey", () => {
     expect(screen.getByText("Active for DEV testing")).toBeTruthy()
     expect(screen.getByText("Onboarding complete")).toBeTruthy()
     expect(screen.getByText("Service management")).toBeTruthy()
-    expect(screen.getByLabelText("Setup progress, 9 of 9 complete")).toBeTruthy()
+    expect(screen.queryByLabelText("Setup progress, 9 of 9 complete")).toBeNull()
+    expect(screen.getByLabelText(/Setup progress, \d+ of 9 complete/)).toBeTruthy()
+    expect(screen.queryByText(/Customer approval is recorded/)).toBeNull()
     expect(screen.getAllByText(/authorised DEV testing/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/not production live answering/).length).toBeGreaterThan(0)
     expect(screen.queryByText("This service is already live.")).toBeNull()
@@ -215,6 +217,30 @@ describe("customer setup journey", () => {
     expect(screen.queryByText("Onboarding complete")).toBeNull()
     expect(screen.getByText(/Onboarding is not complete/)).toBeTruthy()
     expect(screen.queryByText(/Do not begin onboarding again/)).toBeNull()
+  })
+
+  it("does not complete onboarding from Service suspended display text alone", () => {
+    render(<SetupJourneyView
+      item={item({
+        operationalStatus: "suspended",
+        nextAction: "Confirm business preferences",
+        customerDisplay: "Service suspended",
+        checklist: [
+          { key: "payment", label: "Payment", state: "complete" },
+          { key: "preferences", label: "Preferences", state: "planned" },
+          { key: "agent", label: "Agent", state: "planned" },
+          { key: "number", label: "Number", state: "planned" },
+          { key: "test", label: "Test", state: "planned" },
+          { key: "activation", label: "Activation", state: "planned" },
+        ],
+      })}
+      requestedStage={null}
+      flags={flags}
+    />)
+    expect(screen.queryByText("Onboarding complete")).toBeNull()
+    expect(screen.getByText(/Onboarding is not complete/)).toBeTruthy()
+    expect(screen.queryByText(/Customer approval is recorded/)).toBeNull()
+    expect(screen.queryByLabelText("Setup progress, 9 of 9 complete")).toBeNull()
   })
 
   it("keeps activation and recovery controls when activation is the current stage", () => {

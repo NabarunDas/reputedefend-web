@@ -62,6 +62,8 @@ function SetupHero({ model, contactName }: { model: SetupCentreModel; contactNam
     || model.nextActionLabel === "Awaiting verification"
   const status = model.heroMode === "active"
     ? "Your Telloya service is active. Setup history stays here for reference."
+    : model.heroMode === "suspended"
+      ? "This Telloya service is suspended. Historical calls, enquiries and usage remain available."
     : telephoneOutstanding
       ? "Your receptionist is ready. Telephone connection is still outstanding."
       : model.heroMode === "welcome"
@@ -217,8 +219,10 @@ function LocationProgress({ model }: { model: SetupCentreModel }) {
                   ? "Preferences recorded"
                   : card.preferenceStatus === "needed"
                     ? "Preferences needed"
-                    : model.operationalStatus === "active" || model.operationalStatus === "suspended"
+                    : model.heroMode === "active"
                       ? "Active location"
+                      : model.heroMode === "suspended"
+                        ? "Suspended location"
                       : "Preferences pending"}
               </span>
             </summary>

@@ -117,15 +117,16 @@ describe("Telloya setup journey", () => {
       checklist: laterChecklist("complete", "complete"),
     }), "dev")
     expect(journey.current).toBe("activation")
-    expect(journey.stages.every(stage => stage.state === "complete")).toBe(true)
-    expect(journey.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
-    expect(journey.stages.find(stage => stage.id === "demonstration")?.state).toBe("complete")
-    expect(journey.stages.find(stage => stage.id === "connection")?.state).toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "demonstration")?.state).not.toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "connection")?.state).not.toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "demonstration")?.note).not.toMatch(/Customer approval is recorded/)
+    expect(journey.stages.find(stage => stage.id === "connection")?.note).not.toMatch(/Telephone forwarding is verified/)
     expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/authorised DEV testing/)
     expect(journey.stages.find(stage => stage.id === "activation")?.note).not.toMatch(/outstanding/i)
   })
 
-  it("keeps every onboarding stage complete after activation even without later progress rows", () => {
+  it("does not invent missing approval or verification evidence after activation", () => {
     const twilio = setupJourney(item({
       operationalStatus: "active",
       nextAction: "Manage live service",
@@ -136,8 +137,10 @@ describe("Telloya setup journey", () => {
       allocationProgress: allocation(1, 1),
       forwardingProgress: forwarding(1, 1),
     }), "dev")
-    expect(twilio.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
-    expect(twilio.stages.find(stage => stage.id === "demonstration")?.note).toMatch(/Customer approval is recorded/)
+    expect(twilio.stages.find(stage => stage.id === "activation")?.state).toBe("complete")
+    expect(twilio.stages.find(stage => stage.id === "demonstration")?.state).not.toBe("complete")
+    expect(twilio.stages.find(stage => stage.id === "demonstration")?.note).not.toMatch(/Customer approval is recorded/)
+    expect(twilio.stages.find(stage => stage.id === "connection")?.state).not.toBe("complete")
     expect(twilio.stages.find(stage => stage.id === "connection")?.note).not.toMatch(/Telephone forwarding is verified/)
     expect(twilio.stages.find(stage => stage.id === "connection")?.note).toMatch(/not verified production forwarding/)
     const managed = setupJourney(item({
@@ -154,8 +157,10 @@ describe("Telloya setup journey", () => {
         testResult: "passed",
       },
     }), "dev")
-    expect(managed.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
+    expect(managed.stages.find(stage => stage.id === "activation")?.state).toBe("complete")
+    expect(managed.stages.find(stage => stage.id === "demonstration")?.state).not.toBe("complete")
     expect(managed.stages.find(stage => stage.id === "forwarding")?.label).toBe("Managed number routing")
+    expect(managed.stages.find(stage => stage.id === "connection")?.state).not.toBe("complete")
     expect(managed.stages.find(stage => stage.id === "connection")?.note).not.toMatch(/Managed routing is verified/)
     expect(managed.stages.find(stage => stage.id === "connection")?.note).toMatch(/not verified production forwarding/)
   })
@@ -181,8 +186,36 @@ describe("Telloya setup journey", () => {
       financialStatus: "verified",
       checklist: laterChecklist("complete", "complete"),
     }), "dev")
-    expect(journey.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "demonstration")?.state).not.toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "connection")?.state).not.toBe("complete")
     expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/suspended after activation/)
+  })
+
+  it("does not treat Service suspended display text as previous activation", () => {
+    const displayOnly = item({
+      operationalStatus: "suspended",
+      nextAction: "Confirm business preferences",
+      customerDisplay: "Service suspended",
+      financialStatus: "verified",
+      checklist: [
+        { key: "payment", label: "Payment", state: "complete" },
+        { key: "preferences", label: "Preferences", state: "planned" },
+        { key: "agent", label: "Agent", state: "planned" },
+        { key: "number", label: "Number", state: "planned" },
+        { key: "test", label: "Test", state: "planned" },
+        { key: "activation", label: "Activation", state: "planned" },
+      ],
+    })
+    expect(historicallyActivated(displayOnly)).toBe(false)
+    const action = resolveSetupAction(displayOnly, "dev")
+    expect(action.title).not.toBe("Manage suspended service")
+    expect(action.explanation).not.toMatch(/Do not begin setup again/)
+    const journey = setupJourney(displayOnly, "dev")
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).not.toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "demonstration")?.note).not.toMatch(/Customer approval is recorded/)
+    expect(journey.stages.find(stage => stage.id === "connection")?.note).not.toMatch(/Telephone forwarding is verified/)
+    expect(journey.stages.filter(stage => stage.state === "complete").length).toBeLessThan(9)
   })
 
   it("keeps begin setup for ABC Plumbing when the enriched phrase is questionnaire progress", () => {

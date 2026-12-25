@@ -126,9 +126,7 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       locations: locations as ConnectionLocation[],
-      summaries: connectionMethod === "managed_business_number"
-        ? []
-        : await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[]), false),
+      summaries: await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[]), false),
       connectionMethod,
       managedSetupStatus,
     }

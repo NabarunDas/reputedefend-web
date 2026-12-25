@@ -37,8 +37,13 @@ function present(value: string | null | undefined, max = 200): string | null {
 function telloyaBrand() {
   return telloyaCustomerEmailBrand({
     htmlComment: "TELLOYA_RECEPTIONIST_REVIEW",
-    extraLegalLines: [TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF],
   })
+}
+
+function telloyaReviewPlace(businessName: string, locationName: string | null): string {
+  if (!locationName) return businessName
+  if (locationName.trim().toLowerCase() === businessName.trim().toLowerCase()) return businessName
+  return `${businessName} (${locationName})`
 }
 
 export function composeTelloyaReceptionistReviewEmail(
@@ -49,7 +54,7 @@ export function composeTelloyaReceptionistReviewEmail(
   if (!businessName) return null
   const customerName = present(input.customerName)
   const locationName = present(input.locationName)
-  const place = locationName ? `${businessName} (${locationName})` : businessName
+  const place = telloyaReviewPlace(businessName, locationName)
   const rendered = renderCustomerEmail({
     title: TELLOYA_RECEPTIONIST_REVIEW_SUBJECT,
     previewText: "Review your receptionist in Setup Centre. Live answering stays off.",

@@ -566,7 +566,7 @@ BEGIN
     SELECT 1 FROM admin_private.commercial_offer_managed_number managed
     WHERE managed.subscription_id = sub.id
   )
-    AND operation IN ('arrange', 'complete')
+    AND operation = 'arrange'
     AND provision.live_at IS NULL
     AND provision.customer_confirmed_at IS NULL
     AND provision.state IN (
@@ -726,6 +726,6 @@ GRANT EXECUTE ON FUNCTION public.admin_commercial_receptionist_demonstration_v1(
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_commercial_receptionist_demonstration_v1(text, uuid, uuid, integer, jsonb) IS
-  'Records an offline customer demonstration and asks the authorised customer to approve the current configuration in Setup Centre. Retrying request_approval after a current-cycle acceptance stays approval_requested and does not send another notice. A draft notice template is not dispatched. This does not place a call, buy a number, enable forwarding, or activate the receptionist. For Managed Business Number agreements, Arrange or complete demonstration repairs a passed NUMBER_REQUIRED provision to AWAITING_CONFIRMATION only after configuration version, demonstration version, entitlement, suspension, and the permitted operation are valid. A denied reconcile does not mutate the provision. It does not mark the service live.';
+  'Records an offline customer demonstration and asks the authorised customer to approve the current configuration in Setup Centre. Retrying request_approval after a current-cycle acceptance stays approval_requested and does not send another notice. A draft notice template is not dispatched. This does not place a call, buy a number, enable forwarding, or activate the receptionist. For Managed Business Number agreements, Arrange demonstration repairs a passed NUMBER_REQUIRED provision to AWAITING_CONFIRMATION only after configuration version, demonstration version, entitlement, suspension, and the permitted operation are valid. Complete and request_approval do not run that reconcile. A denied reconcile does not mutate the provision. It does not mark the service live.';
 
 COMMIT;

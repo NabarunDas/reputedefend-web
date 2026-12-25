@@ -3391,6 +3391,39 @@ describe("telloya_managed_routing_admit_v1 caller gate", () => {
     })
   })
 
+  it("does not mutate provision state or destination_verified when Complete runs without Arrange", async () => {
+    const assigned = "+441632960983"
+    const garage = await verifiedRouting({
+      assigned, destination: "+447700900983", caller: "+447700900984", agent: "agent_progress_complete01",
+    })
+    await recordPaidCheckout({
+      subscription: garage.subscription,
+      location: garage.location,
+      amount: garage.amount,
+      eventId: "evt_progress_complete01_pay",
+    })
+    await completeManagedRoutingEvidence({
+      subscription: garage.subscription,
+      location: garage.location,
+      assigned,
+      caller: "+447700900984",
+      prefix: "call_progress_complete01",
+    })
+    await forceProvisionState(garage.location, "NUMBER_REQUIRED")
+    await setDestinationVerified(garage.subscription, false)
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "complete",
+    })).toMatchObject({ status: "denied", reason: "setup" })
+    expect(await provisionState(garage.location)).toMatchObject({
+      state: "NUMBER_REQUIRED",
+      live_at: null,
+      customer_confirmed_at: null,
+    })
+    expect(await destinationVerified(garage.subscription)).toBe(false)
+  })
+
   it("refuses stale, incomplete, suspended, unauthorised, and Twilio demonstration-readiness requests", async () => {
     const assigned = "+441632960967"
     const destination = "+447700900967"

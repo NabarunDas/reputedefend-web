@@ -130,6 +130,26 @@ describe("turnstileProtection", () => {
     expect(browser).toEqual({ enabled: true, siteKey: "site-telloya-live" })
     expect(JSON.stringify(browser)).not.toMatch(/secret/i)
   })
+
+  it("lets each app disable Turnstile independently of the others", () => {
+    const telloyaOff = { ...readyEnv, TELLOYA_TURNSTILE_ENABLED: "false" }
+    expect(turnstileBrowserConfig("telloya", telloyaOff)).toEqual({ enabled: false })
+    expect(turnstileProtection("telloya", telloyaOff).status).toBe("disabled")
+    expect(turnstileBrowserConfig("admin", telloyaOff)).toEqual({ enabled: true, siteKey: "site-admin-live" })
+    expect(turnstileBrowserConfig("customer", telloyaOff)).toEqual({ enabled: true, siteKey: "site-customer-live" })
+
+    const adminOff = { ...readyEnv, ADMIN_TURNSTILE_ENABLED: "false" }
+    expect(turnstileBrowserConfig("admin", adminOff)).toEqual({ enabled: false })
+    expect(turnstileProtection("admin", adminOff).status).toBe("disabled")
+    expect(turnstileBrowserConfig("telloya", adminOff)).toEqual({ enabled: true, siteKey: "site-telloya-live" })
+    expect(turnstileBrowserConfig("customer", adminOff)).toEqual({ enabled: true, siteKey: "site-customer-live" })
+
+    const customerOff = { ...readyEnv, CUSTOMER_TURNSTILE_ENABLED: "false" }
+    expect(turnstileBrowserConfig("customer", customerOff)).toEqual({ enabled: false })
+    expect(turnstileProtection("customer", customerOff).status).toBe("disabled")
+    expect(turnstileBrowserConfig("telloya", customerOff)).toEqual({ enabled: true, siteKey: "site-telloya-live" })
+    expect(turnstileBrowserConfig("admin", customerOff)).toEqual({ enabled: true, siteKey: "site-admin-live" })
+  })
 })
 
 describe("verifyTurnstileToken", () => {
@@ -143,6 +163,46 @@ describe("verifyTurnstileToken", () => {
       fetchImpl,
     })).resolves.toEqual({ ok: true })
     expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it("skips Siteverify for an explicitly disabled app without affecting the others", async () => {
+    const cases = [
+      { app: "telloya" as const, action: TURNSTILE_ACTIONS.telloyaEnquiry, flag: "TELLOYA_TURNSTILE_ENABLED" },
+      { app: "admin" as const, action: TURNSTILE_ACTIONS.adminLogin, flag: "ADMIN_TURNSTILE_ENABLED" },
+      { app: "customer" as const, action: TURNSTILE_ACTIONS.customerLogin, flag: "CUSTOMER_TURNSTILE_ENABLED" },
+    ]
+    for (const disabled of cases) {
+      const env = { ...readyEnv, [disabled.flag]: "false" }
+      const fetchImpl = siteverify({
+        success: true,
+        hostname: "admin.profilerelaunch.com",
+        action: TURNSTILE_ACTIONS.adminLogin,
+      })
+      await expect(verifyTurnstileToken({
+        app: disabled.app,
+        action: disabled.action,
+        token: "token",
+        env,
+        fetchImpl,
+      })).resolves.toEqual({ ok: true })
+      expect(fetchImpl, disabled.app).not.toHaveBeenCalled()
+
+      const other = cases.find(item => item.app !== disabled.app)!
+      const otherHost = other.app === "telloya" ? "telloya.com" : other.app === "admin" ? "admin.profilerelaunch.com" : "customer.profilerelaunch.com"
+      fetchImpl.mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true, hostname: otherHost, action: other.action }),
+      })
+      await expect(verifyTurnstileToken({
+        app: other.app,
+        action: other.action,
+        token: "token",
+        env,
+        fetchImpl,
+      })).resolves.toEqual({ ok: true })
+      expect(fetchImpl, `${disabled.app} off / ${other.app} on`).toHaveBeenCalled()
+      fetchImpl.mockClear()
+    }
   })
 
   it("fails closed when enabled configuration is missing", async () => {

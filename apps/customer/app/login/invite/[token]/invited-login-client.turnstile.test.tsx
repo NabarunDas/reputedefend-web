@@ -40,6 +40,22 @@ afterEach(() => {
 })
 
 describe("invited login Turnstile", () => {
+  it("does not load the widget when Turnstile is disabled", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: "If this invitation is still valid, we've sent an eight-digit code." }),
+    })
+    render(<InvitedLoginClient token={token} />)
+    expect(screen.queryByTestId("turnstile")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(turnstile.waitForToken).not.toHaveBeenCalled()
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body)) as Record<string, unknown>
+    expect(body.turnstileToken).toBeUndefined()
+    expect(body.token).toBe(token)
+  })
+
   it("does not start a second OTP send while the first click is waiting for Turnstile", async () => {
     let release: (value: string) => void = () => {}
     turnstile.waitForToken.mockReturnValue(new Promise<string>(resolve => { release = resolve }))

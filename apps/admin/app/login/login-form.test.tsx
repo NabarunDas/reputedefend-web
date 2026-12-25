@@ -183,6 +183,16 @@ describe("admin login code entry", () => {
     expect(screen.getByRole("button", { name: "Send another code in 60s" })).toBeDisabled()
   })
 
+  it("does not load the widget when Turnstile is disabled", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "Your code has been sent." }))
+    render(<LoginForm />)
+    expect(screen.queryByTestId("turnstile")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Send sign-in code" }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(turnstile.waitForToken).not.toHaveBeenCalled()
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({})
+  })
+
   it("ignores a second click while the first OTP send is still waiting for Turnstile", async () => {
     let release: (token: string) => void = () => {}
     turnstile.waitForToken.mockReturnValue(new Promise<string>(resolve => { release = resolve }))

@@ -117,17 +117,56 @@ describe("TurnstileField", () => {
     window.turnstile = api
     const ref = createRef<TurnstileFieldHandle>()
     render(<TurnstileField ref={ref} siteKey="site-telloya-live" action={TURNSTILE_ACTIONS.telloyaEnquiry} />)
-    await waitFor(() => expect(api.render).toHaveBeenCalled())
+    await waitFor(() => expect(api.render).toHaveBeenCalledTimes(1))
     const pending = ref.current?.waitForToken()
     api.render.mock.calls[0][1]["expired-callback"]()
     await expect(pending).resolves.toBe("")
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe(TURNSTILE_USER_MESSAGE.expired))
-    api.getResponse.mockReturnValue("stale-token")
+    await waitFor(() => expect(api.render).toHaveBeenCalledTimes(2))
     const next = ref.current?.waitForToken()
-    expect(api.reset).toHaveBeenCalledWith("widget-1")
-    expect(api.execute).toHaveBeenCalledTimes(2)
-    api.render.mock.calls[0][1].callback("fresh-token")
+    await waitFor(() => expect(api.execute).toHaveBeenCalledTimes(2))
+    api.render.mock.calls[1][1].callback("fresh-token")
     await expect(next).resolves.toBe("fresh-token")
+  })
+
+  it("does not resolve a later waitForToken from a delayed callback after expire or reset", async () => {
+    const api = mockApi()
+    window.turnstile = api
+    const ref = createRef<TurnstileFieldHandle>()
+    render(<TurnstileField ref={ref} siteKey="site-telloya-live" action={TURNSTILE_ACTIONS.telloyaEnquiry} />)
+    await waitFor(() => expect(api.render).toHaveBeenCalledTimes(1))
+
+    const expiredWait = ref.current?.waitForToken()
+    const expiredChallenge = api.render.mock.calls[0][1]
+    expiredChallenge["expired-callback"]()
+    await expect(expiredWait).resolves.toBe("")
+    await waitFor(() => expect(api.render).toHaveBeenCalledTimes(2))
+
+    const afterExpire = ref.current?.waitForToken()
+    let afterExpireToken: string | undefined
+    void afterExpire?.then(token => { afterExpireToken = token })
+    await waitFor(() => expect(api.execute).toHaveBeenCalledTimes(2))
+    expiredChallenge.callback("delayed-expired-token")
+    await act(async () => { await Promise.resolve() })
+    expect(afterExpireToken).toBeUndefined()
+    api.render.mock.calls[1][1].callback("fresh-after-expire")
+    await expect(afterExpire).resolves.toBe("fresh-after-expire")
+
+    const resetWait = ref.current?.waitForToken()
+    const resetChallenge = api.render.mock.calls[1][1]
+    ref.current?.reset()
+    await expect(resetWait).resolves.toBe("")
+    await waitFor(() => expect(api.render).toHaveBeenCalledTimes(3))
+
+    const afterReset = ref.current?.waitForToken()
+    let afterResetToken: string | undefined
+    void afterReset?.then(token => { afterResetToken = token })
+    await waitFor(() => expect(api.execute).toHaveBeenCalledTimes(4))
+    resetChallenge.callback("delayed-reset-token")
+    await act(async () => { await Promise.resolve() })
+    expect(afterResetToken).toBeUndefined()
+    api.render.mock.calls[2][1].callback("fresh-after-reset")
+    await expect(afterReset).resolves.toBe("fresh-after-reset")
   })
 
   it("cancels pending waiters on unmount so a late callback cannot reuse a token", async () => {

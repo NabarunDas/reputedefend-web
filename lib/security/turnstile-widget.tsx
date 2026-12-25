@@ -117,6 +117,7 @@ export const TurnstileField = forwardRef<TurnstileFieldHandle, {
   const waiters = useRef<Waiter[]>([])
   const pendingExecute = useRef(false)
   const mounting = useRef<Promise<void> | null>(null)
+  const mountWidgetRef = useRef<() => Promise<void> | void>(() => {})
   const [status, setStatus] = useState("")
   const statusId = useId()
 
@@ -135,6 +136,22 @@ export const TurnstileField = forwardRef<TurnstileFieldHandle, {
     settleWaiters("", message)
   }, [settleWaiters])
 
+  const disposeWidget = useCallback(() => {
+    const api = apiRef.current
+    if (api && widgetId.current) {
+      try { api.remove(widgetId.current) } catch { /* Widget already gone. */ }
+    }
+    widgetId.current = null
+  }, [])
+
+  const retireChallenge = useCallback((message: string, remount = true) => {
+    generation.current += 1
+    cancelWaiters(message)
+    disposeWidget()
+    mounting.current = null
+    if (remount && containerRef.current && siteKey) void mountWidgetRef.current()
+  }, [cancelWaiters, disposeWidget, siteKey])
+
   const executeChallenge = useCallback(() => {
     const api = apiRef.current
     const id = widgetId.current
@@ -148,17 +165,13 @@ export const TurnstileField = forwardRef<TurnstileFieldHandle, {
       if (stale) api.reset(id)
       api.execute(id)
     } catch {
-      cancelWaiters(TURNSTILE_USER_MESSAGE.retry)
+      retireChallenge(TURNSTILE_USER_MESSAGE.retry)
     }
-  }, [cancelWaiters])
+  }, [retireChallenge])
 
   const reset = useCallback(() => {
-    cancelWaiters("")
-    const api = apiRef.current
-    if (api && widgetId.current) {
-      try { api.reset(widgetId.current) } catch { /* A missing widget is treated as needing a new token. */ }
-    }
-  }, [cancelWaiters])
+    retireChallenge("")
+  }, [retireChallenge])
 
   const mountWidget = useCallback(() => {
     if (widgetId.current) {
@@ -180,19 +193,20 @@ export const TurnstileField = forwardRef<TurnstileFieldHandle, {
         retry: "auto",
         callback: (token: string) => {
           if (gen !== generation.current) return
+          if (waiters.current.length === 0) return
           settleWaiters(typeof token === "string" ? token.trim() : "", TURNSTILE_USER_MESSAGE.retry)
         },
         "expired-callback": () => {
           if (gen !== generation.current) return
-          cancelWaiters(TURNSTILE_USER_MESSAGE.expired)
+          retireChallenge(TURNSTILE_USER_MESSAGE.expired)
         },
         "error-callback": () => {
           if (gen !== generation.current) return
-          cancelWaiters(TURNSTILE_USER_MESSAGE.retry)
+          retireChallenge(TURNSTILE_USER_MESSAGE.retry)
         },
         "timeout-callback": () => {
           if (gen !== generation.current) return
-          cancelWaiters(TURNSTILE_USER_MESSAGE.unavailable)
+          retireChallenge(TURNSTILE_USER_MESSAGE.unavailable)
         },
       })
       if (pendingExecute.current) executeChallenge()
@@ -203,7 +217,9 @@ export const TurnstileField = forwardRef<TurnstileFieldHandle, {
       mounting.current = null
     })
     return mounting.current
-  }, [action, cancelWaiters, executeChallenge, settleWaiters, siteKey, theme])
+  }, [action, cancelWaiters, executeChallenge, retireChallenge, settleWaiters, siteKey, theme])
+
+  mountWidgetRef.current = mountWidget
 
   useImperativeHandle(ref, () => ({
     waitForToken: () => {
@@ -234,17 +250,10 @@ export const TurnstileField = forwardRef<TurnstileFieldHandle, {
     generation.current += 1
     void mountWidget()
     return () => {
-      generation.current += 1
-      mounting.current = null
-      cancelWaiters("")
-      const api = apiRef.current
-      if (api && widgetId.current) {
-        try { api.remove(widgetId.current) } catch { /* Widget already gone. */ }
-      }
-      widgetId.current = null
+      retireChallenge("", false)
       apiRef.current = null
     }
-  }, [cancelWaiters, mountWidget, siteKey])
+  }, [mountWidget, retireChallenge, siteKey])
 
   return (
     <div className={className}>

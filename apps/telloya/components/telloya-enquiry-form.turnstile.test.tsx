@@ -45,6 +45,17 @@ function fillContact() {
 }
 
 describe("Telloya enquiry Turnstile widget", () => {
+  it("does not render the widget when Turnstile is disabled", () => {
+    render(
+      <TelloyaEnquiryForm
+        capabilities={{ submissionEnabled: true }}
+        initialPlanTier="growth"
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    expect(screen.queryByTestId("turnstile-widget")).not.toBeInTheDocument()
+  })
+
   it("does not render the widget on the first enquiry step", () => {
     render(
       <TelloyaEnquiryForm

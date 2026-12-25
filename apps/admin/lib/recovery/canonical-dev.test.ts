@@ -27,6 +27,7 @@ import {
   HISTORICAL_PRODUCTION_HEAD,
   hostedDevMailScheduleReady,
   LEGACY_DEV,
+  PENDING_USAGE_SECONDS_METERING,
 } from "./canonical-dev"
 
 const repositoryFilenames = readdirSync(new URL("../../../../supabase/migrations/", import.meta.url))
@@ -53,21 +54,22 @@ describe("canonical DEV identification", () => {
 describe("canonical DEV ledger reconciliation", () => {
   it("accounts for every repository migration version and keeps the extra hosted entry out of the chain", () => {
     expect(repositoryFilenames).toHaveLength(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount)
-    expect(migrationChain).toHaveLength(189)
+    expect(migrationChain).toHaveLength(190)
     expect(migrationChain.map(entry => entry.filename)).toEqual(repositoryFilenames)
-    expect(migrationChain.every(entry => entry.appliedToDev)).toBe(true)
-    expect(pendingMigrations()).toEqual([])
+    expect(migrationChain.filter(entry => entry.appliedToDev)).toHaveLength(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount)
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
-    expect(appliedMigrationHead.version).toBe(migrationHead.version)
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestAppliedVersion)
+    expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestRepositoryVersion)
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(
-      CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount + 1,
+      CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount + 1,
     )
     expect(DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.inRepositoryMigrationChain).toBe(false)
     expect(findMigration(`${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_dev_only_mail_scheduler_extensions.sql`)).toBeNull()
     expect(migrationChain.some(entry => entry.version === DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version)).toBe(false)
     const canonicalRemote = [
-      ...migrationChain.map(entry => ({ version: entry.version, name: logicalName(entry.filename) })),
+      ...migrationChain.filter(entry => entry.appliedToDev).map(entry => ({ version: entry.version, name: logicalName(entry.filename) })),
       { version: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version, name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name },
     ].sort((left, right) => left.version.localeCompare(right.version))
     const canonicalHistory = validateMigrationHistory({
@@ -78,7 +80,8 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(canonicalRemote).toHaveLength(190)
     expect(canonicalHistory.status).toBe("clean")
     expect(mayApplyMigrations(canonicalHistory)).toBe(true)
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() contains 20261226010000")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() is empty")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
     for (const version of CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions) {
       expect(findMigration(migrationChain.find(entry => entry.version === version)!.filename)?.appliedToDev).toBe(true)

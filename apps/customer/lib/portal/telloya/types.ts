@@ -112,6 +112,9 @@ export type TelloyaUsageView = {
   includedMinutes: number | null
   usedMinutes: number | null
   remainingMinutes: number | null
+  includedSeconds?: number | null
+  usedSeconds?: number | null
+  remainingSeconds?: number | null
   metricState: TelloyaMetricState
   overageOptIn: boolean | null
   overageRateMinor: number | null
@@ -123,6 +126,9 @@ export type TelloyaUsageView = {
   routingIncludedMinutes?: number | null
   routingUsedMinutes?: number | null
   routingRemainingMinutes?: number | null
+  routingIncludedSeconds?: number | null
+  routingUsedSeconds?: number | null
+  routingRemainingSeconds?: number | null
   routingPeriodEnd?: string | null
   destinationMobileMasked?: string | null
 }

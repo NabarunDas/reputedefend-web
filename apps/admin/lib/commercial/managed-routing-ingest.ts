@@ -97,8 +97,14 @@ export function parseManagedRoutingUsageEvent(value: unknown): ManagedRoutingUsa
   }
 }
 
-/** Whole minutes billed by the carrier, independent of Retell AI minutes. */
+/** Whole minutes billed by the carrier. Independent of customer allowance seconds. */
 export function billableRoutingMinutes(seconds: number): number {
   if (!Number.isInteger(seconds) || seconds < 0) return 0
   return Math.ceil(seconds / 60)
+}
+
+/** Eligible customer mobile-routing consumption. Partial minutes are not rounded up. */
+export function customerRoutingSeconds(seconds: number): number {
+  if (!Number.isInteger(seconds) || seconds < 0) return 0
+  return seconds
 }

@@ -1,4 +1,5 @@
 import type { VoiceHealth } from "@/lib/commercial/voice-health"
+import { formatAllowanceDuration } from "@/lib/commercial/usage-duration"
 import { Notice } from "../../ui"
 
 const ADMISSION_TOKEN = /^adm_[0-9a-f]{32}$/i
@@ -89,7 +90,7 @@ export function VoiceIntegrationHealth({ health }: { health: VoiceHealth | null 
                   <td>{call.businessLabel ?? "Not recorded"}{call.locationLabel ? <><br /><span className="muted">{call.locationLabel}</span></> : null}</td>
                   <td>{when(call.lastObservedAt)}<br /><span className="muted">{call.receipts.map(receipt => `${receipt.event} ${receipt.status}`).join(", ") || "No receipt"}{call.diagnosticReasons.length ? ` · ${call.diagnosticReasons.join(", ")}` : ""}</span></td>
                   <td>{call.lifecycle}</td>
-                  <td>{call.durationSeconds == null ? "Not recorded" : `${call.durationSeconds}s`}</td>
+                  <td>{call.durationSeconds == null ? "Not recorded" : formatAllowanceDuration(call.durationSeconds)}</td>
                   <td>{voiceHealthSummaryLabel(call.summaryStored, call.summaryOnCall)}</td>
                   <td>{voiceHealthNoticeLabel(call.noticeStatus, call.scope)}</td>
                 </tr>

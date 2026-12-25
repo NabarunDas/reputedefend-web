@@ -3,9 +3,9 @@
  *
  * This does not place a live call. Asterisk/SIP remains outside this
  * repository. The decision is: ring the destination mobile while routing
- * allowance remains; otherwise send the caller to the AI receptionist.
- * An already connected human call is never torn down because allowance
- * is exhausted.
+ * allowance remains in eligible seconds; otherwise send the caller to the
+ * AI receptionist. An already connected human call is never torn down
+ * because allowance is exhausted.
  */
 
 export type ManagedRoutingDecision = "ring_mobile" | "ai_receptionist"
@@ -15,6 +15,9 @@ export type ManagedRoutingEntitlement = {
   routingIncludedMinutes: number
   routingUsedMinutes: number
   reservedMinutes: number
+  routingIncludedSeconds?: number
+  routingUsedSeconds?: number
+  reservedSeconds?: number
   connectedHumanCall: boolean
   aiAdmissionAllowed: boolean
 }
@@ -29,9 +32,19 @@ export function decideManagedRouting(input: ManagedRoutingEntitlement): {
   if (input.connectedHumanCall) {
     return { decision: "ring_mobile", reason: "connected_call_continues" }
   }
-  const committed = input.routingUsedMinutes + Math.max(0, input.reservedMinutes)
-  if (committed < input.routingIncludedMinutes) {
-    return { decision: "ring_mobile", reason: "allowance_available" }
+  const usedSeconds = input.routingUsedSeconds
+  const includedSeconds = input.routingIncludedSeconds
+  if (usedSeconds != null && includedSeconds != null) {
+    const reserved = input.reservedSeconds ?? input.reservedMinutes * 60
+    const committed = usedSeconds + Math.max(0, reserved)
+    if (committed < includedSeconds) {
+      return { decision: "ring_mobile", reason: "allowance_available" }
+    }
+  } else {
+    const committed = input.routingUsedMinutes + Math.max(0, input.reservedMinutes)
+    if (committed <= input.routingIncludedMinutes) {
+      return { decision: "ring_mobile", reason: "allowance_available" }
+    }
   }
   return {
     decision: "ai_receptionist",

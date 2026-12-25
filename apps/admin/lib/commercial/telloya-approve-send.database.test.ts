@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { findMigration, pendingMigrations } from "../recovery/manifest"
+import { findMigration, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import { installTelloyaCatalogueFixture, telloyaPublishedPrices } from "./telloya-catalogue.fixture"
 
@@ -26,7 +26,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations()).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
   expect(findMigration("20261112223000_telloya_approve_send_offer_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: true,

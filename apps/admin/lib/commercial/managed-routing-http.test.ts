@@ -57,6 +57,9 @@ describe("managed routing HTTP contract", () => {
         usedMinutes: 10,
         reservedMinutes: 1,
         includedMinutes: 1000,
+        usedSeconds: 601,
+        reservedSeconds: 15,
+        includedSeconds: 60_000,
         disconnectConnectedCall: false,
       },
     })
@@ -68,8 +71,36 @@ describe("managed routing HTTP contract", () => {
       destinationMobileE164: destination,
       admitAi: false,
       disconnectConnectedCall: false,
+      usedSeconds: 601,
+      reservedSeconds: 15,
+      includedSeconds: 60_000,
     })
-    expect(decisionHttpBody(presented).subscriptionId).toBe(subscriptionId)
+    expect(decisionHttpBody(presented)).toMatchObject({
+      subscriptionId,
+      usedSeconds: 601,
+      reservedSeconds: 15,
+      includedSeconds: 60_000,
+    })
+  })
+
+  it("does not invent usedSeconds from minute-only RPC data", () => {
+    const presented = presentManagedRoutingDecision({
+      purpose: "operational",
+      rpc: {
+        status: "ready",
+        decision: "ring_mobile",
+        reason: "allowance_available",
+        subscriptionId,
+        destinationMobileE164: destination,
+        usedMinutes: 10,
+        reservedMinutes: 1,
+        includedMinutes: 1000,
+      },
+    })
+    expect(presented.usedSeconds).toBeNull()
+    expect(presented.reservedSeconds).toBeNull()
+    expect(presented.includedSeconds).toBeNull()
+    expect(presented.usedMinutes).toBe(10)
   })
 
   it("allows AI only when routing allowance is exhausted", () => {

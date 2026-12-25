@@ -7,7 +7,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { migrationHead, pendingMigrations } from "../recovery/manifest"
+import { migrationHead, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
 import { prepareCustomerInvitationLink } from "../communications/link"
 import {
   telloyaHostedApprovedAgreementBody,
@@ -240,10 +240,10 @@ function acceptPayload(offer: Result) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations()).toEqual([])
-  expect(migrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(true)
-  expect(migrationHead.containsDataChange).toBe(false)
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+  expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.containsDataChange).toBe(true)
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

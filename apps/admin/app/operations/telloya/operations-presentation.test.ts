@@ -86,6 +86,8 @@ describe("Call operations presentation", () => {
     }))
     expect(markup).toContain("Internal QA complete")
     expect(markup).toContain("Internal QA")
+    expect(markup).toContain("48 sec")
+    expect(markup).not.toContain("48s")
     expect(markup).toContain("Recorded on the call")
     expect(markup).toContain("Skipped (internal QA)")
     expect(markup).not.toContain("Awaiting analysis")

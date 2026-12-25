@@ -10,7 +10,7 @@ import { PGlite } from "@electric-sql/pglite"
 import { settleDevSendEmailClaim, type DevSendClaim } from "../communications/dev-send"
 import { createIdempotentMailProvider } from "../communications/mail"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { pendingMigrations } from "../recovery/manifest"
+import { PENDING_USAGE_SECONDS_METERING, pendingMigrations } from "../recovery/manifest"
 import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
 import { composeTelloyaReceptionistReviewEmail } from "../../../../lib/email/telloya-receptionist-review"
 import { renderTelloyaControlledTestNotice } from "../../../../lib/email/telloya-test-notice"
@@ -814,7 +814,7 @@ async function recordEvidence(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations()).toEqual([])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`
@@ -987,20 +987,28 @@ describe("Managed Business Number database contract", () => {
       reason: "connected_call_continues",
       disconnectConnectedCall: false,
     })
-    const reservations = await rows<{ call_id: string; state: string; billing_period_start: string }>(
-      `select call_id, state, billing_period_start::text from admin_private.telloya_managed_routing_reservations
+    const reservations = await rows<{ call_id: string; state: string; billing_period_start: string; reserved_seconds: number }>(
+      `select call_id, state, billing_period_start::text, reserved_seconds from admin_private.telloya_managed_routing_reservations
        where subscription_id = $1`,
       [row.subscription],
     )
     expect(reservations).toHaveLength(1)
-    expect(reservations[0]).toMatchObject({ call_id: "call_bind_01", state: "open" })
+    expect(reservations[0]).toMatchObject({ call_id: "call_bind_01", state: "open", reserved_seconds: 300 })
     expect(reservations[0].billing_period_start.startsWith("2026-12-01")).toBe(true)
 
     const settled = await rpc<Json>("telloya_managed_routing_ingest_v1", [
       "evt_bind_01", row.subscription, number, 61,
       "2026-12-02T10:00:00.000Z", "2026-12-02T10:01:01.000Z", "call_bind_01",
     ])
-    expect(settled).toMatchObject({ status: "success", duplicate: false, minutes: 2, overageCharged: false })
+    expect(settled).toMatchObject({
+      status: "success",
+      duplicate: false,
+      minutes: 2,
+      billableSeconds: 61,
+      usedSeconds: 61,
+      usedMinutes: 1,
+      overageCharged: false,
+    })
     const after = (await rows<{ state: string; settled_event_id: string }>(
       `select state, settled_event_id from admin_private.telloya_managed_routing_reservations where subscription_id = $1`,
       [row.subscription],
@@ -1009,7 +1017,14 @@ describe("Managed Business Number database contract", () => {
     expect(await rpc<Json>("telloya_managed_routing_ingest_v1", [
       "evt_bind_01", row.subscription, number, 61,
       "2026-12-02T10:00:00.000Z", "2026-12-02T10:01:01.000Z", "call_bind_01",
-    ])).toMatchObject({ status: "success", duplicate: true, minutes: 2 })
+    ])).toMatchObject({
+      status: "success",
+      duplicate: true,
+      minutes: 2,
+      billableSeconds: 61,
+      usedSeconds: 61,
+      usedMinutes: 1,
+    })
   })
 
   it("counts concurrent reservations, releases abandoned ones, and resets with the subscription period", async () => {
@@ -1021,8 +1036,8 @@ describe("Managed Business Number database contract", () => {
         event_id, subscription_id, number_e164, billing_period_start, billing_period_end,
         billable_seconds, billable_minutes, started_at, ended_at
       ) values (
-        'evt_used_990', $1, $2, $3::timestamptz, $4::timestamptz,
-        59400, 990, $3::timestamptz, $3::timestamptz + interval '990 minutes'
+        'evt_used_992', $1, $2, $3::timestamptz, $4::timestamptz,
+        59520, 992, $3::timestamptz, $3::timestamptz + interval '992 minutes'
       )`,
       [row.subscription, number, periodStart, periodEnd],
     )
@@ -3200,7 +3215,9 @@ describe("telloya_managed_routing_admit_v1 caller gate", () => {
     expect(usage.usage).toMatchObject({
       connectionMethod: "managed_business_number",
       routingIncludedMinutes: 1000,
-      routingUsedMinutes: 2,
+      routingUsedMinutes: 1,
+      routingUsedSeconds: 61,
+      routingRemainingSeconds: 59939,
       includedMinutes: 120,
     })
     if (ended?.outcome === "accepted") {
@@ -4967,6 +4984,195 @@ describe("Managed Business Number evidence integrity", () => {
       await portalSession(), garage.ref, extraLocation, false, null,
     ])
     expect(((extraSummaries.summaries as Json[]) ?? []).length).toBe(0)
+  })
+
+  it("consumes mobile routing allowance from eligible seconds, not per-call rounded minutes", async () => {
+    const number = "+441632960321"
+    const dest = "+447700900321"
+    const row = await seat({ assigned: number, destination: dest })
+    for (const [index, seconds] of [20, 20, 20].entries()) {
+      await db.query(
+        `insert into admin_private.telloya_managed_routing_usage(
+          event_id, subscription_id, number_e164, billing_period_start, billing_period_end,
+          billable_seconds, billable_minutes, started_at, ended_at
+        ) values (
+          $1, $2, $3, $4::timestamptz, $5::timestamptz,
+          $6::integer, $7::integer, $4::timestamptz, $4::timestamptz + interval '20 seconds'
+        )`,
+        [
+          `evt_short_${index}`,
+          row.subscription,
+          number,
+          periodStart,
+          periodEnd,
+          seconds,
+          Math.ceil(seconds / 60),
+        ],
+      )
+    }
+    const usedSeconds = (await rows<{ value: number }>(
+      `select admin_private.telloya_managed_routing_used_seconds_v1($1, $2::timestamptz, $3::timestamptz) as value`,
+      [row.subscription, periodStart, periodEnd],
+    ))[0].value
+    const usedMinutes = (await rows<{ value: number }>(
+      `select admin_private.telloya_managed_routing_used_minutes_v1($1, $2::timestamptz, $3::timestamptz) as value`,
+      [row.subscription, periodStart, periodEnd],
+    ))[0].value
+    expect(usedSeconds).toBe(60)
+    expect(usedMinutes).toBe(1)
+
+    await db.query(
+      `insert into admin_private.telloya_managed_routing_usage(
+        event_id, subscription_id, number_e164, billing_period_start, billing_period_end,
+        billable_seconds, billable_minutes, started_at, ended_at
+      ) values (
+        'evt_almost_exhausted', $1, $2, $3::timestamptz, $4::timestamptz,
+        59925, 999, $3::timestamptz, $3::timestamptz + interval '999 minutes 45 seconds'
+      )`,
+      [row.subscription, number, periodStart, periodEnd],
+    )
+    const remaining = (await rows<{ value: number }>(
+      `select 1000 * 60 - admin_private.telloya_managed_routing_used_seconds_v1($1, $2::timestamptz, $3::timestamptz) as value`,
+      [row.subscription, periodStart, periodEnd],
+    ))[0].value
+    expect(remaining).toBe(15)
+    const admitted = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_last_15s", 1])
+    expect(admitted).toMatchObject({
+      decision: "ring_mobile",
+      reason: "allowance_available",
+      disconnectConnectedCall: false,
+      usedSeconds: 59985,
+      includedSeconds: 60_000,
+    })
+    expect(admitted.reservedSeconds).toBe(15)
+    const exhausted = await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_after_last_15s", 1])
+    expect(exhausted).toMatchObject({
+      decision: "ai_receptionist",
+      reason: "routing_exhausted_ai_available",
+      disconnectConnectedCall: false,
+    })
+  })
+
+  it("returns the same cumulative usedSeconds on duplicate ingest after multiple calls", async () => {
+    const number = "+441632960322"
+    const dest = "+447700900322"
+    const row = await seat({ assigned: number, destination: dest })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_dup_a", 1])).toMatchObject({
+      decision: "ring_mobile",
+    })
+    expect(await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_dup_a", row.subscription, number, 20,
+      "2026-12-02T10:00:00.000Z", "2026-12-02T10:00:20.000Z", "call_dup_a",
+    ])).toMatchObject({
+      status: "success",
+      duplicate: false,
+      minutes: 1,
+      billableSeconds: 20,
+      usedSeconds: 20,
+    })
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_dup_b", 1])).toMatchObject({
+      decision: "ring_mobile",
+    })
+    const original = await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_dup_b", row.subscription, number, 20,
+      "2026-12-02T10:01:00.000Z", "2026-12-02T10:01:20.000Z", "call_dup_b",
+    ])
+    expect(original).toMatchObject({
+      status: "success",
+      duplicate: false,
+      minutes: 1,
+      billableSeconds: 20,
+      usedSeconds: 40,
+      usedMinutes: 0,
+      remainingSeconds: 59_960,
+      overageCharged: false,
+    })
+    const duplicate = await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_dup_b", row.subscription, number, 20,
+      "2026-12-02T10:01:00.000Z", "2026-12-02T10:01:20.000Z", "call_dup_b",
+    ])
+    expect(duplicate).toMatchObject({
+      status: "success",
+      duplicate: true,
+      minutes: 1,
+      billableSeconds: 20,
+      usedSeconds: 40,
+      usedMinutes: 0,
+      remainingSeconds: 59_960,
+      overageCharged: false,
+    })
+    expect(await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.telloya_managed_routing_usage where subscription_id = $1`,
+      [row.subscription],
+    )).toEqual([{ n: 2 }])
+    expect((await rows<{ value: number }>(
+      `select admin_private.telloya_managed_routing_used_seconds_v1($1, $2::timestamptz, $3::timestamptz) as value`,
+      [row.subscription, periodStart, periodEnd],
+    ))[0].value).toBe(40)
+  })
+
+  it("does not let a historical minute-rounded warning suppress the seconds 80 percent threshold", async () => {
+    const number = "+441632960323"
+    const dest = "+447700900323"
+    const row = await seat({ assigned: number, destination: dest })
+    await db.query(
+      `insert into admin_private.telloya_managed_routing_warnings (
+        subscription_id, billing_period_start, threshold, used_minutes, used_seconds
+      ) values ($1, $2::timestamptz, 'warn_80', 800, null)`,
+      [row.subscription, periodStart],
+    )
+    await db.query(
+      `insert into admin_private.telloya_managed_routing_usage(
+        event_id, subscription_id, number_e164, billing_period_start, billing_period_end,
+        billable_seconds, billable_minutes, started_at, ended_at
+      ) values (
+        'evt_hist_warn_base', $1, $2, $3::timestamptz, $4::timestamptz,
+        47999, 800, $3::timestamptz, $3::timestamptz + interval '47999 seconds'
+      )`,
+      [row.subscription, number, periodStart, periodEnd],
+    )
+    expect((await rows<{ value: number }>(
+      `select admin_private.telloya_managed_routing_used_seconds_v1($1, $2::timestamptz, $3::timestamptz) as value`,
+      [row.subscription, periodStart, periodEnd],
+    ))[0].value).toBe(47999)
+    expect(await rpc<Json>("telloya_managed_routing_decision_v1", [number, "call_hist_warn", 1])).toMatchObject({
+      decision: "ring_mobile",
+    })
+    expect(await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_hist_warn_cross", row.subscription, number, 1,
+      "2026-12-02T11:00:00.000Z", "2026-12-02T11:00:01.000Z", "call_hist_warn",
+    ])).toMatchObject({
+      status: "success",
+      duplicate: false,
+      billableSeconds: 1,
+      usedSeconds: 48_000,
+      overageCharged: false,
+    })
+    const warning = (await rows<{ used_minutes: number; used_seconds: number | null }>(
+      `select used_minutes, used_seconds from admin_private.telloya_managed_routing_warnings
+       where subscription_id = $1 and threshold = 'warn_80'`,
+      [row.subscription],
+    ))[0]
+    expect(warning.used_seconds).toBe(48_000)
+    expect(warning.used_minutes).toBe(800)
+    expect((await rows<{ n: number }>(
+      `select count(*)::int as n from admin_private.telloya_managed_routing_warnings
+       where subscription_id = $1 and threshold = 'warn_80'`,
+      [row.subscription],
+    ))[0].n).toBe(1)
+    expect(await rpc<Json>("telloya_managed_routing_ingest_v1", [
+      "evt_hist_warn_cross", row.subscription, number, 1,
+      "2026-12-02T11:00:00.000Z", "2026-12-02T11:00:01.000Z", "call_hist_warn",
+    ])).toMatchObject({
+      status: "success",
+      duplicate: true,
+      billableSeconds: 1,
+      usedSeconds: 48_000,
+    })
+    expect((await rows<{ value: number }>(
+      `select admin_private.telloya_managed_routing_used_seconds_v1($1, $2::timestamptz, $3::timestamptz) as value`,
+      [row.subscription, periodStart, periodEnd],
+    ))[0].value).toBe(48_000)
   })
 })
 

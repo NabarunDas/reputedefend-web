@@ -14,6 +14,12 @@ import { withProductContext } from "@/lib/portal/product-context"
 import { PortalLink } from "@/components/portal-link"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
+import {
+  allowancePercent,
+  allowancePercentFromMinutes,
+  formatAllowanceDuration,
+  formatIncludedMinutes,
+} from "@/lib/portal/telloya/usage-duration"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
 import { telloyaDevTestingNotice } from "@/lib/portal/telloya/lane"
@@ -40,9 +46,9 @@ function durationLabel(seconds: number | null) {
   if (seconds == null) return "Not recorded"
   const minutes = Math.floor(seconds / 60)
   const rem = seconds % 60
-  if (minutes <= 0) return `${rem}s`
+  if (minutes <= 0) return `${rem} sec`
   if (rem === 0) return `${minutes} min`
-  return `${minutes} min ${rem}s`
+  return `${minutes} min ${rem} sec`
 }
 
 function locationQuery(selected: string | null) {
@@ -110,8 +116,7 @@ function metricDisplay(value: number | null, state: string) {
 }
 
 function minutesLabel(value: number | null | undefined) {
-  if (value == null) return "—"
-  return value.toLocaleString("en-GB")
+  return formatIncludedMinutes(value)
 }
 
 function MetricShell({
@@ -157,7 +162,7 @@ function UsageRing({
         role="img"
         aria-label={
           percent != null
-            ? `${percent}% of included minutes used`
+            ? `${percent}% of included allowance used`
             : state === "pending"
               ? "Usage will appear after activation"
               : "Usage unavailable"
@@ -318,6 +323,26 @@ export function TelloyaOverviewView({
     ?? (data.minutesRemaining.state === "ready" || data.minutesRemaining.state === "zero"
       ? data.minutesRemaining.value
       : null)
+  const includedSeconds = numberOrNull(usage?.includedSeconds)
+    ?? (includedMinutes != null ? includedMinutes * 60 : null)
+  const usedSeconds = numberOrNull(usage?.usedSeconds)
+  const remainingSeconds = numberOrNull(usage?.remainingSeconds)
+  const usedDisplay = usedSeconds != null
+    ? formatAllowanceDuration(usedSeconds)
+    : usedMinutes != null
+      ? formatIncludedMinutes(usedMinutes)
+      : null
+  const remainingDisplay = remainingSeconds != null
+    ? formatAllowanceDuration(remainingSeconds)
+    : remainingMinutes != null
+      ? formatIncludedMinutes(remainingMinutes)
+      : null
+  const includedDisplay = formatIncludedMinutes(includedMinutes)
+  const usagePercent = usedSeconds != null && includedSeconds != null
+    ? allowancePercent(usedSeconds, includedSeconds)
+    : includedMinutes != null && usedMinutes != null
+      ? allowancePercentFromMinutes(usedMinutes, includedMinutes)
+      : null
   const recentEnquiries = [...data.recentEnquiries].sort((left, right) => {
     if (left.createdAt === right.createdAt) return left.selector < right.selector ? 1 : -1
     return left.createdAt < right.createdAt ? 1 : -1
@@ -383,13 +408,13 @@ export function TelloyaOverviewView({
           <small>{attentionKnown ? "From recent enquiries, not the full list" : "Unavailable"}</small>
         </MetricShell>
         <MetricShell review={Boolean(review)} href={`/portal/telloya/usage${locationQuery(location)}`} state={usage?.metricState ?? data.minutesRemaining.state}>
-          <span>{usedMinutes != null ? "Minutes used" : "Minutes remaining"}</span>
-          <strong>{usedMinutes != null ? usedMinutes : remainingMinutes != null ? remainingMinutes : "—"}</strong>
+          <span>{usedDisplay != null ? "Time used" : "Time remaining"}</span>
+          <strong>{usedDisplay ?? remainingDisplay ?? "—"}</strong>
           <small>
-            {includedMinutes != null && usedMinutes != null
-              ? `${includedMinutes} included`
-              : remainingMinutes != null
-                ? `${remainingMinutes} remaining`
+            {includedMinutes != null && usedDisplay != null
+              ? `${includedDisplay} included`
+              : remainingDisplay != null
+                ? `${remainingDisplay} remaining`
                 : data.minutesRemaining.label}
           </small>
         </MetricShell>
@@ -457,12 +482,21 @@ export function TelloyaOverviewView({
             </p>
             <p>{usage.managedNumberStatus === "connected" ? "Connected" : usage.managedNumberStatus === "configured" ? "Configured" : "Awaiting Telloya allocation"}</p>
             <p>Calls ring your registered mobile before going to Telloya.</p>
-            {usage.routingIncludedMinutes != null && usage.routingUsedMinutes != null ? (
+            {usage.routingIncludedMinutes != null && (usage.routingUsedSeconds != null || usage.routingUsedMinutes != null) ? (
               <dl className="telloya-usage-lines">
-                <div><dt>Mobile routing minutes</dt><dd>{usage.routingUsedMinutes} / {usage.routingIncludedMinutes}</dd></div>
+                <div>
+                  <dt>Mobile routing</dt>
+                  <dd>
+                    {usage.routingUsedSeconds != null
+                      ? `${formatAllowanceDuration(usage.routingUsedSeconds)} / ${formatIncludedMinutes(usage.routingIncludedMinutes)}`
+                      : `${formatIncludedMinutes(usage.routingUsedMinutes)} / ${formatIncludedMinutes(usage.routingIncludedMinutes)}`}
+                  </dd>
+                </div>
               </dl>
             ) : null}
-            {usage.routingIncludedMinutes != null && usage.routingUsedMinutes != null && usage.routingUsedMinutes >= usage.routingIncludedMinutes ? (
+            {(usage.routingUsedSeconds != null && usage.routingIncludedSeconds != null
+              ? usage.routingUsedSeconds >= usage.routingIncludedSeconds
+              : usage.routingIncludedMinutes != null && usage.routingUsedMinutes != null && usage.routingUsedMinutes >= usage.routingIncludedMinutes) ? (
               <p role="status">Your included mobile routing minutes have been used. Calls to your business number are now going directly to your Telloya AI receptionist, subject to your remaining AI allowance.</p>
             ) : (
               <p>When your mobile routing allowance is used, calls will go directly to your AI receptionist.</p>
@@ -472,19 +506,19 @@ export function TelloyaOverviewView({
         ) : null}
         <section className="telloya-panel-card" aria-labelledby="telloya-usage-side">
           <h2 id="telloya-usage-side">Plan usage</h2>
-          {includedMinutes != null && usedMinutes != null ? (
+          {usagePercent != null ? (
             <UsageRing
-              percent={includedMinutes > 0 ? Math.min(100, Math.round((usedMinutes / includedMinutes) * 100)) : usedMinutes > 0 ? 100 : 0}
-              label={`${usedMinutes} of ${includedMinutes} minutes`}
-              caption={`${remainingMinutes ?? Math.max(includedMinutes - usedMinutes, 0)} remaining this period`}
+              percent={usagePercent}
+              label={`${usedDisplay} of ${includedDisplay}`}
+              caption={`${remainingDisplay ?? "—"} remaining this period`}
               state={usage?.metricState ?? data.minutesRemaining.state}
             />
           ) : null}
-          {usedMinutes != null || includedMinutes != null || remainingMinutes != null ? (
+          {usedDisplay != null || includedMinutes != null || remainingDisplay != null ? (
             <dl className="telloya-usage-lines">
-              <div><dt>Used</dt><dd>{usedMinutes ?? "—"}</dd></div>
-              <div><dt>Allowance</dt><dd>{includedMinutes ?? "—"}</dd></div>
-              <div><dt>Remaining</dt><dd>{remainingMinutes ?? "—"}</dd></div>
+              <div><dt>Used</dt><dd>{usedDisplay ?? "—"}</dd></div>
+              <div><dt>Allowance</dt><dd>{includedDisplay}</dd></div>
+              <div><dt>Remaining</dt><dd>{remainingDisplay ?? "—"}</dd></div>
             </dl>
           ) : (
             <p>{data.minutesRemaining.label}</p>
@@ -845,11 +879,25 @@ export function TelloyaEnquiryDetailView({
 export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
   const included = data.includedMinutes
   const used = data.usedMinutes
-  const hasProgress = included != null && included > 0 && used != null
-  const percent = hasProgress ? Math.min(100, Math.max(0, Math.round((used / included) * 100))) : null
+  const includedSeconds = data.includedSeconds ?? (included != null ? included * 60 : null)
+  const usedSeconds = data.usedSeconds
+  const remainingSeconds = data.remainingSeconds
+  const percent = usedSeconds != null && includedSeconds != null
+    ? allowancePercent(usedSeconds, includedSeconds)
+    : included != null && used != null
+      ? allowancePercentFromMinutes(used, included)
+      : null
   const cap = moneyFromMinor(data.overageCapMinor)
-  const overrun = included != null && used != null && used > included ? used - included : null
+  const overrunSeconds = includedSeconds != null && usedSeconds != null && usedSeconds > includedSeconds
+    ? usedSeconds - includedSeconds
+    : null
+  const overrun = overrunSeconds == null && included != null && used != null && used > included ? used - included : null
   const allowanceNote = usageAllowanceNote(data)
+  const usedLabel = usedSeconds != null ? formatAllowanceDuration(usedSeconds) : minutesLabel(used)
+  const remainingLabel = remainingSeconds != null
+    ? formatAllowanceDuration(remainingSeconds)
+    : minutesLabel(data.remainingMinutes)
+  const includedLabel = formatIncludedMinutes(included)
 
   return (
     <div className="telloya-page">
@@ -869,19 +917,25 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
         <UsageRing
           percent={percent}
           label={
-            data.remainingMinutes != null
-              ? `${data.remainingMinutes} ${data.remainingMinutes === 1 ? "minute" : "minutes"} remaining`
-              : data.metricState === "pending"
-                ? "Minutes appear after activation"
-                : "Remaining minutes unavailable"
+            remainingSeconds != null
+              ? `${formatAllowanceDuration(remainingSeconds)} remaining`
+              : data.remainingMinutes != null
+                ? `${data.remainingMinutes} ${data.remainingMinutes === 1 ? "minute" : "minutes"} remaining`
+                : data.metricState === "pending"
+                  ? "Minutes appear after activation"
+                  : "Remaining minutes unavailable"
           }
           caption={
             percent != null
-              ? overrun != null && overrun > 0
-                ? `${used} minutes recorded, ${overrun} above the included allowance.`
-                : used != null && included != null && used === included
-                  ? `${used} minutes recorded. The included allowance is shown as used.`
-                  : `${used} of ${included} included minutes used`
+              ? overrunSeconds != null && overrunSeconds > 0
+                ? `${usedLabel} recorded, ${formatAllowanceDuration(overrunSeconds)} above the included allowance.`
+                : overrun != null && overrun > 0
+                  ? `${usedLabel} recorded, ${overrun} minutes above the included allowance.`
+                  : usedSeconds != null && includedSeconds != null && usedSeconds === includedSeconds
+                    ? `${usedLabel} recorded. The included allowance is used.`
+                    : used != null && included != null && used === included && usedSeconds == null
+                      ? `${usedLabel} recorded. The included allowance is shown as used.`
+                      : `${usedLabel} of ${includedLabel} used`
               : data.metricState === "pending"
                 ? "Progress appears once the service is live"
                 : "Progress unavailable for this period"
@@ -889,9 +943,9 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
           state={data.metricState}
         />
         <dl className="telloya-facts telloya-usage-facts" data-state={data.metricState}>
-          <div><dt>AI receptionist allowance</dt><dd>{minutesLabel(data.includedMinutes)}</dd></div>
-          <div><dt>AI receptionist minutes used</dt><dd>{data.metricState === "pending" || data.usedMinutes == null ? "Not recorded yet" : minutesLabel(data.usedMinutes)}</dd></div>
-          <div><dt>AI receptionist minutes remaining</dt><dd>{data.metricState === "pending" || data.remainingMinutes == null ? "Not recorded yet" : minutesLabel(data.remainingMinutes)}</dd></div>
+          <div><dt>AI receptionist allowance</dt><dd>{includedLabel}</dd></div>
+          <div><dt>AI receptionist used</dt><dd>{data.metricState === "pending" || (usedSeconds == null && used == null) ? "Not recorded yet" : usedLabel}</dd></div>
+          <div><dt>AI receptionist remaining</dt><dd>{data.metricState === "pending" || (remainingSeconds == null && data.remainingMinutes == null) ? "Not recorded yet" : remainingLabel}</dd></div>
         </dl>
       </section>
       {data.connectionMethod === "managed_business_number" ? (
@@ -899,9 +953,9 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
           <h2 id="telloya-routing-heading">Managed Business Number routing</h2>
           <p>Mobile routing minutes included with your dedicated business number are separate from AI receptionist minutes.</p>
           <dl className="telloya-facts telloya-usage-facts" data-state={data.metricState}>
-            <div><dt>Mobile routing allowance</dt><dd>{minutesLabel(data.routingIncludedMinutes)}</dd></div>
-            <div><dt>Mobile routing minutes used</dt><dd>{data.metricState === "pending" || data.routingUsedMinutes == null ? "Not recorded yet" : minutesLabel(data.routingUsedMinutes)}</dd></div>
-            <div><dt>Mobile routing minutes remaining</dt><dd>{data.metricState === "pending" || data.routingRemainingMinutes == null ? "Not recorded yet" : minutesLabel(data.routingRemainingMinutes)}</dd></div>
+            <div><dt>Mobile routing allowance</dt><dd>{formatIncludedMinutes(data.routingIncludedMinutes)}</dd></div>
+            <div><dt>Mobile routing used</dt><dd>{data.metricState === "pending" || (data.routingUsedSeconds == null && data.routingUsedMinutes == null) ? "Not recorded yet" : data.routingUsedSeconds != null ? formatAllowanceDuration(data.routingUsedSeconds) : minutesLabel(data.routingUsedMinutes)}</dd></div>
+            <div><dt>Mobile routing remaining</dt><dd>{data.metricState === "pending" || (data.routingRemainingSeconds == null && data.routingRemainingMinutes == null) ? "Not recorded yet" : data.routingRemainingSeconds != null ? formatAllowanceDuration(data.routingRemainingSeconds) : minutesLabel(data.routingRemainingMinutes)}</dd></div>
           </dl>
           {data.routingPeriodEnd ? <p>Routing minutes reset on {data.routingPeriodEnd}.</p> : null}
         </section>

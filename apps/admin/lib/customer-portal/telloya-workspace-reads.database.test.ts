@@ -1070,6 +1070,9 @@ describe("customer_portal_telloya workspace reads", () => {
     expect(zeroUsage.metricState).toBe("zero")
     expect(zeroUsage.usedMinutes).toBe(0)
     expect(zeroUsage.remainingMinutes).toBe(120)
+    expect(zeroUsage.usedSeconds).toBe(0)
+    expect(zeroUsage.remainingSeconds).toBe(7200)
+    expect(zeroUsage.includedSeconds).toBe(7200)
     expect(zeroUsage.periodLabel).toBe("1 Nov 2026–1 Jan 2027")
     expect(JSON.stringify(zeroUsage.notes)).toContain("subscription-wide for this environment/lane")
     assertNoSecrets(zero)
@@ -1096,8 +1099,11 @@ describe("customer_portal_telloya workspace reads", () => {
     expect(corrected.status).toBe("ready")
     const usage = corrected.usage as Json
     expect(usage.metricState).toBe("ready")
-    expect(usage.usedMinutes).toBe(3)
+    expect(usage.usedMinutes).toBe(2)
     expect(usage.remainingMinutes).toBe(117)
+    expect(usage.usedSeconds).toBe(150)
+    expect(usage.remainingSeconds).toBe(7050)
+    expect(usage.includedSeconds).toBe(7200)
     assertNoSecrets(corrected)
 
     const settings = await rpc<Json>("customer_portal_telloya_settings_v1", [alexSession, seeded.locationSelector, ENV])
@@ -1142,6 +1148,8 @@ describe("customer_portal_telloya workspace reads", () => {
     expect(usage.status).toBe("ready")
     expect((usage.usage as Json).usedMinutes).toBe(2)
     expect((usage.usage as Json).remainingMinutes).toBe(118)
+    expect((usage.usage as Json).usedSeconds).toBe(120)
+    expect((usage.usage as Json).remainingSeconds).toBe(7080)
     assertNoSecrets(usage)
   })
 
@@ -1367,5 +1375,86 @@ describe("customer_portal_telloya workspace reads", () => {
     const samList = await rpc<Json>("customer_portal_telloya_enquiries_v1", [samSession, samSeed.locationSelector, ENV, 25, 0])
     expect(samList.status).toBe("ready")
     expect((samList.enquiries as Json[]).map(row => row.callerName)).toEqual(["Sam Caller"])
+  })
+
+  it("meters AI receptionist usage in accumulated seconds without rounding each call up", async () => {
+    const seeded = await seedActiveLocation()
+    for (const seconds of [0, 1, 15, 59, 60, 61, 90, 93]) {
+      await usageEvent({
+        environment: ENV,
+        providerCallRef: `call_ai_seconds_${seconds}`,
+        subscriptionId: seeded.subscriptionId,
+        businessId: bakery,
+        locationId: high,
+        durationSeconds: seconds,
+      })
+    }
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(usage.status).toBe("ready")
+    const data = usage.usage as Json
+    expect(data.usedSeconds).toBe(0 + 1 + 15 + 59 + 60 + 61 + 90 + 93)
+    expect(data.usedSeconds).toBe(379)
+    expect(data.remainingSeconds).toBe(7200 - 379)
+    expect(data.usedMinutes).toBe(6)
+    expect(data.remainingMinutes).toBe(113)
+    expect(data.includedSeconds).toBe(7200)
+  })
+
+  it("counts three 20-second AI calls as one minute, not three", async () => {
+    const seeded = await seedActiveLocation()
+    for (const index of [1, 2, 3]) {
+      await usageEvent({
+        environment: ENV,
+        providerCallRef: `call_ai_short_${index}`,
+        subscriptionId: seeded.subscriptionId,
+        businessId: bakery,
+        locationId: high,
+        durationSeconds: 20,
+      })
+    }
+    const usage = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    const data = usage.usage as Json
+    expect(data.usedSeconds).toBe(60)
+    expect(data.remainingSeconds).toBe(7140)
+    expect(data.usedMinutes).toBe(1)
+    expect(data.remainingMinutes).toBe(119)
+  })
+
+  it("warns at 80 percent of included AI seconds and exhausts at the exact second", async () => {
+    const seeded = await seedActiveLocation()
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_ai_warn_80",
+      subscriptionId: seeded.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 5760,
+    })
+    const warned = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect(JSON.stringify((warned.usage as Json).notes)).toContain("80%")
+    expect((warned.usage as Json).usedSeconds).toBe(5760)
+    expect((warned.usage as Json).remainingSeconds).toBe(1440)
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_ai_one_second_before",
+      subscriptionId: seeded.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 1439,
+    })
+    const almost = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect((almost.usage as Json).usedSeconds).toBe(7199)
+    expect((almost.usage as Json).remainingSeconds).toBe(1)
+    await usageEvent({
+      environment: ENV,
+      providerCallRef: "call_ai_at_limit",
+      subscriptionId: seeded.subscriptionId,
+      businessId: bakery,
+      locationId: high,
+      durationSeconds: 1,
+    })
+    const exhausted = await rpc<Json>("customer_portal_telloya_usage_v1", [alexSession, seeded.locationSelector, ENV])
+    expect((exhausted.usage as Json).usedSeconds).toBe(7200)
+    expect((exhausted.usage as Json).remainingSeconds).toBe(0)
   })
 })

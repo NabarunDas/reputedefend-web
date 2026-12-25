@@ -575,9 +575,9 @@ body:has(.telloya-app) {
 .telloya-metric small { line-height: 1.35; }
 .telloya-metric strong { font-size: 2rem; line-height: 1.1; font-weight: 650; color: #142c25; }
 .telloya-usage-lines { display: grid; gap: 8px; margin: 10px 0; }
-.telloya-usage-lines div { display: flex; justify-content: space-between; gap: 12px; }
+.telloya-usage-lines div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .telloya-usage-lines dt { color: #5b6d64; }
-.telloya-usage-lines dd { margin: 0; font-weight: 650; }
+.telloya-usage-lines dd { margin: 0; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
 .telloya-home-split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
 .telloya-home-main, .telloya-home-side { display: grid; gap: 16px; align-content: start; }
 .telloya-activity-chart { display: flex; align-items: flex-end; gap: 10px; height: 140px; margin-top: 12px; }

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { pendingMigrations } from "../recovery/manifest"
+import { pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
 import { settleDevSendEmailClaim, type DevSendClaim } from "../communications/dev-send"
 import { prepareCustomerInvitationLink } from "../communications/link"
 import { installTelloyaCatalogueFixture } from "./telloya-catalogue.fixture"
@@ -70,7 +70,7 @@ function invitationHashes(requestId: string) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations()).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

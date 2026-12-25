@@ -119,7 +119,7 @@ describe("Managed Business Number Asterisk end-to-end contract", () => {
 
   it("keeps customer dashboard routing minutes separate from AI minutes", () => {
     expect(dashboard).toContain("Mobile routing minutes")
-    expect(dashboard).toContain("AI receptionist minutes used")
+    expect(dashboard).toContain("AI receptionist used")
     expect(dashboard).toContain("routingUsedMinutes")
     expect(dashboard).toContain("usedMinutes")
     expect(billableRoutingMinutes(61)).toBe(2)

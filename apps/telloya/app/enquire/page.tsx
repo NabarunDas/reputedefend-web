@@ -3,6 +3,7 @@ import Link from "next/link"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { TelloyaEnquiryForm } from "@/components/telloya-enquiry-form"
 import { getEnquiryCapabilities } from "@/lib/enquiry-contract"
+import { turnstileBrowserConfig } from "@shared/security/turnstile"
 import styles from "./enquire.module.css"
 
 const seo = {
@@ -23,6 +24,7 @@ export default async function EnquirePage({
   searchParams: Promise<{ plan?: string | string[]; product?: string | string[]; intent?: string | string[]; connection?: string | string[] }>
 }) {
   const capabilities = getEnquiryCapabilities()
+  const turnstile = turnstileBrowserConfig("telloya")
   const params = await searchParams
   const intentParam = Array.isArray(params.intent) ? params.intent[0] : params.intent
   const connectionParam = Array.isArray(params.connection) ? params.connection[0] : params.connection
@@ -80,6 +82,7 @@ export default async function EnquirePage({
             initialGuardInterested={initialGuardInterested}
             initialRequestIntent={initialRequestIntent}
             initialConnectionPreference={initialConnectionPreference}
+            turnstile={turnstile.enabled ? { siteKey: turnstile.siteKey } : undefined}
           />
           <aside className={styles.aside}>
             <section className={styles.process} aria-labelledby="next-title">

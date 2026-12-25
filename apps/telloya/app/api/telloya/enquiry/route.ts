@@ -12,6 +12,12 @@ import {
   readBoundedJsonBody,
   telloyaEnquiryRequestId,
 } from "@/lib/enquiry-http"
+import {
+  TURNSTILE_ACTIONS,
+  readTurnstileToken,
+  verifyTurnstileToken,
+  withoutTurnstileToken,
+} from "@shared/security/turnstile"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -63,7 +69,23 @@ export async function POST(request: Request) {
   }
 
   try {
-    const validation = validateTelloyaEnquiry(body.value)
+    const input = body.value && typeof body.value === "object" && !Array.isArray(body.value)
+      ? body.value as Record<string, unknown>
+      : {}
+    const turnstileAction = input.requestIntent === "personalised-demo"
+      ? TURNSTILE_ACTIONS.telloyaDemo
+      : TURNSTILE_ACTIONS.telloyaEnquiry
+    const challenge = await verifyTurnstileToken({
+      app: "telloya",
+      action: turnstileAction,
+      token: readTurnstileToken(input),
+    })
+    if (!challenge.ok) {
+      logEnquiryFailure({ requestId, category: `turnstile_${challenge.reason}`, status: challenge.status })
+      return json({ ok: false, message: challenge.message }, challenge.status, requestId)
+    }
+
+    const validation = validateTelloyaEnquiry(withoutTurnstileToken(input))
 
     if (!validation.valid) {
       return json(
@@ -78,7 +100,6 @@ export async function POST(request: Request) {
     }
 
     const data = validation.data
-    const input = body.value as Record<string, unknown>
     const submissionKey = typeof input.submissionKey === "string"
       ? input.submissionKey.trim()
       : ""

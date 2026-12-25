@@ -94,7 +94,7 @@ describe("portal login start", () => {
     expect((await startPost(req("/api/portal/auth/start", { email: "alex@example.com" }, { "content-type": "text/plain" }))).status).toBe(401)
     expect((await startPost(req("/api/portal/auth/start", { email: "alex@example.com", next: "/case" }))).status).toBe(401)
     expect((await startPost(req("/api/portal/auth/start", "{"))).status).toBe(401)
-    expect((await startPost(req("/api/portal/auth/start", { email: "a".repeat(3000) }))).status).toBe(401)
+    expect((await startPost(req("/api/portal/auth/start", { email: "a".repeat(5000) }))).status).toBe(401)
     expect(state.rpc).not.toHaveBeenCalled()
     expect(state.signInWithOtp).not.toHaveBeenCalled()
   })
@@ -534,6 +534,68 @@ describe("independent action and portal gates", () => {
     expect((await startPost(req("/api/portal/auth/start", { email: "alex@example.com" }))).status).toBe(404)
     expect((await exchangePost(req("/api/action/exchange", { actionId, secret: "b".repeat(64) }))).status).toBe(401)
     expect(state.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe("portal login Turnstile", () => {
+  function enableTurnstile() {
+    vi.stubEnv("CUSTOMER_TURNSTILE_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_TURNSTILE_SITE_KEY", "site-customer-live")
+    vi.stubEnv("CUSTOMER_TURNSTILE_SECRET_KEY", "secret-customer-live")
+    vi.stubEnv("CUSTOMER_TURNSTILE_HOSTNAMES", "customer.profilerelaunch.com")
+  }
+
+  function siteverify(action: string) {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, hostname: "customer.profilerelaunch.com", action }),
+    })
+    vi.stubGlobal("fetch", fetchImpl)
+    return fetchImpl
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("rejects start and resend without a token and stays generic", async () => {
+    enableTurnstile()
+    const fetchImpl = siteverify("customer_login")
+    state.rpc.mockResolvedValue({ status: "ok", email: "alex@example.com", customerId })
+    const start = await startPost(req("/api/portal/auth/start", { email: "alex@example.com" }))
+    const startBody = await start.json()
+    expect(start.status).toBe(403)
+    expect(startBody).toEqual({ message: "Please complete the security check and try again." })
+    expect(JSON.stringify(startBody)).not.toMatch(/alex@example.com/)
+    expect(state.signInWithOtp).not.toHaveBeenCalled()
+    expect(fetchImpl).not.toHaveBeenCalled()
+    const resend = await resendPost(req("/api/portal/auth/resend", {}, { cookie: `${portalPendingCookieName()}=${pending}` }))
+    expect(resend.status).toBe(403)
+    expect(state.signInWithOtp).not.toHaveBeenCalled()
+  })
+
+  it("keeps unknown and known emails on the same 200 after a valid token", async () => {
+    enableTurnstile()
+    siteverify("customer_login")
+    state.rpc.mockResolvedValueOnce({ status: "ineligible" })
+    const unknown = await startPost(req("/api/portal/auth/start", { email: "missing@example.com", turnstileToken: "ok" }))
+    siteverify("customer_login")
+    state.rpc.mockResolvedValueOnce({ status: "ok", email: "alex@example.com", customerId })
+    const known = await startPost(req("/api/portal/auth/start", { email: "alex@example.com", turnstileToken: "ok" }))
+    expect(unknown.status).toBe(200)
+    expect(known.status).toBe(200)
+    expect(await unknown.json()).toEqual({ message: PORTAL_LOGIN_MESSAGE })
+    expect(await known.json()).toEqual({ message: PORTAL_LOGIN_MESSAGE })
+    expect(state.signInWithOtp).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not challenge OTP verification or sign-out", async () => {
+    enableTurnstile()
+    const fetchImpl = siteverify("customer_login")
+    const verified = await verifyPost(req("/api/portal/auth/verify", { code: "12345678" }, { cookie: `${portalPendingCookieName()}=${pending}` }))
+    expect(verified.status).toBe(401)
+    expect(await verified.json()).toEqual({ message: PORTAL_VERIFY_ERROR })
+    const signedOut = await signOutPost(req("/api/portal/auth/sign-out", {}))
+    expect(signedOut.status).toBe(200)
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })
 

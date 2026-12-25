@@ -3,8 +3,11 @@ import { ADMIN_EMAIL, authConfig, challengeCookie, cookieOptions, sessionCookie 
 import { backend, newToken, tokenHash, validToken } from "@/lib/auth/backend"
 import { privateResponseHeaders } from "@/lib/access"
 import { validAdminOtp } from "@/lib/auth/otp"
+import { TURNSTILE_ACTIONS, readTurnstileToken, verifyTurnstileToken } from "../../../../../lib/security/turnstile"
 
 export const runtime = "nodejs"
+const SEND_BODY_LIMIT = 4096
+const OTHER_BODY_LIMIT = 1024
 const reply = (message: string, status = 200) => NextResponse.json({ message }, { status, headers: privateResponseHeaders })
 
 export async function POST(request: NextRequest, context: { params: Promise<{ action: string }> }) {
@@ -23,6 +26,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     // Bounded streamed read, including requests that omit Content-Length.
     let raw = ""
     const reader = request.body?.getReader()
+    const limit = action === "send" ? SEND_BODY_LIMIT : OTHER_BODY_LIMIT
     if (reader) {
       const decoder = new TextDecoder()
       let size = 0
@@ -30,16 +34,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
         const { done, value } = await reader.read()
         if (done) break
         size += value.byteLength
-        if (size > 1024) { await reader.cancel(); return reply("That request is too large.", 413) }
+        if (size > limit) { await reader.cancel(); return reply("That request is too large.", 413) }
         raw += decoder.decode(value, { stream: true })
       }
       raw += decoder.decode()
     }
-    let body: { code?: unknown }
+    let body: Record<string, unknown>
     try { body = JSON.parse(raw || "{}") } catch { return reply("Please check the code and try again.", 400) }
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply("Please check the code and try again.", 400)
     const service = backend()
     if (action === "send") {
+      const challengeGuard = await verifyTurnstileToken({
+        app: "admin",
+        action: TURNSTILE_ACTIONS.adminLogin,
+        token: readTurnstileToken(body),
+      })
+      if (!challengeGuard.ok) return reply(challengeGuard.message, challengeGuard.status)
       const challenge = newToken()
       const allowed = await service.rpc<string | null>("admin_begin_otp_v1", { p_hash: tokenHash(challenge) })
       if (!allowed) return reply("We can’t send another code yet. Wait a minute and try again. If this continues, check the admin setup.", 429)

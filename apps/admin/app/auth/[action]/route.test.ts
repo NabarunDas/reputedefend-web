@@ -127,7 +127,10 @@ describe("admin OTP routes",()=> {
     const failed=await call("logout")
     expect(failed.status).toBe(503);expect(failed.headers.get("set-cookie")).toBeNull()
   })
-  it("bounds request size",async()=>expect((await call("send",{large:"x".repeat(1100)})).status).toBe(413))
+  it("bounds request size",async()=> {
+    expect((await call("send",{large:"x".repeat(4100)})).status).toBe(413)
+    expect((await call("verify",{code:"1".repeat(1100)})).status).toBe(413)
+  })
   it("sends OTP on an explicitly authorised clean-DEV Preview deployment", async()=> {
     const deploymentOrigin = "https://profilerelaunch-admin-random-clientcove.vercel.app"
     vi.stubEnv("VERCEL_ENV","preview")
@@ -184,5 +187,46 @@ describe("admin OTP routes",()=> {
     const result = await POST(request,{params:Promise.resolve({action:"send"})})
     expect(result.status).toBe(200)
     expect(mocks.send).toHaveBeenCalledOnce()
+  })
+})
+
+describe("admin OTP Turnstile", () => {
+  function enableTurnstile() {
+    vi.stubEnv("ADMIN_TURNSTILE_ENABLED", "true")
+    vi.stubEnv("ADMIN_TURNSTILE_SITE_KEY", "site-admin-live")
+    vi.stubEnv("ADMIN_TURNSTILE_SECRET_KEY", "secret-admin-live")
+    vi.stubEnv("ADMIN_TURNSTILE_HOSTNAMES", "admin.profilerelaunch.com")
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("rejects send without a token before the OTP provider is touched", async () => {
+    enableTurnstile()
+    const fetchImpl = vi.fn()
+    vi.stubGlobal("fetch", fetchImpl)
+    const result = await call("send", {})
+    expect(result.status).toBe(403)
+    expect(await result.json()).toEqual({ message: "Please complete the security check and try again." })
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it("sends OTP after a matching hostname and action, and does not challenge verify or logout", async () => {
+    enableTurnstile()
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, hostname: "admin.profilerelaunch.com", action: "admin_login" }),
+    }))
+    const sent = await call("send", { turnstileToken: "ok-token" })
+    expect(sent.status).toBe(200)
+    expect(mocks.send).toHaveBeenCalledOnce()
+
+    mocks.send.mockClear()
+    const verified = await call("verify", { code: "12345678" })
+    expect(verified.status).toBe(200)
+    expect(mocks.verify).toHaveBeenCalledOnce()
+    const loggedOut = await call("logout")
+    expect(loggedOut.status).toBe(200)
   })
 })

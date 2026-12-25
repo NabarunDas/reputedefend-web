@@ -572,3 +572,48 @@ describe("invited portal login routes", () => {
     expect(await genericUnavailable.json()).toEqual({ status: "ok" })
   })
 })
+
+describe("invited portal login Turnstile", () => {
+  function enableTurnstile() {
+    vi.stubEnv("CUSTOMER_TURNSTILE_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_TURNSTILE_SITE_KEY", "site-customer-live")
+    vi.stubEnv("CUSTOMER_TURNSTILE_SECRET_KEY", "secret-customer-live")
+    vi.stubEnv("CUSTOMER_TURNSTILE_HOSTNAMES", "customer.profilerelaunch.com")
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("rejects invite start and resend without a token", async () => {
+    enableTurnstile()
+    vi.stubGlobal("fetch", vi.fn())
+    const start = await startPost(req("/api/portal/auth/invite/start", { token }))
+    expect(start.status).toBe(403)
+    expect(await start.json()).toEqual({ message: "Please complete the security check and try again." })
+    expect(state.signInWithOtp).not.toHaveBeenCalled()
+    const resend = await resendPost(req("/api/portal/auth/invite/resend", {}, {
+      cookie: `${portalPendingCookieName()}=${pending}; ${portalInviteCookieName()}=${hash(token)}`,
+    }))
+    expect(resend.status).toBe(403)
+    expect(state.signInWithOtp).not.toHaveBeenCalled()
+  })
+
+  it("sends invited OTP after a valid token and does not challenge verify", async () => {
+    enableTurnstile()
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, hostname: "customer.profilerelaunch.com", action: "customer_invite" }),
+    }))
+    state.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_begin_invited_login_v1") return { status: "ok", email: "alex@example.com", customerId }
+      if (name === "customer_portal_confirm_invited_otp_sent_v1") return { status: "ok" }
+      return { status: "unavailable" }
+    })
+    const started = await startPost(req("/api/portal/auth/invite/start", { token, turnstileToken: "ok" }))
+    expect(started.status).toBe(200)
+    expect(state.signInWithOtp).toHaveBeenCalledTimes(1)
+
+    const verified = await verifyPost(req("/api/portal/auth/invite/verify", { code: "12345678" }))
+    expect(verified.status).toBe(401)
+    expect(await verified.json()).toEqual({ message: PORTAL_VERIFY_ERROR })
+  })
+})

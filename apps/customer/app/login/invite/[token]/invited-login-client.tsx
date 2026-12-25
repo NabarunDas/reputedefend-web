@@ -4,6 +4,8 @@ import { replaceInvitedContinueDocument } from "@/lib/portal/account/document"
 import { INVITED_CONTINUE_PORTAL, invitedContinuePath } from "@/lib/portal/invited-continue"
 import { INVITED_LOGIN_MESSAGE, INVITED_LOGIN_UNAVAILABLE, PORTAL_UNAVAILABLE, PORTAL_VERIFY_ERROR } from "@/lib/portal/email"
 import { CUSTOMER_OTP_PATTERN } from "@/lib/otp"
+import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "../../../../../../lib/security/turnstile-public"
+import { TurnstileField, type TurnstileFieldHandle } from "../../../../../../lib/security/turnstile-widget"
 import { OtpInput } from "../../otp-input"
 
 async function postJson(path: string, body: Record<string, unknown>) {
@@ -25,9 +27,10 @@ async function postJson(path: string, body: Record<string, unknown>) {
  * First-time invitation sign-in. The token is posted to the server and is not
  * rendered. The screen never shows an email address or a business name.
  */
-export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
+export function InvitedLoginClient({ token, initialPhase = "start", turnstile, preview }: {
   token: string
   initialPhase?: "start" | "code"
+  turnstile?: { siteKey: string }
   preview?: {
     phase?: "start" | "code" | "done"
     code?: string
@@ -44,7 +47,15 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
   const [resendIn, setResendIn] = useState(preview?.resendIn ?? 0)
   const [continuePath, setContinuePath] = useState(INVITED_CONTINUE_PORTAL)
   const codeInput = useRef<HTMLInputElement>(null)
+  const turnstileRef = useRef<TurnstileFieldHandle>(null)
   const busy = pending !== ""
+
+  async function withTurnstile(body: Record<string, unknown>) {
+    if (!turnstile?.siteKey) return body
+    const tokenValue = await turnstileRef.current?.waitForToken() ?? ""
+    if (!tokenValue) return null
+    return { ...body, [TURNSTILE_TOKEN_FIELD]: tokenValue }
+  }
 
   useEffect(() => {
     if (phase === "code") codeInput.current?.focus()
@@ -70,7 +81,18 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
     }
     setPending("send")
     try {
-      const result = await postJson("/api/portal/auth/invite/start", { token: secret })
+      const payload = await withTurnstile({ token: secret })
+      if (!payload) {
+        setError(TURNSTILE_USER_MESSAGE.retry)
+        return
+      }
+      const result = await postJson("/api/portal/auth/invite/start", payload)
+      if (result.status === 403 || result.status === 503) {
+        setError(typeof result.payload?.message === "string" && result.payload.message
+          ? result.payload.message
+          : TURNSTILE_USER_MESSAGE.retry)
+        return
+      }
       if (!result.ok) {
         setError(INVITED_LOGIN_UNAVAILABLE)
         return
@@ -86,6 +108,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
       setError(PORTAL_UNAVAILABLE)
     } finally {
       setPending("")
+      turnstileRef.current?.reset()
     }
   }
 
@@ -94,13 +117,23 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
     setError("")
     setPending("resend")
     try {
-      const result = await postJson("/api/portal/auth/invite/resend", {})
-      if (!result.ok) setError(PORTAL_UNAVAILABLE)
+      const payload = await withTurnstile({})
+      if (!payload) {
+        setError(TURNSTILE_USER_MESSAGE.retry)
+        return
+      }
+      const result = await postJson("/api/portal/auth/invite/resend", payload)
+      if (result.status === 403 || result.status === 503) {
+        setError(typeof result.payload?.message === "string" && result.payload.message
+          ? result.payload.message
+          : TURNSTILE_USER_MESSAGE.retry)
+      } else if (!result.ok) setError(PORTAL_UNAVAILABLE)
       else setResendIn(60)
     } catch {
       setError(PORTAL_UNAVAILABLE)
     } finally {
       setPending("")
+      turnstileRef.current?.reset()
     }
   }
 
@@ -141,6 +174,14 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
       <p className="lead">We&apos;ll email an eight-digit code. This page does not sign you in by itself.</p>
       <form onSubmit={sendCode} aria-busy={pending === "send"}>
         {error ? <p className="notice-danger" role="alert">{error}</p> : null}
+        {turnstile?.siteKey ? (
+          <TurnstileField
+            ref={turnstileRef}
+            siteKey={turnstile.siteKey}
+            action={TURNSTILE_ACTIONS.customerInvite}
+            className="turnstile-field"
+          />
+        ) : null}
         <button type="submit" disabled={busy}>{pending === "send" ? "Sending code…" : "Email me a sign-in code"}</button>
       </form>
       <p className="auth-note">Secure passwordless sign-in.</p>
@@ -158,6 +199,14 @@ export function InvitedLoginClient({ token, initialPhase = "start", preview }: {
       {error ? <p id="invited-code-error" className="notice-danger" role="alert">{error}</p> : null}
       <button type="submit" disabled={busy || !CUSTOMER_OTP_PATTERN.test(code)}>{pending === "verify" ? "Verifying…" : "Verify and sign in"}</button>
     </form>
+    {turnstile?.siteKey ? (
+      <TurnstileField
+        ref={turnstileRef}
+        siteKey={turnstile.siteKey}
+        action={TURNSTILE_ACTIONS.customerInviteResend}
+        className="turnstile-field"
+      />
+    ) : null}
     <div className="button-row">
       <button type="button" className="secondary" disabled={busy || resendIn > 0} onClick={resend}>
         {resendIn > 0 ? <>Resend code (<span className="auth-count">{resendIn}</span>)</> : "Resend code"}

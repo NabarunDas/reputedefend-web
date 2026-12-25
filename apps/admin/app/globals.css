@@ -346,6 +346,14 @@ button, input, textarea, select { font: inherit; }
   letter-spacing: .04em;
   text-transform: uppercase;
 }
+.turnstile-field {
+  margin: 0.85rem 0 0.35rem;
+}
+.turnstile-field p {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
 
 .page { display: grid; gap: 1.15rem; min-width: 0; }
 .page-header {

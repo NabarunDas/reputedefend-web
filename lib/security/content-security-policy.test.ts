@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { customerEmailLogoUrl } from "../email/customer-message"
 import { renderEvidenceRequest } from "../email/evidence-request"
-import { adminContentSecurityPolicy, controlledTestContentSecurityPolicy, marketingContentSecurityPolicy, privateAppContentSecurityPolicy, retellSignallingOrigin, telloyaStreamFrameOrigin } from "./content-security-policy.mjs"
+import { adminContentSecurityPolicy, controlledTestContentSecurityPolicy, marketingContentSecurityPolicy, privateAppContentSecurityPolicy, retellSignallingOrigin, telloyaStreamFrameOrigin, turnstileChallengeOrigin } from "./content-security-policy.mjs"
 
 const marketingConfig = await import(/* @vite-ignore */ new URL("../../next.config.mjs", import.meta.url).href)
 
@@ -35,6 +35,7 @@ describe("content security policy", () => {
     expect(parsed["font-src"]).toBe("font-src 'self'")
     expect(parsed["connect-src"]).toBe("connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://analytics.google.com")
     expect(parsed["frame-src"]).toBe("frame-src 'none'")
+    expect(policy).not.toContain(turnstileChallengeOrigin)
     expect(parsed["frame-ancestors"]).toBe("frame-ancestors 'none'")
     expect(parsed["base-uri"]).toBe("base-uri 'self'")
     expect(parsed["object-src"]).toBe("object-src 'none'")
@@ -50,7 +51,7 @@ describe("content security policy", () => {
     vi.stubEnv("NODE_ENV", "production")
     expect(marketingContentSecurityPolicy()).not.toContain("unsafe-eval")
     expect(privateAppContentSecurityPolicy()).not.toContain("unsafe-eval")
-    expect(privateAppContentSecurityPolicy()).toContain("connect-src 'self' https://*.amazonaws.com")
+    expect(privateAppContentSecurityPolicy()).toContain(`connect-src 'self' https://*.amazonaws.com ${turnstileChallengeOrigin}`)
     expect(privateAppContentSecurityPolicy()).not.toContain("googletagmanager")
   })
 
@@ -82,7 +83,12 @@ describe("content security policy", () => {
     for (const name of ["default-src", "script-src", "script-src-attr", "style-src", "font-src", "connect-src", "frame-src", "frame-ancestors", "base-uri", "object-src", "form-action"]) {
       expect(admin[name]).toBe(customer[name])
     }
-    expect(admin["frame-src"]).toBe("frame-src 'none'")
+    expect(admin["frame-src"]).toBe(`frame-src ${turnstileChallengeOrigin}`)
+    expect(admin["script-src"]).toContain(turnstileChallengeOrigin)
+    expect(customer["script-src"]).toContain(turnstileChallengeOrigin)
+    expect(admin["connect-src"]).toContain(turnstileChallengeOrigin)
+    expect(adminPolicy).not.toMatch(/challenges\.cloudflare\.com\//)
+    expect(adminPolicy).not.toContain("*.cloudflare.com")
     expect(admin["object-src"]).toBe("object-src 'none'")
     expect(adminPolicy).not.toContain("googletagmanager")
     expect(adminContentSecurityPolicy()).toBe(adminPolicy)
@@ -93,7 +99,7 @@ describe("content security policy", () => {
     const controlled = controlledTestContentSecurityPolicy()
     expect(retellSignallingOrigin).toBe("https://api.retellai.com")
     expect(controlled.replace(` ${retellSignallingOrigin}`, "")).toBe(adminPolicy)
-    expect(controlled).toContain("connect-src 'self' https://*.amazonaws.com https://api.retellai.com")
+    expect(controlled).toContain(`connect-src 'self' https://*.amazonaws.com ${turnstileChallengeOrigin} ${retellSignallingOrigin}`)
     expect(controlled).not.toMatch(/wss:|stun:|turn:|https:\/\/\*\.retellai\.com/)
     const adminRules = await adminConfig.headers()
     const setup = adminRules.find((rule: { source: string }) => rule.source === "/commercial/setup")
@@ -106,13 +112,15 @@ describe("content security policy", () => {
     const rules = await telloyaConfig.headers()
     const policy = rules[0].headers.find((header: { key: string }) => header.key === "Content-Security-Policy")?.value ?? ""
     const parsed = directives(policy)
-    expect(parsed["frame-src"]).toBe(`frame-src ${telloyaStreamFrameOrigin}`)
-    expect(parsed["script-src"]).toBe("script-src 'self' 'unsafe-inline' https://www.googletagmanager.com")
-    expect(parsed["connect-src"]).toBe("connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://analytics.google.com")
+    expect(parsed["frame-src"]).toBe(`frame-src ${telloyaStreamFrameOrigin} ${turnstileChallengeOrigin}`)
+    expect(parsed["script-src"]).toBe(`script-src 'self' 'unsafe-inline' https://www.googletagmanager.com ${turnstileChallengeOrigin}`)
+    expect(parsed["connect-src"]).toBe(`connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://analytics.google.com ${turnstileChallengeOrigin}`)
     expect(parsed["frame-ancestors"]).toBe("frame-ancestors 'none'")
     expect(policy).not.toMatch(/youtube|vimeo|videodelivery|doubleclick|googlesyndication/)
+    expect(policy).not.toContain("*.cloudflare.com")
     expect(marketingContentSecurityPolicy()).toContain("frame-src 'none'")
-    expect(privateAppContentSecurityPolicy()).toContain("frame-src 'none'")
+    expect(marketingContentSecurityPolicy()).not.toContain(turnstileChallengeOrigin)
+    expect(privateAppContentSecurityPolicy()).toContain(`frame-src ${turnstileChallengeOrigin}`)
     const player = readFileSync(new URL("../../apps/telloya/lib/telloya-stream.ts", import.meta.url), "utf8")
     expect(player).toContain(telloyaStreamFrameOrigin)
     expect(player).toContain("iframe?poster=")

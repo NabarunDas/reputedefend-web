@@ -482,6 +482,12 @@ export const envHandoffExceptions: readonly EnvHandoffException[] = [
     reason:
       "Enquiry mail links must use the same-team develop Customer origin the existing mail lane already derives. The webhook injects env so tests can drive that derivation without reading CUSTOMER_ORIGIN here. The job worker start reuses the same origin when recovering pending enquiry mail that never received a duplicate webhook. Production injects env without a develop branch URL and does not queue.",
   },
+  {
+    helper: "turnstileProtection",
+    files: ["lib/security/turnstile.ts"],
+    reason:
+      "Browser config and Siteverify both apply the same enabled, key, hostname and production-dummy-key decision. Tests inject env so they can drive that decision without a second process.env read.",
+  },
 ]
 
 /** Whether this exact callee, in this exact file, is a reviewed exception. */

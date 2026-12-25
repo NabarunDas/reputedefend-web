@@ -1,0 +1,60 @@
+/**
+ * Client-safe Turnstile constants. No secrets. No environment reads.
+ * The widget and the server helper share these names so a token field or
+ * action string cannot drift between the browser and Siteverify.
+ */
+
+export const TURNSTILE_CHALLENGE_ORIGIN = "https://challenges.cloudflare.com"
+export const TURNSTILE_SCRIPT_SRC = `${TURNSTILE_CHALLENGE_ORIGIN}/turnstile/v0/api.js?render=explicit`
+export const TURNSTILE_SITEVERIFY_URL = `${TURNSTILE_CHALLENGE_ORIGIN}/turnstile/v0/siteverify`
+export const TURNSTILE_TOKEN_FIELD = "turnstileToken"
+export const TURNSTILE_MAX_TOKEN_LENGTH = 2048
+export const TURNSTILE_VERIFY_TIMEOUT_MS = 8_000
+
+export const TURNSTILE_ACTIONS = {
+  telloyaEnquiry: "telloya_enquiry",
+  telloyaDemo: "telloya_demo",
+  adminLogin: "admin_login",
+  customerLogin: "customer_login",
+  customerLoginResend: "customer_login_resend",
+  customerInvite: "customer_invite",
+  customerInviteResend: "customer_invite_resend",
+} as const
+
+export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[keyof typeof TURNSTILE_ACTIONS]
+export type TurnstileApp = "telloya" | "admin" | "customer"
+
+export const TURNSTILE_ACTIONS_BY_APP: Record<TurnstileApp, readonly TurnstileAction[]> = {
+  telloya: [TURNSTILE_ACTIONS.telloyaEnquiry, TURNSTILE_ACTIONS.telloyaDemo],
+  admin: [TURNSTILE_ACTIONS.adminLogin],
+  customer: [
+    TURNSTILE_ACTIONS.customerLogin,
+    TURNSTILE_ACTIONS.customerLoginResend,
+    TURNSTILE_ACTIONS.customerInvite,
+    TURNSTILE_ACTIONS.customerInviteResend,
+  ],
+}
+
+/** Official Cloudflare dummy sitekeys. Production must refuse them. */
+export const TURNSTILE_DUMMY_SITE_KEYS = [
+  "1x00000000000000000000AA",
+  "2x00000000000000000000AB",
+  "3x00000000000000000000FF",
+] as const
+
+/** Official Cloudflare dummy secrets. Production must refuse them. */
+export const TURNSTILE_DUMMY_SECRETS = [
+  "1x0000000000000000000000000000000AA",
+  "2x0000000000000000000000000000000AB",
+  "3x0000000000000000000000000000000FF",
+] as const
+
+export const TURNSTILE_USER_MESSAGE = {
+  retry: "Please complete the security check and try again.",
+  expired: "The security check expired. Please try again.",
+  unavailable: "We couldn't complete the security check. Please try again shortly.",
+} as const
+
+export function isTurnstileAction(app: TurnstileApp, action: string): action is TurnstileAction {
+  return (TURNSTILE_ACTIONS_BY_APP[app] as readonly string[]).includes(action)
+}

@@ -1,0 +1,270 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+  TURNSTILE_ACTIONS,
+  TURNSTILE_DUMMY_SECRETS,
+  TURNSTILE_DUMMY_SITE_KEYS,
+  TURNSTILE_MAX_TOKEN_LENGTH,
+  TURNSTILE_SITEVERIFY_URL,
+  TURNSTILE_TOKEN_FIELD,
+  TURNSTILE_USER_MESSAGE,
+} from "./turnstile-public"
+import {
+  readTurnstileToken,
+  turnstileBrowserConfig,
+  turnstileProtection,
+  verifyTurnstileToken,
+  withoutTurnstileToken,
+} from "./turnstile"
+
+const readyEnv = {
+  NODE_ENV: "test",
+  VITEST: "true",
+  TELLOYA_TURNSTILE_ENABLED: "true",
+  TELLOYA_TURNSTILE_SITE_KEY: "site-telloya-live",
+  TELLOYA_TURNSTILE_SECRET_KEY: "secret-telloya-live",
+  TELLOYA_TURNSTILE_HOSTNAMES: "telloya.com, www.telloya.com",
+  ADMIN_TURNSTILE_ENABLED: "true",
+  ADMIN_TURNSTILE_SITE_KEY: "site-admin-live",
+  ADMIN_TURNSTILE_SECRET_KEY: "secret-admin-live",
+  ADMIN_TURNSTILE_HOSTNAMES: "admin.profilerelaunch.com",
+  CUSTOMER_TURNSTILE_ENABLED: "true",
+  CUSTOMER_TURNSTILE_SITE_KEY: "site-customer-live",
+  CUSTOMER_TURNSTILE_SECRET_KEY: "secret-customer-live",
+  CUSTOMER_TURNSTILE_HOSTNAMES: "customer.profilerelaunch.com",
+}
+
+function siteverify(body: unknown, ok = true) {
+  return vi.fn().mockResolvedValue({
+    ok,
+    json: async () => body,
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe("turnstileProtection", () => {
+  it("stays disabled until the app flag is exactly true", () => {
+    expect(turnstileProtection("telloya", {})).toEqual({ status: "disabled" })
+    expect(turnstileProtection("telloya", { TELLOYA_TURNSTILE_ENABLED: "yes" })).toEqual({ status: "disabled" })
+    expect(turnstileBrowserConfig("admin", {})).toEqual({ enabled: false })
+  })
+
+  it("fails closed when enabled without a site key, secret, or hostname", () => {
+    expect(turnstileProtection("telloya", { TELLOYA_TURNSTILE_ENABLED: "true" })).toEqual({ status: "misconfigured" })
+    expect(turnstileProtection("admin", {
+      ADMIN_TURNSTILE_ENABLED: "true",
+      ADMIN_TURNSTILE_SITE_KEY: "site",
+      ADMIN_TURNSTILE_SECRET_KEY: "secret",
+    })).toEqual({ status: "misconfigured" })
+    expect(turnstileBrowserConfig("customer", { CUSTOMER_TURNSTILE_ENABLED: "true" })).toEqual({ enabled: false })
+  })
+
+  it("rejects Cloudflare dummy credentials in production", () => {
+    expect(turnstileProtection("telloya", {
+      VERCEL_ENV: "production",
+      TELLOYA_TURNSTILE_ENABLED: "true",
+      TELLOYA_TURNSTILE_SITE_KEY: TURNSTILE_DUMMY_SITE_KEYS[0],
+      TELLOYA_TURNSTILE_SECRET_KEY: TURNSTILE_DUMMY_SECRETS[0],
+      TELLOYA_TURNSTILE_HOSTNAMES: "telloya.com",
+    })).toEqual({ status: "misconfigured" })
+  })
+
+  it("rejects localhost hostnames in production", () => {
+    expect(turnstileProtection("admin", {
+      VERCEL_ENV: "production",
+      ADMIN_TURNSTILE_ENABLED: "true",
+      ADMIN_TURNSTILE_SITE_KEY: "site-admin-live",
+      ADMIN_TURNSTILE_SECRET_KEY: "secret-admin-live",
+      ADMIN_TURNSTILE_HOSTNAMES: "localhost, admin.profilerelaunch.com",
+    })).toEqual({ status: "misconfigured" })
+  })
+
+  it("allows dummy keys only in an isolated test runtime", () => {
+    expect(turnstileProtection("customer", {
+      NODE_ENV: "development",
+      CUSTOMER_TURNSTILE_ENABLED: "true",
+      CUSTOMER_TURNSTILE_SITE_KEY: TURNSTILE_DUMMY_SITE_KEYS[0],
+      CUSTOMER_TURNSTILE_SECRET_KEY: TURNSTILE_DUMMY_SECRETS[0],
+      CUSTOMER_TURNSTILE_HOSTNAMES: "customer.profilerelaunch.com",
+    })).toEqual({ status: "misconfigured" })
+    const testRuntime = turnstileProtection("customer", {
+      NODE_ENV: "test",
+      CUSTOMER_TURNSTILE_ENABLED: "true",
+      CUSTOMER_TURNSTILE_SITE_KEY: TURNSTILE_DUMMY_SITE_KEYS[0],
+      CUSTOMER_TURNSTILE_SECRET_KEY: TURNSTILE_DUMMY_SECRETS[0],
+      CUSTOMER_TURNSTILE_HOSTNAMES: "customer.profilerelaunch.com",
+    })
+    expect(testRuntime.status).toBe("ready")
+  })
+
+  it("exposes only the public site key to the browser", () => {
+    const browser = turnstileBrowserConfig("telloya", readyEnv)
+    expect(browser).toEqual({ enabled: true, siteKey: "site-telloya-live" })
+    expect(JSON.stringify(browser)).not.toMatch(/secret/i)
+  })
+})
+
+describe("verifyTurnstileToken", () => {
+  it("skips Siteverify when protection is disabled", async () => {
+    const fetchImpl = siteverify({ success: true })
+    await expect(verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: undefined,
+      env: {},
+      fetchImpl,
+    })).resolves.toEqual({ ok: true })
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it("fails closed when enabled configuration is missing", async () => {
+    const fetchImpl = siteverify({ success: true })
+    await expect(verifyTurnstileToken({
+      app: "admin",
+      action: TURNSTILE_ACTIONS.adminLogin,
+      token: "token",
+      env: { ADMIN_TURNSTILE_ENABLED: "true" },
+      fetchImpl,
+    })).resolves.toEqual({
+      ok: false,
+      status: 503,
+      message: TURNSTILE_USER_MESSAGE.unavailable,
+      reason: "misconfigured",
+    })
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it("rejects a missing, empty, or oversized token without calling Cloudflare", async () => {
+    const fetchImpl = siteverify({ success: true })
+    for (const token of [undefined, "", "x".repeat(TURNSTILE_MAX_TOKEN_LENGTH + 1)]) {
+      await expect(verifyTurnstileToken({
+        app: "telloya",
+        action: TURNSTILE_ACTIONS.telloyaEnquiry,
+        token,
+        env: readyEnv,
+        fetchImpl,
+      })).resolves.toMatchObject({ ok: false, reason: "missing", status: 403 })
+    }
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it("accepts a successful Siteverify response for the expected hostname and action", async () => {
+    const fetchImpl = siteverify({
+      success: true,
+      hostname: "www.telloya.com",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      "error-codes": [],
+    })
+    await expect(verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: "ok-token",
+      env: readyEnv,
+      fetchImpl,
+    })).resolves.toEqual({ ok: true })
+    expect(fetchImpl).toHaveBeenCalledWith(TURNSTILE_SITEVERIFY_URL, expect.objectContaining({
+      method: "POST",
+    }))
+    const body = String((fetchImpl.mock.calls[0][1] as RequestInit).body)
+    expect(body).toContain("secret=secret-telloya-live")
+    expect(body).toContain("response=ok-token")
+  })
+
+  it("rejects a failed, expired, mismatched hostname, or mismatched action token", async () => {
+    const failed = await verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: "bad",
+      env: readyEnv,
+      fetchImpl: siteverify({ success: false, "error-codes": ["invalid-input-response"] }),
+    })
+    expect(failed).toMatchObject({ ok: false, reason: "rejected", status: 403 })
+
+    const expired = await verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: "stale",
+      env: readyEnv,
+      fetchImpl: siteverify({ success: false, "error-codes": ["timeout-or-duplicate"] }),
+    })
+    expect(expired).toEqual({
+      ok: false,
+      status: 403,
+      message: TURNSTILE_USER_MESSAGE.expired,
+      reason: "expired",
+    })
+
+    const hostname = await verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: "ok",
+      env: readyEnv,
+      fetchImpl: siteverify({
+        success: true,
+        hostname: "evil.example",
+        action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      }),
+    })
+    expect(hostname).toMatchObject({ ok: false, reason: "hostname" })
+
+    const action = await verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: "ok",
+      env: readyEnv,
+      fetchImpl: siteverify({
+        success: true,
+        hostname: "telloya.com",
+        action: TURNSTILE_ACTIONS.telloyaDemo,
+      }),
+    })
+    expect(action).toMatchObject({ ok: false, reason: "action" })
+  })
+
+  it("fails closed when Siteverify times out or returns a non-OK status", async () => {
+    const timeout = await verifyTurnstileToken({
+      app: "admin",
+      action: TURNSTILE_ACTIONS.adminLogin,
+      token: "ok",
+      env: readyEnv,
+      fetchImpl: vi.fn().mockRejectedValue(Object.assign(new Error("aborted"), { name: "TimeoutError" })),
+    })
+    expect(timeout).toEqual({
+      ok: false,
+      status: 503,
+      message: TURNSTILE_USER_MESSAGE.unavailable,
+      reason: "timeout",
+    })
+
+    const provider = await verifyTurnstileToken({
+      app: "customer",
+      action: TURNSTILE_ACTIONS.customerLogin,
+      token: "ok",
+      env: readyEnv,
+      fetchImpl: siteverify({ success: true }, false),
+    })
+    expect(provider).toMatchObject({ ok: false, reason: "provider", status: 503 })
+  })
+
+  it("does not put tokens, secrets, or emails into the decision", async () => {
+    const decision = await verifyTurnstileToken({
+      app: "customer",
+      action: TURNSTILE_ACTIONS.customerLogin,
+      token: "secret-visitor-token",
+      env: readyEnv,
+      fetchImpl: siteverify({ success: false, "error-codes": ["invalid-input-response"] }),
+    })
+    expect(JSON.stringify(decision)).not.toMatch(/secret-visitor-token|secret-customer-live|@/)
+  })
+})
+
+describe("turnstile token field", () => {
+  it("reads and strips the token without retaining it on the rest of the body", () => {
+    const body = { email: "ada@example.com", [TURNSTILE_TOKEN_FIELD]: "  widget-token  " }
+    expect(readTurnstileToken(body)).toBe("widget-token")
+    expect(withoutTurnstileToken(body)).toEqual({ email: "ada@example.com" })
+    expect(readTurnstileToken({ [TURNSTILE_TOKEN_FIELD]: "x".repeat(TURNSTILE_MAX_TOKEN_LENGTH + 1) })).toBeNull()
+  })
+})

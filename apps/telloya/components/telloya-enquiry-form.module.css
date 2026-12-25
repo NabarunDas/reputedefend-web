@@ -610,6 +610,17 @@ textarea.control {
   text-underline-offset: 3px;
 }
 
+.turnstile {
+  margin: 0.25rem 0 0;
+  min-height: 0;
+}
+
+.turnstile p {
+  margin: 0.4rem 0 0;
+  color: #d7f5c8;
+  font-size: 0.9rem;
+}
+
 .actions {
   display: flex;
   align-items: center;

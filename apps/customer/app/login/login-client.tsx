@@ -6,6 +6,8 @@ import { INVITED_CONTINUE_PORTAL, invitedContinuePath } from "@/lib/portal/invit
 import { brandLogoLight, brandName, marketingOrigin } from "@/lib/brand"
 import { PORTAL_EMAIL_INVALID, PORTAL_UNAVAILABLE, PORTAL_VERIFY_ERROR, normalizePortalEmail, portalLoginNotice } from "@/lib/portal/email"
 import { CUSTOMER_OTP_PATTERN } from "@/lib/otp"
+import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "../../../../lib/security/turnstile-public"
+import { TurnstileField, type TurnstileFieldHandle } from "../../../../lib/security/turnstile-widget"
 import { OtpInput } from "./otp-input"
 
 async function postJson(path: string, body: Record<string, unknown>) {
@@ -27,8 +29,9 @@ async function postJson(path: string, body: Record<string, unknown>) {
  * `preview` holds a painted sign-in phase for a local visual fixture.
  * The login page does not pass it, and it is not read from the request.
  */
-export function LoginClient({ preview, sessionEnded = false }: {
+export function LoginClient({ preview, sessionEnded = false, turnstile }: {
   sessionEnded?: boolean
+  turnstile?: { siteKey: string }
   preview?: {
     phase?: "email" | "code" | "done"
     email?: string
@@ -47,7 +50,15 @@ export function LoginClient({ preview, sessionEnded = false }: {
   const [resendIn, setResendIn] = useState(preview?.resendIn ?? 0)
   const [continuePath, setContinuePath] = useState(INVITED_CONTINUE_PORTAL)
   const codeInput = useRef<HTMLInputElement>(null)
+  const turnstileRef = useRef<TurnstileFieldHandle>(null)
   const busy = pending !== ""
+
+  async function withTurnstile(body: Record<string, unknown>) {
+    if (!turnstile?.siteKey) return body
+    const token = await turnstileRef.current?.waitForToken() ?? ""
+    if (!token) return null
+    return { ...body, [TURNSTILE_TOKEN_FIELD]: token }
+  }
 
   useEffect(() => {
     if (phase === "code") codeInput.current?.focus()
@@ -75,9 +86,20 @@ export function LoginClient({ preview, sessionEnded = false }: {
     }
     setPending("send")
     try {
-      const result = await postJson("/api/portal/auth/start", { email: typed })
+      const payload = await withTurnstile({ email: typed })
+      if (!payload) {
+        setError(TURNSTILE_USER_MESSAGE.retry)
+        return
+      }
+      const result = await postJson("/api/portal/auth/start", payload)
       if (result.status === 400) {
         setError(PORTAL_EMAIL_INVALID)
+        return
+      }
+      if (result.status === 403 || result.status === 503) {
+        setError(typeof result.payload?.message === "string" && result.payload.message
+          ? result.payload.message
+          : TURNSTILE_USER_MESSAGE.retry)
         return
       }
       if (!result.ok) {
@@ -92,6 +114,7 @@ export function LoginClient({ preview, sessionEnded = false }: {
       setError(PORTAL_UNAVAILABLE)
     } finally {
       setPending("")
+      turnstileRef.current?.reset()
     }
   }
 
@@ -100,13 +123,23 @@ export function LoginClient({ preview, sessionEnded = false }: {
     setError("")
     setPending("resend")
     try {
-      const result = await postJson("/api/portal/auth/resend", {})
-      if (!result.ok) setError(PORTAL_UNAVAILABLE)
+      const payload = await withTurnstile({})
+      if (!payload) {
+        setError(TURNSTILE_USER_MESSAGE.retry)
+        return
+      }
+      const result = await postJson("/api/portal/auth/resend", payload)
+      if (result.status === 403 || result.status === 503) {
+        setError(typeof result.payload?.message === "string" && result.payload.message
+          ? result.payload.message
+          : TURNSTILE_USER_MESSAGE.retry)
+      } else if (!result.ok) setError(PORTAL_UNAVAILABLE)
       else setResendIn(60)
     } catch {
       setError(PORTAL_UNAVAILABLE)
     } finally {
       setPending("")
+      turnstileRef.current?.reset()
     }
   }
 
@@ -180,6 +213,14 @@ export function LoginClient({ preview, sessionEnded = false }: {
               />
             </div>
             {error ? <p id="portal-email-error" className="notice-danger" role="alert">{error}</p> : null}
+            {turnstile?.siteKey ? (
+              <TurnstileField
+                ref={turnstileRef}
+                siteKey={turnstile.siteKey}
+                action={TURNSTILE_ACTIONS.customerLogin}
+                className="turnstile-field"
+              />
+            ) : null}
             <button type="submit" className="login-primary" disabled={busy}>
               {pending === "send" ? "Sending code…" : "Send sign-in code"}
             </button>
@@ -225,6 +266,14 @@ export function LoginClient({ preview, sessionEnded = false }: {
             {pending === "verify" ? "Verifying…" : "Verify and sign in"}
           </button>
         </form>
+        {turnstile?.siteKey ? (
+          <TurnstileField
+            ref={turnstileRef}
+            siteKey={turnstile.siteKey}
+            action={TURNSTILE_ACTIONS.customerLoginResend}
+            className="turnstile-field"
+          />
+        ) : null}
         <div className="login-code-actions">
           <button type="button" className="login-text-action" disabled={busy || resendIn > 0} onClick={resend}>
             {resendIn > 0 ? <>Resend code (<span className="auth-count">{resendIn}</span>)</> : "Resend code"}

@@ -48,7 +48,10 @@ beforeEach(() => {
   mocks.verifyOtp.mockReset()
   mocks.signOut.mockReset().mockResolvedValue({ error: null })
 })
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
 
 describe("customer action HTTP", () => {
   it("fails guessed IDs generically and does not echo the secret", async () => {
@@ -353,5 +356,20 @@ describe("customer action HTTP", () => {
     }))
     expect(response.status).toBe(401)
     expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it("still sends action-link OTP when Customer Turnstile is enabled", async () => {
+    vi.stubEnv("CUSTOMER_TURNSTILE_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_TURNSTILE_SITE_KEY", "site-customer-live")
+    vi.stubEnv("CUSTOMER_TURNSTILE_SECRET_KEY", "secret-customer-live")
+    vi.stubEnv("CUSTOMER_TURNSTILE_HOSTNAMES", "customer.profilerelaunch.com")
+    const fetchImpl = vi.fn()
+    vi.stubGlobal("fetch", fetchImpl)
+    mocks.rpc.mockResolvedValue({ status: "ok", email: "alex@example.com", maskedEmail: "a***@example.com" })
+    const response = await otpPost(req("/api/action/otp", {}, { cookie: `${pendingCookie}=${"c".repeat(64)}` }))
+    expect(response.status).toBe(200)
+    expect(mocks.signInWithOtp).toHaveBeenCalledOnce()
+    expect(fetchImpl).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })

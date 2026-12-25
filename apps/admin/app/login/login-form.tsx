@@ -65,7 +65,7 @@ export function LoginForm({ turnstile }: { turnstile?: { siteKey: string } } = {
       setBusy(false)
       if (refocus) codeInput.current?.focus()
     }
-  }, [code, turnstile?.siteKey])
+  }, [code, turnstile])
   useEffect(() => {
     if (!sent || code.length !== ADMIN_OTP_DIGITS) {
       if (code.length !== ADMIN_OTP_DIGITS) autoSubmitted.current = null

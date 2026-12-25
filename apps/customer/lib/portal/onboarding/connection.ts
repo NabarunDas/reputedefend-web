@@ -126,18 +126,13 @@ export async function loadConnection(reference: string): Promise<ConnectionView>
       reference,
       businessName: typeof row.businessName === "string" ? row.businessName : "Your business",
       locations: locations as ConnectionLocation[],
-      summaries: await loadTestSummaries(token, reference, shownLocation(locations as ConnectionLocation[]), false),
+      summaries: await loadTestSummaries(token, reference, null, false),
       connectionMethod,
       managedSetupStatus,
     }
   } catch {
     return { status: "unavailable" }
   }
-}
-
-function shownLocation(locations: ConnectionLocation[]): string | null {
-  const actionable = locations.find(location => location.stage === "ready" || location.stage === "guide_acknowledged" || location.stage === "failed" || location.stage === "confirmed")
-  return (actionable ?? locations[0])?.locationId ?? null
 }
 
 export async function loadOwnedTestSummaryLocations(): Promise<string[] | null> {

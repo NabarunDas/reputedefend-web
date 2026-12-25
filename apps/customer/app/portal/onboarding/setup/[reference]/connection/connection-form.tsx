@@ -96,8 +96,10 @@ function ManagedBusinessNumberConnection({
   recordView?: boolean
   managedSetupStatus?: "pending" | "configured" | "verified" | "live" | null
 }) {
-  const assigned = locations.find(location => location.e164)?.e164 ?? null
-  const place = locations.find(location => location.e164) ?? locations[0]
+  const assignedFirst = locations.find(location => location.e164) ?? locations[0]
+  const [locationId, setLocationId] = useState(assignedFirst?.locationId ?? "")
+  const place = locations.find(location => location.locationId === locationId) ?? assignedFirst
+  const assigned = place?.e164 ?? null
   const summary = place ? currentTestSummary(summaries, place.locationId) : null
   const shownLocation = place?.locationId
   const shownSummary = summary?.summaryId
@@ -127,6 +129,15 @@ function ManagedBusinessNumberConnection({
           <p>{routing}</p>
         </div>
       </div>
+      {locations.length > 1 ? (
+        <label className="cx-location">Location
+          <select value={place?.locationId ?? ""} onChange={event => setLocationId(event.target.value)}>
+            {locations.map(location => (
+              <option key={location.locationId} value={location.locationId}>{location.locationName}</option>
+            ))}
+          </select>
+        </label>
+      ) : place && place.locationName !== businessName ? <p className="cx-place">{place.locationName}</p> : null}
       <section className="ty-card">
         <h2>Business number</h2>
         {assigned ? <p className="cx-e164">{assigned}</p> : <p>Awaiting Telloya number assignment.</p>}

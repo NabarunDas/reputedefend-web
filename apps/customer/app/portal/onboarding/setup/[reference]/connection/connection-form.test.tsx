@@ -425,6 +425,77 @@ describe("Telephone connection help", () => {
     ))
   })
 
+  it("lets each managed-number location show its own controlled-test summary", async () => {
+    markTestSummaryViewed.mockClear()
+    const first = "a033a000-0000-4000-8000-000000000024"
+    const second = "a033a000-0000-4000-8000-000000000025"
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="Oakfield Garage"
+        connectionMethod="managed_business_number"
+        managedSetupStatus="verified"
+        recordView
+        summaries={[
+          {
+            summaryId: "30495e68-c10f-4fe6-af38-1aa991f94a3e",
+            locationId: first,
+            createdAt: "2026-12-24T12:01:37.000Z",
+            summary: "High Street MOT booking.",
+            label: "controlled_test",
+          },
+          {
+            summaryId: "40495e68-c10f-4fe6-af38-1aa991f94a3e",
+            locationId: second,
+            createdAt: "2026-12-24T12:08:00.000Z",
+            summary: "Second Street service booking.",
+            label: "controlled_test",
+          },
+        ]}
+        locations={[
+          {
+            locationId: first,
+            locationName: "High Street",
+            configurationVersion: 1,
+            releaseId: null,
+            stage: "ready",
+            e164: "+441632960987",
+            forwardingLabel: null,
+            carrierName: null,
+            existingNumberMasked: null,
+            customerConfirmed: false,
+            withdrawn: false,
+            checkStatus: "verified",
+          },
+          {
+            locationId: second,
+            locationName: "Second Street",
+            configurationVersion: 1,
+            releaseId: null,
+            stage: "ready",
+            e164: "+441632960989",
+            forwardingLabel: null,
+            carrierName: null,
+            existingNumberMasked: null,
+            customerConfirmed: false,
+            withdrawn: false,
+            checkStatus: "verified",
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText("High Street MOT booking.")).toBeTruthy()
+    expect(screen.queryByText("Second Street service booking.")).toBeNull()
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: second } })
+    expect(screen.getByText("Second Street service booking.")).toBeTruthy()
+    expect(screen.queryByText("High Street MOT booking.")).toBeNull()
+    await waitFor(() => expect(markTestSummaryViewed).toHaveBeenCalledWith(
+      "VC-26-W6WUPJ",
+      second,
+      "40495e68-c10f-4fe6-af38-1aa991f94a3e",
+    ))
+  })
+
   it("does not record a managed-number summary view when none is displayed", async () => {
     markTestSummaryViewed.mockClear()
     render(

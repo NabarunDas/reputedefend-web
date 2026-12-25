@@ -3,13 +3,17 @@
 import Link from "next/link"
 import { ukDate } from "@/lib/admin/activity"
 import type { SetupCommandFlags } from "@/lib/commercial/setup-command-flags"
+import type { CommercialProviderLane } from "@/lib/commercial/provider-lane"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import {
+  activationLocationDetail,
+  historicallyActivated,
   isSetupStage,
   resolveSetupAction,
   setupJourney,
   type SetupStageId,
 } from "@/lib/commercial/setup-journey"
+import { setupServiceLabel } from "@/lib/commercial/telloya-service-status"
 import { preferenceReviewStatusLabel } from "@/lib/commercial/setup-queue-shared"
 import { Badge, Notice } from "../../ui"
 import {
@@ -46,15 +50,18 @@ export function SetupJourneyView({
   requestedStage: string | null
   flags: SetupCommandFlags
 }) {
-  const journey = setupJourney(item)
+  const journey = setupJourney(item, flags.providerLane)
   const selected = isSetupStage(requestedStage) ? requestedStage : journey.current
   const stage = journey.stages.find(entry => entry.id === selected) ?? journey.stages.find(entry => entry.state === "current") ?? journey.stages[0]
   const showingCurrent = stage?.id === journey.current
-  const action = resolveSetupAction(item)
+  const action = resolveSetupAction(item, flags.providerLane)
   const command = action.command
   const locationNames = item.locations.map(location => location.locationName).filter(Boolean)
   const complete = journey.stages.filter(entry => entry.state === "complete").length
-  const outstandingLocations = item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
+  const onboardingFinished = historicallyActivated(item)
+  const outstandingLocations = onboardingFinished
+    ? []
+    : item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
   const currentIndex = Math.max(0, journey.stages.findIndex(entry => entry.id === journey.current))
 
   return <div className="entity-workspace">
@@ -64,35 +71,38 @@ export function SetupJourneyView({
         <p>{item.customerName} · {item.reference} · {item.product}</p>
       </div>
       <Badge tone={item.operationalStatus === "active" ? "success" : item.operationalStatus === "suspended" ? "warning" : item.operationalStatus === "not_started" ? "warning" : "info"}>
-        {item.operationalStatus === "active"
-          ? "Active for DEV testing"
-          : item.operationalStatus === "suspended"
-            ? "Suspended"
-            : item.operationalStatus === "not_started" || item.operationalStatus === "setup_started"
-              ? "In setup"
-              : "Awaiting verification"}
+        {setupServiceLabel({
+          operationalStatus: item.operationalStatus,
+          checklist: item.checklist,
+          providerLane: flags.providerLane,
+        })}
       </Badge>
     </header>
     <p className="setup-progress" aria-label={`Setup progress, ${complete} of ${journey.stages.length} complete`}>
-      <span>Step {currentIndex + 1} of {journey.stages.length}</span>
+      <span>{onboardingFinished ? "Onboarding complete" : `Step ${currentIndex + 1} of ${journey.stages.length}`}</span>
       <span className="setup-progress-track" aria-hidden="true">
         {journey.stages.map(entry => <span key={entry.id} className={`setup-progress-mark is-${entry.state}${entry.id === stage?.id ? " is-selected" : ""}`} />)}
       </span>
       <span>{stage?.label}</span>
     </p>
-    {item.operationalStatus === "active" ? <Notice tone="info">This service is active for authorised DEV testing. It is not production live answering. Manage activation and the allocated number here. Do not begin onboarding again.</Notice> : null}
-    {item.operationalStatus === "suspended" ? <Notice tone="warning">This service is suspended. Renew a DEV operational grant or use activation controls. Do not begin onboarding again.</Notice> : null}
+    {item.operationalStatus === "active" ? <Notice tone="info">{flags.providerLane === "dev"
+      ? "This service is active for authorised DEV testing. It is not production live answering. Manage activation and the allocated number here. Do not begin onboarding again."
+      : "This service is active. Manage activation and the allocated number here. Do not begin onboarding again."}</Notice> : null}
+    {item.operationalStatus === "suspended" && onboardingFinished ? <Notice tone="warning">{flags.providerLane === "dev"
+      ? "This service is suspended after activation. Renew a DEV operational grant or use activation controls. Do not begin onboarding again."
+      : "This service is suspended after activation. Use activation controls. Do not begin onboarding again."}</Notice> : null}
+    {item.operationalStatus === "suspended" && !onboardingFinished ? <Notice tone="warning">This service is suspended. Onboarding is not complete. Outstanding setup stays on this journey.</Notice> : null}
     {outstandingLocations.length > 0 ? <p className="setup-outstanding">
       Customer review is separate from location adoption. Still to record: {outstandingLocations.map(location => location.locationName).join(", ")}.
     </p> : null}
     <div className="setup-journey">
       <section className="setup-current" aria-labelledby="setup-current-title">
-        <p className="eyebrow">{showingCurrent ? "Current step" : "Earlier step"}</p>
+        <p className="eyebrow">{onboardingFinished ? "Service management" : showingCurrent ? "Current step" : "Earlier step"}</p>
         <h2 id="setup-current-title">{stage?.label}</h2>
         <p>{stage?.note}</p>
         {journey.current && !showingCurrent ? <p className="muted">The current action remains {action.title}.{stage?.id === "preferences" ? " You can still review and correct business preferences here. A saved correction keeps version history and asks the customer to reconfirm." : " This view does not repeat the other forms."}</p> : null}
         {action.id === "unsupported" ? <Notice tone="warning">{action.explanation} <Link href={action.recoveryHref}>Return to customer setup</Link></Notice> : null}
-        <LocationProgress item={item} stage={stage?.id ?? "payment"} />
+        <LocationProgress item={item} stage={stage?.id ?? "payment"} providerLane={flags.providerLane} />
         {showingCurrent ? <PrimaryCommand item={item} command={command} flags={flags} /> : <StageEvidence item={item} stage={stage?.id ?? "payment"} />}
         {stage?.id === "number" && flags.releaseTestNumberEnabled && flags.providerLane === "dev" && !showingCurrent
           ? <ReleaseTestNumber item={item} providerLane={flags.providerLane} explainUnavailable />
@@ -137,7 +147,10 @@ function preferenceSummary(item: SetupQueueItem): string {
     : preferenceReviewStatusLabel(item.preferenceReviewStatus)
   const progress = item.preferenceProgress
   if (!progress) return review
-  const outstanding = progress.locations.filter(location => !location.confirmed).map(location => location.locationName)
+  const finished = item.operationalStatus === "active" || item.operationalStatus === "suspended"
+  const outstanding = finished
+    ? []
+    : progress.locations.filter(location => !location.confirmed).map(location => location.locationName)
   if (outstanding.length) return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded. Outstanding: ${outstanding.join(", ")}`
   return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded`
 }
@@ -150,8 +163,16 @@ function stateLabel(state: string): string {
   return "Unknown"
 }
 
-function LocationProgress({ item, stage }: { item: SetupQueueItem; stage: SetupStageId }) {
-  const rows = locationRows(item, stage)
+function LocationProgress({
+  item,
+  stage,
+  providerLane,
+}: {
+  item: SetupQueueItem
+  stage: SetupStageId
+  providerLane: CommercialProviderLane | null
+}) {
+  const rows = locationRows(item, stage, providerLane)
   if (!rows.length) return <p className="muted">No per-location record is available for this step. The subscription location list is not treated as one location’s progress.</p>
   return <div className="table-scroll" role="region" aria-label="Location progress" tabIndex={0}>
     <table>
@@ -207,7 +228,11 @@ function testDetail(status: string) {
   return "Not recorded"
 }
 
-function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: string; name: string; detail: string }> {
+function locationRows(
+  item: SetupQueueItem,
+  stage: SetupStageId,
+  providerLane: CommercialProviderLane | null,
+): Array<{ id: string; name: string; detail: string }> {
   if (stage === "preferences" && item.preferenceProgress?.locations.length) {
     return item.preferenceProgress.locations.map(location => ({
       id: location.locationId,
@@ -277,10 +302,16 @@ function locationRows(item: SetupQueueItem, stage: SetupStageId): Array<{ id: st
   }
   if (stage === "activation") {
     const outstanding = item.activationReadiness?.requirements.filter(requirement => requirement.status === "outstanding").length
+    const finished = historicallyActivated(item)
     return item.locations.map(location => ({
       id: location.locationId,
       name: location.locationName,
-      detail: outstanding == null ? "Activation readiness is not recorded" : outstanding === 0 ? "Requirements met. Activation stays closed." : `${outstanding} requirements outstanding. Activation stays closed.`,
+      detail: activationLocationDetail({
+        operationalStatus: item.operationalStatus,
+        historicallyActivated: finished,
+        outstanding,
+        providerLane,
+      }),
     }))
   }
   return item.locations.map(location => ({

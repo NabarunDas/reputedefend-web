@@ -16,6 +16,7 @@ import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
 import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
+import { telloyaDevTestingNotice } from "@/lib/portal/telloya/lane"
 
 function when(value: string) {
   try {
@@ -303,6 +304,9 @@ export function TelloyaOverviewView({
       ? { href: "/portal/onboarding/setup", label: "View setup" }
       : null
   const meta = [data.planLabel, data.periodLabel].filter(Boolean).join(" · ")
+  const activeNotice = !review && (data.status === "active" || data.status === "pilot")
+    ? (data.status === "pilot" && data.nextAction ? data.nextAction : telloyaDevTestingNotice())
+    : null
 
   return (
     <div className="telloya-page telloya-home">
@@ -314,7 +318,7 @@ export function TelloyaOverviewView({
           <p className="telloya-home-status">{data.statusLabel}</p>
           {active && data.receptionistName ? <p>Receptionist · {data.receptionistName}</p> : null}
           {review ? <p>Live activity and usage are unavailable until this service is activated.</p> : null}
-          {!review && data.status === "pilot" ? <p>{data.nextAction ?? "This location is on authorised DEV operational testing. Verified production forwarding is not in place."}</p> : null}
+          {activeNotice ? <p>{activeNotice}</p> : null}
           {!review && !active && data.nextAction ? <p>{data.nextAction}</p> : null}
           {!review && data.status === "suspended" && !data.nextAction ? <p>This Telloya service is suspended. New calls are paused. Historical calls, enquiries and usage remain available.</p> : null}
           {bannerAction ? <PortalLink className="ty-primary" href={bannerAction.href}>{bannerAction.label}</PortalLink> : null}
@@ -332,7 +336,7 @@ export function TelloyaOverviewView({
       <h2 className="telloya-glance">At a glance</h2>
       <section className="telloya-metric-grid" aria-label="Service metrics">
         <MetricShell review={Boolean(review)} href={`/portal/telloya/calls${locationQuery(location)}`} state={data.callsHandled.state}>
-          <span>Calls answered</span>
+          <span>AI calls answered</span>
           <strong>{metricDisplay(data.callsHandled.value, data.callsHandled.state)}</strong>
           <small>{data.callsHandled.label}</small>
         </MetricShell>

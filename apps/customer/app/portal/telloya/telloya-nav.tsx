@@ -7,7 +7,7 @@ import { withProductContext } from "@/lib/portal/product-context"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 import type { TelloyaNavState } from "./telloya-phase-action"
 
-const EMPTY_NAV: TelloyaNavState = { phase: "unknown", setupReferences: [], dashboardPreview: false }
+const EMPTY_NAV: TelloyaNavState = { phase: "unknown", setupReferences: [], dashboardPreview: false, entitlementKnown: false }
 const TelloyaPhaseContext = createContext<TelloyaNavState>(EMPTY_NAV)
 const SETUP_REFERENCE = /^VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
 

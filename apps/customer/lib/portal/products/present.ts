@@ -2,6 +2,7 @@ import type { CustomerDashboard } from "@/lib/portal/cases/parse"
 import { commercialOfferReadEnabled, commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import type { OnboardingRead, OnboardingRequestView } from "@/lib/portal/onboarding/types"
 import { telloyaWorkspaceEnabled } from "@/lib/portal/telloya/flag"
+import { telloyaDevTestingNotice } from "@/lib/portal/telloya/lane"
 import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 import { telloyaJourneyHref } from "@/lib/portal/product-context"
 import { discoverAction, requestAccessAction } from "./enquiry"
@@ -16,7 +17,9 @@ import { discoverAction, requestAccessAction } from "./enquiry"
  * unavailable and is not treated as unpurchased. A Guard query that succeeds
  * is not coverage and does not open a dashboard. Telloya open_workspace appears
  * only when CUSTOMER_TELLOYA_WORKSPACE_ENABLED is exactly true and a location
- * is commercially active or pilot — never for setup, payment, or prospect.
+ * is commercially active, pilot, or suspended after activation — never for
+ * setup, payment, or prospect. Suspended services stay on the dashboard.
+ * Cancelled services open the account, not setup.
  *
  * Action priority is structured by `kind`, never by parsing display labels.
  * Eligible offer review outranks progress and discovery actions.
@@ -34,6 +37,7 @@ export type ProductActionKind =
   | "view_accepted_offer"
   | "track_progress"
   | "open_workspace"
+  | "view_account"
   | "view_setup"
   | "enquire"
   | "discover"
@@ -131,7 +135,7 @@ export type TelloyaServiceRecord = {
   businessName: string
   plan: "Basic" | "Growth" | "Pro" | "Custom" | null
   financialStatus: "awaiting_payment" | "verified" | "unverified"
-  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active" | "suspended"
   /** Who can move the current setup step. Absent means the customer can continue. */
   setupOwner?: "customer" | "telloya"
   /** Named DEV test subscription. The server sets this. The browser cannot. */
@@ -145,6 +149,8 @@ export type TelloyaServiceRead =
 const PROGRESS_HREF = telloyaJourneyHref("/portal/onboarding")
 const SETUP_HREF = "/portal/onboarding/setup"
 const WORKSPACE_HREF = "/portal/telloya"
+const ACCOUNT_HREF = "/portal/account"
+const SUSPENDED_NOTICE = "This service is suspended. Historical calls, enquiries, usage and billing remain available."
 const GUARD_PACKAGE_STEP = "Included in your package. Monitoring setup is pending."
 const GUARD_ALLOCATION_STEP = "Guard monitoring is not active from this bundle."
 
@@ -171,6 +177,7 @@ const ACTION_PRIORITY: Record<ProductActionKind, number> = {
   review_offer: 10,
   complete_payment: 15,
   open_workspace: 20,
+  view_account: 25,
   view_setup: 30,
   view_accepted_offer: 40,
   track_progress: 50,
@@ -198,12 +205,45 @@ function contributingStatuses(businesses: readonly CommercialBusiness[], side: C
   return statuses
 }
 
+function placeLabel(businessName: string, locationName: string): string {
+  const business = businessName.trim()
+  const location = locationName.trim()
+  if (!location || location.toLowerCase() === business.toLowerCase()) return business
+  return `${business}, ${location}`
+}
+
 function detailLines(businesses: readonly CommercialBusiness[], side: CommercialSide): string {
   return businesses.flatMap(business => {
     const product = business[side]
     if (product.locations.length === 0) return [`${business.businessName}: ${STATUS_LABEL[product.status]}`]
-    return product.locations.map(location => `${business.businessName}, ${location.locationName}: ${STATUS_LABEL[location.status]}`)
+    return product.locations.map(location => `${placeLabel(business.businessName, location.locationName)}: ${STATUS_LABEL[location.status]}`)
   }).join(". ")
+}
+
+function inCustomerSetup(status: TelloyaServiceRecord["operationalStatus"]): boolean {
+  return status === "not_started" || status === "setup_started" || status === "awaiting_verification"
+}
+
+function setupCtaLabel(rows: readonly TelloyaServiceRecord[]): string {
+  if (rows.every(row => row.operationalStatus === "not_started")) return "Start setup"
+  if (rows.every(row => row.setupOwner === "telloya")) return "View setup progress"
+  return "Continue setup"
+}
+
+function postActivationLabel(label: string | undefined): boolean {
+  return label === STATUS_LABEL.active
+    || label === STATUS_LABEL.pilot
+    || label === STATUS_LABEL.suspended
+    || label === STATUS_LABEL.expired
+    || label === STATUS_LABEL.cancelled
+}
+
+function viewAccount(): ProductAction {
+  return { label: "View account", href: ACCOUNT_HREF, kind: "view_account" }
+}
+
+function contactSupport(): ProductAction {
+  return { label: "Contact support", href: SETUP_CONTACT_SUPPORT_HREF, kind: "enquire" }
 }
 
 /** One active place does not speak for the rest. One gap does not cancel a live place. */
@@ -485,16 +525,37 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
       unavailableReason: UNAVAILABLE,
     }
   }
-  const next = locations.find(location => location.nextStep)?.nextStep
-    ?? (statuses.includes("pending") ? TELLOYA_NOT_ACTIVE : null)
+  const remainingSetup = locations.find(location =>
+    (location.status === "setup" || location.status === "pending" || location.status === "ready_for_provider") && location.nextStep,
+  )?.nextStep
+  const next = remainingSetup
+    ?? (statuses.includes("pending") && !statuses.includes("active") && !statuses.includes("pilot") && !statuses.includes("suspended")
+      ? TELLOYA_NOT_ACTIVE
+      : null)
   const subscribed = label !== STATUS_LABEL.not_subscribed
   const canOpenWorkspace = telloyaWorkspaceEnabled()
-    && (statuses.includes("active") || statuses.includes("pilot"))
+    && (statuses.includes("active") || statuses.includes("pilot") || statuses.includes("suspended"))
   const structuredSetup = commercialSetupHandoverReadEnabled()
     && statuses.some(status => status === "setup" || status === "ready_for_provider")
   const setupLink: ProductAction[] = structuredSetup
     ? [{ label: "Continue setup", href: SETUP_HREF, kind: "view_setup" }]
     : []
+  const cancelledOnly = statuses.includes("cancelled")
+    && !statuses.includes("active")
+    && !statuses.includes("pilot")
+    && !statuses.includes("setup")
+    && !statuses.includes("ready_for_provider")
+    && !statuses.includes("pending")
+    && !statuses.includes("suspended")
+    && !statuses.includes("expired")
+  const suspendedOnly = statuses.includes("suspended")
+    && !statuses.includes("active")
+    && !statuses.includes("pilot")
+    && !statuses.includes("setup")
+    && !statuses.includes("ready_for_provider")
+    && !statuses.includes("pending")
+    && !statuses.includes("expired")
+    && !statuses.includes("cancelled")
   if (!subscribed) {
     return {
       ...base,
@@ -507,16 +568,25 @@ function telloyaTile(commercial?: CommercialProjection): ProductCard {
       absenceConfirmed: true,
     }
   }
+  const contextParts = [
+    lines ? sentence(lines) : null,
+    statuses.includes("active") || statuses.includes("pilot") ? telloyaDevTestingNotice() : null,
+    statuses.includes("suspended") && !statuses.includes("active") ? SUSPENDED_NOTICE : null,
+  ]
+  const endedActions = cancelledOnly ? [viewAccount()] : []
+  const suspendedSupport = suspendedOnly ? [contactSupport()] : []
   return {
     ...base,
     group: "yours",
     status: canOpenWorkspace ? "open" : "exploring",
     statusLabel: label,
-    context: lines ? sentence(lines) : null,
+    context: joinParts(contextParts),
     actions: canOpenWorkspace
-      ? uniqueActions([openDashboard("/portal/telloya"), ...setupLink])
-      : setupLink,
-    attention: next,
+      ? uniqueActions([openDashboard("/portal/telloya"), ...setupLink, ...suspendedSupport, ...endedActions])
+      : uniqueActions([...setupLink, ...endedActions, ...suspendedSupport]),
+    attention: cancelledOnly || (statuses.includes("active") && !remainingSetup) || (suspendedOnly && !remainingSetup)
+      ? null
+      : next,
     unavailableReason: null,
   }
 }
@@ -619,20 +689,23 @@ function applyOnboarding(card: ProductCard, onboarding: ProductSources["onboardi
   }
   const offers = offerActions(open)
   if (authoritative || historyOnly) {
+    const skipOnboardingCopy = postActivationLabel(card.statusLabel)
     const keep = card.actions.filter(action => action.href !== PROGRESS_HREF)
     const retained = authoritative
-      ? keep.filter(action => action.kind !== "discover" && action.kind !== "enquire")
+      ? keep.filter(action => action.kind !== "discover" && (skipOnboardingCopy || action.kind !== "enquire"))
       : keep
     const continueSetup = retained.filter(action => action.kind === "view_setup")
     const rest = retained.filter(action => action.kind !== "view_setup")
+    const hasLifecycleCta = continueSetup.length > 0
+      || rest.some(action => action.kind === "open_workspace" || action.kind === "view_account")
     return {
       ...card,
-      context: joinParts([card.context, lines]),
+      context: skipOnboardingCopy ? card.context : joinParts([card.context, lines]),
       actions: uniqueActions([
         ...continueSetup,
-        ...offers,
+        ...(skipOnboardingCopy ? [] : offers),
         ...rest,
-        ...(continueSetup.length > 0 ? [] : [progress]),
+        ...(skipOnboardingCopy || hasLifecycleCta ? [] : [progress]),
       ]),
       unavailableReason: null,
     }
@@ -665,14 +738,20 @@ function serviceContext(services: readonly TelloyaServiceRecord[]): string | nul
   return [place, plan].filter((part): part is string => !!part).join(" · ") || null
 }
 
-const ENDED_LABELS = new Set(["Suspended", "Expired", "Cancelled"])
-
 /**
  * Payment and setup come from the handover projection, not from a next-step sentence
  * and not from an accepted offer on its own. A failed handover read leaves the card unchanged.
  */
+function operationalEntitlement(card: ProductCard): boolean {
+  return card.statusLabel === STATUS_LABEL.active
+    || card.statusLabel === STATUS_LABEL.pilot
+    || card.statusLabel === STATUS_LABEL.suspended
+    || card.statusLabel === "Partially active"
+}
+
 function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | undefined): ProductCard {
   if (services?.status === "unavailable") {
+    if (operationalEntitlement(card) && telloyaWorkspaceEnabled()) return card
     const retained = card.actions.filter(action => action.kind !== "complete_payment" && action.kind !== "review_offer" && action.kind !== "view_setup")
     return {
       ...card,
@@ -686,17 +765,22 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
     }
   }
   if (!services || services.status !== "ready" || services.services.length === 0) return card
-  if (card.statusLabel && ENDED_LABELS.has(card.statusLabel)) return card
+  if (card.statusLabel === STATUS_LABEL.cancelled) {
+    return {
+      ...card,
+      actions: uniqueActions([viewAccount(), ...card.actions.filter(action => action.kind !== "view_setup" && action.kind !== "track_progress")]),
+    }
+  }
   const rows = services.services
   const byReference = new Map(rows.map(service => [service.reference, service]))
-  const verifiedSetup = rows.filter(service => service.financialStatus === "verified" && service.operationalStatus !== "active")
+  const verifiedSetup = rows.filter(service => service.financialStatus === "verified" && inCustomerSetup(service.operationalStatus))
   const live = rows.filter(service => service.operationalStatus === "active")
+  const suspended = rows.filter(service => service.operationalStatus === "suspended")
   const checking = rows.some(service => service.financialStatus === "unverified")
   const actions: ProductAction[] = []
   if (verifiedSetup.length > 0) {
-    const telloyaOwnsNext = verifiedSetup.every(service => service.setupOwner === "telloya")
     actions.push({
-      label: telloyaOwnsNext ? "View setup" : "Continue setup",
+      label: setupCtaLabel(verifiedSetup),
       href: SETUP_HREF,
       kind: "view_setup",
     })
@@ -708,16 +792,29 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
       })
     }
   }
-  if (live.length > 0 && telloyaWorkspaceEnabled()) {
+  if ((live.length > 0 || suspended.length > 0) && telloyaWorkspaceEnabled()) {
     actions.push(openDashboard("/portal/telloya"))
   }
+  if (suspended.length > 0 && live.length === 0) {
+    actions.push(contactSupport())
+  }
   for (const action of card.actions) {
-    if (action.kind === "open_workspace" || action.kind === "view_setup") {
+    if (action.kind === "view_setup") {
+      if (verifiedSetup.length > 0 || live.length > 0 || suspended.length > 0) continue
       actions.push(action)
       continue
     }
-    if (action.kind === "track_progress" || action.kind === "discover" || action.kind === "enquire") {
-      if (verifiedSetup.length > 0 || live.length > 0 || checking) continue
+    if (action.kind === "open_workspace") {
+      actions.push(action)
+      continue
+    }
+    if (action.kind === "track_progress" || action.kind === "discover") {
+      if (verifiedSetup.length > 0 || live.length > 0 || suspended.length > 0 || checking) continue
+      actions.push(action)
+      continue
+    }
+    if (action.kind === "enquire") {
+      if ((verifiedSetup.length > 0 || live.length > 0 || checking) && suspended.length === 0) continue
       actions.push(action)
       continue
     }
@@ -742,7 +839,7 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
       })
     }
   }
-  if (checking && verifiedSetup.length === 0 && live.length === 0) {
+  if (checking && verifiedSetup.length === 0 && live.length === 0 && suspended.length === 0) {
     return {
       ...card,
       group: "yours",
@@ -753,22 +850,33 @@ function applyTelloyaServices(card: ProductCard, services: TelloyaServiceRead | 
       attention: null,
     }
   }
-  if (verifiedSetup.length === 0 && live.length === 0) {
+  if (verifiedSetup.length === 0 && live.length === 0 && suspended.length === 0) {
     return { ...card, actions: uniqueActions(actions) }
   }
-  const described = verifiedSetup.length > 0 ? verifiedSetup : live
+  const described = verifiedSetup.length > 0 ? verifiedSetup : live.length > 0 ? live : suspended
+  const workspaceOpen = (live.length > 0 || suspended.length > 0) && telloyaWorkspaceEnabled()
   return {
     ...card,
     group: "yours",
-    status: live.length > 0 && telloyaWorkspaceEnabled() ? "open" : "exploring",
-    statusLabel: live.length > 0 && verifiedSetup.length > 0
+    status: workspaceOpen ? "open" : "exploring",
+    statusLabel: live.length > 0 && (verifiedSetup.length > 0 || suspended.length > 0)
       ? "Partially active"
       : live.length > 0
-        ? card.statusLabel && card.statusLabel !== STATUS_LABEL.pending
-          ? card.statusLabel
-          : "Active"
-        : "Setup in progress",
-    context: serviceContext(described),
+        ? "Active"
+        : suspended.length > 0 && verifiedSetup.length > 0
+          ? "Status varies by location"
+          : suspended.length > 0
+            ? "Suspended"
+            : "Setup in progress",
+    context: (() => {
+      const place = serviceContext(described)
+      const notice = live.length > 0
+        ? telloyaDevTestingNotice()
+        : suspended.length > 0 && live.length === 0
+          ? SUSPENDED_NOTICE
+          : null
+      return joinParts([notice && place ? sentence(place) : place, notice])
+    })(),
     actions: uniqueActions(actions),
     attention: null,
   }
@@ -786,8 +894,8 @@ export function telloyaLegacyDestination(input: {
   const services = input.services
   if (!services) return null
   const open = input.requests.filter(request => !historyRequest(request))
-  const verifiedSetup = services.filter(service => service.financialStatus === "verified" && service.operationalStatus !== "active")
-  const live = services.filter(service => service.operationalStatus === "active")
+  const verifiedSetup = services.filter(service => service.financialStatus === "verified" && inCustomerSetup(service.operationalStatus))
+  const live = services.filter(service => service.operationalStatus === "active" || service.operationalStatus === "suspended")
   const byReference = new Map(services.map(service => [service.reference, service]))
   const unresolved = open.filter(request => {
     if (!request.offerRef) return true

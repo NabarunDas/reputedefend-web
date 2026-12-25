@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
 import { loadSetupQueue } from "@/lib/commercial/setup-queue"
+import { commercialProviderLane } from "@/lib/commercial/provider-lane"
 import { allocatedNumberLabel, setupServiceLabel } from "@/lib/commercial/telloya-service-status"
 import { loadManagedTelloyaServices } from "@/lib/commercial/telloya-managed-services"
 import { loadTelloyaOperations } from "@/lib/commercial/telloya-operational-monitor"
@@ -41,7 +42,9 @@ export default async function TelloyaServicesPage() {
     </section>
     <section className="panel">
       <h2>Active and suspended services</h2>
-      <p className="muted">These counts come from entitlement and service provision state. A recorded telephone number is not an active service. Active means authorised DEV testing, not production live answering.</p>
+      <p className="muted">{commercialProviderLane() === "dev"
+        ? "These counts come from entitlement and service provision state. A recorded telephone number is not an active service. Active means authorised DEV testing, not production live answering."
+        : "These counts come from entitlement and service provision state. A recorded telephone number is not an active service."}</p>
       {managed === null ? <Notice tone="warning">Managed services could not be read.</Notice> : managed.length === 0 ? <EmptyState>No active or suspended Telloya service is on record.</EmptyState> : (
         <div className="table-scroll" role="region" aria-label="Active and suspended Telloya services" tabIndex={0}>
           <table>
@@ -52,7 +55,10 @@ export default async function TelloyaServicesPage() {
               <td>{item.customerName || "Customer not recorded"}</td>
               <td>{item.locations.length ? item.locations.map(location => location.locationName).join(", ") : `${item.locationCount} location${item.locationCount === 1 ? "" : "s"}`}</td>
               <td><Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.reference}</Link></td>
-              <td><Badge tone={item.operationalStatus === "active" ? "success" : "warning"}>{item.operationalStatus === "active" ? "Active for DEV testing" : "Suspended"}</Badge></td>
+              <td><Badge tone={item.operationalStatus === "active" ? "success" : "warning"}>{setupServiceLabel({
+                operationalStatus: item.operationalStatus,
+                checklist: [],
+              })}</Badge></td>
             </tr>)}</tbody>
           </table>
         </div>

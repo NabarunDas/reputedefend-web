@@ -33,10 +33,14 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.unstubAllEnvs()
+})
 
 describe("Telloya workspace views", () => {
   it("renders overview metrics and account links from chrome nav", () => {
+    vi.stubEnv("VERCEL_ENV", "preview")
     render(
       <>
         <TelloyaNav />
@@ -44,6 +48,8 @@ describe("Telloya workspace views", () => {
       </>,
     )
     expect(screen.getByRole("heading", { name: "ABC Plumbing" })).toBeTruthy()
+    expect(screen.getByText("AI calls answered")).toBeTruthy()
+    expect(screen.getByText("Authorised DEV operational testing. This is not an unrestricted production telephone service.")).toBeTruthy()
     expect(screen.getByText("2")).toBeTruthy()
     expect(screen.queryByText(/Daily totals are not available/)).toBeNull()
     expect(screen.queryByText(/No calls are recorded for this period/)).toBeNull()
@@ -66,6 +72,15 @@ describe("Telloya workspace views", () => {
     expect(screen.getAllByText(/subscription-wide/i).length).toBeGreaterThan(0)
     expect(screen.queryByText("Emergency leak")).toBeNull()
     expect(screen.getByText(/Sam Rivera/)).toBeTruthy()
+    vi.unstubAllEnvs()
+  })
+
+  it("does not show DEV testing copy for a production-lane active service", () => {
+    vi.stubEnv("VERCEL_ENV", "production")
+    render(<TelloyaOverviewView data={telloyaOverviewFixture("active")} />)
+    expect(screen.queryByText(/Authorised DEV operational testing/)).toBeNull()
+    expect(screen.getByRole("heading", { name: "ABC Plumbing" })).toBeTruthy()
+    vi.unstubAllEnvs()
   })
 
   it("shows structured usage and real recent calls, and a zero period without a chart", () => {

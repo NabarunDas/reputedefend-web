@@ -17,6 +17,7 @@
  * skip those preferences. An unknown action opens no command.
  */
 
+import { commercialProviderLane, type CommercialProviderLane } from "./provider-lane"
 import type { SetupQueueItem } from "./setup-queue"
 
 export const setupStageOrder = [
@@ -189,6 +190,8 @@ type SetupActionInput = Pick<SetupQueueItem,
   | "testProgress"
   | "demonstrationProgress"
   | "connectionProgress"
+  | "customerDisplay"
+  | "activationReadiness"
 > & {
   connectionMethod?: "existing_forwarding" | "managed_business_number" | "unknown"
   managedNumberProgress?: SetupQueueItem["managedNumberProgress"]
@@ -280,6 +283,33 @@ function preferenceAction(item: SetupActionInput): SetupAction | null {
     return described("review_questionnaire", "preferences", "questionnaire", "Review questionnaire", "Questionnaire progress is recorded. It is not a confirmed preference.")
   }
   return null
+}
+
+function resolvedLane(lane?: CommercialProviderLane | null): CommercialProviderLane | null {
+  return lane === undefined ? commercialProviderLane() : lane
+}
+
+/**
+ * Historical activation from recorded evidence, not from a suspended row or
+ * generic display text. LIVE operational status, a completed activation
+ * checklist, a met DEV grant or operational admission, or the post-activation
+ * “Manage suspended service” overlay count. Suspension during incomplete
+ * onboarding does not. “Service suspended” display text is not evidence.
+ */
+export function historicallyActivated(item: {
+  operationalStatus?: SetupQueueItem["operationalStatus"]
+  checklist?: SetupQueueItem["checklist"]
+  nextAction?: string
+  activationReadiness?: SetupQueueItem["activationReadiness"]
+}): boolean {
+  if (item.operationalStatus === "active") return true
+  if (item.operationalStatus !== "suspended") return false
+  if (item.checklist?.some(step => step.key === "activation" && step.state === "complete")) return true
+  const grant = item.activationReadiness?.requirements.find(
+    requirement => requirement.id === "dev_grant" || requirement.id === "operational_admission",
+  )
+  if (grant?.status === "met") return true
+  return phrase(item.nextAction ?? "") === "manage suspended service"
 }
 
 function connectionVerified(item: SetupActionInput): boolean {
@@ -399,23 +429,28 @@ function unsupported(item: SetupActionInput, explanation: string): SetupAction {
   return described("unsupported", null, null, "No command opened", `${explanation} The recorded next action is “${item.nextAction}”.`)
 }
 
-export function resolveSetupAction(item: SetupActionInput): SetupAction {
+export function resolveSetupAction(item: SetupActionInput, providerLane?: CommercialProviderLane | null): SetupAction {
+  const lane = resolvedLane(providerLane)
   if (item.operationalStatus === "active") {
     return described(
       "activation_readiness",
       "activation",
       "activation",
       "Manage live service",
-      "Onboarding is complete. This is authorised DEV testing, not production live answering. Use activation and number controls to manage this service. Do not begin setup again.",
+      lane === "dev"
+        ? "Onboarding is complete. This is authorised DEV testing, not production live answering. Use activation and number controls to manage this service. Do not begin setup again."
+        : "Onboarding is complete. This service is active. Use activation and number controls to manage this service. Do not begin setup again.",
     )
   }
-  if (item.operationalStatus === "suspended") {
+  if (item.operationalStatus === "suspended" && historicallyActivated(item)) {
     return described(
       "activation_readiness",
       "activation",
       "activation",
       "Manage suspended service",
-      "This service is suspended. Renew a DEV operational grant or use activation controls. Do not begin setup again.",
+      lane === "dev"
+        ? "This service is suspended after activation. Renew a DEV operational grant or use activation controls. Do not begin setup again."
+        : "This service is suspended after activation. Use activation controls. Do not begin setup again.",
     )
   }
   if (item.operationalStatus === "not_started") {
@@ -448,8 +483,8 @@ export function resolveSetupAction(item: SetupActionInput): SetupAction {
 }
 
 /** The same label the customer detail page uses for the current command. */
-export function setupActionLabel(item: SetupActionInput): string {
-  return resolveSetupAction(item).title
+export function setupActionLabel(item: SetupActionInput, providerLane?: CommercialProviderLane | null): string {
+  return resolveSetupAction(item, providerLane).title
 }
 
 /** First incomplete checklist step. Used only when the next-action phrase is not a known command. */
@@ -469,11 +504,15 @@ export function isSetupStage(value: string | null | undefined): value is SetupSt
   return !!value && (setupStageOrder as readonly string[]).includes(value)
 }
 
-export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "financialStatus" | "connectionProgress">): {
+export function setupJourney(
+  item: SetupActionInput & Pick<SetupQueueItem, "financialStatus" | "connectionProgress">,
+  providerLane?: CommercialProviderLane | null,
+): {
   current: SetupStageId | null
   stages: SetupStageView[]
 } {
-  const action = resolveSetupAction(item)
+  const lane = resolvedLane(providerLane)
+  const action = resolveSetupAction(item, lane)
   const fromPhrase = action.id === "unsupported" ? null : action.stage
   const current = fromPhrase ?? stageFromChecklist(item)
   const currentIndex = current ? setupStageOrder.indexOf(current) : -1
@@ -557,7 +596,97 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
     }
   }
 
+  if (historicallyActivated(item)) {
+    applyHistoricalOnboarding(stages, item, lane)
+  }
+
   return { current, stages }
+}
+
+function applyHistoricalOnboarding(
+  stages: SetupStageView[],
+  item: SetupActionInput & Pick<SetupQueueItem, "financialStatus" | "connectionProgress">,
+  lane: CommercialProviderLane | null,
+) {
+  for (const stage of stages) {
+    if (stage.id === "activation") {
+      stage.state = "complete"
+      stage.note = activationCompleteNote(item, lane)
+      continue
+    }
+    if (stage.id === "demonstration") {
+      if (item.demonstrationProgress?.readyForTelephoneVerification) {
+        stage.state = "complete"
+        stage.note = noteFor(stage.id, item, "complete")
+      }
+      continue
+    }
+    if (stage.id === "connection") {
+      if (connectionVerified(item)) {
+        stage.state = "complete"
+        stage.note = noteFor(stage.id, item, "complete")
+      } else if (stage.state === "complete") {
+        stage.state = "pending"
+        stage.note = connectionActivatedWithoutProductionForwarding(item, lane)
+      } else {
+        stage.note = connectionActivatedWithoutProductionForwarding(item, lane)
+      }
+    }
+  }
+}
+
+function connectionActivatedWithoutProductionForwarding(
+  item: Pick<SetupActionInput, "connectionMethod">,
+  lane: CommercialProviderLane | null,
+): string {
+  if (isManagedBusinessNumber(item)) {
+    return lane === "dev"
+      ? "Onboarding reached activation. Authorised DEV operational testing uses a named grant. That is not verified production forwarding, and it is not a call-forwarding confirmation."
+      : "Onboarding reached activation. Managed routing verification is not recorded as production forwarding."
+  }
+  return lane === "dev"
+    ? "Onboarding reached activation. Authorised DEV operational testing uses a named grant and the allocated number. That is not verified production forwarding."
+    : "Onboarding reached activation. Production forwarding verification is not recorded."
+}
+
+function activationCompleteNote(
+  item: Pick<SetupActionInput, "operationalStatus">,
+  lane: CommercialProviderLane | null,
+): string {
+  if (item.operationalStatus === "suspended") {
+    return lane === "dev"
+      ? "Onboarding is complete. This service is suspended after activation. Authorised DEV testing is not production live answering. Do not begin setup again."
+      : "Onboarding is complete. This service is suspended after activation. Do not begin setup again."
+  }
+  return lane === "dev"
+    ? "Onboarding is complete. This is authorised DEV testing, not production live answering. Do not begin setup again."
+    : "Onboarding is complete. This service is active. Do not begin setup again."
+}
+
+export function activationLocationDetail(input: {
+  operationalStatus: SetupQueueItem["operationalStatus"]
+  historicallyActivated: boolean
+  outstanding: number | null | undefined
+  providerLane: CommercialProviderLane | null
+}): string {
+  const outstanding = input.outstanding
+  if (input.operationalStatus === "active") {
+    if (outstanding == null) return "Activation readiness is not recorded"
+    if (outstanding === 0) {
+      return input.providerLane === "dev"
+        ? "Requirements met. Authorised DEV testing is active."
+        : "Requirements met. This service is active."
+    }
+    return `${outstanding} operational requirements outstanding.`
+  }
+  if (input.historicallyActivated && input.operationalStatus === "suspended") {
+    if (outstanding == null) return "Service is suspended. Activation readiness is not recorded"
+    if (outstanding === 0) return "Service is suspended. Historical onboarding is complete."
+    return `Service is suspended. ${outstanding} reactivation requirements outstanding.`
+  }
+  if (outstanding == null) return "Activation readiness is not recorded"
+  if (outstanding === 0) return "Requirements met. Activation stays closed."
+  return `${outstanding} requirements outstanding. Activation stays closed.`
 }
 
 function checklistState(item: Pick<SetupQueueItem, "checklist"> & { connectionMethod?: SetupActionInput["connectionMethod"]; managedNumberProgress?: SetupActionInput["managedNumberProgress"] }, id: SetupStageId): "complete" | "planned" | null {
@@ -612,7 +741,15 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
   }
   if (id === "demonstration" && state === "complete") return "Customer approval is recorded for the current configuration."
   if (id === "demonstration") return "The customer demonstration follows the internal test."
+  if (id === "connection" && state === "complete") {
+    return isManagedBusinessNumber(item)
+      ? "Managed routing is verified for every location."
+      : "Telephone forwarding is verified for every location."
+  }
   if (id === "connection") return "Telephone connection verification follows customer approval. It does not turn the receptionist on."
+  if (id === "activation" && state === "complete") {
+    return "Onboarding is complete."
+  }
   if (id === "activation") return "Live activation stays closed."
   if (state === "pending") return "Not started."
   return "Recorded on the setup queue."

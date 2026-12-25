@@ -62,14 +62,14 @@ export default async function SetupHandoverPage() {
 
   const summaries = await loadQuestionnaireSummaries(
     loaded.subscriptions
-      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
+      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active" && subscription.operationalStatus !== "suspended")
       .map(subscription => subscription.reference),
   )
   const receptionistReviews: Record<string, SetupReceptionistReviewInput | null> = {}
   const connectionReleased: Record<string, boolean> = {}
   const connectionPostures: Record<string, ConnectionPosture> = {}
   await Promise.all(loaded.subscriptions
-    .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
+    .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active" && subscription.operationalStatus !== "suspended")
     .map(async subscription => {
       const review = await loadReceptionistReview(subscription.reference)
       receptionistReviews[subscription.reference] = review.status === "ready"
@@ -82,7 +82,7 @@ export default async function SetupHandoverPage() {
     }))
   const preferenceReviews = await loadPreferenceReviewSummaries(
     loaded.subscriptions
-      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
+      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active" && subscription.operationalStatus !== "suspended")
       .map(subscription => subscription.reference),
   )
   const questionnaires: Record<string, SetupQuestionnaireInput | null> = {}

@@ -8,7 +8,7 @@ import { ProductsView } from "../products-view"
  */
 export const metadata = { title: "My Products visual" }
 
-type State = "prospect" | "multi" | "empty" | "paid" | "active"
+type State = "prospect" | "multi" | "empty" | "paid" | "active" | "suspended" | "cancelled"
 
 function fixture(state: State, review = false) {
   if (state === "empty") {
@@ -28,8 +28,10 @@ function fixture(state: State, review = false) {
       },
     })
   }
-  if (state === "paid" || state === "active") {
-    const live = state === "active"
+  if (state === "paid" || state === "active" || state === "suspended") {
+    const live = state === "active" || state === "suspended"
+    const operational = state === "active" ? "active" as const : state === "suspended" ? "suspended" as const : "setup_started" as const
+    const commercial = state === "active" ? "active" as const : state === "suspended" ? "suspended" as const : "pending" as const
     return presentProducts({
       recovery: {
         status: "ready",
@@ -45,8 +47,8 @@ function fixture(state: State, review = false) {
         businesses: [{
           businessName: "ABC Plumbing",
           telloya: {
-            status: live ? "active" : "pending",
-            locations: [{ locationName: "Main depot", status: live ? "active" : "pending", nextStep: null }],
+            status: commercial,
+            locations: [{ locationName: "Main depot", status: commercial, nextStep: null }],
           },
           guard: { status: "not_subscribed", locations: [] },
         }],
@@ -76,9 +78,33 @@ function fixture(state: State, review = false) {
           businessName: "ABC Plumbing",
           plan: live ? "Growth" : "Basic",
           financialStatus: "verified",
-          operationalStatus: live ? "active" : "setup_started",
+          operationalStatus: operational,
           setupOwner: live ? undefined : "telloya",
           devReview: !live && review,
+        }],
+      },
+    })
+  }
+  if (state === "cancelled") {
+    return presentProducts({
+      recovery: {
+        status: "ready",
+        dashboard: {
+          summary: { activeCases: 0, attentionCases: 0, previousCases: 0 },
+          attentionCases: [],
+          recentCases: [],
+        },
+      },
+      guard: { status: "ready", locations: [] },
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: {
+            status: "cancelled",
+            locations: [{ locationName: "Main depot", status: "cancelled", nextStep: null }],
+          },
+          guard: { status: "not_subscribed", locations: [] },
         }],
       },
     })
@@ -155,12 +181,18 @@ function fixture(state: State, review = false) {
 
 function withVisualOfferRead<T>(run: () => T): T {
   if (process.env.NODE_ENV === "production") return run()
-  const previous = process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED
+  const previousOffer = process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED
+  const previousWorkspace = process.env.CUSTOMER_TELLOYA_WORKSPACE_ENABLED
+  const previousHandover = process.env.CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED
   process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED = "true"
+  process.env.CUSTOMER_TELLOYA_WORKSPACE_ENABLED = "true"
+  process.env.CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED = "true"
   try {
     return run()
   } finally {
-    process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED = previous
+    process.env.CUSTOMER_COMMERCIAL_OFFER_READ_ENABLED = previousOffer
+    process.env.CUSTOMER_TELLOYA_WORKSPACE_ENABLED = previousWorkspace
+    process.env.CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED = previousHandover
   }
 }
 
@@ -172,7 +204,7 @@ export default async function ProductsVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const requested = params.state
-  const state: State = requested === "multi" || requested === "empty" || requested === "paid" || requested === "active"
+  const state: State = requested === "multi" || requested === "empty" || requested === "paid" || requested === "active" || requested === "suspended" || requested === "cancelled"
     ? requested
     : "prospect"
   return (

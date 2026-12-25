@@ -2,8 +2,11 @@
  * Service labels that the setup queue and the managed-service read can support.
  *
  * The setup queue still drops operationally active and suspended subscriptions.
- * Those rows appear on Services as managed services.
+ * Those rows appear on Services as managed services. Active copy follows the
+ * trusted provider lane: DEV testing is not claimed on the production lane.
  */
+
+import { commercialProviderLane, type CommercialProviderLane } from "./provider-lane"
 
 export type SetupServiceLabel =
   | "In setup"
@@ -11,13 +14,16 @@ export type SetupServiceLabel =
   | "Testing"
   | "Ready for activation"
   | "Active for DEV testing"
+  | "Active"
   | "Suspended"
 
 export function setupServiceLabel(input: {
   operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active" | "suspended"
   checklist: Array<{ key: string; state: "complete" | "planned" }>
+  providerLane?: CommercialProviderLane | null
 }): SetupServiceLabel {
-  if (input.operationalStatus === "active") return "Active for DEV testing"
+  const lane = input.providerLane === undefined ? commercialProviderLane() : input.providerLane
+  if (input.operationalStatus === "active") return lane === "dev" ? "Active for DEV testing" : "Active"
   if (input.operationalStatus === "suspended") return "Suspended"
   if (input.operationalStatus === "awaiting_verification") return "Ready for activation"
   if (input.operationalStatus === "not_started") return "In setup"

@@ -81,7 +81,7 @@ export type SetupCentreModel = {
   multiLocation: boolean
   financialVerified: boolean
   operationalStatus: HandoverSubscription["operationalStatus"]
-  heroMode: "welcome" | "progress" | "active" | "pending_payment"
+  heroMode: "welcome" | "progress" | "active" | "suspended" | "pending_payment"
   showQuestionnaireIntro: boolean
   showReceptionistNext: boolean
   nextActionLabel: string
@@ -292,8 +292,16 @@ function consultationMilestone(
 
 export type ConnectionPosture = "waiting_telloya" | "configure" | "awaiting_verification" | "assistance"
 
+function historicallyActivated(subscription: {
+  operationalStatus: HandoverSubscription["operationalStatus"]
+  checklist: HandoverSubscription["checklist"]
+}): boolean {
+  if (subscription.operationalStatus === "active") return true
+  return subscription.checklist.some(step => step.key === "activation" && step.state === "complete")
+}
+
 function nextActionLabelFor(
-  activationComplete: boolean,
+  serviceLive: boolean,
   helpRequested: boolean,
   questionnaireSubmitted: boolean,
   questionnaireDraft: boolean,
@@ -306,7 +314,7 @@ function nextActionLabelFor(
   managedNumber = false,
   managedReady = false,
 ): string {
-  if (activationComplete) return "Service active"
+  if (serviceLive) return "Service active"
   if (receptionist?.state === "approval_requested") return "Review your receptionist"
   if (receptionist?.state === "changes_requested") return "Changes in progress"
   if (receptionist?.state === "accepted") {
@@ -384,8 +392,8 @@ export function presentSetupCentre(
   const test = subscription.serviceTest
   const conversationTestPassed = test?.state === "passed"
     || subscription.checklist.some(step => step.key === "test" && step.state === "complete")
-  const activationComplete = subscription.operationalStatus === "active"
-    || subscription.checklist.some(step => step.key === "activation" && step.state === "complete")
+  const serviceLive = subscription.operationalStatus === "active"
+  const activationComplete = historicallyActivated(subscription)
 
   const milestones: SetupMilestone[] = [
     {
@@ -472,8 +480,10 @@ export function presentSetupCentre(
           : "upcoming",
       detail: activationComplete
         ? (configRecorded
-          ? "Your AI receptionist configuration is part of the active service."
-          : "Your receptionist is personalised for the active service. Configuration detail is shown when available.")
+          ? (serviceLive
+            ? "Your AI receptionist configuration is part of the active service."
+            : "Your AI receptionist configuration is recorded.")
+          : "Your receptionist was personalised during setup. Configuration detail is shown when available.")
         : configRecorded
           ? "Your AI receptionist configuration has been recorded. This is not yet a customer preview or approval."
           : preferenceReview?.customerState === "preparing_receptionist"
@@ -513,9 +523,11 @@ export function presentSetupCentre(
       label: managedNumber ? "Managed Business Number" : "Connect your telephone",
       // Shared forwarding instructions are not proof the line is connected.
       // Number allocation is not approval to go live.
-      state: activationComplete || managedReady
+      state: managedReady
         ? "complete"
-        : managedNumber
+        : activationComplete
+          ? "upcoming"
+          : managedNumber
           ? "waiting_telloya"
           : receptionistReview?.state === "accepted"
             ? ((connectionPosture ?? (connectionReleased ? "configure" : "waiting_telloya")) === "configure" ? "waiting_customer" : "waiting_telloya")
@@ -524,8 +536,12 @@ export function presentSetupCentre(
               : configRecorded
                 ? "waiting_telloya"
                 : "upcoming",
-      detail: activationComplete
-        ? "Your telephone connection is part of the active service."
+      detail: activationComplete && !managedReady
+        ? "Telephone connection history will appear here when that record is available."
+        : managedReady && serviceLive
+          ? "Your telephone connection is part of the active service."
+          : managedReady && activationComplete
+            ? "The Managed Business Number connection is recorded."
         : managedNumber
           ? managedNumberDetail(managedState)
           : receptionistReview?.state === "accepted" && (connectionPosture === "assistance")
@@ -548,8 +564,10 @@ export function presentSetupCentre(
           : phoneInstructionsReady || configRecorded
             ? "waiting_telloya"
             : "upcoming",
-      detail: activationComplete
+      detail: serviceLive
         ? "Your service is active."
+        : activationComplete && subscription.operationalStatus === "suspended"
+          ? "This service is suspended. Historical records remain available."
         : managedReady
           ? "The Managed Business Number connection is ready. Service activation is a separate step, and the receptionist is not answering live calls."
           : receptionistReview?.state === "accepted"
@@ -598,7 +616,11 @@ export function presentSetupCentre(
         label: "Open your Telloya workspace",
         kind: "workspace",
         href: "/portal/telloya",
-        note: "Your service is active. Setup history stays available here for reference.",
+        note: serviceLive
+          ? "Your service is active. Setup history stays available here for reference."
+          : subscription.operationalStatus === "suspended"
+            ? "This service is suspended. Historical calls, enquiries and usage remain available."
+            : "Setup history stays available here for reference.",
       }
     : receptionistReview?.state === "approval_requested"
       ? {
@@ -716,11 +738,13 @@ export function presentSetupCentre(
       }
     : null
 
-  const heroMode: SetupCentreModel["heroMode"] = activationComplete
+  const heroMode: SetupCentreModel["heroMode"] = serviceLive
     ? "active"
-    : financialVerified
-      ? (subscription.operationalStatus === "not_started" ? "welcome" : "progress")
-      : "pending_payment"
+    : activationComplete && subscription.operationalStatus === "suspended"
+      ? "suspended"
+      : financialVerified
+        ? (subscription.operationalStatus === "not_started" ? "welcome" : "progress")
+        : "pending_payment"
 
   const locationCards = subscription.locations.map(location => {
     const preference = prefs?.locations.find(entry => entry.locationId === location.locationId)
@@ -749,7 +773,7 @@ export function presentSetupCentre(
   const forwardingShared = [] as SetupCentreModel["forwardingShared"]
   const telephoneHelp = !managedNumber
     && subscription.product === "Telloya"
-    && subscription.operationalStatus !== "active"
+    && !activationComplete
     ? { carrierName: knownForwardingCarrier(subscription) }
     : null
 
@@ -764,20 +788,22 @@ export function presentSetupCentre(
     heroMode,
     showQuestionnaireIntro,
     showReceptionistNext,
-    nextActionLabel: nextActionLabelFor(
-      activationComplete,
-      helpRequested,
-      questionnaireSubmitted,
-      questionnaireDraft,
-      consultation,
-      preferenceReview,
-      receptionistReview,
-      next,
-      connectionReleased,
-      connectionPosture,
-      managedNumber,
-      managedReady,
-    ),
+    nextActionLabel: subscription.operationalStatus === "suspended"
+      ? "Service suspended"
+      : nextActionLabelFor(
+        serviceLive,
+        helpRequested,
+        questionnaireSubmitted,
+        questionnaireDraft,
+        consultation,
+        preferenceReview,
+        receptionistReview,
+        next,
+        connectionReleased,
+        connectionPosture,
+        managedNumber,
+        managedReady,
+      ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,
       businessName: confirmation?.businessName || subscription.businessName,

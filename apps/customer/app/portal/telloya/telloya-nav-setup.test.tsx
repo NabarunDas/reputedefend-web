@@ -52,6 +52,21 @@ describe("Telloya setup navigation", () => {
     expect(screen.queryByRole("link", { name: "Enquiries" })).toBeNull()
   })
 
+  it("keeps Dashboard and Call history after suspension", () => {
+    nav.pathname = "/portal/telloya/calls"
+    render(
+      <TelloyaPhaseProvider initial={{ phase: "history", setupReferences: [], dashboardPreview: false }}>
+        <TelloyaNav />
+      </TelloyaPhaseProvider>,
+    )
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/portal/telloya")
+    expect(screen.getByRole("link", { name: "Call history" })).toHaveAttribute("href", "/portal/telloya/calls")
+    expect(screen.getByRole("link", { name: "Enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
+    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=telloya")
+    expect(screen.queryByRole("link", { name: "Setup Centre" })).toBeNull()
+  })
+
   it("uses Dashboard and Call history for an active customer and ignores a stale preview flag", () => {
     nav.pathname = "/portal/telloya"
     render(

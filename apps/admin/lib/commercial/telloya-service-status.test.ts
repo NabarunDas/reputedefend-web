@@ -6,7 +6,16 @@ describe("Telloya service labels", () => {
     expect(setupServiceLabel({
       operationalStatus: "active",
       checklist: [],
+      providerLane: "dev",
     })).toBe("Active for DEV testing")
+  })
+
+  it("labels a production-lane LIVE provision as Active", () => {
+    expect(setupServiceLabel({
+      operationalStatus: "active",
+      checklist: [],
+      providerLane: "production",
+    })).toBe("Active")
   })
 
   it("keeps suspended distinct from DEV testing", () => {

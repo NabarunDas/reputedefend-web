@@ -13,3 +13,11 @@ export function telloyaProviderLane(): TelloyaProviderLane | null {
   if (lane === "preview" || lane === "development") return "dev"
   return null
 }
+
+/** Shown only when the trusted lane is DEV. Production-lane active services stay ordinary. */
+export const TELLOYA_DEV_TESTING_NOTICE =
+  "Authorised DEV operational testing. This is not an unrestricted production telephone service."
+
+export function telloyaDevTestingNotice(lane: TelloyaProviderLane | null = telloyaProviderLane()): string | null {
+  return lane === "dev" ? TELLOYA_DEV_TESTING_NOTICE : null
+}

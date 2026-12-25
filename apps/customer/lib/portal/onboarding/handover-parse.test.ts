@@ -233,6 +233,26 @@ describe("setup handover parser", () => {
     expect(JSON.stringify(parsed)).not.toContain(answeringNumber)
   })
 
+  it("keeps a suspended customer on the suspended operational status", () => {
+    const parsed = parseSetupHandover(payload({ operationalStatus: "suspended" }, {
+      state: "needed",
+      sharedCount: 0,
+      locationCount: 1,
+      locations: [forwardingLocation({
+        status: "needed",
+        e164: null,
+        forwardingMode: null,
+        forwardingLabel: null,
+        carrierKnown: null,
+        carrierName: null,
+        instruction: null,
+        instructionVersion: null,
+        notice: "Forwarding instructions are not available for this location yet. Do not enable call forwarding.",
+      })],
+    }))
+    expect(parsed?.[0].operationalStatus).toBe("suspended")
+  })
+
   it("rejects a released flag that points at a different number", () => {
     expect(parseSetupHandover(payload({}, {
       state: "shared",

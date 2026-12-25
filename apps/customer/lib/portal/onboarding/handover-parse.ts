@@ -114,7 +114,7 @@ export type HandoverSubscription = {
   paymentScope: "initial_settlement" | null
   periodStart: string | null
   periodEnd: string | null
-  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active" | "suspended"
   customerDisplay: string
   message: string | null
   paymentConfirmedAt: string | null
@@ -515,7 +515,7 @@ export function parseSetupHandover(value: unknown): HandoverSubscription[] | nul
     } else if (row.paymentScope !== null || periodStart !== null || periodEnd !== null) {
       return null
     }
-    if (row.operationalStatus !== "not_started" && row.operationalStatus !== "setup_started" && row.operationalStatus !== "awaiting_verification" && row.operationalStatus !== "active") return null
+    if (row.operationalStatus !== "not_started" && row.operationalStatus !== "setup_started" && row.operationalStatus !== "awaiting_verification" && row.operationalStatus !== "active" && row.operationalStatus !== "suspended") return null
     if (typeof row.customerDisplay !== "string") return null
     if (row.message !== null && typeof row.message !== "string") return null
     if (row.paymentConfirmedAt !== null && (typeof row.paymentConfirmedAt !== "string" || Number.isNaN(new Date(row.paymentConfirmedAt).getTime()))) return null

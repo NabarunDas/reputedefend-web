@@ -44,6 +44,8 @@ describe("Telloya workspace views", () => {
       </>,
     )
     expect(screen.getByRole("heading", { name: "ABC Plumbing" })).toBeTruthy()
+    expect(screen.getByText("AI calls answered")).toBeTruthy()
+    expect(screen.getByText("Authorised DEV operational testing. This is not an unrestricted production telephone service.")).toBeTruthy()
     expect(screen.getByText("2")).toBeTruthy()
     expect(screen.queryByText(/Daily totals are not available/)).toBeNull()
     expect(screen.queryByText(/No calls are recorded for this period/)).toBeNull()

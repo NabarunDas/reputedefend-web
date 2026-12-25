@@ -129,14 +129,24 @@ describe("customer setup journey", () => {
         operationalStatus: "active",
         nextAction: "Manage live service",
         customerDisplay: "Service active",
+        preferenceProgress: {
+          confirmedCount: 0,
+          locationCount: 1,
+          locations: [{ locationId: "a033a000-0000-4000-8000-000000000021", locationName: "High Street", confirmed: false, version: 1 }],
+        },
+        preferenceReviewStatus: "changes_requested",
       })}
       requestedStage={null}
       flags={flags}
     />)
     expect(screen.getByText("Active for DEV testing")).toBeTruthy()
+    expect(screen.getByText("Onboarding complete")).toBeTruthy()
+    expect(screen.getByText("Service management")).toBeTruthy()
+    expect(screen.getByLabelText("Setup progress, 9 of 9 complete")).toBeTruthy()
     expect(screen.getAllByText(/authorised DEV testing/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/not production live answering/).length).toBeGreaterThan(0)
     expect(screen.queryByText("This service is already live.")).toBeNull()
+    expect(screen.queryByText(/Still to record/)).toBeNull()
     expect(screen.getAllByRole("heading", { name: "Activation readiness" }).length).toBeGreaterThan(0)
     expect(screen.getByRole("button", { name: "Check readiness for High Street" })).toBeTruthy()
     expect(screen.queryByText("Return to customer setup")).toBeNull()

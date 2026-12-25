@@ -282,6 +282,10 @@ function preferenceAction(item: SetupActionInput): SetupAction | null {
   return null
 }
 
+function setupOnboardingFinished(item: { operationalStatus?: SetupQueueItem["operationalStatus"] }): boolean {
+  return item.operationalStatus === "active" || item.operationalStatus === "suspended"
+}
+
 function connectionVerified(item: SetupActionInput): boolean {
   const progress = item.connectionProgress
   return !!progress && progress.locationCount > 0 && progress.verifiedCount === progress.locationCount
@@ -557,6 +561,19 @@ export function setupJourney(item: SetupActionInput & Pick<SetupQueueItem, "fina
     }
   }
 
+  if (setupOnboardingFinished(item)) {
+    for (const stage of stages) {
+      stage.state = "complete"
+      stage.note = noteFor(stage.id, item, "complete")
+    }
+    const activation = stages.find(stage => stage.id === "activation")
+    if (activation) {
+      activation.note = item.operationalStatus === "suspended"
+        ? "Onboarding is complete. This service is suspended. Authorised DEV testing is not production live answering. Do not begin setup again."
+        : "Onboarding is complete. This is authorised DEV testing, not production live answering. Do not begin setup again."
+    }
+  }
+
   return { current, stages }
 }
 
@@ -612,7 +629,15 @@ function noteFor(id: SetupStageId, item: Pick<SetupQueueItem, "forwardingProgres
   }
   if (id === "demonstration" && state === "complete") return "Customer approval is recorded for the current configuration."
   if (id === "demonstration") return "The customer demonstration follows the internal test."
+  if (id === "connection" && state === "complete") {
+    return isManagedBusinessNumber(item)
+      ? "Managed routing is verified for every location."
+      : "Telephone forwarding is verified for every location."
+  }
   if (id === "connection") return "Telephone connection verification follows customer approval. It does not turn the receptionist on."
+  if (id === "activation" && state === "complete") {
+    return "Onboarding is complete. This is authorised DEV testing, not production live answering."
+  }
   if (id === "activation") return "Live activation stays closed."
   if (state === "pending") return "Not started."
   return "Recorded on the setup queue."

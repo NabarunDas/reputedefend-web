@@ -54,7 +54,10 @@ export function SetupJourneyView({
   const command = action.command
   const locationNames = item.locations.map(location => location.locationName).filter(Boolean)
   const complete = journey.stages.filter(entry => entry.state === "complete").length
-  const outstandingLocations = item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
+  const onboardingFinished = item.operationalStatus === "active" || item.operationalStatus === "suspended"
+  const outstandingLocations = onboardingFinished
+    ? []
+    : item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
   const currentIndex = Math.max(0, journey.stages.findIndex(entry => entry.id === journey.current))
 
   return <div className="entity-workspace">
@@ -74,7 +77,7 @@ export function SetupJourneyView({
       </Badge>
     </header>
     <p className="setup-progress" aria-label={`Setup progress, ${complete} of ${journey.stages.length} complete`}>
-      <span>Step {currentIndex + 1} of {journey.stages.length}</span>
+      <span>{onboardingFinished ? "Onboarding complete" : `Step ${currentIndex + 1} of ${journey.stages.length}`}</span>
       <span className="setup-progress-track" aria-hidden="true">
         {journey.stages.map(entry => <span key={entry.id} className={`setup-progress-mark is-${entry.state}${entry.id === stage?.id ? " is-selected" : ""}`} />)}
       </span>
@@ -87,7 +90,7 @@ export function SetupJourneyView({
     </p> : null}
     <div className="setup-journey">
       <section className="setup-current" aria-labelledby="setup-current-title">
-        <p className="eyebrow">{showingCurrent ? "Current step" : "Earlier step"}</p>
+        <p className="eyebrow">{onboardingFinished ? "Service management" : showingCurrent ? "Current step" : "Earlier step"}</p>
         <h2 id="setup-current-title">{stage?.label}</h2>
         <p>{stage?.note}</p>
         {journey.current && !showingCurrent ? <p className="muted">The current action remains {action.title}.{stage?.id === "preferences" ? " You can still review and correct business preferences here. A saved correction keeps version history and asks the customer to reconfirm." : " This view does not repeat the other forms."}</p> : null}
@@ -137,7 +140,10 @@ function preferenceSummary(item: SetupQueueItem): string {
     : preferenceReviewStatusLabel(item.preferenceReviewStatus)
   const progress = item.preferenceProgress
   if (!progress) return review
-  const outstanding = progress.locations.filter(location => !location.confirmed).map(location => location.locationName)
+  const finished = item.operationalStatus === "active" || item.operationalStatus === "suspended"
+  const outstanding = finished
+    ? []
+    : progress.locations.filter(location => !location.confirmed).map(location => location.locationName)
   if (outstanding.length) return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded. Outstanding: ${outstanding.join(", ")}`
   return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded`
 }

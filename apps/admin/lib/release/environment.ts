@@ -247,11 +247,14 @@ export const environmentContract: readonly EnvVariable[] = [
     secret: false,
     scope: "PRODUCTION_AND_PREVIEW",
     atAdminCutover: "OPTIONAL",
-    controls: "Session-scoped Telloya operational workspace under /portal/telloya. Exactly \"true\" allows authorized active/pilot Telloya dashboards, calls, enquiries, usage and settings reads through customer_portal_telloya_*_v1. It does not open LIVE provisioning, invent metrics, expose recordings or transcripts, accept payments, or change Production. Preview and Production do not inherit a DEV value.",
+    controls: "Session-scoped Telloya operational workspace under /portal/telloya. Exactly \"true\" allows authorized active, pilot, or previously activated suspended Telloya dashboards, calls, enquiries, usage and settings reads through customer_portal_telloya_*_v1. It does not open LIVE provisioning, invent metrics, expose recordings or transcripts, accept payments, or change Production. Preview and Production do not inherit a DEV value.",
     whenAbsent: "My Products keeps offer, payment and setup next actions for Telloya. /portal/telloya shows a closed state and does not query durable Telloya workspace RPCs.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/customer/lib/portal/telloya/flag.ts"],
+    readBy: [
+      "apps/customer/app/portal/products/visual/page.tsx",
+      "apps/customer/lib/portal/telloya/flag.ts",
+    ],
   },
   {
     name: "CUSTOMER_PRODUCTS_READ_ENABLED",
@@ -587,7 +590,10 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "The setup checklist returns to My Products and does not query an unapplied function. My Products does not add a setup link.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/customer/lib/portal/onboarding/flag.ts"],
+    readBy: [
+      "apps/customer/app/portal/products/visual/page.tsx",
+      "apps/customer/lib/portal/onboarding/flag.ts",
+    ],
   },
   {
     name: "CUSTOMER_INVITATION_DISPATCH_ENABLED",

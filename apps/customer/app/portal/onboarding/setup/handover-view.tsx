@@ -217,7 +217,7 @@ function LocationProgress({ model }: { model: SetupCentreModel }) {
                   ? "Preferences recorded"
                   : card.preferenceStatus === "needed"
                     ? "Preferences needed"
-                    : model.operationalStatus === "active"
+                    : model.operationalStatus === "active" || model.operationalStatus === "suspended"
                       ? "Active location"
                       : "Preferences pending"}
               </span>

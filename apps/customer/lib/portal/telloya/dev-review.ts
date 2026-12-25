@@ -49,10 +49,10 @@ export function devReviewReplacesOrdinaryOverview(status: string): boolean {
 export function paidTestSubscriptionMayReview(subscription: {
   reference: string
   financialStatus: "awaiting_payment" | "verified" | "unverified"
-  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+  operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active" | "suspended"
 }): boolean {
   if (subscription.financialStatus !== "verified") return false
-  if (subscription.operationalStatus === "active") return false
+  if (subscription.operationalStatus === "active" || subscription.operationalStatus === "suspended") return false
   return sessionMayReviewWorkspace([subscription.reference])
 }
 
@@ -65,7 +65,7 @@ export function dashboardPreviewFor(
   subscriptions: readonly {
     reference: string
     financialStatus: "awaiting_payment" | "verified" | "unverified"
-    operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active"
+    operationalStatus: "not_started" | "setup_started" | "awaiting_verification" | "active" | "suspended"
   }[],
 ): boolean {
   if (phase !== "setup") return false

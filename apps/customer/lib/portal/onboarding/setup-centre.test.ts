@@ -427,6 +427,20 @@ describe("presentSetupCentre", () => {
     expect(model.nextActionLabel).toBe("Service active")
   })
 
+  it("does not send a suspended service back through questionnaire onboarding", () => {
+    const model = presentSetupCentre({
+      ...base,
+      operationalStatus: "suspended",
+      checklist: base.checklist.map(step => ({ ...step, state: "complete" as const })),
+    }, confirmation)
+    expect(model.heroMode).toBe("active")
+    expect(model.showQuestionnaireIntro).toBe(false)
+    expect(model.primaryAction?.kind).toBe("workspace")
+    expect(model.primaryAction?.href).toBe("/portal/telloya")
+    expect(model.nextActionLabel).toBe("Service suspended")
+    expect(model.telephoneHelp).toBeNull()
+  })
+
   it("reflects Guard assignment evidence rather than a fixed monitoring pending phrase alone", () => {
     const pending = presentSetupCentre({
       ...base,

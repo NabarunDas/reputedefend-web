@@ -201,6 +201,69 @@ describe("My Products", () => {
     vi.unstubAllEnvs()
   })
 
+  it("opens the dashboard from the Telloya hero after activation and keeps setup as the primary CTA before it", () => {
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    vi.stubEnv("CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED", "true")
+    const recovery = {
+      status: "ready" as const,
+      dashboard: { summary: { activeCases: 0, attentionCases: 0, previousCases: 0 }, attentionCases: [], recentCases: [] },
+    }
+    const guard = { status: "ready" as const, locations: [] as const }
+    render(<ProductsView products={presentProducts({
+      recovery,
+      guard,
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: {
+        status: "ready",
+        services: [{
+          reference: "VC-26-AB2347",
+          businessName: "ABC Plumbing",
+          plan: "Growth",
+          financialStatus: "verified",
+          operationalStatus: "active",
+        }],
+      },
+    })} />)
+    const active = tile("Telloya")
+    expect(active.className).toContain("products-hero-telloya")
+    expect(active.querySelector("a")).toHaveTextContent("Open dashboard")
+    expect(active.querySelector("a")).toHaveAttribute("href", "/portal/telloya")
+    expect(active.textContent).not.toMatch(/Service setup|Continue setup|View progress/)
+    expect(active.textContent).toMatch(/Authorised DEV operational testing/)
+    cleanup()
+    render(<ProductsView products={presentProducts({
+      recovery,
+      guard,
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "setup", locations: [{ locationName: "High Street", status: "setup", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: {
+        status: "ready",
+        services: [{
+          reference: "VC-26-AB2347",
+          businessName: "ABC Plumbing",
+          plan: "Growth",
+          financialStatus: "verified",
+          operationalStatus: "setup_started",
+        }],
+      },
+    })} />)
+    expect(tile("Telloya").querySelector("a")).toHaveTextContent("Continue setup")
+    vi.unstubAllEnvs()
+  })
+
   it("has a loading state and comfortable touch, focus, and responsive rules", () => {
     render(<ProductsLoading />)
     expect(screen.getByRole("status")).toHaveTextContent("Loading your products")

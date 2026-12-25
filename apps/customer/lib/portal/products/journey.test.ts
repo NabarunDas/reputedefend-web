@@ -71,11 +71,11 @@ describe("Telloya product journey", () => {
     const owned = presentProducts(sources({
       telloyaServices: { status: "ready", services: [service({ setupOwner: "telloya" })] },
     }))[2]
-    expect(owned.actions[0].label).toBe("View setup")
+    expect(owned.actions[0].label).toBe("View setup progress")
     const review = presentProducts(sources({
       telloyaServices: { status: "ready", services: [service({ setupOwner: "telloya", devReview: true })] },
     }))[2]
-    expect(review.actions.map(action => action.label)).toEqual(["Dashboard preview", "View setup", "View accepted offer"])
+    expect(review.actions.map(action => action.label)).toEqual(["Dashboard preview", "View setup progress", "View accepted offer"])
     expect(review.actions[0].href).toBe("/portal/telloya")
     expect(card.actions[0].href).toBe("/portal/onboarding/setup")
     expect(card.attention).toBeNull()
@@ -125,6 +125,78 @@ describe("Telloya product journey", () => {
     }))[2]
     expect(card.actions[0]).toMatchObject({ kind: "open_workspace", href: "/portal/telloya" })
     expect(card.actions.some(action => action.kind === "view_setup")).toBe(false)
+    expect(card.actions.map(action => action.label)).not.toContain("View progress")
+    expect(card.statusLabel).toBe("Active")
+    expect(card.context).toMatch(/Authorised DEV operational testing/)
+    expect(card.context).not.toMatch(/Service setup/i)
+  })
+
+  it("starts setup for a paid subscription that has not begun onboarding", () => {
+    vi.stubEnv("CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED", "true")
+    const card = presentProducts(sources({
+      telloyaServices: { status: "ready", services: [service({ operationalStatus: "not_started" })] },
+    }))[2]
+    expect(card.actions[0]).toEqual({ label: "Start setup", href: "/portal/onboarding/setup", kind: "view_setup" })
+  })
+
+  it("opens the dashboard for a suspended service and does not send the customer back into setup", () => {
+    vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
+    const twilio = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "suspended", locations: [{ locationName: "High Street", status: "suspended", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      onboarding: { status: "ready", requests: [request({ stage: "ready", statusLabel: "Service setup", nextStep: "Continue setup." })] },
+      telloyaServices: { status: "ready", services: [service({ operationalStatus: "suspended" })] },
+    }))[2]
+    expect(twilio.statusLabel).toBe("Suspended")
+    expect(twilio.actions[0]).toMatchObject({ label: "Open dashboard", href: "/portal/telloya", kind: "open_workspace" })
+    expect(twilio.actions.map(action => action.label)).toContain("Contact support")
+    expect(twilio.actions.some(action => action.kind === "view_setup")).toBe(false)
+    expect(twilio.context).toMatch(/suspended/i)
+    expect(twilio.context).not.toMatch(/Service setup/i)
+    expect(telloyaLegacyDestination({
+      requests: [request()],
+      services: [service({ operationalStatus: "suspended" })],
+      workspaceEnabled: true,
+    })).toBe("/portal/telloya")
+
+    const managed = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "High Street Dental",
+          telloya: { status: "suspended", locations: [{ locationName: "High Street Dental", status: "suspended", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      telloyaServices: { status: "ready", services: [service({ businessName: "High Street Dental", operationalStatus: "suspended" })] },
+    }))[2]
+    expect(managed.actions[0].kind).toBe("open_workspace")
+    expect(managed.context).toMatch(/^High Street Dental · Growth plan\. This service is suspended/)
+    expect(managed.context).not.toMatch(/High Street Dental, High Street Dental/)
+  })
+
+  it("sends a cancelled subscription to the account and not back into onboarding", () => {
+    const card = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "ABC Plumbing",
+          telloya: { status: "cancelled", locations: [{ locationName: "High Street", status: "cancelled", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+      onboarding: { status: "ready", requests: [request({ stage: "closed", statusLabel: "Request closed" })] },
+    }))[2]
+    expect(card.statusLabel).toBe("Cancelled")
+    expect(card.actions[0]).toEqual({ label: "View account", href: "/portal/account", kind: "view_account" })
+    expect(card.actions.some(action => action.kind === "view_setup")).toBe(false)
+    expect(card.context).not.toMatch(/Service setup/i)
   })
 
   it("keeps an accepted unpaid offer on the existing payment page and a checking payment off that page", () => {

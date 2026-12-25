@@ -699,8 +699,12 @@ describe("product launcher", () => {
       onboarding: { status: "ready", requests: [progress({ stage: "ready", statusLabel: "Ready for use" })] },
     }))
     expect(tile(active, "telloya").statusLabel).toBe("Active")
-    expect(tile(active, "telloya").actions).toEqual([viewProgress])
+    expect(tile(active, "telloya").actions).toEqual([])
     expect(tile(active, "telloya").actions.map(action => action.label)).not.toContain("Open dashboard")
+    expect(tile(active, "telloya").actions.map(action => action.label)).not.toContain("View progress")
+    expect(tile(active, "telloya").context).not.toMatch(/Service setup/i)
+    expect(tile(active, "telloya").context).toMatch(/Authorised DEV operational testing/)
+    expect(tile(active, "telloya").context).toMatch(/not an unrestricted production telephone service/)
 
     vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "true")
     const open = presentProducts(sources({
@@ -717,8 +721,22 @@ describe("product launcher", () => {
     expect(tile(open, "telloya").status).toBe("open")
     expect(tile(open, "telloya").actions).toEqual([
       { label: "Open dashboard", href: "/portal/telloya", kind: "open_workspace" },
-      viewProgress,
     ])
+    expect(tile(open, "telloya").context).not.toMatch(/Service setup/i)
+
+    const named = presentProducts(sources({
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: "High Street Dental",
+          telloya: { status: "active", locations: [{ locationName: "High Street Dental", status: "active", nextStep: "Continue setup." }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+    }))
+    expect(tile(named, "telloya").context).toContain("High Street Dental: Active")
+    expect(tile(named, "telloya").context).not.toContain("High Street Dental, High Street Dental")
+    expect(tile(named, "telloya").attention).toBeNull()
     vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "")
 
     const missed = presentProducts(sources({ commercial, onboarding: { status: "unavailable" } }))
@@ -933,8 +951,14 @@ describe("product launcher", () => {
       })), "telloya")
       expect(card.statusLabel).toBe(label)
       expect(card.group).toBe("yours")
-      expect(card.context).toBe(`Harbour Bakery: ${label}.`)
-      expect(card.actions).toEqual([])
+      expect(card.context).toMatch(new RegExp(`Harbour Bakery: ${label}`))
+      if (status === "cancelled") {
+        expect(card.actions).toEqual([{ label: "View account", href: "/portal/account", kind: "view_account" }])
+      } else if (status === "suspended") {
+        expect(card.actions).toEqual([{ label: "Contact support", href: "https://profilerelaunch.com/contact", kind: "enquire" }])
+      } else {
+        expect(card.actions).toEqual([])
+      }
     }
 
     const commercialDown = tile(presentProducts(sources({

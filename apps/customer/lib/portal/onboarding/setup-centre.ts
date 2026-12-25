@@ -385,6 +385,7 @@ export function presentSetupCentre(
   const conversationTestPassed = test?.state === "passed"
     || subscription.checklist.some(step => step.key === "test" && step.state === "complete")
   const activationComplete = subscription.operationalStatus === "active"
+    || subscription.operationalStatus === "suspended"
     || subscription.checklist.some(step => step.key === "activation" && step.state === "complete")
 
   const milestones: SetupMilestone[] = [
@@ -750,6 +751,7 @@ export function presentSetupCentre(
   const telephoneHelp = !managedNumber
     && subscription.product === "Telloya"
     && subscription.operationalStatus !== "active"
+    && subscription.operationalStatus !== "suspended"
     ? { carrierName: knownForwardingCarrier(subscription) }
     : null
 
@@ -764,20 +766,22 @@ export function presentSetupCentre(
     heroMode,
     showQuestionnaireIntro,
     showReceptionistNext,
-    nextActionLabel: nextActionLabelFor(
-      activationComplete,
-      helpRequested,
-      questionnaireSubmitted,
-      questionnaireDraft,
-      consultation,
-      preferenceReview,
-      receptionistReview,
-      next,
-      connectionReleased,
-      connectionPosture,
-      managedNumber,
-      managedReady,
-    ),
+    nextActionLabel: subscription.operationalStatus === "suspended"
+      ? "Service suspended"
+      : nextActionLabelFor(
+        activationComplete,
+        helpRequested,
+        questionnaireSubmitted,
+        questionnaireDraft,
+        consultation,
+        preferenceReview,
+        receptionistReview,
+        next,
+        connectionReleased,
+        connectionPosture,
+        managedNumber,
+        managedReady,
+      ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,
       businessName: confirmation?.businessName || subscription.businessName,

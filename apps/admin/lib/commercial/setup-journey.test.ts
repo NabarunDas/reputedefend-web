@@ -109,7 +109,43 @@ describe("Telloya setup journey", () => {
       checklist: laterChecklist("complete", "complete"),
     }))
     expect(journey.current).toBe("activation")
-    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("current")
+    expect(journey.stages.every(stage => stage.state === "complete")).toBe(true)
+    expect(journey.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
+    expect(journey.stages.find(stage => stage.id === "demonstration")?.state).toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "connection")?.state).toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/authorised DEV testing/)
+    expect(journey.stages.find(stage => stage.id === "activation")?.note).not.toMatch(/outstanding/i)
+  })
+
+  it("keeps every onboarding stage complete after activation even without later progress rows", () => {
+    const twilio = setupJourney(item({
+      operationalStatus: "active",
+      nextAction: "Manage live service",
+      customerDisplay: "Service active",
+      financialStatus: "verified",
+      connectionMethod: "existing_forwarding",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(1, 1),
+    }))
+    expect(twilio.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
+    expect(twilio.stages.find(stage => stage.id === "demonstration")?.note).toMatch(/Customer approval is recorded/)
+    const managed = setupJourney(item({
+      operationalStatus: "active",
+      nextAction: "Manage live service",
+      customerDisplay: "Service active",
+      financialStatus: "verified",
+      connectionMethod: "managed_business_number",
+      checklist: laterChecklist("complete", "complete"),
+      managedNumberProgress: {
+        destinationRecorded: true,
+        assignedRecorded: true,
+        configurationStatus: "configured",
+        testResult: "passed",
+      },
+    }))
+    expect(managed.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
+    expect(managed.stages.find(stage => stage.id === "forwarding")?.label).toBe("Managed number routing")
   })
 
   it("manages a suspended service without opening begin setup", () => {
@@ -125,6 +161,15 @@ describe("Telloya setup journey", () => {
       title: "Manage suspended service",
     })
     expect(action.explanation).toMatch(/Do not begin setup again/)
+    const journey = setupJourney(item({
+      operationalStatus: "suspended",
+      nextAction: "Manage suspended service",
+      customerDisplay: "Service suspended",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+    }))
+    expect(journey.stages.filter(stage => stage.state === "complete")).toHaveLength(9)
+    expect(journey.stages.find(stage => stage.id === "activation")?.note).toMatch(/suspended/)
   })
 
   it("keeps begin setup for ABC Plumbing when the enriched phrase is questionnaire progress", () => {

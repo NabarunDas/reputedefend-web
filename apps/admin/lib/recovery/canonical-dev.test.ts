@@ -27,7 +27,8 @@ import {
   HISTORICAL_PRODUCTION_HEAD,
   hostedDevMailScheduleReady,
   LEGACY_DEV,
-  PENDING_USAGE_SECONDS_METERING,
+  USAGE_SECONDS_METERING,
+  CANONICAL_DEV_USAGE_SECONDS_EVIDENCE,
 } from "./canonical-dev"
 
 const repositoryFilenames = readdirSync(new URL("../../../../supabase/migrations/", import.meta.url))
@@ -57,11 +58,11 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(migrationChain).toHaveLength(190)
     expect(migrationChain.map(entry => entry.filename)).toEqual(repositoryFilenames)
     expect(migrationChain.filter(entry => entry.appliedToDev)).toHaveLength(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+    expect(pendingMigrations()).toEqual([])
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestAppliedVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestRepositoryVersion)
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(
       CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount + 1,
     )
@@ -77,12 +78,17 @@ describe("canonical DEV ledger reconciliation", () => {
       remote: canonicalRemote,
       environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
     })
-    expect(canonicalRemote).toHaveLength(190)
+    expect(canonicalRemote).toHaveLength(191)
     expect(canonicalHistory.status).toBe("clean")
     expect(mayApplyMigrations(canonicalHistory)).toBe(true)
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() contains 20261226010000")
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() is empty")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("appliedMigrationHead is 20261226010000")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("hosted canonical DEV ledger has 191 entries")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261226010000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
+    expect(USAGE_SECONDS_METERING.version).toBe("20261226010000")
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual([])
+    expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(USAGE_SECONDS_METERING.version)
     for (const version of CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions) {
       expect(findMigration(migrationChain.find(entry => entry.version === version)!.filename)?.appliedToDev).toBe(true)
     }
@@ -114,6 +120,22 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(item("supabase.applied-head")?.verification).toContain("when Production is next independently queried")
     expect(item("supabase.applied-head")?.stopCondition).toContain("authorised historical baseline 20261014170000")
     expect(item("supabase.applied-head")?.evidence).toContain("provenance, not the active gate")
+  })
+})
+
+describe("canonical DEV usage seconds evidence", () => {
+  it("records independently verified remaining-seconds calculations without inventing leftover seconds", () => {
+    expect(CANONICAL_DEV_USAGE_SECONDS_EVIDENCE.verifiedOn).toBe("2026-12-25")
+    expect([...CANONICAL_DEV_USAGE_SECONDS_EVIDENCE.observations]).toEqual([
+      { surface: "ai_receptionist", usedSeconds: 100, remainingSeconds: 7100 },
+      { surface: "ai_receptionist", usedSeconds: 181, remainingSeconds: 7019 },
+      { surface: "managed_routing", usedSeconds: 15, remainingSeconds: 59985 },
+    ])
+    for (const observation of CANONICAL_DEV_USAGE_SECONDS_EVIDENCE.observations) {
+      expect(observation.usedSeconds + observation.remainingSeconds).toBe(
+        observation.surface === "managed_routing" ? 60000 : 7200,
+      )
+    }
   })
 })
 

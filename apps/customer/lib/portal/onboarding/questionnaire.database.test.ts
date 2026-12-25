@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../../../../admin/lib/recovery/harness"
 import { syntheticPurchasingEstablishmentSql } from "../../../../admin/lib/commercial/purchasing-establishment.fixture"
-import { appliedMigrationHead, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../../../../admin/lib/recovery/manifest"
+import { appliedMigrationHead, pendingMigrations } from "../../../../admin/lib/recovery/manifest"
 import { emptyQuestionnaireAnswers } from "./questionnaire-types"
 
 const db = new PGlite()
@@ -323,8 +323,8 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
-  expect(appliedMigrationHead.version).toBe("20261225240000")
+  expect(pendingMigrations()).toEqual([])
+  expect(appliedMigrationHead.version).toBe("20261226010000")
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

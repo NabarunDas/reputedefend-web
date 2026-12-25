@@ -19,7 +19,7 @@ import {
   telloyaProposedAgreementVersionRef,
 } from "../../../../../lib/commercial/telloya-proposed-connection-agreement"
 import { applyChain, applyUpgrade, preparePlatform } from "../../../../admin/lib/recovery/harness"
-import { migrationHead, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../../../../admin/lib/recovery/manifest"
+import { migrationHead, pendingMigrations } from "../../../../admin/lib/recovery/manifest"
 import { acceptOfferCommandBody } from "./accept-offer-payload"
 import { parseCommercialOfferCommandBody } from "./offer-command"
 import { parseCommercialOffer } from "./offer-types"
@@ -62,9 +62,9 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+  expect(pendingMigrations()).toEqual([])
   expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.appliedToDev).toBe(true)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
   await db.exec(`

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { findMigration, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
+import { findMigration, pendingMigrations } from "../recovery/manifest"
 import { installTelloyaCatalogueFixture, telloyaCataloguePlans } from "./telloya-catalogue.fixture"
 
 const db = new PGlite()
@@ -27,7 +27,7 @@ const commercial = (operation: string, payload: object, version: number, key = r
   rpc<Record<string, unknown>>("admin_commercial_command_v1", [token, key, operation, payload, version])
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+    expect(pendingMigrations()).toEqual([])
   expect(findMigration("20261112180000_telloya_sales_context_v1.sql")).toMatchObject({
     appliedToDev: true,
     containsDataChange: false,

@@ -1,6 +1,6 @@
 # TELLOYA-VOICE-01 — ABC Plumbing DEV test runbook
 
-Current verified state (25 December 2026): canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Repository applied-file head is `20261225240000`. `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay applied files. Historical ledger counts and apply instructions below are provenance from this DEV test, not the active gate.
+Current verified state (25 December 2026): canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Repository applied-file head is `20261226010000`. `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay applied files. Historical ledger counts and apply instructions below are provenance from this DEV test, not the active gate.
 
 Reference `VC-26-W6WUPJ`. Receptionist Suzzane. Configuration 1. This file does not place a call, send an email, charge a card, buy a number, or turn live answering on. ChatGPT applied the hosted migration and supervised the real DEV test after review.
 

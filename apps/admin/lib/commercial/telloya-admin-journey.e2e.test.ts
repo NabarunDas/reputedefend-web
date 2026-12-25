@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { migrationHead, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
+import { migrationHead, pendingMigrations } from "../recovery/manifest"
 import { absentTelloyaDemo, transitionTelloyaDemo, type TelloyaDemoCommand } from "./telloya-demo-status"
 import { prepareTelloyaCheckout, classifyStoredTelloyaInvoice, telloyaCheckoutReturn, verifyTelloyaProviderEvent } from "./telloya-checkout"
 import { telloyaJourneyProgress } from "./telloya-admin-journey"
@@ -134,9 +134,9 @@ describe("Telloya admin preview journey", () => {
     expect(telloyaVoiceAllowed("initial_paid")).toBe(false)
     expect(requestTelloyaCancellation("initial_paid").billing).toBe("cancellation_requested")
     expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationHead.containsDataChange).toBe(true)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+    expect(pendingMigrations()).toEqual([])
   })
 
   it("covers the other catalogue choices and the closed paths", () => {

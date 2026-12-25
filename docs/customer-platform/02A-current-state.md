@@ -1,6 +1,6 @@
 # 02A — Current state
 
-Current verified state (25 December 2026): canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`) includes all 189 repository migration versions, including the three foundation files. See `docs/admin/telloya-canonical-dev-ledger.md`. The 1 November 2026 ledger counts below, including the note that live DEV omitted three foundation entries, are historical observations from that planning review, not the current canonical DEV database.
+Current verified state (25 December 2026): canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`) includes all 190 repository migration versions, including the three foundation files. See `docs/admin/telloya-canonical-dev-ledger.md`. The 1 November 2026 ledger counts below, including the note that live DEV omitted three foundation entries, are historical observations from that planning review, not the current canonical DEV database.
 
 Status: **planning only**. No SQL is applied. No Customer Portal UI, Stripe object, Retell agent, or Production setting is changed. Revised against review comments `6559957225`, `6560133090`, and `6560349430`. The schema facts below are the constraints the other 02A documents now follow.
 

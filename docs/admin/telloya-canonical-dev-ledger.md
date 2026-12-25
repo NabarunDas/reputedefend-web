@@ -19,14 +19,14 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Fact | Value |
 | --- | --- |
 | Repository canonical versions | 190 |
-| Latest applied repository version | `20261225240000` |
+| Latest applied repository version | `20261226010000` |
 | Latest repository version | `20261226010000` |
-| `pendingMigrations()` | `20261226010000_telloya_usage_seconds_metering_v1.sql` until independently applied |
-| Pending migration flags | `appliedToDev: false`, `containsDataChange: true` (reservation `reserved_seconds` backfill), `safeToReplay: false` |
-| Hosted canonical DEV ledger entries | 190 |
+| `pendingMigrations()` | empty |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: true` (reservation `reserved_seconds` backfill), `safeToReplay: false` |
+| Hosted canonical DEV ledger entries | 191 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-Do not apply `20261226010000` to hosted DEV or Production from this change. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The eight files previously listed as pending were already applied and must not be replayed:
+`20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The eight files previously listed as pending were already applied and must not be replayed:
 
 - `20261224200000`
 - `20261225120000`
@@ -36,6 +36,17 @@ Do not apply `20261226010000` to hosted DEV or Production from this change. Ever
 - `20261225200000`
 - `20261225220000`
 - `20261225240000`
+- `20261226010000`
+
+## Verified live remaining-seconds calculations
+
+Independently verified on canonical DEV after the apply, without rewriting historical usage rows:
+
+| Surface | Used | Remaining |
+| --- | ---: | ---: |
+| AI receptionist | 100 seconds | 7,100 seconds |
+| AI receptionist | 181 seconds | 7,019 seconds |
+| Mobile routing | 15 seconds | 59,985 seconds |
 
 ## DEV-only infrastructure provenance
 

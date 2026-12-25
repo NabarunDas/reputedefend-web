@@ -1,19 +1,40 @@
 import { describe, expect, it } from "vitest"
+import {
+  CANONICAL_DEV,
+  DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
+  HISTORICAL_PRODUCTION_HEAD,
+  LEGACY_DEV,
+} from "./canonical-dev"
 import { manifestFilenames, migrationChain } from "./manifest"
-import { logicalName, mayApplyMigrations, migrationVersion, validateMigrationHistory, type RemoteMigration } from "./history"
+import {
+  CANONICAL_DEV_HISTORY_ENVIRONMENT,
+  LEGACY_DEV_HISTORY_ENVIRONMENT,
+  LOCAL_REHEARSAL_HISTORY_ENVIRONMENT,
+  PRODUCTION_HISTORY_ENVIRONMENT,
+  logicalName,
+  mayApplyMigrations,
+  migrationVersion,
+  validateMigrationHistory,
+  type RemoteMigration,
+} from "./history"
 
 const repoFilenames = manifestFilenames()
 const appliedChain = migrationChain.filter(entry => entry.appliedToDev)
-// This validator fixture models the complete applied manifest, not a literal
-// copy of live DEV migration history. Live DEV is still missing the three
-// initial foundation entries tracked in issue #190. The synthetic chain ends
-// at a synthetic DEV ledger head 20261130140000 for this fixture. The verified live ledger
-// now has 190 hosted entries ending at 20261225240000, of which 189 are repository versions. pendingMigrations() is empty. Extra hosted entry 20261223232003 is DEV-only infrastructure provenance and is not in this synthetic chain. 20261224180000 is applied and must not be replayed. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
-// the three foundation files, so it is longer than the live ledger. The
-// invitation file is applied and must not be replayed. Do not apply it to
-// Production. The products projection file remains applied and must not be
-// replayed. Production remains at SEC-08 and is NOT represented by this
-// synthetic ledger.
+const infrastructureRemote: RemoteMigration = {
+  version: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version,
+  name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name,
+}
+const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name}.sql`
+// This validator fixture models the complete applied repository chain (189
+// versions, including the three foundation files). That is the correct remote
+// history for a local rehearsal. Current canonical DEV
+// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 189
+// repository versions plus the separate DEV-only infrastructure row
+// 20261223232003, which is not in this synthetic chain. Historical
+// profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
+// is not the current canonical DEV database. pendingMigrations() is empty.
+// 20261224180000 is applied and must not be replayed. Production remains at
+// SEC-08 and is NOT represented by this synthetic ledger.
 const healthyRemote: RemoteMigration[] = appliedChain.map(entry => ({
   version: entry.version,
   name: logicalName(entry.filename),
@@ -832,5 +853,146 @@ describe("the migration history validator", () => {
   it("derives a version and a logical name from a filename", () => {
     expect(migrationVersion("20261001175315_google_integration_readiness_v1.sql")).toBe("20261001175315")
     expect(logicalName("20261001175315_google_integration_readiness_v1.sql")).toBe("google_integration_readiness_v1")
+  })
+})
+
+function withInfrastructure(remote: readonly RemoteMigration[], extra: RemoteMigration = infrastructureRemote): RemoteMigration[] {
+  return [...remote, extra].sort((left, right) => left.version.localeCompare(right.version))
+}
+
+describe("canonical DEV infrastructure ledger recognition", () => {
+  it("accepts the 190-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
+    const remote = withInfrastructure(healthyRemote)
+    expect(remote).toHaveLength(190)
+    expect(remote.filter(row => row.version === infrastructureRemote.version)).toEqual([infrastructureRemote])
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote,
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(CANONICAL_DEV_HISTORY_ENVIRONMENT.projectRef).toBe("zxrpyhqjlkkyjphctiam")
+    expect(CANONICAL_DEV.projectRef).toBe("zxrpyhqjlkkyjphctiam")
+    expect(result.status).toBe("clean")
+    expect(result.findings).toEqual([])
+    expect(mayApplyMigrations(result)).toBe(true)
+  })
+
+  it("keeps the 189-entry repository chain valid for a local rehearsal", () => {
+    expect(healthyRemote).toHaveLength(189)
+    expect(healthyRemote.some(row => row.version === infrastructureRemote.version)).toBe(false)
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: healthyRemote,
+      environment: LOCAL_REHEARSAL_HISTORY_ENVIRONMENT,
+    })
+    expect(result.status).toBe("clean")
+    expect(result.findings).toEqual([])
+    expect(mayApplyMigrations(result)).toBe(true)
+  })
+
+  it("rejects an unexpected remote migration even on canonical DEV", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote, { version: "20261002090000", name: "applied_out_of_band_v1" }),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(result.status).toBe("diverged")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("rejects an authorised-looking row with the wrong name", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote, { version: infrastructureRemote.version, name: "unrelated_extension_install" }),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("rejects an authorised-looking row with the wrong version", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote, { version: "20261223232004", name: infrastructureRemote.name }),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("rejects a duplicated authorised infrastructure entry", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: [...withInfrastructure(healthyRemote), infrastructureRemote],
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("duplicate_logical_migration")
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("refuses to replay the infrastructure entry on canonical DEV", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+      candidates: [infrastructureCandidate],
+    })
+    expect(codes(result)).toContain("replay_of_applied_migration")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("refuses to replay the infrastructure entry during a local rehearsal", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: healthyRemote,
+      environment: LOCAL_REHEARSAL_HISTORY_ENVIRONMENT,
+      candidates: [infrastructureCandidate],
+    })
+    expect(codes(result)).toContain("replay_of_applied_migration")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant the DEV-only exception to Production", () => {
+    expect(PRODUCTION_HISTORY_ENVIRONMENT.projectRef).toBe(HISTORICAL_PRODUCTION_HEAD.projectRef)
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: PRODUCTION_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(result.findings.some(finding => finding.version === infrastructureRemote.version && finding.name === infrastructureRemote.name)).toBe(true)
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant the DEV-only exception to legacy DEV", () => {
+    expect(LEGACY_DEV_HISTORY_ENVIRONMENT.projectRef).toBe(LEGACY_DEV.projectRef)
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: LEGACY_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant the exception when canonical_dev is claimed with the wrong project ref", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: { kind: "canonical_dev", projectRef: LEGACY_DEV.projectRef },
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant a generic unknown-remote exception when the environment is omitted", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
   })
 })

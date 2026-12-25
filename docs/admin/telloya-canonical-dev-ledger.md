@@ -24,7 +24,7 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Hosted canonical DEV ledger entries | 190 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-Every repository migration version is present in the hosted ledger. The eight files previously listed as pending were already applied and must not be replayed:
+Every repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The eight files previously listed as pending were already applied and must not be replayed:
 
 - `20261224200000`
 - `20261225120000`

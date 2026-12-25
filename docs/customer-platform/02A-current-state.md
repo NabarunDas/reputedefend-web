@@ -1,5 +1,7 @@
 # 02A — Current state
 
+Current verified state (25 December 2026): canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`) includes all 189 repository migration versions, including the three foundation files. See `docs/admin/telloya-canonical-dev-ledger.md`. The 1 November 2026 ledger counts below, including the note that live DEV omitted three foundation entries, are historical observations from that planning review, not the current canonical DEV database.
+
 Status: **planning only**. No SQL is applied. No Customer Portal UI, Stripe object, Retell agent, or Production setting is changed. Revised against review comments `6559957225`, `6560133090`, and `6560349430`. The schema facts below are the constraints the other 02A documents now follow.
 
 Reviewed on 1 November 2026 against `develop` commit `bb03642c4e70fb7f7d4b184c48facb49e7eb47cd` (PR #384, the flagged My Products hub). This environment did not open a connection to `profilerelaunch-dev`. The ledger facts below are the committed manifest and history test, not a fresh remote query.
@@ -11,7 +13,7 @@ Reviewed on 1 November 2026 against `develop` commit `bb03642c4e70fb7f7d4b184c48
 | Repository chain head | `20261031160000_customer_portal_idle_timeout_v1.sql` |
 | `migrationHead` | last entry of `apps/admin/lib/recovery/manifest.ts` |
 | Recorded live DEV ledger | 91 entries, ending at `20261031160000` |
-| Why 91 is not the file count | `apps/admin/lib/recovery/history.test.ts` says live DEV still omits three initial foundation entries tracked in issue #190. The synthetic chain includes those files and is not a literal copy of the live ledger. |
+| Why 91 is not the file count | Historical 1 November 2026 observation: the then-current `history.test.ts` described live DEV as omitting three initial foundation entries (issue #190). Current canonical DEV includes those three files. The synthetic chain in that test included the foundation files and was not a literal copy of the then-live ledger. |
 | `pendingMigrations()` | empty |
 | Production / AWS ApprovedMigrationHead | `20261014170000` |
 | Replay | Do not replay `20261031160000`. It updates existing portal session rows and is not applied to Production. |

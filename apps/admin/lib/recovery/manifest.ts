@@ -3373,8 +3373,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261101200000` must not be replayed or applied to Production.
  * `20261101190000` remains applied, with the previous ledger at 94 entries,
  * and must not be replayed or applied to Production.
- * The repository chain is longer than the live ledger because it still records the
- * three foundation files that live DEV omits (issue #190).
+ * Current canonical DEV includes all 189 repository versions, including the
+ * three foundation files. Historical profilerelaunch-dev omitted those three
+ * from its ledger (issue #190); that is not the current canonical DEV database.
  * Production remains on its own historical migration head `20261014170000`.
  */
 export const appliedMigrationHead = [...migrationChain].reverse().find(entry => entry.appliedToDev)!

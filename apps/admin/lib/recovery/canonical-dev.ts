@@ -86,6 +86,7 @@ export const CANONICAL_DEV_TURNSTILE = {
 } as const
 
 export const HISTORICAL_PRODUCTION_HEAD = {
+  projectRef: "cxwwekdzkkjjbiyofrov",
   version: "20261014170000",
   name: "evidence_content_sha256_v1",
   independentlyQueriedThisReview: false,

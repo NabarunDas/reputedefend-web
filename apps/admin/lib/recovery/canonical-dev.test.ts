@@ -3,8 +3,15 @@ import { describe, expect, it } from "vitest"
 import { assessDevMailSchedule, observeDevMailWorkflow } from "../jobs/dev-mail-schedule"
 import { item, adminAccessBlockers, activationBlockers } from "../release/readiness"
 import {
+  CANONICAL_DEV_HISTORY_ENVIRONMENT,
+  logicalName,
+  mayApplyMigrations,
+  validateMigrationHistory,
+} from "./history"
+import {
   appliedMigrationHead,
   findMigration,
+  manifestFilenames,
   migrationChain,
   migrationHead,
   pendingMigrations,
@@ -59,6 +66,18 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.inRepositoryMigrationChain).toBe(false)
     expect(findMigration(`${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_dev_only_mail_scheduler_extensions.sql`)).toBeNull()
     expect(migrationChain.some(entry => entry.version === DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version)).toBe(false)
+    const canonicalRemote = [
+      ...migrationChain.map(entry => ({ version: entry.version, name: logicalName(entry.filename) })),
+      { version: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version, name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name },
+    ].sort((left, right) => left.version.localeCompare(right.version))
+    const canonicalHistory = validateMigrationHistory({
+      repoFilenames: manifestFilenames(),
+      remote: canonicalRemote,
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(canonicalRemote).toHaveLength(190)
+    expect(canonicalHistory.status).toBe("clean")
+    expect(mayApplyMigrations(canonicalHistory)).toBe(true)
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
     for (const version of CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions) {
@@ -84,6 +103,7 @@ describe("canonical DEV ledger reconciliation", () => {
   })
 
   it("keeps Production evidence separate from the canonical DEV ledger", () => {
+    expect(HISTORICAL_PRODUCTION_HEAD.projectRef).toBe("cxwwekdzkkjjbiyofrov")
     expect(HISTORICAL_PRODUCTION_HEAD.version).toBe("20261014170000")
     expect(HISTORICAL_PRODUCTION_HEAD.name).toBe("evidence_content_sha256_v1")
     expect(HISTORICAL_PRODUCTION_HEAD.independentlyQueriedThisReview).toBe(false)

@@ -75,45 +75,41 @@ function parseHostnames(value: string) {
   return hostnames
 }
 
-const TURNSTILE_ENV: Record<TurnstileApp, {
-  enabled: string
-  siteKey: string
-  secret: string
-  hostnames: string
-}> = {
-  telloya: {
-    enabled: "TELLOYA_TURNSTILE_ENABLED",
-    siteKey: "TELLOYA_TURNSTILE_SITE_KEY",
-    secret: "TELLOYA_TURNSTILE_SECRET_KEY",
-    hostnames: "TELLOYA_TURNSTILE_HOSTNAMES",
-  },
-  admin: {
-    enabled: "ADMIN_TURNSTILE_ENABLED",
-    siteKey: "ADMIN_TURNSTILE_SITE_KEY",
-    secret: "ADMIN_TURNSTILE_SECRET_KEY",
-    hostnames: "ADMIN_TURNSTILE_HOSTNAMES",
-  },
-  customer: {
-    enabled: "CUSTOMER_TURNSTILE_ENABLED",
-    siteKey: "CUSTOMER_TURNSTILE_SITE_KEY",
-    secret: "CUSTOMER_TURNSTILE_SECRET_KEY",
-    hostnames: "CUSTOMER_TURNSTILE_HOSTNAMES",
-  },
-  marketing: {
-    enabled: "MARKETING_TURNSTILE_ENABLED",
-    siteKey: "MARKETING_TURNSTILE_SITE_KEY",
-    secret: "MARKETING_TURNSTILE_SECRET_KEY",
-    hostnames: "MARKETING_TURNSTILE_HOSTNAMES",
-  },
-}
-
 export function turnstileProtection(app: TurnstileApp, env: EnvMap = process.env): TurnstileProtection {
-  const keys = TURNSTILE_ENV[app]
-  const values = {
-    enabled: env[keys.enabled],
-    siteKey: env[keys.siteKey],
-    secret: env[keys.secret],
-    hostnames: env[keys.hostnames],
+  let values: { enabled?: string; siteKey?: string; secret?: string; hostnames?: string }
+  switch (app) {
+    case "telloya":
+      values = {
+        enabled: env.TELLOYA_TURNSTILE_ENABLED,
+        siteKey: env.TELLOYA_TURNSTILE_SITE_KEY,
+        secret: env.TELLOYA_TURNSTILE_SECRET_KEY,
+        hostnames: env.TELLOYA_TURNSTILE_HOSTNAMES,
+      }
+      break
+    case "admin":
+      values = {
+        enabled: env.ADMIN_TURNSTILE_ENABLED,
+        siteKey: env.ADMIN_TURNSTILE_SITE_KEY,
+        secret: env.ADMIN_TURNSTILE_SECRET_KEY,
+        hostnames: env.ADMIN_TURNSTILE_HOSTNAMES,
+      }
+      break
+    case "customer":
+      values = {
+        enabled: env.CUSTOMER_TURNSTILE_ENABLED,
+        siteKey: env.CUSTOMER_TURNSTILE_SITE_KEY,
+        secret: env.CUSTOMER_TURNSTILE_SECRET_KEY,
+        hostnames: env.CUSTOMER_TURNSTILE_HOSTNAMES,
+      }
+      break
+    case "marketing":
+      values = {
+        enabled: env.MARKETING_TURNSTILE_ENABLED,
+        siteKey: env.MARKETING_TURNSTILE_SITE_KEY,
+        secret: env.MARKETING_TURNSTILE_SECRET_KEY,
+        hostnames: env.MARKETING_TURNSTILE_HOSTNAMES,
+      }
+      break
   }
   if (trim(values.enabled) !== "true") return { status: "disabled" }
 

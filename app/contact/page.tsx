@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 import { ContactForm } from "@/components/contact-form"
+import { turnstileBrowserConfig } from "@/lib/security/turnstile"
 import { socialOpenGraph, socialTwitter } from "@/lib/social-metadata"
 import {
   contactBanner,
@@ -27,6 +28,7 @@ export const metadata: Metadata = {
 }
 
 export default function ContactPage() {
+  const turnstile = turnstileBrowserConfig("marketing")
   return (
     <div className={`${styles.page} font-sans`}>
       <section className={styles.heroBand} aria-labelledby="contact-title">
@@ -74,7 +76,7 @@ export default function ContactPage() {
 
       <div className={styles.main}>
         <div className={styles.formColumn}>
-          <ContactForm />
+          <ContactForm turnstile={turnstile.enabled ? { siteKey: turnstile.siteKey } : undefined} />
         </div>
         <aside className={styles.aside}>
           <section aria-labelledby="next-title">

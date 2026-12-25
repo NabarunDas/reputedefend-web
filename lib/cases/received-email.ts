@@ -312,6 +312,9 @@ export function caseReceivedInternalText(
   if (data.websiteUrl) rows.push(["Website", data.websiteUrl])
   if (data.businessProfileUrl) rows.push(["Business Profile URL", data.businessProfileUrl])
   if (data.reviewUrl) rows.push(["Review URL", data.reviewUrl])
+  if (data.supportModel === "guided") rows.push(["Preferred support", "Guided — customer submits"])
+  else if (data.supportModel === "managed") rows.push(["Preferred support", "Managed — authorised case work"])
+  else if (data.supportModel === "unsure") rows.push(["Preferred support", "Not sure yet"])
   rows.push(["Case description", data.details], ["Submitted", submittedAt.toISOString()])
   return rows.map(([label, value]) => `${label}: ${value}`).join("\n\n")
 }

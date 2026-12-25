@@ -112,8 +112,7 @@ describe("feature preview enquiry fallback", () => {
     expect(deliverEnquiry).not.toHaveBeenCalled()
   })
 
-  it("keeps the shared Production and develop paths on the legacy sender when persistence is off", async () => {
-    deliverEnquiry.mockResolvedValue({ ok: false, message: ENQUIRY_UNAVAILABLE })
+  it("does not use email-only delivery as successful Get Help case creation when persistence is off", async () => {
     const { POST } = await import("@/app/api/enquiry/route")
     for (const env of [
       { VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co" },
@@ -129,8 +128,12 @@ describe("feature preview enquiry fallback", () => {
       vi.stubEnv("SUPABASE_URL", env.SUPABASE_URL)
       vi.stubEnv("CASE_PERSISTENCE_ENABLED", undefined)
       const response = await POST(request())
+      const json = await response.json() as { ok?: boolean; persisted?: boolean; caseRef?: string }
       expect(response.status).toBe(503)
-      expect(deliverEnquiry).toHaveBeenCalledOnce()
+      expect(json.ok).toBe(false)
+      expect(json.persisted).not.toBe(true)
+      expect(json.caseRef).toBeUndefined()
+      expect(deliverEnquiry).not.toHaveBeenCalled()
       expect(persistGetHelpCase).not.toHaveBeenCalled()
     }
   })

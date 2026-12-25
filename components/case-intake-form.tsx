@@ -15,9 +15,12 @@ import {
   type EnquiryField,
   type EnquiryFieldErrors,
   type EnquiryInput,
+  type SupportModel,
 } from "@/lib/enquiry"
 import { sendLeadConversion } from "@/lib/analytics"
 import { HoneypotField } from "@/components/honeypot-field"
+import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "@/lib/security/turnstile-public"
+import { TurnstileField, type TurnstileFieldHandle } from "@/lib/security/turnstile-widget"
 import { CountryCombobox } from "@/components/country-combobox"
 import { countryLabel } from "@/lib/countries"
 import { brandName } from "@/lib/brand"
@@ -86,6 +89,7 @@ const SUBMIT_ERROR = "We couldn't submit your case right now. Your information i
 
 type IntakeValues = {
   service: CaseService | ""
+  supportModel: SupportModel
   fullName: string
   email: string
   businessName: string
@@ -101,6 +105,7 @@ type IntakeValues = {
 
 const INITIAL_VALUES: IntakeValues = {
   service: "",
+  supportModel: "",
   fullName: "",
   email: "",
   businessName: "",
@@ -116,6 +121,7 @@ const INITIAL_VALUES: IntakeValues = {
 
 const FIELD_STEPS: Record<EnquiryField, 1 | 2 | 3 | 4> = {
   service: 1,
+  supportModel: 1,
   fullName: 2,
   email: 2,
   businessName: 2,
@@ -133,11 +139,17 @@ const FIELD_STEPS: Record<EnquiryField, 1 | 2 | 3 | 4> = {
 
 type CaseIntakeFormProps = {
   initialService?: CaseService | ""
+  initialSupportModel?: SupportModel
+  turnstile?: { siteKey: string }
 }
 
-export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
+export function CaseIntakeForm({ initialService = "", initialSupportModel = "", turnstile }: CaseIntakeFormProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
-  const [values, setValues] = useState<IntakeValues>({ ...INITIAL_VALUES, service: initialService })
+  const [values, setValues] = useState<IntakeValues>({
+    ...INITIAL_VALUES,
+    service: initialService,
+    supportModel: initialSupportModel,
+  })
   const [errors, setErrors] = useState<EnquiryFieldErrors>({})
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle")
   const [deliveryError, setDeliveryError] = useState(false)
@@ -151,6 +163,7 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
   const summaryRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLHeadingElement>(null)
   const submissionKeyRef = useRef("")
+  const turnstileRef = useRef<TurnstileFieldHandle>(null)
   const formId = useId()
   const focusWhat = useRef<"heading" | "summary" | "success" | "field">("heading")
   const [focusKey, setFocusKey] = useState(0)
@@ -193,6 +206,7 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
       privacyAccepted: values.privacyAccepted,
       source: "get-help",
       subject: "",
+      supportModel: values.supportModel,
     }
   }
 
@@ -265,10 +279,23 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
     }
 
     try {
+      const requestBody: Record<string, unknown> = { ...body, submissionKey: submissionKeyRef.current }
+      if (turnstile?.siteKey) {
+        const token = await turnstileRef.current?.waitForToken() ?? ""
+        if (!token) {
+          setStatus("idle")
+          setDeliveryError(true)
+          setStatusText(TURNSTILE_USER_MESSAGE.retry)
+          requestFocus("summary")
+          return
+        }
+        requestBody[TURNSTILE_TOKEN_FIELD] = token
+      }
+
       const res = await fetch("/api/enquiry", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...body, submissionKey: submissionKeyRef.current }),
+        body: JSON.stringify(requestBody),
       })
       const json = await res.json() as {
         ok?: boolean
@@ -279,6 +306,7 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
         receiptEmailStatus?: "sent" | "suppressed" | "unavailable"
         emailConfirmation?: "pending" | "omitted"
         errors?: EnquiryFieldErrors
+        message?: string
       }
 
       if (json.ok) {
@@ -309,12 +337,14 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
 
       setStatus("idle")
       setDeliveryError(true)
-      setStatusText(SUBMIT_ERROR)
+      setStatusText(json.message ?? SUBMIT_ERROR)
+      try { turnstileRef.current?.reset() } catch { /* Widget reset is best-effort. */ }
       requestFocus("summary")
     } catch {
       setStatus("idle")
       setDeliveryError(true)
       setStatusText(SUBMIT_ERROR)
+      try { turnstileRef.current?.reset() } catch { /* Widget reset is best-effort. */ }
       requestFocus("summary")
     }
   }
@@ -414,6 +444,11 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
             })}
             {errors.service ? <p id={`${formId}-service-error`} className={styles.error}>{errors.service}</p> : null}
           </fieldset>
+          {values.supportModel ? (
+            <p className={styles.contactHint}>
+              Preference from the page you came from: {values.supportModel === "guided" ? "Guided — we prepare it, you submit it" : values.supportModel === "managed" ? "Managed — you authorise us to manage the case" : "Not sure yet"}. This is not a purchase. You choose a paid route only after the assessment.
+            </p>
+          ) : null}
           <p className={styles.contactHint}>
             General questions belong on the <Link href="/contact">Contact</Link> page.
           </p>
@@ -496,6 +531,18 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
             <p className={styles.reviewIntro}>Check the details below before submitting your assessment. You can go back and change anything that doesn&apos;t look right.</p>
             <ReviewBlock title="Help needed" onEdit={() => goToStep(1)}>
               <ReviewItem label="Service" value={values.service ? caseServiceLabel(values.service) : "Not selected"} />
+              {values.supportModel ? (
+                <ReviewItem
+                  label="Preferred support"
+                  value={
+                    values.supportModel === "guided"
+                      ? "Guided — we prepare it, you submit it"
+                      : values.supportModel === "managed"
+                        ? "Managed — you authorise us to manage the case"
+                        : "Not sure yet"
+                  }
+                />
+              ) : null}
             </ReviewBlock>
             <ReviewBlock title="You and your business" onEdit={() => goToStep(2)}>
               <ReviewItem label="Name" value={values.fullName} />
@@ -539,6 +586,14 @@ export function CaseIntakeForm({ initialService = "" }: CaseIntakeFormProps) {
               </span>
             </label>
             {errors.privacyAccepted ? <p id={`${formId}-privacyAccepted-error`} className={styles.error}>{errors.privacyAccepted}</p> : null}
+            {turnstile?.siteKey ? (
+              <TurnstileField
+                ref={turnstileRef}
+                siteKey={turnstile.siteKey}
+                action={TURNSTILE_ACTIONS.marketingCaseIntake}
+                className={styles.turnstile}
+              />
+            ) : null}
           </div>
         )}
       </div>

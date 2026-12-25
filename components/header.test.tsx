@@ -211,6 +211,16 @@ describe("Header navigation", () => {
     expect(screen.getByRole("button", { name: "Open navigation" })).not.toHaveFocus()
   })
 
+  it("places desktop Contact next to Get Help", () => {
+    renderHeader()
+    const contact = screen.getByRole("link", { name: "Contact" })
+    const help = screen.getByRole("link", { name: /^Get Help/ })
+    expect(contact).toHaveAttribute("href", "/contact")
+    expect(contact.className).toContain("nav-link")
+    expect(contact.className).toContain("header-desktop-only")
+    expect(contact.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it("places a ghost Customer login before Get Help and keeps the services menu", () => {
     render(<Header portalHref={DEV_CUSTOMER_PORTAL_HREF} />)
     const login = screen.getByRole("link", { name: "Customer login" })

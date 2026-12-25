@@ -10,10 +10,10 @@ export const guardSeo = {
 export const guardHero = {
   eyebrow: "Relaunch Guard",
   title: "Google Business Profile Monitoring with Human-Reviewed Alerts",
-  lead: "We check your profile and reviews twice a day. If we spot a concerning change, we’ll review it and email you with what we found and what to do next.",
+  lead: "When monitoring is active, we check your profile and reviews twice a day. If we spot a concerning change, we’ll review it and email you with what we found and what to do next. New online purchases and setup are not currently available.",
   price: `${guardPrice} per month, per location`,
   priceLabel: "Monthly monitoring",
-  supporting: "You don’t need an existing problem to use Guard. Start with monitoring, or add it after recovery.",
+  supporting: "You don’t need an existing problem to use Guard. New online setup is not currently available — contact us to discuss monitoring, or start with an assessment if you already have a problem.",
   secondaryCta: "How monitoring works",
   secondaryHref: "#how-monitoring-works",
 } as const
@@ -39,7 +39,7 @@ export const guardCoverage = {
 
 export const guardSchedule = {
   title: "Morning and evening. Every day.",
-  body: "Our team checks your profile and reviews each morning and evening, UK time, including weekends and bank holidays. These checks are carried out manually.",
+  body: "When monitoring is active, our team checks your profile and reviews each morning and evening, UK time, including weekends and bank holidays. These checks are carried out manually.",
   followUp: "If we find something concerning, we review it and email you with the details and our recommended next step.",
   supporting: "Checks are scheduled, not continuous. Changes can happen between checks.",
 } as const
@@ -76,8 +76,8 @@ export const guardIntervention = {
     { label: "Profile Recovery", href: "/business-profile-recovery" },
     { label: "Review Protection", href: "/review-protection" },
   ],
-  benefitTitle: `${guardOffer.managedDiscountPercent}% off eligible Managed support`,
-  benefitBody: `Paid Guard members receive ${guardOffer.managedDiscountPercent}% off our standard Managed Profile Recovery and Managed Review Protection fees for eligible new issues.`,
+  benefitTitle: `Eligible Managed discount while paid monitoring is active`,
+  benefitBody: `When paid Guard monitoring is active, eligible new Managed issues at that location receive ${guardOffer.managedDiscountPercent}% off our standard Managed Profile Recovery and Managed Review Protection fees. New online Guard purchases are not currently available.`,
   disclosureSummary: "Which issues qualify?",
   disclosure: [
     "The issue must arise while paid Guard monitoring is active for the affected location. Problems that already existed when monitoring started are excluded.",
@@ -98,12 +98,12 @@ export const guardFaqTitle = "Before you start"
 export const guardFaqs = [
   {
     q: "Can I subscribe if nothing is wrong?",
-    a: ["Yes. Guard is available on its own. You don’t need to have used our recovery or review services."],
+    a: ["Guard is designed as a standalone monitoring service. You don’t need to have used our recovery or review services. New online setup is not currently available."],
   },
   {
     q: "Is monitoring automated?",
     a: [
-      "No. Our team currently carries out the checks manually. We plan to add supported Google integrations after approval and testing, but there is no confirmed date for that change.",
+      "No. When monitoring is active, our team carries out the checks manually. We plan to add supported Google integrations after approval and testing, but there is no confirmed date for that change.",
     ],
   },
   {
@@ -127,7 +127,7 @@ export const guardFaqs = [
   {
     q: "When do I pay?",
     a: [
-      "After we confirm access and complete the initial check. Sending the setup form does not take payment or activate monitoring.",
+      "If setup is offered, payment is arranged after we confirm access and complete the initial check. Sending an enquiry or a setup form does not take payment or activate monitoring. New online setup is not currently available.",
     ],
   },
   {
@@ -159,8 +159,8 @@ export const guardFaqs = [
 ] as const
 
 export const guardClose = {
-  title: "Set up monitoring for your business",
-  body: "Tell us which profile you’d like us to keep an eye on.",
+  title: "Ask about monitoring for your business",
+  body: "New online setup is not currently available. Contact us if you would like to discuss monitoring, or start an assessment if you already have a profile or review problem.",
   supporting: "Already dealing with a profile or review problem?",
   assessmentLabel: "Start an assessment",
   assessmentHref: "/get-help",

@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import { CaseIntakeForm } from "@/components/case-intake-form"
 import { pageTitle } from "@/lib/brand"
-import { parseFormalCaseService } from "@/lib/enquiry"
+import { parseFormalCaseService, parseSupportModelParam } from "@/lib/enquiry"
+import { turnstileBrowserConfig } from "@/lib/security/turnstile"
 import { socialOpenGraph, socialTwitter } from "@/lib/social-metadata"
 import {
   getHelpHero,
@@ -28,10 +29,12 @@ export const metadata: Metadata = {
 export default async function GetHelpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ service?: string | string[] }>
+  searchParams: Promise<{ service?: string | string[]; mode?: string | string[] }>
 }) {
   const params = await searchParams
   const initialService = parseFormalCaseService(params.service)
+  const initialSupportModel = parseSupportModelParam(params.mode)
+  const turnstile = turnstileBrowserConfig("marketing")
 
   return (
     <div className={`${styles.page} font-sans`}>
@@ -82,7 +85,11 @@ export default async function GetHelpPage({
 
       <div className={styles.main}>
         <div className={styles.formColumn}>
-          <CaseIntakeForm initialService={initialService} />
+          <CaseIntakeForm
+            initialService={initialService}
+            initialSupportModel={initialSupportModel}
+            turnstile={turnstile.enabled ? { siteKey: turnstile.siteKey } : undefined}
+          />
         </div>
         <aside className={styles.aside}>
           <section className={styles.process} aria-labelledby="next-title">

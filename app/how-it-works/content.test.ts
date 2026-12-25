@@ -105,9 +105,7 @@ describe("How It Works page copy", () => {
     expect(howGuard.cta).toBe("Explore Relaunch Guard")
     expect(howGuard.href).toBe("/relaunch-guard")
     expect(howTimeline.steps[6].title).toBe("Optional ongoing monitoring")
-    expect(howTimeline.steps[6].body).toBe(
-      "You can add Relaunch Guard after recovery. It is also available on its own, without a recovery or review case.",
-    )
+    expect(howTimeline.steps[6].body).toContain("New online setup is not currently available")
     expect(copy).toContain(recoveryManaged.price)
     expect(copy).toContain(reviewManaged.price)
     expect(copy).not.toContain("£399")
@@ -125,7 +123,7 @@ describe("How It Works page copy", () => {
   it("keeps How It Works SEO geographically neutral", () => {
     expect(howSeo.titlePage).toMatch(/How It Works/)
     expect(howSeo.description).toBe(
-      "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and sets up optional Relaunch Guard monitoring.",
+      "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and describes optional Relaunch Guard monitoring.",
     )
     expect(howSeo.description.toLowerCase()).toContain("profile and review")
     expect(howSeo.description.toLowerCase()).toContain("relaunch guard")

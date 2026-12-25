@@ -1,4 +1,5 @@
 import { guardFaqs } from "@/app/relaunch-guard/content"
+import { assessmentHref } from "@/lib/enquiry"
 import { guardOffer, guardPrice } from "@/lib/guard-offer"
 import { customerPriceBoundary, customerPriceLine, pricingGroups, pricingLabel, pricingNote } from "@/lib/pricing"
 
@@ -20,8 +21,12 @@ function requiredGuardFaqAnswer(question: string) {
 
 export const pricingHelpHref = "/get-help"
 export const pricingHowHref = "/how-it-works"
-export const pricingRecoveryHref = "/get-help?service=profile-recovery"
-export const pricingReviewHref = "/get-help?service=review"
+export const pricingRecoveryHref = assessmentHref("profile-recovery")
+export const pricingReviewHref = assessmentHref("review")
+export const pricingGuidedRecoveryHref = assessmentHref("profile-recovery", "guided")
+export const pricingManagedRecoveryHref = assessmentHref("profile-recovery", "managed")
+export const pricingGuidedReviewHref = assessmentHref("review", "guided")
+export const pricingManagedReviewHref = assessmentHref("review", "managed")
 export const pricingGuardHref = "/relaunch-guard"
 
 export const pricingSeo = {
@@ -34,11 +39,11 @@ export const pricingHero = {
   eyebrow: pricingLabel,
   titleLines: ["Clear pricing.", "Choose how much help you want."] as const,
   lead:
-    "For a profile or review problem, start with an assessment. We explain the work and fee before you choose Guided or Managed support. If your profile is running normally, you can choose Relaunch Guard monitoring on its own.",
+    "For a profile or review problem, start with an assessment. We explain the work and fee before you choose Guided or Managed support. Submitting an assessment does not create a paid order. Relaunch Guard monitoring is listed separately; new online setup is not currently available.",
   primaryCta: "Start your assessment",
   primaryHref: pricingHelpHref,
-  secondaryCta: "Explore monitoring",
-  secondaryHref: pricingGuardHref,
+  secondaryCta: "How it works",
+  secondaryHref: pricingHowHref,
   supportLine: "Prices in GBP • Clear fees • No obligation to proceed",
 } as const
 
@@ -138,7 +143,7 @@ export const pricingRecovery = {
       "You submit through the appropriate Google route",
     ],
     cta: "Start Recovery assessment",
-    href: pricingRecoveryHref,
+    href: pricingGuidedRecoveryHref,
   },
   managed: {
     kicker: "Managed Relaunch",
@@ -158,7 +163,7 @@ export const pricingRecovery = {
       "Success fee only on the defined successful restoration outcome under the service terms",
     ],
     cta: "Start Managed Recovery assessment",
-    href: pricingRecoveryHref,
+    href: pricingManagedRecoveryHref,
   },
 } as const
 
@@ -182,7 +187,7 @@ export const pricingReview = {
       "Professional response wording where appropriate",
     ],
     cta: "Start Review assessment",
-    href: pricingReviewHref,
+    href: pricingGuidedReviewHref,
   },
   managed: {
     kicker: "Managed Review",
@@ -202,7 +207,7 @@ export const pricingReview = {
       "Success fee only on the defined successful removal outcome under the service terms",
     ],
     cta: "Start Managed Review assessment",
-    href: pricingReviewHref,
+    href: pricingManagedReviewHref,
   },
 } as const
 
@@ -269,7 +274,7 @@ export const pricingTiming = {
     {
       kicker: "Relaunch Guard",
       title: `${guardPrice} per month, per location`,
-      copy: "We confirm your permission, Manager access and the profile’s starting condition before arranging payment. Monitoring starts when we confirm activation. Sending a setup request does not take payment.",
+      copy: "When monitoring is offered, we confirm your permission, Manager access and the profile’s starting condition before arranging payment. New online setup is not currently available. An enquiry does not take payment or start monitoring.",
     },
   ],
   note: pricingNote,
@@ -283,7 +288,7 @@ export const pricingGuard = {
   cadence: "per month, per location",
   spoken: `${guardPrice} per month, per location.`,
   lead:
-    "Use Guard on its own or add it after recovery. Our team checks your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays.",
+    "Guard is a monitoring service for a profile that is running normally, or after recovery. When monitoring is active, our team checks your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. New online purchases and setup are not currently available.",
   points: [
     "Two manual checks a day",
     "Email alerts after we review a concerning change",
@@ -324,7 +329,7 @@ export const pricingFaqs = [
   },
   {
     q: "When do I pay for Managed?",
-    a: `Managed is ${managedRecovery.detail ?? "£0 today"}. The success fee becomes payable only when the defined successful outcome is achieved under the service terms. Managed Relaunch is ${managedRecovery.price} on successful restoration. Managed Review is ${managedReview.price} on successful removal.`,
+    a: `Managed is ${managedRecovery.detail ?? "£0 today"}. The success fee becomes payable only on qualifying success under the service terms. Managed Relaunch is ${managedRecovery.price} on qualifying success. Managed Review is ${managedReview.price} on qualifying success. Qualifying success is the defined successful restoration or removal outcome in the service terms. An enquiry does not create a paid order.`,
   },
   {
     q: "What does successful restoration mean?",
@@ -356,7 +361,7 @@ export const pricingFaqs = [
   },
   {
     q: "Is Relaunch Guard a subscription?",
-    a: `Yes. Guard costs ${guardPrice} per month, per location. You can subscribe without a recovery or review case. We confirm your permission, Manager access and the profile’s starting condition before arranging payment and confirming activation.`,
+    a: `The listed price is ${guardPrice} per month, per location. New online Guard purchases and setup are not currently available. Contact us if you want to discuss monitoring. An enquiry does not start monitoring or take payment.`,
   },
   {
     q: "Are prices shown in GBP?",
@@ -368,7 +373,7 @@ export const pricingFaqs = [
   },
   {
     q: "Do Guard members receive a discount on case work?",
-    a: `Paid Guard members receive ${guardOffer.managedDiscountPercent}% off standard Managed Profile Recovery and Managed Review Protection fees for eligible new issues at the monitored location. The issue must arise while paid monitoring is active; pre-existing problems are excluded. The discount does not apply to Guided support, Guard subscriptions, custom or bulk quotations, or the included ${guardOffer.includedRecoveryDays}-day period. It cannot be combined with another offer. We agree the case fee before work starts. Cancelling Guard does not remove a discount already agreed for a case.`,
+    a: `When paid Guard monitoring is active, eligible new Managed issues at that location receive ${guardOffer.managedDiscountPercent}% off the standard fee. New online Guard purchases are not currently available, so this discount cannot be claimed through a new self-serve subscription. The issue must arise while paid monitoring is active; pre-existing problems are excluded. The discount does not apply to Guided support, Guard subscriptions, custom or bulk quotations, or the included ${guardOffer.includedRecoveryDays}-day period. It cannot be combined with another offer.`,
   },
   {
     q: "How do I cancel Guard?",

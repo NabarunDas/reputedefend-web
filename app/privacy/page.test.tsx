@@ -55,7 +55,7 @@ describe("/privacy page", () => {
     expect(dates[0]).toHaveTextContent(`Last updated ${privacyUpdated}`)
     expect(screen.queryByText(`Privacy notice updated: ${privacyUpdated}`)).not.toBeInTheDocument()
     expect(legalIdentity.noticeUpdated).toBe("14 October 2026")
-    expect(privacyUpdated).toBe("14 October 2026")
+    expect(privacyUpdated).toBe("25 December 2026")
     expect(screen.getAllByText("Company number 17520826.").length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Registered in England and Wales/).length).toBeGreaterThan(0)
     expect(screen.getByText(/71–75 Shelton Street/)).toBeInTheDocument()

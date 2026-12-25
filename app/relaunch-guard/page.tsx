@@ -55,7 +55,7 @@ export function GuardSalesView({ setupEnabled }: { setupEnabled: boolean }) {
       <ServiceStructuredData
         name="Relaunch Guard"
         path="/relaunch-guard"
-        description="Our team checks your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. We review concerning changes and email you with the details."
+        description="When monitoring is active, our team checks your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. New online setup is not currently available."
       />
       <FaqStructuredData questions={guardFaqs.map((item) => ({ q: item.q, a: item.a.join(" ") }))} />
       <section className={styles.heroBand} aria-labelledby="guard-title">

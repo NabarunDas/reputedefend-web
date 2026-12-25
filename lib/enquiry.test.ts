@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
 import {
   FORMAL_CASE_SERVICES,
+  assessmentHref,
   getCaseIntakeStepErrors,
   parseFormalCaseService,
   parseServiceParam,
+  parseSupportModelParam,
   validateEnquiry,
   type EnquiryInput,
 } from "./enquiry"
@@ -330,5 +332,32 @@ describe("formal Get Help services", () => {
       source: "homepage",
     })
     expect(result.valid).toBe(true)
+  })
+})
+
+describe("support model and assessment links", () => {
+  it("parses Guided and Managed from the query string and ignores unknown values", () => {
+    expect(parseSupportModelParam("guided")).toBe("guided")
+    expect(parseSupportModelParam("managed")).toBe("managed")
+    expect(parseSupportModelParam("unsure")).toBe("unsure")
+    expect(parseSupportModelParam(["GUIDED"])).toBe("guided")
+    expect(parseSupportModelParam("paid")).toBe("")
+    expect(parseSupportModelParam(undefined)).toBe("")
+  })
+
+  it("preserves service and fulfilment mode on assessment CTAs", () => {
+    expect(assessmentHref("profile-recovery")).toBe("/get-help?service=profile-recovery")
+    expect(assessmentHref("profile-recovery", "guided")).toBe("/get-help?service=profile-recovery&mode=guided")
+    expect(assessmentHref("review", "managed")).toBe("/get-help?service=review&mode=managed")
+    expect(assessmentHref("review", "unsure")).toBe("/get-help?service=review")
+  })
+
+  it("stores an optional support model on Get Help without requiring it", () => {
+    const withModel = validateEnquiry({ ...validCase, supportModel: "managed" })
+    expect(withModel.valid).toBe(true)
+    if (withModel.valid) expect(withModel.data.supportModel).toBe("managed")
+    const without = validateEnquiry(validCase)
+    expect(without.valid).toBe(true)
+    if (without.valid) expect(without.data.supportModel).toBe("")
   })
 })

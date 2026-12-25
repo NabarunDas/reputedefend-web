@@ -114,7 +114,12 @@ button, input, textarea, select { font: inherit; }
   line-height: 1.7;
 }
 
-.status-page .button-primary { margin-top: 32px; }
+.status-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+}
 
 .site-header {
   background: var(--paper);
@@ -123,6 +128,7 @@ button, input, textarea, select { font: inherit; }
 
 .site-header > .container {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -252,9 +258,12 @@ button, input, textarea, select { font: inherit; }
   outline-offset: 2px;
 }
 
+.header-desktop-only { display: none; }
+
 @media (min-width: 1024px) {
   .menu-toggle { display: none; }
   .desktop-nav { display: flex; }
+  .header-desktop-only { display: inline-flex; }
 }
 
 @media (min-width: 1024px) and (max-width: 1279px) {
@@ -438,6 +447,7 @@ button.footer-link:focus-visible {
   .container { width: calc(100% - 24px); }
   .site-header > .container { gap: 8px; min-height: 4.25rem; }
   .site-logo { width: min(148px, 42vw); }
+  .site-header .button-primary { padding-inline: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

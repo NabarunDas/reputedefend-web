@@ -1,4 +1,4 @@
-# Cloudflare Turnstile (Telloya pre-launch)
+# Cloudflare Turnstile (Telloya and ProfileRelaunch marketing)
 
 Managed-mode bot protection for public enquiry and OTP-send surfaces. This document is the operator handoff. It does not create Cloudflare resources, change live Vercel variables, or authorise production enablement.
 
@@ -6,6 +6,9 @@ Managed-mode bot protection for public enquiry and OTP-send surfaces. This docum
 
 | Surface | App | Widget action | Server route |
 | --- | --- | --- | --- |
+| ProfileRelaunch homepage enquiry | marketing / ProfileRelaunch | `marketing_enquiry` | `POST /api/enquiry` with `source: "homepage"` |
+| ProfileRelaunch contact form | marketing / ProfileRelaunch | `marketing_contact` | `POST /api/enquiry` with `source: "contact"` |
+| ProfileRelaunch Get Help case intake | marketing / ProfileRelaunch | `marketing_case_intake` | `POST /api/enquiry` with `source: "get-help"` |
 | Telloya enquiry | marketing / Telloya | `telloya_enquiry` | `POST /api/telloya/enquiry` |
 | Personalised demonstration request | marketing / Telloya | `telloya_demo` | `POST /api/telloya/enquiry` with `requestIntent: "personalised-demo"` |
 | Admin login OTP send and resend | admin | `admin_login` | `POST /auth/send` |
@@ -18,12 +21,12 @@ Ordinary page navigation, existing authenticated sessions, OTP verification, pro
 
 ## Widget configuration (Cloudflare dashboard)
 
-Create **three** widgets, one per app, each in **Managed** mode:
+Create **four** widgets, one per app, each in **Managed** mode:
 
 - Appearance: interaction-only (the code sets `appearance: "interaction-only"` and `execution: "execute"`).
 - Pre-clearance: off.
 - Domains: exactly the hostnames that will be listed in `*_TURNSTILE_HOSTNAMES` for that app.
-- Do not reuse a site key across Telloya, Admin, and Customer.
+- Do not reuse a site key across Telloya, Admin, Customer, and ProfileRelaunch marketing.
 
 The browser receives only the public site key from a server page. There is no `NEXT_PUBLIC_` Turnstile variable. Invitation tokens, emails, and other personal data are never passed as Turnstile `cdata` and are not written to Turnstile logs.
 
@@ -47,14 +50,18 @@ Each app has four variables. The flag must be the exact string `true` to enable 
 | `CUSTOMER_TURNSTILE_SITE_KEY` | non-secret | Public widget key for Customer |
 | `CUSTOMER_TURNSTILE_SECRET_KEY` | provider secret | Server-only |
 | `CUSTOMER_TURNSTILE_HOSTNAMES` | non-secret | For example `customer.profilerelaunch.com` |
+| `MARKETING_TURNSTILE_ENABLED` | feature gate | ProfileRelaunch homepage, contact and Get Help forms |
+| `MARKETING_TURNSTILE_SITE_KEY` | non-secret | Public widget key for ProfileRelaunch marketing |
+| `MARKETING_TURNSTILE_SECRET_KEY` | provider secret | Server-only Siteverify secret |
+| `MARKETING_TURNSTILE_HOSTNAMES` | non-secret | For example `profilerelaunch.com,www.profilerelaunch.com` |
 
-Set these on the matching Vercel project. Do not copy secrets between projects. Do not commit values.
+Set these on the matching Vercel project. Do not copy secrets between projects. Do not commit values. Do not reuse `TELLOYA_TURNSTILE_*` credentials on the ProfileRelaunch marketing site.
 
 ### DEV
 
 Use **DEV-only** widgets and credentials. Do not copy production secrets into Preview.
 
-1. Create three Managed widgets whose domains match the DEV/Preview hostnames (Telloya, Admin, Customer).
+1. Create four Managed widgets whose domains match the DEV/Preview hostnames (Telloya, Admin, Customer, ProfileRelaunch marketing).
 2. Set that environment's site key, secret, and hostnames first. Leave `*_TURNSTILE_ENABLED` unset.
 3. Confirm login, enquiry, OTP verify, and sign-out still work with the flag off. Existing application rate limits stay in force.
 4. Set `*_TURNSTILE_ENABLED=true` one app at a time.
@@ -87,14 +94,14 @@ Existing enquiry rate limits, origin checks, OTP cooldowns, attempt limits, and 
 Allowed origin is exactly `https://challenges.cloudflare.com` (no path, no `*.cloudflare.com`).
 
 - Telloya: Stream player origin plus Turnstile on `script-src`, `connect-src`, and `frame-src`.
-- Root marketing: unchanged, no Turnstile.
+- Root marketing (ProfileRelaunch): Turnstile on `script-src`, `connect-src`, and `frame-src`.
 - Admin and Customer: Turnstile on `script-src`, `connect-src`, and `frame-src`. Controlled-test documents still add only `https://api.retellai.com` to `connect-src`.
 
 ## Rollout
 
 1. Configure keys and hostnames in DEV Vercel. Do not set the enabled flags yet.
 2. Deploy this change.
-3. Enable Telloya, then Admin, then Customer on DEV.
+3. Enable Telloya, then Admin, then Customer, then ProfileRelaunch marketing (`MARKETING_TURNSTILE_ENABLED`) on DEV.
 4. Confirm enquiry/demo submit, admin send/resend, customer start/resend, invited start/resend, and that OTP verify and sign-out still work.
 5. Production enablement is a separate owner decision after independent review.
 

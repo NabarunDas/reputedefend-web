@@ -120,6 +120,10 @@ textarea.control {
   color: var(--muted);
 }
 
+.turnstile {
+  min-height: 65px;
+}
+
 .submit {
   display: inline-flex;
   align-items: center;

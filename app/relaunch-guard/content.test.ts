@@ -40,12 +40,14 @@ describe("Relaunch Guard sales copy", () => {
     expect(guardSetup.steps[3]?.text).toContain("you complete payment")
     expect(guardSetup.steps[3]?.text).toContain("confirm when your monitoring starts")
     const payFaq = guardFaqs.find((item) => item.q === "When do I pay?")
-    expect(payFaq?.a[0]).toContain("Sending the setup form does not take payment or activate monitoring")
+    expect(payFaq?.a[0]).toContain("does not take payment or activate monitoring")
+    expect(payFaq?.a[0]).toContain("New online setup is not currently available")
   })
 
   it("separates the paid-member discount from the complimentary recovery period", () => {
-    expect(guardIntervention.benefitTitle).toBe(`${guardOffer.managedDiscountPercent}% off eligible Managed support`)
-    expect(guardIntervention.benefitBody).toContain("Paid Guard members")
+    expect(guardIntervention.benefitTitle).toBe("Eligible Managed discount while paid monitoring is active")
+    expect(guardIntervention.benefitBody).toContain("When paid Guard monitoring is active")
+    expect(guardIntervention.benefitBody).toContain("New online Guard purchases are not currently available")
     expect(guardIntervention.disclosure[0]).toContain("paid Guard monitoring is active")
     expect(guardIncluded.body).toContain(`${guardOffer.includedRecoveryDays} days of Guard`)
     expect(guardIncluded.supporting).toBe("The paid-member discount does not apply during this included period.")
@@ -62,9 +64,8 @@ describe("Relaunch Guard sales copy", () => {
     const cancelFaq = guardFaqs.find((item) => item.q === "How do I cancel?")
     expect(cancelFaq).toMatchObject({ contactLink: true })
     const automatedFaq = guardFaqs.find((item) => item.q === "Is monitoring automated?")
-    expect(automatedFaq?.a[0]).toBe(
-      "No. Our team currently carries out the checks manually. We plan to add supported Google integrations after approval and testing, but there is no confirmed date for that change.",
-    )
+    expect(automatedFaq?.a[0]).toContain("When monitoring is active")
+    expect(automatedFaq?.a[0]).toContain("carries out the checks manually")
     const priceChangeFaq = guardFaqs.find((item) => item.q === "Can my monthly price change?")
     expect(priceChangeFaq?.a[0]).toContain("at least 30 days")
     expect(priceChangeFaq?.a[0]).toContain("accept the change before charging the higher price")

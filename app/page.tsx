@@ -15,6 +15,7 @@ import {
 import { FaqStructuredData, WebsiteStructuredData } from "@/components/structured-data"
 import { homepageFaqs, homepageSeo } from "@/lib/homepage-content"
 import { pageTitle } from "@/lib/brand"
+import { turnstileBrowserConfig } from "@/lib/security/turnstile"
 import { socialOpenGraph, socialTwitter } from "@/lib/social-metadata"
 
 const title = pageTitle(homepageSeo.titlePage)
@@ -29,6 +30,7 @@ export const metadata: Metadata = {
 }
 
 export default function Home() {
+  const turnstile = turnstileBrowserConfig("marketing")
   return (
     <Homepage>
       <WebsiteStructuredData />
@@ -42,7 +44,7 @@ export default function Home() {
       <HomePricing />
       <HomeWhy />
       <HomeFaq />
-      <HomeConversion />
+      <HomeConversion turnstile={turnstile.enabled ? { siteKey: turnstile.siteKey } : undefined} />
     </Homepage>
   )
 }

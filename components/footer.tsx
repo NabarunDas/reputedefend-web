@@ -50,7 +50,7 @@ export function Footer({ portalHref = null }: { portalHref?: string | null }) {
                 <Link className="footer-link" href={href}>{label}</Link>
                 {href === "/contact" && customerPortalHref ? (
                   <a className="footer-link" href={customerPortalHref} rel="noopener noreferrer">
-                    Customer portal
+                    Customer login
                   </a>
                 ) : null}
               </Fragment>

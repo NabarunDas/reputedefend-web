@@ -152,6 +152,13 @@ export function Header({ portalHref = null }: { portalHref?: string | null }) {
           ))}
         </nav>
         <div className="flex shrink-0 items-center gap-2 xl:gap-3">
+          <Link
+            href="/contact"
+            className={`nav-link header-desktop-only ${pathname === "/contact" ? "nav-link-active" : ""}`}
+            aria-current={pathname === "/contact" ? "page" : undefined}
+          >
+            Contact
+          </Link>
           {customerPortalHref ? (
             <CustomerLoginLink href={customerPortalHref} className="customer-login hidden lg:inline-flex" />
           ) : null}

@@ -20,7 +20,7 @@ vi.mock("./guard.module.css", () => ({ default: new Proxy({}, { get: (_target, k
 
 const pageSource = readFileSync(join(process.cwd(), "app/relaunch-guard/page.tsx"), "utf8")
 const serviceDescription =
-  "Our team checks your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. We review concerning changes and email you with the details."
+  "When monitoring is active, our team checks your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. New online setup is not currently available."
 
 function hrefsNamed(name: string) {
   return screen.getAllByRole("link", { name }).map((link) => link.getAttribute("href"))

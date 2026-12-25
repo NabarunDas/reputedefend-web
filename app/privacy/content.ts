@@ -6,7 +6,7 @@ export const privacySeo = {
     "How ProfileRelaunch handles information from enquiries, case submissions and Relaunch Guard setup requests, including storage, email delivery and optional analytics.",
 } as const
 
-export const privacyUpdated = "14 October 2026"
+export const privacyUpdated = "25 December 2026"
 
 export const privacyHero = {
   eyebrow: "Privacy",
@@ -15,7 +15,7 @@ export const privacyHero = {
 } as const
 
 export const privacyCovers = [
-  "This notice covers information collected through our public website, enquiry forms, case submissions and Relaunch Guard setup requests, together with optional analytics and cookie preferences. Sending a form does not create a customer login or take payment.",
+  "This notice covers information collected through our public website, enquiry forms, case submissions and Relaunch Guard setup requests, together with optional analytics, cookie preferences and, when enabled, a CAPTCHA challenge. Sending a form does not create a paid order or take payment.",
   "Submitting a form does not, by itself, create a client or paid-service relationship. Any later support, and any associated fees, are explained before you decide how to proceed.",
 ] as const
 
@@ -61,7 +61,7 @@ export const privacyUses = [
   "assess a case you have asked us to look at",
   "communicate about requested support",
   "ask for clarification where the information is incomplete",
-  "maintain reasonable security and reduce automated or abusive submissions",
+  "maintain reasonable security and reduce automated or abusive submissions, including through a CAPTCHA check when that protection is enabled",
   "review a monitoring setup request and arrange the next setup steps",
   "keep a record of the request and related service communications",
 ] as const
@@ -82,4 +82,13 @@ export const privacyNoUpload =
   "This website does not currently provide file or screenshot upload. Do not treat the enquiry forms as a document portal."
 
 export const privacyNoPayment =
-  "This website does not collect payments, create an account or provide a customer login. We do not sell the information you submit. We do not use submitted enquiry or case information for advertising or profiling."
+  "Submitting a form on this marketing website does not collect payment, create a paid order or open a customer account. A separate Customer Portal may be shown to existing customers after they have been invited; that portal is not created by sending an enquiry. This website does not take card details. We do not sell the information you submit. We do not use submitted enquiry or case information for advertising or profiling."
+
+export const privacyCaptcha =
+  "When CAPTCHA protection is enabled, Cloudflare Turnstile may run a short challenge so we can tell automated submissions from people. The browser receives only a public site key. We verify the resulting token on the server before storing an enquiry or sending notification email. Enquiry answers, case details, passwords and recovery codes are not sent to Cloudflare as part of that check. CAPTCHA can be switched off in a development environment."
+
+export const privacyAccounts =
+  "This marketing website does not offer public account registration. If a Customer login link is shown, it points to a separate Customer Portal host for invited customers. Case records, where persistence is enabled, are stored so we can review the request; they are not a self-serve dashboard on this website."
+
+export const privacyMonitoringAvailability =
+  "Relaunch Guard setup requests are described here because the forms and records exist. New online Guard purchases, Google API access and location monitoring jobs are not currently enabled. Direct links and the setup endpoint do not bypass that disabled state."

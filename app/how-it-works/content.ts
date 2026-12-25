@@ -17,7 +17,7 @@ export const howReviewHref = "/review-protection"
 export const howSeo = {
   titlePage: "How It Works — Google Profile Recovery & Review Process",
   description:
-    "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and sets up optional Relaunch Guard monitoring.",
+    "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and describes optional Relaunch Guard monitoring.",
 } as const
 
 export const howHero = {
@@ -335,7 +335,7 @@ export const howGuard = {
     "You can choose monitoring for a profile that is running normally, even if you have never used our recovery or review services.",
   figure: guardPlan.price,
   cadence: guardPlan.cadence,
-  model: "Our team checks your profile and reviews each morning and evening, UK time, including weekends and bank holidays. We review concerning changes and email you with the details. Checks are scheduled, not continuous.",
+  model: "When monitoring is active, our team checks your profile and reviews each morning and evening, UK time, including weekends and bank holidays. We review concerning changes and email you with the details. Checks are scheduled, not continuous. New online setup is not currently available.",
   cta: "Explore Relaunch Guard",
   href: "/relaunch-guard",
 } as const
@@ -350,7 +350,7 @@ export const howTimeline = {
     { n: "04", title: "Choose how you want us to help", body: "Guided: we prepare it, you submit it. Managed: you authorise us, we manage the case." },
     { n: "05", title: "Prepare or manage the case", body: "Paid support organises evidence, wording and the agreed next stage." },
     { n: "06", title: "Google makes the relevant platform decision", body: "Reinstatement, review removal and similar outcomes remain Google's to decide." },
-    { n: "07", title: "Optional ongoing monitoring", body: "You can add Relaunch Guard after recovery. It is also available on its own, without a recovery or review case." },
+    { n: "07", title: "Optional ongoing monitoring", body: "You can add Relaunch Guard after recovery. It is also designed as a standalone service. New online setup is not currently available." },
   ],
 } as const
 
@@ -377,7 +377,7 @@ export const howFaqs = [
   },
   {
     q: "What is Guided vs Managed?",
-    a: "Guided means we prepare it and you submit it. Managed means you authorise us and we manage the case. Guided Profile Recovery is £99 upfront; Guided Review is £59 upfront. Managed Profile Recovery is £0 today and £299 on successful restoration; Managed Review is £0 today and £149 on successful removal.",
+    a: "Guided means we prepare it and you submit it. Managed means you authorise us and we manage the case. Guided Relaunch is £99 upfront; Guided Review is £59 upfront. Managed Relaunch is £0 today and £299 on qualifying success; Managed Review is £0 today and £149 on qualifying success.",
   },
   {
     q: "What does authorisation mean?",

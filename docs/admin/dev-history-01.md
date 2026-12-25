@@ -1,11 +1,17 @@
 # DEV-HISTORY-01 — recover the applied DEV migration statements
 
+Current verified state (25 December 2026): canonical active DEV is
+`profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Repository applied-file
+head is `20261225240000`. `pendingMigrations()` is empty. See
+`docs/admin/telloya-canonical-dev-ledger.md`. The ledger heads named below are
+historical observations from this recovery, not the active DEV gate.
+
 This record places seven statements that are already in the DEV ledger
 (`profilerelaunch-dev`, `rmzozuiamjcclvtgutgd`) into `supabase/migrations` and
 the recovery manifest. It does not execute those statements, insert ledger
 rows, or change Production (`cxwwekdzkkjjbiyofrov`).
 
-The observed DEV ledger head is `20261019163645 admin_journey_05_assessment_dev_v1`.
+Historical observation: the observed DEV ledger head was `20261019163645 admin_journey_05_assessment_dev_v1`.
 The repository applied-file head is the same version. Production and AWS
 `ApprovedMigrationHead` stay `20261014170000 evidence_content_sha256_v1`.
 

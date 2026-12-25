@@ -1,6 +1,6 @@
 # Telloya operational inbound caller contract
 
-Source-only. Do not apply `20261224120000_telloya_operational_inbound_caller_v1.sql` to hosted DEV or Production from this PR. Do not merge, change provider routing, or touch production.
+Historical PR instruction: this file was source-only at authoring. Independently verified applied on canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`) on 25 December 2026. Do not replay. Do not apply to Production. Do not change provider routing. See `docs/admin/telloya-canonical-dev-ledger.md`.
 
 ## Root cause
 
@@ -21,6 +21,4 @@ File: `supabase/migrations/20261224120000_telloya_operational_inbound_caller_v1.
 Size: 9232 bytes  
 MD5: `625134d24f83c345a53758cff2fa4cbc`  
 SHA-256: `4fd303fbb4126985cfb2f3702f80b684dff452e406ffcb9c180dc6cd93505f23`  
-`appliedToDev`: false. Schema only. Safe to replay: false.
-
-Do not apply to hosted DEV or Production from this PR.
+`appliedToDev`: true. Schema only. Safe to replay: false. Applied once to canonical DEV. Do not replay. Do not apply to Production.

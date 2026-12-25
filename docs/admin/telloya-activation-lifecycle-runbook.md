@@ -1,6 +1,6 @@
 # Telloya paid entitlement lifecycle and activation confirmation v3
 
-Source-only. Do not apply `20261223210000_telloya_activation_lifecycle_v1.sql` to hosted DEV or Production from this PR. Do not merge, change provider routing, invent payment dates, mark forwarding as verified, or send activation mail.
+Historical PR instruction: this file was source-only at authoring. Independently verified applied on canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`) on 25 December 2026. Do not replay. Do not apply to Production. Do not change provider routing, invent payment dates, mark forwarding as verified, or send activation mail. See `docs/admin/telloya-canonical-dev-ledger.md`.
 
 ## Root cause
 
@@ -27,6 +27,4 @@ File: `supabase/migrations/20261223210000_telloya_activation_lifecycle_v1.sql`
 Size: 62108 bytes  
 MD5: `4f767c9dcf7ace6c7479b132acf67806`  
 SHA-256: `d4a2b568084eda15d064efceb3f9931ccac668c7075b739b428b67076ef28ffa`  
-`appliedToDev`: false. Contains DML (DRAFT activation template v3). Safe to replay: false.
-
-Do not apply to hosted DEV or Production from this PR.
+`appliedToDev`: true. Contains DML (DRAFT activation template v3). Safe to replay: false. Applied once to canonical DEV. Do not replay. Do not apply to Production.

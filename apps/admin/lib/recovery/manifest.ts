@@ -1,7 +1,17 @@
 /**
  * Repository migration chain, in the order a rebuild applies it.
  *
- * `appliedToDev` records files whose statements are already in the DEV ledger.
+ * Current verified state (2026-12-25): canonical DEV is
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). All 189 repository
+ * migration versions are applied there. pendingMigrations() is empty.
+ * Hosted ledger count is 190 because of a separate DEV-only infrastructure
+ * entry, recorded in apps/admin/lib/recovery/canonical-dev.ts, not here.
+ * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
+ * not the current target of the three develop Preview applications.
+ *
+ * `appliedToDev` records files whose statements are already in the canonical
+ * DEV ledger. Historical comments below that name profilerelaunch-dev or
+ * earlier heads are provenance, not the active gate.
  * DEV-HISTORY-01 records the seven versions after `20261015230000` as already
  * applied, so the observed DEV ledger head is `20261019163645`. That is not
  * an instruction to replay those statements, and it does not authorise
@@ -49,7 +59,7 @@ export type MigrationEntry = {
   /** Logical delivery step, matching docs/admin/progress.md. */
   step: string
   kind: MigrationKind
-  /** True once the migration exists in remote history on profilerelaunch-dev. */
+  /** True once the migration exists in remote history on canonical DEV profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). */
   appliedToDev: boolean
   /** True when the migration performs DML outside a function body. */
   containsDataChange: boolean
@@ -2896,17 +2906,18 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Distinguishes DEV operational suspension from incomplete
-    // setup in Customer Portal historical reads. Cancellation, a revoked
-    // entitlement and an expired entitlement take precedence over a
-    // SUSPENDED provision and over an activation hold. Do not apply
-    // 20261224200000 to hosted DEV or Production. It does not send mail,
-    // change provider routing, or restart onboarding.
+    // Applied once to canonical DEV profilerelaunch-clean-dev
+    // (zxrpyhqjlkkyjphctiam). Do not replay. Do not apply to Production.
+    // Distinguishes DEV operational suspension from incomplete setup in
+    // Customer Portal historical reads. Cancellation, a revoked entitlement
+    // and an expired entitlement take precedence over a SUSPENDED provision
+    // and over an activation hold. It does not send mail, change provider
+    // routing, or restart onboarding.
     version: "20261224200000",
     filename: "20261224200000_telloya_service_lifecycle_v1.sql",
     step: "Telloya service lifecycle historical portal reads",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2915,17 +2926,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Admits a Managed Business Number inbound before any mobile
-    // or AI dial. Ordinary Twilio numbers are refused. Controlled setup uses
-    // an open DIRECT_REACHABILITY session for the exact DEV customer, DID and
-    // approved caller and does not mark verification passed. Do not apply
-    // 20261225120000 to hosted DEV or Production. It does not send mail,
-    // change provider routing, or consume AI minutes for a mobile ring.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // Admits a Managed Business Number inbound before any mobile or AI dial.
+    // Ordinary Twilio numbers are refused. Controlled setup uses an open
+    // DIRECT_REACHABILITY session for the exact DEV customer, DID and
+    // approved caller and does not mark verification passed. It does not send
+    // mail, change provider routing, or consume AI minutes for a mobile ring.
     version: "20261225120000",
     filename: "20261225120000_telloya_managed_routing_admit_v1.sql",
     step: "Telloya managed routing caller admission",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2934,17 +2945,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Controlled DIRECT_REACHABILITY calls never consume customer
-    // routing or operational AI allowance. Admit auto-detects an Admin-opened
-    // test session. AI reservation stays on admit-ai with a stable call id.
-    // Carrier seconds are stored separately from allowance. Do not apply
-    // 20261225140000 to hosted DEV or Production. It does not send mail,
-    // charge overage, or change provider routing.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // Controlled DIRECT_REACHABILITY calls never consume customer routing or
+    // operational AI allowance. Admit auto-detects an Admin-opened test
+    // session. AI reservation stays on admit-ai with a stable call id.
+    // Carrier seconds are stored separately from allowance. It does not send
+    // mail, charge overage, or change provider routing.
     version: "20261225140000",
     filename: "20261225140000_telloya_managed_routing_settlement_v1.sql",
     step: "Telloya managed routing settlement and Admin routing tests",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2953,17 +2964,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Controlled tests bind the verified customer agent and
-    // published version. Call classification is stored against the call
-    // identity at admit. Customer allowance requires a matching authorised
-    // admission or reservation. Do not apply 20261225160000 to hosted DEV
-    // or Production. It does not send mail, charge overage, or change
-    // provider routing.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // Controlled tests bind the verified customer agent and published version.
+    // Call classification is stored against the call identity at admit.
+    // Customer allowance requires a matching authorised admission or
+    // reservation. It does not send mail, charge overage, or change provider
+    // routing.
     version: "20261225160000",
     filename: "20261225160000_telloya_managed_routing_admission_bind_v1.sql",
     step: "Telloya managed routing admission binding and call-identity metering",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2972,15 +2983,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Audited VoIPline/Asterisk verification binds the dedicated
-    // Managed Business Number DID. Does not fabricate a Retell phone-number
-    // API read, allocate a conversation-test number, or set LIVE. Do not apply
-    // 20261225180000 to hosted DEV or Production.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // Audited VoIPline/Asterisk verification binds the dedicated Managed
+    // Business Number DID. Does not fabricate a Retell phone-number API read,
+    // allocate a conversation-test number, or set LIVE.
     version: "20261225180000",
     filename: "20261225180000_telloya_managed_routing_provider_verify_v1.sql",
     step: "Telloya managed routing VoIPline/Asterisk provider verification",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -2989,15 +3000,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Managed Business Number readiness, published-version
-    // re-verification, and genuine controlled routing-test evidence. Does not
-    // manufacture Retell QA or set LIVE. Do not apply 20261225200000 to hosted
-    // DEV or Production.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // Managed Business Number readiness, published-version re-verification,
+    // and genuine controlled routing-test evidence. Does not manufacture
+    // Retell QA or set LIVE.
     version: "20261225200000",
     filename: "20261225200000_telloya_managed_routing_journey_v1.sql",
     step: "Telloya managed routing journey readiness and evidence",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3006,17 +3017,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Managed Business Number provision progress from
-    // NUMBER_REQUIRED to AWAITING_CONFIRMATION when current provider binding
-    // and controlled routing evidence are valid. Authorised reconcile repairs
-    // already-passed setups without a repeat live call. Does not set LIVE or
-    // bypass customer approval. Do not apply 20261225220000 to hosted DEV or
-    // Production.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // Managed Business Number provision progress from NUMBER_REQUIRED to
+    // AWAITING_CONFIRMATION when current provider binding and controlled
+    // routing evidence are valid. Authorised reconcile repairs already-passed
+    // setups without a repeat live call. Does not set LIVE or bypass customer
+    // approval.
     version: "20261225220000",
     filename: "20261225220000_telloya_managed_routing_progress_v1.sql",
     step: "Telloya managed routing demonstration readiness",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3025,15 +3036,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Managed Business Number connection projection, all-location
-    // summary and notice evidence, and portal controlled-test summaries.
-    // Does not manufacture evidence or set LIVE. Do not apply 20261225240000
-    // to hosted DEV or Production.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // Managed Business Number connection projection, all-location summary and
+    // notice evidence, and portal controlled-test summaries. Does not
+    // manufacture evidence or set LIVE.
     version: "20261225240000",
     filename: "20261225240000_telloya_managed_activation_journey_v1.sql",
     step: "Telloya managed activation journey",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3051,15 +3062,21 @@ export const migrationChain: readonly MigrationEntry[] = [
 export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
- * Newest DEV-applied migration recorded in this manifest is the verified DEV
- * ledger head `20261224180000` (entry 181). Repository migration head is
- * `20261225240000`. `20261224200000`, `20261225120000`, `20261225140000`, `20261225160000`, `20261225180000`, `20261225200000`, `20261225220000` and `20261225240000` are not applied on DEV. Do not apply them to
- * DEV or Production. `20261224180000` was applied once and must not be replayed. `20261213210000` was applied once and must not be replayed. `20261213000000` was applied once to DEV and must not be
+ * Current verified state (2026-12-25): canonical DEV profilerelaunch-clean-dev
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 190 entries, latest canonical version
+ * `20261225240000`. Repository chain 189 versions. pendingMigrations() empty.
+ * Extra hosted entry `20261223232003` is DEV-only infrastructure provenance
+ * and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.
+ *
+ * Historical observations (not the active gate): earlier comments recorded
+ * ledger head `20261224180000` (entry 181) with eight pending files. Those
+ * eight files are now applied. Do not replay them. Do not apply them to
+ * Production. `20261224180000` was applied once and must not be replayed. `20261213210000` was applied once and must not be replayed. `20261213000000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212230000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261212150000` was applied once to DEV and must not be
  * replayed. Do not apply it to Production. `20261211210000` was applied once
  * to DEV and must not be replayed. Do not apply it to Production.
- * pendingMigrations() contains `20261224200000`, `20261225120000`, `20261225140000`, `20261225160000`, `20261225180000`, `20261225200000`, `20261225220000` and `20261225240000`. `20261224180000` was applied once and `20261211160000` was applied once and
+ * Historical pending lists that named `20261224200000` through `20261225240000` are obsolete; those files are applied. `20261224180000` was applied once and `20261211160000` was applied once and
  * must not be replayed. `20261210140000`, `20261210120000`,
  * `20261209160000`, and `20261209140000` are applied on DEV and must not be
  * replayed. Do not apply them to Production. Earlier notes that called
@@ -3362,10 +3379,17 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  */
 export const appliedMigrationHead = [...migrationChain].reverse().find(entry => entry.appliedToDev)!
 
-/** Migrations that exist in source review but have not reached the dev project. */
+/** Migrations that exist in source review but have not reached canonical DEV. Currently empty. */
 export function pendingMigrations(): MigrationEntry[] {
   return migrationChain.filter(entry => !entry.appliedToDev)
 }
+
+export {
+  CANONICAL_DEV,
+  CANONICAL_DEV_LEDGER,
+  DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
+  HISTORICAL_PRODUCTION_HEAD,
+} from "./canonical-dev"
 
 export function manifestFilenames(): string[] {
   return migrationChain.map(entry => entry.filename)

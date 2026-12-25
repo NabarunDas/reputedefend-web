@@ -1,0 +1,82 @@
+# Telloya canonical DEV ledger (verified 25 December 2026)
+
+Authoritative current-state record. Machine-readable copy: `apps/admin/lib/recovery/canonical-dev.ts`. Historical production evidence remains in `apps/admin/lib/release/readiness.ts` (`supabase.applied-head` evidence) and was not independently re-queried in this review.
+
+This document does not authorise hosted SQL, migrations, provider changes, or Production enablement.
+
+## Canonical DEV project
+
+| Fact | Value |
+| --- | --- |
+| Project | `profilerelaunch-clean-dev` |
+| Reference | `zxrpyhqjlkkyjphctiam` |
+| Vercel develop Preview applications | `telloya-marketing`, `profilerelaunch-admin`, `profilerelaunch-customer` |
+
+The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy DEV project and is not the current target of those three applications. Do not migrate, rename, delete, restore or otherwise modify either hosted Supabase project from this record.
+
+## Repository and hosted ledgers
+
+| Fact | Value |
+| --- | --- |
+| Repository canonical versions | 189 |
+| Latest repository version | `20261225240000` |
+| `pendingMigrations()` | empty |
+| Hosted canonical DEV ledger entries | 190 |
+| Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
+
+Every repository migration version is present in the hosted ledger. The eight files previously listed as pending were already applied and must not be replayed:
+
+- `20261224200000`
+- `20261225120000`
+- `20261225140000`
+- `20261225160000`
+- `20261225180000`
+- `20261225200000`
+- `20261225220000`
+- `20261225240000`
+
+## DEV-only infrastructure provenance
+
+Hosted version `20261223232003` is not a repository migration. Read-only inspection of `supabase_migrations.schema_migrations` on canonical DEV showed two statements:
+
+```sql
+create extension if not exists pg_cron with schema pg_catalog;
+create extension if not exists pg_net with schema extensions;
+```
+
+Purpose: enable the reviewed five-minute mail recovery job. Do not add this entry to the production migration chain simply to make the counts match. Do not replay it.
+
+## DEV email scheduler
+
+Independently verified on 25 December 2026:
+
+| Fact | Value |
+| --- | --- |
+| `pg_cron` | enabled |
+| `pg_net` | enabled |
+| Job | `dev-mail-dispatch-recovery` |
+| Schedule | `*/5 * * * *` |
+| Status | Active |
+| Last five recorded executions | 19:55–20:15 UTC, all succeeded |
+
+Vercel develop Preview:
+
+- `DEV_MAIL_DISPATCH_SCHEDULE_INSTALLED=true`
+- `COMMUNICATIONS_SEND_ENABLED=true`
+- `JOB_PROVIDER_MODE=production`
+
+Successful cron execution does not prove delivery of every queued email. Do not recreate or reschedule the DEV job. Do not confuse this active DEV scheduler with a disabled production mail schedule. Production email configuration is unchanged.
+
+## DEV telephony and CAPTCHA
+
+Admin develop Preview `TELLOYA_INBOUND_ADMISSION_ENABLED=true` is verified. The three DEV Turnstile widgets were configured and owner-tested. After testing, all three develop Preview flags were set to false and the applications were redeployed:
+
+- `TELLOYA_TURNSTILE_ENABLED=false`
+- `ADMIN_TURNSTILE_ENABLED=false`
+- `CUSTOMER_TURNSTILE_ENABLED=false`
+
+That is intentional routine DEV testing configuration, not an outstanding implementation defect. Production admission, Turnstile and provider settings remain separate release decisions.
+
+## Production
+
+Authorised historical production migration head remains `20261014170000` `evidence_content_sha256_v1`. Production was not independently queried on 25 December 2026.

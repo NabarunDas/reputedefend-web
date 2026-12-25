@@ -1,10 +1,12 @@
 # ADMIN-TY-R9-15 — Offer after demo (ChatGPT checklist)
 
-Cursor delivers code/tests/CI only. ChatGPT applies the DEV migration and operates smoke.
+Current verified state (25 December 2026): `20261130140000` is applied on canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay this file. Do not apply it to Production. The historical PR instruction below is provenance from before that apply.
+
+Cursor delivered code/tests/CI only. ChatGPT applied the DEV migration and operated smoke.
 
 ## Migration
 
-Apply once to clean DEV (`zxrpyhqjlkkyjphctiam`) after merge:
+Applied once to clean DEV (`zxrpyhqjlkkyjphctiam`); do not replay:
 
 - File: `supabase/migrations/20261130140000_telloya_r9_15_offer_after_demo_v1.sql`
 - Size: 113,503 characters
@@ -12,11 +14,11 @@ Apply once to clean DEV (`zxrpyhqjlkkyjphctiam`) after merge:
 - SHA-256: `b9bccfdd5c2f02fc814f2ce90de49c9da001e117a64db2f54ef8abea2d0d6664`
 - `containsDataChange`: false (functions / grants only)
 - Do **not** apply to Production
-- After apply: set manifest `appliedToDev: true`, clear `pendingMigrations()`, advance readiness/cutover strings to the new DEV ledger head
+- Historical PR instruction: after apply, set manifest `appliedToDev: true`, clear `pendingMigrations()`, advance readiness/cutover strings to the new DEV ledger head. That reconciliation is complete.
 
-### Incremental apply (clean DEV already at `20261128140000`)
+### Incremental apply (historical — clean DEV already at `20261128140000`)
 
-Apply only this pending file once against project `zxrpyhqjlkkyjphctiam` (head must be `20261128140000`; do not empty-rebuild):
+Historical PR instruction, already completed. Do not replay. Apply only this pending file once against project `zxrpyhqjlkkyjphctiam` (head must be `20261128140000`; do not empty-rebuild):
 
 ```bash
 psql "$CLEAN_DEV_DATABASE_URL" -v ON_ERROR_STOP=1 \

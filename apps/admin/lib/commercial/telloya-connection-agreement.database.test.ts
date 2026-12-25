@@ -19,7 +19,7 @@ import {
   telloyaProposedAgreementVersionRef,
 } from "../../../../lib/commercial/telloya-proposed-connection-agreement"
 import { applyChain, applyUpgrade, preparePlatform } from "../recovery/harness"
-import { pendingMigrations } from "../recovery/manifest"
+import { migrationHead, pendingMigrations } from "../recovery/manifest"
 
 const db = new PGlite()
 const actor = "c12c2020-0000-4000-8000-20261220000a"
@@ -95,9 +95,10 @@ function acceptPayload(offer: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
-  expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
-  expect(pendingMigrations().at(-1)?.containsDataChange).toBe(false)
+  expect(pendingMigrations()).toEqual([])
+  expect(migrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(true)
+  expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
   await db.exec(`

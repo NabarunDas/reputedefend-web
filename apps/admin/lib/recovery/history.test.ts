@@ -8,7 +8,7 @@ const appliedChain = migrationChain.filter(entry => entry.appliedToDev)
 // copy of live DEV migration history. Live DEV is still missing the three
 // initial foundation entries tracked in issue #190. The synthetic chain ends
 // at a synthetic DEV ledger head 20261130140000 for this fixture. The verified live ledger
-// now has 181 entries ending at 20261224180000. Repository migration head is 20261225240000. 20261224200000, 20261225120000, 20261225140000, 20261225160000, 20261225180000, 20261225200000, 20261225220000 and 20261225240000 are pending and are not applied. 20261224180000 is applied and must not be replayed. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
+// now has 190 hosted entries ending at 20261225240000, of which 189 are repository versions. pendingMigrations() is empty. Extra hosted entry 20261223232003 is DEV-only infrastructure provenance and is not in this synthetic chain. 20261224180000 is applied and must not be replayed. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
 // the three foundation files, so it is longer than the live ledger. The
 // invitation file is applied and must not be replayed. Do not apply it to
 // Production. The products projection file remains applied and must not be
@@ -34,8 +34,8 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql", "20261225180000_telloya_managed_routing_provider_verify_v1.sql", "20261225200000_telloya_managed_routing_journey_v1.sql", "20261225220000_telloya_managed_routing_progress_v1.sql", "20261225240000_telloya_managed_activation_journey_v1.sql"])
-    expect(healthyRemote.slice(-40).map(entry => entry.version)).toEqual([
+    expect(pending).toEqual([])
+    expect(healthyRemote.slice(-48).map(entry => entry.version)).toEqual([
       "20261205010000",
       "20261207010000",
       "20261207120000",
@@ -76,165 +76,205 @@ describe("the migration history validator", () => {
       "20261223210000",
       "20261224120000",
       "20261224180000",
+      "20261224200000",
+      "20261225120000",
+      "20261225140000",
+      "20261225160000",
+      "20261225180000",
+      "20261225200000",
+      "20261225220000",
+      "20261225240000",
     ])
-    const priorApplied = healthyRemote.slice(0, -40)
+    const priorApplied = healthyRemote.slice(0, -48)
     expect(healthyRemote.at(-1)).toEqual({
+      version: "20261225240000",
+      name: "telloya_managed_activation_journey_v1",
+    })
+    expect(healthyRemote.at(-2)).toEqual({
+      version: "20261225220000",
+      name: "telloya_managed_routing_progress_v1",
+    })
+    expect(healthyRemote.at(-3)).toEqual({
+      version: "20261225200000",
+      name: "telloya_managed_routing_journey_v1",
+    })
+    expect(healthyRemote.at(-4)).toEqual({
+      version: "20261225180000",
+      name: "telloya_managed_routing_provider_verify_v1",
+    })
+    expect(healthyRemote.at(-5)).toEqual({
+      version: "20261225160000",
+      name: "telloya_managed_routing_admission_bind_v1",
+    })
+    expect(healthyRemote.at(-6)).toEqual({
+      version: "20261225140000",
+      name: "telloya_managed_routing_settlement_v1",
+    })
+    expect(healthyRemote.at(-7)).toEqual({
+      version: "20261225120000",
+      name: "telloya_managed_routing_admit_v1",
+    })
+    expect(healthyRemote.at(-8)).toEqual({
+      version: "20261224200000",
+      name: "telloya_service_lifecycle_v1",
+    })
+    expect(healthyRemote.at(-9)).toEqual({
       version: "20261224180000",
       name: "telloya_e2e_remediation_v1",
     })
-    expect(healthyRemote.at(-2)).toEqual({
+    expect(healthyRemote.at(-10)).toEqual({
       version: "20261224120000",
       name: "telloya_operational_inbound_caller_v1",
     })
-    expect(healthyRemote.at(-3)).toEqual({
+    expect(healthyRemote.at(-11)).toEqual({
       version: "20261223210000",
       name: "telloya_activation_lifecycle_v1",
     })
-    expect(healthyRemote.at(-4)).toEqual({
+    expect(healthyRemote.at(-12)).toEqual({
       version: "20261223200000",
       name: "telloya_operational_e2e_v1",
     })
-    expect(healthyRemote.at(-5)).toEqual({
+    expect(healthyRemote.at(-13)).toEqual({
       version: "20261223180000",
       name: "telloya_receptionist_reapproval_v1",
     })
-    expect(healthyRemote.at(-6)).toEqual({
+    expect(healthyRemote.at(-14)).toEqual({
       version: "20261223140000",
       name: "telloya_customer_journey_polish_v1",
     })
-    expect(healthyRemote.at(-7)).toEqual({
+    expect(healthyRemote.at(-15)).toEqual({
       version: "20261223120000",
       name: "telloya_setup_activation_readiness_v1",
     })
-    expect(healthyRemote.at(-8)).toEqual({
+    expect(healthyRemote.at(-16)).toEqual({
       version: "20261222210000",
       name: "telloya_dev_test_number_release_v1",
     })
-    expect(healthyRemote.at(-9)).toEqual({
+    expect(healthyRemote.at(-17)).toEqual({
       version: "20261222180000",
       name: "telloya_mbn_provisioning_progress_v1",
     })
-    expect(healthyRemote.at(-10)).toEqual({
+    expect(healthyRemote.at(-18)).toEqual({
       version: "20261222120000",
       name: "telloya_setup_defect_remediation_v1",
     })
-    expect(healthyRemote.at(-11)).toEqual({
+    expect(healthyRemote.at(-19)).toEqual({
       version: "20261221180000",
       name: "telloya_post_payment_setup_v1",
     })
-    expect(healthyRemote.at(-12)).toEqual({
+    expect(healthyRemote.at(-20)).toEqual({
       version: "20261221140000",
       name: "telloya_payment_prepare_managed_number_v1",
     })
-    expect(healthyRemote.at(-13)).toEqual({
+    expect(healthyRemote.at(-21)).toEqual({
       version: "20261221120000",
       name: "telloya_issued_offer_revision_v1",
     })
-    expect(healthyRemote.at(-14)).toEqual({
+    expect(healthyRemote.at(-22)).toEqual({
       version: "20261220210000",
       name: "telloya_connection_agreement_v1",
     })
-    expect(healthyRemote.at(-15)).toEqual({
+    expect(healthyRemote.at(-23)).toEqual({
       version: "20261220200000",
       name: "customer_offer_eligibility_managed_number_v1",
     })
-    expect(healthyRemote.at(-16)).toEqual({
+    expect(healthyRemote.at(-24)).toEqual({
       version: "20261220190000",
       name: "telloya_offer_mail_managed_number_v1",
     })
-    expect(healthyRemote.at(-17)).toEqual({
+    expect(healthyRemote.at(-25)).toEqual({
       version: "20261220180000",
       name: "telloya_prepare_offer_managed_number_v1",
     })
-    expect(healthyRemote.at(-18)).toEqual({
+    expect(healthyRemote.at(-26)).toEqual({
       version: "20261220120000",
       name: "telloya_offer_email_managed_number_v1",
     })
-    expect(healthyRemote.at(-19)).toEqual({
+    expect(healthyRemote.at(-27)).toEqual({
       version: "20261219180000",
       name: "telloya_enquiry_connection_preference_v1",
     })
-    expect(healthyRemote.at(-20)).toEqual({
+    expect(healthyRemote.at(-28)).toEqual({
       version: "20261218230000",
       name: "telloya_managed_business_number_v1",
     })
-    expect(healthyRemote.at(-21)).toEqual({
+    expect(healthyRemote.at(-29)).toEqual({
       version: "20261214120000",
       name: "commercial_subscription_lifecycle_reads_v1",
     })
-    expect(healthyRemote.at(-22)).toEqual({
+    expect(healthyRemote.at(-30)).toEqual({
       version: "20261214000000",
       name: "telloya_setup_handover_projection_v1",
     })
-    expect(healthyRemote.at(-23)).toEqual({
+    expect(healthyRemote.at(-31)).toEqual({
       version: "20261213210000",
       name: "telloya_operational_mvp_v1",
     })
-    expect(healthyRemote.at(-24)).toEqual({
+    expect(healthyRemote.at(-32)).toEqual({
       version: "20261213000000",
       name: "telloya_connection_preparation_contract_v1",
     })
-    expect(healthyRemote.at(-25)).toEqual({
+    expect(healthyRemote.at(-33)).toEqual({
       version: "20261212230000",
       name: "telloya_connection_preparation_form_v1",
     })
-    expect(healthyRemote.at(-26)).toEqual({
+    expect(healthyRemote.at(-34)).toEqual({
       version: "20261212150000",
       name: "telloya_activation_readiness_v1",
     })
-    expect(healthyRemote.at(-27)).toEqual({
+    expect(healthyRemote.at(-35)).toEqual({
       version: "20261211210000",
       name: "telloya_operational_admission_v1",
     })
-    expect(healthyRemote.at(-28)).toEqual({
+    expect(healthyRemote.at(-36)).toEqual({
       version: "20261211160000",
       name: "telloya_completed_call_metering_v1",
     })
-    expect(healthyRemote.at(-29)).toEqual({
+    expect(healthyRemote.at(-37)).toEqual({
       version: "20261210140000",
       name: "telloya_test_notice_presentation_v1",
     })
-    expect(healthyRemote.at(-30)).toEqual({
+    expect(healthyRemote.at(-38)).toEqual({
       version: "20261210120000",
       name: "telloya_operational_rpc_names_v1",
     })
-    expect(healthyRemote.at(-31)).toEqual({
+    expect(healthyRemote.at(-39)).toEqual({
       version: "20261209160000",
       name: "telloya_voice_operations_v1",
     })
-    expect(healthyRemote.at(-32)).toEqual({
+    expect(healthyRemote.at(-40)).toEqual({
       version: "20261209140000",
       name: "telloya_customer_experience_v1",
     })
-    expect(healthyRemote.at(-33)).toEqual({
+    expect(healthyRemote.at(-41)).toEqual({
       version: "20261208210000",
       name: "telloya_connection_readiness_v1",
     })
-    expect(healthyRemote.at(-34)).toEqual({
+    expect(healthyRemote.at(-42)).toEqual({
       version: "20261208180000",
       name: "telloya_customer_demonstration_v1",
     })
-    expect(healthyRemote.at(-35)).toEqual({
+    expect(healthyRemote.at(-43)).toEqual({
       version: "20261208150000",
       name: "telloya_completed_test_restore_v1",
     })
-    expect(healthyRemote.at(-36)).toEqual({
+    expect(healthyRemote.at(-44)).toEqual({
       version: "20261208120000",
       name: "telloya_unconnected_test_recovery_v1",
     })
-    expect(healthyRemote.at(-37)).toEqual({
+    expect(healthyRemote.at(-45)).toEqual({
       version: "20261207180000",
       name: "telloya_allocation_projection_lifecycle_v1",
     })
-    expect(healthyRemote.at(-38)).toEqual({
+    expect(healthyRemote.at(-46)).toEqual({
       version: "20261207120000",
       name: "telloya_setup_handover_v1",
     })
-    expect(healthyRemote.at(-39)).toEqual({
+    expect(healthyRemote.at(-47)).toEqual({
       version: "20261207010000",
       name: "commercial_quantity_trigger_definer_v1",
     })
-    expect(healthyRemote.at(-40)).toEqual({
+    expect(healthyRemote.at(-48)).toEqual({
       version: "20261205010000",
       name: "telloya_operational_call_integration_v1",
     })

@@ -94,5 +94,5 @@ Applied in the same PR before merge/apply of `20261201220000`:
 - Bounded pagination (`total` / `limit` / `offset` / `hasMore`) with location retained in nav
 - Strict allowlisted RPC parsers; safe `tel:` callback links
 - Local DB security harness: `apps/admin/lib/customer-portal/telloya-workspace-reads.database.test.ts`
-- Migration remains source-only / `appliedToDev: false`
+- Migration applied on canonical DEV as of 25 December 2026 (`appliedToDev: true`). Do not replay. See `docs/admin/telloya-canonical-dev-ledger.md`. Historical PR instruction: source-only at authoring.
 

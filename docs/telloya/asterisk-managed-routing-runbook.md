@@ -91,7 +91,7 @@ After independent review, connect it as follows.
    }
    ```
 
-4. Load the new context, then **rewrite the existing matching extensions** to Goto it. Comment out the previous PoC bodies in place; do not delete them. `#include` the new file from `extensions.conf` if it is not already included:
+4. Load the new context, then **rewrite the existing matching extensions** to Goto it **only after** `tools/preflight_modules.py` exits 0 on the restarted host. That check covers every required dialplan application and function, including `app_exec`, `func_callerid`, `func_channel`, `func_logic`, `app_dial`, `app_read`, `app_stack`, `app_playback`, and `res_agi`. Persist those modules with `config/modules-telloya-mbn.conf` included from `/etc/asterisk/modules.conf`. Do not replace working `modules.conf`, PJSIP, security, RTP, or inbound routing. Comment out the previous PoC bodies in place; do not delete them. `#include` the new file from `extensions.conf` if it is not already included:
 
    ```
    #include "extensions_telloya_mbn.conf"
@@ -184,8 +184,7 @@ asterisk -rx "pjsip show endpoint retell-rd" | tee "$BACKUP/retell-rd.txt"
 asterisk -rx "pjsip show transports" | tee "$BACKUP/pjsip-transports.txt"
 asterisk -rx "dialplan show voipline-inbound-test" | tee "$BACKUP/voipline-inbound-test.txt"
 
-# Required modules and audio.
-asterisk -rx "module show like res_agi" | grep -q res_agi
+# Working PJSIP and audio must already be present on this host.
 asterisk -rx "module show like res_pjsip" | grep -q res_pjsip
 test -e /var/lib/asterisk/sounds/telloya-rd/accept.wav \
   -o -e /var/lib/asterisk/sounds/telloya-rd/accept.gsm \
@@ -209,6 +208,10 @@ install -d -o asterisk -g asterisk -m 0700 /var/spool/asterisk/telloya-routing /
 install -m 0644 telloya_routing/*.py /var/lib/asterisk/agi-bin/telloya_routing/
 install -m 0755 agi/*.py /var/lib/asterisk/agi-bin/
 install -m 0644 dialplan/extensions_telloya_mbn.conf /etc/asterisk/extensions_telloya_mbn.conf
+install -m 0644 config/modules-telloya-mbn.conf /etc/asterisk/modules-telloya-mbn.conf
+if ! grep -q 'modules-telloya-mbn.conf' /etc/asterisk/modules.conf; then
+  printf '\n#include "modules-telloya-mbn.conf"\n' >> /etc/asterisk/modules.conf
+fi
 install -m 0644 systemd/telloya-routing-drain.service /etc/systemd/system/
 install -m 0644 systemd/telloya-routing-drain.timer /etc/systemd/system/
 install -m 0644 systemd/telloya-routing-drain-alert.service /etc/systemd/system/
@@ -235,6 +238,10 @@ grep -n "telloya-mbn-inbound\|voipline-inbound-test\|441216306954\|T750067" /etc
 systemctl daemon-reload
 systemctl restart asterisk
 asterisk -rx "core show version" | grep "20.6.0"
+# After restart, required applications and functions must be present before
+# inbound Goto cutover. Missing app_exec, func_callerid, func_channel, or
+# func_logic previously failed the first live controlled call.
+python3 "$STAGE/telloya-managed-routing/tools/preflight_modules.py"
 asterisk -rx "dialplan show telloya-mbn-inbound"
 asterisk -rx "dialplan show telloya-mbn-confirm"
 asterisk -rx "dialplan show 441216306954@voipline-inbound-test"
@@ -242,12 +249,15 @@ asterisk -rx "dialplan show 441216306954@telloya-mbn-inbound"
 asterisk -rx "dialplan show voipline-inbound-test"
 asterisk -rx "pjsip show endpoint voipline-outbound"
 asterisk -rx "pjsip show endpoint retell-rd"
+# Do not rewrite [voipline-inbound-test] to Goto telloya-mbn-inbound unless
+# the preflight above exited 0. Preserve existing PJSIP, security, RTP, and
+# routing configuration.
 systemctl enable --now telloya-routing-drain.timer
 systemctl list-timers telloya-routing-drain.timer
 shred -u "$STAGE/telloya-managed-routing.tgz" || rm -f "$STAGE/telloya-managed-routing.tgz"
 ```
 
-Dialplan reload is not enough after adding the systemd EnvironmentFile drop-in. Restart Asterisk only after the no-active-call check. A later copy-only change to `extensions_telloya_mbn.conf` may use `asterisk -rx "dialplan reload"` without restarting.
+Dialplan reload is not enough after adding the systemd EnvironmentFile drop-in. Restart Asterisk only after the no-active-call check. After every restart, run `python3 tools/preflight_modules.py` before inbound Goto cutover or before placing a controlled call. A later copy-only change to `extensions_telloya_mbn.conf` may use `asterisk -rx "dialplan reload"` without restarting, then re-run the same preflight.
 
 ## Verification
 

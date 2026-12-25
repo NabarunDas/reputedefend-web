@@ -66,6 +66,7 @@ beforeAll(async () => {
     "20261225160000_telloya_managed_routing_admission_bind_v1.sql",
     "20261225180000_telloya_managed_routing_provider_verify_v1.sql",
     "20261225200000_telloya_managed_routing_journey_v1.sql",
+    "20261225220000_telloya_managed_routing_progress_v1.sql",
   ])
   await preparePlatform(db)
   await applyChain(db)

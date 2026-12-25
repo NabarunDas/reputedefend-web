@@ -30,6 +30,12 @@ const routingDenyMessages: Record<string, string> = {
   session_open: "A managed routing test window is already open for this location. Wait for it to expire or finish.",
   caller_is_assigned: "The authorised caller cannot be the dedicated managed number.",
   approval_required: "Confirm VoIPline/Asterisk verification before recording it. This does not turn live answering on.",
+  incomplete_evidence: "Controlled routing tests are not complete for this dedicated number. Live answering stays off.",
+  stale_binding: "The recorded routing evidence is not for the current verified number, mobile, agent, and published version. Live answering stays off.",
+  suspended: "This location is suspended. Demonstration readiness is not changed. Live answering stays off.",
+  live: "This service is already live. Demonstration readiness is not changed.",
+  already_confirmed: "The customer has already accepted this receptionist. Demonstration readiness is not changed.",
+  entitlement: "This location is not eligible for Managed Business Number demonstration readiness.",
   observation_unlinked: "Link the observation to a completed controlled call on this dedicated DID.",
   identity_mismatch: "The observed caller identity does not match the authorised caller for this controlled test.",
   audio_not_two_way: "Two-way audio is not confirmed from the observed controlled call. Duration and carrier seconds are not proof.",
@@ -199,6 +205,38 @@ export async function managedNumberSetupCommand(request: NextRequest) {
       }, { headers: privateResponseHeaders })
     } catch {
       return reply("Managed routing observations are unavailable until the source-only migration is applied.", 503)
+    }
+  }
+  if (body.operation === "reconcile_progress") {
+    if (!isUuid(body.locationId) || (body.expectedVersion as number) < 1) {
+      return reply("Check the managed number record and try again.", 400)
+    }
+    try {
+      const result = await backend().rpc<Record<string, unknown>>("telloya_managed_routing_reconcile_progress_v1", {
+        p_token: tokenHash(auth.token),
+        p_request: key,
+        p_subscription: body.subscriptionId,
+        p_expected_version: body.expectedVersion,
+        p_payload: { locationId: body.locationId },
+      })
+      if (result?.status === "unauthorized") return reply("Please sign in again.", 401)
+      if (result?.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
+      if (result?.status === "conflict") return reply("This managed number record has changed. Reload the customer before trying again.", 409)
+      if (result?.status === "denied") {
+        return routingDenyReply(result, "This subscription is not ready for demonstration. Live answering stays off.")
+      }
+      if (result?.status !== "ok") return reply("Managed number demonstration readiness could not be recorded. Live answering stays off.", 400)
+      return NextResponse.json({
+        message: result.advanced === true
+          ? "Demonstration readiness is recorded for this dedicated number. Arrange the demonstration. Live answering stays off."
+          : "Demonstration readiness is already recorded for this dedicated number. Live answering stays off.",
+        status: "ready",
+        provisionState: result.provisionState,
+        advanced: result.advanced === true,
+        live: false,
+      }, { headers: privateResponseHeaders })
+    } catch {
+      return reply("Managed number demonstration readiness is unavailable until the source-only migration is applied.", 503)
     }
   }
   if (body.operation === "open_routing_test") {

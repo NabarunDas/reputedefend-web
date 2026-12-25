@@ -123,7 +123,7 @@ describe("Telloya catalogue proposal", () => {
     expect(migrations).toContain("20261106140000_telloya_standard_location_cap_v1.sql")
     expect(migrations).not.toContain("proposed-location-number-constraint.sql")
     expect(migrations).toContain("20261106120000_admin_commercial_verify_agent_test_call_v1.sql")
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql", "20261225180000_telloya_managed_routing_provider_verify_v1.sql", "20261225200000_telloya_managed_routing_journey_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql", "20261225180000_telloya_managed_routing_provider_verify_v1.sql", "20261225200000_telloya_managed_routing_journey_v1.sql", "20261225220000_telloya_managed_routing_progress_v1.sql"])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,

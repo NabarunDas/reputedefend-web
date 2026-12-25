@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { findMigration, manifestVersions, migrationHead, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "./manifest"
+import { findMigration, manifestVersions, migrationHead, pendingMigrations } from "./manifest"
 
 const root = new URL("../../../../", import.meta.url)
 
@@ -94,7 +94,7 @@ function normalized(sql: string): string {
 
 describe("DEV-HISTORY-01 recovered statements", () => {
   it("locks the seven applied statements and recognises DEV-applied Step 10B", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+    expect(pendingMigrations()).toEqual([])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,

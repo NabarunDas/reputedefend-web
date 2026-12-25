@@ -38,18 +38,18 @@ export const DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY = {
     "DEV-only infrastructure provenance: enable pg_cron and pg_net so the reviewed five-minute mail recovery job can run. Not in supabase/migrations. Not part of the production migration chain.",
 } as const
 
-export const PENDING_USAGE_SECONDS_METERING = {
+export const USAGE_SECONDS_METERING = {
   version: "20261226010000",
   filename: "20261226010000_telloya_usage_seconds_metering_v1.sql",
 } as const
 
 export const CANONICAL_DEV_LEDGER = {
-  hostedEntryCount: 190,
+  hostedEntryCount: 191,
   repositoryCanonicalVersionCount: 190,
-  appliedCanonicalVersionCount: 189,
-  latestAppliedVersion: "20261225240000",
-  latestCanonicalVersion: "20261225240000",
-  latestRepositoryVersion: PENDING_USAGE_SECONDS_METERING.version,
+  appliedCanonicalVersionCount: 190,
+  latestAppliedVersion: USAGE_SECONDS_METERING.version,
+  latestCanonicalVersion: USAGE_SECONDS_METERING.version,
+  latestRepositoryVersion: USAGE_SECONDS_METERING.version,
   extraInfrastructureEntry: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   independentlyAppliedCanonicalVersions: [
     "20261224200000",
@@ -60,8 +60,19 @@ export const CANONICAL_DEV_LEDGER = {
     "20261225200000",
     "20261225220000",
     "20261225240000",
+    USAGE_SECONDS_METERING.version,
   ],
-  pendingVersions: [PENDING_USAGE_SECONDS_METERING.version],
+  pendingVersions: [] as const,
+} as const
+
+/** Independently verified customer allowance remaining-seconds on canonical DEV after 20261226010000. */
+export const CANONICAL_DEV_USAGE_SECONDS_EVIDENCE = {
+  verifiedOn: "2026-12-25",
+  observations: [
+    { surface: "ai_receptionist", usedSeconds: 100, remainingSeconds: 7100 },
+    { surface: "ai_receptionist", usedSeconds: 181, remainingSeconds: 7019 },
+    { surface: "managed_routing", usedSeconds: 15, remainingSeconds: 59985 },
+  ],
 } as const
 
 export const CANONICAL_DEV_MAIL_SCHEDULER = {
@@ -102,7 +113,7 @@ export const HISTORICAL_PRODUCTION_HEAD = {
 } as const
 
 export const CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT =
-  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-25. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 190 versions and ends at 20261226010000. appliedMigrationHead is 20261225240000. pendingMigrations() contains 20261226010000_telloya_usage_seconds_metering_v1.sql until independently applied. The hosted canonical DEV ledger has 190 entries: every applied repository version plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not apply 20261226010000 to hosted DEV or Production from this change. Production applied head remains the authorised historical baseline 20261014170000 evidence_content_sha256_v1; Production was not independently queried on 2026-12-25."
+  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-25. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 190 versions and ends at 20261226010000. appliedMigrationHead is 20261226010000. pendingMigrations() is empty. The hosted canonical DEV ledger has 191 entries: every applied repository version plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not replay 20261226010000. Do not apply 20261226010000 to Production. Production applied head remains the authorised historical baseline 20261014170000 evidence_content_sha256_v1; Production was not independently queried on 2026-12-25."
 
 export const CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT =
   "Automatic DEV customer-mail recovery is not a GitHub Actions schedule. The database function checks for eligible queued mail and returns without an HTTP call when the count is zero. Canonical DEV independently verified on 2026-12-25 has pg_cron and pg_net enabled, with active job dev-mail-dispatch-recovery on */5 * * * *. The last five recorded executions between 19:55 and 20:15 UTC on 25 December succeeded. Develop Preview records DEV_MAIL_DISPATCH_SCHEDULE_INSTALLED=true, COMMUNICATIONS_SEND_ENABLED=true and JOB_PROVIDER_MODE=production. Successful cron execution does not prove delivery of every queued email. Queued communications present at apply time remain held in admin_private.dev_mail_legacy_hold. Newly generated eligible DEV mail uses the same pipeline as Production without a per-session activation row. Payment confirmations stay on the DEV payment-event worker. Production mail is unchanged and remains separately disabled."

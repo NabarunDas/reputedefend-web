@@ -2,7 +2,7 @@
 
 Current verified state (25 December 2026): canonical active DEV is
 `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Repository applied-file
-head is `20261225240000`. `pendingMigrations()` is empty. See
+head is `20261226010000`. `pendingMigrations()` is empty. See
 `docs/admin/telloya-canonical-dev-ledger.md`. The ledger heads named below are
 historical observations from this recovery, not the active DEV gate.
 

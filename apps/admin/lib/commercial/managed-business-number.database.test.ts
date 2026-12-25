@@ -10,7 +10,7 @@ import { PGlite } from "@electric-sql/pglite"
 import { settleDevSendEmailClaim, type DevSendClaim } from "../communications/dev-send"
 import { createIdempotentMailProvider } from "../communications/mail"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { PENDING_USAGE_SECONDS_METERING, pendingMigrations } from "../recovery/manifest"
+import { pendingMigrations } from "../recovery/manifest"
 import { parseSetupHandover } from "../../../customer/lib/portal/onboarding/handover-parse"
 import { composeTelloyaReceptionistReviewEmail } from "../../../../lib/email/telloya-receptionist-review"
 import { renderTelloyaControlledTestNotice } from "../../../../lib/email/telloya-test-notice"
@@ -814,7 +814,7 @@ async function recordEvidence(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+  expect(pendingMigrations()).toEqual([])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

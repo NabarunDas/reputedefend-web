@@ -2,7 +2,7 @@
 
 Reference `VC-26-W6WUPJ` (ABC Plumbing). This runbook is for one supervised DEV rehearsal after review. It does not place a chargeable call, send a real email, buy a number, apply a hosted migration, or turn live answering on. Stop at the first failed check.
 
-Current verified canonical DEV (25 December 2026) is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Repository applied-file head is `20261225240000`. `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay applied files. Historical notes in this runbook that list earlier pending files are provenance from when those files were still source-only.
+Current verified canonical DEV (25 December 2026) is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Repository applied-file head is `20261226010000`. `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay applied files. Historical notes in this runbook that list earlier pending files are provenance from when those files were still source-only.
 
 ## Migration that this package adds
 

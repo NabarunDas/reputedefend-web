@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { appliedMigrationHead, chainAfter, findMigration, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
+import { appliedMigrationHead, chainAfter, findMigration, pendingMigrations } from "../recovery/manifest"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import {
   installTelloyaCatalogueFixture,
@@ -29,14 +29,14 @@ const commercialTail = [
 
 describe("Telloya commercial migration chain", () => {
   it("records the commercial tail as applied through payment confirmation", () => {
-    expect(appliedMigrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
+    expect(appliedMigrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
-    expect(appliedMigrationHead.containsDataChange).toBe(false)
+    expect(appliedMigrationHead.containsDataChange).toBe(true)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
     const pending = pendingMigrations()
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
-    expect(pending.map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+    expect(pending).toEqual([])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,

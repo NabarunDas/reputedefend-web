@@ -19,7 +19,7 @@ import {
   telloyaProposedAgreementVersionRef,
 } from "../../../../lib/commercial/telloya-proposed-connection-agreement"
 import { applyChain, applyUpgrade, preparePlatform } from "../recovery/harness"
-import { migrationHead, pendingMigrations, PENDING_USAGE_SECONDS_METERING } from "../recovery/manifest"
+import { migrationHead, pendingMigrations } from "../recovery/manifest"
 
 const db = new PGlite()
 const actor = "c12c2020-0000-4000-8000-20261220000a"
@@ -95,9 +95,9 @@ function acceptPayload(offer: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
+  expect(pendingMigrations()).toEqual([])
   expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.appliedToDev).toBe(true)
   expect(migrationHead.containsDataChange).toBe(true)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })

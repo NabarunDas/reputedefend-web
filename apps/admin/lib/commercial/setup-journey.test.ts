@@ -5,6 +5,7 @@ import {
   historicallyActivated,
   primarySetupCommand,
   resolveSetupAction,
+  setupActionActorLabel,
   setupActionLabel,
   setupJourney,
 } from "./setup-journey"
@@ -842,5 +843,23 @@ describe("Telloya setup journey", () => {
       outstanding: 2,
       providerLane: "dev",
     })).toBe("2 requirements outstanding. Activation stays closed.")
+  })
+
+  it("labels who acts and does not present historical pending steps as not started", () => {
+    const active = item({
+      operationalStatus: "active",
+      nextAction: "Manage live service",
+      customerDisplay: "Service active",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+    })
+    const action = resolveSetupAction(active, "dev")
+    expect(setupActionActorLabel(action, true)).toBe("Telloya team — service management")
+    const journey = setupJourney(active, "dev")
+    const pending = journey.stages.filter(stage => stage.state === "pending")
+    expect(pending.every(stage => stage.note !== "Not started.")).toBe(true)
+    expect(setupActionActorLabel(resolveSetupAction(item({
+      nextAction: "Confirm business preferences",
+    })), false)).toBe("Telloya team")
   })
 })

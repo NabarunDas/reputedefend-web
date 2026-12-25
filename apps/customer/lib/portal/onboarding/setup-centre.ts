@@ -131,6 +131,16 @@ export type SetupCentreModel = {
 /** Existing functional ProfileRelaunch contact page — secondary fallback only. */
 export const SETUP_CONTACT_SUPPORT_HREF = "https://profilerelaunch.com/contact"
 
+const WAIT_FOR_NOTIFICATION =
+  "You can wait for a notification — you do not need to do anything now."
+
+function withWaitForNotification(detail: string): string {
+  if (/you can wait for a notification/i.test(detail)) return detail
+  const trimmed = detail.trim()
+  const base = trimmed.endsWith(".") ? trimmed : `${trimmed}.`
+  return `${base} ${WAIT_FOR_NOTIFICATION}`
+}
+
 export function setupAssistancePanelHref(reference: string): string {
   return `#setup-assistance-${encodeURIComponent(reference)}`
 }
@@ -595,7 +605,11 @@ export function presentSetupCentre(
       }
     }
   }
-  const finalMilestones = normalised
+  const finalMilestones = normalised.map(step =>
+    step.state === "waiting_telloya"
+      ? { ...step, detail: withWaitForNotification(step.detail) }
+      : step,
+  )
   const next = firstOpen(finalMilestones)
   const receiptHref = confirmation?.status === "verified" && confirmation.receiptSelector
     ? withProductContext(
@@ -717,6 +731,9 @@ export function presentSetupCentre(
               : "You can save as you go and come back later.",
         }
       : null
+  const resolvedPrimary = primaryAction?.kind === "deferred"
+    ? { ...primaryAction, note: withWaitForNotification(primaryAction.note) }
+    : primaryAction
 
   const helpAction = showQuestionnaireIntro
     ? {
@@ -829,7 +846,7 @@ export function presentSetupCentre(
       confirmedAtLabel: whenUk(confirmation?.paidAt ?? subscription.paymentConfirmedAt),
     },
     milestones: finalMilestones,
-    primaryAction,
+    primaryAction: resolvedPrimary,
     testSummaryHref: testSummaryAvailable
       ? `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`
       : null,

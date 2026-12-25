@@ -176,6 +176,8 @@ describe("messages page", () => {
   it("uses the empty state only when the read succeeded and there is nothing to show", async () => {
     render(<MessagesView portalContext={portalContext} page={page([])} earlier={false} />)
     expect(screen.getByText("You don't have any messages yet.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "https://profilerelaunch.com/contact")
+    expect(screen.queryByText(portalContext)).toBeNull()
     expect(screen.queryByText("We couldn't load your messages")).toBeNull()
   })
 

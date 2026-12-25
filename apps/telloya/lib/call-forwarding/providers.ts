@@ -1447,16 +1447,16 @@ const content: readonly GuideContent[] = [
     ],
     "support": [
       {
-        "label": "Gamma: help and guidance",
-        "href": "https://www.gamma.co.uk/wp-content/uploads/2020/05/Horizon-End-User-Guide-V2.0.pdf"
+        "label": "Gamma: Horizon administrator guide",
+        "href": "https://gammagroup.co/wp-content/uploads/2024/03/Horizon-Admin-User-Guide-v4.6.pdf"
       }
     ],
     "sources": [
       {
-        "label": "Gamma Horizon: user call handling guide",
-        "url": "https://www.gamma.co.uk/wp-content/uploads/2020/05/Horizon-End-User-Guide-V2.0.pdf",
+        "label": "Gamma Horizon: administrator call handling guide",
+        "url": "https://gammagroup.co/wp-content/uploads/2024/03/Horizon-Admin-User-Guide-v4.6.pdf",
         "publisher": "Gamma",
-        "reviewed": "2026-12-12",
+        "reviewed": "2026-12-25",
         "kind": "official-help"
       }
     ],
@@ -1465,7 +1465,7 @@ const content: readonly GuideContent[] = [
       "3cx",
       "bt-business"
     ],
-    "lastReviewed": "2026-12-12",
+    "lastReviewed": "2026-12-25",
     "setupSteps": [
       "Record your existing forwarding destinations, ring time and voicemail settings before making any changes.",
       "Ask your Gamma partner or administrator to confirm the feature and external destination.",

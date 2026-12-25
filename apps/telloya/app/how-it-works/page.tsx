@@ -101,6 +101,11 @@ export default function HowItWorks() {
                 <article key={option.title} className={styles.setupCard}>
                   <h3>{option.title}</h3>
                   <p>{option.text}</p>
+                  <p>
+                    <Link className={styles.exampleLink} href={option.href}>
+                      {option.cta} <ArrowUpRight size={16} aria-hidden="true" />
+                    </Link>
+                  </p>
                 </article>
               ))}
             </div>

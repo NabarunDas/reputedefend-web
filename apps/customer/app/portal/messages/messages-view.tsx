@@ -17,6 +17,7 @@ import {
 } from "@/lib/portal/messages/present"
 import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread } from "@/lib/portal/messages/parse"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
+import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 
 function MessageText({ text }: { text: string }) {
   const parts = messageTextParts(text)
@@ -133,10 +134,9 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
     <div className="messages-page">
       <header className="portal-page-head">
         <div className="portal-page-head-copy">
-          <p className={product === "telloya" ? "portal-page-context sr-only" : "portal-page-context"}>{portalContext}</p>
           <h1>Messages</h1>
           <p className="lead">{product === "telloya"
-            ? "Messages for your ProfileRelaunch services. A message for another service stays visible here."
+            ? "Messages for your Telloya workspace. A message for another service stays visible here."
             : "Updates for your cases, with the latest activity first."}</p>
         </div>
       </header>
@@ -146,7 +146,16 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
             <p>No earlier messages.</p>
             <p><PortalLink href={withProductContext("/portal/messages", product)}>Back to messages</PortalLink></p>
           </div>
-        ) : <p className="state-panel messages-empty">You don&apos;t have any messages yet.</p>
+        ) : (
+          <div className="state-panel messages-empty">
+            <p>You don&apos;t have any messages yet.</p>
+            <p>
+              <a href={SETUP_CONTACT_SUPPORT_HREF} rel="noopener noreferrer" target="_blank">
+                Contact support
+              </a>
+            </p>
+          </div>
+        )
       ) : (
         <ul className="message-groups" aria-label="Messages by case">
           {groups.map(group => {

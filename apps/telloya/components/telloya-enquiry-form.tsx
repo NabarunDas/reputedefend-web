@@ -185,6 +185,12 @@ const TRADE_CHOICES = [
 
 const OTHER_TRADE = "other"
 
+const CONNECTION_LABELS: Record<Exclude<TelloyaEnquiryConnectionPreference, "">, string> = {
+  existing: "Keep my existing telephone number",
+  managed: "Get a dedicated business number",
+  unsure: "Not sure — help me choose",
+}
+
 const countryAppearance = {
   combo: styles.combo,
   listbox: styles.listbox,
@@ -734,7 +740,7 @@ export function TelloyaEnquiryForm({
 
       {demoRequest && (
         <p className={styles.sectionNote} role="note">
-          Tell us about your business and what you would like your AI receptionist to say. {DEMO_APPOINTMENT_NOTE}
+          {DEMO_APPOINTMENT_NOTE}
         </p>
       )}
 
@@ -806,6 +812,11 @@ export function TelloyaEnquiryForm({
                 </span>
               </label>
             </fieldset>
+            {managedNumberEnabled && values.connectionPreference ? (
+              <p className={styles.sectionNote} role="status">
+                Connection preference: {CONNECTION_LABELS[values.connectionPreference]}. You can change this in the next step. Selecting a dedicated number records interest only and does not create a charge.
+              </p>
+            ) : null}
             {pathway === "advice" && (
               <p className={styles.sectionNote}>
                 We&apos;ll help you work out which Telloya plan suits your business, including your greeting, questions and the details you want collected. You don&apos;t need to know your monthly call minutes yet.
@@ -1030,7 +1041,19 @@ export function TelloyaEnquiryForm({
             ) : (
             <ReviewBlock title="Your service" onEdit={() => goToStep(1)}>
               {pathway === "advice" ? (
-                <ReviewItem label="Plan" value="Help me choose" />
+                <>
+                  <ReviewItem label="Plan" value="Help me choose" />
+                  {managedNumberEnabled && values.connectionPreference ? (
+                    <ReviewItem
+                      label="Connection"
+                      value={
+                        values.connectionPreference === "managed"
+                          ? `Dedicated business number (${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month, advertised price, interest only)`
+                          : CONNECTION_LABELS[values.connectionPreference]
+                      }
+                    />
+                  ) : null}
+                </>
               ) : (
                 <>
                   <ReviewItem label="Plan" value={selectedPlan?.name || "Not selected"} />
@@ -1280,7 +1303,7 @@ export function TelloyaEnquiryForm({
             <Field id={`${formId}-websiteUrl`} label="Business website URL" optional error={errors.websiteUrl}>
               <input name="websiteUrl" type="url" value={values.websiteUrl} onChange={(e) => update("websiteUrl", e.target.value)} maxLength={1000} placeholder="https://www.example.com" />
             </Field>
-            <Field id={`${formId}-locations`} label="Number of locations" optional error={errors.locations} hint="Optional description of your business. A standard plan still includes one operating location. This field does not add receptionist locations.">
+            <Field id={`${formId}-locations`} label="Locations or coverage area" optional error={errors.locations} hint="Optional. For example two depots or Greater Manchester. A standard plan still includes one operating location. This does not add receptionist locations.">
               <input name="locations" value={values.locations} onChange={(e) => update("locations", e.target.value)} maxLength={50} />
             </Field>
             {pathway === "detailed" && <div>

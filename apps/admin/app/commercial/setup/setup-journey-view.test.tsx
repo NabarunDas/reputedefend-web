@@ -153,6 +153,10 @@ describe("customer setup journey", () => {
     expect(screen.getByRole("button", { name: "Check readiness for High Street" })).toBeTruthy()
     expect(screen.queryByText("Return to customer setup")).toBeNull()
     expect(screen.queryByText("No command opened")).toBeNull()
+    expect(screen.getByText("Who acts")).toBeTruthy()
+    expect(screen.getByText("Telloya team — service management")).toBeTruthy()
+    expect(screen.getByText("Manage live service")).toBeTruthy()
+    expect(screen.queryByText("Not started")).toBeNull()
   })
 
   it("does not label a production-lane active service as DEV testing", () => {

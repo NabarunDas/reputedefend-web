@@ -1563,6 +1563,10 @@ a.kpi-card:hover, .lob-card a:hover { color: var(--green-dark); }
 .activation-preview iframe { width: 100%; height: 26rem; border: 1px solid var(--line); background: #fff; }
 .setup-current { background: white; border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.1rem; min-width: 0; max-width: 100%; }
 .setup-current button, .setup-current .button-link { max-width: 100%; white-space: normal; }
+.setup-current-meta { display: grid; gap: 0.4rem 1.25rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin: 0 0 0.85rem; }
+.setup-current-meta div { margin: 0; }
+.setup-current-meta dt { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.setup-current-meta dd { margin: 0.15rem 0 0; font-weight: 600; }
 .search-results { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
 .search-results li { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: baseline; padding: .7rem 0; border-bottom: 1px solid var(--line); }
 .search-workspace { margin-left: auto; color: var(--green-dark); font-size: .85rem; }

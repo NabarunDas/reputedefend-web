@@ -54,7 +54,9 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByText(/Daily totals are not available/)).toBeNull()
     expect(screen.queryByText(/No calls are recorded for this period/)).toBeNull()
     expect(screen.getAllByText("Enquiries").length).toBeGreaterThan(0)
-    expect(screen.getByText("Latest enquiries shown")).toBeTruthy()
+    expect(screen.getByText("New or reviewed, of latest shown")).toBeTruthy()
+    expect(screen.getByText("Awaiting follow-up")).toBeTruthy()
+    expect(screen.getByRole("link", { name: /Awaiting follow-up/ }).getAttribute("href")).toContain("followUp=open")
     expect(screen.getByText("2 calls this period")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Usage & billing" })).toHaveAttribute("href", "/portal/telloya/usage")
     expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0)
@@ -167,17 +169,17 @@ describe("Telloya workspace views", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: "Enquiries" })).toBeTruthy()
-    const newBadges = screen.getAllByText("New enquiry")
+    const newBadges = screen.getAllByText("Follow-up needed")
     expect(newBadges.length).toBeGreaterThan(0)
     expect(newBadges[0]).toHaveAttribute("data-tone", "new")
 
     const enquiry = telloyaEnquiryDetailFixture("enq-1001")
     expect(enquiry).toBeTruthy()
     rerender(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
-    expect(screen.getByText("Details captured")).toBeTruthy()
-    expect(screen.getByText("Boiler service")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Contact details" })).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Service request" })).toBeTruthy()
+    expect(screen.getAllByText("Follow-up needed").length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "Boiler service" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Callback details" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Caller request" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Summary" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Call back" })).toHaveAttribute("href", "tel:+447700900123")
     expect(screen.getByText("Requested")).toBeTruthy()
@@ -425,5 +427,28 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText("Mobile routing allowance")).toBeTruthy()
     expect(screen.getByText("1,000")).toBeTruthy()
     expect(screen.getByText(/separate from AI receptionist minutes/)).toBeTruthy()
+  })
+
+  it("counts only new and reviewed enquiries as awaiting follow-up", () => {
+    const overview = telloyaOverviewFixture("active")
+    const sample = overview.recentEnquiries[0]
+    expect(sample).toBeTruthy()
+    render(
+      <TelloyaOverviewView
+        data={{
+          ...overview,
+          recentEnquiries: [
+            { ...sample!, selector: "enq-new", reviewStatus: "new", incomplete: false },
+            { ...sample!, selector: "enq-reviewed", reviewStatus: "reviewed", incomplete: false },
+            { ...sample!, selector: "enq-resolved", reviewStatus: "resolved", incomplete: true },
+          ],
+        }}
+      />,
+    )
+    expect(screen.getByRole("link", { name: /Awaiting follow-up/ })).toHaveTextContent("2")
+    expect(screen.queryByText("Needs attention")).toBeNull()
+    expect(screen.getByText("Resolved")).toBeTruthy()
+    expect(screen.queryByText("Capture incomplete")).toBeNull()
+    expect(screen.getAllByText("Follow-up needed").length).toBeGreaterThan(0)
   })
 })

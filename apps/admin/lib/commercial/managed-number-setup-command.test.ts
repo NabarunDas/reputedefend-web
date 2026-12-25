@@ -143,6 +143,54 @@ describe("managed number setup HTTP", () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
+  it("records demonstration readiness without a repeat live call", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "ok",
+      provisionState: "AWAITING_CONFIRMATION",
+      advanced: true,
+      live: false,
+    })
+    const response = await POST(postRequest({
+      operation: "reconcile_progress",
+      subscriptionId,
+      expectedVersion: 2,
+      locationId,
+    }))
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toMatchObject({
+      provisionState: "AWAITING_CONFIRMATION",
+      advanced: true,
+      live: false,
+      message: expect.stringMatching(/Arrange the demonstration/),
+    })
+    expect(mocks.rpc).toHaveBeenCalledWith("telloya_managed_routing_reconcile_progress_v1", {
+      p_token: expect.any(String),
+      p_request: key,
+      p_subscription: subscriptionId,
+      p_expected_version: 2,
+      p_payload: { locationId },
+    })
+  })
+
+  it("rejects demonstration readiness when controlled routing evidence is incomplete", async () => {
+    mocks.rpc.mockResolvedValue({
+      status: "denied",
+      reason: "incomplete_evidence",
+      live: false,
+    })
+    const response = await POST(postRequest({
+      operation: "reconcile_progress",
+      subscriptionId,
+      expectedVersion: 2,
+      locationId,
+    }))
+    expect(response.status).toBe(403)
+    await expect(response.json()).resolves.toMatchObject({
+      reason: "incomplete_evidence",
+      message: expect.stringMatching(/not complete/i),
+    })
+  })
+
   it("rejects an AI observation recorded against an accepted mobile call", async () => {
     mocks.rpc.mockResolvedValue({
       status: "denied",

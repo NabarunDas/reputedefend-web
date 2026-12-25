@@ -382,5 +382,115 @@ class IngestRetryTests(unittest.TestCase):
             })
 
 
+def load_preflight():
+    import importlib.util
+
+    path = ROOT / "tools" / "preflight_modules.py"
+    spec = importlib.util.spec_from_file_location("preflight_modules", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("preflight_modules.py is missing")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class PreflightModulesTests(unittest.TestCase):
+    def test_required_list_covers_the_failed_first_call_modules(self) -> None:
+        preflight = load_preflight()
+
+        self.assertEqual(
+            preflight.REQUIRED_MODULES,
+            (
+                "app_exec",
+                "func_callerid",
+                "func_channel",
+                "func_logic",
+                "app_dial",
+                "app_read",
+                "app_stack",
+                "app_playback",
+                "res_agi",
+            ),
+        )
+        for name in ("Dial", "Read", "Playback", "AGI", "ExecIf", "Return"):
+            self.assertIn(name, preflight.REQUIRED_APPLICATIONS)
+        for name in ("CALLERID", "CHANNEL", "IF"):
+            self.assertIn(name, preflight.REQUIRED_FUNCTIONS)
+
+    def test_preflight_fails_when_exec_or_callerid_is_missing(self) -> None:
+        preflight = load_preflight()
+
+        modules = "\n".join(
+            f"{name}.so  Running  loaded"
+            for name in preflight.REQUIRED_MODULES
+            if name != "app_exec"
+        )
+        applications = "\n".join(f"  {name}: present" for name in preflight.REQUIRED_APPLICATIONS)
+        functions = "\n".join(f"  {name}  present" for name in preflight.REQUIRED_FUNCTIONS)
+        problems = preflight.check(modules, applications, functions)
+        self.assertIn("missing module: app_exec", problems)
+        complete_modules = modules + "\napp_exec.so  Running  loaded"
+        self.assertEqual(preflight.check(complete_modules, applications, functions), [])
+        without_callerid = functions.replace("CALLERID  present\n", "")
+        self.assertIn(
+            "missing function: CALLERID",
+            preflight.check(complete_modules, applications, without_callerid),
+        )
+
+    def test_cli_list_and_saved_output_refuse_cutover(self) -> None:
+        script = ROOT / "tools" / "preflight_modules.py"
+        listed = subprocess.run(
+            [sys.executable, str(script), "--list"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("app_exec", listed.stdout)
+        self.assertIn("app_dial", listed.stdout)
+        conf = (ROOT / "config" / "modules-telloya-mbn.conf").read_text()
+        for name in (
+            "app_exec.so",
+            "func_callerid.so",
+            "func_channel.so",
+            "func_logic.so",
+            "app_dial.so",
+            "app_read.so",
+            "app_stack.so",
+            "app_playback.so",
+            "res_agi.so",
+        ):
+            self.assertIn(f"load => {name}", conf)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "modules.txt").write_text("res_pjsip.so  Running\napp_dial.so  Running\n")
+            (tmp_path / "apps.txt").write_text("  Dial: Place a call\n  AGI: AGI\n")
+            (tmp_path / "funcs.txt").write_text("  CALLERID  Caller ID\n")
+            failed = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "--module-show",
+                    str(tmp_path / "modules.txt"),
+                    "--application-show",
+                    str(tmp_path / "apps.txt"),
+                    "--function-show",
+                    str(tmp_path / "funcs.txt"),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+            self.assertIn("refuse inbound Goto cutover", failed.stderr)
+            self.assertIn("missing module: app_exec", failed.stderr)
+        runbook = (ROOT.parents[2] / "docs" / "telloya" / "asterisk-managed-routing-runbook.md").read_text()
+        self.assertIn("tools/preflight_modules.py", runbook)
+        self.assertIn("Do not rewrite [voipline-inbound-test] to Goto telloya-mbn-inbound unless", runbook)
+        self.assertIn("app_exec", runbook)
+        self.assertIn("func_callerid", runbook)
+        self.assertIn("modules-telloya-mbn.conf", runbook)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -861,5 +861,21 @@ describe("Telloya setup journey", () => {
     expect(setupActionActorLabel(resolveSetupAction(item({
       nextAction: "Confirm business preferences",
     })), false)).toBe("Telloya team")
+    expect(setupActionActorLabel({
+      id: "telephone_connection",
+      stage: "connection",
+      command: "connection",
+      title: "Telephone connection verification",
+      explanation: "The customer configures forwarding with their own telephone provider.",
+      recoveryHref: "/telloya/setup",
+    }, false)).toBe("Customer configures forwarding; Telloya verifies")
+    expect(setupActionActorLabel({
+      id: "telephone_connection",
+      stage: "connection",
+      command: "connection",
+      title: "Managed routing verification",
+      explanation: "Verify that the assigned business number rings the destination mobile.",
+      recoveryHref: "/telloya/setup",
+    }, false)).toBe("Telloya team")
   })
 })

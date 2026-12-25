@@ -241,6 +241,7 @@ describe("presentSetupCentre", () => {
     )
     expect(requested.nextActionLabel).toBe("Changes requested")
     expect(requested.milestones.find(step => step.key === "preferences")?.state).toBe("waiting_telloya")
+    expect(requested.milestones.find(step => step.key === "preferences")?.detail).toMatch(/You can wait for a notification/)
 
     const confirmed = presentSetupCentre(
       base,
@@ -602,6 +603,8 @@ describe("presentSetupCentre", () => {
       kind: "deferred",
     })
     expect(ready.primaryAction?.note).toMatch(/activation is a separate step/)
+    expect(ready.primaryAction?.note).toMatch(/You can wait for a notification/)
+    expect(ready.milestones.find(step => step.key === "activation")?.detail).toMatch(/You can wait for a notification/)
     expect(ready.telephoneHelp).toBeNull()
     const verifying = presentSetupCentre({
       ...base,
@@ -650,18 +653,27 @@ describe("presentSetupCentre", () => {
     const waiting = presentSetupCentre(accepted, confirmation, null, null, null, null, review, false, false, "waiting_telloya")
     expect(waiting.nextActionLabel).toBe("Waiting for Telloya")
     expect(waiting.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Waiting for Telloya/)
-    expect(waiting.milestones.find(step => step.key === "telephone")?.detail).toMatch(/You can wait for a notification/)
+    expect(waiting.milestones.find(step => step.key === "telephone")?.detail).toMatch(/No action is currently required/)
+    expect(waiting.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/You can wait for a notification/)
     expect(waiting.primaryAction?.note).toMatch(/You do not need to change any settings yet/)
-    expect(waiting.primaryAction?.note).toMatch(/You can wait for a notification/)
+    expect(waiting.primaryAction?.note).toMatch(/No action is currently required/)
+    expect(waiting.primaryAction?.note).not.toMatch(/You can wait for a notification/)
     const configure = presentSetupCentre(accepted, confirmation, null, null, null, null, review, true, false, "configure")
     expect(configure.nextActionLabel).toBe("Telephone connection")
     expect(configure.primaryAction?.note).toMatch(/not a technical check/i)
+    expect(configure.milestones.find(step => step.key === "telephone")?.detail).toMatch(/configure your telephone/)
+    expect(configure.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/You can wait for a notification|No action is currently required/)
     const verified = presentSetupCentre(accepted, confirmation, null, null, null, null, review, true, false, "awaiting_verification")
     expect(verified.nextActionLabel).toBe("Awaiting verification")
     expect(verified.milestones.find(step => step.key === "telephone")?.state).toBe("waiting_telloya")
+    expect(verified.milestones.find(step => step.key === "telephone")?.detail).toMatch(/No action is currently required/)
+    expect(verified.primaryAction?.note).toMatch(/No action is currently required/)
     const assistance = presentSetupCentre(accepted, confirmation, null, null, null, null, review, false, false, "assistance")
     expect(assistance.nextActionLabel).toBe("Connection assistance")
-    expect(assistance.primaryAction?.note).toMatch(/not offered/)
+    expect(assistance.primaryAction?.note).toMatch(/Message Telloya support/)
     expect(assistance.primaryAction?.note).not.toMatch(/currently available/i)
+    expect(assistance.primaryAction?.note).not.toMatch(/You can wait for a notification|do not need to do anything now/i)
+    expect(assistance.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Message Telloya support/)
+    expect(assistance.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/You can wait for a notification|do not need to do anything now/i)
   })
 })

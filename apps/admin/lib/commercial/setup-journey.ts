@@ -182,6 +182,9 @@ const CUSTOMER_ACTION_IDS = new Set<SetupActionId>([
 export function setupActionActorLabel(action: SetupAction, onboardingFinished: boolean): string {
   if (onboardingFinished) return "Telloya team — service management"
   if (CUSTOMER_ACTION_IDS.has(action.id)) return "Customer"
+  if (action.id === "telephone_connection" && action.title === "Telephone connection verification") {
+    return "Customer configures forwarding; Telloya verifies"
+  }
   return "Telloya team"
 }
 

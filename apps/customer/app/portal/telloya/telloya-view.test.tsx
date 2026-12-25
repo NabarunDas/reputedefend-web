@@ -54,9 +54,10 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByText(/Daily totals are not available/)).toBeNull()
     expect(screen.queryByText(/No calls are recorded for this period/)).toBeNull()
     expect(screen.getAllByText("Enquiries").length).toBeGreaterThan(0)
-    expect(screen.getByText("New or reviewed, of latest shown")).toBeTruthy()
+    expect(screen.getByText("From recent enquiries, not the full list")).toBeTruthy()
     expect(screen.getByText("Awaiting follow-up")).toBeTruthy()
-    expect(screen.getByRole("link", { name: /Awaiting follow-up/ }).getAttribute("href")).toContain("followUp=open")
+    expect(screen.getByRole("link", { name: /Awaiting follow-up/ })).toHaveAttribute("href", "/portal/telloya/enquiries")
+    expect(screen.getByRole("link", { name: /Awaiting follow-up/ }).getAttribute("href")).not.toContain("followUp=")
     expect(screen.getByText("2 calls this period")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Usage & billing" })).toHaveAttribute("href", "/portal/telloya/usage")
     expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0)
@@ -169,14 +170,14 @@ describe("Telloya workspace views", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: "Enquiries" })).toBeTruthy()
-    const newBadges = screen.getAllByText("Follow-up needed")
+    const newBadges = screen.getAllByText("Not reviewed")
     expect(newBadges.length).toBeGreaterThan(0)
     expect(newBadges[0]).toHaveAttribute("data-tone", "new")
 
     const enquiry = telloyaEnquiryDetailFixture("enq-1001")
     expect(enquiry).toBeTruthy()
     rerender(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
-    expect(screen.getAllByText("Follow-up needed").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Not reviewed").length).toBeGreaterThan(0)
     expect(screen.getByRole("heading", { name: "Boiler service" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Callback details" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Caller request" })).toBeTruthy()
@@ -429,7 +430,7 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText(/separate from AI receptionist minutes/)).toBeTruthy()
   })
 
-  it("counts only new and reviewed enquiries as awaiting follow-up", () => {
+  it("counts only new and reviewed recent enquiries as awaiting follow-up", () => {
     const overview = telloyaOverviewFixture("active")
     const sample = overview.recentEnquiries[0]
     expect(sample).toBeTruthy()
@@ -446,9 +447,62 @@ describe("Telloya workspace views", () => {
       />,
     )
     expect(screen.getByRole("link", { name: /Awaiting follow-up/ })).toHaveTextContent("2")
+    expect(screen.getByRole("link", { name: /Awaiting follow-up/ })).toHaveAttribute("href", "/portal/telloya/enquiries")
+    expect(screen.getByText("From recent enquiries, not the full list")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
     expect(screen.queryByText("Needs attention")).toBeNull()
     expect(screen.getByText("Resolved")).toBeTruthy()
-    expect(screen.queryByText("Capture incomplete")).toBeNull()
-    expect(screen.getAllByText("Follow-up needed").length).toBeGreaterThan(0)
+    expect(screen.getByText("Capture incomplete")).toBeTruthy()
+    expect(screen.getAllByText("Not reviewed").length).toBeGreaterThan(0)
+  })
+
+  it("keeps the paginated enquiry list unfiltered when the first page is resolved", () => {
+    const locations = telloyaOverviewFixture("active").locations
+    const sample = telloyaEnquiriesFixture("active", "loc-workshop")[0]
+    expect(sample).toBeTruthy()
+    const firstPage = Array.from({ length: 25 }, (_, index) => ({
+      ...sample!,
+      selector: `enq-resolved-${String(index).padStart(2, "0")}`,
+      callerName: `Resolved caller ${index + 1}`,
+      reviewStatus: "resolved" as const,
+      incomplete: index === 0,
+      createdAt: `2026-12-24T12:${String(index).padStart(2, "0")}:00.000Z`,
+    }))
+    render(
+      <TelloyaEnquiriesView
+        page={{ items: firstPage, total: 26, limit: 25, offset: 0, hasMore: true }}
+        locations={locations}
+        selected="loc-workshop"
+      />,
+    )
+    expect(screen.queryByText("No enquiries are awaiting follow-up for this location.")).toBeNull()
+    expect(screen.getByText(/Showing 1–25 of 26/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/portal/telloya/enquiries?offset=25")
+    expect(screen.getAllByText("Resolved").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Capture incomplete").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Resolved caller 1").length).toBeGreaterThan(0)
+  })
+
+  it("keeps AI capture and customer follow-up independent, including a missing review status", () => {
+    const enquiry = telloyaEnquiryDetailFixture("enq-1001")
+    expect(enquiry).toBeTruthy()
+    const { rerender } = render(
+      <TelloyaEnquiryDetailView
+        enquiry={{ ...enquiry!, incomplete: true, captureComplete: false, reviewStatus: "resolved", followUpRequested: null }}
+      />,
+    )
+    expect(screen.getByText("Capture incomplete")).toBeTruthy()
+    expect(screen.getAllByText("Resolved").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Requested", { exact: true })).toBeNull()
+    expect(screen.queryByText("Follow-up needed")).toBeNull()
+
+    rerender(
+      <TelloyaEnquiryDetailView
+        enquiry={{ ...enquiry!, incomplete: false, reviewStatus: null, followUpRequested: null }}
+      />,
+    )
+    expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0)
+    expect(screen.getByText("Follow-up status is not available for this enquiry yet.")).toBeTruthy()
+    expect(screen.queryByText("Requested", { exact: true })).toBeNull()
   })
 })

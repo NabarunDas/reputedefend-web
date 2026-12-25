@@ -404,6 +404,8 @@ describe("customer setup journey", () => {
     const plumbing = abcPlumbingAtConnection()
     render(<SetupJourneyView item={plumbing} requestedStage={null} flags={flags} />)
     expect(screen.getByRole("heading", { name: "Telephone connection verification" })).toBeTruthy()
+    expect(screen.getByText("Customer configures forwarding; Telloya verifies")).toBeTruthy()
+    expect(screen.queryByText("Telloya team", { exact: true })).toBeNull()
     expect(screen.queryByRole("button", { name: "Confirm AI answered" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Managed Business Number setup" })).toBeNull()
     fireEvent.click(screen.getByText(/Full setup journey/))

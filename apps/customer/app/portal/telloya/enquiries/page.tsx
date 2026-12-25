@@ -18,7 +18,7 @@ function pageOffset(value: string | undefined) {
 export default async function TelloyaEnquiriesPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ location?: string; offset?: string; followUp?: string }>
+  searchParams?: Promise<{ location?: string; offset?: string }>
 }) {
   if (!portalAvailable()) redirect("/")
   if (!productsHubEnabled()) {
@@ -32,7 +32,6 @@ export default async function TelloyaEnquiriesPage({
   const params = searchParams ? await searchParams : {}
   const location = params.location ?? null
   const offset = pageOffset(params.offset)
-  const followUp = params.followUp === "open" || params.followUp === "capture" ? params.followUp : null
   const [overview, enquiries] = await Promise.all([
     loadTelloyaOverview(location),
     loadTelloyaEnquiries(location, { limit: 25, offset }),
@@ -53,7 +52,6 @@ export default async function TelloyaEnquiriesPage({
       locations={overview.data.locations}
       selected={overview.data.selectedLocationSelector}
       paused={overview.data.status === "suspended"}
-      followUp={followUp}
     />
   )
 }

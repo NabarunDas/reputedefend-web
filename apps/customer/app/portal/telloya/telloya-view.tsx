@@ -58,21 +58,30 @@ function awaitingFollowUp(item: { reviewStatus?: string | null }): boolean {
   return item.reviewStatus === "new" || item.reviewStatus === "reviewed"
 }
 
-function captureIncomplete(item: { incomplete?: boolean; reviewStatus?: string | null }): boolean {
-  return item.incomplete === true && item.reviewStatus !== "resolved"
+function captureIncomplete(item: { incomplete?: boolean }): boolean {
+  return item.incomplete === true
+}
+
+function followUpStatusLabel(status: string | null | undefined): string {
+  if (status === "resolved") return "Resolved"
+  if (status === "reviewed") return "Reviewed"
+  if (status === "new") return "Not reviewed"
+  return "Not recorded"
+}
+
+function followUpStatusTone(status: string | null | undefined): "ready" | "neutral" | "new" {
+  if (status === "resolved") return "ready"
+  if (status === "reviewed") return "neutral"
+  return "new"
 }
 
 function EnquiryStatusPills({ item }: { item: { incomplete?: boolean; reviewStatus?: string | null } }) {
   return (
     <>
       {captureIncomplete(item) ? <span className="telloya-status-pill" data-tone="warn">Capture incomplete</span> : null}
-      {item.reviewStatus === "resolved"
-        ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
-        : item.reviewStatus === "reviewed"
-          ? <span className="telloya-status-pill" data-tone="neutral">Reviewed</span>
-          : item.reviewStatus === "new"
-            ? <span className="telloya-status-pill" data-tone="new">Follow-up needed</span>
-            : null}
+      <span className="telloya-status-pill" data-tone={followUpStatusTone(item.reviewStatus)}>
+        {followUpStatusLabel(item.reviewStatus)}
+      </span>
     </>
   )
 }
@@ -368,10 +377,10 @@ export function TelloyaOverviewView({
           <strong>{metricDisplay(data.enquiriesCaptured.value, data.enquiriesCaptured.state)}</strong>
           <small>{data.enquiriesCaptured.label}</small>
         </MetricShell>
-        <MetricShell review={Boolean(review)} href={pageHref("/portal/telloya/enquiries", location, 0, { followUp: "open" })} state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
+        <MetricShell review={Boolean(review)} href={`/portal/telloya/enquiries${locationQuery(location)}`} state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
           <span>Awaiting follow-up</span>
           <strong>{attentionKnown ? followUpCount : "—"}</strong>
-          <small>{attentionKnown ? "New or reviewed, of latest shown" : "Unavailable"}</small>
+          <small>{attentionKnown ? "From recent enquiries, not the full list" : "Unavailable"}</small>
         </MetricShell>
         <MetricShell review={Boolean(review)} href={`/portal/telloya/usage${locationQuery(location)}`} state={usage?.metricState ?? data.minutesRemaining.state}>
           <span>{usedMinutes != null ? "Minutes used" : "Minutes remaining"}</span>
@@ -649,30 +658,22 @@ export function TelloyaEnquiriesView({
   locations,
   selected,
   paused = false,
-  followUp = null,
 }: {
   page: TelloyaListPage<TelloyaEnquirySummary>
   locations: TelloyaOverview["locations"]
   selected: string | null
   paused?: boolean
-  followUp?: "open" | "capture" | null
 }) {
-  const sorted = [...page.items].sort((left, right) => {
+  const enquiries = [...page.items].sort((left, right) => {
     if (left.createdAt === right.createdAt) return left.selector < right.selector ? 1 : -1
     return left.createdAt < right.createdAt ? 1 : -1
   })
-  const enquiries = followUp === "open"
-    ? sorted.filter(awaitingFollowUp)
-    : followUp === "capture"
-      ? sorted.filter(captureIncomplete)
-      : sorted
   return (
     <div className="telloya-page">
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
           <h1>Enquiries</h1>
           <p className="lead">Caller details captured from permitted Telloya calls. Only information the receptionist recorded is shown.</p>
-          {followUp === "open" ? <p>Showing enquiries that still need your follow-up. Resolved enquiries are not listed here.</p> : null}
           {paused ? <p role="status">This Telloya service is suspended. New calls are paused. Historical enquiries remain available.</p> : null}
         </div>
       </header>
@@ -683,7 +684,7 @@ export function TelloyaEnquiriesView({
         hint="Showing enquiries for the selected location."
       />
       {enquiries.length === 0 ? (
-        <p className="telloya-empty">{followUp === "open" ? "No enquiries are awaiting follow-up for this location." : "No enquiries to show for this location."}</p>
+        <p className="telloya-empty">No enquiries to show for this location.</p>
       ) : (
         <>
           <ul className="telloya-list telloya-enquiry-list">
@@ -732,7 +733,7 @@ export function TelloyaEnquiriesView({
               </tbody>
             </table>
           </div>
-          <Pagination basePath="/portal/telloya/enquiries" selected={selected} page={page} extra={followUp ? { followUp } : undefined} />
+          <Pagination basePath="/portal/telloya/enquiries" selected={selected} page={page} />
         </>
       )}
     </div>
@@ -792,15 +793,7 @@ export function TelloyaEnquiryDetailView({
             </div>
             <div>
               <dt>Your follow-up</dt>
-              <dd>
-                {enquiry.reviewStatus === "resolved"
-                  ? "Resolved"
-                  : enquiry.reviewStatus === "reviewed"
-                    ? "Reviewed"
-                    : enquiry.reviewStatus === "new"
-                      ? "Follow-up needed"
-                      : "Not available yet"}
-              </dd>
+              <dd>{followUpStatusLabel(enquiry.reviewStatus)}</dd>
             </div>
           </dl>
         </section>

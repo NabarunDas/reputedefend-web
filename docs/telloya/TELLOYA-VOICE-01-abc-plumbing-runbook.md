@@ -1,6 +1,8 @@
 # TELLOYA-VOICE-01 — ABC Plumbing DEV test runbook
 
-Reference `VC-26-W6WUPJ`. Receptionist Suzzane. Configuration 1. This file does not place a call, send an email, charge a card, buy a number, or turn live answering on. ChatGPT applies the hosted migration and supervises the real DEV test after review.
+Current verified state (25 December 2026): canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Repository applied-file head is `20261225240000`. `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay applied files. Historical ledger counts and apply instructions below are provenance from this DEV test, not the active gate.
+
+Reference `VC-26-W6WUPJ`. Receptionist Suzzane. Configuration 1. This file does not place a call, send an email, charge a card, buy a number, or turn live answering on. ChatGPT applied the hosted migration and supervised the real DEV test after review.
 
 Reuse the existing Twilio SIP trunk `profilerelaunch-retell-test`, the imported number `+447380328705`, and the Retell agent already assigned to this customer. Do not buy a number, replace the trunk, or infer the agent id or version from the name Suzzane. Read both from the provider before the first test.
 
@@ -20,18 +22,18 @@ Reuse the existing Twilio SIP trunk `profilerelaunch-retell-test`, the imported 
 - 12873 bytes
 - MD5 `ea7866786e8339e8887e8c080fdf5b67`
 - SHA-256 `2f45869a8516b7e8316f2a07c603ebd316fb91e6e4051b6bfb8b2d54241722f4`
-- `containsDataChange` false. `appliedToDev` false. Not safe to replay.
+- `containsDataChange` false. `appliedToDev` true. Not safe to replay. Applied on canonical DEV as of 25 December 2026. Do not replay. See `docs/admin/telloya-canonical-dev-ledger.md`.
 
 This file only names the public ingest and diagnostic arguments and lets a diagnostic row record `unsupported` or `unparsed`. It does not change the ingest body. `20261209160000_telloya_voice_operations_v1.sql` is unchanged: 193218 bytes, MD5 `e8d9115460eda429f3e51f6e5d74099b`, SHA-256 `4786d57935f174a3664d765667bea389fb09240db2e34b929efe6bb78998c130`. `20261209140000_telloya_customer_experience_v1.sql` is unchanged: 102826 bytes, MD5 `09f88c82cd1b8da441b393ca44710567`, SHA-256 `b8c74ee7082a4d640152c8665c48994c3d05b1833be90214e249d08496f3f7cf`.
 
 Hosted DEV already has 152 migrations ending `20261210120000`. Do not replay `20261209140000`, `20261209160000`, or `20261210120000`.
 
-`supabase/migrations/20261210140000_telloya_test_notice_presentation_v1.sql` is the only new file. Apply that file once, on DEV only, after review, and only when the hosted head is already `20261210120000`. Do not apply it to Production. It inserts `TELLOYA_TEST_SUMMARY` version 2 as DRAFT, scopes a customer summary view to the summary on screen, and adds a notice preview plus a bounded voice-health read. The health read returns the admission row id and does not return the admission correlation token. Both functions are VOLATILE because they call `admin_session_v1`, which updates `last_seen_at`. PostgREST would reject that update inside a STABLE function. It does not approve the template, activate dispatch, or send mail.
+`supabase/migrations/20261210140000_telloya_test_notice_presentation_v1.sql` was the only new file at authoring. Historical PR instruction: apply that file once, on DEV only, after review, and only when the hosted head is already `20261210120000`. It is now applied on canonical DEV. Do not replay it. Do not apply it to Production. It inserts `TELLOYA_TEST_SUMMARY` version 2 as DRAFT, scopes a customer summary view to the summary on screen, and adds a notice preview plus a bounded voice-health read. The health read returns the admission row id and does not return the admission correlation token. Both functions are VOLATILE because they call `admin_session_v1`, which updates `last_seen_at`. PostgREST would reject that update inside a STABLE function. It does not approve the template, activate dispatch, or send mail.
 
 - 37021 bytes
 - MD5 `bcb6d69342909a0212bce6d4b098848c`
 - SHA-256 `912e6ec75bfa93c42e5a9af5d1454193cfbc73266e86b42ad0093a4c96ee9347`
-- `containsDataChange` false. `appliedToDev` false in this repository manifest. Not safe to replay.
+- `containsDataChange` false. `appliedToDev` true. Not safe to replay. Applied on canonical DEV as of 25 December 2026. Do not replay. See `docs/admin/telloya-canonical-dev-ledger.md`.
 
 The DEV mail link checker in this file is the current function from `20261205010000_telloya_operational_call_integration_v1.sql`, plus one `TELLOYA_TEST_SUMMARY` rule. Offer and enquiry mail keep their existing link rules. The test-summary claim is an extra branch on the existing claim, candidate, and provider-attempt functions. It is not a general template bypass.
 

@@ -1,6 +1,8 @@
 # Telloya connection agreement — owner-approved, source-only
 
-Status: **APPROVED** as `TELLOYA-REVIEW-2026-12-20-C`. Source-only until applied. Do not apply `20261220210000_telloya_connection_agreement_v1.sql` to DEV or Production from this change. Do not change `TELLOYA-REVIEW-2026-11-28-B`. Do not alter already issued or accepted offers.
+Current verified state (25 December 2026): `20261220210000` is applied on canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay this file. Do not apply it to Production. The historical PR instruction below is provenance from before that apply.
+
+Status: **APPROVED** as `TELLOYA-REVIEW-2026-12-20-C`. Historical PR instruction: source-only until applied. Do not replay `20261220210000_telloya_connection_agreement_v1.sql` on DEV or apply it to Production from this change. Do not change `TELLOYA-REVIEW-2026-11-28-B`. Do not alter already issued or accepted offers.
 
 Historic customers continue to accept the hosted 28 November 2026 agreement, including the exact `forwarding_duty` confirmation. Connection-specific consent (`connection_duty`) is used only after this file is applied **and** a **new** issued offer is bound to `-C`.
 
@@ -27,7 +29,7 @@ In-repo snapshot: `lib/commercial/telloya-hosted-approved-agreement.ts`. This is
 - Amended sections only: **2, 3, 4, 5 and 8**
 - Unchanged: formation (1), cancellation and refunds (6), availability (7), privacy (9), confidentiality (10), liability (11), law (12)
 - Wording: `lib/commercial/telloya-proposed-connection-agreement.ts`
-- Migration: `supabase/migrations/20261220210000_telloya_connection_agreement_v1.sql` (`containsDataChange: true`, `appliedToDev: false`)
+- Migration: `supabase/migrations/20261220210000_telloya_connection_agreement_v1.sql` (`containsDataChange: true`, `appliedToDev: true`; do not replay)
 
 Approved confirmation keys: `business_authority`, `recurring_payment`, `connection_duty`. Live `-B` keys stay `business_authority`, `recurring_payment`, `forwarding_duty`.
 

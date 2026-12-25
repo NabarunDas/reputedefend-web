@@ -7,12 +7,85 @@
  * migration and never repairs history. It fails closed: when remote history is
  * missing or unreadable the result is `blocked`, never `clean`, because an
  * unverified chain is not a verified one.
+ *
+ * Canonical DEV (`zxrpyhqjlkkyjphctiam`) may contain exactly one extra hosted
+ * row that is not a repository migration: `20261223232003`
+ * `dev_only_mail_scheduler_extensions`. That row is recognised only when the
+ * caller identifies that project. It is not a generic unknown-remote exception.
+ * Production, legacy DEV, local rehearsals, unknown environments, wrong
+ * versions or names, duplicates, and replay attempts remain fail-closed.
  */
 
+import {
+  CANONICAL_DEV,
+  DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
+  HISTORICAL_PRODUCTION_HEAD,
+  LEGACY_DEV,
+} from "./canonical-dev"
 import { manifestFilenames, migrationChain } from "./manifest"
 
 /** One row of `supabase migration list`, as transcribed by an operator. */
 export type RemoteMigration = { version: string; name: string }
+
+/**
+ * Which hosted (or local) ledger a remote history transcription belongs to.
+ * The DEV-only infrastructure row is recognised only for canonical DEV with
+ * the exact project ref. Unknown or omitted environments stay fail-closed.
+ */
+export type HistoryEnvironmentKind = "canonical_dev" | "legacy_dev" | "production" | "local_rehearsal"
+
+export type HistoryEnvironment = {
+  kind: HistoryEnvironmentKind
+  projectRef?: string
+}
+
+export const CANONICAL_DEV_HISTORY_ENVIRONMENT = {
+  kind: "canonical_dev",
+  projectRef: CANONICAL_DEV.projectRef,
+} as const satisfies HistoryEnvironment
+
+export const LEGACY_DEV_HISTORY_ENVIRONMENT = {
+  kind: "legacy_dev",
+  projectRef: LEGACY_DEV.projectRef,
+} as const satisfies HistoryEnvironment
+
+export const PRODUCTION_HISTORY_ENVIRONMENT = {
+  kind: "production",
+  projectRef: HISTORICAL_PRODUCTION_HEAD.projectRef,
+} as const satisfies HistoryEnvironment
+
+export const LOCAL_REHEARSAL_HISTORY_ENVIRONMENT = {
+  kind: "local_rehearsal",
+} as const satisfies HistoryEnvironment
+
+const AUTHORISED_INFRASTRUCTURE: RemoteMigration = {
+  version: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version,
+  name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name,
+}
+
+export function isAuthorisedCanonicalDevInfrastructureEntry(row: RemoteMigration): boolean {
+  return row.version === AUTHORISED_INFRASTRUCTURE.version && row.name === AUTHORISED_INFRASTRUCTURE.name
+}
+
+export function environmentAllowsCanonicalDevInfrastructure(environment: HistoryEnvironment | undefined): boolean {
+  return environment?.kind === "canonical_dev" && environment.projectRef === CANONICAL_DEV.projectRef
+}
+
+function recognisedCanonicalDevInfrastructure(
+  row: RemoteMigration,
+  environment: HistoryEnvironment | undefined,
+  alreadyRecognised: boolean,
+): boolean {
+  return (
+    !alreadyRecognised
+    && environmentAllowsCanonicalDevInfrastructure(environment)
+    && isAuthorisedCanonicalDevInfrastructureEntry(row)
+  )
+}
+
+function isDevOnlyInfrastructureCandidate(version: string, name: string): boolean {
+  return version === AUTHORISED_INFRASTRUCTURE.version || name === AUTHORISED_INFRASTRUCTURE.name
+}
 
 export type HistoryFindingCode =
   | "remote_history_unavailable"
@@ -51,6 +124,13 @@ export type HistoryInput = {
   remote: readonly RemoteMigration[] | null
   /** Migrations an operator proposes to apply next. */
   candidates?: readonly string[]
+  /**
+   * Hosted project this remote history was transcribed from. Omit for a
+   * local rehearsal of the repository chain. The DEV-only infrastructure
+   * exception is granted only when this identifies canonical DEV
+   * (`zxrpyhqjlkkyjphctiam`) exactly.
+   */
+  environment?: HistoryEnvironment
 }
 
 /** `20261001175315_google_integration_readiness_v1.sql` -> `google_integration_readiness_v1`. */
@@ -195,9 +275,14 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
   }
 
   const appliedVersions = new Set(migrationChain.filter(entry => entry.appliedToDev).map(entry => entry.version))
+  let recognisedInfrastructure = false
   for (const row of remote) {
     if (appliedVersions.has(row.version)) continue
     if (repoFiles.some(filename => logicalName(filename) === row.name)) continue
+    if (recognisedCanonicalDevInfrastructure(row, input.environment, recognisedInfrastructure)) {
+      recognisedInfrastructure = true
+      continue
+    }
     findings.push(finding(
       "remote_not_in_repo",
       `remote history contains ${row.version} ${row.name}, which the repository does not provide`,
@@ -220,7 +305,14 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
   for (const candidate of input.candidates ?? []) {
     const version = migrationVersion(candidate)
     const name = logicalName(candidate)
-    if (appliedVersions.has(version) || remote.some(row => row.version === version || row.name === name)) {
+    if (isDevOnlyInfrastructureCandidate(version, name)) {
+      findings.push(finding(
+        "replay_of_applied_migration",
+        `${candidate} is DEV-only infrastructure provenance (${AUTHORISED_INFRASTRUCTURE.version} ${AUTHORISED_INFRASTRUCTURE.name}) and must not be replayed or added to any migration chain`,
+        version,
+        name,
+      ))
+    } else if (appliedVersions.has(version) || remote.some(row => row.version === version || row.name === name)) {
       findings.push(finding(
         "replay_of_applied_migration",
         `${candidate} is already applied; replaying it is never permitted`,

@@ -1,6 +1,6 @@
 # Telloya operational E2E, DEV mail parity, and email brand
 
-Source-only. Do not apply `20261223200000_telloya_operational_e2e_v1.sql` to hosted DEV or Production from this PR. Do not merge, change provider routing, or send previously delivered snapshots.
+Historical PR instruction: this file was source-only at authoring. Independently verified applied on canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`) on 25 December 2026. Do not replay. Do not apply to Production. Do not change provider routing or send previously delivered snapshots. See `docs/admin/telloya-canonical-dev-ledger.md`.
 
 ## Change summary
 
@@ -17,7 +17,7 @@ Source-only. Do not apply `20261223200000_telloya_operational_e2e_v1.sql` to hos
 ## Migration
 
 File: `supabase/migrations/20261223200000_telloya_operational_e2e_v1.sql`  
-`appliedToDev`: false. Contains DML (legacy hold snapshot, DRAFT activation template v2). Safe to replay: false.  
+`appliedToDev`: true. Contains DML (legacy hold snapshot, DRAFT activation template v2). Safe to replay: false. Applied once to canonical DEV. Do not replay.  
 Hashes: 171456 bytes, md5 `dd1049bec15ef8769e5a099ffd7875b7`, sha256 `3af68bc1bcf0ac5cdd87f8c35e67b610efc08c9b470080348fd7ac94364c67bd`.
 
 Prerequisites after independent review, on DEV only:

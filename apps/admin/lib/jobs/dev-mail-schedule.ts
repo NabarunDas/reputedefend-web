@@ -27,7 +27,13 @@ export type DevMailScheduleAssessment = {
   reason: "github_schedule_refused" | "database_recovery" | "wrong_default_branch"
 }
 
-/** A cron key in the workflow is refused. Recovery stays in the database. */
+/**
+ * A cron key in the workflow is refused. Recovery stays in the database.
+ * Hosted canonical DEV installation is recorded separately in
+ * apps/admin/lib/recovery/canonical-dev.ts and is not proven by this GitHub
+ * workflow check. Successful cron execution does not prove delivery of every
+ * queued email.
+ */
 export function observeDevMailWorkflow(
   source: string,
   placement: { defaultBranch: string; onDefaultBranch: boolean },

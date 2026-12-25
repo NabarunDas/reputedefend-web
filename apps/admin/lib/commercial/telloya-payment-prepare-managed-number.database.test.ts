@@ -8,7 +8,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform } from "../recovery/harness"
-import { pendingMigrations } from "../recovery/manifest"
+import { migrationHead, pendingMigrations } from "../recovery/manifest"
 import { syntheticPurchasingEstablishmentSql } from "./purchasing-establishment.fixture"
 import { installTelloyaCatalogueFixture } from "./telloya-catalogue.fixture"
 
@@ -424,9 +424,10 @@ function invoiceFacts(options: {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
-  expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
-  expect(pendingMigrations().at(-1)?.containsDataChange).toBe(false)
+  expect(pendingMigrations()).toEqual([])
+  expect(migrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(true)
+  expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

@@ -1,0 +1,168 @@
+import { readdirSync } from "node:fs"
+import { describe, expect, it } from "vitest"
+import { assessDevMailSchedule, observeDevMailWorkflow } from "../jobs/dev-mail-schedule"
+import { item, adminAccessBlockers, activationBlockers } from "../release/readiness"
+import {
+  CANONICAL_DEV_HISTORY_ENVIRONMENT,
+  logicalName,
+  mayApplyMigrations,
+  validateMigrationHistory,
+} from "./history"
+import {
+  appliedMigrationHead,
+  findMigration,
+  manifestFilenames,
+  migrationChain,
+  migrationHead,
+  pendingMigrations,
+} from "./manifest"
+import {
+  CANONICAL_DEV,
+  CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT,
+  CANONICAL_DEV_LEDGER,
+  CANONICAL_DEV_MAIL_SCHEDULER,
+  CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT,
+  CANONICAL_DEV_TURNSTILE,
+  DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
+  HISTORICAL_PRODUCTION_HEAD,
+  hostedDevMailScheduleReady,
+  LEGACY_DEV,
+} from "./canonical-dev"
+
+const repositoryFilenames = readdirSync(new URL("../../../../supabase/migrations/", import.meta.url))
+  .filter(name => name.endsWith(".sql"))
+  .sort()
+
+describe("canonical DEV identification", () => {
+  it("names profilerelaunch-clean-dev as the active target of the three develop Preview apps", () => {
+    expect(CANONICAL_DEV.projectName).toBe("profilerelaunch-clean-dev")
+    expect(CANONICAL_DEV.projectRef).toBe("zxrpyhqjlkkyjphctiam")
+    expect([...CANONICAL_DEV.vercelDevelopPreviewApps]).toEqual([
+      "telloya-marketing",
+      "profilerelaunch-admin",
+      "profilerelaunch-customer",
+    ])
+    expect(LEGACY_DEV.projectRef).toBe("rmzozuiamjcclvtgutgd")
+    expect(LEGACY_DEV.note).toContain("Not the current target")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain(CANONICAL_DEV.projectRef)
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain(LEGACY_DEV.projectRef)
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("legacy DEV project")
+  })
+})
+
+describe("canonical DEV ledger reconciliation", () => {
+  it("accounts for every repository migration version and keeps the extra hosted entry out of the chain", () => {
+    expect(repositoryFilenames).toHaveLength(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount)
+    expect(migrationChain).toHaveLength(189)
+    expect(migrationChain.map(entry => entry.filename)).toEqual(repositoryFilenames)
+    expect(migrationChain.every(entry => entry.appliedToDev)).toBe(true)
+    expect(pendingMigrations()).toEqual([])
+    expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
+    expect(appliedMigrationHead.version).toBe(migrationHead.version)
+    expect(migrationHead.appliedToDev).toBe(true)
+    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(
+      CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount + 1,
+    )
+    expect(DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.inRepositoryMigrationChain).toBe(false)
+    expect(findMigration(`${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_dev_only_mail_scheduler_extensions.sql`)).toBeNull()
+    expect(migrationChain.some(entry => entry.version === DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version)).toBe(false)
+    const canonicalRemote = [
+      ...migrationChain.map(entry => ({ version: entry.version, name: logicalName(entry.filename) })),
+      { version: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version, name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name },
+    ].sort((left, right) => left.version.localeCompare(right.version))
+    const canonicalHistory = validateMigrationHistory({
+      repoFilenames: manifestFilenames(),
+      remote: canonicalRemote,
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(canonicalRemote).toHaveLength(190)
+    expect(canonicalHistory.status).toBe("clean")
+    expect(mayApplyMigrations(canonicalHistory)).toBe(true)
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
+    for (const version of CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions) {
+      expect(findMigration(migrationChain.find(entry => entry.version === version)!.filename)?.appliedToDev).toBe(true)
+    }
+  })
+
+  it("records the extra hosted ledger entry as DEV-only infrastructure provenance", () => {
+    expect(DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY).toEqual({
+      version: "20261223232003",
+      name: "dev_only_mail_scheduler_extensions",
+      inRepositoryMigrationChain: false,
+      statements: [
+        "create extension if not exists pg_cron with schema pg_catalog;",
+        "create extension if not exists pg_net with schema extensions;",
+      ],
+      purpose: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.purpose,
+    })
+    expect(DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.purpose).toContain("Not in supabase/migrations")
+    expect(DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.purpose).toContain("Not part of the production migration chain")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("20261223232003")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Do not add that extra entry to the production migration chain")
+  })
+
+  it("keeps Production evidence separate from the canonical DEV ledger", () => {
+    expect(HISTORICAL_PRODUCTION_HEAD.projectRef).toBe("cxwwekdzkkjjbiyofrov")
+    expect(HISTORICAL_PRODUCTION_HEAD.version).toBe("20261014170000")
+    expect(HISTORICAL_PRODUCTION_HEAD.name).toBe("evidence_content_sha256_v1")
+    expect(HISTORICAL_PRODUCTION_HEAD.independentlyQueriedThisReview).toBe(false)
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Production was not independently queried on 2026-12-25")
+    expect(item("supabase.applied-head")?.verification).toContain("when Production is next independently queried")
+    expect(item("supabase.applied-head")?.stopCondition).toContain("authorised historical baseline 20261014170000")
+    expect(item("supabase.applied-head")?.evidence).toContain("provenance, not the active gate")
+  })
+})
+
+describe("canonical DEV mail scheduler", () => {
+  it("records the independently verified hosted job without treating GitHub cron as the recovery path", () => {
+    expect(hostedDevMailScheduleReady()).toBe(true)
+    expect(CANONICAL_DEV_MAIL_SCHEDULER.jobName).toBe("dev-mail-dispatch-recovery")
+    expect(CANONICAL_DEV_MAIL_SCHEDULER.schedule).toBe("*/5 * * * *")
+    expect(CANONICAL_DEV_MAIL_SCHEDULER.status).toBe("Active")
+    expect(CANONICAL_DEV_MAIL_SCHEDULER.pgCronEnabled).toBe(true)
+    expect(CANONICAL_DEV_MAIL_SCHEDULER.pgNetEnabled).toBe(true)
+    expect(CANONICAL_DEV_MAIL_SCHEDULER.caveat).toContain("does not prove delivery")
+    expect(CANONICAL_DEV_MAIL_SCHEDULER.doNotRecreateOrReschedule).toBe(true)
+    expect(item("email.dev-mail-schedule")?.status).toBe("READY")
+    expect(item("email.dev-mail-schedule")?.requirement).toBe(CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT)
+    expect(item("email.dev-mail-schedule")?.requirement).toContain("not a GitHub Actions schedule")
+    expect(item("email.dev-mail-schedule")?.evidence).toContain("not_needed")
+    expect(item("email.dev-mail-schedule")?.evidence).toContain("assessDevMailSchedule()")
+    expect(item("email.dev-mail-schedule")?.requiredBeforeActivationOf).toEqual([])
+    expect(assessDevMailSchedule(observeDevMailWorkflow("on:\n  workflow_dispatch:\n", { defaultBranch: "main", onDefaultBranch: true }))).toEqual({
+      scheduled: false,
+      reason: "database_recovery",
+    })
+  })
+})
+
+describe("canonical DEV telephony and Turnstile are not implementation defects", () => {
+  it("records routine DEV testing configuration separately from production release decisions", () => {
+    expect(CANONICAL_DEV_TURNSTILE.widgetsConfiguredAndOwnerTested).toBe(true)
+    expect(CANONICAL_DEV_TURNSTILE.afterTestDevelopPreviewFlags).toEqual({
+      TELLOYA_TURNSTILE_ENABLED: false,
+      ADMIN_TURNSTILE_ENABLED: false,
+      CUSTOMER_TURNSTILE_ENABLED: false,
+    })
+    expect(CANONICAL_DEV_TURNSTILE.inboundAdmissionDevelopPreview.TELLOYA_INBOUND_ADMISSION_ENABLED).toBe(true)
+    expect(CANONICAL_DEV_TURNSTILE.note).toContain("not outstanding implementation defects")
+    expect(CANONICAL_DEV_TURNSTILE.note).toContain("separate release decisions")
+  })
+})
+
+describe("production release controls stay fail-closed", () => {
+  it("does not weaken Admin production access blockers or capability activation gates", () => {
+    expect(adminAccessBlockers().map(entry => entry.id).sort()).toEqual([
+      "email.auth-otp",
+      "vercel.admin-project-and-domain",
+      "vercel.environment-contract",
+    ])
+    expect(item("stripe.commercial-decisions")?.status).toBe("BLOCKED")
+    expect(item("guard.operating-decisions")?.status).toBe("BLOCKED")
+    expect(item("supabase.recovery-rehearsal")?.status).toBe("DEFERRED")
+    expect(activationBlockers("outgoing_mail").map(entry => entry.id)).not.toContain("email.dev-mail-schedule")
+    expect(item("email.dev-mail-schedule")?.requiredBeforeAdminProductionAccess).toBe(false)
+    expect(item("supabase.applied-head")?.stopCondition).toContain("Never replay an applied migration")
+  })
+})

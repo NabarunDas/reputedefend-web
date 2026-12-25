@@ -1,19 +1,40 @@
 import { describe, expect, it } from "vitest"
+import {
+  CANONICAL_DEV,
+  DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
+  HISTORICAL_PRODUCTION_HEAD,
+  LEGACY_DEV,
+} from "./canonical-dev"
 import { manifestFilenames, migrationChain } from "./manifest"
-import { logicalName, mayApplyMigrations, migrationVersion, validateMigrationHistory, type RemoteMigration } from "./history"
+import {
+  CANONICAL_DEV_HISTORY_ENVIRONMENT,
+  LEGACY_DEV_HISTORY_ENVIRONMENT,
+  LOCAL_REHEARSAL_HISTORY_ENVIRONMENT,
+  PRODUCTION_HISTORY_ENVIRONMENT,
+  logicalName,
+  mayApplyMigrations,
+  migrationVersion,
+  validateMigrationHistory,
+  type RemoteMigration,
+} from "./history"
 
 const repoFilenames = manifestFilenames()
 const appliedChain = migrationChain.filter(entry => entry.appliedToDev)
-// This validator fixture models the complete applied manifest, not a literal
-// copy of live DEV migration history. Live DEV is still missing the three
-// initial foundation entries tracked in issue #190. The synthetic chain ends
-// at a synthetic DEV ledger head 20261130140000 for this fixture. The verified live ledger
-// now has 181 entries ending at 20261224180000. Repository migration head is 20261225240000. 20261224200000, 20261225120000, 20261225140000, 20261225160000, 20261225180000, 20261225200000, 20261225220000 and 20261225240000 are pending and are not applied. 20261224180000 is applied and must not be replayed. 20261213210000 is applied and must not be replayed. 20261212150000 is applied and must not be replayed. 20261211210000 is applied and must not be replayed. 20261211160000 is applied and must not be replayed. 20261209140000, 20261209160000, 20261210120000 and 20261210140000 are applied and must not be replayed. 20261208120000 is applied exactly once and must not be replayed. 20261207180000 is applied exactly once and must not be replayed. This synthetic chain includes
-// the three foundation files, so it is longer than the live ledger. The
-// invitation file is applied and must not be replayed. Do not apply it to
-// Production. The products projection file remains applied and must not be
-// replayed. Production remains at SEC-08 and is NOT represented by this
-// synthetic ledger.
+const infrastructureRemote: RemoteMigration = {
+  version: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version,
+  name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name,
+}
+const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name}.sql`
+// This validator fixture models the complete applied repository chain (189
+// versions, including the three foundation files). That is the correct remote
+// history for a local rehearsal. Current canonical DEV
+// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 189
+// repository versions plus the separate DEV-only infrastructure row
+// 20261223232003, which is not in this synthetic chain. Historical
+// profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
+// is not the current canonical DEV database. pendingMigrations() is empty.
+// 20261224180000 is applied and must not be replayed. Production remains at
+// SEC-08 and is NOT represented by this synthetic ledger.
 const healthyRemote: RemoteMigration[] = appliedChain.map(entry => ({
   version: entry.version,
   name: logicalName(entry.filename),
@@ -34,8 +55,8 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.filename)).toEqual(["20261224200000_telloya_service_lifecycle_v1.sql", "20261225120000_telloya_managed_routing_admit_v1.sql", "20261225140000_telloya_managed_routing_settlement_v1.sql", "20261225160000_telloya_managed_routing_admission_bind_v1.sql", "20261225180000_telloya_managed_routing_provider_verify_v1.sql", "20261225200000_telloya_managed_routing_journey_v1.sql", "20261225220000_telloya_managed_routing_progress_v1.sql", "20261225240000_telloya_managed_activation_journey_v1.sql"])
-    expect(healthyRemote.slice(-40).map(entry => entry.version)).toEqual([
+    expect(pending).toEqual([])
+    expect(healthyRemote.slice(-48).map(entry => entry.version)).toEqual([
       "20261205010000",
       "20261207010000",
       "20261207120000",
@@ -76,165 +97,205 @@ describe("the migration history validator", () => {
       "20261223210000",
       "20261224120000",
       "20261224180000",
+      "20261224200000",
+      "20261225120000",
+      "20261225140000",
+      "20261225160000",
+      "20261225180000",
+      "20261225200000",
+      "20261225220000",
+      "20261225240000",
     ])
-    const priorApplied = healthyRemote.slice(0, -40)
+    const priorApplied = healthyRemote.slice(0, -48)
     expect(healthyRemote.at(-1)).toEqual({
+      version: "20261225240000",
+      name: "telloya_managed_activation_journey_v1",
+    })
+    expect(healthyRemote.at(-2)).toEqual({
+      version: "20261225220000",
+      name: "telloya_managed_routing_progress_v1",
+    })
+    expect(healthyRemote.at(-3)).toEqual({
+      version: "20261225200000",
+      name: "telloya_managed_routing_journey_v1",
+    })
+    expect(healthyRemote.at(-4)).toEqual({
+      version: "20261225180000",
+      name: "telloya_managed_routing_provider_verify_v1",
+    })
+    expect(healthyRemote.at(-5)).toEqual({
+      version: "20261225160000",
+      name: "telloya_managed_routing_admission_bind_v1",
+    })
+    expect(healthyRemote.at(-6)).toEqual({
+      version: "20261225140000",
+      name: "telloya_managed_routing_settlement_v1",
+    })
+    expect(healthyRemote.at(-7)).toEqual({
+      version: "20261225120000",
+      name: "telloya_managed_routing_admit_v1",
+    })
+    expect(healthyRemote.at(-8)).toEqual({
+      version: "20261224200000",
+      name: "telloya_service_lifecycle_v1",
+    })
+    expect(healthyRemote.at(-9)).toEqual({
       version: "20261224180000",
       name: "telloya_e2e_remediation_v1",
     })
-    expect(healthyRemote.at(-2)).toEqual({
+    expect(healthyRemote.at(-10)).toEqual({
       version: "20261224120000",
       name: "telloya_operational_inbound_caller_v1",
     })
-    expect(healthyRemote.at(-3)).toEqual({
+    expect(healthyRemote.at(-11)).toEqual({
       version: "20261223210000",
       name: "telloya_activation_lifecycle_v1",
     })
-    expect(healthyRemote.at(-4)).toEqual({
+    expect(healthyRemote.at(-12)).toEqual({
       version: "20261223200000",
       name: "telloya_operational_e2e_v1",
     })
-    expect(healthyRemote.at(-5)).toEqual({
+    expect(healthyRemote.at(-13)).toEqual({
       version: "20261223180000",
       name: "telloya_receptionist_reapproval_v1",
     })
-    expect(healthyRemote.at(-6)).toEqual({
+    expect(healthyRemote.at(-14)).toEqual({
       version: "20261223140000",
       name: "telloya_customer_journey_polish_v1",
     })
-    expect(healthyRemote.at(-7)).toEqual({
+    expect(healthyRemote.at(-15)).toEqual({
       version: "20261223120000",
       name: "telloya_setup_activation_readiness_v1",
     })
-    expect(healthyRemote.at(-8)).toEqual({
+    expect(healthyRemote.at(-16)).toEqual({
       version: "20261222210000",
       name: "telloya_dev_test_number_release_v1",
     })
-    expect(healthyRemote.at(-9)).toEqual({
+    expect(healthyRemote.at(-17)).toEqual({
       version: "20261222180000",
       name: "telloya_mbn_provisioning_progress_v1",
     })
-    expect(healthyRemote.at(-10)).toEqual({
+    expect(healthyRemote.at(-18)).toEqual({
       version: "20261222120000",
       name: "telloya_setup_defect_remediation_v1",
     })
-    expect(healthyRemote.at(-11)).toEqual({
+    expect(healthyRemote.at(-19)).toEqual({
       version: "20261221180000",
       name: "telloya_post_payment_setup_v1",
     })
-    expect(healthyRemote.at(-12)).toEqual({
+    expect(healthyRemote.at(-20)).toEqual({
       version: "20261221140000",
       name: "telloya_payment_prepare_managed_number_v1",
     })
-    expect(healthyRemote.at(-13)).toEqual({
+    expect(healthyRemote.at(-21)).toEqual({
       version: "20261221120000",
       name: "telloya_issued_offer_revision_v1",
     })
-    expect(healthyRemote.at(-14)).toEqual({
+    expect(healthyRemote.at(-22)).toEqual({
       version: "20261220210000",
       name: "telloya_connection_agreement_v1",
     })
-    expect(healthyRemote.at(-15)).toEqual({
+    expect(healthyRemote.at(-23)).toEqual({
       version: "20261220200000",
       name: "customer_offer_eligibility_managed_number_v1",
     })
-    expect(healthyRemote.at(-16)).toEqual({
+    expect(healthyRemote.at(-24)).toEqual({
       version: "20261220190000",
       name: "telloya_offer_mail_managed_number_v1",
     })
-    expect(healthyRemote.at(-17)).toEqual({
+    expect(healthyRemote.at(-25)).toEqual({
       version: "20261220180000",
       name: "telloya_prepare_offer_managed_number_v1",
     })
-    expect(healthyRemote.at(-18)).toEqual({
+    expect(healthyRemote.at(-26)).toEqual({
       version: "20261220120000",
       name: "telloya_offer_email_managed_number_v1",
     })
-    expect(healthyRemote.at(-19)).toEqual({
+    expect(healthyRemote.at(-27)).toEqual({
       version: "20261219180000",
       name: "telloya_enquiry_connection_preference_v1",
     })
-    expect(healthyRemote.at(-20)).toEqual({
+    expect(healthyRemote.at(-28)).toEqual({
       version: "20261218230000",
       name: "telloya_managed_business_number_v1",
     })
-    expect(healthyRemote.at(-21)).toEqual({
+    expect(healthyRemote.at(-29)).toEqual({
       version: "20261214120000",
       name: "commercial_subscription_lifecycle_reads_v1",
     })
-    expect(healthyRemote.at(-22)).toEqual({
+    expect(healthyRemote.at(-30)).toEqual({
       version: "20261214000000",
       name: "telloya_setup_handover_projection_v1",
     })
-    expect(healthyRemote.at(-23)).toEqual({
+    expect(healthyRemote.at(-31)).toEqual({
       version: "20261213210000",
       name: "telloya_operational_mvp_v1",
     })
-    expect(healthyRemote.at(-24)).toEqual({
+    expect(healthyRemote.at(-32)).toEqual({
       version: "20261213000000",
       name: "telloya_connection_preparation_contract_v1",
     })
-    expect(healthyRemote.at(-25)).toEqual({
+    expect(healthyRemote.at(-33)).toEqual({
       version: "20261212230000",
       name: "telloya_connection_preparation_form_v1",
     })
-    expect(healthyRemote.at(-26)).toEqual({
+    expect(healthyRemote.at(-34)).toEqual({
       version: "20261212150000",
       name: "telloya_activation_readiness_v1",
     })
-    expect(healthyRemote.at(-27)).toEqual({
+    expect(healthyRemote.at(-35)).toEqual({
       version: "20261211210000",
       name: "telloya_operational_admission_v1",
     })
-    expect(healthyRemote.at(-28)).toEqual({
+    expect(healthyRemote.at(-36)).toEqual({
       version: "20261211160000",
       name: "telloya_completed_call_metering_v1",
     })
-    expect(healthyRemote.at(-29)).toEqual({
+    expect(healthyRemote.at(-37)).toEqual({
       version: "20261210140000",
       name: "telloya_test_notice_presentation_v1",
     })
-    expect(healthyRemote.at(-30)).toEqual({
+    expect(healthyRemote.at(-38)).toEqual({
       version: "20261210120000",
       name: "telloya_operational_rpc_names_v1",
     })
-    expect(healthyRemote.at(-31)).toEqual({
+    expect(healthyRemote.at(-39)).toEqual({
       version: "20261209160000",
       name: "telloya_voice_operations_v1",
     })
-    expect(healthyRemote.at(-32)).toEqual({
+    expect(healthyRemote.at(-40)).toEqual({
       version: "20261209140000",
       name: "telloya_customer_experience_v1",
     })
-    expect(healthyRemote.at(-33)).toEqual({
+    expect(healthyRemote.at(-41)).toEqual({
       version: "20261208210000",
       name: "telloya_connection_readiness_v1",
     })
-    expect(healthyRemote.at(-34)).toEqual({
+    expect(healthyRemote.at(-42)).toEqual({
       version: "20261208180000",
       name: "telloya_customer_demonstration_v1",
     })
-    expect(healthyRemote.at(-35)).toEqual({
+    expect(healthyRemote.at(-43)).toEqual({
       version: "20261208150000",
       name: "telloya_completed_test_restore_v1",
     })
-    expect(healthyRemote.at(-36)).toEqual({
+    expect(healthyRemote.at(-44)).toEqual({
       version: "20261208120000",
       name: "telloya_unconnected_test_recovery_v1",
     })
-    expect(healthyRemote.at(-37)).toEqual({
+    expect(healthyRemote.at(-45)).toEqual({
       version: "20261207180000",
       name: "telloya_allocation_projection_lifecycle_v1",
     })
-    expect(healthyRemote.at(-38)).toEqual({
+    expect(healthyRemote.at(-46)).toEqual({
       version: "20261207120000",
       name: "telloya_setup_handover_v1",
     })
-    expect(healthyRemote.at(-39)).toEqual({
+    expect(healthyRemote.at(-47)).toEqual({
       version: "20261207010000",
       name: "commercial_quantity_trigger_definer_v1",
     })
-    expect(healthyRemote.at(-40)).toEqual({
+    expect(healthyRemote.at(-48)).toEqual({
       version: "20261205010000",
       name: "telloya_operational_call_integration_v1",
     })
@@ -792,5 +853,146 @@ describe("the migration history validator", () => {
   it("derives a version and a logical name from a filename", () => {
     expect(migrationVersion("20261001175315_google_integration_readiness_v1.sql")).toBe("20261001175315")
     expect(logicalName("20261001175315_google_integration_readiness_v1.sql")).toBe("google_integration_readiness_v1")
+  })
+})
+
+function withInfrastructure(remote: readonly RemoteMigration[], extra: RemoteMigration = infrastructureRemote): RemoteMigration[] {
+  return [...remote, extra].sort((left, right) => left.version.localeCompare(right.version))
+}
+
+describe("canonical DEV infrastructure ledger recognition", () => {
+  it("accepts the 190-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
+    const remote = withInfrastructure(healthyRemote)
+    expect(remote).toHaveLength(190)
+    expect(remote.filter(row => row.version === infrastructureRemote.version)).toEqual([infrastructureRemote])
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote,
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(CANONICAL_DEV_HISTORY_ENVIRONMENT.projectRef).toBe("zxrpyhqjlkkyjphctiam")
+    expect(CANONICAL_DEV.projectRef).toBe("zxrpyhqjlkkyjphctiam")
+    expect(result.status).toBe("clean")
+    expect(result.findings).toEqual([])
+    expect(mayApplyMigrations(result)).toBe(true)
+  })
+
+  it("keeps the 189-entry repository chain valid for a local rehearsal", () => {
+    expect(healthyRemote).toHaveLength(189)
+    expect(healthyRemote.some(row => row.version === infrastructureRemote.version)).toBe(false)
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: healthyRemote,
+      environment: LOCAL_REHEARSAL_HISTORY_ENVIRONMENT,
+    })
+    expect(result.status).toBe("clean")
+    expect(result.findings).toEqual([])
+    expect(mayApplyMigrations(result)).toBe(true)
+  })
+
+  it("rejects an unexpected remote migration even on canonical DEV", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote, { version: "20261002090000", name: "applied_out_of_band_v1" }),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(result.status).toBe("diverged")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("rejects an authorised-looking row with the wrong name", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote, { version: infrastructureRemote.version, name: "unrelated_extension_install" }),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("rejects an authorised-looking row with the wrong version", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote, { version: "20261223232004", name: infrastructureRemote.name }),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("rejects a duplicated authorised infrastructure entry", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: [...withInfrastructure(healthyRemote), infrastructureRemote],
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("duplicate_logical_migration")
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("refuses to replay the infrastructure entry on canonical DEV", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+      candidates: [infrastructureCandidate],
+    })
+    expect(codes(result)).toContain("replay_of_applied_migration")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("refuses to replay the infrastructure entry during a local rehearsal", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: healthyRemote,
+      environment: LOCAL_REHEARSAL_HISTORY_ENVIRONMENT,
+      candidates: [infrastructureCandidate],
+    })
+    expect(codes(result)).toContain("replay_of_applied_migration")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant the DEV-only exception to Production", () => {
+    expect(PRODUCTION_HISTORY_ENVIRONMENT.projectRef).toBe(HISTORICAL_PRODUCTION_HEAD.projectRef)
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: PRODUCTION_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(result.findings.some(finding => finding.version === infrastructureRemote.version && finding.name === infrastructureRemote.name)).toBe(true)
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant the DEV-only exception to legacy DEV", () => {
+    expect(LEGACY_DEV_HISTORY_ENVIRONMENT.projectRef).toBe(LEGACY_DEV.projectRef)
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: LEGACY_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant the exception when canonical_dev is claimed with the wrong project ref", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+      environment: { kind: "canonical_dev", projectRef: LEGACY_DEV.projectRef },
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not grant a generic unknown-remote exception when the environment is omitted", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: withInfrastructure(healthyRemote),
+    })
+    expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 # Telloya final Twilio E2E remediation
 
-Source-only. Do not apply `20261224180000_telloya_e2e_remediation_v1.sql` to hosted DEV or Production from this PR. Do not merge, change provider routing, or touch production. Do not dispatch an activation email.
+Historical PR instruction: this file was source-only at authoring. Independently verified applied on canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`) on 25 December 2026. Do not replay. Do not apply to Production. Do not change provider routing or dispatch an activation email. See `docs/admin/telloya-canonical-dev-ledger.md`.
 
 ABC Plumbing DEV operational inbound admission, call processing, enquiry capture, usage calculation, and automatic email delivery stay as they were after PR #638.
 
@@ -45,6 +45,4 @@ The composer still uses Telloya brand colours, typography, logo, and shared emai
 ## Migration
 
 File: `supabase/migrations/20261224180000_telloya_e2e_remediation_v1.sql`  
-`appliedToDev`: false. Contains a backfill UPDATE of legacy outbox status only. Safe to replay: false.
-
-Do not apply to hosted DEV or Production from this PR.
+`appliedToDev`: true. Contains a backfill UPDATE of legacy outbox status only. Safe to replay: false. Applied once to canonical DEV. Do not replay. Do not apply to Production.

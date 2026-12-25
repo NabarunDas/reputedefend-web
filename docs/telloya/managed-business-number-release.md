@@ -14,7 +14,7 @@ These are independent of `TELLOYA_LAUNCHED` and `TELLOYA_ENQUIRY_ENABLED`.
 
 ## Database
 
-Migration `20261218230000_telloya_managed_business_number_v1.sql` is source-only. Do not apply it to DEV or Production from this pull request.
+Migration `20261218230000_telloya_managed_business_number_v1.sql` is applied on canonical DEV as of 25 December 2026. Do not replay it. Do not apply it to Production from this document. See `docs/admin/telloya-canonical-dev-ledger.md`. Historical PR instruction: source-only at authoring.
 
 ## Stripe and billing
 

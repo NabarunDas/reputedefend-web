@@ -22,8 +22,8 @@ A billing event does not turn voice or Guard live. Admission suspension is the e
 - MD5 `48a18fd3b36bbdaf054bf9d2a69e563e`
 - SHA-256 `ca4c810f4210611f8a69488893d2209b93f635993ad9f33964c7aaab23b029cd`
 - Order: after `20261214000000_telloya_setup_handover_projection_v1.sql`
-- `containsDataChange` false. `appliedToDev` false. Not safe to replay.
-- Do not apply it to hosted DEV or Production from this runbook.
+- `containsDataChange` false. `appliedToDev` true. Not safe to replay.
+- Applied on canonical DEV as of 25 December 2026. Do not replay it. Do not apply it to Production from this runbook. See `docs/admin/telloya-canonical-dev-ledger.md`.
 
 Until that file is applied on a database, the customer billing posture read and the Admin exception read are absent, and receipt history stays on the previous initial-only contract. The payments page hides the new block when the read is missing. The Money page hides the exception panel when the read is missing. Neither page invents a paid status.
 

@@ -19,7 +19,7 @@ import {
   telloyaProposedAgreementVersionRef,
 } from "../../../../../lib/commercial/telloya-proposed-connection-agreement"
 import { applyChain, applyUpgrade, preparePlatform } from "../../../../admin/lib/recovery/harness"
-import { pendingMigrations } from "../../../../admin/lib/recovery/manifest"
+import { migrationHead, pendingMigrations } from "../../../../admin/lib/recovery/manifest"
 import { acceptOfferCommandBody } from "./accept-offer-payload"
 import { parseCommercialOfferCommandBody } from "./offer-command"
 import { parseCommercialOffer } from "./offer-types"
@@ -62,8 +62,9 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().at(-1)?.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
-  expect(pendingMigrations().at(-1)?.appliedToDev).toBe(false)
+  expect(pendingMigrations()).toEqual([])
+  expect(migrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(true)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
   await db.exec(`

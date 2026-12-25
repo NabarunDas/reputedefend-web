@@ -1,17 +1,19 @@
 # Issued offer display and revision workflow (ChatGPT checklist)
 
-Cursor delivers code, tests, CI, and screenshots only. Do **not** apply the migration to hosted DEV or Production from this pull request. Do **not** enable feature flags.
+Current verified state (25 December 2026): `20261221120000` is applied on canonical DEV `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). `pendingMigrations()` is empty. See `docs/admin/telloya-canonical-dev-ledger.md`. Do not replay this file. Do not apply it to Production. The historical PR instruction below is provenance from before that apply.
+
+Cursor delivered code, tests, CI, and screenshots only. Do **not** replay the migration on hosted DEV or Production from this document. Do **not** enable feature flags from this document.
 
 ## Migration
 
-Source-only file, unapplied:
+Applied on canonical DEV; do not replay:
 
 - File: `supabase/migrations/20261221120000_telloya_issued_offer_revision_v1.sql`
 - `containsDataChange`: false (functions and grants only)
-- `appliedToDev`: false
-- Do **not** apply to DEV or Production from this change
+- `appliedToDev`: true
+- Do **not** replay on DEV or apply to Production from this change
 
-After a later owner-approved apply: set manifest `appliedToDev: true`, clear this filename from `pendingMigrations()`, and advance readiness/cutover strings to the new DEV ledger head.
+Historical PR instruction: after owner-approved apply, set manifest `appliedToDev: true`, clear this filename from `pendingMigrations()`, and advance readiness/cutover strings to the new DEV ledger head. That reconciliation is complete.
 
 ## Behaviour delivered in this PR
 

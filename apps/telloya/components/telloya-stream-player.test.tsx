@@ -38,8 +38,9 @@ describe("Telloya Stream player", () => {
   it("adds a homepage preview without replacing the hero, and keeps the interactive demo", () => {
     const { unmount } = render(<HomePage />)
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Don't Let Missed Calls")
+    expect(screen.getByText("Watch the film")).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: /See Telloya in action/i })).toBeInTheDocument()
-    expect(screen.getByText("See how Telloya helps businesses respond to missed-call enquiries while they stay focused on their work.")).toBeInTheDocument()
+    expect(screen.getByText("An illustrative film of a missed-call conversation. Watching it is not a personalised demonstration.")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /Try the interactive sample/i })).toHaveAttribute("href", "/demo")
     expect(document.querySelector("source[srcset='/brand/telloya-hero-illustration-mobile.webp']")).toBeTruthy()
     expect(document.querySelector("img[src='/demo/telloya-film-poster.webp']")).toBeTruthy()

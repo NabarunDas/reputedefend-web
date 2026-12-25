@@ -811,4 +811,20 @@ describe("Telloya enquiry text entry", () => {
     expect(first.submissionKey).toMatch(/^[0-9a-f-]{36}$/i)
     expect(second.submissionKey).toBe(first.submissionKey)
   })
+
+  it("shows a preselected Managed Business Number on the first step and advice review", () => {
+    render(
+      <TelloyaEnquiryForm
+        capabilities={{ submissionEnabled: true, managedBusinessNumberEnabled: true }}
+        initialConnectionPreference="managed"
+      />,
+    )
+    expect(screen.getByRole("status")).toHaveTextContent(/Get a dedicated business number/)
+    expect(screen.getByRole("status")).toHaveTextContent(/You can change this in the next step/)
+    fireEvent.click(screen.getByRole("radio", { name: /Help me choose a plan/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    expect(screen.getByText("Connection")).toBeInTheDocument()
+    expect(screen.getAllByText(/Dedicated business number/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/interest only/).length).toBeGreaterThan(0)
+  })
 })

@@ -174,6 +174,20 @@ export type SetupAction = {
   recoveryHref: string
 }
 
+const CUSTOMER_ACTION_IDS = new Set<SetupActionId>([
+  "await_customer_confirmation",
+  "await_receptionist_approval",
+])
+
+export function setupActionActorLabel(action: SetupAction, onboardingFinished: boolean): string {
+  if (onboardingFinished) return "Telloya team — service management"
+  if (CUSTOMER_ACTION_IDS.has(action.id)) return "Customer"
+  if (action.id === "telephone_connection" && action.title === "Telephone connection verification") {
+    return "Customer configures forwarding; Telloya verifies"
+  }
+  return "Telloya team"
+}
+
 type SetupActionInput = Pick<SetupQueueItem,
   | "operationalStatus"
   | "nextAction"
@@ -631,6 +645,10 @@ function applyHistoricalOnboarding(
       } else {
         stage.note = connectionActivatedWithoutProductionForwarding(item, lane)
       }
+      continue
+    }
+    if (stage.state === "pending" && stage.note === "Not started.") {
+      stage.note = "No verification evidence is recorded for this historical step."
     }
   }
 }

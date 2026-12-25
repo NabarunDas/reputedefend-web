@@ -110,6 +110,7 @@ export default function Home() {
             <em>{hero.headlineEmphasis}</em>
           </h1>
           <p className={styles.heroSubtitle}>{hero.supporting}</p>
+          <p className={styles.heroAudience}>{hero.audience}</p>
           <p className={styles.heroCompatibility}>{homepageHeroCompatibility(managedEnabled)}</p>
           <div className={styles.heroActions}>
             <Link className={styles.primaryCta} href={hero.primaryHref}>
@@ -204,6 +205,9 @@ export default function Home() {
                 <article key={option.title} className={styles.connectionCard}>
                   <h3>{option.title}</h3>
                   <p>{option.text}</p>
+                  <Link href={option.href} className={styles.connectionCardLink}>
+                    {option.cta} <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
                 </article>
               ))}
             </div>
@@ -260,8 +264,8 @@ export default function Home() {
 
         <section id="telloya-film" className={styles.film} aria-labelledby="film-title">
           <div className={styles.sectionHeader}>
-            <div><Eyebrow>See Telloya in action</Eyebrow><h2 id="film-title">See Telloya <em>in action.</em></h2></div>
-            <p>See how Telloya helps businesses respond to missed-call enquiries while they stay focused on their work.</p>
+            <div><Eyebrow>Watch the film</Eyebrow><h2 id="film-title">See Telloya <em>in action.</em></h2></div>
+            <p>An illustrative film of a missed-call conversation. Watching it is not a personalised demonstration.</p>
           </div>
           <TelloyaStreamPlayer
             poster={{

@@ -30,7 +30,7 @@ export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?
     const bar = header?.querySelector<HTMLElement>(":scope > .container")
     if (!header || !bar) return
 
-    const visibleControls = () => [...header.querySelectorAll<HTMLElement>(".site-logo, .site-nav-link, .site-nav-account, .site-nav-cta .button-secondary, .site-nav-compact-cta, .mobile-menu-button")].filter((element) => {
+    const visibleControls = () => [...header.querySelectorAll<HTMLElement>(".site-logo, .site-nav-link, .site-nav-account, .site-nav-cta .site-nav-primary-cta, .site-nav-compact-cta, .mobile-menu-button")].filter((element) => {
       const style = getComputedStyle(element)
       const rect = element.getBoundingClientRect()
       return style.visibility !== "hidden" && rect.width > 0 && rect.height > 0
@@ -132,7 +132,7 @@ export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?
           </ul>
           <div className="site-nav-cta">
             <a href={accountHref} className="site-nav-account" rel="noopener noreferrer">{navigationContent.account.label}</a>
-            <Link href={navigationContent.cta.href} className="button-secondary">{navigationContent.cta.label}</Link>
+            <Link href={navigationContent.cta.href} className="button-primary site-nav-primary-cta">{navigationContent.cta.label}</Link>
           </div>
           <Link href={navigationContent.cta.href} className="site-nav-compact-cta" aria-label={navigationContent.cta.label}>
             Demo
@@ -160,7 +160,12 @@ export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?
           aria-label="Mobile navigation"
           inert={!mobileMenuOpen}
         >
-          <button ref={closeButtonRef} className="mobile-menu-close" onClick={closeMenu} aria-label="Close menu">×</button>
+          <div className="mobile-menu-head">
+            <Link href="/" aria-label={brandHomeLabel} className="mobile-menu-brand" onClick={closeMenu}>
+              <TelloyaLogo variant="symbol" />
+            </Link>
+            <button ref={closeButtonRef} className="mobile-menu-close" onClick={closeMenu} aria-label="Close menu">×</button>
+          </div>
           <ul className="mobile-menu-links">
             {navigationContent.main.map(item => (
               <li key={item.href}>
@@ -179,7 +184,7 @@ export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?
             <a href={accountHref} className="mobile-menu-account" rel="noopener noreferrer" onClick={closeMenu}>
               {navigationContent.account.label}
             </a>
-            <Link href={navigationContent.cta.href} className="button-secondary" onClick={closeMenu}>
+            <Link href={navigationContent.cta.href} className="button-primary site-nav-primary-cta" onClick={closeMenu}>
               {navigationContent.cta.label}
             </Link>
           </div>

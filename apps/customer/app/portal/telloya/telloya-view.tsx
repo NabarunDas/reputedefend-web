@@ -54,6 +54,38 @@ function enquiryHref(selector: string, selected: string | null) {
   return `/portal/telloya/enquiries/${selector}${locationQuery(selected)}`
 }
 
+function awaitingFollowUp(item: { reviewStatus?: string | null }): boolean {
+  return item.reviewStatus === "new" || item.reviewStatus === "reviewed"
+}
+
+function captureIncomplete(item: { incomplete?: boolean }): boolean {
+  return item.incomplete === true
+}
+
+function followUpStatusLabel(status: string | null | undefined): string {
+  if (status === "resolved") return "Resolved"
+  if (status === "reviewed") return "Reviewed"
+  if (status === "new") return "Not reviewed"
+  return "Not recorded"
+}
+
+function followUpStatusTone(status: string | null | undefined): "ready" | "neutral" | "new" {
+  if (status === "resolved") return "ready"
+  if (status === "reviewed") return "neutral"
+  return "new"
+}
+
+function EnquiryStatusPills({ item }: { item: { incomplete?: boolean; reviewStatus?: string | null } }) {
+  return (
+    <>
+      {captureIncomplete(item) ? <span className="telloya-status-pill" data-tone="warn">Capture incomplete</span> : null}
+      <span className="telloya-status-pill" data-tone={followUpStatusTone(item.reviewStatus)}>
+        {followUpStatusLabel(item.reviewStatus)}
+      </span>
+    </>
+  )
+}
+
 function pageHref(
   basePath: string,
   selected: string | null,
@@ -290,7 +322,7 @@ export function TelloyaOverviewView({
     if (left.createdAt === right.createdAt) return left.selector < right.selector ? 1 : -1
     return left.createdAt < right.createdAt ? 1 : -1
   })
-  const attentionCount = recentEnquiries.filter(item => item.incomplete).length
+  const followUpCount = recentEnquiries.filter(awaitingFollowUp).length
   const attentionKnown = data.enquiriesCaptured.state === "ready" || data.enquiriesCaptured.state === "zero"
   const maxActivity = data.activity && data.activity.length > 0
     ? Math.max(...data.activity.map(point => point.calls), 1)
@@ -346,9 +378,9 @@ export function TelloyaOverviewView({
           <small>{data.enquiriesCaptured.label}</small>
         </MetricShell>
         <MetricShell review={Boolean(review)} href={`/portal/telloya/enquiries${locationQuery(location)}`} state={attentionKnown ? "ready" : data.enquiriesCaptured.state}>
-          <span>Needs attention</span>
-          <strong>{attentionKnown ? attentionCount : "—"}</strong>
-          <small>{attentionKnown ? "Latest enquiries shown" : "Unavailable"}</small>
+          <span>Awaiting follow-up</span>
+          <strong>{attentionKnown ? followUpCount : "—"}</strong>
+          <small>{attentionKnown ? "From recent enquiries, not the full list" : "Unavailable"}</small>
         </MetricShell>
         <MetricShell review={Boolean(review)} href={`/portal/telloya/usage${locationQuery(location)}`} state={usage?.metricState ?? data.minutesRemaining.state}>
           <span>{usedMinutes != null ? "Minutes used" : "Minutes remaining"}</span>
@@ -406,14 +438,7 @@ export function TelloyaOverviewView({
                 <PortalLink href={enquiryHref(item.selector, location)}>
                   <span>{item.serviceRequested ?? item.callerName ?? "Enquiry"}</span>
                   <span>{item.callerName ?? "Name not captured"} · {when(item.createdAt)}</span>
-                  {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
-                  {item.reviewStatus === "resolved"
-                    ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
-                    : item.reviewStatus === "reviewed"
-                      ? <span className="telloya-status-pill" data-tone="neutral">Reviewed</span>
-                      : item.reviewStatus === "new"
-                        ? <span className="telloya-status-pill" data-tone="new">New enquiry</span>
-                        : null}
+                  <EnquiryStatusPills item={item} />
                 </PortalLink>
               </li>
             ))}
@@ -667,17 +692,10 @@ export function TelloyaEnquiriesView({
               <li key={item.selector}>
                 <PortalLink href={enquiryHref(item.selector, selected)}>
                   <span className="telloya-enquiry-primary">
-                    <span>{item.callerName ?? "Caller"}</span>
-                    {item.incomplete ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span> : null}
-                    {item.reviewStatus === "resolved"
-                      ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
-                      : item.reviewStatus === "reviewed"
-                        ? <span className="telloya-status-pill" data-tone="neutral">Reviewed</span>
-                        : item.reviewStatus === "new"
-                          ? <span className="telloya-status-pill" data-tone="new">New enquiry</span>
-                          : null}
+                    <span>{item.serviceRequested ?? item.callerName ?? "Caller"}</span>
+                    <EnquiryStatusPills item={item} />
                   </span>
-                  {item.serviceRequested ? <span>{item.serviceRequested}</span> : null}
+                  {item.callerName && item.serviceRequested ? <span>{item.callerName}</span> : null}
                   {item.summaryPreview ? <span>{item.summaryPreview}</span> : null}
                   <span>{when(item.createdAt)} · {item.locationName}</span>
                 </PortalLink>
@@ -708,15 +726,7 @@ export function TelloyaEnquiriesView({
                     <td>{when(item.createdAt)}</td>
                     <td>{item.locationName}</td>
                     <td>
-                      {item.incomplete
-                        ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span>
-                        : item.reviewStatus === "resolved"
-                          ? <span className="telloya-status-pill" data-tone="ready">Resolved</span>
-                          : item.reviewStatus === "reviewed"
-                            ? <span className="telloya-status-pill" data-tone="neutral">Reviewed</span>
-                            : item.reviewStatus === "new"
-                              ? <span className="telloya-status-pill" data-tone="new">New enquiry</span>
-                              : <span className="telloya-status-pill" data-tone="ready">Details captured</span>}
+                      <EnquiryStatusPills item={item} />
                     </td>
                   </tr>
                 ))}
@@ -747,47 +757,28 @@ export function TelloyaEnquiryDetailView({
       </p>
       <header className="telloya-page-head">
         <div className="telloya-page-head-copy">
-          <h1>{enquiry.callerName ?? "Enquiry"}</h1>
+          <h1>{enquiry.serviceRequested ?? enquiry.callerName ?? "Enquiry"}</h1>
           <p className="lead">
-            {when(enquiry.createdAt)} · {enquiry.locationName}
+            {enquiry.callerName ?? "Caller"} · {when(enquiry.createdAt)} · {enquiry.locationName}
             {" · "}
-            {enquiry.incomplete
-              ? <span className="telloya-status-pill" data-tone="warn">Needs attention</span>
-              : <span className="telloya-status-pill" data-tone="ready">Details captured</span>}
+            <EnquiryStatusPills item={enquiry} />
           </p>
         </div>
       </header>
 
       <div className="telloya-detail-split">
-        <section className="telloya-panel-card telloya-contact-card" aria-labelledby="telloya-contact-heading">
-          <h2 id="telloya-contact-heading">Contact details</h2>
-          <dl className="telloya-facts">
-            {capturedText(enquiry.callerName) ? <div><dt>Caller</dt><dd>{enquiry.callerName}</dd></div> : null}
-            {capturedText(enquiry.callbackNumber) ? <div><dt>Callback number</dt><dd>{enquiry.callbackNumber}</dd></div> : null}
-            {capturedText(enquiry.callbackWindow) ? <div><dt>Callback window</dt><dd>{enquiry.callbackWindow}</dd></div> : null}
-            {!capturedText(enquiry.callerName) && !capturedText(enquiry.callbackNumber) && !capturedText(enquiry.callbackWindow)
-              ? <div><dt>Contact</dt><dd>No caller contact details were recorded.</dd></div>
-              : null}
-          </dl>
-          {callbackHref ? (
-            <p className="portal-actions">
-              <PortalLink className="portal-button" href={callbackHref}>Call back</PortalLink>
-            </p>
-          ) : null}
-        </section>
-
         <section className="telloya-panel-card telloya-request-card" aria-labelledby="telloya-request-heading">
-          <h2 id="telloya-request-heading">Service request</h2>
+          <h2 id="telloya-request-heading">Caller request</h2>
           <dl className="telloya-facts">
             {capturedText(enquiry.serviceRequested) ? <div><dt>Service requested</dt><dd>{enquiry.serviceRequested}</dd></div> : null}
             {capturedText(enquiry.jobLocation) ? <div><dt>Job location</dt><dd>{enquiry.jobLocation}</dd></div> : null}
             {enquiry.followUpRequested === true
-              ? <div><dt>Follow-up</dt><dd>Requested</dd></div>
+              ? <div><dt>Caller asked for follow-up</dt><dd>Requested</dd></div>
               : enquiry.followUpRequested === false
-                ? <div><dt>Follow-up</dt><dd>Follow-up not requested</dd></div>
+                ? <div><dt>Caller asked for follow-up</dt><dd>Follow-up not requested</dd></div>
                 : null}
             <div>
-              <dt>Capture</dt>
+              <dt>AI capture</dt>
               <dd>
                 {enquiry.analysisPending
                   ? "Awaiting analysis"
@@ -800,7 +791,28 @@ export function TelloyaEnquiryDetailView({
                         : "Captured"}
               </dd>
             </div>
+            <div>
+              <dt>Your follow-up</dt>
+              <dd>{followUpStatusLabel(enquiry.reviewStatus)}</dd>
+            </div>
           </dl>
+        </section>
+
+        <section className="telloya-panel-card telloya-contact-card" aria-labelledby="telloya-contact-heading">
+          <h2 id="telloya-contact-heading">Callback details</h2>
+          <dl className="telloya-facts">
+            {capturedText(enquiry.callerName) ? <div><dt>Caller</dt><dd>{enquiry.callerName}</dd></div> : null}
+            {capturedText(enquiry.callbackNumber) ? <div><dt>Callback number</dt><dd>{enquiry.callbackNumber}</dd></div> : null}
+            {capturedText(enquiry.callbackWindow) ? <div><dt>Preferred callback time</dt><dd>{enquiry.callbackWindow}</dd></div> : null}
+            {!capturedText(enquiry.callerName) && !capturedText(enquiry.callbackNumber) && !capturedText(enquiry.callbackWindow)
+              ? <div><dt>Contact</dt><dd>No caller contact details were recorded.</dd></div>
+              : null}
+          </dl>
+          {callbackHref ? (
+            <p className="portal-actions">
+              <PortalLink className="portal-button" href={callbackHref}>Call back</PortalLink>
+            </p>
+          ) : null}
         </section>
       </div>
 

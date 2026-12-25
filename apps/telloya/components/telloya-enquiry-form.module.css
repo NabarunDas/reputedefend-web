@@ -210,8 +210,10 @@
   background: none;
   border: none;
   padding: 0;
+  min-height: 44px;
   font: inherit;
   cursor: pointer;
+  text-align: left;
 }
 
 .panel {
@@ -840,6 +842,13 @@ textarea.control {
   }
   .option {
     padding: 14px;
+  }
+  .reviewHead {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .reviewHead button {
+    flex: none;
   }
   .actions {
     flex-direction: column-reverse;

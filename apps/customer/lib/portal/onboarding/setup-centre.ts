@@ -131,6 +131,24 @@ export type SetupCentreModel = {
 /** Existing functional ProfileRelaunch contact page — secondary fallback only. */
 export const SETUP_CONTACT_SUPPORT_HREF = "https://profilerelaunch.com/contact"
 
+const WAIT_FOR_NOTIFICATION =
+  "You can wait for a notification — you do not need to do anything now."
+const CHECK_PROGRESS =
+  "No action is currently required. You can return here to check progress."
+const NOTIFY_MILESTONES = new Set(["consultation", "preferences", "personalise", "preview"])
+
+function customerMustActNow(text: string): boolean {
+  return /message telloya support/i.test(text)
+}
+
+function withWaitingGuidance(detail: string, notify: boolean): string {
+  if (customerMustActNow(detail)) return detail
+  if (/you can wait for a notification|no action is currently required/i.test(detail)) return detail
+  const trimmed = detail.trim()
+  const base = trimmed.endsWith(".") ? trimmed : `${trimmed}.`
+  return `${base} ${notify ? WAIT_FOR_NOTIFICATION : CHECK_PROGRESS}`
+}
+
 export function setupAssistancePanelHref(reference: string): string {
   return `#setup-assistance-${encodeURIComponent(reference)}`
 }
@@ -595,7 +613,17 @@ export function presentSetupCentre(
       }
     }
   }
-  const finalMilestones = normalised
+  const finalMilestones = normalised.map(step =>
+    step.state === "waiting_telloya"
+      ? {
+          ...step,
+          detail: withWaitingGuidance(
+            step.detail,
+            NOTIFY_MILESTONES.has(step.key) || (step.key === "activation" && /activation is a separate step/i.test(step.detail)),
+          ),
+        }
+      : step,
+  )
   const next = firstOpen(finalMilestones)
   const receiptHref = confirmation?.status === "verified" && confirmation.receiptSelector
     ? withProductContext(
@@ -717,6 +745,14 @@ export function presentSetupCentre(
               : "You can save as you go and come back later.",
         }
       : null
+  const deferredNotify = primaryAction?.kind === "deferred"
+    && (
+      primaryAction.label === "Changes in progress"
+      || (primaryAction.label === "Waiting for Telloya" && managedReady)
+    )
+  const resolvedPrimary = primaryAction?.kind === "deferred"
+    ? { ...primaryAction, note: withWaitingGuidance(primaryAction.note, deferredNotify) }
+    : primaryAction
 
   const helpAction = showQuestionnaireIntro
     ? {
@@ -829,7 +865,7 @@ export function presentSetupCentre(
       confirmedAtLabel: whenUk(confirmation?.paidAt ?? subscription.paymentConfirmedAt),
     },
     milestones: finalMilestones,
-    primaryAction,
+    primaryAction: resolvedPrimary,
     testSummaryHref: testSummaryAvailable
       ? `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`
       : null,

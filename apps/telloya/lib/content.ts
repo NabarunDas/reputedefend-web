@@ -49,6 +49,8 @@ export const homepageContent = {
     headlineEmphasis: "Cost You Customers.",
     supporting:
       "Busy on a job? Telloya helps answer your missed calls, speaks with potential customers and captures the details you need to follow up.",
+    audience:
+      "For plumbers, electricians, heating engineers, garages and similar service businesses.",
     primaryCta: "Request a personalised demo",
     primaryHref: "/enquire?intent=personalised-demo",
     secondaryCta: "Watch the demo",
@@ -117,14 +119,20 @@ export const homepageContent = {
       {
         title: "Keep your existing number",
         text: "Connect Telloya using your provider's call forwarding service. Your telephone provider may charge for forwarded calls.",
+        cta: "See call-forwarding help",
+        href: "/call-forwarding",
       },
       {
         title: "Call forwarding not available?",
         text: "Telloya can provide a dedicated business number that rings your existing mobile first.",
+        cta: "See Managed Business Number",
+        href: "/business-number",
       },
       {
         title: "Want a professional business number?",
         text: "Get a dedicated UK business number without needing another handset.",
+        cta: "Ask about a business number",
+        href: "/enquire?connection=managed",
       },
     ],
     note: "Callers must use the managed business number to reach Telloya this way. Direct calls to your original mobile are not intercepted.",
@@ -1075,7 +1083,7 @@ export const navigationContent = {
     href: getCustomerPortalHref(),
   },
   cta: {
-    label: "Request a demo",
+    label: "Request a personalised demo",
     href: "/enquire?intent=personalised-demo",
   },
 } as const

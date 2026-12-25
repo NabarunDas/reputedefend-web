@@ -37,17 +37,17 @@ describe("Telloya navigation", () => {
     expect(within(container.querySelector(".site-nav-links") as HTMLElement).queryByRole("link", { name: "Relaunch Guard" })).toBeNull()
 
     const desktopLogin = container.querySelector(".site-nav-account")
-    const desktopEnquire = container.querySelector(".site-nav-cta .button-secondary")
+    const desktopEnquire = container.querySelector(".site-nav-cta .site-nav-primary-cta")
     expect(desktopLogin).toHaveTextContent("Customer Login")
     expect(desktopLogin).toHaveAttribute("href", getCustomerPortalHref())
-    expect(desktopEnquire).toHaveTextContent("Request a demo")
+    expect(desktopEnquire).toHaveTextContent("Request a personalised demo")
     expect(desktopEnquire).toHaveAttribute("href", "/enquire?intent=personalised-demo")
     expect(navigationContent.account.href).toBe(getCustomerPortalHref())
-    expect(navigationContent.cta).toEqual({ label: "Request a demo", href: "/enquire?intent=personalised-demo" })
+    expect(navigationContent.cta).toEqual({ label: "Request a personalised demo", href: "/enquire?intent=personalised-demo" })
 
     const compactEnquire = container.querySelector(".site-nav-compact-cta")
     expect(compactEnquire).toHaveTextContent("Demo")
-    expect(compactEnquire).toHaveAccessibleName("Request a demo")
+    expect(compactEnquire).toHaveAccessibleName("Request a personalised demo")
     expect(compactEnquire).toHaveAttribute("href", "/enquire?intent=personalised-demo")
   })
 
@@ -76,12 +76,14 @@ describe("Telloya navigation", () => {
     const menu = container.querySelector("#mobile-menu")
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }))
     expect(menu).not.toHaveAttribute("aria-hidden")
+    expect(within(menu as HTMLElement).getByRole("link", { name: "Telloya home" })).toBeTruthy()
 
     const mobileLinks = within(menu as HTMLElement).getAllByRole("link")
-    expect(mobileLinks.map((link) => link.textContent)).toEqual([
+    expect(mobileLinks.map((link) => link.getAttribute("aria-label") || link.textContent)).toEqual([
+      "Telloya home",
       ...primaryLabels,
       "Customer Login",
-      "Request a demo",
+      "Request a personalised demo",
     ])
     for (const link of mobileLinks) {
       link.focus()
@@ -110,7 +112,7 @@ describe("Telloya navigation", () => {
     expect(opener).toHaveFocus()
 
     fireEvent.click(opener)
-    fireEvent.click(within(menu as HTMLElement).getByRole("link", { name: "Request a demo" }))
+    fireEvent.click(within(menu as HTMLElement).getByRole("link", { name: "Request a personalised demo" }))
     expect(menu).toHaveAttribute("aria-hidden", "true")
   })
 
@@ -118,6 +120,7 @@ describe("Telloya navigation", () => {
     const { unmount } = render(<HomePage />)
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Don't Let Missed Calls")
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Cost You Customers.")
+    expect(screen.getByText("For plumbers, electricians, heating engineers, garages and similar service businesses.")).toBeInTheDocument()
     expect(screen.getAllByRole("link", { name: /Request a personalised demo/i }).every(
       (link) => link.getAttribute("href") === "/enquire?intent=personalised-demo",
     )).toBe(true)

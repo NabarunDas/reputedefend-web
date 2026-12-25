@@ -84,8 +84,8 @@ describe("personalised demonstration messaging", () => {
       <TelloyaEnquiryForm capabilities={{ submissionEnabled: true }} initialRequestIntent="personalised-demo" />,
     )
     const note = screen.getByRole("note")
-    expect(note).toHaveTextContent("what you would like your AI receptionist to say")
     expect(note).toHaveTextContent("Requesting a demonstration does not confirm an appointment.")
+    expect(note).not.toHaveTextContent("what you would like your AI receptionist to say")
     expect(note).not.toHaveTextContent(/No payment|no obligation to subscribe|self-service/i)
     expect(screen.queryByRole("button", { name: /Continue/ })).not.toBeInTheDocument()
     expect(screen.getByRole("textbox", { name: /Business name/ })).toBeInTheDocument()

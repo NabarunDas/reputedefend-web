@@ -10,6 +10,7 @@ import {
   historicallyActivated,
   isSetupStage,
   resolveSetupAction,
+  setupActionActorLabel,
   setupJourney,
   type SetupStageId,
 } from "@/lib/commercial/setup-journey"
@@ -98,6 +99,10 @@ export function SetupJourneyView({
     <div className="setup-journey">
       <section className="setup-current" aria-labelledby="setup-current-title">
         <p className="eyebrow">{onboardingFinished ? "Service management" : showingCurrent ? "Current step" : "Earlier step"}</p>
+        <dl className="setup-current-meta">
+          <div><dt>Who acts</dt><dd>{setupActionActorLabel(action, onboardingFinished)}</dd></div>
+          <div><dt>Current action</dt><dd>{action.title}</dd></div>
+        </dl>
         <h2 id="setup-current-title">{stage?.label}</h2>
         <p>{stage?.note}</p>
         {journey.current && !showingCurrent ? <p className="muted">The current action remains {action.title}.{stage?.id === "preferences" ? " You can still review and correct business preferences here. A saved correction keeps version history and asks the customer to reconfirm." : " This view does not repeat the other forms."}</p> : null}
@@ -117,7 +122,7 @@ export function SetupJourneyView({
               <span className="setup-stage-index">{index + 1}</span>
               <span>
                 <strong>{entry.label}</strong>
-                <span className="setup-stage-state">{stateLabel(entry.state)}</span>
+                <span className="setup-stage-state">{stateLabel(entry.state, onboardingFinished)}</span>
               </span>
             </Link>
           </li>)}
@@ -155,10 +160,10 @@ function preferenceSummary(item: SetupQueueItem): string {
   return `${review}. ${progress.confirmedCount} of ${progress.locationCount} locations recorded`
 }
 
-function stateLabel(state: string): string {
+function stateLabel(state: string, onboardingFinished: boolean): string {
   if (state === "complete") return "Complete"
   if (state === "current") return "Current"
-  if (state === "pending") return "Not started"
+  if (state === "pending") return onboardingFinished ? "Not recorded" : "Not started"
   if (state === "unavailable") return "Not recorded"
   return "Unknown"
 }

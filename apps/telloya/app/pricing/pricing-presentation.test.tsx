@@ -85,7 +85,7 @@ describe("homepage pricing period", () => {
     ])
     expect(screen.getAllByRole("link", { name: "See example" }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole("link", { name: "Customer Login" }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole("link", { name: "Request a demo" }).every(
+    expect(screen.getAllByRole("link", { name: "Request a personalised demo" }).every(
       (link) => link.getAttribute("href") === "/enquire?intent=personalised-demo",
     )).toBe(true)
   })

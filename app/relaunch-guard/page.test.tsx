@@ -20,7 +20,7 @@ vi.mock("./guard.module.css", () => ({ default: new Proxy({}, { get: (_target, k
 
 const pageSource = readFileSync(join(process.cwd(), "app/relaunch-guard/page.tsx"), "utf8")
 const serviceDescription =
-  "When monitoring is active, our team checks your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. New online setup is not currently available."
+  "Relaunch Guard is twice-daily manual Google Business Profile monitoring. It is currently unavailable for new customers. Existing subscriptions continue under their existing terms."
 
 function hrefsNamed(name: string) {
   return screen.getAllByRole("link", { name }).map((link) => link.getAttribute("href"))
@@ -112,7 +112,7 @@ describe("/relaunch-guard page", () => {
   it("sends both primary CTAs to setup when monitoring persistence is enabled", () => {
     render(<GuardSalesView setupEnabled />)
     expect(hrefsNamed("Start monitoring setup")).toEqual(["/start-monitoring", "/start-monitoring"])
-    expect(screen.getByRole("link", { name: "How monitoring works" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "How monitoring works when it is active" })).toHaveAttribute(
       "href",
       "#how-monitoring-works",
     )
@@ -128,7 +128,8 @@ describe("/relaunch-guard page", () => {
       screen.getByText("Online setup is currently unavailable. Contact us to discuss monitoring."),
     ).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "Start monitoring setup" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: "How monitoring works" })?.getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "How monitoring works when it is active" })).toHaveAttribute(
+      "href",
       "#how-monitoring-works",
     )
     expect(document.querySelectorAll('a[href="/start-monitoring"]')).toHaveLength(0)

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { cookiesAnalytics, cookiesChoice, cookiesHero, cookiesIntro, cookiesNecessary, cookiesSeo } from "./content"
+import { cookiesAnalytics, cookiesChoice, cookiesHero, cookiesIntro, cookiesNecessary, cookiesSeo, cookiesUpdated } from "./content"
 
 const copy = JSON.stringify({
   cookiesAnalytics,
@@ -15,6 +15,8 @@ describe("Cookies page copy", () => {
   it("exists as an optional-analytics notice without advertising claims", () => {
     expect(cookiesSeo.titlePage).toBe("Cookies and analytics")
     expect(cookiesHero.title).toBe("Cookies and analytics")
+    expect(cookiesUpdated).toBe("25 December 2026")
+    expect(readFileSync(new URL("./page.tsx", import.meta.url), "utf8")).toContain("updated={cookiesUpdated}")
     expect(cookiesSeo.description.toLowerCase()).toContain("optional")
     expect(copy).toContain("optional")
     expect(copy).toContain("accept")

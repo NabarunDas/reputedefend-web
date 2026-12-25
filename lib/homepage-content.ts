@@ -54,8 +54,7 @@ export const homepageProblems = {
 export const homepageServices = {
   eyebrow: "What we do",
   title: "Help with profile problems and reviews.",
-  lead:
-    "Need help with an existing problem? Start with Profile Recovery or Review Protection. Relaunch Guard monitoring is described below; new online setup is not currently available.",
+  lead: "Need help with an existing problem? Start with Profile Recovery or Review Protection.",
   profile: {
     kicker: "Service 01",
     title: "Profile Recovery",
@@ -91,8 +90,7 @@ export const homepageServices = {
 export const homepageProcess = {
   eyebrow: "How it works",
   title: "A short, clear path from what happened to how you proceed.",
-  lead:
-    "You can attempt Google's process yourself. Paying for support is about reducing confusion: understanding what actually happened, avoiding unnecessary profile changes, presenting relevant evidence clearly, and choosing the correct route rather than repeating unsupported attempts.",
+  lead: "Paying for support is about reducing confusion: understanding what happened, presenting relevant evidence, and choosing the correct route.",
   moreHref: "/how-it-works",
   moreCta: "See exactly how it works",
   steps: [
@@ -152,11 +150,6 @@ export const homepagePricingPreview = {
       figure: managedRelaunch.detail ?? "£0 today",
       detail: "Success fee only when the defined successful outcome is achieved.",
     },
-    {
-      label: "Relaunch Guard",
-      figure: `${guardPrice}/month`,
-      detail: "Per location when monitoring is active. New online setup is not currently available.",
-    },
   ],
   note: pricingNote,
   primaryCta: "View pricing",
@@ -167,7 +160,7 @@ export const homepagePricingPreview = {
 
 export const homepageGuard = {
   eyebrow: "Relaunch Guard",
-  title: "Your profile is running smoothly. Let’s help you keep an eye on it.",
+  title: "Profile monitoring is not currently available.",
   lead:
     "We manually check your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. If we spot a concerning change, we review it and email you with what we found and what to do next.",
   points: [
@@ -179,7 +172,7 @@ export const homepageGuard = {
   boundary:
     "Monitoring does not prevent suspensions or guarantee instant detection. Help with an appeal or review challenge is a separate service, with any fee agreed before work starts.",
   availability:
-    "New online Guard purchases and setup are not currently available. Contact us if you want to discuss monitoring.",
+    "Relaunch Guard is currently unavailable for new customers. Existing contractual entitlements are unchanged.",
   cta: "Read about Relaunch Guard",
   href: "/relaunch-guard",
 } as const
@@ -236,11 +229,11 @@ export const homepageFaqs = [
   },
   {
     q: "How much does support cost?",
-    a: `${pricingLabel}: Guided Relaunch is ${guidedRelaunch.price} ${guidedRelaunch.cadence}; Guided Review is ${guidedReview.price} ${guidedReview.cadence}. Managed Relaunch is ${managedRelaunch.price} on qualifying success (${managedRelaunch.detail}); Managed Review is ${managedReview.price} on qualifying success (${managedReview.detail}). Relaunch Guard is listed at ${guardPrice} per month, per location; new online setup is not currently available. Google makes final platform decisions. ${customerPriceLine} ${customerPriceBoundary}`,
+    a: `${pricingLabel}: Guided Relaunch is ${guidedRelaunch.price} ${guidedRelaunch.cadence}; Guided Review is ${guidedReview.price} ${guidedReview.cadence}. Managed Relaunch is ${managedRelaunch.price} on qualifying success (${managedRelaunch.detail}); Managed Review is ${managedReview.price} on qualifying success (${managedReview.detail}). Google makes final platform decisions. ${customerPriceLine} ${customerPriceBoundary}`,
   },
   {
     q: "Can I use Relaunch Guard without a recovery case?",
-    a: "Relaunch Guard is a monitoring service for a profile that is running normally, even if you have never used our other services. New online setup is not currently available. Contact us if you want to discuss monitoring. An enquiry does not start monitoring, take payment or create a paid order.",
+    a: "Relaunch Guard monitoring is currently unavailable for new customers. Existing subscriptions and any separately agreed monitoring period continue under their existing terms. An enquiry does not start monitoring, take payment or create a paid order.",
   },
 ] as const
 

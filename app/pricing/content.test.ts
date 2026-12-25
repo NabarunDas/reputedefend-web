@@ -77,14 +77,14 @@ describe("Pricing page copy", () => {
     expect(pricingClose.secondaryHref).toBe("/how-it-works")
     expect(pricingHero.supportLine).toBe("Prices in GBP • Clear fees • No obligation to proceed")
     expect(pricingHero.lead).toContain("start with an assessment")
-    expect(pricingHero.lead).toContain("new online setup is not currently available")
+    expect(pricingHero.lead).not.toContain("new online setup is not currently available")
     expect(pricingTrustStrip[0]).toBe("Clear service options")
     expect(pricingStart.eyebrow).toBe("For profile and review problems")
     expect(pricingVisual.assessment.label).toBe("For profile and review problems")
     expect(pricingVisual.assessment.note).toBe("We review the problem before you choose paid case support.")
-    expect(pricingVisual.ariaLabel).toBe("Prices for Profile Recovery, Review Protection and Relaunch Guard")
+    expect(pricingVisual.ariaLabel).toBe("Prices for Profile Recovery and Review Protection")
     expect(pricingSeo.description).toBe(
-      "Compare Profile Recovery, Review Protection and Relaunch Guard monitoring. See what each service includes, what it costs and when you pay. Prices shown in GBP.",
+      "Compare Profile Recovery and Review Protection. See what each service includes, what it costs and when you pay. Prices shown in GBP.",
     )
   })
 
@@ -129,8 +129,8 @@ describe("Pricing page copy", () => {
     expect(pricingGuard.supporting).toContain("not continuous")
     expect(pricingVisual.guard.figure).toBe(`${guardPrice}/month`)
     expect(pricingVisual.guard.cadence).toBe("Per location")
-    expect(pricingTiming.items[2].title).toBe(`${guardPrice} per month, per location`)
-    expect(pricingTiming.items[2].copy).toContain("New online setup is not currently available")
+    expect(pricingTiming.items).toHaveLength(2)
+    expect(pricingTiming.items[1].title).toBe("£0 today")
     expect(copy).toContain(`${guardPrice}/month`)
     expect(copy).not.toContain("/month/location")
     expect(copy.toLowerCase()).not.toContain("30 days free")
@@ -160,10 +160,9 @@ describe("Pricing page copy", () => {
 
   it("keeps included Guard optional, discount exclusions visible and Guard FAQs sourced", () => {
     const included = faq("Is Relaunch Guard included?")
-    expect(included.a).toContain(`${guardOffer.includedRecoveryDays} days of Guard`)
-    expect(included.a).toContain("The period starts when monitoring is activated")
-    expect(included.a).toContain("paid monitoring starts only if you choose to continue")
-    expect(included.a).toContain("does not apply to Guided recovery or review services")
+    expect(included.a).toContain("currently unavailable for new customers")
+    expect(included.a).toContain(`${guardOffer.includedRecoveryDays}-day period cannot be started`)
+    expect(included.a).toContain("already have a separately agreed included period")
 
     const subscription = faq("Is Relaunch Guard a subscription?")
     expect(subscription.a).toContain(`${guardPrice} per month, per location`)
@@ -171,7 +170,7 @@ describe("Pricing page copy", () => {
 
     const discount = faq("Do Guard members receive a discount on case work?")
     expect(discount.a).toContain(`${guardOffer.managedDiscountPercent}% off`)
-    expect(discount.a).toContain("pre-existing problems are excluded")
+    expect(discount.a.toLowerCase()).toContain("pre-existing problems are excluded")
     expect(discount.a).toContain("does not apply to Guided support, Guard subscriptions, custom or bulk quotations")
     expect(discount.a).toContain(`included ${guardOffer.includedRecoveryDays}-day period`)
     expect(discount.a).toContain("It cannot be combined with another offer")

@@ -3,7 +3,6 @@ import {
   getHelpHero,
   getHelpOutcome,
   getHelpProcess,
-  getHelpRoutes,
   getHelpSecurity,
   getHelpSeo,
   getHelpTrustStrip,
@@ -13,7 +12,6 @@ const copy = JSON.stringify({
   getHelpHero,
   getHelpOutcome,
   getHelpProcess,
-  getHelpRoutes,
   getHelpSecurity,
   getHelpSeo,
   getHelpTrustStrip,
@@ -23,20 +21,17 @@ describe("Get Help page copy", () => {
   it("keeps a compact assessment hero without a huge marketing pitch", () => {
     expect(getHelpHero.eyebrow).toBe("Start your assessment")
     expect(getHelpHero.titleLines[0]).toBe("Tell us what happened.")
+    expect(getHelpHero.lead.toLowerCase()).toContain("does not create a paid order")
     expect(getHelpHero.supportLine).toContain("Human-reviewed")
-    expect(getHelpHero.supportLine.toLowerCase()).toContain("perfect case file")
+    expect(getHelpHero.supportLine.toLowerCase()).toContain("passwords")
     expect(getHelpSeo.titlePage).toContain("Start Your Assessment")
     expect(getHelpSeo.description.toLowerCase()).toContain("human")
     expect(getHelpSeo.description.toLowerCase()).not.toMatch(/uk-only|uk businesses/)
   })
 
-  it("marks Tell us what happened as live and Connect Google as not available yet", () => {
-    expect(getHelpRoutes.live.status).toBe("Available now")
-    expect(getHelpRoutes.live.title).toBe("Tell us what happened")
-    expect(getHelpRoutes.future.status).toBe("Not available yet")
-    expect(getHelpRoutes.future.title).toBe("Connect your Google Business Profile")
-    expect(getHelpRoutes.future.copy).toContain("Google connection is not available yet")
-    expect(getHelpRoutes.future.note).toContain("There is no confirmed date for Google connection")
+  it("does not promote a disabled Google connection", () => {
+    expect(copy.toLowerCase()).not.toContain("connect google")
+    expect(copy.toLowerCase()).not.toContain("connect your google")
     expect(copy.toLowerCase()).not.toMatch(/\bcoming soon\b/)
     expect(copy.toLowerCase()).not.toMatch(/\bconnect now\b/)
     expect(copy.toLowerCase()).not.toMatch(/oauth|retrieved account/)
@@ -59,5 +54,6 @@ describe("Get Help page copy", () => {
     expect(copy.toLowerCase()).not.toMatch(/within 1 hour|same day|24 hours/)
     expect(getHelpSecurity.copy.toLowerCase()).toContain("passwords")
     expect(getHelpSecurity.copy.toLowerCase()).toContain("otp")
+    expect(getHelpSecurity.copy.toLowerCase()).toContain("does not create a paid order")
   })
 })

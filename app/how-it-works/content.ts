@@ -17,7 +17,7 @@ export const howReviewHref = "/review-protection"
 export const howSeo = {
   titlePage: "How It Works — Google Profile Recovery & Review Process",
   description:
-    "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and describes optional Relaunch Guard monitoring.",
+    "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and shows assessment fees before you decide.",
 } as const
 
 export const howHero = {
@@ -312,16 +312,6 @@ export const howPricing = {
         },
       ],
     },
-    {
-      title: guard.title,
-      items: [
-        {
-          name: guardPlan.name,
-          figure: guardPlan.price,
-          cadence: guardPlan.cadence,
-        },
-      ],
-    },
   ],
   cta: "View full pricing",
   href: howPricingHref,
@@ -330,13 +320,13 @@ export const howPricing = {
 
 export const howGuard = {
   eyebrow: "Relaunch Guard",
-  title: "Keep an eye on your profile, with or without a case.",
+  title: "Profile monitoring is currently unavailable for new customers.",
   lead:
-    "You can choose monitoring for a profile that is running normally, even if you have never used our recovery or review services.",
+    "Relaunch Guard is a twice-daily manual monitoring service. It is not offered to new customers. Existing subscriptions continue under their existing terms.",
   figure: guardPlan.price,
   cadence: guardPlan.cadence,
-  model: "When monitoring is active, our team checks your profile and reviews each morning and evening, UK time, including weekends and bank holidays. We review concerning changes and email you with the details. Checks are scheduled, not continuous. New online setup is not currently available.",
-  cta: "Explore Relaunch Guard",
+  model: "When monitoring is active, our team checks your profile and reviews each morning and evening, UK time, including weekends and bank holidays. We review concerning changes and email you with the details. Checks are scheduled, not continuous. The service is currently unavailable for new customers.",
+  cta: "Read about Relaunch Guard",
   href: "/relaunch-guard",
 } as const
 
@@ -350,7 +340,6 @@ export const howTimeline = {
     { n: "04", title: "Choose how you want us to help", body: "Guided: we prepare it, you submit it. Managed: you authorise us, we manage the case." },
     { n: "05", title: "Prepare or manage the case", body: "Paid support organises evidence, wording and the agreed next stage." },
     { n: "06", title: "Google makes the relevant platform decision", body: "Reinstatement, review removal and similar outcomes remain Google's to decide." },
-    { n: "07", title: "Optional ongoing monitoring", body: "You can add Relaunch Guard after recovery. It is also designed as a standalone service. New online setup is not currently available." },
   ],
 } as const
 
@@ -397,7 +386,7 @@ export const howFaqs = [
   },
   {
     q: "What happens after Google responds?",
-    a: "We help you understand what the response means for the next step. Google still controls the platform decision and the timeframe. Optional Relaunch Guard monitoring can follow once the immediate case is resolved or stabilised.",
+    a: "We help you understand what the response means for the next step. Google still controls the platform decision and the timeframe.",
   },
 ] as const
 

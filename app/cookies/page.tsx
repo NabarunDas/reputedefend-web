@@ -11,6 +11,7 @@ import {
   cookiesNecessary,
   cookiesPrivacyHref,
   cookiesSeo,
+  cookiesUpdated,
 } from "./content"
 
 const title = pageTitle(cookiesSeo.titlePage)
@@ -72,6 +73,7 @@ export default function CookiesPage() {
       lead={cookiesHero.lead}
       currentPath="/cookies"
       sections={sections}
+      updated={cookiesUpdated}
     />
   )
 }

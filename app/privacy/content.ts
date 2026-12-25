@@ -85,10 +85,10 @@ export const privacyNoPayment =
   "Submitting a form on this marketing website does not collect payment, create a paid order or open a customer account. A separate Customer Portal may be shown to existing customers after they have been invited; that portal is not created by sending an enquiry. This website does not take card details. We do not sell the information you submit. We do not use submitted enquiry or case information for advertising or profiling."
 
 export const privacyCaptcha =
-  "When CAPTCHA protection is enabled, Cloudflare Turnstile may run a short challenge so we can tell automated submissions from people. The browser receives only a public site key. We verify the resulting token on the server before storing an enquiry or sending notification email. Enquiry answers, case details, passwords and recovery codes are not sent to Cloudflare as part of that check. CAPTCHA can be switched off in a development environment."
+  "When CAPTCHA protection is enabled, Cloudflare Turnstile may run a short challenge so we can tell automated submissions from people. The browser receives only a public site key. We verify the resulting token on the server before storing an enquiry or sending notification email. Enquiry answers, case details, passwords and recovery codes are not sent to Cloudflare as part of that check."
 
 export const privacyAccounts =
-  "This marketing website does not offer public account registration. If a Customer login link is shown, it points to a separate Customer Portal host for invited customers. Case records, where persistence is enabled, are stored so we can review the request; they are not a self-serve dashboard on this website."
+  "This marketing website does not offer public account registration. If a Customer login link is shown, it points to a separate Customer Portal host for invited customers. If we keep a case record so we can review your request, that record is not a self-serve dashboard on this website."
 
 export const privacyMonitoringAvailability =
-  "Relaunch Guard setup requests are described here because the forms and records exist. New online Guard purchases, Google API access and location monitoring jobs are not currently enabled. Direct links and the setup endpoint do not bypass that disabled state."
+  "Relaunch Guard setup requests may still be described here. New online Guard purchases, Google API access and location monitoring jobs are not currently enabled. Direct links and the setup endpoint do not start monitoring."

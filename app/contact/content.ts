@@ -14,14 +14,14 @@ export const contactHero = {
   eyebrow: "Contact ProfileRelaunch",
   title: "Have a question before you start?",
   lead:
-    "Use this page for general questions about ProfileRelaunch, our services, pricing or process, and for partnership or professional enquiries. If you already have a live Business Profile or review issue, use Get Help so we can collect the right case information.",
-  assessmentCta: "Start an active case assessment",
+    "Use this page for general questions about ProfileRelaunch, our services, pricing or process, and for partnership or professional enquiries.",
+  assessmentCta: "If this is an active Google issue, start an assessment",
   assessmentHref: contactHelpHref,
-  supportLine: "Human-reviewed messages • Clear routing • No need for a case file",
+  supportLine: "Human-reviewed messages • No passwords or security codes",
 } as const
 
 export const contactRoutes = {
-  eyebrow: "Not sure which route?",
+  eyebrow: "Active case?",
   general: {
     status: "Stay here",
     title: "General question",
@@ -48,14 +48,6 @@ export const contactRoutes = {
   },
 } as const
 
-export const contactBanner = {
-  title: "Already dealing with an active Google issue?",
-  copy:
-    "If the Business Profile is suspended, disabled, inaccessible or stuck in verification, or you need help assessing a suspicious review, the dedicated assessment collects the right information.",
-  cta: "Start your assessment",
-  href: contactHelpHref,
-} as const
-
 export const contactProcess = {
   title: "What happens next",
   steps: [
@@ -67,7 +59,6 @@ export const contactProcess = {
 
 export const contactTrust = [
   "Human-reviewed messages",
-  "Clear routing to Get Help when needed",
   "UK-based operator, global service",
   "No passwords or security codes",
 ] as const
@@ -76,10 +67,4 @@ export const contactIdentity = {
   positioning: `${brandName} is a UK-based independent business supporting businesses internationally.`,
   emailLabel: "Prefer email?",
   email: hasLegalValue(legalIdentity.contactEmail) ? legalIdentity.contactEmail : undefined,
-} as const
-
-export const contactClose = {
-  title: "If this is an active Profile or Review issue, start the assessment instead.",
-  cta: "Start your assessment",
-  href: contactHelpHref,
 } as const

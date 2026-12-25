@@ -3,8 +3,6 @@ import { brandName } from "@/lib/brand"
 import { CONTACT_SUBJECTS } from "@/lib/enquiry"
 import { legalIdentity } from "@/lib/legal"
 import {
-  contactBanner,
-  contactClose,
   contactHelpHref,
   contactHero,
   contactIdentity,
@@ -16,8 +14,6 @@ import {
 } from "./content"
 
 const copy = JSON.stringify({
-  contactBanner,
-  contactClose,
   contactHero,
   contactIdentity,
   contactProcess,
@@ -34,22 +30,14 @@ describe("Contact page copy", () => {
     expect(contactHero.eyebrow).toBe("Contact ProfileRelaunch")
     expect(contactHero.title).toBe("Have a question before you start?")
     expect(contactHero.lead.toLowerCase()).toContain("general questions")
-    expect(contactHero.lead.toLowerCase()).toContain("get help")
-    expect(contactHero.assessmentCta).toBe("Start an active case assessment")
+    expect(contactHero.lead.toLowerCase()).not.toContain("get help")
+    expect(contactHero.assessmentCta.toLowerCase()).toContain("active google issue")
     expect(contactHero.assessmentHref).toBe("/get-help")
     expect(contactHelpHref).toBe("/get-help")
-    expect(contactRoutes.eyebrow.toLowerCase()).toContain("which route")
-    expect(contactRoutes.general.status).toBe("Stay here")
-    expect(contactRoutes.general.title).toBe("General question")
     expect(contactRoutes.active.status).toBe("Use Get Help")
     expect(contactRoutes.active.title).toBe("Active Google issue")
     expect(contactRoutes.active.cta).toBe("Start your assessment")
     expect(contactRoutes.active.href).toBe("/get-help")
-    expect(contactBanner.title.toLowerCase()).toContain("active google issue")
-    expect(contactBanner.cta).toBe("Start your assessment")
-    expect(contactBanner.href).toBe("/get-help")
-    expect(contactClose.cta).toBe("Start your assessment")
-    expect(contactClose.href).toBe("/get-help")
     expect(copy).not.toMatch(/get emergency help|urgent recovery|fix my listing now|open a ticket|book consultation/)
   })
 

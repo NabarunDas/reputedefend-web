@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import { howFaqs, howTimeline } from "./content"
 import HowItWorksPage from "./page"
-import { HowGuard, HowStart } from "./how-sections"
+import { HowStart } from "./how-sections"
 
 vi.mock("next/link", () => ({
   default({ href, children }: { href: string; children: React.ReactNode }) {
@@ -73,22 +73,19 @@ describe("How It Works Google connection and Guard action", () => {
     )
   })
 
-  it("renders a genuinely disabled Google connection control", () => {
+  it("does not render a Connect Google promotional control", () => {
     render(<HowStart />)
-    const button = screen.getByRole("button", { name: "Connect Google" })
-    expect(button).toBeDisabled()
-    expect(button).toHaveAttribute("type", "button")
-    expect(button).toHaveAttribute("aria-describedby", "google-connection-note")
-    expect(button.closest("a")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Connect Google" })).not.toBeInTheDocument()
     expect(sectionSource).not.toMatch(/onClick|oauth|window\.location|fetch\(/i)
     expect(sectionSource).not.toContain('role="status"')
     expect(screen.getByRole("link", { name: "Start your assessment" })).toHaveAttribute("href", "/get-help")
+    expect(screen.getByText(/no confirmed date for Google connection/i)).toBeInTheDocument()
   })
 
-  it("sends the Guard action to the sales page rather than setup or the case form", () => {
-    render(<HowGuard />)
-    expect(screen.getByRole("link", { name: "Explore Relaunch Guard" })).toHaveAttribute("href", "/relaunch-guard")
+  it("does not promote Guard setup from How It Works", () => {
+    expect(pageSource).not.toContain("HowGuard")
+    render(<HowItWorksPage />)
+    expect(screen.queryByRole("link", { name: "Explore Relaunch Guard" })).not.toBeInTheDocument()
     expect(document.querySelectorAll('a[href="/start-monitoring"]')).toHaveLength(0)
-    expect(document.querySelectorAll('a[href="/get-help"]')).toHaveLength(0)
   })
 })

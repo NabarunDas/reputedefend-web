@@ -32,14 +32,14 @@ export const pricingGuardHref = "/relaunch-guard"
 export const pricingSeo = {
   titlePage: "Pricing — Google Business Profile Recovery & Review Support",
   description:
-    "Compare Profile Recovery, Review Protection and Relaunch Guard monitoring. See what each service includes, what it costs and when you pay. Prices shown in GBP.",
+    "Compare Profile Recovery and Review Protection. See what each service includes, what it costs and when you pay. Prices shown in GBP.",
 } as const
 
 export const pricingHero = {
   eyebrow: pricingLabel,
   titleLines: ["Clear pricing.", "Choose how much help you want."] as const,
   lead:
-    "For a profile or review problem, start with an assessment. We explain the work and fee before you choose Guided or Managed support. Submitting an assessment does not create a paid order. Relaunch Guard monitoring is listed separately; new online setup is not currently available.",
+    "For a profile or review problem, start with an assessment. We explain the work and fee before you choose Guided or Managed support. Submitting an assessment does not create a paid order.",
   primaryCta: "Start your assessment",
   primaryHref: pricingHelpHref,
   secondaryCta: "How it works",
@@ -49,7 +49,7 @@ export const pricingHero = {
 
 export const pricingVisual = {
   chrome: ["Commercial model", pricingLabel] as const,
-  ariaLabel: "Prices for Profile Recovery, Review Protection and Relaunch Guard",
+  ariaLabel: "Prices for Profile Recovery and Review Protection",
   assessment: {
     label: "For profile and review problems",
     title: "Assessment",
@@ -142,7 +142,7 @@ export const pricingRecovery = {
       "Submission instructions",
       "You submit through the appropriate Google route",
     ],
-    cta: "Start Recovery assessment",
+    cta: "Start Guided Recovery assessment",
     href: pricingGuidedRecoveryHref,
   },
   managed: {
@@ -186,7 +186,7 @@ export const pricingReview = {
       "Submission instructions",
       "Professional response wording where appropriate",
     ],
-    cta: "Start Review assessment",
+    cta: "Start Guided Review assessment",
     href: pricingGuidedReviewHref,
   },
   managed: {
@@ -271,11 +271,6 @@ export const pricingTiming = {
       title: "£0 today",
       copy: "A success fee applies only on the defined successful outcome under the service terms. That is not a free service — it is a different payment trigger.",
     },
-    {
-      kicker: "Relaunch Guard",
-      title: `${guardPrice} per month, per location`,
-      copy: "When monitoring is offered, we confirm your permission, Manager access and the profile’s starting condition before arranging payment. New online setup is not currently available. An enquiry does not take payment or start monitoring.",
-    },
   ],
   note: pricingNote,
 } as const
@@ -357,7 +352,7 @@ export const pricingFaqs = [
   },
   {
     q: "Is Relaunch Guard included?",
-    a: `After successful Managed Profile Recovery, you can choose ${guardOffer.includedRecoveryDays} days of Guard for the restored location at no extra charge. The period starts when monitoring is activated. We remind you before it ends, and paid monitoring starts only if you choose to continue. This offer does not apply to Guided recovery or review services. The paid-member discount does not apply during the included period.`,
+    a: `Relaunch Guard is currently unavailable for new customers, so a new complimentary ${guardOffer.includedRecoveryDays}-day period cannot be started. If you already have a separately agreed included period after Managed Profile Recovery, that arrangement continues under its existing terms.`,
   },
   {
     q: "Is Relaunch Guard a subscription?",
@@ -373,7 +368,7 @@ export const pricingFaqs = [
   },
   {
     q: "Do Guard members receive a discount on case work?",
-    a: `When paid Guard monitoring is active, eligible new Managed issues at that location receive ${guardOffer.managedDiscountPercent}% off the standard fee. New online Guard purchases are not currently available, so this discount cannot be claimed through a new self-serve subscription. The issue must arise while paid monitoring is active; pre-existing problems are excluded. The discount does not apply to Guided support, Guard subscriptions, custom or bulk quotations, or the included ${guardOffer.includedRecoveryDays}-day period. It cannot be combined with another offer.`,
+    a: `New customers cannot claim a Guard member discount while monitoring is unavailable. If paid Guard monitoring is already active, eligible new Managed issues at that location continue to receive ${guardOffer.managedDiscountPercent}% off the standard fee under those existing terms. Pre-existing problems are excluded. The discount does not apply to Guided support, Guard subscriptions, custom or bulk quotations, or an included ${guardOffer.includedRecoveryDays}-day period. It cannot be combined with another offer.`,
   },
   {
     q: "How do I cancel Guard?",

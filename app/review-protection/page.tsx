@@ -45,15 +45,15 @@ export default function ReviewProtectionPage() {
       <ReviewHero />
       <ReviewTrustStrip />
       <ReviewSituations />
+      <ReviewModels />
+      <ReviewPricing />
       <ReviewJudgement />
       <ReviewAssessment />
       <ReviewEvidence />
       <ReviewWork />
-      <ReviewModels />
       <ReviewRoutes />
       <ReviewReported />
       <ReviewProcess />
-      <ReviewPricing />
       <ReviewGuides />
       <ReviewFaq />
       <ReviewClosing />

@@ -57,7 +57,7 @@
 
 .hero {
   max-width: 42rem;
-  padding-block: 32px 36px;
+  padding-block: 24px 20px;
 }
 
 .eyebrow,
@@ -107,7 +107,7 @@
 }
 
 .routes {
-  margin-top: -18px;
+  margin-top: 0;
   position: relative;
   z-index: 1;
 }
@@ -116,6 +116,28 @@
   color: var(--green);
   margin-bottom: 10px;
   font-size: 12px;
+}
+
+.activeCase {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.activeCase h2 {
+  margin-top: 6px;
+}
+
+.activeCase a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 8px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .routeGrid {

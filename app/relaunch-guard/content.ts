@@ -3,18 +3,18 @@ import { guardOffer, guardPrice } from "@/lib/guard-offer"
 export const guardSeo = {
   titlePage: "Google Business Profile Monitoring | Relaunch Guard",
   description:
-    "Google Business Profile monitoring with twice-daily manual profile and review checks, human-reviewed alerts and clear next-step guidance when something needs attention.",
+    "Relaunch Guard is twice-daily Google Business Profile monitoring. New online setup is not currently available. Existing subscriptions continue under their terms.",
   canonical: "/relaunch-guard",
 } as const
 
 export const guardHero = {
   eyebrow: "Relaunch Guard",
-  title: "Google Business Profile Monitoring with Human-Reviewed Alerts",
-  lead: "When monitoring is active, we check your profile and reviews twice a day. If we spot a concerning change, we’ll review it and email you with what we found and what to do next. New online purchases and setup are not currently available.",
+  title: "Google Business Profile monitoring is not currently available",
+  lead: "Relaunch Guard is a twice-daily manual monitoring service. It is currently unavailable for new customers. Existing subscriptions and any separately agreed monitoring period continue under their existing terms.",
   price: `${guardPrice} per month, per location`,
-  priceLabel: "Monthly monitoring",
-  supporting: "You don’t need an existing problem to use Guard. New online setup is not currently available — contact us to discuss monitoring, or start with an assessment if you already have a problem.",
-  secondaryCta: "How monitoring works",
+  priceLabel: "Listed price when monitoring is active",
+  supporting: "New online purchases, setup, included 30-day periods and member discounts are not offered to new customers while the service is unavailable. If you already have a profile or review problem, start an assessment instead.",
+  secondaryCta: "How monitoring works when it is active",
   secondaryHref: "#how-monitoring-works",
 } as const
 
@@ -46,7 +46,7 @@ export const guardSchedule = {
 
 export const guardSetup = {
   id: "how-monitoring-works",
-  title: "How monitoring starts",
+  title: "How monitoring starts when it is offered",
   steps: [
     {
       title: "Tell us about your business",
@@ -76,8 +76,8 @@ export const guardIntervention = {
     { label: "Profile Recovery", href: "/business-profile-recovery" },
     { label: "Review Protection", href: "/review-protection" },
   ],
-  benefitTitle: `Eligible Managed discount while paid monitoring is active`,
-  benefitBody: `When paid Guard monitoring is active, eligible new Managed issues at that location receive ${guardOffer.managedDiscountPercent}% off our standard Managed Profile Recovery and Managed Review Protection fees. New online Guard purchases are not currently available.`,
+  benefitTitle: "Existing paid-member terms",
+  benefitBody: `New customers cannot claim a monitoring discount while Guard is unavailable. If paid Guard monitoring is already active for a location, you receive ${guardOffer.managedDiscountPercent}% off our standard Managed Profile Recovery and Managed Review Protection fees for an eligible new issue at that location under those existing terms.`,
   disclosureSummary: "Which issues qualify?",
   disclosure: [
     "The issue must arise while paid Guard monitoring is active for the affected location. Problems that already existed when monitoring started are excluded.",
@@ -87,18 +87,18 @@ export const guardIntervention = {
 } as const
 
 export const guardIncluded = {
-  title: "Keep watch after recovery",
-  body: `After successful Managed Profile Recovery, you can choose ${guardOffer.includedRecoveryDays} days of Guard for the restored location at no extra charge.`,
-  followUp: `The ${guardOffer.includedRecoveryDays} days start when monitoring is activated. We’ll remind you before the period ends. Continuing at ${guardPrice} per month is your choice; we won’t automatically start charging you.`,
-  supporting: "The paid-member discount does not apply during this included period.",
+  title: "Existing included monitoring periods",
+  body: `New customers cannot start a complimentary ${guardOffer.includedRecoveryDays}-day monitoring period while Guard is unavailable. If you already have a separately agreed included period after Managed Profile Recovery, that arrangement continues under its existing terms.`,
+  followUp: `Where an existing included period is already active, it started at activation. Continuing at ${guardPrice} per month remains a later choice and is not started automatically.`,
+  supporting: "This is not an offer to new customers while monitoring is unavailable.",
 } as const
 
-export const guardFaqTitle = "Before you start"
+export const guardFaqTitle = "If you already have Guard"
 
 export const guardFaqs = [
   {
     q: "Can I subscribe if nothing is wrong?",
-    a: ["Guard is designed as a standalone monitoring service. You don’t need to have used our recovery or review services. New online setup is not currently available."],
+    a: ["Guard is designed as a standalone monitoring service. It is currently unavailable for new customers. Existing subscriptions continue under their terms."],
   },
   {
     q: "Is monitoring automated?",
@@ -159,8 +159,8 @@ export const guardFaqs = [
 ] as const
 
 export const guardClose = {
-  title: "Ask about monitoring for your business",
-  body: "New online setup is not currently available. Contact us if you would like to discuss monitoring, or start an assessment if you already have a profile or review problem.",
+  title: "Guard is not currently available for new customers",
+  body: "Online setup, new purchases and new-customer monitoring offers are closed. Contact us only if you already have a monitoring arrangement, or start an assessment if you have a profile or review problem.",
   supporting: "Already dealing with a profile or review problem?",
   assessmentLabel: "Start an assessment",
   assessmentHref: "/get-help",

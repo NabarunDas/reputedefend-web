@@ -52,13 +52,14 @@ afterEach(() => {
 })
 
 describe("CaseIntakeForm", () => {
-  it("keeps four named steps and does not ask for Guided or Managed during intake", () => {
+  it("keeps four named steps and an optional, non-binding support preference", () => {
     render(<CaseIntakeForm />)
     expect(screen.getByText("Step 1 of 4")).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: STEP_TITLES[1] })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute("type", "button")
-    expect(screen.queryByRole("radio", { name: /managed/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole("radio", { name: /guided/i })).not.toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /Guided/ })).not.toBeChecked()
+    expect(screen.getByRole("radio", { name: /Managed/ })).not.toBeChecked()
+    expect(screen.getByText(/preference, not a purchase/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/budget/i)).not.toBeInTheDocument()
     expect(document.querySelector("input[type='file']")).toBeNull()
     expect(document.querySelector("input[type='password']")).toBeNull()
@@ -78,7 +79,7 @@ describe("CaseIntakeForm", () => {
   it("does not offer General / not sure as a formal assessment option", () => {
     render(<CaseIntakeForm />)
     expect(screen.queryByRole("radio", { name: /General \/ not sure/i })).not.toBeInTheDocument()
-    expect(screen.getAllByRole("radio")).toHaveLength(3)
+    expect(screen.getAllByRole("radio")).toHaveLength(6)
     expect(screen.getByRole("radio", { name: /Business Profile Recovery/ })).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: /Verification \/ Access/ })).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: /Review Protection/ })).toBeInTheDocument()
@@ -412,7 +413,7 @@ describe("CaseIntakeForm", () => {
     expect(screen.getByRole("heading", { name: STEP_TITLES[4] })).toBeInTheDocument()
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1])
+    fireEvent.click(screen.getByRole("button", { name: "Edit You and your business" }))
     expect(screen.getByRole("heading", { name: STEP_TITLES[2] })).toBeInTheDocument()
     expect(screen.getByLabelText("Country")).toHaveValue("Ireland")
     const country = screen.getByRole("combobox", { name: "Country" })
@@ -484,5 +485,25 @@ describe("CaseIntakeForm", () => {
     expect(screen.getByText(PERSISTED_SUCCESS_COPY.emailSuppressed)).toBeInTheDocument()
     expect(screen.queryByText(PERSISTED_SUCCESS_COPY.emailFailed)).not.toBeInTheDocument()
     expect(screen.queryByText(PERSISTED_SUCCESS_COPY.emailSent)).not.toBeInTheDocument()
+  })
+
+  it("lets a customer change the preferred support model from review without restarting", () => {
+    render(<CaseIntakeForm initialService="profile-recovery" initialSupportModel="guided" />)
+    expect(screen.getByRole("radio", { name: /Guided/ })).toBeChecked()
+    continueStep()
+    fillAboutYou()
+    continueStep()
+    fireEvent.change(screen.getByLabelText("Tell us what happened"), { target: { value: validDetails } })
+    continueStep()
+    expect(screen.getByText("Preferred support").parentElement).toHaveTextContent(/Guided/)
+    fireEvent.click(screen.getByRole("button", { name: "Edit Help needed" }))
+    expect(screen.getByRole("heading", { name: STEP_TITLES[1] })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("radio", { name: /Managed/ }))
+    continueStep()
+    continueStep()
+    continueStep()
+    expect(screen.getByText("Preferred support").parentElement).toHaveTextContent(/Managed/)
+    expect(screen.queryByText(/preference, not a purchase/i)).not.toBeInTheDocument()
+    expect(screen.getByText(SUBMIT_NOTE)).toBeInTheDocument()
   })
 })

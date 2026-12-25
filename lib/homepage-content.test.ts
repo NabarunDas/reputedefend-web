@@ -67,10 +67,8 @@ describe("homepage commercial copy", () => {
     expect(homepagePricingPreview.items[0].figure).toBe(`From ${pricingGroups[0].items[0].price}`)
     expect(homepagePricingPreview.items[1].figure).toBe(`From ${pricingGroups[1].items[0].price}`)
     expect(homepagePricingPreview.items[2].figure).toBe("£0 today")
-    expect(homepagePricingPreview.items[3].label).toBe("Relaunch Guard")
-    expect(homepagePricingPreview.items[3].figure).toBe(`${guardPrice}/month`)
-    expect(homepagePricingPreview.items[3].figure).toBe("£9.99/month")
-    expect(homepagePricingPreview.items[3].detail).toContain("New online setup is not currently available")
+    expect(homepagePricingPreview.items).toHaveLength(3)
+    expect(homepagePricingPreview.items.map((item) => item.label)).not.toContain("Relaunch Guard")
     expect(copy).not.toContain("£399")
     expect(copy).not.toContain("£17.99")
     expect(copy.toLowerCase()).not.toMatch(/was £|save £|crossed/)
@@ -87,19 +85,20 @@ describe("homepage commercial copy", () => {
     expect(questions).toMatch(/without a recovery case/)
     const cost = homepageFaqs.find((item) => item.q === "How much does support cost?")?.a
     expect(cost).toMatch(/^Pricing:/)
-    expect(cost).toContain(`Relaunch Guard is listed at ${guardPrice} per month, per location`)
     expect(cost).toContain("Google makes final platform decisions.")
+    expect(cost).not.toContain("30-day")
+    expect(cost).not.toMatch(/20%/)
     const direct = homepageFaqs.find((item) => item.q === "Can I use Relaunch Guard without a recovery case?")
-    expect(direct?.a).toContain("New online setup is not currently available")
+    expect(direct?.a).toContain("currently unavailable for new customers")
     expect(direct?.a).toContain("does not start monitoring, take payment or create a paid order")
     expect(JSON.stringify(homepageFaqs)).not.toContain("ReputeDefend")
     expect(homepageFaqs.some((item) => item.q.includes("ProfileRelaunch"))).toBe(true)
     expect(copy.toLowerCase()).not.toMatch(/100% success|guaranteed/)
   })
 
-  it("names both specialist services and points healthy businesses to Relaunch Guard", () => {
+  it("names both specialist services without promoting Guard to new customers", () => {
     expect(homepageServices.title).toBe("Help with profile problems and reviews.")
-    expect(homepageServices.lead).toContain("new online setup is not currently available")
+    expect(homepageServices.lead).not.toMatch(/Relaunch Guard|monitoring/)
     expect(homepageServices.profile.title).toBe("Profile Recovery")
     expect(homepageServices.profile.href).toBe("/business-profile-recovery")
     expect(homepageServices.review.title).toBe("Review Protection")
@@ -111,14 +110,14 @@ describe("homepage commercial copy", () => {
     expect(homepageGuard.boundary).toContain("does not prevent suspensions or guarantee instant detection")
     expect(homepageGuard.cta).toBe("Read about Relaunch Guard")
     expect(homepageGuard.href).toBe("/relaunch-guard")
-    expect(homepageGuard.availability).toContain("New online Guard purchases and setup are not currently available")
+    expect(homepageGuard.availability).toContain("currently unavailable for new customers")
     expect(homepageGuard.points).toEqual([
       "Two manual checks a day",
       "Email alerts after a human review",
       "Available without a recovery or review case",
     ])
-    expect(pageSource).toMatch(/<HomeServices \/>\s*<HomeGuard \/>\s*<HomeProcess \/>/)
-    expect(pageSource.match(/<HomeGuard \/>/g)).toEqual(["<HomeGuard />"])
+    expect(pageSource).toMatch(/<HomeServices \/>\s*<HomePricing \/>\s*<HomeProcess \/>/)
+    expect(pageSource).not.toContain("<HomeGuard />")
     expect(pageSource).toContain("homepageFaqs.map(({ q, a }) => ({ q, a }))")
     expect(homepageSource).toContain("homepageGuard.boundary")
     expect(homepageSource).toContain("homepageGuard.availability")

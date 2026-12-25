@@ -48,10 +48,15 @@ export const TURNSTILE_ACTIONS_BY_APP: Record<TurnstileApp, readonly TurnstileAc
 }
 
 /** ProfileRelaunch public forms. Telloya, Admin and Customer keep their own actions. */
-export function marketingTurnstileAction(source: string): TurnstileAction {
-  if (source === "contact") return TURNSTILE_ACTIONS.marketingContact
-  if (source === "get-help") return TURNSTILE_ACTIONS.marketingCaseIntake
-  return TURNSTILE_ACTIONS.marketingEnquiry
+export function marketingTurnstileAction(source: "homepage" | "contact" | "get-help"): TurnstileAction {
+  switch (source) {
+    case "contact":
+      return TURNSTILE_ACTIONS.marketingContact
+    case "get-help":
+      return TURNSTILE_ACTIONS.marketingCaseIntake
+    case "homepage":
+      return TURNSTILE_ACTIONS.marketingEnquiry
+  }
 }
 
 /**

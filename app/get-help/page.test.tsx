@@ -5,7 +5,6 @@ import { join } from "node:path"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
-import { getHelpRoutes } from "./content"
 import GetHelpPage from "./page"
 
 vi.mock("next/link", () => ({
@@ -28,20 +27,16 @@ afterEach(() => {
   cleanup()
 })
 
-describe("/get-help Google connection", () => {
-  it("renders a genuinely disabled Connect Google control without changing the assessment form", async () => {
+describe("/get-help assessment", () => {
+  it("does not render a Connect Google control", async () => {
     render(await GetHelpPage({ searchParams: Promise.resolve({}) }))
-    const button = screen.getByRole("button", { name: "Connect Google" })
-    expect(button).toBeDisabled()
-    expect(button).toHaveAttribute("type", "button")
-    expect(button).toHaveAttribute("aria-describedby", "get-help-google-connection-note")
-    expect(button.closest("a")).toBeNull()
-    expect(screen.getByText(getHelpRoutes.future.note)).toHaveAttribute("id", "get-help-google-connection-note")
+    expect(screen.queryByRole("button", { name: "Connect Google" })).not.toBeInTheDocument()
     expect(screen.getByRole("form", { name: "assessment" })).toHaveTextContent("none")
-    expect(pageSource).not.toMatch(/onClick|oauth|window\.location|fetch\(/i)
+    expect(pageSource).not.toMatch(/Connect Google|oauth|window\.location|fetch\(/i)
     expect(pageSource).not.toContain("NEXT_PUBLIC_")
     expect(pageSource).toContain("CaseIntakeForm")
     expect(pageSource).toContain("initialService")
+    expect(pageSource).toContain("initialSupportModel")
   })
 
   it("keeps service-query preselection on the assessment form", async () => {

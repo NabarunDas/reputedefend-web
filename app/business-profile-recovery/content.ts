@@ -1,3 +1,4 @@
+import { assessmentHref } from "@/lib/enquiry"
 import { pricingGroups, pricingLabel, pricingNote } from "@/lib/pricing"
 
 const profileRecovery = pricingGroups[0]
@@ -151,8 +152,8 @@ export const recoveryModels = {
       "Submission instructions",
       "You submit through the appropriate Google route",
     ],
-    cta: "Choose Guided",
-    href: recoveryHelpHref,
+    cta: "Start Guided Recovery assessment",
+    href: assessmentHref("profile-recovery", "guided"),
   },
   managed: {
     name: "Managed Relaunch",
@@ -169,8 +170,8 @@ export const recoveryModels = {
       "Management of the agreed case work with your authorisation",
       "Success fee only on defined successful restoration",
     ],
-    cta: "Start Managed assessment",
-    href: recoveryHelpHref,
+    cta: "Start Managed Recovery assessment",
+    href: assessmentHref("profile-recovery", "managed"),
   },
 } as const
 

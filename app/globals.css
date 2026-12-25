@@ -128,7 +128,7 @@ button, input, textarea, select { font: inherit; }
 
 .site-header > .container {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -366,6 +366,16 @@ button.footer-link:focus-visible {
 }
 
 .button-primary,
+a.button-primary {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  background: var(--green);
+  color: var(--paper);
+  transition: transform 220ms ease-out, background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 220ms ease-out, color 220ms ease-out;
+}
+
 .button-secondary {
   align-items: center;
   justify-content: center;
@@ -374,15 +384,27 @@ button.footer-link:focus-visible {
   transition: transform 220ms ease-out, background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 220ms ease-out, color 220ms ease-out;
 }
 
-.button-primary:hover {
+.button-primary:hover,
+a.button-primary:hover {
   background: var(--green-dark);
+  color: var(--paper);
   transform: translateY(-2px);
   box-shadow: 0 10px 22px rgba(8, 77, 61, .16);
 }
 
-.button-primary:active { transform: translateY(0); }
+.button-primary:active,
+a.button-primary:active { transform: translateY(0); color: var(--paper); }
 .button-primary:focus-visible,
+a.button-primary:focus-visible,
 .button-secondary:focus-visible { transform: none; }
+.button-primary:disabled,
+a.button-primary[aria-disabled="true"] {
+  background: color-mix(in srgb, var(--green) 45%, var(--paper));
+  color: var(--paper);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
 .button-arrow { transition: transform 220ms ease-out; }
 .button-primary:hover .button-arrow,
 .button-secondary:hover .button-arrow { transform: translateX(4px); }
@@ -446,8 +468,12 @@ button.footer-link:focus-visible {
 @media (max-width: 360px) {
   .container { width: calc(100% - 24px); }
   .site-header > .container { gap: 8px; min-height: 4.25rem; }
-  .site-logo { width: min(148px, 42vw); }
-  .site-header .button-primary { padding-inline: 10px; }
+  .site-logo { width: min(128px, 38vw); }
+  .site-header .button-primary {
+    padding-inline: 8px;
+    font-size: .72rem;
+  }
+  .site-header .button-primary svg { width: 14px; height: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

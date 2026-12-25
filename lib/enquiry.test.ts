@@ -148,6 +148,18 @@ describe("validateEnquiry", () => {
     if (!result.valid) expect(result.errors?.informationAccurate).toMatch(/accurate/i)
   })
 
+  it("trims enquiry source before treating it as canonical", () => {
+    const result = validateEnquiry({
+      fullName: "Sam Patel",
+      email: "sam@example.com",
+      subject: "general-question",
+      details: "A short general question about the service.",
+      source: "  contact\t",
+    })
+    expect(result.valid).toBe(true)
+    if (result.valid) expect(result.data.source).toBe("contact")
+  })
+
   it("accepts a contact enquiry with a valid subject and no case service", () => {
     const result = validateEnquiry({
       fullName: "Sam Patel",

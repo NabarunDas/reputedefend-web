@@ -310,7 +310,8 @@
 
 .intake {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 36rem;
   gap: 20px;
   margin-top: 40px;
   align-items: stretch;

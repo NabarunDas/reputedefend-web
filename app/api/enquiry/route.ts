@@ -44,22 +44,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: ENQUIRY_UNAVAILABLE }, { status: limit.status })
     }
 
-    const source = typeof input.source === "string" ? input.source : ""
-    const challenge = await verifyTurnstileToken({
-      app: "marketing",
-      action: marketingTurnstileAction(source),
-      token: readTurnstileToken(input),
-    })
-    if (!challenge.ok) {
-      return NextResponse.json({ ok: false, message: challenge.message }, { status: challenge.status })
-    }
-
     const checked = validateEnquiry(withoutTurnstileToken(input))
     if (!checked.valid) {
       return NextResponse.json(
         { ok: false, message: checked.error, errors: checked.errors },
         { status: 400 },
       )
+    }
+
+    const challenge = await verifyTurnstileToken({
+      app: "marketing",
+      action: marketingTurnstileAction(checked.data.source),
+      token: readTurnstileToken(input),
+    })
+    if (!challenge.ok) {
+      return NextResponse.json({ ok: false, message: challenge.message }, { status: challenge.status })
     }
 
     if (

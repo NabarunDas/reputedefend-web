@@ -207,6 +207,65 @@ describe("ProfileRelaunch enquiry Turnstile", () => {
     expect(JSON.stringify(await response.json())).not.toMatch(/case-token|secret-marketing-live/)
   })
 
+  it("maps Turnstile from the trimmed canonical source, not the raw payload string", async () => {
+    enableTurnstile()
+    const { POST } = await import("./route")
+    const fetchImpl = siteverify({
+      success: true,
+      hostname: "profilerelaunch.com",
+      action: TURNSTILE_ACTIONS.marketingContact,
+    })
+    vi.stubGlobal("fetch", fetchImpl)
+    const response = await POST(identifiedRequest({
+      ...contact,
+      source: "  contact\n",
+      [TURNSTILE_TOKEN_FIELD]: "token-space",
+    }))
+    expect(response.status).toBe(200)
+    expect(persistGeneralEnquiry).toHaveBeenCalledTimes(1)
+    expect(persistGeneralEnquiry.mock.calls[0]?.[0]).toMatchObject({ source: "contact" })
+    expect(persistGetHelpCase).not.toHaveBeenCalled()
+    expect(deliverEnquiry).not.toHaveBeenCalled()
+  })
+
+  it("rejects a malformed source without Siteverify, persistence or email", async () => {
+    enableTurnstile()
+    const { POST } = await import("./route")
+    const fetchImpl = siteverify({ success: true, hostname: "profilerelaunch.com", action: TURNSTILE_ACTIONS.marketingEnquiry })
+    vi.stubGlobal("fetch", fetchImpl)
+    const response = await POST(identifiedRequest({
+      ...contact,
+      source: "homepage-form",
+      [TURNSTILE_TOKEN_FIELD]: "token",
+    }))
+    expect(response.status).toBe(400)
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(persistGeneralEnquiry).not.toHaveBeenCalled()
+    expect(persistGetHelpCase).not.toHaveBeenCalled()
+    expect(deliverEnquiry).not.toHaveBeenCalled()
+  })
+
+  it("rejects a Get Help payload that presents a homepage enquiry token", async () => {
+    enableTurnstile()
+    vi.stubEnv("CASE_PERSISTENCE_ENABLED", "true")
+    const { POST } = await import("./route")
+    const fetchImpl = siteverify({
+      success: true,
+      hostname: "profilerelaunch.com",
+      action: TURNSTILE_ACTIONS.marketingEnquiry,
+    })
+    vi.stubGlobal("fetch", fetchImpl)
+    const response = await POST(identifiedRequest({
+      ...getHelp,
+      source: " get-help ",
+      [TURNSTILE_TOKEN_FIELD]: "wrong-action-token",
+    }))
+    expect(response.status).toBe(403)
+    expect(persistGetHelpCase).not.toHaveBeenCalled()
+    expect(persistGeneralEnquiry).not.toHaveBeenCalled()
+    expect(deliverEnquiry).not.toHaveBeenCalled()
+  })
+
   it("does not treat email-only delivery as successful Get Help case creation", async () => {
     const { POST } = await import("./route")
     const response = await POST(identifiedRequest(getHelp))

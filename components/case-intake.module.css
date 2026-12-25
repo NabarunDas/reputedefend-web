@@ -16,6 +16,7 @@
   flex-direction: column;
   gap: 28px;
   padding: 32px;
+  scroll-margin-top: 6.5rem;
 }
 
 .success {
@@ -48,6 +49,7 @@
 
 .stepTitle {
   margin-top: 18px;
+  scroll-margin-top: 6.5rem;
   font-family: var(--font-display), Arial, sans-serif;
   font-size: clamp(22px, 3vw, 28px);
   line-height: 1.2;
@@ -116,6 +118,14 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.supportOptions {
+  margin-top: 22px;
+}
+
+.supportOptions .groupTitle {
+  margin-bottom: 4px;
 }
 
 .option {
@@ -446,13 +456,18 @@ textarea.control {
 }
 
 .reviewHead h3 {
+  flex: 1;
+  min-width: 0;
   font-size: 15px;
   font-weight: 750;
 }
 
 .reviewHead button {
+  flex-shrink: 0;
+  margin-left: auto;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0;
+  padding: 10px 12px;
   border: 0;
   background: none;
   color: var(--green);
@@ -495,21 +510,23 @@ textarea.control {
 
 .check {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   gap: 12px;
   align-items: flex-start;
-  min-height: 44px;
-  padding: 12px 0;
+  min-height: 48px;
+  padding: 14px 12px;
+  margin-inline: -12px;
+  border-radius: 12px;
   font-size: 14px;
   line-height: 1.55;
   cursor: pointer;
 }
 
 .check input {
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  min-height: 22px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   margin-top: 2px;
   accent-color: var(--green);
 }

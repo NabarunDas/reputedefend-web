@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import {
   HomeConversion,
   HomeFaq,
-  HomeGuard,
   HomeHero,
   Homepage,
   HomePricing,
@@ -39,9 +38,8 @@ export default function Home() {
       <HomeTrustStrip />
       <HomeSituations />
       <HomeServices />
-      <HomeGuard />
-      <HomeProcess />
       <HomePricing />
+      <HomeProcess />
       <HomeWhy />
       <HomeFaq />
       <HomeConversion turnstile={turnstile.enabled ? { siteKey: turnstile.siteKey } : undefined} />

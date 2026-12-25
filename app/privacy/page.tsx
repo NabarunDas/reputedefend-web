@@ -137,15 +137,15 @@ const sections: LegalSection[] = [
     title: "Service providers",
     content: (
       <>
-        <p>ProfileRelaunch reviews the information you submit. We use Resend to send service emails, including internal notifications and customer confirmations where enabled.</p>
-        <p>When case persistence is enabled, Get Help assessments are stored in Supabase so we can review them. General homepage and contact enquiries are stored the same way when that intake path is available. We also keep records of request activity and email delivery attempts so we can follow up and handle delivery problems.</p>
+        <p>ProfileRelaunch reviews the information you submit. We use Resend to send service emails, including customer confirmations.</p>
+        <p>Get Help assessments, homepage enquiries and contact messages may be stored with our database provider, Supabase, so we can review them and follow up. We also keep records of request activity and email delivery attempts so we can handle delivery problems.</p>
         <p>Where a monitoring setup request is received, we store setup requests and related customer, business and location details in Supabase. New online Guard purchases and monitoring jobs are not currently enabled.</p>
         <p>{privacyMonitoringAvailability}</p>
         <p>If Google Analytics is configured and you have accepted analytics, Google processes usage and technical information as the analytics provider. This notice does not invent processor contractual clauses.</p>
         <ul>
           {hasLegalValue(legalIdentity.hostingProvider) ? <li>Website hosting: {legalIdentity.hostingProvider}</li> : null}
           {hasLegalValue(legalIdentity.enquiryProcessorName) ? <li>Enquiry email delivery: {legalIdentity.enquiryProcessorName}</li> : null}
-          <li>Case and enquiry records: Supabase, when persistence is enabled</li>
+          <li>Case and enquiry records: Supabase</li>
           <li>Monitoring setup records: Supabase</li>
           <li>CAPTCHA challenge: Cloudflare Turnstile, when that protection is enabled</li>
           <li>Optional website analytics: Google Analytics 4, only if configured and accepted</li>

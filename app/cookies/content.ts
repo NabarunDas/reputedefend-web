@@ -2,6 +2,8 @@ import { brandName } from "@/lib/brand"
 
 export const cookiesPrivacyHref = "/privacy"
 
+export const cookiesUpdated = "25 December 2026"
+
 export const cookiesSeo = {
   titlePage: "Cookies and analytics",
   description:

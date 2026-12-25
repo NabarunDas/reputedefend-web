@@ -5,6 +5,7 @@ import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type 
 import { ArrowLeft, ArrowRight, Check, CircleHelp } from "lucide-react"
 import {
   FORMAL_CASE_SERVICES,
+  SUPPORT_MODEL_OPTIONS,
   caseServiceLabel,
   collectEnquiryErrors,
   enquiryLimits,
@@ -86,6 +87,13 @@ export const SIMULATED_COPY = {
 } as const
 
 const SUBMIT_ERROR = "We couldn't submit your case right now. Your information is still on this page. Please try again shortly."
+
+function preferredSupportLabel(model: SupportModel) {
+  if (model === "guided") return "Guided — we prepare it, you submit it"
+  if (model === "managed") return "Managed — you authorise us to manage the case"
+  if (model === "unsure") return "Not sure yet"
+  return "Not selected"
+}
 
 type IntakeValues = {
   service: CaseService | ""
@@ -170,9 +178,15 @@ export function CaseIntakeForm({ initialService = "", initialSupportModel = "", 
 
   useEffect(() => {
     if (focusKey === 0) return
-    if (focusWhat.current === "success") successRef.current?.focus()
-    else if (focusWhat.current === "summary") summaryRef.current?.focus()
-    else if (focusWhat.current === "heading") headingRef.current?.focus()
+    const node =
+      focusWhat.current === "success" ? successRef.current
+      : focusWhat.current === "summary" ? summaryRef.current
+      : focusWhat.current === "heading" ? headingRef.current
+      : null
+    node?.focus()
+    if (typeof node?.scrollIntoView === "function") {
+      node.scrollIntoView({ block: "start", inline: "nearest" })
+    }
   }, [focusKey])
 
   function requestFocus(target: "heading" | "summary" | "success" | "field") {
@@ -444,11 +458,32 @@ export function CaseIntakeForm({ initialService = "", initialSupportModel = "", 
             })}
             {errors.service ? <p id={`${formId}-service-error`} className={styles.error}>{errors.service}</p> : null}
           </fieldset>
-          {values.supportModel ? (
-            <p className={styles.contactHint}>
-              Preference from the page you came from: {values.supportModel === "guided" ? "Guided — we prepare it, you submit it" : values.supportModel === "managed" ? "Managed — you authorise us to manage the case" : "Not sure yet"}. This is not a purchase. You choose a paid route only after the assessment.
-            </p>
-          ) : null}
+          <fieldset className={`${styles.options} ${styles.supportOptions}`} aria-describedby={`${formId}-support-note`}>
+            <legend className={styles.groupTitle}>Preferred support (optional)</legend>
+            {SUPPORT_MODEL_OPTIONS.map((option) => {
+              const selected = values.supportModel === option.value
+              return (
+                <label key={option.value} className={`${styles.option} ${selected ? styles.optionSelected : ""}`}>
+                  <input
+                    id={option.value === "guided" ? `${formId}-supportModel` : `${formId}-supportModel-${option.value}`}
+                    type="radio"
+                    name="supportModel"
+                    value={option.value}
+                    checked={selected}
+                    onChange={() => update("supportModel", option.value)}
+                  />
+                  <span className={styles.optionMark} aria-hidden="true">{selected ? <Check size={14} /> : null}</span>
+                  <span>
+                    <span className={styles.optionLabel}>{option.label}</span>
+                    {selected ? <span className={styles.optionState}>Selected</span> : null}
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+          <p id={`${formId}-support-note`} className={styles.contactHint}>
+            This is a preference, not a purchase. You choose a paid route only after the assessment.
+          </p>
           <p className={styles.contactHint}>
             General questions belong on the <Link href="/contact">Contact</Link> page.
           </p>
@@ -531,18 +566,7 @@ export function CaseIntakeForm({ initialService = "", initialSupportModel = "", 
             <p className={styles.reviewIntro}>Check the details below before submitting your assessment. You can go back and change anything that doesn&apos;t look right.</p>
             <ReviewBlock title="Help needed" onEdit={() => goToStep(1)}>
               <ReviewItem label="Service" value={values.service ? caseServiceLabel(values.service) : "Not selected"} />
-              {values.supportModel ? (
-                <ReviewItem
-                  label="Preferred support"
-                  value={
-                    values.supportModel === "guided"
-                      ? "Guided — we prepare it, you submit it"
-                      : values.supportModel === "managed"
-                        ? "Managed — you authorise us to manage the case"
-                        : "Not sure yet"
-                  }
-                />
-              ) : null}
+              <ReviewItem label="Preferred support" value={preferredSupportLabel(values.supportModel)} />
             </ReviewBlock>
             <ReviewBlock title="You and your business" onEdit={() => goToStep(2)}>
               <ReviewItem label="Name" value={values.fullName} />
@@ -728,7 +752,7 @@ function ReviewBlock({ title, onEdit, children }: { title: string; onEdit: () =>
     <section className={styles.reviewBlock}>
       <div className={styles.reviewHead}>
         <h3>{title}</h3>
-        <button type="button" onClick={onEdit}>Edit</button>
+        <button type="button" onClick={onEdit} aria-label={`Edit ${title}`}>Edit</button>
       </div>
       <dl>{children}</dl>
     </section>

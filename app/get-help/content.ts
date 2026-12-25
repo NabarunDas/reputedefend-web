@@ -8,24 +8,10 @@ export const getHelpSeo = {
 
 export const getHelpHero = {
   eyebrow: "Start your assessment",
-  titleLines: ["Tell us what happened.", "We'll help make the next step clear."] as const,
+  titleLines: ["Tell us what happened."] as const,
   lead:
-    "You don't need to diagnose the problem first. Start with what changed, what Google has told you and what you have already tried. A human will review the situation and explain the strongest appropriate next step.",
-  supportLine: "Human-reviewed • Evidence-led • No need for a perfect case file",
-} as const
-
-export const getHelpRoutes = {
-  live: {
-    status: "Available now",
-    title: "Tell us what happened",
-    copy: "Complete the assessment below.",
-  },
-  future: {
-    status: "Not available yet",
-    title: "Connect your Google Business Profile",
-    copy: "Google connection is not available yet. Use the assessment form below to request help without connecting your account.",
-    note: "There is no confirmed date for Google connection. Never share your Google password or verification codes.",
-  },
+    "Share what changed, what Google has told you and what you have already tried. Submitting this assessment does not create a paid order.",
+  supportLine: "Human-reviewed • No passwords or verification codes",
 } as const
 
 export const getHelpTrustStrip = [
@@ -52,5 +38,5 @@ export const getHelpOutcome = {
 
 export const getHelpSecurity = {
   title: "Keep your account secure",
-  copy: "Never send passwords, OTPs, verification codes, security answers or unnecessary sensitive personal information. Owner-only and security actions stay with you.",
+  copy: "Never send passwords, OTPs, verification codes, security answers or unnecessary sensitive personal information. Owner-only and security actions stay with you. Submitting this form does not create a paid order.",
 } as const

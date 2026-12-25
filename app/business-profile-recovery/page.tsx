@@ -43,11 +43,11 @@ export default function BusinessProfileRecoveryPage() {
       <RecoveryHero />
       <RecoveryTrustStrip />
       <RecoverySituations />
+      <RecoveryModels />
+      <RecoveryPricing />
       <RecoveryExpertise />
       <RecoveryAssessment />
       <RecoveryWork />
-      <RecoveryModels />
-      <RecoveryPricing />
       <RecoveryProcess />
       <RecoveryAppealed />
       <RecoveryGuides />

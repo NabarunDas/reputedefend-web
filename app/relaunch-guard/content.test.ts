@@ -17,9 +17,9 @@ describe("Relaunch Guard sales copy", () => {
   it("uses the shared price and canonical metadata", () => {
     expect(guardSeo.titlePage).toBe("Google Business Profile Monitoring | Relaunch Guard")
     expect(guardSeo.canonical).toBe("/relaunch-guard")
-    expect(guardHero.title).toBe("Google Business Profile Monitoring with Human-Reviewed Alerts")
+    expect(guardHero.title).toBe("Google Business Profile monitoring is not currently available")
     expect(guardHero.price).toBe(`${guardPrice} per month, per location`)
-    expect(guardHero.priceLabel).toBe("Monthly monitoring")
+    expect(guardHero.priceLabel).toBe("Listed price when monitoring is active")
     expect(guardIncluded.followUp).toContain(`${guardPrice} per month`)
   })
 
@@ -27,7 +27,7 @@ describe("Relaunch Guard sales copy", () => {
     expect(guardOffer.checksPerDay).toBe(2)
     expect(guardOffer.timezone).toBe("Europe/London")
     expect(guardOffer.deliveryMethod).toBe("manual")
-    expect(guardHero.lead).toContain("twice a day")
+    expect(guardHero.lead).toContain("twice-daily")
     expect(guardSchedule.body).toContain("each morning and evening, UK time")
     expect(guardSchedule.body).toContain("weekends and bank holidays")
     expect(guardSchedule.body).toContain("carried out manually")
@@ -36,6 +36,7 @@ describe("Relaunch Guard sales copy", () => {
 
   it("keeps setup request, payment and activation as separate steps", () => {
     expect(guardSetup.id).toBe("how-monitoring-works")
+    expect(guardSetup.title).toContain("when it is offered")
     expect(guardSetup.steps[3]?.title).toBe("Confirm payment and start")
     expect(guardSetup.steps[3]?.text).toContain("you complete payment")
     expect(guardSetup.steps[3]?.text).toContain("confirm when your monitoring starts")
@@ -44,18 +45,19 @@ describe("Relaunch Guard sales copy", () => {
     expect(payFaq?.a[0]).toContain("New online setup is not currently available")
   })
 
-  it("separates the paid-member discount from the complimentary recovery period", () => {
-    expect(guardIntervention.benefitTitle).toBe("Eligible Managed discount while paid monitoring is active")
-    expect(guardIntervention.benefitBody).toContain("When paid Guard monitoring is active")
-    expect(guardIntervention.benefitBody).toContain("New online Guard purchases are not currently available")
+  it("keeps existing Guard terms without offering new-customer discounts or 30-day periods", () => {
+    expect(guardIntervention.benefitTitle).toBe("Existing paid-member terms")
+    expect(guardIntervention.benefitBody).toContain("New customers cannot claim a monitoring discount")
+    expect(guardIntervention.benefitBody).toContain(`${guardOffer.managedDiscountPercent}%`)
     expect(guardIntervention.disclosure[0]).toContain("paid Guard monitoring is active")
-    expect(guardIncluded.body).toContain(`${guardOffer.includedRecoveryDays} days of Guard`)
-    expect(guardIncluded.supporting).toBe("The paid-member discount does not apply during this included period.")
-    expect(guardIncluded.followUp).toContain("we won’t automatically start charging you")
+    expect(guardIncluded.body).toContain(`${guardOffer.includedRecoveryDays}-day monitoring period`)
+    expect(guardIncluded.body).toContain("New customers cannot start")
+    expect(guardIncluded.supporting).toContain("not an offer to new customers")
+    expect(guardIncluded.followUp).toContain("is not started automatically")
   })
 
   it("keeps the closing assessment route and recovery/review links", () => {
-    expect(guardFaqTitle).toBe("Before you start")
+    expect(guardFaqTitle).toBe("If you already have Guard")
     expect(guardClose.assessmentHref).toBe("/get-help")
     expect(guardIntervention.links).toEqual([
       { label: "Profile Recovery", href: "/business-profile-recovery" },

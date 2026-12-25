@@ -81,7 +81,7 @@ describe("How It Works page copy", () => {
     expect(howValue.holds.items.some((item) => item.toLowerCase().includes("complete appeal wording"))).toBe(true)
   })
 
-  it("locks published prices including £0 today and Relaunch Guard", () => {
+  it("locks published prices including £0 today without promoting Guard to new customers", () => {
     const recoveryGuided = pricingGroups[0].items[0]
     const recoveryManaged = pricingGroups[0].items[1]
     const reviewGuided = pricingGroups[1].items[0]
@@ -99,13 +99,13 @@ describe("How It Works page copy", () => {
     expect(howGuard.figure).toBe(guard.price)
     expect(howGuard.cadence).toBe(guard.cadence)
     expect(howGuard.eyebrow).toBe("Relaunch Guard")
-    expect(howGuard.title).toBe("Keep an eye on your profile, with or without a case.")
-    expect(howGuard.lead).toContain("running normally")
-    expect(howGuard.model).toContain("Checks are scheduled, not continuous")
-    expect(howGuard.cta).toBe("Explore Relaunch Guard")
+    expect(howGuard.title).toContain("currently unavailable for new customers")
+    expect(howGuard.lead).toContain("not offered to new customers")
+    expect(howGuard.model).toContain("currently unavailable for new customers")
+    expect(howGuard.cta).toBe("Read about Relaunch Guard")
     expect(howGuard.href).toBe("/relaunch-guard")
-    expect(howTimeline.steps[6].title).toBe("Optional ongoing monitoring")
-    expect(howTimeline.steps[6].body).toContain("New online setup is not currently available")
+    expect(howTimeline.steps).toHaveLength(6)
+    expect(howPricing.groups.map((group) => group.title)).not.toContain("Relaunch Guard")
     expect(copy).toContain(recoveryManaged.price)
     expect(copy).toContain(reviewManaged.price)
     expect(copy).not.toContain("£399")
@@ -123,10 +123,10 @@ describe("How It Works page copy", () => {
   it("keeps How It Works SEO geographically neutral", () => {
     expect(howSeo.titlePage).toMatch(/How It Works/)
     expect(howSeo.description).toBe(
-      "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and describes optional Relaunch Guard monitoring.",
+      "See how ProfileRelaunch handles profile and review enquiries, explains Guided and Managed support, and shows assessment fees before you decide.",
     )
     expect(howSeo.description.toLowerCase()).toContain("profile and review")
-    expect(howSeo.description.toLowerCase()).toContain("relaunch guard")
+    expect(howSeo.description.toLowerCase()).not.toContain("relaunch guard")
     expect(copy.toLowerCase()).not.toMatch(/uk businesses|uk-only|uk google business profile service/)
     expect(howSeo.description.toLowerCase()).not.toMatch(/uk businesses|uk-only/)
   })

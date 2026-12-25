@@ -660,6 +660,49 @@ async function provisionState(location: string) {
   ))[0]
 }
 
+async function destinationVerified(subscription: string) {
+  return (await rows<{ destination_verified: boolean }>(
+    `select destination_verified from admin_private.telloya_managed_number_setup where subscription_id = $1`,
+    [subscription],
+  ))[0]?.destination_verified === true
+}
+
+async function setDestinationVerified(subscription: string, value: boolean) {
+  await db.query(
+    `update admin_private.telloya_managed_number_setup
+     set destination_verified = $2
+     where subscription_id = $1`,
+    [subscription, value],
+  )
+}
+
+async function insertSuspension(options: { subscription: string; location: string; business: string }) {
+  await db.query(
+    `insert into admin_private.telloya_activation_controls(
+      environment, subscription_id, location_id, business_id, state, live
+    ) values ('dev', $1, $2, $3, 'suspended', false)`,
+    [options.subscription, options.location, options.business],
+  )
+}
+
+async function demonstrate(options: {
+  subscription: string
+  location: string
+  operation: "arrange" | "complete" | "request_approval"
+  configurationVersion?: number
+  demonstrationVersion?: number
+}) {
+  return rpc<Json>("admin_commercial_receptionist_demonstration_v1", [
+    token, randomUUID(), options.subscription, await subscriptionVersion(options.subscription),
+    JSON.stringify({
+      operation: options.operation,
+      locationId: options.location,
+      configurationVersion: options.configurationVersion ?? 1,
+      demonstrationVersion: options.demonstrationVersion ?? 0,
+    }),
+  ])
+}
+
 async function forceProvisionState(location: string, state: string) {
   try {
     await db.exec("set session_replication_role = replica")
@@ -3235,6 +3278,7 @@ describe("telloya_managed_routing_admit_v1 caller gate", () => {
       live_at: null,
       customer_confirmed_at: null,
     })
+    expect(await destinationVerified(garage.subscription)).toBe(true)
     expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [garage.subscription])).toBe(false)
   })
 
@@ -3354,12 +3398,24 @@ describe("telloya_managed_routing_admit_v1 caller gate", () => {
     const garage = await verifiedRouting({
       assigned, destination, caller, agent: "agent_progress_deny01",
     })
+    await recordPaidCheckout({
+      subscription: garage.subscription,
+      location: garage.location,
+      amount: garage.amount,
+      eventId: "evt_progress_deny01_pay",
+    })
     await forceProvisionState(garage.location, "NUMBER_REQUIRED")
     expect(await reconcileProgress({
       subscription: garage.subscription,
       location: garage.location,
     })).toMatchObject({ status: "denied", reason: "incomplete_evidence", live: false })
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "arrange",
+    })).toMatchObject({ status: "denied", reason: "incomplete_evidence", live: false })
     expect(await provisionState(garage.location)).toMatchObject({ state: "NUMBER_REQUIRED" })
+    expect(await destinationVerified(garage.subscription)).toBe(false)
 
     await completeManagedRoutingEvidence({
       subscription: garage.subscription,
@@ -3494,6 +3550,221 @@ describe("telloya_managed_routing_admit_v1 caller gate", () => {
       location: second.location,
     })).toMatchObject({ status: "denied", reason: "location", live: false })
     expect(await provisionState(second.location)).toMatchObject({ state: "NUMBER_REQUIRED" })
+  })
+
+  it("does not mutate provision state on stale configuration or demonstration versions", async () => {
+    const assigned = "+441632960979"
+    const garage = await verifiedRouting({
+      assigned, destination: "+447700900979", caller: "+447700900980", agent: "agent_progress_stale01",
+    })
+    await recordPaidCheckout({
+      subscription: garage.subscription,
+      location: garage.location,
+      amount: garage.amount,
+      eventId: "evt_progress_stale01_pay",
+    })
+    await completeManagedRoutingEvidence({
+      subscription: garage.subscription,
+      location: garage.location,
+      assigned,
+      caller: "+447700900980",
+      prefix: "call_progress_stale01",
+    })
+    await forceProvisionState(garage.location, "NUMBER_REQUIRED")
+    await setDestinationVerified(garage.subscription, false)
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "arrange",
+      configurationVersion: 9,
+    })).toMatchObject({ status: "denied", reason: "setup" })
+    expect(await provisionState(garage.location)).toMatchObject({ state: "NUMBER_REQUIRED", live_at: null })
+    expect(await destinationVerified(garage.subscription)).toBe(false)
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "arrange",
+      demonstrationVersion: 4,
+    })).toMatchObject({ status: "conflict", reason: "version" })
+    expect(await provisionState(garage.location)).toMatchObject({ state: "NUMBER_REQUIRED", live_at: null })
+    expect(await destinationVerified(garage.subscription)).toBe(false)
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "arrange",
+    })).toMatchObject({ status: "ok", demonstrationStatus: "arranged", live: false })
+    expect(await provisionState(garage.location)).toMatchObject({
+      state: "AWAITING_CONFIRMATION",
+      live_at: null,
+      customer_confirmed_at: null,
+    })
+    expect(await destinationVerified(garage.subscription)).toBe(true)
+  })
+
+  it("does not advance a suspended managed-number through automated evidence or Arrange", async () => {
+    const assigned = "+441632960981"
+    const garage = await verifiedRouting({
+      assigned, destination: "+447700900981", caller: "+447700900982", agent: "agent_progress_hold01",
+    })
+    await recordPaidCheckout({
+      subscription: garage.subscription,
+      location: garage.location,
+      amount: garage.amount,
+      eventId: "evt_progress_hold01_pay",
+    })
+    await completeManagedRoutingEvidence({
+      subscription: garage.subscription,
+      location: garage.location,
+      assigned,
+      caller: "+447700900982",
+      prefix: "call_progress_hold01",
+    })
+    expect(await provisionState(garage.location)).toMatchObject({ state: "AWAITING_CONFIRMATION", live_at: null })
+    await insertSuspension({
+      subscription: garage.subscription,
+      location: garage.location,
+      business: garage.business,
+    })
+    await forceProvisionState(garage.location, "NUMBER_REQUIRED")
+    await setDestinationVerified(garage.subscription, false)
+    await privateValue(
+      "select admin_private.telloya_managed_routing_advance_awaiting_v1($1, $2) as value",
+      [garage.subscription, garage.location],
+    )
+    expect(await provisionState(garage.location)).toMatchObject({ state: "NUMBER_REQUIRED", live_at: null })
+    expect(await destinationVerified(garage.subscription)).toBe(false)
+    expect(await reconcileProgress({
+      subscription: garage.subscription,
+      location: garage.location,
+    })).toMatchObject({ status: "denied", reason: "suspended", live: false })
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "arrange",
+    })).toMatchObject({ status: "denied", reason: "suspended", live: false })
+    expect(await provisionState(garage.location)).toMatchObject({ state: "NUMBER_REQUIRED", live_at: null })
+    expect(await destinationVerified(garage.subscription)).toBe(false)
+  })
+
+  it("keeps Twilio NUMBER_REQUIRED when Arrange demonstration is attempted", async () => {
+    const twilio = await seat({
+      managed: false,
+      amount: 4900,
+      assigned: undefined,
+      destination: undefined,
+    })
+    await recordReceptionist({
+      subscription: twilio.subscription,
+      location: twilio.location,
+      business: twilio.business,
+      agent: "agent_twilio_arrange_01",
+    })
+    await recordPaidCheckout({
+      subscription: twilio.subscription,
+      location: twilio.location,
+      amount: 4900,
+      eventId: "evt_twilio_arrange_01_pay",
+    })
+    await forceProvisionState(twilio.location, "NUMBER_REQUIRED")
+    const arranged = await demonstrate({
+      subscription: twilio.subscription,
+      location: twilio.location,
+      operation: "arrange",
+    })
+    expect(arranged.status).not.toBe("ok")
+    expect(arranged.status).not.toBe("unauthorized")
+    expect(await provisionState(twilio.location)).toMatchObject({ state: "NUMBER_REQUIRED", live_at: null })
+    expect(await reconcileProgress({
+      subscription: twilio.subscription,
+      location: twilio.location,
+      version: 1,
+    })).toMatchObject({ status: "denied", reason: "not_managed_number", live: false })
+    expect(await provisionState(twilio.location)).toMatchObject({ state: "NUMBER_REQUIRED" })
+  })
+
+  it("retries request_approval after customer acceptance without rewinding the provision", async () => {
+    const assigned = "+441632960985"
+    const caller = "+447700900986"
+    const garage = await verifiedRouting({
+      assigned, destination: "+447700900985", caller, agent: "agent_progress_retry01",
+    })
+    await recordPaidCheckout({
+      subscription: garage.subscription,
+      location: garage.location,
+      amount: garage.amount,
+      eventId: "evt_progress_retry01_pay",
+    })
+    await completeManagedRoutingEvidence({
+      subscription: garage.subscription,
+      location: garage.location,
+      assigned,
+      caller,
+      prefix: "call_progress_retry01",
+    })
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "arrange",
+    })).toMatchObject({ status: "ok", demonstrationStatus: "arranged", live: false })
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "complete",
+      demonstrationVersion: 1,
+    })).toMatchObject({ status: "ok", demonstrationStatus: "completed", live: false })
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "request_approval",
+      demonstrationVersion: 2,
+    })).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested", live: false })
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "request_approval",
+      demonstrationVersion: 3,
+    })).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested", live: false })
+    expect(await provisionState(garage.location)).toMatchObject({
+      state: "AWAITING_CONFIRMATION",
+      live_at: null,
+      customer_confirmed_at: null,
+    })
+    expect(await rpc<Json>("admin_commercial_receptionist_snapshot_v1", [
+      token, randomUUID(), garage.subscription, await subscriptionVersion(garage.subscription),
+      JSON.stringify({
+        locationId: garage.location,
+        configurationVersion: 1,
+        personality: "Calm and direct",
+        services: ["MOTs and servicing"],
+        faqs: [{ question: "What areas do you cover?", answer: "Birmingham and the local area agreed during setup." }],
+        notifications: "Email to the business address on the account",
+        attestation: "I checked these details against the published receptionist.",
+      }),
+    ])).toMatchObject({ status: "ok", live: false })
+    const session = await portalSession()
+    expect(await rpc<Json>("customer_portal_receptionist_decision_v1", [
+      session, randomUUID(), JSON.stringify({
+        reference: garage.ref,
+        locationId: garage.location,
+        configurationVersion: 1,
+        ...(await cycleFields(session, garage.ref, garage.location)),
+        decision: "accepted",
+        comment: "Looks right.",
+      }),
+    ])).toMatchObject({ status: "ok", decision: "accepted", live: false })
+    const afterAccept = await provisionState(garage.location)
+    expect(afterAccept.live_at).toBeNull()
+    expect(afterAccept.customer_confirmed_at).not.toBeNull()
+    expect(afterAccept.state).not.toBe("AWAITING_CONFIRMATION")
+    expect(afterAccept.state).not.toBe("LIVE")
+    expect(await demonstrate({
+      subscription: garage.subscription,
+      location: garage.location,
+      operation: "request_approval",
+      demonstrationVersion: 3,
+    })).toMatchObject({ status: "ok", demonstrationStatus: "approval_requested", live: false })
+    expect(await provisionState(garage.location)).toEqual(afterAccept)
+    expect(await rpc<boolean>("telloya_managed_activation_blocked_v1", [garage.subscription])).toBe(false)
   })
 })
 

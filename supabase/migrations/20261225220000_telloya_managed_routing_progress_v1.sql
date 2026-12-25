@@ -26,6 +26,7 @@ SET search_path = ''
 AS $fn$
 DECLARE
   sub public.commercial_subscriptions;
+  provision public.service_provisions;
   config_version integer;
 BEGIN
   SELECT * INTO sub FROM public.commercial_subscriptions WHERE id = p_subscription;
@@ -35,6 +36,43 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM admin_private.commercial_offer_managed_number managed
     WHERE managed.subscription_id = p_subscription
+  ) THEN
+    RETURN;
+  END IF;
+  PERFORM admin_private.telloya_managed_routing_lock_v1(p_subscription);
+  SELECT * INTO provision
+  FROM public.service_provisions provision_row
+  WHERE provision_row.location_id = p_location
+    AND provision_row.business_id = sub.business_id
+  FOR UPDATE;
+  IF provision.entitlement_id IS NULL THEN
+    RETURN;
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_activation_controls hold
+    WHERE hold.subscription_id = p_subscription
+      AND hold.location_id = p_location
+      AND hold.business_id = sub.business_id
+      AND hold.state = 'suspended'
+  ) THEN
+    RETURN;
+  END IF;
+  IF provision.live_at IS NOT NULL OR provision.state = 'LIVE' THEN
+    RETURN;
+  END IF;
+  IF provision.customer_confirmed_at IS NOT NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.product_entitlements entitlement
+    WHERE entitlement.id = provision.entitlement_id
+      AND entitlement.commercial_subscription_id = p_subscription
+      AND entitlement.component_code = 'TELLOYA'
+      AND entitlement.location_id = p_location
+      AND entitlement.business_id = sub.business_id
+      AND entitlement.state IN ('PENDING', 'ELIGIBLE')
   ) THEN
     RETURN;
   END IF;
@@ -53,27 +91,28 @@ BEGIN
   THEN
     RETURN;
   END IF;
-  UPDATE public.service_provisions provision
-  SET state = 'AWAITING_CONFIRMATION',
-      record_version = provision.record_version + 1,
-      updated_at = pg_catalog.now()
-  FROM public.product_entitlements entitlement
-  WHERE provision.entitlement_id = entitlement.id
-    AND entitlement.commercial_subscription_id = p_subscription
-    AND entitlement.component_code = 'TELLOYA'
-    AND entitlement.location_id = p_location
-    AND entitlement.business_id = sub.business_id
-    AND entitlement.state IN ('PENDING', 'ELIGIBLE')
-    AND provision.location_id = p_location
-    AND provision.business_id = sub.business_id
-    AND provision.live_at IS NULL
-    AND provision.customer_confirmed_at IS NULL
-    AND provision.state IN (
-      'NUMBER_REQUIRED',
-      'FORWARDING_REQUIRED',
-      'TEST_REQUIRED',
-      'READY_FOR_PROVIDER_VERIFICATION'
-    );
+  IF provision.state IN (
+    'NUMBER_REQUIRED',
+    'FORWARDING_REQUIRED',
+    'TEST_REQUIRED',
+    'READY_FOR_PROVIDER_VERIFICATION'
+  ) THEN
+    UPDATE public.service_provisions provision_row
+    SET state = 'AWAITING_CONFIRMATION',
+        record_version = provision_row.record_version + 1,
+        updated_at = pg_catalog.now()
+    WHERE provision_row.entitlement_id = provision.entitlement_id
+      AND provision_row.live_at IS NULL
+      AND provision_row.customer_confirmed_at IS NULL
+      AND provision_row.state IN (
+        'NUMBER_REQUIRED',
+        'FORWARDING_REQUIRED',
+        'TEST_REQUIRED',
+        'READY_FOR_PROVIDER_VERIFICATION'
+      );
+  ELSIF provision.state IS DISTINCT FROM 'AWAITING_CONFIRMATION' THEN
+    RETURN;
+  END IF;
   UPDATE admin_private.telloya_managed_number_setup setup
   SET destination_verified = true
   WHERE setup.subscription_id = p_subscription
@@ -88,7 +127,7 @@ REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_advance_awaiting_v1
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION admin_private.telloya_managed_routing_advance_awaiting_v1(uuid, uuid) IS
-  'Moves a Managed Business Number provision to AWAITING_CONFIRMATION when the current provider binding, dedicated number, destination mobile, published agent, and all four controlled routing facets are valid. NUMBER_REQUIRED is included because managed-number customers do not receive a Twilio allocation. Does not set LIVE or customer_confirmed_at. Standard Twilio journeys are not advanced.';
+  'Moves a Managed Business Number provision to AWAITING_CONFIRMATION when the current provider binding, dedicated number, destination mobile, published agent, and all four controlled routing facets are valid. Locks the subscription, setup, and provision. Refuses suspended, ineligible, live, or already-confirmed services and does not set destination_verified unless the provision is eligible. NUMBER_REQUIRED is included because managed-number customers do not receive a Twilio allocation. Does not set LIVE or customer_confirmed_at. Standard Twilio journeys are not advanced.';
 
 CREATE OR REPLACE FUNCTION admin_private.telloya_managed_routing_reconcile_progress_v1(
   p_subscription uuid,
@@ -135,6 +174,7 @@ BEGIN
   ) THEN
     RETURN pg_catalog.jsonb_build_object('status', 'denied', 'reason', 'suspended', 'live', false);
   END IF;
+  PERFORM admin_private.telloya_managed_routing_lock_v1(p_subscription);
   SELECT * INTO provision
   FROM public.service_provisions provision_row
   WHERE provision_row.location_id = p_location
@@ -452,6 +492,7 @@ BEGIN
     VALUES (p_request, actor, fingerprint, context);
     RETURN context;
   END IF;
+  PERFORM admin_private.telloya_managed_routing_lock_v1(sub.id);
   SELECT * INTO provision
   FROM public.service_provisions provision_row
   WHERE provision_row.location_id = chosen_location
@@ -468,29 +509,27 @@ BEGIN
   SELECT admin_private.current_receptionist_qa_passed_v1(
     sub.id, chosen_location, current_version
   ) INTO passed;
-  IF EXISTS (
-    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
-    WHERE managed.subscription_id = sub.id
-  ) THEN
-    PERFORM admin_private.telloya_managed_routing_reconcile_progress_v1(sub.id, chosen_location);
-    SELECT * INTO provision
-    FROM public.service_provisions provision_row
-    WHERE provision_row.location_id = chosen_location
-      AND provision_row.business_id = sub.business_id
-    FOR UPDATE;
+  SELECT * INTO demo
+  FROM admin_private.commercial_receptionist_demonstrations recorded
+  WHERE recorded.subscription_id = sub.id
+    AND recorded.location_id = chosen_location
+    AND recorded.configuration_version = current_version
+  FOR UPDATE;
+  IF current_version IS NULL
+    OR current_version IS DISTINCT FROM (p_payload ->> 'configurationVersion')::integer
+  THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF coalesce(demo.record_version, 0) IS DISTINCT FROM expected_demo THEN
+    outcome := jsonb_build_object('status', 'conflict', 'reason', 'version', 'demonstrationVersion', coalesce(demo.record_version, 0));
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
   END IF;
   IF provision.entitlement_id IS NULL
-    OR current_version IS NULL
-    OR current_version IS DISTINCT FROM (p_payload ->> 'configurationVersion')::integer
-    OR (
-      provision.state IS DISTINCT FROM 'AWAITING_CONFIRMATION'
-      AND NOT (
-        operation = 'request_approval'
-        AND provision.state = 'READY_FOR_PROVIDER_VERIFICATION'
-        AND provision.live_at IS NULL
-      )
-    )
-    OR passed IS DISTINCT FROM true
     OR NOT EXISTS (
       SELECT 1
       FROM public.product_entitlements entitlement
@@ -507,14 +546,60 @@ BEGIN
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
   END IF;
-  SELECT * INTO demo
-  FROM admin_private.commercial_receptionist_demonstrations recorded
-  WHERE recorded.subscription_id = sub.id
-    AND recorded.location_id = chosen_location
-    AND recorded.configuration_version = current_version
-  FOR UPDATE;
-  IF coalesce(demo.record_version, 0) IS DISTINCT FROM expected_demo THEN
-    outcome := jsonb_build_object('status', 'conflict', 'reason', 'version', 'demonstrationVersion', coalesce(demo.record_version, 0));
+  IF EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+    WHERE managed.subscription_id = sub.id
+  ) AND EXISTS (
+    SELECT 1
+    FROM admin_private.telloya_activation_controls hold
+    WHERE hold.subscription_id = sub.id
+      AND hold.location_id = chosen_location
+      AND hold.business_id = sub.business_id
+      AND hold.state = 'suspended'
+  ) THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'suspended', 'live', false);
+    INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+    VALUES (p_request, actor, fingerprint, outcome);
+    RETURN outcome;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM admin_private.commercial_offer_managed_number managed
+    WHERE managed.subscription_id = sub.id
+  )
+    AND operation IN ('arrange', 'complete')
+    AND provision.live_at IS NULL
+    AND provision.customer_confirmed_at IS NULL
+    AND provision.state IN (
+      'NUMBER_REQUIRED',
+      'FORWARDING_REQUIRED',
+      'TEST_REQUIRED',
+      'READY_FOR_PROVIDER_VERIFICATION'
+    )
+  THEN
+    outcome := admin_private.telloya_managed_routing_reconcile_progress_v1(sub.id, chosen_location);
+    IF outcome ->> 'status' IS DISTINCT FROM 'ok' THEN
+      INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
+      VALUES (p_request, actor, fingerprint, outcome);
+      RETURN outcome;
+    END IF;
+    SELECT * INTO provision
+    FROM public.service_provisions provision_row
+    WHERE provision_row.location_id = chosen_location
+      AND provision_row.business_id = sub.business_id
+    FOR UPDATE;
+  END IF;
+  IF provision.entitlement_id IS NULL
+    OR passed IS DISTINCT FROM true
+    OR (
+      provision.state IS DISTINCT FROM 'AWAITING_CONFIRMATION'
+      AND NOT (
+        operation = 'request_approval'
+        AND provision.state = 'READY_FOR_PROVIDER_VERIFICATION'
+        AND provision.live_at IS NULL
+      )
+    )
+  THEN
+    outcome := jsonb_build_object('status', 'denied', 'reason', 'setup');
     INSERT INTO admin_private.commercial_command_receipts(request_id, actor_id, fingerprint, response)
     VALUES (p_request, actor, fingerprint, outcome);
     RETURN outcome;
@@ -641,6 +726,6 @@ GRANT EXECUTE ON FUNCTION public.admin_commercial_receptionist_demonstration_v1(
   TO service_role;
 
 COMMENT ON FUNCTION public.admin_commercial_receptionist_demonstration_v1(text, uuid, uuid, integer, jsonb) IS
-  'Records an offline customer demonstration and asks the authorised customer to approve the current configuration in Setup Centre. Retrying request_approval after a current-cycle acceptance stays approval_requested and does not send another notice. A draft notice template is not dispatched. This does not place a call, buy a number, enable forwarding, or activate the receptionist. For Managed Business Number agreements, Arrange demonstration repairs a passed NUMBER_REQUIRED provision to AWAITING_CONFIRMATION when current evidence is valid. It does not mark the service live.';
+  'Records an offline customer demonstration and asks the authorised customer to approve the current configuration in Setup Centre. Retrying request_approval after a current-cycle acceptance stays approval_requested and does not send another notice. A draft notice template is not dispatched. This does not place a call, buy a number, enable forwarding, or activate the receptionist. For Managed Business Number agreements, Arrange or complete demonstration repairs a passed NUMBER_REQUIRED provision to AWAITING_CONFIRMATION only after configuration version, demonstration version, entitlement, suspension, and the permitted operation are valid. A denied reconcile does not mutate the provision. It does not mark the service live.';
 
 COMMIT;

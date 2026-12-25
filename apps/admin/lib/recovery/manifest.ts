@@ -3059,12 +3059,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Customer AI and Managed Business Number allowances consume eligible
     // seconds. Historical usage rows are not rewritten. Provider ceil-minutes
     // stay on the raw routing row. Automated overage charging stays disabled.
+    // containsDataChange is true because existing reservation rows are
+    // backfilled: reserved_seconds = reserved_minutes * 60. Warning
+    // used_seconds stays nullable and is not invented from rounded minutes.
     version: "20261226010000",
     filename: "20261226010000_telloya_usage_seconds_metering_v1.sql",
     step: "Telloya usage seconds metering",
     kind: "additive",
     appliedToDev: false,
-    containsDataChange: false,
+    containsDataChange: true,
     safeToReplay: false,
     verification: {
       category: "Telloya usage seconds metering",

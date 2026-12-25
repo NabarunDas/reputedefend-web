@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
+import { formatAllowanceDuration } from "@/lib/commercial/usage-duration"
 import { Notice } from "../../ui"
 
 type Prerequisite = { code?: string; message?: string }
@@ -64,7 +65,7 @@ const FALLBACK_OUTCOMES = new Set([
 
 function callLabel(call: RoutingCall) {
   const outcome = typeof call.outcome === "string" && call.outcome ? call.outcome.replaceAll("_", " ") : "Completed call"
-  const duration = typeof call.durationSeconds === "number" ? `${call.durationSeconds}s` : null
+  const duration = typeof call.durationSeconds === "number" ? formatAllowanceDuration(call.durationSeconds) : null
   const when = typeof call.startedAt === "string" && call.startedAt ? call.startedAt : null
   const retell = call.retellConnected === true ? "Retell connected" : "Retell not connected"
   return [outcome, duration, when, retell].filter(Boolean).join(" · ")
@@ -459,7 +460,7 @@ export function ManagedNumberSetupPanel({ item }: { item: SetupQueueItem }) {
               </span>
             </Notice>
           ) : (
-            <p className="muted">Record what you observed on each listed call. Confirm AI answered on the unanswered mobile call that fell back to Retell. Confirm caller identity and two-way audio on the accepted mobile conversation. An unanswered Asterisk mobile leg may show 0s; that is not proof Retell answered. Do not type a call identifier or run SQL.</p>
+            <p className="muted">Record what you observed on each listed call. Confirm AI answered on the unanswered mobile call that fell back to Retell. Confirm caller identity and two-way audio on the accepted mobile conversation. An unanswered Asterisk mobile leg may show 0 sec; that is not proof Retell answered. Do not type a call identifier or run SQL.</p>
           )}
           {routingCalls.length === 0 ? (
             <p className="muted">No completed routing-test calls yet. Open a 30-minute test and call the dedicated number from the authorised caller.</p>

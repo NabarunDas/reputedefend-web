@@ -208,7 +208,7 @@ describe("Telloya workspace views", () => {
     rerender(<TelloyaUsageViewPanel data={telloyaUsageFixture("active")} />)
     expect(screen.getByText("94 min")).toBeTruthy()
     expect(document.body.innerHTML).not.toMatch(/provider_call_ref|recording|transcript/i)
-    expect(screen.getByRole("img", { name: /22% of included allowance used/i })).toBeTruthy()
+    expect(screen.getByRole("img", { name: /21% of included allowance used/i })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Additional usage" })).toBeTruthy()
     expect(screen.getByText("25p per minute")).toBeTruthy()
     expect(screen.getByText("£10.00")).toBeTruthy()
@@ -461,6 +461,44 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText("15 sec")).toBeTruthy()
     expect(screen.getByText("999 min 45 sec")).toBeTruthy()
     expect(screen.getByRole("img", { name: /1% of included allowance used/i })).toBeTruthy()
+  })
+
+  it("does not show 100 percent while one second of allowance remains", () => {
+    render(
+      <TelloyaUsageViewPanel
+        data={{
+          ...telloyaUsageFixture("active"),
+          usedMinutes: 119,
+          remainingMinutes: 0,
+          includedSeconds: 7200,
+          usedSeconds: 7199,
+          remainingSeconds: 1,
+        }}
+      />,
+    )
+    expect(screen.getByRole("img", { name: /99% of included allowance used/i })).toBeTruthy()
+    expect(screen.queryByRole("img", { name: /100% of included allowance used/i })).toBeNull()
+    expect(screen.getByText("1 sec")).toBeTruthy()
+  })
+
+  it("does not claim exact exhaustion from minute-only usage", () => {
+    render(
+      <TelloyaUsageViewPanel
+        data={{
+          ...telloyaUsageFixture("active"),
+          usedMinutes: 120,
+          remainingMinutes: 0,
+          includedSeconds: 7200,
+          usedSeconds: null,
+          remainingSeconds: null,
+          overageOptIn: false,
+          overageCapMinor: null,
+        }}
+      />,
+    )
+    expect(screen.getByRole("img", { name: /99% of included allowance used/i })).toBeTruthy()
+    expect(screen.queryByRole("img", { name: /100% of included allowance used/i })).toBeNull()
+    expect(screen.getByText(/cannot tell whether a few unused seconds remain/i)).toBeTruthy()
   })
 
   it("counts only new and reviewed recent enquiries as awaiting follow-up", () => {

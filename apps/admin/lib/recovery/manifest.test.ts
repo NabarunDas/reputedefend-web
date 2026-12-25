@@ -77,7 +77,7 @@ describe("the migration chain manifest", () => {
     expect(createHash("md5").update(handoverSql).digest("hex")).toBe("2235ba113bdfd0c5f81c7d10fd755a43")
     expect(createHash("sha256").update(handoverSql).digest("hex")).toBe("eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
     const connectionAgreementSql = readFileSync(new URL("20261220210000_telloya_connection_agreement_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(connectionAgreementSql)).toBe(50311)
@@ -545,7 +545,7 @@ describe("the migration chain manifest", () => {
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.containsDataChange).toBe(true)
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
-    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
+    expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(true)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261209160000_telloya_voice_operations_v1.sql")?.verification).toEqual({
       category: "Telloya voice operations",
@@ -1138,6 +1138,7 @@ describe("the migration chain manifest", () => {
       "20261223200000",
       "20261223210000",
       "20261224180000",
+      "20261226010000",
     ])
   })
 

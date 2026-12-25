@@ -243,7 +243,7 @@ beforeAll(async () => {
   expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
   expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
   expect(migrationHead.appliedToDev).toBe(false)
-  expect(migrationHead.containsDataChange).toBe(false)
+  expect(migrationHead.containsDataChange).toBe(true)
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

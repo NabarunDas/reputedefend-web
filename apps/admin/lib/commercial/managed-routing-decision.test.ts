@@ -17,9 +17,19 @@ describe("managed routing decision", () => {
   })
 
   it("sends later calls to AI when allowance is exhausted, without routing overage", () => {
-    const result = decideManagedRouting({ ...base, routingUsedMinutes: 1000 })
+    const result = decideManagedRouting({
+      ...base,
+      routingUsedMinutes: 1000,
+      routingUsedSeconds: 60_000,
+      routingIncludedSeconds: 60_000,
+    })
     expect(result.decision).toBe("ai_receptionist")
     expect(result.reason).toBe("routing_exhausted_ai_available")
+  })
+
+  it("does not claim exhaustion from minute-only totals at the included boundary", () => {
+    expect(decideManagedRouting({ ...base, routingUsedMinutes: 1000 }).decision).toBe("ring_mobile")
+    expect(decideManagedRouting({ ...base, routingUsedMinutes: 1001 }).decision).toBe("ai_receptionist")
   })
 
   it("counts reserved concurrent minutes before authorising another mobile ring", () => {

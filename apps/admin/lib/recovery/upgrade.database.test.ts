@@ -95,7 +95,7 @@ describe("upgrading a database that is already running", () => {
     // disposable rebuild is not a live apply. Production remains at SEC-08.
     expect(pending.at(-1)?.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
     expect(pending.at(-1)?.appliedToDev).toBe(false)
-    expect(pending.at(-1)?.containsDataChange).toBe(false)
+    expect(pending.at(-1)?.containsDataChange).toBe(true)
     expect(pending.at(-1)?.safeToReplay).toBe(false)
     expect(pending.at(-2)?.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
     expect(pending.at(-2)?.appliedToDev).toBe(true)

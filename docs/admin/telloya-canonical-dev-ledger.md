@@ -22,6 +22,7 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Latest applied repository version | `20261225240000` |
 | Latest repository version | `20261226010000` |
 | `pendingMigrations()` | `20261226010000_telloya_usage_seconds_metering_v1.sql` until independently applied |
+| Pending migration flags | `appliedToDev: false`, `containsDataChange: true` (reservation `reserved_seconds` backfill), `safeToReplay: false` |
 | Hosted canonical DEV ledger entries | 190 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 

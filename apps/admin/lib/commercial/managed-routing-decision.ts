@@ -22,10 +22,6 @@ export type ManagedRoutingEntitlement = {
   aiAdmissionAllowed: boolean
 }
 
-function secondsOrMinutes(seconds: number | undefined, minutes: number): number {
-  return seconds != null ? seconds : minutes * 60
-}
-
 export function decideManagedRouting(input: ManagedRoutingEntitlement): {
   decision: ManagedRoutingDecision
   reason: string
@@ -36,12 +32,19 @@ export function decideManagedRouting(input: ManagedRoutingEntitlement): {
   if (input.connectedHumanCall) {
     return { decision: "ring_mobile", reason: "connected_call_continues" }
   }
-  const included = secondsOrMinutes(input.routingIncludedSeconds, input.routingIncludedMinutes)
-  const used = secondsOrMinutes(input.routingUsedSeconds, input.routingUsedMinutes)
-  const reserved = secondsOrMinutes(input.reservedSeconds, input.reservedMinutes)
-  const committed = used + Math.max(0, reserved)
-  if (committed < included) {
-    return { decision: "ring_mobile", reason: "allowance_available" }
+  const usedSeconds = input.routingUsedSeconds
+  const includedSeconds = input.routingIncludedSeconds
+  if (usedSeconds != null && includedSeconds != null) {
+    const reserved = input.reservedSeconds ?? input.reservedMinutes * 60
+    const committed = usedSeconds + Math.max(0, reserved)
+    if (committed < includedSeconds) {
+      return { decision: "ring_mobile", reason: "allowance_available" }
+    }
+  } else {
+    const committed = input.routingUsedMinutes + Math.max(0, input.reservedMinutes)
+    if (committed <= input.routingIncludedMinutes) {
+      return { decision: "ring_mobile", reason: "allowance_available" }
+    }
   }
   return {
     decision: "ai_receptionist",

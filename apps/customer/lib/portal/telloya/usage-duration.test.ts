@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { allowancePercent, formatAllowanceDuration, formatIncludedMinutes, warningThresholdSeconds } from "./usage-duration"
+import {
+  allowancePercent,
+  allowancePercentFromMinutes,
+  formatAllowanceDuration,
+  formatIncludedMinutes,
+  warningThresholdSeconds,
+} from "./usage-duration"
 
 describe("allowance duration display", () => {
   it("formats the approved seconds examples without rounding up", () => {
@@ -24,8 +30,23 @@ describe("allowance duration display", () => {
   it("uses exact seconds for the 80 percent warning", () => {
     expect(warningThresholdSeconds(7200)).toEqual({ warn: 5760, exhausted: 7200 })
     expect(warningThresholdSeconds(60_000)).toEqual({ warn: 48_000, exhausted: 60_000 })
+    expect(allowancePercent(5759, 7200)).toBe(79)
     expect(allowancePercent(5760, 7200)).toBe(80)
-    expect(allowancePercent(47_999, 60_000)).toBe(80)
+    expect(allowancePercent(47_999, 60_000)).toBe(79)
     expect(allowancePercent(48_000, 60_000)).toBe(80)
+  })
+
+  it("does not round one remaining second up to exhausted", () => {
+    expect(allowancePercent(7199, 7200)).toBe(99)
+    expect(allowancePercent(7200, 7200)).toBe(100)
+    expect(allowancePercent(59_999, 60_000)).toBe(99)
+    expect(allowancePercent(60_000, 60_000)).toBe(100)
+  })
+
+  it("does not claim warning or exhaustion from minute-only totals", () => {
+    expect(allowancePercentFromMinutes(48, 60)).toBe(79)
+    expect(allowancePercentFromMinutes(120, 120)).toBe(99)
+    expect(allowancePercentFromMinutes(121, 120)).toBe(100)
+    expect(allowancePercentFromMinutes(26, 120)).toBe(21)
   })
 })

@@ -1,6 +1,9 @@
 BEGIN;
 -- Accurate customer allowance metering in eligible seconds.
 -- Source-only. appliedToDev stays false until a human applies this file.
+-- containsDataChange is true: existing reservation rows are backfilled
+-- (reserved_seconds = reserved_minutes * 60). Warning used_seconds stays
+-- nullable and is not invented from rounded minutes.
 -- Do not apply 20261226010000 to hosted DEV.
 -- Do not apply 20261226010000 to Production.
 -- Additive. Does not rewrite 20261225240000 on disk. Does not rewrite
@@ -1037,6 +1040,34 @@ GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_decision_v1(text, text,
 -- Ingest: store provider ceil-minutes, consume seconds, warn from seconds
 -- ---------------------------------------------------------------------------
 
+CREATE OR REPLACE FUNCTION admin_private.telloya_managed_routing_ingest_result_v1(
+  p_duplicate boolean,
+  p_event_minutes integer,
+  p_event_seconds integer,
+  p_used_seconds integer,
+  p_included_seconds integer
+) RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT jsonb_build_object(
+    'status', 'success',
+    'duplicate', p_duplicate,
+    'minutes', p_event_minutes,
+    'billableSeconds', p_event_seconds,
+    'usedMinutes', p_used_seconds / 60,
+    'usedSeconds', p_used_seconds,
+    'includedSeconds', p_included_seconds,
+    'remainingSeconds', greatest(p_included_seconds - p_used_seconds, 0),
+    'overageCharged', false
+  );
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.telloya_managed_routing_ingest_result_v1(
+  boolean, integer, integer, integer, integer
+) FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.telloya_managed_routing_ingest_v1(
   p_event_id text,
   p_subscription uuid,
@@ -1139,12 +1170,16 @@ BEGIN
     THEN
       RETURN jsonb_build_object('status', 'conflict');
     END IF;
-    RETURN jsonb_build_object(
-      'status', 'success',
-      'duplicate', true,
-      'minutes', existing.billable_minutes,
-      'usedSeconds', existing.billable_seconds,
-      'overageCharged', false
+    used_seconds := admin_private.telloya_managed_routing_used_seconds_v1(
+      existing.subscription_id, existing.billing_period_start, existing.billing_period_end
+    );
+    included_seconds := managed.routing_minutes * 60;
+    RETURN admin_private.telloya_managed_routing_ingest_result_v1(
+      true,
+      existing.billable_minutes,
+      existing.billable_seconds,
+      used_seconds,
+      included_seconds
     );
   END IF;
 
@@ -1199,12 +1234,16 @@ BEGIN
       THEN
         RETURN jsonb_build_object('status', 'conflict');
       END IF;
-      RETURN jsonb_build_object(
-        'status', 'success',
-        'duplicate', true,
-        'minutes', existing.billable_minutes,
-        'usedSeconds', existing.billable_seconds,
-        'overageCharged', false
+      used_seconds := admin_private.telloya_managed_routing_used_seconds_v1(
+        existing.subscription_id, existing.billing_period_start, existing.billing_period_end
+      );
+      included_seconds := managed.routing_minutes * 60;
+      RETURN admin_private.telloya_managed_routing_ingest_result_v1(
+        true,
+        existing.billable_minutes,
+        existing.billable_seconds,
+        used_seconds,
+        included_seconds
       );
     END IF;
     RETURN jsonb_build_object('status', 'invalid');
@@ -1226,23 +1265,26 @@ BEGIN
     INSERT INTO admin_private.telloya_managed_routing_warnings (
       subscription_id, billing_period_start, threshold, used_minutes, used_seconds
     ) VALUES (p_subscription, period_start, 'warn_80', used, used_seconds)
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (subscription_id, billing_period_start, threshold) DO UPDATE
+    SET used_minutes = EXCLUDED.used_minutes,
+        used_seconds = EXCLUDED.used_seconds
+    WHERE admin_private.telloya_managed_routing_warnings.used_seconds IS NULL;
   END IF;
   IF used_seconds >= included_seconds THEN
     INSERT INTO admin_private.telloya_managed_routing_warnings (
       subscription_id, billing_period_start, threshold, used_minutes, used_seconds
     ) VALUES (p_subscription, period_start, 'exhausted_100', used, used_seconds)
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (subscription_id, billing_period_start, threshold) DO UPDATE
+    SET used_minutes = EXCLUDED.used_minutes,
+        used_seconds = EXCLUDED.used_seconds
+    WHERE admin_private.telloya_managed_routing_warnings.used_seconds IS NULL;
   END IF;
-  RETURN jsonb_build_object(
-    'status', 'success',
-    'duplicate', false,
-    'minutes', minutes,
-    'usedMinutes', used,
-    'usedSeconds', used_seconds,
-    'includedSeconds', included_seconds,
-    'remainingSeconds', greatest(included_seconds - used_seconds, 0),
-    'overageCharged', false
+  RETURN admin_private.telloya_managed_routing_ingest_result_v1(
+    false,
+    minutes,
+    p_billable_seconds,
+    used_seconds,
+    included_seconds
   );
 END;
 $$;
@@ -1253,6 +1295,6 @@ GRANT EXECUTE ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, t
   TO service_role;
 
 COMMENT ON FUNCTION public.telloya_managed_routing_ingest_v1(text, uuid, text, integer, timestamptz, timestamptz, text) IS
-  'Operational mobile-leg ingest. Customer allowance uses billable seconds. minutes remains the provider ceil unit stored on the row. AI-fallback outcomes do not write customer routing seconds. overageCharged is always false.';
+  'Operational mobile-leg ingest. minutes and billableSeconds are this event. usedSeconds is cumulative period allowance. Duplicate retries return the same contract without consuming further allowance. Customer allowance uses billable seconds. minutes remains the provider ceil unit stored on the row. AI-fallback outcomes do not write customer routing seconds. overageCharged is always false.';
 
 COMMIT;

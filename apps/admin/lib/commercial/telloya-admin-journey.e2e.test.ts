@@ -135,7 +135,7 @@ describe("Telloya admin preview journey", () => {
     expect(requestTelloyaCancellation("initial_paid").billing).toBe("cancellation_requested")
     expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(true)
     expect(pendingMigrations().map(entry => entry.filename)).toEqual([PENDING_USAGE_SECONDS_METERING.filename])
   })
 

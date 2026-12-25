@@ -81,7 +81,7 @@ describe("rebuilding the whole schema from zero", () => {
     // Production stays at SEC-08.
     expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(appliedMigrationHead.filename).toBe("20261225240000_telloya_managed_activation_journey_v1.sql")
     expect(appliedMigrationHead.version).toBe("20261225240000")

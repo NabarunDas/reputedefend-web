@@ -16,6 +16,7 @@ import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
 import {
   allowancePercent,
+  allowancePercentFromMinutes,
   formatAllowanceDuration,
   formatIncludedMinutes,
 } from "@/lib/portal/telloya/usage-duration"
@@ -340,7 +341,7 @@ export function TelloyaOverviewView({
   const usagePercent = usedSeconds != null && includedSeconds != null
     ? allowancePercent(usedSeconds, includedSeconds)
     : includedMinutes != null && usedMinutes != null
-      ? allowancePercent(usedMinutes * 60, includedMinutes * 60)
+      ? allowancePercentFromMinutes(usedMinutes, includedMinutes)
       : null
   const recentEnquiries = [...data.recentEnquiries].sort((left, right) => {
     if (left.createdAt === right.createdAt) return left.selector < right.selector ? 1 : -1
@@ -884,7 +885,7 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
   const percent = usedSeconds != null && includedSeconds != null
     ? allowancePercent(usedSeconds, includedSeconds)
     : included != null && used != null
-      ? allowancePercent(used * 60, included * 60)
+      ? allowancePercentFromMinutes(used, included)
       : null
   const cap = moneyFromMinor(data.overageCapMinor)
   const overrunSeconds = includedSeconds != null && usedSeconds != null && usedSeconds > includedSeconds

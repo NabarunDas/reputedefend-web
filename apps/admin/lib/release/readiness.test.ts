@@ -168,7 +168,7 @@ describe("readiness model", () => {
     expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
     expect(migrationHead.version).toBe("20261226010000")
     expect(migrationHead.appliedToDev).toBe(false)
-    expect(migrationHead.containsDataChange).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(true)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     const supabase = item("supabase.applied-head")

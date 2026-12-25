@@ -83,6 +83,26 @@ describe("managed routing HTTP contract", () => {
     })
   })
 
+  it("does not invent usedSeconds from minute-only RPC data", () => {
+    const presented = presentManagedRoutingDecision({
+      purpose: "operational",
+      rpc: {
+        status: "ready",
+        decision: "ring_mobile",
+        reason: "allowance_available",
+        subscriptionId,
+        destinationMobileE164: destination,
+        usedMinutes: 10,
+        reservedMinutes: 1,
+        includedMinutes: 1000,
+      },
+    })
+    expect(presented.usedSeconds).toBeNull()
+    expect(presented.reservedSeconds).toBeNull()
+    expect(presented.includedSeconds).toBeNull()
+    expect(presented.usedMinutes).toBe(10)
+  })
+
   it("allows AI only when routing allowance is exhausted", () => {
     const presented = presentManagedRoutingDecision({
       purpose: "operational",

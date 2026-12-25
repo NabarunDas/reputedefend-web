@@ -5,6 +5,9 @@ import "@testing-library/jest-dom/vitest"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import { TelloyaActivationControls } from "./connection-verification"
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
+
 const subscriptionId = "e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1"
 const locationId = "d1d1d1d1-d1d1-41d1-81d1-d1d1d1d1d1d1"
 

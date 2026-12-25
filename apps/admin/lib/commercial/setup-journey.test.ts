@@ -563,6 +563,89 @@ describe("Telloya setup journey", () => {
     expect(journey.stages.find(stage => stage.id === "forwarding")?.note).toMatch(/not telephone verification/i)
   })
 
+  it("opens activation readiness after a verified managed connection and customer approval", () => {
+    const demonstration = {
+      acceptedCount: 1,
+      changesCount: 0,
+      awaitingCount: 0,
+      locationCount: 1,
+      readyForTelephoneVerification: true,
+      locations: [{
+        locationId: "a033a000-0000-4000-8000-000000000021",
+        locationName: "High Street",
+        configurationVersion: 1,
+        agentRef: "agent-0021",
+        internalQa: "passed" as const,
+        demonstrationStatus: "completed" as const,
+        arrangedFor: "2026-12-24T10:00:00.000Z",
+        completedAt: "2026-12-24T10:30:00.000Z",
+        staffNote: null,
+        demonstrationVersion: 2,
+        acceptanceStatus: "accepted" as const,
+        acceptanceComment: "Looks right.",
+        provisionVersion: 4,
+      }],
+    }
+    const verified = item({
+      nextAction: "Telephone connection verification",
+      connectionMethod: "managed_business_number",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(0, 1),
+      managedNumberProgress: {
+        destinationRecorded: true,
+        assignedRecorded: true,
+        configurationStatus: "configured",
+        testResult: "passed",
+      },
+      demonstrationProgress: demonstration,
+      connectionProgress: {
+        verifiedCount: 1,
+        locationCount: 1,
+        forwardingEvidence: "unavailable",
+        dependency: "Managed routing is verified from the current dedicated business number and controlled routing evidence.",
+        locations: [],
+      },
+    })
+    expect(resolveSetupAction(verified)).toMatchObject({
+      id: "activation_readiness",
+      command: "activation",
+      stage: "activation",
+    })
+    const journey = setupJourney(verified)
+    expect(journey.current).toBe("activation")
+    expect(journey.stages.find(stage => stage.id === "connection")?.state).toBe("complete")
+    expect(journey.stages.find(stage => stage.id === "activation")?.state).toBe("current")
+    const unverified = item({
+      nextAction: "Telephone connection verification",
+      connectionMethod: "managed_business_number",
+      financialStatus: "verified",
+      checklist: laterChecklist("complete", "complete"),
+      allocationProgress: allocation(1, 1),
+      forwardingProgress: forwarding(0, 1),
+      managedNumberProgress: {
+        destinationRecorded: true,
+        assignedRecorded: true,
+        configurationStatus: "configured",
+        testResult: "passed",
+      },
+      demonstrationProgress: demonstration,
+      connectionProgress: {
+        verifiedCount: 0,
+        locationCount: 1,
+        forwardingEvidence: "unavailable",
+        dependency: "Managed routing is not verified.",
+        locations: [],
+      },
+    })
+    expect(resolveSetupAction(unverified)).toMatchObject({
+      id: "telephone_connection",
+      command: "connection",
+      stage: "connection",
+    })
+  })
+
   it("does not treat recorded managed routing as location-ready evidence", () => {
     const journey = setupJourney(item({
       nextAction: "Start controlled receptionist test",

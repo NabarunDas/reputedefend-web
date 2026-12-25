@@ -103,6 +103,23 @@ beforeEach(() => {
 })
 
 describe("customer test notice panel", () => {
+  it("reuses the test notice panel for a managed business number", async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.body) return json(previewPayload("not_queued", { noticeStatus: null }))
+      return json({ status: "ready" })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<ConnectionVerification item={{ ...item, connectionMethod: "managed_business_number" }} />)
+    await screen.findByRole("heading", { name: "Customer test notice" })
+    expect(screen.getByRole("button", { name: "Preview the test notice" })).toBeEnabled()
+    await waitFor(() => expect(screen.getByRole("button", { name: "Queue the approved notice" })).toBeEnabled())
+    expect(fetchMock.mock.calls.filter(call => Boolean((call[1] as RequestInit | undefined)?.body)).map(posted).find(body => body.operation === "preview_test_notice")).toMatchObject({
+      operation: "preview_test_notice",
+      subscriptionId,
+      locationId,
+    })
+  })
+
   it("loads stored queue status on refresh and keeps queue closed", async () => {
     const fetchMock = vi.fn(async () => json(previewPayload("queued")))
     vi.stubGlobal("fetch", fetchMock)

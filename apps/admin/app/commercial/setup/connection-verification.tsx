@@ -48,9 +48,38 @@ export function ConnectionVerification({ item }: { item: SetupQueueItem }) {
 }
 
 function ManagedRoutingVerification({ item }: { item: SetupQueueItem }) {
+  const router = useRouter()
+  const progress = item.connectionProgress
+  const locations = progress?.locations ?? []
+  const [selected, setSelected] = useState(locations[0]?.locationId ?? "")
+  const place = locations.find(location => location.locationId === selected) ?? locations[0]
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  const [busy, setBusy] = useState(false)
   return <>
     <Notice tone="warning">Managed routing verification is separate from call forwarding. Do not record a forwarded-call test for this customer.</Notice>
     <ManagedNumberSetupPanel item={item} />
+    {place && item.subscriptionId && item.subscriptionVersion != null ? (
+      <>
+        {locations.length > 1 ? (
+          <label>Location
+            <select value={place.locationId} onChange={event => setSelected(event.target.value)}>
+              {locations.map(location => (
+                <option key={location.locationId} value={location.locationId}>{location.locationName}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {message ? <Notice tone={tone}>{message}</Notice> : null}
+        <TestNoticePanel
+          item={item}
+          place={place}
+          pending={busy}
+          onBusy={setBusy}
+          onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); router.refresh() }}
+        />
+      </>
+    ) : null}
   </>
 }
 
@@ -1306,11 +1335,40 @@ function LocationActivation({
 }
 
 export function TelloyaActivationControls({ item }: { item: SetupQueueItem }) {
+  const router = useRouter()
+  const progress = item.connectionProgress
+  const locations = progress?.locations ?? []
+  const [selected, setSelected] = useState(locations[0]?.locationId ?? item.locations[0]?.locationId ?? "")
+  const place = locations.find(location => location.locationId === selected) ?? locations[0]
+  const [message, setMessage] = useState<string | null>(null)
+  const [tone, setTone] = useState<"success" | "warning" | "danger">("warning")
+  const [busy, setBusy] = useState(false)
   return (
     <section className="connection-guide">
       <h3>Activation readiness</h3>
       <p className="muted">Authorised DEV operational testing uses a named grant, a bounded expiry, and the allocated number. It is not verified production forwarding. The live-on activation note stays a draft until the template is separately approved, and approval does not send it. Production provider configuration stays unverified.</p>
       <p>DEV operational testing and verified production forwarding are separate. Production stays closed without production evidence.</p>
+      {item.connectionMethod === "managed_business_number" && place && item.subscriptionId && item.subscriptionVersion != null ? (
+        <>
+          {locations.length > 1 ? (
+            <label>Location
+              <select value={place.locationId} onChange={event => setSelected(event.target.value)}>
+                {locations.map(location => (
+                  <option key={location.locationId} value={location.locationId}>{location.locationName}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {message ? <Notice tone={tone}>{message}</Notice> : null}
+          <TestNoticePanel
+            item={item}
+            place={place}
+            pending={busy}
+            onBusy={setBusy}
+            onDone={(text, nextTone) => { setMessage(text); setTone(nextTone); router.refresh() }}
+          />
+        </>
+      ) : null}
       {item.locations.map(location => (
         <LocationActivation key={location.locationId} item={item} locationId={location.locationId} locationName={location.locationName} />
       ))}

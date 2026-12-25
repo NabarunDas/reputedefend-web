@@ -1,12 +1,16 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import { ConnectionForm } from "./connection-form"
 
+const { markTestSummaryViewed } = vi.hoisted(() => ({
+  markTestSummaryViewed: vi.fn(async () => undefined),
+}))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }))
+vi.mock("./mark-summary-viewed", () => ({ markTestSummaryViewed }))
 
 afterEach(cleanup)
 
@@ -377,6 +381,149 @@ describe("Telephone connection help", () => {
     expect(screen.queryByText(/awaiting service activation/)).toBeNull()
     expect(screen.queryByText(/is live/i)).toBeNull()
     expect(screen.queryByRole("button", { name: /call forwarding/i })).toBeNull()
+  })
+
+  it("shows the labelled controlled-test summary for a managed business number and records the view", () => {
+    markTestSummaryViewed.mockClear()
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="Oakfield Garage"
+        connectionMethod="managed_business_number"
+        managedSetupStatus="verified"
+        recordView
+        summaries={[{
+          summaryId: "30495e68-c10f-4fe6-af38-1aa991f94a3e",
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          createdAt: "2026-12-24T12:01:37.000Z",
+          summary: "Caller booked an MOT.",
+          label: "controlled_test",
+        }]}
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "Oakfield Garage",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "ready",
+          e164: "+441632960987",
+          forwardingLabel: null,
+          carrierName: null,
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+          checkStatus: "verified",
+        }]}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "Controlled test summary" })).toBeTruthy()
+    expect(screen.getByText("Caller booked an MOT.")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Need help forwarding your calls?" })).toBeNull()
+    return waitFor(() => expect(markTestSummaryViewed).toHaveBeenCalledWith(
+      "VC-26-W6WUPJ",
+      "a033a000-0000-4000-8000-000000000024",
+      "30495e68-c10f-4fe6-af38-1aa991f94a3e",
+    ))
+  })
+
+  it("lets each managed-number location show its own controlled-test summary", async () => {
+    markTestSummaryViewed.mockClear()
+    const first = "a033a000-0000-4000-8000-000000000024"
+    const second = "a033a000-0000-4000-8000-000000000025"
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="Oakfield Garage"
+        connectionMethod="managed_business_number"
+        managedSetupStatus="verified"
+        recordView
+        summaries={[
+          {
+            summaryId: "30495e68-c10f-4fe6-af38-1aa991f94a3e",
+            locationId: first,
+            createdAt: "2026-12-24T12:01:37.000Z",
+            summary: "High Street MOT booking.",
+            label: "controlled_test",
+          },
+          {
+            summaryId: "40495e68-c10f-4fe6-af38-1aa991f94a3e",
+            locationId: second,
+            createdAt: "2026-12-24T12:08:00.000Z",
+            summary: "Second Street service booking.",
+            label: "controlled_test",
+          },
+        ]}
+        locations={[
+          {
+            locationId: first,
+            locationName: "High Street",
+            configurationVersion: 1,
+            releaseId: null,
+            stage: "ready",
+            e164: "+441632960987",
+            forwardingLabel: null,
+            carrierName: null,
+            existingNumberMasked: null,
+            customerConfirmed: false,
+            withdrawn: false,
+            checkStatus: "verified",
+          },
+          {
+            locationId: second,
+            locationName: "Second Street",
+            configurationVersion: 1,
+            releaseId: null,
+            stage: "ready",
+            e164: "+441632960989",
+            forwardingLabel: null,
+            carrierName: null,
+            existingNumberMasked: null,
+            customerConfirmed: false,
+            withdrawn: false,
+            checkStatus: "verified",
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText("High Street MOT booking.")).toBeTruthy()
+    expect(screen.queryByText("Second Street service booking.")).toBeNull()
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: second } })
+    expect(screen.getByText("Second Street service booking.")).toBeTruthy()
+    expect(screen.queryByText("High Street MOT booking.")).toBeNull()
+    await waitFor(() => expect(markTestSummaryViewed).toHaveBeenCalledWith(
+      "VC-26-W6WUPJ",
+      second,
+      "40495e68-c10f-4fe6-af38-1aa991f94a3e",
+    ))
+  })
+
+  it("does not record a managed-number summary view when none is displayed", async () => {
+    markTestSummaryViewed.mockClear()
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="Oakfield Garage"
+        connectionMethod="managed_business_number"
+        managedSetupStatus="verified"
+        recordView
+        summaries={[]}
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "Oakfield Garage",
+          configurationVersion: 1,
+          releaseId: null,
+          stage: "ready",
+          e164: "+441632960987",
+          forwardingLabel: null,
+          carrierName: null,
+          existingNumberMasked: null,
+          customerConfirmed: false,
+          withdrawn: false,
+          checkStatus: "verified",
+        }]}
+      />,
+    )
+    expect(screen.queryByRole("heading", { name: "Controlled test summary" })).toBeNull()
+    await waitFor(() => expect(markTestSummaryViewed).not.toHaveBeenCalled())
   })
 
   it("shows live Managed Business Number wording only when activation evidence exists", () => {

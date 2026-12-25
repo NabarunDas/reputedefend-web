@@ -64,19 +64,52 @@ const MANAGED_COPY = {
   },
 } as const
 
+function ControlledTestSummaryCard({ summary }: { summary: TestSummary }) {
+  return (
+    <section className="ty-card">
+      <h2>Controlled test summary</h2>
+      <dl className="ty-summary">
+        {testSummaryRows(summary).map(row => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="ty-sub">This is a controlled test for this location. It is not a live call and it is not a bill. Opening it records that you viewed the summary. It is not an approval.</p>
+    </section>
+  )
+}
+
 function ManagedBusinessNumberConnection({
+  reference,
   businessName,
   locations,
+  summaries = [],
+  recordView = false,
   managedSetupStatus = null,
 }: {
+  reference: string
   businessName: string
   locations: readonly ConnectionLocation[]
+  summaries?: readonly TestSummary[]
+  recordView?: boolean
   managedSetupStatus?: "pending" | "configured" | "verified" | "live" | null
 }) {
-  const assigned = locations.find(location => location.e164)?.e164 ?? null
+  const assignedFirst = locations.find(location => location.e164) ?? locations[0]
+  const [locationId, setLocationId] = useState(assignedFirst?.locationId ?? "")
+  const place = locations.find(location => location.locationId === locationId) ?? assignedFirst
+  const assigned = place?.e164 ?? null
+  const summary = place ? currentTestSummary(summaries, place.locationId) : null
+  const shownLocation = place?.locationId
+  const shownSummary = summary?.summaryId
   const state = managedBusinessNumberState(managedSetupStatus, locations)
   const copy = MANAGED_COPY[state]
   const routing = "Calls to this dedicated business number ring the registered mobile first, subject to the routing allowance. Calls to the original mobile number are not intercepted."
+  useEffect(() => {
+    if (!recordView || !shownLocation || !shownSummary) return
+    void markTestSummaryViewed(reference, shownLocation, shownSummary)
+  }, [recordView, reference, shownLocation, shownSummary])
 
   return (
     <section className="cx-connection" aria-labelledby="managed-connection-title">
@@ -96,11 +129,21 @@ function ManagedBusinessNumberConnection({
           <p>{routing}</p>
         </div>
       </div>
+      {locations.length > 1 ? (
+        <label className="cx-location">Location
+          <select value={place?.locationId ?? ""} onChange={event => setLocationId(event.target.value)}>
+            {locations.map(location => (
+              <option key={location.locationId} value={location.locationId}>{location.locationName}</option>
+            ))}
+          </select>
+        </label>
+      ) : place && place.locationName !== businessName ? <p className="cx-place">{place.locationName}</p> : null}
       <section className="ty-card">
         <h2>Business number</h2>
         {assigned ? <p className="cx-e164">{assigned}</p> : <p>Awaiting Telloya number assignment.</p>}
         {copy.status ? <p role="status">{copy.status}</p> : null}
       </section>
+      {summary ? <ControlledTestSummaryCard summary={summary} /> : null}
     </section>
   )
 }
@@ -141,14 +184,18 @@ export function ConnectionForm({
   const shownLocation = place?.locationId
   const shownSummary = summary?.summaryId
   useEffect(() => {
+    if (connectionMethod === "managed_business_number") return
     if (!recordView || !shownLocation || !shownSummary) return
     void markTestSummaryViewed(reference, shownLocation, shownSummary)
-  }, [recordView, reference, shownLocation, shownSummary])
+  }, [connectionMethod, recordView, reference, shownLocation, shownSummary])
   if (connectionMethod === "managed_business_number") {
     return (
       <ManagedBusinessNumberConnection
+        reference={reference}
         businessName={businessName}
         locations={locations}
+        summaries={summaries}
+        recordView={recordView}
         managedSetupStatus={managedSetupStatus}
       />
     )
@@ -454,20 +501,7 @@ export function ConnectionForm({
         <p className="cx-later"><PortalLink href="/portal/onboarding/setup">I haven&apos;t configured it yet</PortalLink></p>
       ) : null}
       {message && !canEnterDetails && !canCorrectDetails ? <p role="status">{message}</p> : null}
-      {summary ? (
-        <section className="ty-card">
-          <h2>Controlled test summary</h2>
-          <dl className="ty-summary">
-            {testSummaryRows(summary).map(row => (
-              <div key={row.label}>
-                <dt>{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="ty-sub">This is a controlled test for this location. It is not a live call and it is not a bill. Opening it records that you viewed the summary. It is not an approval.</p>
-        </section>
-      ) : null}
+      {summary ? <ControlledTestSummaryCard summary={summary} /> : null}
       {preparing ? (
         <section className="ty-card" aria-labelledby="cx-guide-waiting">
           <h2 id="cx-guide-waiting">Provider guide</h2>

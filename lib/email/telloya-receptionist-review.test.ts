@@ -36,6 +36,22 @@ describe("Telloya receptionist review email", () => {
     expect(rendered?.html.match(new RegExp(reviewHref, "g"))).toHaveLength(1)
   })
 
+  it("does not repeat the business name when the location uses the same name", () => {
+    const rendered = composeTelloyaReceptionistReviewEmail({
+      customerName: "Alex Oakfield",
+      businessName: "Oakfield Garage",
+      locationName: "Oakfield Garage",
+      reviewHref,
+    })
+    expect(rendered).not.toBeNull()
+    if (!rendered) return
+    expect(rendered.text).toContain("Your Telloya receptionist for Oakfield Garage is ready")
+    expect(rendered.text).not.toContain("Oakfield Garage (Oakfield Garage)")
+    expect(rendered.html).not.toContain("Oakfield Garage (Oakfield Garage)")
+    expect(rendered.text.split(TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF)).toHaveLength(2)
+    expect(rendered.html.split(TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF)).toHaveLength(2)
+  })
+
   it("keeps a generic greeting when the customer name is missing", () => {
     const rendered = composeTelloyaReceptionistReviewEmail({
       customerName: null,

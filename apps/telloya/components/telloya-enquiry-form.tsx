@@ -421,7 +421,9 @@ export function TelloyaEnquiryForm({
   async function submitEnquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submittingRef.current) return
+    submittingRef.current = true
     if (!demoRequest && step < 2) {
+      submittingRef.current = false
       continueToNext()
       return
     }
@@ -433,6 +435,7 @@ export function TelloyaEnquiryForm({
       setDeliveryError(false)
       setStatusText("Please correct the highlighted fields before submitting.")
       requestFocus("summary")
+      submittingRef.current = false
       return
     }
 
@@ -465,10 +468,10 @@ export function TelloyaEnquiryForm({
       setStatus("idle")
       setStatusText("Please correct the highlighted fields before submitting.")
       requestFocus("summary")
+      submittingRef.current = false
       return
     }
 
-    submittingRef.current = true
     let persisted = false
     setStatus("loading")
     setDeliveryError(false)
@@ -560,20 +563,19 @@ export function TelloyaEnquiryForm({
 
     payload.submissionKey = submissionKeyRef.current
 
-    if (turnstile?.siteKey) {
-      const token = await turnstileRef.current?.waitForToken() ?? ""
-      if (!token) {
-        submittingRef.current = false
-        setStatus("idle")
-        setDeliveryError(true)
-        setStatusText(TURNSTILE_USER_MESSAGE.retry)
-        requestFocus("summary")
-        return
-      }
-      Object.assign(payload, { [TURNSTILE_TOKEN_FIELD]: token })
-    }
-
     try {
+      if (turnstile?.siteKey) {
+        const token = await turnstileRef.current?.waitForToken() ?? ""
+        if (!token) {
+          setStatus("idle")
+          setDeliveryError(true)
+          setStatusText(TURNSTILE_USER_MESSAGE.retry)
+          requestFocus("summary")
+          return
+        }
+        Object.assign(payload, { [TURNSTILE_TOKEN_FIELD]: token })
+      }
+
       const res = await fetch("/api/telloya/enquiry", {
         method: "POST",
         headers: { "content-type": "application/json" },

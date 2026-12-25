@@ -51,6 +51,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
   const [continuePath, setContinuePath] = useState(INVITED_CONTINUE_PORTAL)
   const codeInput = useRef<HTMLInputElement>(null)
   const turnstileRef = useRef<TurnstileFieldHandle>(null)
+  const pendingRef = useRef(false)
   const busy = pending !== ""
 
   async function withTurnstile(body: Record<string, unknown>) {
@@ -78,12 +79,14 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
 
   async function sendCode(event: FormEvent) {
     event.preventDefault()
+    if (pendingRef.current) return
     setError("")
     const typed = email.trim()
     if (!normalizePortalEmail(typed)) {
       setError(PORTAL_EMAIL_INVALID)
       return
     }
+    pendingRef.current = true
     setPending("send")
     try {
       const payload = await withTurnstile({ email: typed })
@@ -113,13 +116,15 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
     } catch {
       setError(PORTAL_UNAVAILABLE)
     } finally {
+      pendingRef.current = false
       setPending("")
       turnstileRef.current?.reset()
     }
   }
 
   async function resend() {
-    if (resendIn > 0 || busy) return
+    if (resendIn > 0 || pendingRef.current) return
+    pendingRef.current = true
     setError("")
     setPending("resend")
     try {
@@ -138,6 +143,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
     } catch {
       setError(PORTAL_UNAVAILABLE)
     } finally {
+      pendingRef.current = false
       setPending("")
       turnstileRef.current?.reset()
     }
@@ -145,8 +151,10 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
 
   async function verify(event: FormEvent) {
     event.preventDefault()
+    if (pendingRef.current) return
     setError("")
     if (!CUSTOMER_OTP_PATTERN.test(code)) return
+    pendingRef.current = true
     setPending("verify")
     try {
       const result = await postJson("/api/portal/auth/verify", { code })
@@ -159,6 +167,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
     } catch {
       setError(PORTAL_VERIFY_ERROR)
     } finally {
+      pendingRef.current = false
       setPending("")
     }
   }

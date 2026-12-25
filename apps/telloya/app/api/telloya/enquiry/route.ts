@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { validateTelloyaEnquiry } from "@/lib/telloya-enquiry"
+import { normalizeRequestIntent, validateTelloyaEnquiry } from "@/lib/telloya-enquiry"
 import { persistTelloyaEnquiry } from "@/lib/telloya-enquiry-intake"
 import { getEnquiryCapabilities } from "@/lib/enquiry-contract"
 import { legalIdentity } from "@/lib/legal"
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     const input = body.value && typeof body.value === "object" && !Array.isArray(body.value)
       ? body.value as Record<string, unknown>
       : {}
-    const turnstileAction = input.requestIntent === "personalised-demo"
+    const turnstileAction = normalizeRequestIntent(input.requestIntent) === "personalised-demo"
       ? TURNSTILE_ACTIONS.telloyaDemo
       : TURNSTILE_ACTIONS.telloyaEnquiry
     const challenge = await verifyTurnstileToken({

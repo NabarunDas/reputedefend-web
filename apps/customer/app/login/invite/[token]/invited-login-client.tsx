@@ -48,6 +48,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
   const [continuePath, setContinuePath] = useState(INVITED_CONTINUE_PORTAL)
   const codeInput = useRef<HTMLInputElement>(null)
   const turnstileRef = useRef<TurnstileFieldHandle>(null)
+  const pendingRef = useRef(false)
   const busy = pending !== ""
 
   async function withTurnstile(body: Record<string, unknown>) {
@@ -74,11 +75,13 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
 
   async function sendCode(event: FormEvent) {
     event.preventDefault()
+    if (pendingRef.current) return
     setError("")
     if (!/^[a-f0-9]{64}$/.test(secret)) {
       setError(INVITED_LOGIN_UNAVAILABLE)
       return
     }
+    pendingRef.current = true
     setPending("send")
     try {
       const payload = await withTurnstile({ token: secret })
@@ -107,13 +110,15 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
     } catch {
       setError(PORTAL_UNAVAILABLE)
     } finally {
+      pendingRef.current = false
       setPending("")
       turnstileRef.current?.reset()
     }
   }
 
   async function resend() {
-    if (resendIn > 0 || busy) return
+    if (resendIn > 0 || pendingRef.current) return
+    pendingRef.current = true
     setError("")
     setPending("resend")
     try {
@@ -132,6 +137,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
     } catch {
       setError(PORTAL_UNAVAILABLE)
     } finally {
+      pendingRef.current = false
       setPending("")
       turnstileRef.current?.reset()
     }
@@ -139,8 +145,10 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
 
   async function verify(event: FormEvent) {
     event.preventDefault()
+    if (pendingRef.current) return
     setError("")
     if (!CUSTOMER_OTP_PATTERN.test(code)) return
+    pendingRef.current = true
     setPending("verify")
     try {
       const result = await postJson("/api/portal/auth/invite/verify", { code })
@@ -153,6 +161,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
     } catch {
       setError(PORTAL_VERIFY_ERROR)
     } finally {
+      pendingRef.current = false
       setPending("")
     }
   }

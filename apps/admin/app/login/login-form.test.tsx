@@ -23,8 +23,9 @@ const fetchMock = vi.fn()
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock)
   fetchMock.mockReset()
-  turnstile.waitForToken.mockClear()
-  turnstile.reset.mockClear()
+  turnstile.waitForToken.mockReset()
+  turnstile.waitForToken.mockResolvedValue("admin-widget-token")
+  turnstile.reset.mockReset()
 })
 afterEach(() => {
   cleanup()
@@ -180,6 +181,20 @@ describe("admin login code entry", () => {
     await vi.waitFor(() => expect(input).toHaveValue(""))
     expect(slots().every(slot => slot.textContent === "")).toBe(true)
     expect(screen.getByRole("button", { name: "Send another code in 60s" })).toBeDisabled()
+  })
+
+  it("ignores a second click while the first OTP send is still waiting for Turnstile", async () => {
+    let release: (token: string) => void = () => {}
+    turnstile.waitForToken.mockReturnValue(new Promise<string>(resolve => { release = resolve }))
+    fetchMock.mockResolvedValue(jsonResponse({ message: "Your code has been sent." }))
+    render(<LoginForm turnstile={{ siteKey: "site-admin-live" }} />)
+    const send = screen.getByRole("button", { name: "Send sign-in code" })
+    fireEvent.click(send)
+    fireEvent.click(send)
+    expect(turnstile.waitForToken).toHaveBeenCalledTimes(1)
+    expect(fetchMock).not.toHaveBeenCalled()
+    release("admin-widget-token")
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
   })
 
   it("sends a Turnstile token with OTP send and omits it from verify", async () => {

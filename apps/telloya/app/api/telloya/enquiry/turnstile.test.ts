@@ -149,4 +149,31 @@ describe("Telloya enquiry Turnstile", () => {
     expect(accepted.status).toBe(200)
     expect(persistTelloyaEnquiry).toHaveBeenCalledTimes(1)
   })
+
+  it("matches the demo action from the same normalized request intent as validation", async () => {
+    enableTurnstile()
+    const fetchImpl = siteverify({
+      success: true,
+      hostname: "telloya.com",
+      action: TURNSTILE_ACTIONS.telloyaDemo,
+    })
+    vi.stubGlobal("fetch", fetchImpl)
+    const response = await POST(identifiedRequest({
+      ...payload,
+      requestIntent: "  personalised-demo  ",
+      [TURNSTILE_TOKEN_FIELD]: "demo-token",
+    }))
+    expect(response.status).toBe(200)
+    expect(persistTelloyaEnquiry).toHaveBeenCalledTimes(1)
+  })
+
+  it("skips Siteverify when Turnstile is disabled", async () => {
+    vi.stubEnv("TELLOYA_ENQUIRY_ENABLED", "true")
+    const fetchImpl = siteverify({ success: true })
+    vi.stubGlobal("fetch", fetchImpl)
+    const response = await POST(identifiedRequest(payload))
+    expect(response.status).toBe(200)
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(persistTelloyaEnquiry).toHaveBeenCalledTimes(1)
+  })
 })

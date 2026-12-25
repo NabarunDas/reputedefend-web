@@ -53,15 +53,25 @@ function dummyCredentials(siteKey: string, secret: string) {
   )
 }
 
-function parseHostnames(value: string) {
-  const hostnames = new Set(
-    value.split(",").map(part => part.trim().toLowerCase()).filter(Boolean),
-  )
-  return hostnames
+function localHostname(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "0.0.0.0"
 }
 
-function localHostname(hostname: string) {
-  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
+function validHostname(hostname: string) {
+  if (localHostname(hostname)) return true
+  if (hostname.includes("*") || hostname.includes("/") || hostname.includes(":") || hostname.includes(" ")) return false
+  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(hostname)
+}
+
+function parseHostnames(value: string) {
+  const hostnames = new Set<string>()
+  for (const part of value.split(",")) {
+    const hostname = part.trim().toLowerCase()
+    if (!hostname) continue
+    if (!validHostname(hostname)) return null
+    hostnames.add(hostname)
+  }
+  return hostnames
 }
 
 export function turnstileProtection(app: TurnstileApp, env: EnvMap = process.env): TurnstileProtection {
@@ -90,7 +100,7 @@ export function turnstileProtection(app: TurnstileApp, env: EnvMap = process.env
   const siteKey = trim(values.siteKey)
   const secret = trim(values.secret)
   const hostnames = parseHostnames(trim(values.hostnames))
-  if (!siteKey || !secret || hostnames.size === 0) return { status: "misconfigured" }
+  if (!siteKey || !secret || !hostnames || hostnames.size === 0) return { status: "misconfigured" }
 
   const production = trim(env.VERCEL_ENV) === "production"
   if (production && dummyCredentials(siteKey, secret)) return { status: "misconfigured" }
@@ -176,9 +186,14 @@ export async function verifyTurnstileToken(input: {
     if (!response.ok) {
       return { ok: false, status: 503, message: TURNSTILE_USER_MESSAGE.unavailable, reason: "provider" }
     }
-    payload = await response.json() as SiteverifyPayload
-  } catch {
-    return { ok: false, status: 503, message: TURNSTILE_USER_MESSAGE.unavailable, reason: "timeout" }
+    const raw: unknown = await response.json()
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return { ok: false, status: 503, message: TURNSTILE_USER_MESSAGE.unavailable, reason: "provider" }
+    }
+    payload = raw as SiteverifyPayload
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+    return { ok: false, status: 503, message: TURNSTILE_USER_MESSAGE.unavailable, reason: timedOut ? "timeout" : "provider" }
   }
 
   if (payload.success !== true) {

@@ -202,7 +202,7 @@ function firstError(errors: TelloyaEnquiryFieldErrors, fallback: string) {
   return Object.values(errors)[0] ?? fallback
 }
 
-function normalizeRequestIntent(value: unknown): "personalised-demo" | undefined | "invalid" {
+export function normalizeRequestIntent(value: unknown): "personalised-demo" | undefined | "invalid" {
   if (value == null || value === "") return undefined
   if (typeof value !== "string") return "invalid"
   const normalized = normalizeTelloyaText(value)

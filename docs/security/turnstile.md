@@ -25,7 +25,9 @@ Create **three** widgets, one per app, each in **Managed** mode:
 - Domains: exactly the hostnames that will be listed in `*_TURNSTILE_HOSTNAMES` for that app.
 - Do not reuse a site key across Telloya, Admin, and Customer.
 
-The browser receives only the public site key from a server page. There is no `NEXT_PUBLIC_` Turnstile variable.
+The browser receives only the public site key from a server page. There is no `NEXT_PUBLIC_` Turnstile variable. Invitation tokens, emails, and other personal data are never passed as Turnstile `cdata` and are not written to Turnstile logs.
+
+The widget registers the token waiter before `execute`, waits for the script if the first click happens during load, retries a bounded number of script failures, and does not reuse a previous token. Interactive challenges are not cut off at 15 seconds.
 
 ## Environment variables
 
@@ -50,18 +52,23 @@ Set these on the matching Vercel project. Do not copy secrets between projects. 
 
 ### DEV
 
-1. Create three Managed widgets whose domains match the DEV/Preview hostnames.
-2. Set site key, secret, and hostnames first. Leave `*_TURNSTILE_ENABLED` unset.
-3. Confirm login and enquiry pages still work.
+Use **DEV-only** widgets and credentials. Do not copy production secrets into Preview.
+
+1. Create three Managed widgets whose domains match the DEV/Preview hostnames (Telloya, Admin, Customer).
+2. Set that environment's site key, secret, and hostnames first. Leave `*_TURNSTILE_ENABLED` unset.
+3. Confirm login, enquiry, OTP verify, and sign-out still work with the flag off. Existing application rate limits stay in force.
 4. Set `*_TURNSTILE_ENABLED=true` one app at a time.
-5. Cloudflare dummy keys (`1x00000000000000000000AA` and matching secrets) are refused outside `NODE_ENV=test`. Do not put them in Vercel.
+5. Official Cloudflare dummy keys are refused outside `NODE_ENV=test`. Do not put them in Vercel.
 
 ### Production
 
-1. Production widgets must use live keys and public hostnames. Localhost is refused when `VERCEL_ENV=production`.
-2. Dummy/test credentials are refused in production.
-3. Missing configuration with the flag on returns 503 to the browser. There is no silent bypass.
+Use **separate production** widgets and credentials. Do not reuse DEV site keys or secrets.
+
+1. Production widgets must use live keys and public hostnames. Localhost and `0.0.0.0` are refused when `VERCEL_ENV=production`.
+2. Every official dummy sitekey and secret is refused in production.
+3. Missing or malformed configuration with the flag on returns 503 to the browser. There is no silent bypass.
 4. Do not enable production until DEV has been reviewed independently.
+5. Keep Turnstile disabled by default until those keys and hostnames are in place.
 
 ## Server verification
 

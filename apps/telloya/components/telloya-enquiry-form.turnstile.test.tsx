@@ -27,8 +27,9 @@ vi.mock("@shared/security/turnstile-widget", () => ({
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  turnstile.waitForToken.mockClear()
-  turnstile.reset.mockClear()
+  turnstile.waitForToken.mockReset()
+  turnstile.waitForToken.mockResolvedValue("fresh-widget-token")
+  turnstile.reset.mockReset()
 })
 
 function fillContact() {
@@ -84,6 +85,32 @@ describe("Telloya enquiry Turnstile widget", () => {
     expect(second[TURNSTILE_TOKEN_FIELD]).toBe("fresh-widget-token")
     expect(second.submissionKey).toBe(first.submissionKey)
     expect(turnstile.reset).toHaveBeenCalled()
+  })
+
+  it("does not start a second enquiry while the first submit is waiting for Turnstile", async () => {
+    let release: (token: string) => void = () => {}
+    turnstile.waitForToken.mockReturnValue(new Promise<string>(resolve => { release = resolve }))
+    const fetchMock = vi.fn().mockResolvedValue({
+      json: async () => ({ ok: true, enquiryRef: "TY-26-ABCDEF", receiptEmailStatus: "sent" }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(
+      <TelloyaEnquiryForm
+        capabilities={{ submissionEnabled: true }}
+        initialPlanTier="growth"
+        turnstile={{ siteKey: "site-telloya-live" }}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    fillContact()
+    const submit = screen.getByRole("button", { name: "Submit enquiry" })
+    fireEvent.click(submit)
+    fireEvent.click(submit)
+    expect(turnstile.waitForToken).toHaveBeenCalledTimes(1)
+    expect(fetchMock).not.toHaveBeenCalled()
+    release("fresh-widget-token")
+    await screen.findByText("We've received your enquiry. Our team will review the details and get in touch.")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("uses the demo action for a personalised demonstration request", async () => {

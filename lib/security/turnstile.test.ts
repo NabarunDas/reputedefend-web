@@ -61,13 +61,39 @@ describe("turnstileProtection", () => {
     expect(turnstileBrowserConfig("customer", { CUSTOMER_TURNSTILE_ENABLED: "true" })).toEqual({ enabled: false })
   })
 
-  it("rejects Cloudflare dummy credentials in production", () => {
+  it("rejects every official Cloudflare dummy sitekey and secret in production", () => {
+    for (const siteKey of TURNSTILE_DUMMY_SITE_KEYS) {
+      expect(turnstileProtection("telloya", {
+        VERCEL_ENV: "production",
+        TELLOYA_TURNSTILE_ENABLED: "true",
+        TELLOYA_TURNSTILE_SITE_KEY: siteKey,
+        TELLOYA_TURNSTILE_SECRET_KEY: "secret-telloya-live",
+        TELLOYA_TURNSTILE_HOSTNAMES: "telloya.com",
+      }), siteKey).toEqual({ status: "misconfigured" })
+    }
+    for (const secret of TURNSTILE_DUMMY_SECRETS) {
+      expect(turnstileProtection("admin", {
+        VERCEL_ENV: "production",
+        ADMIN_TURNSTILE_ENABLED: "true",
+        ADMIN_TURNSTILE_SITE_KEY: "site-admin-live",
+        ADMIN_TURNSTILE_SECRET_KEY: secret,
+        ADMIN_TURNSTILE_HOSTNAMES: "admin.profilerelaunch.com",
+      }), secret).toEqual({ status: "misconfigured" })
+    }
+  })
+
+  it("fails closed for wildcard or URL hostnames when enabled", () => {
     expect(turnstileProtection("telloya", {
-      VERCEL_ENV: "production",
       TELLOYA_TURNSTILE_ENABLED: "true",
-      TELLOYA_TURNSTILE_SITE_KEY: TURNSTILE_DUMMY_SITE_KEYS[0],
-      TELLOYA_TURNSTILE_SECRET_KEY: TURNSTILE_DUMMY_SECRETS[0],
-      TELLOYA_TURNSTILE_HOSTNAMES: "telloya.com",
+      TELLOYA_TURNSTILE_SITE_KEY: "site-telloya-live",
+      TELLOYA_TURNSTILE_SECRET_KEY: "secret-telloya-live",
+      TELLOYA_TURNSTILE_HOSTNAMES: "*.telloya.com",
+    })).toEqual({ status: "misconfigured" })
+    expect(turnstileProtection("telloya", {
+      TELLOYA_TURNSTILE_ENABLED: "true",
+      TELLOYA_TURNSTILE_SITE_KEY: "site-telloya-live",
+      TELLOYA_TURNSTILE_SECRET_KEY: "secret-telloya-live",
+      TELLOYA_TURNSTILE_HOSTNAMES: "https://telloya.com",
     })).toEqual({ status: "misconfigured" })
   })
 
@@ -246,6 +272,50 @@ describe("verifyTurnstileToken", () => {
       fetchImpl: siteverify({ success: true }, false),
     })
     expect(provider).toMatchObject({ ok: false, reason: "provider", status: 503 })
+  })
+
+  it("returns a controlled 503 for null, array, or non-JSON Siteverify bodies", async () => {
+    for (const body of [null, [], "yes"]) {
+      const decision = await verifyTurnstileToken({
+        app: "telloya",
+        action: TURNSTILE_ACTIONS.telloyaEnquiry,
+        token: "ok",
+        env: readyEnv,
+        fetchImpl: siteverify(body),
+      })
+      expect(decision, JSON.stringify(body)).toMatchObject({
+        ok: false,
+        status: 503,
+        reason: "provider",
+        message: TURNSTILE_USER_MESSAGE.unavailable,
+      })
+    }
+
+    const unexpected = await verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: "ok",
+      env: readyEnv,
+      fetchImpl: siteverify({ success: "true", hostname: "telloya.com", action: TURNSTILE_ACTIONS.telloyaEnquiry }),
+    })
+    expect(unexpected).toMatchObject({ ok: false, status: 403, reason: "rejected" })
+
+    const malformed = await verifyTurnstileToken({
+      app: "telloya",
+      action: TURNSTILE_ACTIONS.telloyaEnquiry,
+      token: "ok",
+      env: readyEnv,
+      fetchImpl: vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => { throw new SyntaxError("Unexpected token") },
+      }),
+    })
+    expect(malformed).toEqual({
+      ok: false,
+      status: 503,
+      message: TURNSTILE_USER_MESSAGE.unavailable,
+      reason: "provider",
+    })
   })
 
   it("does not put tokens, secrets, or emails into the decision", async () => {

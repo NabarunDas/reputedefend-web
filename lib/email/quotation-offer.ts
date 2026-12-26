@@ -130,36 +130,14 @@ export function renderQuotationOffer(input: {
       "We organise your evidence and prepare the materials needed for your Google Business Profile relaunch submission.",
       "You review and submit the prepared materials to Google yourself.",
     ]
-    : conciseManagedReview
-      ? [
-        "We prepare and manage your review case.",
-        "We carry out authorised case work on your behalf.",
-        "We verify the agreed outcome.",
-      ]
-      : conciseManagedRelaunch
-        ? [
-          "We prepare and manage your recovery case.",
-          "We carry out authorised case work on your behalf.",
-          "We verify the agreed restoration outcome.",
-        ]
-        : scope
+    : scope
   const excludedItems = conciseGuided
     ? [
       "Submitting the prepared work to Google or managing the case with Google on your behalf.",
       "Ongoing profile and review monitoring.",
       "A guaranteed result or processing time; Google makes the final decision.",
     ]
-    : conciseManagedReview
-      ? [
-        "Guaranteed removal — Google makes the final decision.",
-        "Guided service or Relaunch Guard monitoring.",
-      ]
-      : conciseManagedRelaunch
-        ? [
-          "Guaranteed restoration — Google makes the final decision.",
-          "Guided service or Relaunch Guard monitoring.",
-        ]
-        : exclusions
+    : exclusions
   const ownPrice = amountLabel.split(" ")[0]
   if (publishedCustomerPriceLabels.some(label => label !== ownPrice && input.scope.includes(label))) return null
   if (publishedCustomerPriceLabels.some(label => label !== ownPrice && input.exclusions.includes(label))) return null
@@ -173,41 +151,34 @@ export function renderQuotationOffer(input: {
   if (caseRef && strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (caseRef && !strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (!caseRef && !subject.includes(publicRef)) return null
-  const buttonLabel = conciseManaged ? managedQuotationButtonLabel : quotationButtonLabel
+  const buttonLabel = quotationButtonLabel
   const successOutcome = conciseManagedReview ? "removal" : "restoration"
   const blocks: CustomerEmailBlock[] = [
     ...introduction.split(/\n{2,}/).map(text => ({ type: "paragraph" as const, text })),
     {
       type: "summary",
-      title: conciseManaged ? undefined : "Quotation summary",
-      rows: conciseManaged
-        ? [
-          { label: "Quotation", value: publicRef },
-          { label: "Amount due today", value: "£0.00", emphasize: true },
-          { label: "Success fee", value: amountLabel },
-          { label: "Valid until", value: validUntilLabel },
-        ]
-        : [
-          { label: "Quotation number", value: publicRef },
-          { label: "Service", value: serviceName },
-          { label: "Amount", value: amountLabel, emphasize: true },
-          ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
-          { label: "Valid until", value: validUntilLabel },
-        ],
+      title: "Quotation summary",
+      rows: [
+        { label: "Quotation number", value: publicRef },
+        { label: "Service", value: serviceName },
+        ...(conciseManaged ? [{ label: "Amount due today", value: "£0.00", emphasize: true }] : []),
+        { label: "Amount", value: amountLabel, emphasize: !conciseManaged },
+        ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
+        { label: "Valid until", value: validUntilLabel },
+      ],
     },
-    ...(conciseManaged ? [] : [
-      { type: "paragraph" as const, text: quotationNumberLine(publicRef) },
-      { type: "paragraph" as const, text: `Service: ${serviceName}` },
-      { type: "paragraph" as const, text: conciseGuided
-        ? `Amount: ${amountLabel} — inclusive of any applicable taxes.`
-        : `Amount: ${amountLabel}` },
-      ...(conciseGuided ? [{ type: "paragraph" as const, text: customerPriceBoundary }] : []),
-      { type: "paragraph" as const, text: conciseGuided
-        ? "Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
-        : `Payment: ${payment}` },
-      { type: "paragraph" as const, text: `This quotation is valid until ${validUntilLabel}.` },
-    ]),
-    { type: "list", title: conciseManaged ? "What's included" : "Included in this quotation", items: includedItems },
+    { type: "paragraph", text: quotationNumberLine(publicRef) },
+    { type: "paragraph", text: `Service: ${serviceName}` },
+    { type: "paragraph", text: conciseGuided
+      ? `Amount: ${amountLabel} — inclusive of any applicable taxes.`
+      : `Amount: ${amountLabel}` },
+    ...(conciseManaged ? [{ type: "paragraph" as const, text: "Amount due today: £0.00" }] : []),
+    ...(conciseGuided ? [{ type: "paragraph" as const, text: customerPriceBoundary }] : []),
+    { type: "paragraph", text: conciseGuided
+      ? "Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
+      : `Payment: ${payment}` },
+    { type: "paragraph", text: `This quotation is valid until ${validUntilLabel}.` },
+    { type: "list", title: "Included in this quotation", items: includedItems },
     ...(conciseManaged
       ? [{
         type: "list" as const,
@@ -220,13 +191,13 @@ export function renderQuotationOffer(input: {
         ],
       }]
       : []),
-    { type: "list", title: conciseManaged ? "What's not included" : "Not included", items: excludedItems },
+    { type: "list", title: "Not included", items: excludedItems },
     { type: "button", label: buttonLabel, url: input.actionUrl },
     { type: "paragraph", text: quotationLinkExpirySentence },
     { type: "paragraph", text: replyTo ? (caseRef ? quotationReplySentence : "If you have any questions about this quotation, simply reply to this email and keep your quotation reference in the subject.") : quotationWebsiteSentence },
     { type: "paragraph", text: "Kind regards," },
     { type: "paragraph", text: `${brandName} Support Team` },
-    ...(conciseManaged ? [] : [{ type: "paragraph" as const, text: quotationIndependenceSentence }]),
+    { type: "paragraph", text: quotationIndependenceSentence },
   ]
   const rendered = renderCustomerEmail({
     title: conciseManaged ? "Your quotation is ready" : "Your quotation",

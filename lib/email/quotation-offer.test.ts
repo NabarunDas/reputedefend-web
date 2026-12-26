@@ -125,9 +125,10 @@ describe("quotation offer email", () => {
       const rendered = offer({ serviceName, amountMinor, paymentModel, publicRef: "QT-26-OTHER01" })
       if (paymentModel === "SUCCESS_FEE") {
         expect(rendered?.text).toContain("Amount due today: £0.00")
-        expect(rendered?.text).toContain(`Success fee: ${own} GBP`)
+        expect(rendered?.text).toContain(`Amount: ${own} GBP`)
+        expect(rendered?.text).toContain("Payment: Success fee")
         expect(rendered?.text).toContain("No automatic card charge")
-        expect(rendered?.html).toContain("Review your quotation")
+        expect(rendered?.html).toContain("Review and accept quotation")
         expect(rendered?.text).not.toContain("The £99 fee is payable upfront")
       } else {
         expect(rendered?.text).toContain(`Amount: ${own} GBP`)

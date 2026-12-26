@@ -287,12 +287,14 @@ describe("ProfileRelaunch customer email previews", () => {
         expect(sample.html).toContain("ProfileRelaunch")
       }
       if (sample.slug.startsWith("quotation-managed")) {
-        expect(sample.text).toContain("Amount due today")
-        expect(sample.text).toContain("Nothing to pay upfront")
+        expect(sample.text).toContain("Pay today: £0.00")
+        expect(sample.text).toContain("Success fee:")
+        expect(sample.text).toContain("Evidence assessment.")
         expect(sample.html).toContain("Review your quotation")
         expect(sample.text).not.toContain("Thank you for contacting")
         expect(sample.text).not.toContain("This quotation is valid until")
-        expect(sample.text).not.toContain("We've prepared your Managed")
+        expect(sample.text).toContain("We've prepared your Managed")
+        expect(sample.text).not.toContain("You authorise us. We manage the case.")
         expect(sample.html).not.toContain("Review and accept quotation")
       }
       expect(sample.html).not.toMatch(/<script|javascript:/i)

@@ -92,7 +92,11 @@ export function renderManagedNotice(input: {
   }
   if (input.variant === "invoice" && amountLabel) {
     blocks.push({ type: "paragraph", text: managedInvoiceSentence })
-    blocks.push({ type: "paragraph", text: `Amount due: ${amountLabel}` })
+    blocks.push({
+      type: "figures",
+      items: [{ label: "Pay today", value: amountLabel, tone: "pay-today" }],
+    })
+    blocks.push({ type: "paragraph", text: "This is the contracted success fee. No further mandatory fees are added." })
     blocks.push({ type: "paragraph", text: customerPriceBoundary })
   }
   if (input.variant === "complete_paid" && amountLabel) {

@@ -72,22 +72,24 @@ export function renderPaymentRequest(input: {
     { type: "paragraph", text: "Hello," },
     { type: "paragraph", text: `Your ${serviceName} service is accepted.` },
     {
+      type: "figures",
+      items: [{ label: "Pay today", value: amountLabel, tone: "pay-today" }],
+    },
+    {
       type: "summary",
       title: "Payment summary",
       rows: [
         { label: "Service", value: serviceName },
         { label: "Service order", value: orderRef },
         ...(businessLine ? [{ label: "Business", value: businessLine.slice("Business: ".length) }] : []),
-        { label: "Amount", value: amountLabel, emphasize: true },
       ],
     },
     { type: "paragraph", text: serviceOrderLine(orderRef) },
     ...(businessLine ? [{ type: "paragraph" as const, text: businessLine }] : []),
-    { type: "paragraph", text: `Amount: ${amountLabel}` },
     { type: "paragraph", text: customerPriceBoundary },
     { type: "paragraph", text: paymentRequestOpeningSentence },
     { type: "paragraph", text: "Choose the button below to open the secure ProfileRelaunch payments page. You sign in there if needed, then choose Stripe Checkout yourself." },
-    { type: "button", label: buttonLabel, url: paymentsUrl },
+    { type: "button", label: buttonLabel, url: paymentsUrl, fullWidth: true },
     { type: "paragraph", text: paymentRequestReplySentence },
   ]
   const rendered = renderCustomerEmail({

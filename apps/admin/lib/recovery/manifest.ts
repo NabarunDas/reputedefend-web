@@ -3093,9 +3093,12 @@ export const migrationChain: readonly MigrationEntry[] = [
   },
   {
     // Source-only pending. CREATE OR REPLACE of quote_offer_snapshot_reason_v1
-    // so concise Managed Review / Managed Relaunch SUCCESS_FEE emails validate.
-    // Existing Guided and previous Managed snapshots remain valid. Do not apply
-    // to hosted DEV or Production from this change.
+    // so concise Managed Review / Managed Relaunch SUCCESS_FEE emails validate
+    // quotation reference, service, contracted price, currency, Pay today vs
+    // success fee, and success conditions in both HTML and plain text. Extra
+    // custom stored lines must appear in both channels. Existing Guided and
+    // previous Managed snapshots remain valid. Do not apply to hosted DEV or
+    // Production from this change.
     version: "20261226200000",
     filename: "20261226200000_managed_quote_offer_email_snapshot_v1.sql",
     step: "Managed quotation email snapshot (source-only)",

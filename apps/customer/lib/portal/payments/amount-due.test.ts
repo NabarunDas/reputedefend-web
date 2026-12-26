@@ -106,4 +106,21 @@ describe("amount due today from payments", () => {
     })
     expect(amountDueTodayFromPayments(payments([item(), usd]))).toEqual({ amount: "—", due: true, known: false })
   })
+
+  it("does not invent a total from incomplete receipt or paid-state data", () => {
+    const incomplete = item({
+      orders: [order({
+        obligations: [obligation({ state: "PAID" })],
+        receipts: [{
+          selector: `rc-${"ab".repeat(32)}`,
+          amountMinor: 5000,
+          currency: "GBP",
+          taxBehaviour: "NOT_APPLICABLE",
+          taxAmountMinor: 0,
+          paidAt: "2026-12-01T12:00:00.000Z",
+        }],
+      })],
+    })
+    expect(amountDueTodayFromPayments(payments([incomplete]))).toEqual({ amount: "—", due: true, known: false })
+  })
 })

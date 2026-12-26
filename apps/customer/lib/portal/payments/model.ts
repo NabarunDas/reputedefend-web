@@ -165,11 +165,14 @@ function dueNowObligation(obligation: PaymentObligation): boolean {
 
 /**
  * Amount due today from recorded payment obligations. Missing payments data
- * is unknown ("—"), never inferred as £0.00. Success fees are due only when
- * an invoice is issued.
+ * is unknown ("—"), never inferred as £0.00. Incomplete receipts or mixed paid
+ * states are also unknown. Success fees are due only when an invoice is issued.
  */
 export function amountDueTodayFromPayments(payments: CustomerPayments | null | undefined): AmountDueToday {
   if (!payments) return { amount: "—", due: false, known: false }
+  if (payments.cases.some(item => item.orders.some(confirmationIncomplete))) {
+    return { amount: "—", due: true, known: false }
+  }
   const dues = payments.cases.flatMap(item => item.orders.flatMap(order => order.obligations.filter(dueNowObligation)))
   if (dues.length === 0) return { amount: "£0.00", due: false, known: true }
   const currencies = new Set(dues.map(item => item.currency))

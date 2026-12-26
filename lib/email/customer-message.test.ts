@@ -155,6 +155,35 @@ describe("shared customer email", () => {
     expect(rendered?.html).toMatch(/alt="ProfileRelaunch"[^>]*>\s*<p[^>]*>ProfileRelaunch<\/p>/)
   })
 
+  it("renders pay-today and success-fee figures for both HTML and plain text", () => {
+    const rendered = renderCustomerEmail({
+      title: "Your quotation is ready to review",
+      headerKicker: "Your Managed Review quotation",
+      blocks: [
+        { type: "paragraph", text: "Hello," },
+        {
+          type: "figures",
+          items: [
+            { label: "Pay today", value: "£0.00", tone: "pay-today" },
+            { label: "Success fee", value: "£149.00 GBP", tone: "success-fee" },
+          ],
+        },
+        { type: "button", label: "Review your quotation", url: upload, fullWidth: true },
+      ],
+    })
+    expect(rendered?.text).toContain("Your Managed Review quotation")
+    expect(rendered?.text).toContain("Pay today: £0.00")
+    expect(rendered?.text).toContain("Success fee: £149.00 GBP")
+    expect(rendered?.html).toContain("Your Managed Review quotation")
+    expect(rendered?.html).toContain("Pay today")
+    expect(rendered?.html).toContain("£0.00")
+    expect(rendered?.html).toContain("Success fee")
+    expect(rendered?.html).toContain("£149.00 GBP")
+    expect(rendered?.html).toContain("email-figure")
+    expect(rendered?.html).toContain("display:block")
+    expect(rendered?.html).not.toMatch(/display\s*:\s*flex|display\s*:\s*grid/i)
+  })
+
   it("hides inbox preview text that does not repeat the subject", () => {
     const repeated = renderCustomerEmail({
       title: "Your Telloya payment is confirmed",

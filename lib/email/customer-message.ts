@@ -16,13 +16,21 @@ export const customerEmailSecurityNote =
   "For your security, please never share passwords, verification codes or sign-in credentials."
 
 const actionUrlPattern = /^https:\/\/[A-Za-z0-9.-]+\/action\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export type CustomerEmailFigure = {
+  label: string
+  value: string
+  /** Pay-today amounts use the brand green. Success-fee amounts stay forest. */
+  tone?: "pay-today" | "success-fee"
+}
+
 export type CustomerEmailBlock =
   | { type: "paragraph"; text: string }
   | { type: "heading"; text: string }
   | { type: "list"; title?: string; items: string[] }
   | { type: "summary"; title?: string; rows: { label: string; value: string; emphasize?: boolean }[] }
+  | { type: "figures"; items: CustomerEmailFigure[] }
   | { type: "preformatted"; title?: string; text: string }
-  | { type: "button"; label: string; url: string }
+  | { type: "button"; label: string; url: string; fullWidth?: boolean }
 
 export type CustomerEmailBrandColors = {
   forest: string
@@ -59,6 +67,8 @@ export type CustomerEmailContent = {
   brand?: CustomerEmailBrand | null
   /** Hidden inbox preview. Must not repeat the subject or include sensitive caller details. */
   previewText?: string | null
+  /** Optional product line under the header wordmark, such as the service quotation name. */
+  headerKicker?: string | null
 }
 
 function escapeHtml(value: string): string {
@@ -144,6 +154,12 @@ function blockText(block: CustomerEmailBlock): string | null {
     const title = block.title?.trim()
     return title ? `${title}\n${block.text}` : block.text
   }
+  if (block.type === "figures") {
+    if (block.items.length === 0 || block.items.length > 2) return null
+    if (block.items.some(item => !safeText(item.label) || !safeText(item.value))) return null
+    return block.items.map(item => `${item.label.trim()}: ${item.value.trim()}`).join("\n")
+  }
+  if (block.type !== "button") return null
   if (!safeText(block.label) || !trustedCustomerLink(block.url)) return null
   return `${block.label.trim()}\n${block.url}`
 }
@@ -202,9 +218,30 @@ function blockHtml(block: CustomerEmailBlock, colors: CustomerEmailBrandColors):
   <tr><td style="padding:16px 18px;font-family:${FONT};font-size:15px;line-height:1.6;color:${forest};white-space:pre-line;">${escapeHtml(block.text)}</td></tr>
 </table>`
   }
-  if (!safeText(block.label) || !trustedCustomerLink(block.url)) return null
+  if (block.type === "figures") {
+    if (block.items.length === 0 || block.items.length > 2) return null
+    if (block.items.some(item => !safeText(item.label) || !safeText(item.value))) return null
+    const cells = block.items.map((item, index) => {
+      const last = index === block.items.length - 1
+      const valueColor = item.tone === "pay-today" ? green : forest
+      const pad = last ? "0 0 16px 6px" : "0 6px 16px 0"
+      return `<td class="email-figure" width="${block.items.length === 1 ? "100%" : "50%"}" valign="top" style="padding:${pad};width:${block.items.length === 1 ? "100%" : "50%"};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:${paper};border:1px solid ${mist};">
+    <tr><td style="padding:16px 18px;">
+      <p style="margin:0 0 6px 0;font-family:${FONT};font-size:13px;line-height:1.4;color:${colors.muted};">${escapeHtml(item.label.trim())}</p>
+      <p style="margin:0;font-family:${FONT};font-size:26px;line-height:1.2;font-weight:700;color:${valueColor};">${escapeHtml(item.value.trim())}</p>
+    </td></tr>
+  </table>
+</td>`
+    }).join("")
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 8px 0;border-collapse:collapse;"><tr>${cells}</tr></table>`
+  }
+  if (block.type !== "button" || !safeText(block.label) || !trustedCustomerLink(block.url)) return null
   const label = escapeHtml(block.label.trim())
   const url = escapeHtml(block.url)
+  if (block.fullWidth) {
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 16px 0;border-collapse:collapse;"><tr><td bgcolor="${green}" style="border-radius:4px;background-color:${green};text-align:center;"><a href="${url}" style="display:block;padding:14px 22px;font-family:${FONT};font-size:16px;line-height:1.4;font-weight:700;color:#ffffff;background-color:${green};text-decoration:none;">${label}</a></td></tr></table>`
+  }
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px 0;border-collapse:collapse;"><tr><td bgcolor="${green}" style="border-radius:4px;background-color:${green};"><a href="${url}" style="display:inline-block;padding:14px 22px;font-family:${FONT};font-size:16px;line-height:1.4;font-weight:700;color:#ffffff;background-color:${green};text-decoration:none;">${label}</a></td></tr></table>`
 }
 
@@ -228,6 +265,8 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
   }
   const caseRef = content.caseRef?.trim() || ""
   if (caseRef && !safeText(caseRef)) return null
+  const headerKicker = content.headerKicker?.trim() || ""
+  if (headerKicker && !safeText(headerKicker)) return null
   const legalLines = (effectiveBrand.legalLines || [])
     .map(line => line.trim())
     .filter(line => line.length > 0)
@@ -245,6 +284,7 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
 
   const text = [
     effectiveBrand.name,
+    headerKicker,
     content.title.trim(),
     ...textBlocks,
     caseRef ? `${refLabel}: ${caseRef}` : "",
@@ -288,12 +328,15 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
   // ProfileRelaunch dark headers keep a visible text wordmark because Gmail
   // often blocks the hosted light PNG, which otherwise leaves an empty bar.
   const showHeaderWordmark = !darkHeader || effectiveBrand.name === "ProfileRelaunch"
+  const kickerHtml = headerKicker
+    ? `<p style="margin:6px 0 0 0;font-family:${FONT};font-size:14px;line-height:1.4;font-weight:400;color:${headerFg};">${escapeHtml(headerKicker)}</p>`
+    : ""
   const headerInner = logo
     ? showHeaderWordmark
       ? `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />
-            <p style="margin:8px 0 0 0;font-family:${FONT};font-size:16px;line-height:1.4;font-weight:700;color:${headerFg};">${brand}</p>`
-      : `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />`
-    : `<p style="margin:0;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;letter-spacing:0.02em;color:${headerFg};">${brand}</p>`
+            <p style="margin:8px 0 0 0;font-family:${FONT};font-size:16px;line-height:1.4;font-weight:700;color:${headerFg};">${brand}</p>${kickerHtml}`
+      : `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />${kickerHtml}`
+    : `<p style="margin:0;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;letter-spacing:0.02em;color:${headerFg};">${brand}</p>${kickerHtml}`
 
   const html = `${commentPrefix}<!DOCTYPE html>
 <html lang="en">
@@ -310,6 +353,7 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
 @media only screen and (max-width:620px){
   .email-container{width:100%!important;}
   .email-pad{padding-left:20px!important;padding-right:20px!important;}
+  .email-figure{display:block!important;width:100%!important;padding-left:0!important;padding-right:0!important;}
 }
 </style>
 </head>

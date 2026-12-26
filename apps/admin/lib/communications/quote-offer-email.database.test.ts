@@ -343,26 +343,77 @@ describe("quotation email queue", () => {
       const offered = await offerService(code, { standard: true })
       const queued = await queue(offered.id)
       expect(queued.result.status, JSON.stringify(queued.result)).toBe("success")
-      const own = queued.rendered!.text.match(/Amount: (£[0-9]+\.[0-9]{2}) GBP/)?.[1]
+      const own = queued.rendered!.text.match(/(?:Amount|Success fee): (£[0-9]+\.[0-9]{2}) GBP/)?.[1]
       expect(own).toBeTruthy()
       for (const label of publishedCustomerPriceLabels) {
         if (label !== own) expect(queued.rendered!.text).not.toContain(label)
       }
       expect(queued.rendered!.text).toContain(queued.row.currentVersion.serviceName)
       if (queued.row.currentVersion.paymentModel === "SUCCESS_FEE") {
-        expect(queued.rendered!.text).toContain("Amount due today: £0.00")
-        expect(queued.rendered!.text).toContain("Nothing to pay upfront")
+        expect(queued.rendered!.text).toContain("Pay today: £0.00")
+        expect(queued.rendered!.text).toContain(`Success fee: ${own} GBP`)
+        expect(queued.rendered!.html).toContain("Pay today")
         expect(queued.rendered!.html).toContain("Review your quotation")
+        expect(queued.rendered!.text).toContain("Evidence assessment.")
+        expect(queued.rendered!.text).not.toContain("You authorise us. We manage the case.")
         expect(queued.rendered!.text).not.toContain("Review and accept quotation")
       } else {
-        expect(queued.rendered!.text).toContain("Payment: Upfront")
-        expect(queued.rendered!.html).toContain("Payment: Upfront")
+        expect(queued.rendered!.text).toContain("Payment: The £59 fee is payable upfront")
+        expect(queued.rendered!.html).toContain("Payment: The £59 fee is payable upfront")
+        expect(queued.rendered!.text).not.toContain("We prepare it. You submit it.")
+        expect(queued.rendered!.text).not.toContain("Payment: Upfront")
       }
       expect(queued.rendered!.text).not.toContain("The £99 fee is payable upfront through a separate payment step")
       expect(queued.rendered!.text).not.toContain("Standard wording version ")
       expect(queued.rendered!.text).not.toContain("SHA-256")
       expect(queued.rendered!.text).not.toContain("PS-")
     }
+  })
+
+  it("rejects a Managed quotation when HTML and plain text disagree on the contracted fee", async () => {
+    const proposed = proposedServiceAgreements.find(item => item.serviceCode === "MANAGED_REVIEW")!
+    expect(["confirmed", "replay", "already_confirmed"]).toContain(
+      (await rpc("admin_record_owner_paid_service_agreement_approval_v1", [adminToken, key(), proposed.version, ownerEvidence])).status,
+    )
+    const offered = await offerService("MANAGED_REVIEW", { standard: true })
+    const row = await detail(offered.id)
+    const action = randomUUID()
+    const body = renderStoredOffer(row, `${origin}/action/${action}`)!
+    const snapshot = (text: string, html: string) => db.query<{ value: string | null }>(
+      `select admin_private.quote_offer_snapshot_reason_v1(
+        $1,$2,$3,$4,$5::uuid,$6,$7,$8::integer,$9,$10,$11,$12,$13::timestamptz,$14,$15,$16
+      ) as value`,
+      [
+        body.subject, text, html, origin, action, row.publicRef,
+        row.currentVersion.serviceName, row.currentVersion.totalAmountMinor, row.currentVersion.currency,
+        row.currentVersion.paymentModel, row.currentVersion.scope, row.currentVersion.exclusions,
+        row.currentVersion.validUntil, null, monitoredReply, row.currentVersion.taxBehaviour,
+      ],
+    )
+    expect((await snapshot(body.text, body.html)).rows[0].value).toBeNull()
+    expect((await snapshot(body.text, body.html.replaceAll("Pay today", "Due later"))).rows[0].value).toBe("snapshot_mismatch")
+    expect((await snapshot(body.text.replace("£149.00", "£0.00"), body.html)).rows[0].value).toBe("snapshot_mismatch")
+
+    const customised = await offerService("MANAGED_REVIEW")
+    const customRow = await detail(customised.id)
+    const customAction = randomUUID()
+    const customBody = renderStoredOffer(customRow, `${origin}/action/${customAction}`)!
+    const extra = "Recover the suspended profile for this location."
+    expect(customBody.text).toContain(extra)
+    const customSnapshot = (text: string, html: string) => db.query<{ value: string | null }>(
+      `select admin_private.quote_offer_snapshot_reason_v1(
+        $1,$2,$3,$4,$5::uuid,$6,$7,$8::integer,$9,$10,$11,$12,$13::timestamptz,$14,$15,$16
+      ) as value`,
+      [
+        customBody.subject, text, html, origin, customAction, customRow.publicRef,
+        customRow.currentVersion.serviceName, customRow.currentVersion.totalAmountMinor, customRow.currentVersion.currency,
+        customRow.currentVersion.paymentModel, customRow.currentVersion.scope, customRow.currentVersion.exclusions,
+        customRow.currentVersion.validUntil, null, monitoredReply, customRow.currentVersion.taxBehaviour,
+      ],
+    )
+    expect((await customSnapshot(customBody.text, customBody.html)).rows[0].value).toBeNull()
+    expect((await customSnapshot(customBody.text.replace(extra, "Omitted custom condition."), customBody.html)).rows[0].value)
+      .toBe("snapshot_mismatch")
   })
 
   it("refuses an unverified contact, a changed recipient, a short validity and a stale snapshot", async () => {
@@ -1079,8 +1130,9 @@ describe("quotation email queue", () => {
     const review = await offerService("GUIDED_REVIEW", { standard: true })
     const reviewQueued = await queue(review.id)
     expect(reviewQueued.result.status, JSON.stringify(reviewQueued.result)).toBe("success")
-    expect(reviewQueued.rendered?.text).toContain("Amount: £59.00 GBP")
-    expect(reviewQueued.rendered?.text).toContain("Payment: Upfront")
+    expect(reviewQueued.rendered?.text).toContain("Amount: £59.00 GBP — inclusive of any applicable taxes.")
+    expect(reviewQueued.rendered?.text).toContain("Payment: The £59 fee is payable upfront")
+    expect(reviewQueued.rendered?.text).not.toContain("We prepare it. You submit it.")
     expect(reviewQueued.rendered?.text).not.toContain(concisePayment)
     expect(reviewQueued.rendered?.html).not.toContain(concisePayment)
 

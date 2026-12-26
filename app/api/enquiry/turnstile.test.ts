@@ -112,6 +112,7 @@ describe("ProfileRelaunch enquiry Turnstile", () => {
     expect(response.status).toBe(200)
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(persistGeneralEnquiry).toHaveBeenCalledTimes(1)
+    expect(persistGeneralEnquiry.mock.calls[0]?.[0]).not.toHaveProperty("supportModel")
     expect(deliverEnquiry).not.toHaveBeenCalled()
   })
 

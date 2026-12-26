@@ -99,6 +99,76 @@ export type EnquiryInput = {
   supportModel?: SupportModel
 }
 
+/**
+ * Keys accepted by admin_private.valid_enquiry_v1 for homepage and contact.
+ * Get Help uses create_case_intake_v1, not this allowlist. Telloya has its own branch.
+ * Do not add supportModel here: an extra key fails the strict general-enquiry validator.
+ */
+export const GENERAL_ENQUIRY_PERSISTENCE_KEYS = [
+  "fullName",
+  "email",
+  "phone",
+  "businessName",
+  "country",
+  "service",
+  "subject",
+  "details",
+  "websiteUrl",
+  "businessProfileUrl",
+  "reviewUrl",
+  "informationAccurate",
+  "privacyAccepted",
+  "source",
+] as const
+
+export type GeneralEnquiryPersistencePayload = {
+  fullName: string
+  email: string
+  phone: string
+  businessName: string
+  country: string
+  service: string
+  subject: string
+  details: string
+  websiteUrl: string
+  businessProfileUrl: string
+  reviewUrl: string
+  informationAccurate: boolean
+  privacyAccepted: boolean
+  source: "homepage" | "contact"
+}
+
+export function isGeneralMarketingEnquirySource(
+  source: string,
+): source is "homepage" | "contact" {
+  return source === "homepage" || source === "contact"
+}
+
+/** Strict JSON for create_general_enquiry_v1. Omits Get Help-only fields entirely. */
+export function generalEnquiryPersistencePayload(
+  data: EnquiryInput,
+): GeneralEnquiryPersistencePayload {
+  if (!isGeneralMarketingEnquirySource(data.source)) {
+    throw new Error("generalEnquiryPersistencePayload is only for homepage and contact enquiries")
+  }
+  return {
+    fullName: data.fullName,
+    email: data.email,
+    phone: data.phone,
+    businessName: data.businessName,
+    country: data.country,
+    service: data.service,
+    subject: data.subject,
+    details: data.details,
+    websiteUrl: data.websiteUrl,
+    businessProfileUrl: data.businessProfileUrl,
+    reviewUrl: data.reviewUrl,
+    informationAccurate: data.informationAccurate,
+    privacyAccepted: data.privacyAccepted,
+    source: data.source,
+  }
+}
+
 export type EnquiryField = keyof EnquiryInput
 export type EnquiryFieldErrors = Partial<Record<EnquiryField, string>>
 
@@ -271,7 +341,9 @@ export function validateEnquiry(raw: unknown): EnquiryValidation {
     informationAccurate: asAccepted(input.informationAccurate),
     privacyAccepted: asAccepted(input.privacyAccepted),
     source,
-    supportModel: parseSupportModelParam(asString(input.supportModel)),
+  }
+  if (source === "get-help") {
+    data.supportModel = parseSupportModelParam(asString(input.supportModel))
   }
 
   const errors = collectEnquiryErrors(data)

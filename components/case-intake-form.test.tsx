@@ -281,6 +281,9 @@ describe("CaseIntakeForm", () => {
     expect(PERSISTED_SUCCESS_COPY.emailSent).toContain("inbox")
     expect(PERSISTED_SUCCESS_COPY.emailSent).not.toMatch(/email provider|delivered|guaranteed/i)
     expect(screen.queryByText(SUCCESS_COPY.body)).not.toBeInTheDocument()
+    expect(screen.getByText(PERSISTED_SUCCESS_COPY.review)).not.toHaveTextContent(/safely recorded/i)
+    expect(screen.getByText(PERSISTED_SUCCESS_COPY.emailSent)).not.toHaveTextContent(/safely recorded/i)
+    expect(`${PERSISTED_SUCCESS_COPY.review} ${PERSISTED_SUCCESS_COPY.emailSent} ${PERSISTED_SUCCESS_COPY.keep}`.match(/safely recorded/gi)).toBeNull()
   })
 
   it("asks the customer to confirm the address when the receipt included that step", async () => {

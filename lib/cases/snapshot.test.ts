@@ -42,6 +42,13 @@ describe("buildIntakeSnapshot", () => {
     expect(snapshot).not.toHaveProperty("companyFax")
     expect(snapshot).not.toHaveProperty("ip")
   })
+
+  it("records an optional Guided or Managed preference without requiring one", () => {
+    expect(buildIntakeSnapshot({ ...validCase, supportModel: "guided" }).supportModel).toBe("guided")
+    expect(buildIntakeSnapshot({ ...validCase, supportModel: "managed" }).supportModel).toBe("managed")
+    expect(buildIntakeSnapshot({ ...validCase, supportModel: "unsure" }).supportModel).toBe("unsure")
+    expect(buildIntakeSnapshot(validCase).supportModel).toBe("")
+  })
 })
 
 describe("parseIntakeSnapshot", () => {

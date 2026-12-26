@@ -110,6 +110,12 @@ export function ContactForm({ turnstile }: { turnstile?: { siteKey: string } }) 
 
       if (json.errors && Object.keys(json.errors).length) {
         setErrors(json.errors)
+        setStatus("idle")
+        setDeliveryError(false)
+        setStatusText(json.message ?? "Please correct the highlighted fields before sending.")
+        try { turnstileRef.current?.reset() } catch { /* Widget reset is best-effort. */ }
+        window.setTimeout(() => summaryRef.current?.focus(), 0)
+        return
       }
 
       setStatus("idle")
@@ -179,7 +185,7 @@ export function ContactForm({ turnstile }: { turnstile?: { siteKey: string } }) 
 
       {showSummary && (
         <div ref={summaryRef} tabIndex={-1} role="alert" className={styles.summary}>
-          {deliveryError ? <p>{SEND_ERROR}</p> : null}
+          {deliveryError ? <p>{statusText || SEND_ERROR}</p> : null}
           {errorEntries.length > 0 && (
             <>
               <p>Please correct the following:</p>
@@ -310,7 +316,7 @@ export function ContactForm({ turnstile }: { turnstile?: { siteKey: string } }) 
         {status === "loading" ? "Sending…" : "Send message"}
       </button>
 
-      <p className={styles.visuallyHidden} aria-live="polite">{statusText}</p>
+      <p className={styles.visuallyHidden} aria-live="polite">{showSummary ? "" : statusText}</p>
     </form>
   )
 }

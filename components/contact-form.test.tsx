@@ -169,6 +169,45 @@ describe("ContactForm", () => {
     expect(screen.queryByRole("heading", { name: SUCCESS_COPY.title })).not.toBeInTheDocument()
   })
 
+  it("shows one delivery error and does not ask the customer to reload", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({
+        ok: false,
+        message: "Enquiries are temporarily unavailable. Please try again shortly.",
+      }),
+    }))
+    render(<ContactForm />)
+    fillValid({ businessName: "Harbour Bakery" })
+    submitForm()
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("Enquiries are temporarily unavailable. Please try again shortly.")
+    expect(alert.textContent?.match(/Enquiries are temporarily unavailable/g)).toHaveLength(1)
+    expect(alert).not.toHaveTextContent(SEND_ERROR)
+    expect(alert).not.toHaveTextContent(/reload/i)
+    expect(screen.getByLabelText(/^Name$/)).toHaveValue("Alex Morgan")
+    expect(screen.getByLabelText(/^Message$/)).toHaveValue(validMessage)
+  })
+
+  it("does not stack a delivery banner on top of field errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({
+        ok: false,
+        message: "Please reload the form and submit your enquiry again.",
+        errors: { details: "Please enter your message." },
+      }),
+    }))
+    render(<ContactForm />)
+    fillValid()
+    submitForm()
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("Please enter your message.")
+    expect(alert).not.toHaveTextContent(SEND_ERROR)
+    expect(alert).not.toHaveTextContent(/reload/i)
+    expect(screen.getByLabelText(/^Message$/)).toHaveValue(validMessage)
+  })
+
   it("disables submit while the request is in flight", async () => {
     let resolveFetch: ((value: { ok: boolean; json: () => Promise<{ ok: boolean }> }) => void) | undefined
     vi.stubGlobal("fetch", vi.fn().mockImplementation(

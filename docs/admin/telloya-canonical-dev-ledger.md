@@ -19,14 +19,14 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Fact | Value |
 | --- | --- |
 | Repository canonical versions | 191 |
-| Latest applied repository version | `20261226010000` |
+| Latest applied repository version | `20261226180000` |
 | Latest repository version | `20261226180000` |
-| `pendingMigrations()` | `20261226180000` (source-only; not applied to DEV; do not apply to Production) |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: true` (reservation `reserved_seconds` backfill), `safeToReplay: false` |
-| Hosted canonical DEV ledger entries | 191 |
+| `pendingMigrations()` | empty |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
+| Hosted canonical DEV ledger entries | 192 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-`20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The eight files previously listed as pending were already applied and must not be replayed:
+`20261226180000_profilerelaunch_recovery_email_origin_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. `20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The files previously listed as pending were already applied and must not be replayed:
 
 - `20261224200000`
 - `20261225120000`
@@ -37,6 +37,7 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 - `20261225220000`
 - `20261225240000`
 - `20261226010000`
+- `20261226180000`
 
 ## Verified live remaining-seconds calculations
 

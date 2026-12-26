@@ -1,9 +1,7 @@
 import {
   brandAssets,
   brandColors,
-  brandName,
   brandSiteUrl,
-  brandTagline,
   logoSize,
 } from "../brand"
 import { profilerelaunchCustomerEmailBrand } from "./profilerelaunch-brand"

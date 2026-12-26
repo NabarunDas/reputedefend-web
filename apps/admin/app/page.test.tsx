@@ -168,7 +168,7 @@ describe("a busy working day", () => {
     await show()
     const work = within(panel("Do next")).getAllByRole("heading", { level: 3 }).map(node => node.textContent)
     expect(work).toEqual([
-      "Deal with a blocked evidence file",
+      "Review submitted evidence",
       "Approve the completed pack",
       "Close the Guided preparation",
     ])
@@ -177,7 +177,7 @@ describe("a busy working day", () => {
   it("links each piece of work to the place that performs it", async () => {
     await show()
     const first = within(panel("Do next")).getAllByRole("listitem")[0]
-    expect(within(first).getByRole("link", { name: "Deal with a blocked evidence file" }))
+    expect(within(first).getByRole("link", { name: "Review submitted evidence" }))
       .toHaveAttribute("href", `/cases/${todayScenarios.safetyEvidenceThreat.row.id}/evidence`)
   })
 
@@ -194,10 +194,12 @@ describe("a busy working day", () => {
     const blocked = panel(/Blocked/)
     expect(within(blocked).getByText("PR-2016")).toBeInTheDocument()
     expect(within(panel("Do next")).queryByText("PR-2016")).not.toBeInTheDocument()
-    // Only the case link; the blocked action is not offered as a button.
-    const blockedLink = within(within(blocked).getByRole("heading", { level: 3 })).getByRole("link")
-    expect(blockedLink).toHaveAttribute("href", `/cases/${todayScenarios.blockedCommercialUnknown.row.id}`)
-    expect(within(blocked).getAllByRole("link")).toHaveLength(3)
+    const headline = within(blocked).getByRole("heading", { level: 3 })
+    expect(headline).toHaveTextContent("Check the commercial position for this case")
+    expect(within(headline).queryByRole("link")).not.toBeInTheDocument()
+    expect(within(blocked).getByRole("link", { name: "PR-2016" }))
+      .toHaveAttribute("href", `/cases/${todayScenarios.blockedCommercialUnknown.row.id}`)
+    expect(within(blocked).getAllByRole("link")).toHaveLength(2)
   })
 
   it("shows the first ten pieces of work and says how many were left off", async () => {

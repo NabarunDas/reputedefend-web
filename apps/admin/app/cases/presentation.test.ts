@@ -38,6 +38,17 @@ describe("actionPanelTarget", () => {
     })
   })
 
+  it("keeps a dedicated evidence destination on the evidence workspace", () => {
+    const target = actionPanelTarget(
+      action("RESOLVE_EVIDENCE_THREAT", caseDestination("CASE_EVIDENCE", CASE_ID)),
+      CASE_ID,
+    )
+    expect(target).toEqual({
+      href: `/cases/${CASE_ID}/evidence`,
+      label: "Review submitted evidence",
+    })
+  })
+
   it("sends agreement issuance to the agreements panel", () => {
     const target = actionPanelTarget(action("ISSUE_SERVICE_AGREEMENT"), CASE_ID)
     expect(target?.href).toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#agreements-permissions`)

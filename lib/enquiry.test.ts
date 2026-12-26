@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
   FORMAL_CASE_SERVICES,
+  GENERAL_ENQUIRY_PERSISTENCE_KEYS,
   assessmentHref,
+  generalEnquiryPersistencePayload,
   getCaseIntakeStepErrors,
   parseFormalCaseService,
   parseServiceParam,
@@ -371,5 +373,67 @@ describe("support model and assessment links", () => {
     const without = validateEnquiry(validCase)
     expect(without.valid).toBe(true)
     if (without.valid) expect(without.data.supportModel).toBe("")
+  })
+
+  it("omits supportModel from homepage and contact payloads instead of sending an empty value", () => {
+    const homepage = validateEnquiry(validGeneral)
+    expect(homepage.valid).toBe(true)
+    if (homepage.valid) {
+      expect(homepage.data).not.toHaveProperty("supportModel")
+      expect(JSON.parse(JSON.stringify(homepage.data))).not.toHaveProperty("supportModel")
+    }
+
+    const contact = validateEnquiry({
+      fullName: "Sam Patel",
+      email: "sam@example.com",
+      subject: "general-question",
+      details: "Could you explain how you work with clients?",
+      source: "contact",
+      supportModel: "managed",
+    })
+    expect(contact.valid).toBe(true)
+    if (contact.valid) {
+      expect(contact.data).not.toHaveProperty("supportModel")
+      expect(JSON.parse(JSON.stringify(contact.data))).not.toHaveProperty("supportModel")
+    }
+  })
+})
+
+describe("general enquiry persistence payload", () => {
+  it("matches the strict database allowlist and never includes supportModel", () => {
+    const validated = validateEnquiry({
+      ...validGeneral,
+      supportModel: "guided",
+    })
+    expect(validated.valid).toBe(true)
+    if (!validated.valid) return
+
+    const payload = generalEnquiryPersistencePayload(validated.data)
+    expect(Object.keys(payload).sort()).toEqual([...GENERAL_ENQUIRY_PERSISTENCE_KEYS].sort())
+    expect(payload).not.toHaveProperty("supportModel")
+    expect(JSON.stringify(payload)).not.toContain("supportModel")
+    expect(payload.source).toBe("homepage")
+    expect(payload.fullName).toBe("Jordan Lee")
+    expect(payload.email).toBe("jordan@example.com")
+    expect(payload.service).toBe("review-protection")
+  })
+
+  it("builds the same allowlist-only payload for contact", () => {
+    const validated = validateEnquiry({
+      fullName: "Sam Patel",
+      email: "sam@example.com",
+      businessName: "Patel & Co",
+      subject: "general-question",
+      details: "A short general question about the service.",
+      source: "contact",
+      supportModel: "",
+    })
+    expect(validated.valid).toBe(true)
+    if (!validated.valid) return
+
+    const payload = generalEnquiryPersistencePayload(validated.data)
+    expect(payload.source).toBe("contact")
+    expect(payload.subject).toBe("general-question")
+    expect(Object.prototype.hasOwnProperty.call(payload, "supportModel")).toBe(false)
   })
 })

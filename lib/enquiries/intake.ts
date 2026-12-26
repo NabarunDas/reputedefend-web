@@ -1,7 +1,12 @@
 import "server-only"
 import { readEnquiryEmailConfig, runtimeAllowsSimulation, runtimeMayUseLiveProvider, type EnquiryEmailConfig } from "../enquiry-config"
 import { buildInternalEnquiryMessage, buildCustomerAcknowledgementMessage, ENQUIRY_UNAVAILABLE } from "../enquiry-delivery"
-import type { EnquiryInput, EnquiryResult } from "../enquiry"
+import {
+  generalEnquiryPersistencePayload,
+  isGeneralMarketingEnquirySource,
+  type EnquiryInput,
+  type EnquiryResult,
+} from "../enquiry"
 import type { EnquiryProvider, EnquiryEmailMessage } from "../enquiry-provider"
 import { createResendEnquiryProvider } from "../providers/resend-enquiry-provider"
 import { readSupabaseConfig } from "../supabase/config"
@@ -31,8 +36,15 @@ export type GeneralIntakeOptions = {
    */
   onReceipt?: (receipt: EnquiryReceipt) => void
 }
+function rpcEnquiryPayload(data: EnquiryInput): Json {
+  if (isGeneralMarketingEnquirySource(data.source)) {
+    return generalEnquiryPersistencePayload(data) as unknown as Json
+  }
+  return data as unknown as Json
+}
+
 async function create(key: string, payload: EnquiryInput, ack: boolean): Promise<EnquiryReceipt> {
-  const { data, error } = await createSupabaseServerClient().rpc("create_general_enquiry_v1", { p_key: key, p_data: payload as unknown as Json, p_ack: ack }).abortSignal(AbortSignal.timeout(8000))
+  const { data, error } = await createSupabaseServerClient().rpc("create_general_enquiry_v1", { p_key: key, p_data: rpcEnquiryPayload(payload), p_ack: ack }).abortSignal(AbortSignal.timeout(8000))
   if (error || !data) throw new Error("Enquiry storage unavailable")
   return data as unknown as EnquiryReceipt
 }
@@ -62,9 +74,12 @@ export async function persistGeneralEnquiry(data: EnquiryInput, key: string, opt
     return { ok: false, message: ENQUIRY_UNAVAILABLE }
   }
   let receipt: EnquiryReceipt
-  try { receipt = await (options.create ?? create)(key, data, shouldSendAck) }
+  const stored = isGeneralMarketingEnquirySource(data.source)
+    ? generalEnquiryPersistencePayload(data) as EnquiryInput
+    : data
+  try { receipt = await (options.create ?? create)(key, stored, shouldSendAck) }
   catch { return { ok: false, message: ENQUIRY_UNAVAILABLE } }
-  if (receipt.status === "conflict" || receipt.status === "invalid") return { ok: false, message: "Please reload the form and submit your enquiry again." }
+  if (receipt.status === "conflict" || receipt.status === "invalid") return { ok: false, message: ENQUIRY_UNAVAILABLE }
   if (receipt.status !== "created" && receipt.status !== "existing") return { ok: false, message: ENQUIRY_UNAVAILABLE }
   try { options.onReceipt?.(receipt) } catch { /* Preference hooks must not change a saved enquiry. */ }
   const success = { ok: true, persisted: true, message: "Your enquiry has been received.", enquiryRef: receipt.enquiryRef }

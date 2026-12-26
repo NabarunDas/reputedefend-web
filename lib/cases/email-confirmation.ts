@@ -24,7 +24,7 @@ export const EMAIL_CONFIRM_PENDING_LABEL =
 export const EMAIL_CONFIRM_RECOVERY_LABEL =
   "Email confirmation pending — requested in a separate recovery email"
 export const EMAIL_CONFIRM_SUCCESS =
-  "Your assessment is safely recorded. Please check your email and confirm your address so we can contact you securely."
+  "Please check your email and confirm your address so we can contact you securely."
 
 type RuntimeEnv = Record<string, string | undefined>
 export type ConfirmationEnvironment = "development" | "preview" | "production"

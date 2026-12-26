@@ -72,12 +72,12 @@ export const SUCCESS_COPY = {
 export const PERSISTED_SUCCESS_COPY = {
   title: "Thank you — we have received your assessment.",
   referenceLabel: "Case reference",
-  review: "Your request is safely recorded. Our team will review the details and get in touch if we need anything else.",
+  review: "Our team will review the details and get in touch if we need anything else.",
   keep: "Please keep this reference handy so we can find your case quickly if you contact us.",
   emailSent: "A confirmation email is on its way. Please check your inbox and, if needed, your spam folder.",
-  emailConfirm: "Your assessment is safely recorded. Please check your email and confirm your address so we can contact you securely.",
+  emailConfirm: "Please check your email and confirm your address so we can contact you securely.",
   emailSuppressed: "You do not need to submit your assessment again. Please keep this case reference for your records.",
-  emailFailed: "We could not send a confirmation email just now, but your request is safely recorded. Please keep this case reference.",
+  emailFailed: "We could not send a confirmation email just now. Please keep this case reference.",
 } as const
 
 export const SIMULATED_COPY = {
@@ -347,6 +347,12 @@ export function CaseIntakeForm({ initialService = "", initialSupportModel = "", 
         setErrors(json.errors)
         const firstField = Object.keys(json.errors)[0] as EnquiryField
         if (FIELD_STEPS[firstField] && FIELD_STEPS[firstField] !== step) setStep(FIELD_STEPS[firstField])
+        setStatus("idle")
+        setDeliveryError(false)
+        setStatusText(json.message ?? "Please correct the highlighted fields before sending.")
+        try { turnstileRef.current?.reset() } catch { /* Widget reset is best-effort. */ }
+        requestFocus("summary")
+        return
       }
 
       setStatus("idle")
@@ -414,7 +420,7 @@ export function CaseIntakeForm({ initialService = "", initialSupportModel = "", 
 
       {showSummary && (
         <div ref={summaryRef} tabIndex={-1} role="alert" className={styles.summary} id={`${formId}-summary`}>
-          {deliveryError ? <p>{SUBMIT_ERROR}</p> : null}
+          {deliveryError ? <p>{statusText || SUBMIT_ERROR}</p> : null}
           {errorEntries.length > 0 && (
             <>
               <p>Please correct the following:</p>

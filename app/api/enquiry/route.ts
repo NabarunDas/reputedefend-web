@@ -92,7 +92,7 @@ export async function POST(request: Request) {
 
     if (checked.data.source === "contact" || checked.data.source === "homepage") {
       const key = readSubmissionKey(input)
-      if (!key) return NextResponse.json({ ok: false, message: "Please reload the form and submit your enquiry again." }, { status: 400 })
+      if (!key) return NextResponse.json({ ok: false, message: "Please submit your enquiry again." }, { status: 400 })
       const result = await persistGeneralEnquiry(checked.data, key)
       return NextResponse.json(result, { status: result.ok ? 200 : 503 })
     }

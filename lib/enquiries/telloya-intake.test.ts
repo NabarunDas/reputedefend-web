@@ -116,7 +116,8 @@ describe("Enquiry duplicate submission handling", () => {
     )
 
     expect(result.ok).toBe(false)
-    expect(result.message).toContain("reload")
+    expect(result.message).toBe("Enquiries are temporarily unavailable. Please try again shortly.")
+    expect(result.message).not.toMatch(/reload/i)
   })
 })
 

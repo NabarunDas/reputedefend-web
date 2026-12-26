@@ -619,7 +619,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Customer self-origin still works on Vercel. Admin cross-app Preview links and payment return URLs remain unavailable until an explicit Customer target is configured.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/commercial/telloya-offer-command.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/customer/lib/config.ts", "lib/customer-portal-href.server.ts", "lib/payments/config.ts"],
+    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/commercial/telloya-offer-command.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/customer/lib/config.ts", "lib/customer-portal-href.server.ts", "lib/email/authorization-request.ts", "lib/payments/config.ts"],
   },
   {
     name: "CUSTOMER_PORTAL_LINK",
@@ -734,6 +734,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "lib/cases/email-confirmation.ts",
       "lib/cases/persistence-config.ts",
       "lib/customer-portal-href.server.ts",
+      "lib/email/authorization-request.ts",
       "lib/payments/config.ts",
       "lib/payments/stripe-url.ts",
       "lib/security/turnstile.ts",

@@ -296,13 +296,10 @@ export function isServiceSetupStage(workStage: WorkStage): boolean {
 }
 
 function serviceSetupHero(row: CustomerCaseRow): DashboardHero {
-  const managedAccess = row.serviceTrack === "MANAGED" && row.workStage === "AUTHORIZATION_REQUIRED"
   return {
     eyebrow: productKicker(row),
     title: "We're setting up your service",
-    body: managedAccess
-      ? "Your agreement and permission have been received. We are arranging the remaining access requirements."
-      : "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
+    body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
     href: `/portal/cases/${row.reference}`,
     actionLabel: `View case ${row.reference}`,
     businessName: row.businessName,

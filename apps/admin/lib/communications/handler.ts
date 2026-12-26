@@ -6,6 +6,7 @@ import { linkSecretForVersion, materializeInvitationUrl, materializeUploadUrl, p
 import { evidenceBodiesSharePortal } from "./snapshot"
 import { profilerelaunchFromDisplay } from "../../../../lib/email/profilerelaunch-brand"
 import { isTelloyaCustomerTemplate, telloyaFromDisplay } from "../../../../lib/email/telloya-brand"
+import { brandAuthorizationCaseUpdate, isAuthorizationCaseUpdate } from "../../../../lib/email/authorization-request"
 import { resolveMailProvider, type OutgoingMailProvider } from "./mail"
 
 type LoadedSend = {
@@ -124,6 +125,20 @@ export function sendEmailHandler(env: EnvMap = process.env, provider?: OutgoingM
         if (body.includes("#t=") || body.includes("/action/") || !loaded.customerOrigin || !body.includes(`${loaded.customerOrigin}/portal/cases/`)) {
           return { ok: false, retryable: false, error: "Secure payment page cannot be confirmed" }
         }
+      }
+      if (loaded.templateKey === "CASE_UPDATE" && isAuthorizationCaseUpdate(loaded.subject || "", loaded.bodyText)) {
+        const branded = brandAuthorizationCaseUpdate({
+          subject: loaded.subject || "",
+          bodyText: loaded.bodyText,
+          origin: loaded.customerOrigin || "",
+          replyTo: loaded.replyToAddress ?? null,
+        })
+        if (!branded) return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
+        if (branded.text.includes("#t=") || branded.html.includes("#t=") || branded.text.includes("/action/") || branded.html.includes("/action/")) {
+          return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
+        }
+        text = branded.text
+        html = branded.html
       }
       const begun = await input.rpc.rpc<BeginAttempt>("communication_begin_provider_attempt_v1", {
         p_communication: communicationId,

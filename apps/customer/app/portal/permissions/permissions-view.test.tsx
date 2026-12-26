@@ -3,8 +3,9 @@ import React from "react"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import "@testing-library/jest-dom/vitest"
-import { PermissionsView } from "./permissions-view"
+import { PermissionsView, presentPermissionCard } from "./permissions-view"
 import type { CustomerCaseRow } from "@/lib/portal/cases/parse"
+import type { ServiceAgreement } from "@/lib/portal/service/parse"
 
 const submittedAt = "2026-10-08T12:00:00.000Z"
 
@@ -52,5 +53,41 @@ describe("permissions page", () => {
     expect(screen.getByText("You")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Confirm case-management permission for RV-26-QATEST" }))
       .toHaveAttribute("href", "/portal/cases/RV-26-QATEST/service#permission")
+  })
+
+  it("does not treat AUTHORIZATION_REQUIRED as accepted without agreement records", () => {
+    const card = presentPermissionCard(row(), { loaded: true, agreement: null, permission: null })
+    expect(card.agreement).toBe("unknown")
+    expect(card.permission).toBe("unknown")
+    expect(card.google).toBe("waiting")
+    expect(card.outstanding).toBe("Google Manager access verification")
+  })
+
+  it("shows revoked and expired authorisations from records", () => {
+    const revoked: ServiceAgreement = {
+      title: "Service agreement",
+      body: "Body",
+      scope: "Scope text for this case.",
+      versionNumber: 1,
+      status: "revoked",
+      acceptedAt: submittedAt,
+      canAccept: false,
+      canDecline: false,
+    }
+    const expired: ServiceAgreement = { ...revoked, status: "unavailable" }
+    expect(presentPermissionCard(row({ workStage: "PREPARATION" }), {
+      loaded: true,
+      agreement: revoked,
+      permission: expired,
+    })).toMatchObject({ agreement: "revoked", permission: "unknown", google: "accepted" })
+  })
+
+  it("marks Guided Google and case-management permission as not applicable", () => {
+    const card = presentPermissionCard(row({
+      serviceTrack: "GUIDED",
+      workStage: "PAYMENT_REQUIRED",
+    }), { loaded: true, agreement: null, permission: null })
+    expect(card.permission).toBe("not_applicable")
+    expect(card.google).toBe("not_applicable")
   })
 })

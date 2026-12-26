@@ -12,6 +12,7 @@ import { POST as managerPost } from "@/app/api/manager-access/command/route"
 import { authorizationCommand } from "./command"
 import { sessionCookie } from "@/lib/auth/config"
 import { authorizationArgs, managerArgs } from "./validation"
+import { resetManagedJourneySimulations, simulatedAccessForCase, SIMULATED_STATUS } from "../dev-qa/managed-journey"
 
 const origin = "https://admin.profilerelaunch.com"
 const caseId = "55555555-5555-4555-8555-555555555555"
@@ -42,7 +43,10 @@ beforeEach(() => {
   mocks.rpc.mockReset()
   mocks.newToken.mockClear()
 })
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  resetManagedJourneySimulations()
+})
 
 describe("authorization commands", () => {
   it("rejects unauthenticated, wrong origin and invented legal-free payloads", async () => {
@@ -136,9 +140,22 @@ describe("authorization commands", () => {
     }))
     expect(JSON.stringify(mocks.rpc.mock.calls[0][1].p_data)).not.toMatch(/email|caseId/)
   })
-  it("records simulated Manager access only on a designated DEV QA fixture", async () => {
+  it("records a case-scoped rehearsal without writing genuine Manager verification", async () => {
     vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
-    mocks.rpc.mockResolvedValue({ status: "success", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", managerStatus: "VERIFIED", recordVersion: 1 })
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId, reference: "RV-26-QATEST",
+          customerId: "22222222-2222-4222-8222-222222222222",
+          businessId: "33333333-3333-4333-8333-333333333333",
+          locationId: "44444444-4444-4444-8444-444444444444",
+          track: "MANAGED", stage: "AUTHORIZATION_REQUIRED",
+          emailMasked: "a***@example.com", membershipStatus: "verified",
+          readiness: {}, readinessNote: "", agreements: [], authorizations: [], actions: [], managerAccess: null,
+        }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
     const allowed = await managerPost(req({
       operation: "verify",
       caseId,
@@ -154,14 +171,60 @@ describe("authorization commands", () => {
     expect(payload.message).toContain("SIMULATED / DEV QA ONLY")
     expect(payload.message).toContain("not genuine Google verification")
     expect(payload.simulated).toBe(true)
-    expect(mocks.rpc).toHaveBeenCalledWith("admin_manager_access_command_v1", expect.objectContaining({
-      p_data: expect.objectContaining({
-        evidence: expect.stringContaining("SIMULATED / DEV QA ONLY — not genuine Google verification."),
-      }),
-    }))
+    expect(payload.managerStatus).toBe(SIMULATED_STATUS)
+    expect(payload.managerStatus).not.toBe("VERIFIED")
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_case_authorization_v1", expect.objectContaining({ p_case: caseId }))
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_manager_access_command_v1")
+    expect(simulatedAccessForCase(caseId)?.reference).toBe("RV-26-QATEST")
+    expect(simulatedAccessForCase("66666666-6666-4666-8666-666666666666")).toBeNull()
+  })
+  it("denies a mismatched case identity before any mutation", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId, reference: "RV-26-KVCR8E",
+          customerId: "22222222-2222-4222-8222-222222222222",
+          businessId: "33333333-3333-4333-8333-333333333333",
+          locationId: "44444444-4444-4444-8444-444444444444",
+          track: "MANAGED", stage: "AUTHORIZATION_REQUIRED",
+          emailMasked: "a***@example.com", membershipStatus: "verified",
+          readiness: {}, readinessNote: "", agreements: [], authorizations: [], actions: [], managerAccess: null,
+        }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const mismatched = await managerPost(req({
+      operation: "verify",
+      caseId,
+      caseRef: "RV-26-QATEST",
+      simulated: true,
+      accessLevel: "MANAGER",
+      evidence: "Fixture rehearsal for Google Manager access.",
+      confirmed: true,
+      recordVersion: 0,
+    }, {}, `${origin}/api/manager-access/command`))
+    expect(mismatched.status).toBe(403)
+    expect(await mismatched.text()).toMatch(/does not match the case being updated/)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
+    expect(simulatedAccessForCase(caseId)).toBeNull()
   })
   it("refuses simulated Manager access on Meadow, production, or unknown identity", async () => {
     vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId, reference: "RV-26-KVCR8E",
+          customerId: "22222222-2222-4222-8222-222222222222",
+          businessId: "33333333-3333-4333-8333-333333333333",
+          locationId: "44444444-4444-4444-8444-444444444444",
+          track: "MANAGED", stage: "AUTHORIZATION_REQUIRED",
+          emailMasked: "a***@example.com", membershipStatus: "verified",
+          readiness: {}, readinessNote: "", agreements: [], authorizations: [], actions: [], managerAccess: null,
+        }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
     const meadow = await managerPost(req({
       operation: "verify",
       caseId,
@@ -174,7 +237,22 @@ describe("authorization commands", () => {
     }, {}, `${origin}/api/manager-access/command`))
     expect(meadow.status).toBe(403)
     expect(await meadow.text()).toMatch(/Meadow DEV case is preserved/)
-    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
+    mocks.rpc.mockClear()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId, reference: "RV-26-QATEST",
+          customerId: "22222222-2222-4222-8222-222222222222",
+          businessId: "33333333-3333-4333-8333-333333333333",
+          locationId: "44444444-4444-4444-8444-444444444444",
+          track: "MANAGED", stage: "AUTHORIZATION_REQUIRED",
+          emailMasked: "a***@example.com", membershipStatus: "verified",
+          readiness: {}, readinessNote: "", agreements: [], authorizations: [], actions: [], managerAccess: null,
+        }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
     const unknown = await managerPost(req({
       operation: "verify",
@@ -188,7 +266,8 @@ describe("authorization commands", () => {
     }, {}, `${origin}/api/manager-access/command`))
     expect(unknown.status).toBe(403)
     expect(await unknown.text()).toMatch(/not the canonical DEV project/)
-    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
+    mocks.rpc.mockClear()
     const genuineSimulated = await managerPost(req({
       operation: "verify",
       caseId,
@@ -199,6 +278,24 @@ describe("authorization commands", () => {
     }, {}, `${origin}/api/manager-access/command`))
     expect(genuineSimulated.status).toBe(403)
     expect(await genuineSimulated.text()).toMatch(/cannot be recorded as genuine/)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+  it("refuses unapproved draft wording before agreement issuance", async () => {
+    expect((await authorizationCommand(req({
+      ...createBody,
+      bodyText: "This draft is for owner review. It is not an approved production contract. Extra owner-approved length for this snapshot.",
+    }))).status).toBe(403)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(authorizationArgs("create_agreement_action", {
+      ...createBody,
+      templateId: "oa-managed-service-agreement-v1-draft",
+      templateVersion: "OA-DRAFT-2026-12-26.1",
+    })).toMatchObject({ templateId: "oa-managed-service-agreement-v1-draft" })
+    expect((await authorizationCommand(req({
+      ...createBody,
+      templateId: "oa-managed-service-agreement-v1-draft",
+      templateVersion: "OA-DRAFT-2026-12-26.1",
+    }))).status).toBe(403)
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 })

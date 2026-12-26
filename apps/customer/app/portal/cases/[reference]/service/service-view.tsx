@@ -8,6 +8,7 @@ import { CustomerQuotation } from "@/lib/commercial/quotation"
 import { QUOTATION_ACCEPTANCE } from "../../../../../../../lib/commercial/quotation-presentation"
 import { agreementStatusText, caseTypeFromServiceCode, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
 import type { CustomerCaseService, ServiceAction, ServiceAgreement, ServiceQuote } from "@/lib/portal/service/parse"
+import type { WorkStage } from "@/lib/portal/cases/parse"
 import styles from "../../../payments/transaction.module.css"
 
 type Operation = "accept_quote" | "decline_quote" | "accept_agreement" | "decline_agreement" | "revoke_authorization"
@@ -38,7 +39,25 @@ export function ServiceUnavailable() {
   )
 }
 
-export function ServiceView({ service }: { service: CustomerCaseService }) {
+const GOOGLE_RECORDED: ReadonlySet<WorkStage> = new Set([
+  "PREPARATION", "READY_TO_SUBMIT", "SUBMITTED", "WAITING_GOOGLE", "OWNER_ACTION", "FURTHER_REVIEW", "OUTCOME_REVIEW", "FINISHED",
+])
+const ACTIVATION_RECORDED: ReadonlySet<WorkStage> = new Set([
+  "READY_TO_SUBMIT", "SUBMITTED", "WAITING_GOOGLE", "OWNER_ACTION", "FURTHER_REVIEW", "OUTCOME_REVIEW", "FINISHED",
+])
+
+function setupDone(status: ServiceAgreement["status"] | undefined): boolean {
+  return status === "accepted"
+}
+
+function setupPending(status: ServiceAgreement["status"] | undefined, pending: string, label: string): string {
+  if (status === "declined") return `${label} declined`
+  if (status === "revoked") return `${label} revoked`
+  if (status === "unavailable") return `${label} unavailable`
+  return pending
+}
+
+export function ServiceView({ service, workStage = null }: { service: CustomerCaseService; workStage?: WorkStage | null }) {
   const router = useRouter()
   const item = service.case
   const track = trackLabel(item.serviceTrack, caseTypeFromServiceCode(service.quote?.serviceCode))
@@ -108,8 +127,11 @@ export function ServiceView({ service }: { service: CustomerCaseService }) {
   const agreementRevoke = actionFor(service.actions, "revocation", "service_agreement")
   const permissionRevoke = actionFor(service.actions, "revocation", "case_permission")
   const quoteAccepted = service.quote?.status === "accepted"
-  const agreementAccepted = service.serviceAgreement?.status === "accepted"
-  const permissionAccepted = service.casePermission?.status === "accepted"
+  const agreementAccepted = setupDone(service.serviceAgreement?.status)
+  const permissionAccepted = setupDone(service.casePermission?.status)
+  const managed = item.serviceTrack === "MANAGED"
+  const googleDone = managed && workStage != null && GOOGLE_RECORDED.has(workStage)
+  const activationDone = managed && workStage != null && ACTIVATION_RECORDED.has(workStage)
   const outstandingKind = !quoteAccepted
     ? null
     : agreementAction ? "agreement" : permissionAction ? "permission" : null
@@ -221,31 +243,37 @@ export function ServiceView({ service }: { service: CustomerCaseService }) {
           <p>Quotation acceptance is the commercial decision. It is not case-management permission, Google Manager access, or service activation.</p>
           <ol className="service-setup-list">
             <SetupItem done label="Quotation accepted" />
-            <SetupItem
-              done={agreementAccepted}
-              current={Boolean(agreementAction)}
-              label="Service agreement accepted"
-              pending="Service agreement still required — this is a separate operational agreement, not the quotation wording you already accepted"
-            />
-            <SetupItem
-              done={permissionAccepted}
-              current={Boolean(!agreementAction && permissionAction)}
-              label="Case-management permission accepted"
-              pending="Case-management permission still required"
-            />
-            <SetupItem
-              done={false}
-              current={Boolean(quoteAccepted && agreementAccepted && permissionAccepted && !outstandingKind)}
-              label="Google Manager access verified"
-              pending={quoteAccepted && agreementAccepted && permissionAccepted
-                ? "Google Manager access verification — waiting for ProfileRelaunch"
-                : "Google Manager access verification"}
-            />
-            <SetupItem
-              done={false}
-              label="Service activation"
-              pending="Service activation"
-            />
+            {managed ? (
+              <>
+                <SetupItem
+                  done={agreementAccepted}
+                  current={Boolean(agreementAction)}
+                  label="Service agreement accepted"
+                  pending={setupPending(service.serviceAgreement?.status, "Service agreement still required — this is a separate operational agreement, not the quotation wording you already accepted", "Service agreement")}
+                />
+                <SetupItem
+                  done={permissionAccepted}
+                  current={Boolean(!agreementAction && permissionAction)}
+                  label="Case-management permission accepted"
+                  pending={setupPending(service.casePermission?.status, "Case-management permission still required", "Case-management permission")}
+                />
+                <SetupItem
+                  done={googleDone}
+                  current={Boolean(quoteAccepted && agreementAccepted && permissionAccepted && !outstandingKind && !googleDone)}
+                  label="Google Manager access verified"
+                  pending={quoteAccepted && agreementAccepted && permissionAccepted
+                    ? workStage == null
+                      ? "Google Manager access — status not yet confirmed"
+                      : "Google Manager access verification — waiting for ProfileRelaunch"
+                    : "Google Manager access verification"}
+                />
+                <SetupItem
+                  done={activationDone}
+                  label="Service activation"
+                  pending={workStage == null ? "Service activation — status not yet confirmed" : "Service activation"}
+                />
+              </>
+            ) : null}
           </ol>
         </section>
       ) : null}

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest"
 import {
+  approvedOperativeTemplate,
   meadowWordingForbidden,
   NO_OPERATIVE_TEMPLATE_NOTICE,
   OPERATIONAL_TEMPLATES,
   operativeTemplates,
   renderOperationalTemplate,
   templateById,
+  unapprovedDraftWording,
 } from "./operational-templates"
 
 describe("operational templates", () => {
@@ -42,5 +44,11 @@ describe("operational templates", () => {
     })
     expect(permissionRendered.body).toContain("does not grant Google access")
     expect(permissionRendered.scope).not.toContain("High Street")
+  })
+
+  it("refuses draft wording and draft identities as operative issuance", () => {
+    expect(unapprovedDraftWording("This draft is for owner review. It is not an approved production contract.")).toBe(true)
+    expect(unapprovedDraftWording("This is the owner-approved service wording for this exact case snapshot.")).toBe(false)
+    expect(approvedOperativeTemplate("oa-managed-service-agreement-v1-draft", "OA-DRAFT-2026-12-26.1", "SERVICE_AGREEMENT")).toBeNull()
   })
 })

@@ -1723,6 +1723,7 @@ main.customer-main > section .document-list a {
 .permission-status.is-complete { color: #086846; font-weight: 600; }
 .permission-status.is-current { color: #9a3412; font-weight: 600; }
 .permission-status.is-pending { color: #b45309; }
+.permission-status.is-problem { color: #9a3412; font-weight: 600; }
 .permission-status.is-quiet { color: var(--muted); }
 
 .case-history-note { color: var(--muted); margin: 0.75rem 0 0; }

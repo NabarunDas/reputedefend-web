@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { CANONICAL_DEV } from "../recovery/canonical-dev"
 import {
+  clientCaseRefMatchesTarget,
   currentManagedJourneyEnvironment,
   DEV_QA_MANAGED_FIXTURES,
   isPreservedMeadowCase,
@@ -8,22 +9,40 @@ import {
   managedJourneySimulationGate,
   MEADOW_PRESERVED_CASE,
   projectRefFromSupabaseUrl,
-  simulatedManagerEvidence,
+  recordCaseScopedSimulation,
+  resetManagedJourneySimulations,
   SIMULATED_EVIDENCE_PREFIX,
+  SIMULATED_STATUS,
+  SIMULATION_CONTROL,
+  simulatedAccessForCase,
+  simulatedManagerEvidence,
+  simulationTargetMatchesFixture,
 } from "./managed-journey"
 
 const preview = {
   projectRef: CANONICAL_DEV.projectRef,
   vercelEnv: "preview",
   nodeEnv: "development",
+  supabaseUrl: `https://${CANONICAL_DEV.projectRef}.supabase.co`,
   caseRef: DEV_QA_MANAGED_FIXTURES[0],
 }
 
+const fixtureTarget = {
+  caseId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  reference: DEV_QA_MANAGED_FIXTURES[0],
+  customerId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  businessId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  locationId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  track: "MANAGED",
+}
+
+afterEach(() => resetManagedJourneySimulations())
+
 describe("DEV QA Managed journey gate", () => {
-  it("allows only a designated fixture on canonical DEV preview", () => {
-    const allowed = managedJourneySimulationGate(preview)
+  it("allows a designated fixture on canonical DEV Preview even when NODE_ENV is production", () => {
+    const allowed = managedJourneySimulationGate({ ...preview, nodeEnv: "production" })
     expect(allowed.allowed).toBe(true)
-    expect(allowed.reason).toContain("SIMULATED / DEV QA ONLY")
+    expect(allowed.reason).toContain(SIMULATION_CONTROL)
     expect(allowed.reason).toContain("not genuine Google verification")
   })
 
@@ -33,10 +52,36 @@ describe("DEV QA Managed journey gate", () => {
     expect(managedJourneySimulationGate({ ...preview, caseRef: "PR-26-ABCDEF" }).allowed).toBe(false)
     expect(managedJourneySimulationGate({ ...preview, caseRef: "RV-26-LIVE01" }).allowed).toBe(false)
     expect(managedJourneySimulationGate({ ...preview, vercelEnv: "production" }).allowed).toBe(false)
-    expect(managedJourneySimulationGate({ ...preview, nodeEnv: "production", vercelEnv: "preview" }).allowed).toBe(false)
     expect(managedJourneySimulationGate({ ...preview, projectRef: null }).allowed).toBe(false)
     expect(managedJourneySimulationGate({ ...preview, projectRef: "rmzozuiamjcclvtgutgd" }).allowed).toBe(false)
     expect(managedJourneySimulationGate({ ...preview, vercelEnv: "staging", nodeEnv: "staging" }).allowed).toBe(false)
+  })
+
+  it("rejects a client caseRef that does not match the loaded case", () => {
+    expect(clientCaseRefMatchesTarget("RV-26-QATEST", fixtureTarget).allowed).toBe(true)
+    expect(clientCaseRefMatchesTarget("RV-26-KVCR8E", fixtureTarget).allowed).toBe(false)
+    expect(clientCaseRefMatchesTarget(undefined, fixtureTarget).allowed).toBe(false)
+    expect(simulationTargetMatchesFixture({ ...fixtureTarget, reference: MEADOW_PRESERVED_CASE }).allowed).toBe(false)
+    expect(simulationTargetMatchesFixture({ ...fixtureTarget, locationId: null }).allowed).toBe(false)
+    expect(simulationTargetMatchesFixture({ ...fixtureTarget, track: "GUIDED" }).allowed).toBe(false)
+  })
+
+  it("keeps simulated access case-scoped and never represents it as VERIFIED", () => {
+    const otherCase = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+    recordCaseScopedSimulation({
+      caseId: fixtureTarget.caseId,
+      reference: fixtureTarget.reference,
+      customerId: fixtureTarget.customerId,
+      businessId: fixtureTarget.businessId,
+      locationId: fixtureTarget.locationId,
+      note: `${SIMULATED_EVIDENCE_PREFIX} rehearsal`,
+      recordedAt: "2026-12-26T12:00:00.000Z",
+      provenance: SIMULATION_CONTROL,
+    })
+    expect(simulatedAccessForCase(fixtureTarget.caseId)?.provenance).toBe(SIMULATION_CONTROL)
+    expect(simulatedAccessForCase(otherCase)).toBeNull()
+    expect(SIMULATED_STATUS).toBe("SIMULATED_NOT_VERIFIED")
+    expect(SIMULATED_STATUS).not.toBe("VERIFIED")
   })
 
   it("labels simulated evidence and refuses credential language", () => {

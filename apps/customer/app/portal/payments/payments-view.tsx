@@ -65,6 +65,75 @@ function successFeeInvoiceIssued(order: PaymentOrder): boolean {
     && order.obligations.some(item => item.kind === "success_fee" && item.invoice?.status === "ISSUED")
 }
 
+function successFeePresentation(order: PaymentOrder): {
+  status: string
+  payable: string
+  collected: string | null
+  feeIsOutstanding: boolean
+  showUnearnedBlock: boolean
+} | null {
+  if (order.paymentModel !== "SUCCESS_FEE") return null
+  const obligation = order.obligations.find(item => item.kind === "success_fee") ?? order.obligations[0] ?? null
+  const invoice = obligation?.invoice ?? null
+  const paid = obligation?.state === "PAID" || invoice?.status === "PAID" || order.receipts.length > 0
+  const failed = obligation?.state === "FAILED"
+  const pending = obligation?.state === "COLLECTING" || obligation?.state === "AUTHENTICATION_REQUIRED"
+  const issued = invoice?.status === "ISSUED"
+  const voided = invoice?.status === "VOID" || obligation?.state === "VOID"
+  if (paid) {
+    return {
+      status: "Payment collected",
+      payable: "The agreed success fee was invoiced after documented success and has been paid.",
+      collected: "This payment has been collected.",
+      feeIsOutstanding: false,
+      showUnearnedBlock: false,
+    }
+  }
+  if (failed) {
+    return {
+      status: "Payment unsuccessful",
+      payable: "The agreed success fee remains payable after documented success.",
+      collected: "The last payment attempt did not complete.",
+      feeIsOutstanding: issued,
+      showUnearnedBlock: false,
+    }
+  }
+  if (pending) {
+    return {
+      status: "Payment pending",
+      payable: "The agreed success fee is payable after documented success.",
+      collected: "Payment has been requested and is not yet collected.",
+      feeIsOutstanding: issued,
+      showUnearnedBlock: false,
+    }
+  }
+  if (issued) {
+    return {
+      status: "Invoice issued",
+      payable: "The agreed success fee is now an outstanding balance.",
+      collected: "Payment is due on this issued invoice.",
+      feeIsOutstanding: true,
+      showUnearnedBlock: false,
+    }
+  }
+  if (voided) {
+    return {
+      status: "Invoice voided",
+      payable: "This agreed fee is not an outstanding balance.",
+      collected: "This invoice is void. No charge is due.",
+      feeIsOutstanding: false,
+      showUnearnedBlock: true,
+    }
+  }
+  return {
+    status: "No payment due",
+    payable: "Payable only after the contractually defined and verified successful outcome.",
+    collected: "No charge is due yet.",
+    feeIsOutstanding: false,
+    showUnearnedBlock: true,
+  }
+}
+
 /**
  * The large figure is one stored amount. A receipt does not make the order paid,
  * and receipts are never subtracted from the order total.
@@ -372,7 +441,7 @@ function OrderSection({
   const priceNote = order.taxBehaviour === "EXCLUSIVE"
     ? "The total shown is the amount recorded on this quote."
     : "The total includes any applicable taxes. ProfileRelaunch does not add a further fee."
-  const issuedInvoice = order.obligations.some(obligation => obligation.invoice?.status === "ISSUED")
+  const successFee = successFeePresentation(order)
   const track = trackLabel(
     item.serviceTrack,
     /Review/.test(order.serviceName) ? "REVIEW_PROTECTION" : /Relaunch|Profile Recovery/.test(order.serviceName) ? "PROFILE_RECOVERY" : undefined,
@@ -405,11 +474,16 @@ function OrderSection({
           <ReceiptActions orderRef={order.orderRef} receipt={soleReceipt} index={0} total={1} />
         </div>
       ) : null}
-      {order.paymentModel === "SUCCESS_FEE" && !issuedInvoice ? (
+      {successFee?.showUnearnedBlock ? (
         <div className="payments-support">
-          <p>Status: No payment due</p>
-          <p>Payable only after the contractually defined and verified successful outcome.</p>
-          <p>No payment has been collected. No charge is due yet.</p>
+          <p>Status: {successFee.status}</p>
+          <p>{successFee.payable}</p>
+          {successFee.collected ? <p>{successFee.collected}</p> : null}
+        </div>
+      ) : successFee && !successFee.showUnearnedBlock ? (
+        <div className="payments-support">
+          <p>Status: {successFee.status}</p>
+          {successFee.collected ? <p>{successFee.collected}</p> : null}
         </div>
       ) : null}
       {order.obligations.map((obligation, index) => (
@@ -448,10 +522,10 @@ function OrderSection({
         {order.paymentModel === "UPFRONT" ? <p>One-time payment</p> : null}
         <p>{priceNote}</p>
         {track ? <p>{track}</p> : null}
-        {order.paymentModel === "SUCCESS_FEE" ? (
+        {order.paymentModel === "SUCCESS_FEE" && successFee ? (
           <div className="payments-authority">
             <h4>Managed service payment</h4>
-            <p>The Managed success fee is invoiced only after documented success. Saving a card for an off-session charge is not available, and no card is charged automatically. This agreed fee is not an outstanding balance.</p>
+            <p>The Managed success fee is invoiced only after documented success. Saving a card for an off-session charge is not available, and no card is charged automatically.{successFee.feeIsOutstanding ? " This agreed fee is currently an outstanding balance." : " This agreed fee is not an outstanding balance."}</p>
           </div>
         ) : null}
       </details>

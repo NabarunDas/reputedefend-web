@@ -108,3 +108,20 @@ export function meadowWordingForbidden(value: string): boolean {
   const lower = value.toLowerCase()
   return lower.includes("meadow test clinic") || lower.includes("rv-26-kvcr8e") || lower.includes("dev e2e")
 }
+
+export function unapprovedDraftWording(value: string): boolean {
+  return /this draft is for owner review/i.test(value)
+    || /not an approved production/i.test(value)
+    || meadowWordingForbidden(value)
+}
+
+export function approvedOperativeTemplate(
+  id: string,
+  version: string,
+  kind: OperationalTemplateKind,
+): OperationalTemplate | null {
+  const template = templateById(id)
+  if (!template || template.status !== "APPROVED_OPERATIVE") return null
+  if (template.version !== version || template.kind !== kind) return null
+  return template
+}

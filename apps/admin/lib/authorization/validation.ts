@@ -14,7 +14,16 @@ function note(value: unknown, min = 10, max = 2000): string | null {
   return typeof value === "string" && value.trim().length >= min && value.trim().length <= max ? value.trim() : null
 }
 
-export type CreateAgreementArgs = { caseId: string; kind: AgreementKind; title: string; bodyText: string; scopeText: string; expiresAt: string }
+export type CreateAgreementArgs = {
+  caseId: string
+  kind: AgreementKind
+  title: string
+  bodyText: string
+  scopeText: string
+  expiresAt: string
+  templateId?: string
+  templateVersion?: string
+}
 export type RevokeActionArgs = { caseId: string; actionId: string; reason: string; confirmed: true }
 export type CreateRevocationArgs = { caseId: string; authorizationId: string; expiresAt: string }
 export type CreateCaseAccessArgs = { caseId: string; expiresAt: string }
@@ -46,11 +55,21 @@ export function authorizationArgs(operation: AuthorizationOperation, raw: unknow
   const body = asRecord(raw)
   if (!body || body.operation !== operation || !authorizationOperations.includes(operation) || !isUuid(body.caseId)) return null
   if (operation === "create_agreement_action") {
-    if (!onlyKeys(body, ["operation", "caseId", "kind", "title", "bodyText", "scopeText", "expiresAt"])) return null
+    if (!onlyKeys(body, ["operation", "caseId", "kind", "title", "bodyText", "scopeText", "expiresAt", "templateId", "templateVersion"])) return null
     if (typeof body.kind !== "string" || !isAgreementKind(body.kind)) return null
     const title = note(body.title, 1, 200), bodyText = note(body.bodyText, 20, 50000), scopeText = note(body.scopeText, 10, 5000)
     const expires = expiresAt(body.expiresAt)
     if (!title || !bodyText || !scopeText || !expires) return null
+    const hasTemplateId = body.templateId !== undefined
+    const hasTemplateVersion = body.templateVersion !== undefined
+    if (hasTemplateId !== hasTemplateVersion) return null
+    if (hasTemplateId) {
+      if (typeof body.templateId !== "string" || typeof body.templateVersion !== "string") return null
+      const templateId = body.templateId.trim()
+      const templateVersion = body.templateVersion.trim()
+      if (!templateId || !templateVersion || templateId.length > 80 || templateVersion.length > 80) return null
+      return { caseId: body.caseId, kind: body.kind, title, bodyText, scopeText, expiresAt: expires, templateId, templateVersion }
+    }
     return { caseId: body.caseId, kind: body.kind, title, bodyText, scopeText, expiresAt: expires }
   }
   if (operation === "revoke_action") {

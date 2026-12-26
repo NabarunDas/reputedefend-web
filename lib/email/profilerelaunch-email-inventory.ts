@@ -63,6 +63,7 @@ export const PROFILERELAUNCH_EMAIL_INVENTORY: readonly ProfileRelaunchEmailInven
     composedInApp: true,
   },
   {
+    // Presentation renderer. Live dispatch remains CASE_UPDATE, branded by renderAuthorizationRequest.
     templateKey: "SERVICE_AGREEMENT_REQUEST",
     name: "Operational service agreement request",
     senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,
@@ -72,6 +73,7 @@ export const PROFILERELAUNCH_EMAIL_INVENTORY: readonly ProfileRelaunchEmailInven
     composedInApp: true,
   },
   {
+    // Presentation renderer. Live dispatch remains CASE_UPDATE, branded by renderAuthorizationRequest.
     templateKey: "CASE_PERMISSION_REQUEST",
     name: "Case-management permission request",
     senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,

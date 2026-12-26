@@ -8,11 +8,12 @@ import {
 import {
   NO_OPERATIVE_TEMPLATE_NOTICE,
   draftTemplates,
-  meadowWordingForbidden,
+  operativeTemplates,
   renderOperationalTemplate,
-  templateById,
+  unapprovedDraftWording,
   type OperationalTemplateKind,
 } from "@/lib/authorization/operational-templates"
+import { authorizationCaseUpdateFields } from "../../../../../lib/email/authorization-request"
 import {
   DEV_QA_MANAGED_FIXTURES,
   SIMULATED_LABEL,
@@ -37,18 +38,10 @@ function CopyOnceLink({ url }: { url: string }) {
 }
 
 function authorizationMailDefaults(kind: string, caseRef: string) {
-  if (kind === "CASE_MANAGEMENT_PERMISSION") {
-    return {
-      fact: `We have issued a case-management permission for case ${caseRef}.`,
-      effect: "This permission is separate from the quotation. Accepting it does not grant Google access or take a payment.",
-      nextStep: "Open your Customer Portal, read the permission, and accept or decline it. We never ask for a Google password.",
-    }
-  }
-  return {
-    fact: `We have issued an operational service agreement for case ${caseRef}.`,
-    effect: "This is separate from the paid-service agreement accepted with the quotation. Work does not start until you accept it.",
-    nextStep: "Open your Customer Portal, read the agreement, and accept or decline it. We never ask for a Google password.",
-  }
+  return authorizationCaseUpdateFields(
+    kind === "CASE_MANAGEMENT_PERMISSION" ? "CASE_MANAGEMENT_PERMISSION" : "SERVICE_AGREEMENT",
+    caseRef,
+  )
 }
 
 function IssueActionForm({
@@ -67,15 +60,7 @@ function IssueActionForm({
   const [issuedKind, setIssuedKind] = useState<string | null>(null)
   const commandKey = useRef<string | null>(null)
   const drafts = draftTemplates(kind)
-  function applyTemplate(id: string) {
-    const template = templateById(id)
-    if (!template) return
-    if (meadowWordingForbidden(`${template.title} ${template.body} ${template.scope}`)) return
-    const rendered = renderOperationalTemplate(template, { caseRef, businessName, locationName: null })
-    setTitle(rendered.title)
-    setBodyText(rendered.body)
-    setScopeText(rendered.scope)
-  }
+  const approved = operativeTemplates(kind)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || link) return
@@ -84,6 +69,12 @@ function IssueActionForm({
     setBusy(true); setMessage("")
     try {
       const expiresAt = new Date(String(form.get("expiresAt") || "")).toISOString()
+      const wording = `${form.get("title") || ""}\n${form.get("bodyText") || ""}\n${form.get("scopeText") || ""}`
+      if (operation === "create_agreement_action" && unapprovedDraftWording(wording)) {
+        setMessage("Draft templates are for owner review only and cannot be issued as customer acceptance actions.")
+        commandKey.current = null
+        return
+      }
       const payload = operation === "create_agreement_action" ? {
         operation, caseId, kind: form.get("kind"), title: form.get("title"), bodyText: form.get("bodyText"),
         scopeText: form.get("scopeText"), expiresAt,
@@ -97,7 +88,18 @@ function IssueActionForm({
       setMessage(result.message || "")
       if (response.ok && result.actionUrl) {
         setLink(result.actionUrl)
-        setIssuedKind(String(form.get("kind") || kind))
+        const issued = String(form.get("kind") || kind)
+        setIssuedKind(issued)
+        const mail = authorizationMailDefaults(issued, caseRef)
+        const drafted = await fetch("/api/operations/communications", {
+          method: "POST",
+          headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+          body: JSON.stringify({ operation: "draft", templateKey: "CASE_UPDATE", caseId, ...mail }),
+        })
+        if (drafted.ok) {
+          window.location.assign(`/cases/${caseId}/communications`)
+          return
+        }
       } else if (!response.ok) commandKey.current = null
     } catch { setMessage("We couldn’t confirm the change. Reload the case before trying again.") }
     finally { setBusy(false) }
@@ -114,12 +116,23 @@ function IssueActionForm({
               {allowPermission && <option value="CASE_MANAGEMENT_PERMISSION">Case-management permission</option>}
             </select>
           </label>
-          <label>Approved template
-            <select defaultValue="" onChange={event => { if (event.target.value) applyTemplate(event.target.value) }}>
-              <option value="">Select a draft for owner review</option>
-              {drafts.map(item => <option key={item.id} value={item.id}>{item.version} · draft</option>)}
-            </select>
-          </label>
+          {approved.length > 0 ? (
+            <p className="muted">Approved operative templates: {approved.map(item => item.version).join(", ")}. The server checks identity and version before issuance.</p>
+          ) : (
+            <p className="muted">No approved operative template is selectable. Drafts below are for owner review only.</p>
+          )}
+          {drafts.map(item => {
+            const rendered = renderOperationalTemplate(item, { caseRef, businessName, locationName: null })
+            return (
+              <details key={item.id}>
+                <summary>Owner review draft · {item.version}</summary>
+                <p className="muted">This draft cannot populate the issue form and cannot be issued until an owner approves this identity and version.</p>
+                <p>{rendered.title}</p>
+                <p className="preserve-lines">{rendered.body}</p>
+                <p className="preserve-lines">{rendered.scope}</p>
+              </details>
+            )
+          })}
           <label>Title<input name="title" required minLength={1} maxLength={200} value={title} onChange={event => setTitle(event.target.value)} /></label>
           <label>Approved body text<textarea name="bodyText" required minLength={20} maxLength={50000} rows={8} value={bodyText} onChange={event => setBodyText(event.target.value)} /></label>
           <label>Scope<textarea name="scopeText" required minLength={10} maxLength={5000} rows={4} value={scopeText} onChange={event => setScopeText(event.target.value)} /></label>
@@ -133,7 +146,8 @@ function IssueActionForm({
     {link && operation === "create_agreement_action" && issuedKind ? (
       <div className="authorization-send">
         <h4>Review and send the customer communication</h4>
-        <p>This drafts a case update the customer will see in Messages. It does not include the one-time secret. Provider acceptance is not delivery.</p>
+        <p>The dedicated authorization request is drafted as a case update. It does not include the one-time secret. Open case communications to review the recipient, case, expiry and signed-in portal destination, then send.</p>
+        <p><a className="button-link" href={`/cases/${caseId}/communications`}>Open case communications to review and send</a></p>
         <CaseUpdateDraftForm
           caseId={caseId}
           defaults={authorizationMailDefaults(issuedKind, caseRef)}
@@ -163,16 +177,16 @@ function GoogleAccessSection({ caseId, data }: { caseId: string; data: CaseAutho
       {preserved ? <p className="muted">The Meadow DEV case is preserved. Simulated Google access is not available on this case.</p> : null}
       {qaFixture && !data.readiness.managerAccessVerified ? (
         <details open>
-          <summary>{SIMULATED_LABEL} — record simulated Manager access</summary>
-          <p>This path is restricted to designated fictional fixtures ({DEV_QA_MANAGED_FIXTURES.join(", ")}) on canonical DEV. It labels the audit record as simulated and does not claim a live Google check. Meadow cannot use this path.</p>
-          <CommandForm actionUrl={managerEndpoint} endpoint="command" submitLabel="Record simulated Manager access" payload={form => ({
+          <summary>{SIMULATED_LABEL} — record a case-scoped rehearsal note</summary>
+          <p>This path is restricted to designated fictional fixtures ({DEV_QA_MANAGED_FIXTURES.join(", ")}) on canonical DEV Preview. It does not write genuine Google verification, does not change location-scoped Manager access, and cannot authorise another case. Meadow cannot use this path.</p>
+          <CommandForm actionUrl={managerEndpoint} endpoint="command" submitLabel="Record simulated rehearsal note" payload={form => ({
             operation: "verify", caseId, caseRef: data.reference, simulated: true, accessLevel: form.get("accessLevel"), evidence: form.get("reason"), confirmed: form.get("confirmed") === "true",
             recordVersion: data.managerAccess?.recordVersion ?? 0,
           })}>
-            <p>{ADMIN_RECENT_SIGN_IN_MESSAGE} Simulated evidence is not genuine Google verification.</p>
+            <p>{ADMIN_RECENT_SIGN_IN_MESSAGE} This rehearsal is not genuine Google verification and does not satisfy Managed authorisation.</p>
             <label>Access level<select name="accessLevel" required><option value="MANAGER">Manager</option><option value="OWNER">Owner</option></select></label>
             <Reason label="Simulation note" />
-            <label className="checkbox"><input type="checkbox" name="confirmed" value="true" required />I confirm this is a labelled DEV QA simulation, not a live Google check, and I am not collecting a Google password or one-time code.</label>
+            <label className="checkbox"><input type="checkbox" name="confirmed" value="true" required />I confirm this is a labelled DEV QA rehearsal, not a live Google check, and I am not collecting a Google password or one-time code.</label>
           </CommandForm>
         </details>
       ) : null}

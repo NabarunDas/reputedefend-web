@@ -98,9 +98,11 @@ describe("authorization panel", () => {
       reference: "RV-26-QATEST",
       readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
     }} />)
-    expect(screen.getByText(/DEV QA ONLY — record simulated Manager access/)).toBeTruthy()
-    expect(screen.getByText(/not genuine Google verification/)).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Record simulated Manager access" })).toBeTruthy()
+    expect(screen.getByText(/DEV QA ONLY — record a case-scoped rehearsal note/)).toBeTruthy()
+    expect(screen.getByText(/not write genuine Google verification/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Record simulated rehearsal note" })).toBeTruthy()
+    expect(screen.getByText(/Owner review draft/)).toBeTruthy()
+    expect(screen.queryByText("Select a draft for owner review")).toBeNull()
   })
   it("does not offer simulated Google access on the preserved Meadow case", () => {
     render(<AuthorizationPanel caseId={data.caseId} data={{

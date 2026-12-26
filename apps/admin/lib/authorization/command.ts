@@ -5,15 +5,22 @@ import { authConfig, sessionCookie } from "../auth/config"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
-import { authorizationArgs, managerArgs } from "./validation"
+import { authorizationArgs, managerArgs, type ManagerVerifyArgs } from "./validation"
 import {
+  clientCaseRefMatchesTarget,
   currentManagedJourneyEnvironment,
   isSimulatedEvidence,
   managedJourneySimulationGate,
+  recordCaseScopedSimulation,
+  SIMULATED_STATUS,
+  SIMULATION_CONTROL,
   simulatedManagerEvidence,
   simulatedVerifyMessage,
+  simulationTargetMatchesFixture,
+  type SimulationTarget,
 } from "../dev-qa/managed-journey"
-import { authorizationOperations, managerOperations, LOST_LINK_NOTE, type AuthorizationOperation, type ManagerOperation } from "./model"
+import { meadowWordingForbidden, unapprovedDraftWording, approvedOperativeTemplate } from "./operational-templates"
+import { authorizationOperations, managerOperations, LOST_LINK_NOTE, type AuthorizationOperation, type ManagerOperation, type CaseAuthorization } from "./model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
@@ -82,6 +89,21 @@ export async function authorizationCommand(request: NextRequest) {
     const operation = (body as { operation: AuthorizationOperation }).operation
     const args = authorizationArgs(operation, body)
     if (!args) return reply("Check the fields before saving.", 400)
+    if (operation === "create_agreement_action" && "bodyText" in args) {
+      const wording = `${args.title}\n${args.bodyText}\n${args.scopeText}`
+      if (unapprovedDraftWording(wording) || meadowWordingForbidden(wording)) {
+        return reply("Draft templates are for owner review only and cannot be issued as customer acceptance actions.", 403)
+      }
+      if (args.templateId || args.templateVersion) {
+        if (!args.templateId || !args.templateVersion) {
+          return reply("Approved template identity and version are required together.", 403)
+        }
+        const template = approvedOperativeTemplate(args.templateId, args.templateVersion, args.kind)
+        if (!template) {
+          return reply("That template is not an approved operative version and cannot be issued.", 403)
+        }
+      }
+    }
     const customerOrigin = issuesCustomerLink(operation) ? config.customerOrigin : null
     if (issuesCustomerLink(operation) && !customerOrigin) return reply("The workspace is unavailable. Please try again shortly.", 503)
     const secret = issuesCustomerLink(operation) ? newToken() : ""
@@ -136,16 +158,11 @@ export async function managerAccessCommand(request: NextRequest) {
     const operation = (body as { operation: ManagerOperation }).operation
     const args = managerArgs(operation, body)
     if (!args) return reply("Check the fields before saving.", 400)
-    let evidence = operation === "verify" && "evidence" in args ? args.evidence : ""
-    let simulated = false
-    if (operation === "verify" && "simulated" in args && args.simulated === true && args.caseRef) {
-      const gate = managedJourneySimulationGate(currentManagedJourneyEnvironment(args.caseRef))
-      if (!gate.allowed) return reply(gate.reason, 403)
-      const labelled = simulatedManagerEvidence(args.evidence)
-      if (!labelled) return reply("Check the fields before saving.", 400)
-      evidence = labelled
-      simulated = true
-    } else if (operation === "verify" && isSimulatedEvidence(evidence)) {
+    const evidence = operation === "verify" && "evidence" in args ? args.evidence : ""
+    if (operation === "verify" && "simulated" in args && args.simulated === true) {
+      return simulatedManagerAccess(token as string, args)
+    }
+    if (operation === "verify" && isSimulatedEvidence(evidence)) {
       return reply("Simulated evidence cannot be recorded as genuine Google verification.", 403)
     }
     const payload = operation === "verify" && "accessLevel" in args
@@ -157,14 +174,59 @@ export async function managerAccessCommand(request: NextRequest) {
     if (result.status !== "success") return reply(commandMessage(result.status), mapStatus(result.status))
     return reply(
       operation === "verify"
-        ? simulated
-          ? simulatedVerifyMessage()
-          : "Google Manager access is recorded as verified. This is not customer permission, payment or a workflow transition."
+        ? "Google Manager access is recorded as verified. This is not customer permission, payment or a workflow transition."
         : "Google Manager access has been revoked. Managed readiness now requires a new verification.",
       200,
-      { id: result.id, managerStatus: result.managerStatus, recordVersion: result.recordVersion, simulated },
+      { id: result.id, managerStatus: result.managerStatus, recordVersion: result.recordVersion, simulated: false },
     )
   } catch {
     return reply("We couldn’t confirm the change. Reload the case before trying again.", 503)
   }
+}
+
+function targetFromAuthorization(row: CaseAuthorization): SimulationTarget {
+  return {
+    caseId: row.caseId,
+    reference: row.reference,
+    customerId: row.customerId,
+    businessId: row.businessId,
+    locationId: row.locationId,
+    track: row.track,
+  }
+}
+
+async function simulatedManagerAccess(token: string, args: ManagerVerifyArgs) {
+  const loaded = await backend().rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+    p_token: tokenHash(token),
+    p_case: args.caseId,
+  })
+  if (loaded == null) return reply("Please sign in again.", 401)
+  if ("missing" in loaded) return reply("The case could not be confirmed.", 403)
+  const target = targetFromAuthorization(loaded)
+  if (target.caseId !== args.caseId) return reply("The requested fixture does not match the case being updated.", 403)
+  const identity = clientCaseRefMatchesTarget(args.caseRef, target)
+  if (!identity.allowed) return reply(identity.reason, 403)
+  const fixture = simulationTargetMatchesFixture(target)
+  if (!fixture.allowed) return reply(fixture.reason, 403)
+  const gate = managedJourneySimulationGate(currentManagedJourneyEnvironment(target.reference))
+  if (!gate.allowed) return reply(gate.reason, 403)
+  const labelled = simulatedManagerEvidence(args.evidence)
+  if (!labelled) return reply("Check the fields before saving.", 400)
+  recordCaseScopedSimulation({
+    caseId: target.caseId,
+    reference: target.reference,
+    customerId: target.customerId,
+    businessId: target.businessId,
+    locationId: target.locationId,
+    note: labelled,
+    recordedAt: new Date().toISOString(),
+    provenance: SIMULATION_CONTROL,
+  })
+  return reply(simulatedVerifyMessage(), 200, {
+    id: target.caseId,
+    managerStatus: SIMULATED_STATUS,
+    recordVersion: args.recordVersion,
+    simulated: true,
+    provenance: SIMULATION_CONTROL,
+  })
 }

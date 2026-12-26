@@ -1,8 +1,15 @@
 import { PageHeading, StatePanel } from "@/components/portal-ui"
 import { presentCase, type PresentedCase } from "@/lib/portal/cases/model"
-import type { CustomerCasePage, CustomerCaseRow } from "@/lib/portal/cases/parse"
+import type { CustomerCasePage, CustomerCaseRow, WorkStage } from "@/lib/portal/cases/parse"
+import type { ServiceAgreement } from "@/lib/portal/service/parse"
 
-type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable"
+export type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable" | "declined" | "revoked" | "unknown"
+
+export type PermissionRecords = {
+  loaded: boolean
+  agreement: ServiceAgreement | null
+  permission: ServiceAgreement | null
+}
 
 type PermissionCard = {
   item: PresentedCase
@@ -16,54 +23,78 @@ type PermissionCard = {
   startedLabel: string
 }
 
-function setupStatus(row: CustomerCaseRow, code: "SERVICE_AGREEMENT" | "CASE_PERMISSION"): SetupStatus {
-  if (row.attentionItems.some(item => item.code === code)) return "required"
-  if (row.serviceTrack !== "MANAGED") return "not_applicable"
-  if (row.workStage === "AUTHORIZATION_REQUIRED" || row.workStage === "PREPARATION" || row.workStage === "READY_TO_SUBMIT"
-    || row.workStage === "SUBMITTED" || row.workStage === "WAITING_GOOGLE" || row.workStage === "OWNER_ACTION"
-    || row.workStage === "FURTHER_REVIEW" || row.workStage === "OUTCOME_REVIEW" || row.workStage === "FINISHED") {
-    return "accepted"
+const GOOGLE_RECORDED: ReadonlySet<WorkStage> = new Set([
+  "PREPARATION", "READY_TO_SUBMIT", "SUBMITTED", "WAITING_GOOGLE", "OWNER_ACTION", "FURTHER_REVIEW", "OUTCOME_REVIEW", "FINISHED",
+])
+
+function fromRecord(
+  record: ServiceAgreement | null | undefined,
+  loaded: boolean,
+  attention: boolean,
+): SetupStatus {
+  if (record) {
+    if (record.status === "accepted") return "accepted"
+    if (record.status === "declined") return "declined"
+    if (record.status === "revoked") return "revoked"
+    if (record.status === "review" || record.status === "review_required") return attention ? "required" : "waiting"
+    if (record.status === "unavailable") return attention ? "required" : "unknown"
   }
-  return "waiting"
+  if (attention) return "required"
+  if (!loaded) return "unknown"
+  return "unknown"
 }
 
 function googleStatus(row: CustomerCaseRow): SetupStatus {
   if (row.serviceTrack !== "MANAGED") return "not_applicable"
+  if (GOOGLE_RECORDED.has(row.workStage)) return "accepted"
   if (row.workStage === "AUTHORIZATION_REQUIRED") return "waiting"
-  if (row.workStage === "PREPARATION" || row.workStage === "READY_TO_SUBMIT" || row.workStage === "SUBMITTED"
-    || row.workStage === "WAITING_GOOGLE" || row.workStage === "OWNER_ACTION" || row.workStage === "FURTHER_REVIEW"
-    || row.workStage === "OUTCOME_REVIEW" || row.workStage === "FINISHED") {
-    return "accepted"
-  }
-  return "waiting"
+  return "unknown"
 }
 
 function statusLabel(status: SetupStatus, pending: string, done: string): string {
   if (status === "accepted") return done
   if (status === "required") return pending
+  if (status === "declined") return "Declined"
+  if (status === "revoked") return "Revoked"
   if (status === "not_applicable") return "Not applicable"
+  if (status === "unknown") return "Status not yet confirmed"
   return "Waiting for ProfileRelaunch"
 }
 
 function statusClass(status: SetupStatus): string {
   if (status === "accepted") return "permission-status is-complete"
   if (status === "required") return "permission-status is-current"
+  if (status === "declined" || status === "revoked") return "permission-status is-problem"
   if (status === "not_applicable") return "permission-status is-quiet"
   return "permission-status is-pending"
 }
 
-export function presentPermissionCard(row: CustomerCaseRow): PermissionCard {
+export function presentPermissionCard(row: CustomerCaseRow, records?: PermissionRecords): PermissionCard {
   const item = presentCase(row)
-  const agreement = setupStatus(row, "SERVICE_AGREEMENT")
-  const permission = setupStatus(row, "CASE_PERMISSION")
+  const loaded = records?.loaded === true
+  const managed = row.serviceTrack === "MANAGED"
+  const agreement = fromRecord(
+    records?.agreement,
+    loaded,
+    row.attentionItems.some(entry => entry.code === "SERVICE_AGREEMENT"),
+  )
+  const permission = managed
+    ? fromRecord(
+      records?.permission,
+      loaded,
+      row.attentionItems.some(entry => entry.code === "CASE_PERMISSION"),
+    )
+    : "not_applicable"
   const google = googleStatus(row)
   const step = item.attention.find(entry =>
     entry.label === "Accept your service agreement" || entry.label === "Confirm case-management permission",
   ) ?? item.attention[0] ?? null
   const outstanding = step?.label
-    ?? (google === "waiting" && agreement === "accepted" && permission === "accepted"
+    ?? (google === "waiting" && agreement !== "required" && permission !== "required"
       ? "Google Manager access verification"
-      : "No customer action required")
+      : agreement === "unknown" || permission === "unknown"
+        ? "Status not yet confirmed"
+        : "No customer action required")
   const owner = step ? "You" : google === "waiting" ? "ProfileRelaunch" : "No action needed"
   const href = step?.href ?? `/portal/cases/${item.reference}/service`
   return {
@@ -90,8 +121,14 @@ export function PermissionsUnavailable() {
   )
 }
 
-export function PermissionsView({ page }: { page: CustomerCasePage }) {
-  const cards = page.cases.map(presentPermissionCard)
+export function PermissionsView({
+  page,
+  records = {},
+}: {
+  page: CustomerCasePage
+  records?: Record<string, PermissionRecords>
+}) {
+  const cards = page.cases.map(row => presentPermissionCard(row, records[row.reference]))
   const outstanding = cards.filter(card => card.owner === "You")
   const shown = outstanding.length > 0 ? outstanding : cards
   return (

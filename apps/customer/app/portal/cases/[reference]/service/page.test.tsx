@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("@/lib/portal/config", () => ({ portalAvailable: gate }))
 vi.mock("@/lib/portal/service/queries", () => ({ loadCustomerCaseService: load }))
+vi.mock("@/lib/portal/cases/queries", () => ({ loadCustomerCase: vi.fn(async () => ({ status: "unavailable" })) }))
 
 describe("service and permissions page", () => {
   beforeEach(() => {

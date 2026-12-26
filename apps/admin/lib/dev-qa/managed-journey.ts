@@ -2,10 +2,12 @@
  * DEV-only Managed journey rehearsal controls.
  *
  * This module does not verify Google access, submit to Google, or collect a
- * payment. It decides whether a designated fictional fixture may be used for
- * a simulated rehearsal. Meadow RV-26-KVCR8E is preserved and is never a
- * simulation target.
+ * payment. Simulation is case-scoped and must never write genuine
+ * location_manager_access VERIFIED records.
+ *
+ * Meadow RV-26-KVCR8E is preserved and is never a simulation target.
  */
+import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 import { CANONICAL_DEV } from "../recovery/canonical-dev"
 
 export const MEADOW_PRESERVED_CASE = "RV-26-KVCR8E"
@@ -14,9 +16,20 @@ export const MEADOW_PRESERVED_ORDER = "SO-26-EQ28YP"
 
 /** Isolated fictional fixtures. Not Meadow. Not live customer data. */
 export const DEV_QA_MANAGED_FIXTURES = ["RV-26-QATEST"] as const
+export const DEV_QA_TELLOYA_FIXTURE = "VC-26-QATEST"
+
+export const DEV_QA_FIXTURE_IDENTITY = {
+  reference: "RV-26-QATEST",
+  telloyaReference: DEV_QA_TELLOYA_FIXTURE,
+  businessName: "North Harbour Clinic",
+  locationName: "High Street",
+  track: "MANAGED",
+} as const
 
 export const SIMULATED_LABEL = "SIMULATED / DEV QA ONLY"
 export const SIMULATED_EVIDENCE_PREFIX = "SIMULATED / DEV QA ONLY — not genuine Google verification."
+export const SIMULATED_STATUS = "SIMULATED_NOT_VERIFIED"
+export const SIMULATION_CONTROL = "case-scoped-rehearsal-v1"
 
 export type ManagedJourneyGate = {
   allowed: boolean
@@ -27,10 +40,32 @@ export type ManagedJourneyEnvironment = {
   projectRef: string | null | undefined
   vercelEnv: string | null | undefined
   nodeEnv: string | null | undefined
+  supabaseUrl?: string | null | undefined
   caseRef: string
 }
 
+export type SimulationTarget = {
+  caseId: string
+  reference: string
+  customerId: string
+  businessId: string
+  locationId: string | null
+  track: string
+}
+
+export type CaseScopedSimulation = {
+  caseId: string
+  reference: string
+  customerId: string
+  businessId: string
+  locationId: string | null
+  note: string
+  recordedAt: string
+  provenance: typeof SIMULATION_CONTROL
+}
+
 const PUBLIC_REF = /^RV-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
+const simulationsByCase = new Map<string, CaseScopedSimulation>()
 
 export function isDesignatedManagedQaFixture(caseRef: string): boolean {
   return (DEV_QA_MANAGED_FIXTURES as readonly string[]).includes(caseRef.trim())
@@ -41,8 +76,29 @@ export function isPreservedMeadowCase(caseRef: string): boolean {
 }
 
 /**
+ * Hosted Next.js Preview sets NODE_ENV=production. Vercel production is the
+ * production detector, matching the established DEV mail and journey gates.
+ */
+export function managedJourneySimulationEnvironmentAllowed(input: ManagedJourneyEnvironment): ManagedJourneyGate {
+  if (input.vercelEnv === "production") {
+    return { allowed: false, reason: "Managed journey simulation is not available in production." }
+  }
+  const supabaseUrl = input.supabaseUrl ?? (input.projectRef ? `https://${input.projectRef}.supabase.co` : "")
+  if (!input.projectRef || input.projectRef !== CANONICAL_DEV.projectRef || !isDevSupabaseUrl(supabaseUrl)) {
+    return { allowed: false, reason: "The environment is not the canonical DEV project." }
+  }
+  if (input.vercelEnv === "preview" || input.vercelEnv === "development") {
+    return { allowed: true, reason: `${SIMULATION_CONTROL} is available on this Preview or development deployment.` }
+  }
+  if (input.nodeEnv === "test") {
+    return { allowed: true, reason: `${SIMULATION_CONTROL} is available in the isolated test harness.` }
+  }
+  return { allowed: false, reason: "The environment identity is uncertain, so simulation stays closed." }
+}
+
+/**
  * Fail closed unless every identity check is explicit.
- * A missing project ref is not canonical DEV. Production Vercel is never allowed.
+ * The case reference here must already be the server-loaded public ref.
  */
 export function managedJourneySimulationGate(input: ManagedJourneyEnvironment): ManagedJourneyGate {
   const caseRef = input.caseRef.trim()
@@ -55,19 +111,41 @@ export function managedJourneySimulationGate(input: ManagedJourneyEnvironment): 
   if (!isDesignatedManagedQaFixture(caseRef)) {
     return { allowed: false, reason: "This case is not a designated DEV QA fixture." }
   }
-  if (input.vercelEnv === "production" || input.nodeEnv === "production") {
-    return { allowed: false, reason: "Managed journey simulation is not available in production." }
-  }
-  if (!input.projectRef || input.projectRef !== CANONICAL_DEV.projectRef) {
-    return { allowed: false, reason: "The environment is not the canonical DEV project." }
-  }
-  if (input.vercelEnv !== "preview" && input.vercelEnv !== "development" && input.nodeEnv !== "test" && input.nodeEnv !== "development") {
-    return { allowed: false, reason: "The environment identity is uncertain, so simulation stays closed." }
-  }
+  const environment = managedJourneySimulationEnvironmentAllowed(input)
+  if (!environment.allowed) return environment
   return {
     allowed: true,
-    reason: `${SIMULATED_LABEL} rehearsal may continue on this designated fixture. Simulated evidence is not genuine Google verification.`,
+    reason: `${SIMULATED_LABEL} ${SIMULATION_CONTROL} rehearsal may continue on this designated fixture. Simulated evidence is not genuine Google verification.`,
   }
+}
+
+export function simulationTargetMatchesFixture(target: SimulationTarget): ManagedJourneyGate {
+  if (isPreservedMeadowCase(target.reference)) {
+    return { allowed: false, reason: "The Meadow DEV case is preserved and cannot be used for simulated Google access." }
+  }
+  if (!isDesignatedManagedQaFixture(target.reference)) {
+    return { allowed: false, reason: "This case is not a designated DEV QA fixture." }
+  }
+  if (target.track !== "MANAGED") {
+    return { allowed: false, reason: "Managed journey simulation is only available on a Managed fixture." }
+  }
+  if (!target.customerId || !target.businessId) {
+    return { allowed: false, reason: "The fixture customer or business identity is missing." }
+  }
+  if (!target.locationId) {
+    return { allowed: false, reason: "The fixture has no dedicated location, so simulation stays closed." }
+  }
+  return { allowed: true, reason: "The loaded case matches the designated isolated fixture." }
+}
+
+export function clientCaseRefMatchesTarget(clientCaseRef: string | undefined, target: SimulationTarget): ManagedJourneyGate {
+  if (!clientCaseRef) {
+    return { allowed: false, reason: "The simulation request did not identify a fixture." }
+  }
+  if (clientCaseRef.trim() !== target.reference) {
+    return { allowed: false, reason: "The requested fixture does not match the case being updated." }
+  }
+  return { allowed: true, reason: "The requested fixture matches the authoritative case reference." }
 }
 
 export function simulatedManagerEvidence(note: string): string | null {
@@ -94,16 +172,30 @@ export function projectRefFromSupabaseUrl(url: string | null | undefined): strin
 }
 
 export function currentManagedJourneyEnvironment(caseRef: string): ManagedJourneyEnvironment {
+  const supabaseUrl = process.env.SUPABASE_URL ?? null
   return {
-    projectRef: projectRefFromSupabaseUrl(process.env.SUPABASE_URL),
+    projectRef: projectRefFromSupabaseUrl(supabaseUrl),
     vercelEnv: process.env.VERCEL_ENV ?? null,
     nodeEnv: process.env.NODE_ENV ?? null,
+    supabaseUrl,
     caseRef,
   }
 }
 
+export function recordCaseScopedSimulation(record: CaseScopedSimulation): void {
+  simulationsByCase.set(record.caseId, record)
+}
+
+export function simulatedAccessForCase(caseId: string): CaseScopedSimulation | null {
+  return simulationsByCase.get(caseId) ?? null
+}
+
+export function resetManagedJourneySimulations(): void {
+  simulationsByCase.clear()
+}
+
 export function simulatedVerifyMessage(): string {
-  return `${SIMULATED_LABEL} — this is not genuine Google verification. Simulated evidence is labelled in the audit record and must not be treated as a live Google check.`
+  return `${SIMULATED_LABEL} — this is not genuine Google verification. No location-scoped Manager access was written, and this cannot authorise another case.`
 }
 
 export const MANAGED_JOURNEY_REHEARSAL_STEPS = [

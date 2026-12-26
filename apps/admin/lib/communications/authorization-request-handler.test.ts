@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest"
+import { authorizationCaseUpdateFields, renderAuthorizationRequest } from "../../../../lib/email/authorization-request"
+import { sendEmailHandler } from "./handler"
+
+const origin = "https://customer.example"
+const replyTo = "support@example.com"
+const fields = authorizationCaseUpdateFields("SERVICE_AGREEMENT", "RV-26-QATEST", origin)
+const branded = renderAuthorizationRequest({
+  kind: "SERVICE_AGREEMENT",
+  caseRef: "RV-26-QATEST",
+  businessName: "the named business",
+  portalUrl: `${origin}/portal/cases/RV-26-QATEST/service`,
+  replyTo,
+  expiresLabel: "the date shown in your Customer Portal",
+})!
+
+function loaded(overrides: Record<string, unknown> = {}) {
+  return {
+    status: "success",
+    lifecycle: "QUEUED",
+    contentLocked: true,
+    deliveryStatus: "NONE",
+    recipient: "alex@example.com",
+    subject: "An update on your enquiry — RV-26-QATEST",
+    bodyText: `${fields.fact} ${fields.effect} ${fields.nextStep}`,
+    bodyHtml: `<p>${fields.nextStep}</p>`,
+    templateKey: "CASE_UPDATE",
+    customerOrigin: origin,
+    contentVersion: 1,
+    senderAddress: "ops@example.com",
+    replyToAddress: replyTo,
+    suppressed: false,
+    ...overrides,
+  }
+}
+
+function rpcFor(row: Record<string, unknown>, calls: string[] = []) {
+  return {
+    async rpc<T>(name: string): Promise<T> {
+      calls.push(name)
+      if (name === "communication_load_send_v1") return row as T
+      if (name === "communication_begin_provider_attempt_v1") {
+        return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: new Date().toISOString() } as T
+      }
+      return { status: "success" } as T
+    },
+  }
+}
+
+describe("authorization request dispatch", () => {
+  it("brands a CASE_UPDATE authorization draft onto the dedicated renderer with the signed-in portal destination", async () => {
+    const sent: Array<{ to: string; text: string; html?: string | null }> = []
+    const calls: string[] = []
+    const result = await sendEmailHandler({}, {
+      async send(message) {
+        sent.push({ to: message.to, text: message.text, html: message.html })
+        return { ok: true, providerMessageId: "msg_auth", replay: false }
+      },
+    }).execute({
+      idempotencyKey: "send-email:auth:v1",
+      payload: { communicationId: "comm", contentVersion: 1 },
+      rpc: rpcFor(loaded(), calls),
+    })
+    expect(result.ok).toBe(true)
+    expect(sent[0]?.to).toBe("alex@example.com")
+    expect(sent[0]?.text).toContain(branded.text.slice(0, 40))
+    expect(sent[0]?.html).toContain(`${origin}/portal/cases/RV-26-QATEST/service`)
+    expect(sent[0]?.text).not.toContain("#t=")
+    expect(sent[0]?.html).not.toContain("/action/")
+    expect(calls).toContain("communication_begin_provider_attempt_v1")
+  })
+
+  it("refuses an authorization CASE_UPDATE without a trusted portal destination", async () => {
+    const result = await sendEmailHandler({}, {
+      async send() { return { ok: true, providerMessageId: "msg", replay: false } },
+    }).execute({
+      idempotencyKey: "send-email:auth:v1",
+      payload: { communicationId: "comm", contentVersion: 1 },
+      rpc: rpcFor(loaded({ customerOrigin: "not-a-url" })),
+    })
+    expect(result).toMatchObject({ ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" })
+  })
+
+  it("leaves a generic CASE_UPDATE unbranded", async () => {
+    let sent = ""
+    const result = await sendEmailHandler({}, {
+      async send(message) {
+        sent = message.text
+        return { ok: true, providerMessageId: "msg_generic", replay: false }
+      },
+    }).execute({
+      idempotencyKey: "send-email:generic:v1",
+      payload: { communicationId: "comm", contentVersion: 1 },
+      rpc: rpcFor(loaded({
+        subject: "A note on your case",
+        bodyText: "We have reviewed the case and will write again.",
+        bodyHtml: "<p>We have reviewed the case and will write again.</p>",
+      })),
+    })
+    expect(result.ok).toBe(true)
+    expect(sent).toBe("We have reviewed the case and will write again.")
+    expect(sent).not.toContain("Review service agreement")
+  })
+})

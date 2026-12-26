@@ -21,6 +21,7 @@ const OUT = "/opt/cursor/artifacts/profilerelaunch-email-previews"
 const origin = "https://customer.profilerelaunch.com"
 const replyTo = "cases@profilerelaunch.com"
 const actionUrl = `${origin}/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
+const portalServiceUrl = `${origin}/portal/cases/RV-26-QATEST/service`
 const enquiry: EnquiryInput = {
   fullName: "Alex Morgan",
   email: "alex@example.com",
@@ -269,7 +270,7 @@ describe("ProfileRelaunch customer email previews", () => {
             caseRef: "RV-26-QATEST",
             businessName: "North Harbour Clinic",
             locationName: "High Street",
-            actionUrl,
+            portalUrl: portalServiceUrl,
             replyTo,
             expiresLabel: "28 December 2026",
           })
@@ -283,7 +284,7 @@ describe("ProfileRelaunch customer email previews", () => {
             kind: "CASE_MANAGEMENT_PERMISSION",
             caseRef: "RV-26-QATEST",
             businessName: "North Harbour Clinic",
-            actionUrl,
+            portalUrl: portalServiceUrl,
             replyTo,
             expiresLabel: "28 December 2026",
           })

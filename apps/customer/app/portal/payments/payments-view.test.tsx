@@ -428,12 +428,46 @@ describe("payment amount headings", () => {
     expect(screen.getByText("Agreed conditional success fee £99.00")).toBeTruthy()
     expect(screen.getByText("Status: No payment due")).toBeTruthy()
     expect(screen.getByText("Payable only after the contractually defined and verified successful outcome.")).toBeTruthy()
-    expect(screen.getByText("No payment has been collected. No charge is due yet.")).toBeTruthy()
+    expect(screen.getByText("No charge is due yet.")).toBeTruthy()
+    expect(screen.queryByText("No payment has been collected. No charge is due yet.")).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(screen.queryByRole("button", { name: /Pay|checkout|invoice/i })).toBeNull()
     expect(screen.getByText("No payment was recorded.")).toBeTruthy()
     expect(screen.getByText(/invoiced only after documented success/)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/arrears|automatic card/i)
+    expect(document.body.textContent).toMatch(/not an outstanding balance/)
+  })
+
+  it("derives Managed success-fee wording from invoice, payment and receipt state", async () => {
+    const managed = (
+      obligations: PaymentOrder["obligations"],
+      receipts: PaymentOrder["receipts"] = [],
+    ) => item({
+      serviceTrack: "MANAGED",
+      orders: [order({ paymentModel: "SUCCESS_FEE", obligations, receipts })],
+      actions: [],
+    })
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
+    expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
+    expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
+    expect(document.body.textContent).toMatch(/currently an outstanding balance/)
+    expect(screen.queryByText("No payment has been collected")).toBeNull()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "COLLECTING", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
+    expect(screen.getByText("Status: Payment pending")).toBeTruthy()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "FAILED", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
+    expect(screen.getByText("Status: Payment unsuccessful")).toBeTruthy()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "PAID", invoice: { status: "PAID", hostedAvailable: false } })], [receipt(9900, "ab")])]} />)
+    expect(screen.getByText("Status: Payment collected")).toBeTruthy()
+    expect(screen.getByText("This payment has been collected.")).toBeTruthy()
+    expect(screen.queryByText("No payment has been collected")).toBeNull()
+    expect(screen.queryByText("No charge is due yet.")).toBeNull()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "VOID", invoice: { status: "VOID", hostedAvailable: false } })])]} />)
+    expect(screen.getByText("Status: Invoice voided")).toBeTruthy()
     expect(document.body.textContent).toMatch(/not an outstanding balance/)
   })
 

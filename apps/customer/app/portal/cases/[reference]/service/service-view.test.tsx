@@ -518,6 +518,12 @@ describe("service and permissions", () => {
 
   it("puts the outstanding operational agreement first and does not tick pending setup items", async () => {
     render(<ServiceView service={view({
+      case: {
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+      },
       quote: quote({
         status: "accepted",
         canAccept: false,
@@ -526,8 +532,16 @@ describe("service and permissions", () => {
         paymentNext: null,
       }),
       serviceAgreement: agreement(),
+      casePermission: agreement({
+        title: "Case management permission",
+        body: "This permission lets ProfileRelaunch manage this case only.",
+        scope: "The permission is limited to the stored case scope.",
+        status: "review",
+        canAccept: false,
+        canDecline: false,
+      }),
       actions: [action("service_agreement", agreementSelector)],
-    })} />)
+    })} workStage="AUTHORIZATION_REQUIRED" />)
     expect(screen.getByRole("heading", { name: "Service setup" })).toBeTruthy()
     expect(screen.getByText("Quotation accepted")).toBeTruthy()
     expect(screen.getByText(/Service agreement still required/)).toBeTruthy()
@@ -542,5 +556,89 @@ describe("service and permissions", () => {
       expect(item.textContent).not.toMatch(/^✓/)
       expect(item.className).not.toContain("is-completed")
     }
+  })
+
+  it("ticks Google access and service activation from stored activation stages", () => {
+    render(<ServiceView service={view({
+      case: {
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+      },
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: agreement({ status: "accepted", canAccept: false, canDecline: false, acceptedAt }),
+      casePermission: agreement({
+        title: "Case management permission",
+        body: "This permission lets ProfileRelaunch manage this case only.",
+        scope: "The permission is limited to the stored case scope.",
+        status: "accepted",
+        acceptedAt,
+        canAccept: false,
+        canDecline: false,
+      }),
+      actions: [],
+    })} workStage="READY_TO_SUBMIT" />)
+    expect(screen.getByText("Google Manager access verified")).toBeTruthy()
+    expect(screen.getByText("Service activation")).toBeTruthy()
+    const completed = [...document.querySelectorAll(".service-setup-item.is-completed")].map(item => item.textContent)
+    expect(completed.join(" ")).toMatch(/Google Manager access verified/)
+    expect(completed.join(" ")).toMatch(/Service activation/)
+  })
+
+  it("does not present Managed Google or permission requirements as required on Guided", () => {
+    render(<ServiceView service={view({
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: null,
+      casePermission: null,
+      actions: [],
+    })} />)
+    expect(screen.getByText("Quotation accepted")).toBeTruthy()
+    expect(screen.queryByText("Case-management permission still required")).toBeNull()
+    expect(screen.queryByText("Google Manager access verification")).toBeNull()
+    expect(screen.queryByText("Service activation")).toBeNull()
+  })
+
+  it("shows revoked and declined operational records instead of accepted", () => {
+    render(<ServiceView service={view({
+      case: {
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+      },
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: agreement({ status: "revoked", canAccept: false, canDecline: false, acceptedAt }),
+      casePermission: agreement({
+        title: "Case management permission",
+        body: "This permission lets ProfileRelaunch manage this case only.",
+        scope: "The permission is limited to the stored case scope.",
+        status: "declined",
+        canAccept: false,
+        canDecline: false,
+      }),
+      actions: [],
+    })} workStage="AUTHORIZATION_REQUIRED" />)
+    expect(screen.getByText(/Service agreement revoked/)).toBeTruthy()
+    expect(screen.getByText(/Case-management permission declined/)).toBeTruthy()
+    expect(screen.queryByText("Service agreement accepted")).toBeNull()
   })
 })

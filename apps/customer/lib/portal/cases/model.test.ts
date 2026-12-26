@@ -167,7 +167,7 @@ describe("customer case presentation", () => {
       title: "We're setting up your service",
       kind: "setup",
       badge: "Service setup",
-      body: "Your agreement and permission have been received. We are arranging the remaining access requirements.",
+      body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
     })
     expect(presentDashboardHero({
       attention: [{

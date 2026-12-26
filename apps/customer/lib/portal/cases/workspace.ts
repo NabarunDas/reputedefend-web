@@ -415,12 +415,9 @@ export function presentNextStep(input: {
     }
   }
   if (state === "IN_PROGRESS" && (input.workStage === "SERVICE_SELECTION" || input.workStage === "PAYMENT_REQUIRED" || input.workStage === "AUTHORIZATION_REQUIRED")) {
-    const managedAccess = input.serviceTrack === "MANAGED" && input.workStage === "AUTHORIZATION_REQUIRED"
     return {
       title: "We're setting up your service",
-      body: managedAccess
-        ? "Your agreement and permission have been received. We are arranging the remaining access requirements."
-        : "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
+      body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
       timing: null,
       support: null,
       href: null,

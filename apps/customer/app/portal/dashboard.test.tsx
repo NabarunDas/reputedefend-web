@@ -72,7 +72,8 @@ describe("customer dashboard", () => {
       })],
     })} />)
     expect(screen.getByText("We're setting up your service")).toBeTruthy()
-    expect(screen.getByText("Your agreement and permission have been received. We are arranging the remaining access requirements.")).toBeTruthy()
+    expect(screen.getByText("Nothing is needed from you right now. We are completing the remaining service-setup steps.")).toBeTruthy()
+    expect(screen.queryByText("Your agreement and permission have been received. We are arranging the remaining access requirements.")).toBeNull()
     expect(screen.getByText("Service setup")).toBeTruthy()
     expect(screen.queryByText("We're working on your case")).toBeNull()
     expect(screen.queryByRole("link", { name: "Accept the service agreement for PR-26-ABCDEF" })).toBeNull()

@@ -884,6 +884,31 @@ form button { margin: 1rem 0; }
   font-size: 0.875rem;
 }
 
+.portal-switch-item-pending,
+.portal-switch-item-contact,
+.portal-switch-item-unconfirmed {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--mist) 55%, var(--surface));
+}
+
+.portal-switch-item-pending .portal-switch-name,
+.portal-switch-item-contact .portal-switch-name,
+.portal-switch-item-unconfirmed .portal-switch-name {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.portal-switch-menu a.portal-switch-secondary {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.portal-switch-menu a.portal-switch-secondary:hover,
+.portal-switch-menu a.portal-switch-secondary:focus-visible {
+  background: var(--surface);
+  color: var(--ink);
+}
+
 @media (max-width: 720px) {
   .portal-context {
     flex-wrap: wrap;
@@ -1266,6 +1291,9 @@ html[data-portal-session="checking"]::before {
 
 .case-progress li {
   min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.65rem;
   padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -1273,7 +1301,15 @@ html[data-portal-session="checking"]::before {
   overflow-wrap: anywhere;
 }
 
+.case-progress-mark {
+  grid-row: 1 / span 3;
+  font-weight: 700;
+}
+
 .case-progress-earlier { border-color: var(--green); }
+.case-progress-earlier .case-progress-mark { color: var(--green); }
+.case-progress-current .case-progress-mark { color: var(--green-dark); }
+.case-progress-upcoming .case-progress-mark { color: var(--muted); }
 
 .case-progress li[aria-current="step"] {
   border-color: var(--green);
@@ -1701,10 +1737,36 @@ main.customer-main > section .document-list a {
   padding: 0.65rem 0.85rem;
 }
 
+.accepted-quote-facts {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+}
+
+.accepted-quote-facts div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 11rem) 1fr;
+  gap: 0.5rem;
+}
+
+.accepted-quote-facts dt { color: var(--muted); font-weight: 600; }
+.accepted-quote-facts dd { margin: 0; }
+
 .accepted-quote-summary summary {
   cursor: pointer;
   font-weight: 600;
+  list-style: none;
 }
+
+.accepted-quote-summary summary::-webkit-details-marker { display: none; }
+
+.accepted-quote-summary summary::after {
+  content: "▾";
+  float: right;
+  color: var(--muted);
+}
+
+.accepted-quote-summary[open] summary::after { content: "▴"; }
 
 .service-section:focus {
   outline: none;

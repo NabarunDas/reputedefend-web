@@ -8,7 +8,7 @@
  * It is not Admin CaseFlow. It does not expose phases, blockers, or actions.
  */
 import { guidedServiceCompleteSentence } from "../../../../../lib/email/fulfilment"
-import { caseTypeLabel, customerCaseState, formatPortalDate, formatPortalDateTime, portalDayKey, presentAttention, serviceLabel, statusLabel } from "./model"
+import { caseTypeLabel, customerCaseState, formatPortalDate, formatPortalDateTime, portalDayKey, presentAttention, serviceLabel, statusLabel, TEAM_HANDLING_NEXT_STEP } from "./model"
 import type { CaseStatus, CaseType, CustomerCaseDetail, CustomerTimelineCode, OutcomeCode, WorkStage } from "./parse"
 
 export const CUSTOMER_PROGRESS_STEPS = [
@@ -376,9 +376,7 @@ export function presentNextStep(input: {
   if (state === "IN_PROGRESS" && input.workStage === "PREPARATION") {
     return {
       title: input.serviceTrack === "GUIDED" ? "We're preparing your pack" : "We're preparing your case",
-      body: input.serviceTrack === "GUIDED"
-        ? "Nothing is needed from you right now. We'll let you know when your pack is ready."
-        : "Nothing is needed from you right now. We'll let you know when that changes.",
+      body: TEAM_HANDLING_NEXT_STEP,
       timing: null,
       support: null,
       href: null,
@@ -392,7 +390,7 @@ export function presentNextStep(input: {
     if (input.serviceTrack === "GUIDED" && !packHref) {
       return {
         title: "We're preparing your pack",
-        body: "Nothing is needed from you right now. We'll let you know when your pack is ready.",
+        body: TEAM_HANDLING_NEXT_STEP,
         timing: null,
         support: null,
         href: null,
@@ -405,7 +403,7 @@ export function presentNextStep(input: {
       title: input.serviceTrack === "GUIDED" ? "Pack ready for you" : "We're preparing your case",
       body: input.serviceTrack === "GUIDED"
         ? "Download your documents. You choose if and when to send them to Google. We have not sent them."
-        : "Nothing is needed from you right now. We'll let you know when that changes.",
+        : TEAM_HANDLING_NEXT_STEP,
       timing: null,
       support: null,
       href: packHref,
@@ -417,7 +415,7 @@ export function presentNextStep(input: {
   if (state === "IN_PROGRESS" && (input.workStage === "SERVICE_SELECTION" || input.workStage === "PAYMENT_REQUIRED" || input.workStage === "AUTHORIZATION_REQUIRED")) {
     return {
       title: "We're setting up your service",
-      body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
+      body: TEAM_HANDLING_NEXT_STEP,
       timing: null,
       support: null,
       href: null,
@@ -429,7 +427,7 @@ export function presentNextStep(input: {
   if (state === "IN_PROGRESS") {
     return {
       title: "We're working on your case",
-      body: "Nothing is needed from you right now. We'll let you know when that changes.",
+      body: TEAM_HANDLING_NEXT_STEP,
       timing: null,
       support: null,
       href: null,
@@ -453,7 +451,7 @@ export function presentNextStep(input: {
   if (state === "SUBMITTED") {
     return {
       title: "Your case has been submitted",
-      body: "We've recorded the submission to Google. Nothing is needed from you right now.",
+      body: `We've recorded the submission to Google. ${TEAM_HANDLING_NEXT_STEP}`,
       timing: null,
       support: null,
       href: null,

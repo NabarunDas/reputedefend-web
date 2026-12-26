@@ -6,7 +6,7 @@ import { formatPortalDate } from "@/lib/portal/cases/model"
 import { AgreementAcceptanceClosed, PaidServiceAgreementDocument } from "@/lib/commercial/agreement-document"
 import { CustomerQuotation } from "@/lib/commercial/quotation"
 import { QUOTATION_ACCEPTANCE } from "../../../../../../../lib/commercial/quotation-presentation"
-import { agreementStatusText, caseTypeFromServiceCode, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
+import { agreementStatusText, caseTypeFromServiceCode, moneyLabel, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
 import type { CustomerCaseService, ServiceAction, ServiceAgreement, ServiceQuote } from "@/lib/portal/service/parse"
 import type { WorkStage } from "@/lib/portal/cases/parse"
 import styles from "../../../payments/transaction.module.css"
@@ -336,6 +336,16 @@ function QuoteSection({
           <p className={`${styles.status} ${quoteTone(quote.status)}`}>{quoteBadge(quote.status)}</p>
           <p>{quoteStatusText(quote)}</p>
           {compact && quote.status === "accepted" ? (
+            <>
+            <dl className="accepted-quote-facts">
+              <div><dt>Selected service</dt><dd>{quote.serviceName}</dd></div>
+              <div><dt>Agreed price</dt><dd>{moneyLabel(quote.totalAmountMinor, quote.currency)}</dd></div>
+              <div><dt>Amount due today</dt><dd>{quote.paymentModel === "SUCCESS_FEE" ? moneyLabel(0, quote.currency) : moneyLabel(quote.totalAmountMinor, quote.currency)}</dd></div>
+              {quote.paymentModel === "SUCCESS_FEE" ? (
+                <div><dt>Conditional payment</dt><dd>Success fee payable only after the contractually defined and verified successful outcome. No automatic card charge.</dd></div>
+              ) : null}
+              <div><dt>Acceptance</dt><dd>{quote.acceptedAt ? `Accepted on ${formatPortalDate(quote.acceptedAt)}` : "Accepted"}</dd></div>
+            </dl>
             <details className="accepted-quote-summary">
               <summary>Accepted quotation — open the full wording</summary>
               <CustomerQuotation
@@ -364,6 +374,7 @@ function QuoteSection({
             sectionHeading="h3"
           />
             </details>
+            </>
           ) : (
           <CustomerQuotation
             businessName={businessName}

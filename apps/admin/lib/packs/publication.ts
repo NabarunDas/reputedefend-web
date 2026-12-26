@@ -75,6 +75,25 @@ export function packApproveDeniedMessage(reason?: string): string {
   }
 }
 
+/** Stages where assembling a draft pack is allowed. Earlier stages stay locked. */
+const PACK_DRAFT_STAGES = new Set([
+  "PREPARATION",
+  "READY_TO_SUBMIT",
+  "SUBMITTED",
+  "WAITING_GOOGLE",
+  "OWNER_ACTION",
+  "FURTHER_REVIEW",
+  "OUTCOME_REVIEW",
+  "FINISHED",
+])
+
+export function packDraftAllowed(stage: string | null | undefined): boolean {
+  return typeof stage === "string" && PACK_DRAFT_STAGES.has(stage)
+}
+
+export const PACK_CREATE_LOCKED =
+  "A draft pack can be created only after service activation is recorded. Creating a draft does not publish it or submit anything to Google."
+
 export function packDeniedMessage(operation: PackOperation, reason?: string): string {
   if (operation === "approve") return packApproveDeniedMessage(reason)
   if (operation === "send_pack_email") {

@@ -6,7 +6,7 @@ vi.mock("@/lib/auth/backend", async original => ({ ...await original<typeof impo
 import { POST } from "@/app/api/packs/command/route"
 import { packCommand } from "./command"
 import { sessionCookie } from "@/lib/auth/config"
-import { PACK_COMMAND_CONFLICT, PACK_COMMAND_UNCERTAIN, packDeniedMessage, packPreflightFailedMessage } from "./publication"
+import { PACK_COMMAND_CONFLICT, PACK_COMMAND_UNCERTAIN, PACK_CREATE_LOCKED, packDeniedMessage, packPreflightFailedMessage } from "./publication"
 import { packArgs } from "./validation"
 
 const origin = "https://admin.profilerelaunch.com"
@@ -42,7 +42,10 @@ describe("prepared pack commands", () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
   it("creates a draft pack without touching evidence storage", async () => {
-    mocks.rpc.mockResolvedValue({ status: "success", id: packId, packNumber: 1, packStatus: "DRAFT", recordVersion: 1 })
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_detail_v1") return { stage: "PREPARATION" }
+      return { status: "success", id: packId, packNumber: 1, packStatus: "DRAFT", recordVersion: 1 }
+    })
     const response = await packCommand(req())
     const payload = await response.json()
     expect(response.status).toBe(200)
@@ -51,6 +54,16 @@ describe("prepared pack commands", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("admin_prepared_pack_command_v1", expect.objectContaining({
       p_operation: "create", p_case: caseId, p_pack: null, p_data: {},
     }))
+  })
+  it("refuses draft creation before service activation is recorded", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_detail_v1") return { stage: "AUTHORIZATION_REQUIRED" }
+      return { status: "success", id: packId, packNumber: 1, packStatus: "DRAFT", recordVersion: 1 }
+    })
+    const response = await packCommand(req())
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ message: PACK_CREATE_LOCKED })
+    expect(mocks.rpc).not.toHaveBeenCalledWith("admin_prepared_pack_command_v1", expect.anything())
   })
   it("rejects snapshot fields and storage coordinates from the browser", async () => {
     expect(packArgs("add_item", {
@@ -137,7 +150,7 @@ describe("prepared pack commands", () => {
     expect(denied.status).toBe(403)
     expect(await denied.text()).not.toMatch(/storage|arn:aws/)
     mocks.rpc.mockResolvedValue({ status: "conflict" })
-    const conflict = await packCommand(req())
+    const conflict = await packCommand(req({ operation: "add_item", caseId, packId, recordVersion: 1, versionId }))
     expect(conflict.status).toBe(409)
     expect(await conflict.json()).toMatchObject({ message: PACK_COMMAND_CONFLICT })
     expect(PACK_COMMAND_CONFLICT).not.toMatch(/try again/i)

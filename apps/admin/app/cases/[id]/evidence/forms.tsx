@@ -228,8 +228,19 @@ export function UploadEvidenceForm({ caseId, documents, openRequests }: { caseId
 
 const packEndpoint = "/api/packs/command"
 
-export function CreateDraftPackForm({ caseId, intent = "create" }: { caseId: string; intent?: "create" | "replacement" }) {
+export function CreateDraftPackForm({
+  caseId,
+  intent = "create",
+  allowCreate = true,
+}: {
+  caseId: string
+  intent?: "create" | "replacement"
+  allowCreate?: boolean
+}) {
   const replacement = intent === "replacement"
+  if (!allowCreate) {
+    return <p className="notice">A draft pack can be assembled only after service activation is recorded. Creating a draft does not publish it or submit anything to Google.</p>
+  }
   return <CommandForm actionUrl={packEndpoint} endpoint="command" submitLabel={replacement ? "Prepare a replacement draft" : "Create new draft pack"} submitClass={replacement ? "secondary" : undefined} payload={() => ({
     operation: "create", caseId,
   })}>
@@ -483,7 +494,7 @@ function PackSummary({ pack, current }: { pack: PreparedPack; current: boolean }
 }
 
 function PackArticle({
-  caseId, pack, current, guided, eligible, replacement,
+  caseId, pack, current, guided, eligible, replacement, allowCreate = true,
 }: {
   caseId: string
   pack: PreparedPack
@@ -491,6 +502,7 @@ function PackArticle({
   guided: boolean
   eligible: EligiblePackVersion[]
   replacement: boolean
+  allowCreate?: boolean
 }) {
   const editable = current && pack.status === "DRAFT"
   return <article className="evidence-document" aria-label={current ? `Current pack ${pack.packNumber}` : `Pack ${pack.packNumber}`}>
@@ -509,7 +521,7 @@ function PackArticle({
         {current && pack.status === "APPROVED" && !pack.published && <PublishPackForm caseId={caseId} pack={pack} />}
         {pack.published && <UnpublishPackForm caseId={caseId} pack={pack} />}
       </div>
-      {replacement && <CreateDraftPackForm caseId={caseId} intent="replacement" />}
+      {replacement && <CreateDraftPackForm caseId={caseId} intent="replacement" allowCreate={allowCreate} />}
     </div>
     {!pack.items.length && editable && <p className="muted">This draft is empty. Add accepted evidence below.</p>}
     {pack.items.length > 0 && <ol className="task-list">{pack.items.map((item, index) => <li key={item.id}>
@@ -524,7 +536,17 @@ function PackArticle({
   </article>
 }
 
-export function PreparedPackPanel({ caseId, packs, guided = false }: { caseId: string; packs: PreparedPackCase; guided?: boolean }) {
+export function PreparedPackPanel({
+  caseId,
+  packs,
+  guided = false,
+  allowCreate = true,
+}: {
+  caseId: string
+  packs: PreparedPackCase
+  guided?: boolean
+  allowCreate?: boolean
+}) {
   const working = currentWorkingPack(packs.packs)
   const history = packs.packs.filter(pack => pack.id !== working?.id).sort((left, right) => left.packNumber - right.packNumber)
   const draftOpen = working?.status === "DRAFT"
@@ -535,7 +557,7 @@ export function PreparedPackPanel({ caseId, packs, guided = false }: { caseId: s
     <h2>Prepared submission pack</h2>
     {!packs.packs.length && <>
       <p>No prepared pack yet. Create a draft, add the accepted documents, then approve it.</p>
-      <CreateDraftPackForm caseId={caseId} />
+      <CreateDraftPackForm caseId={caseId} allowCreate={allowCreate} />
     </>}
     {working && <PackArticle
       caseId={caseId}
@@ -544,15 +566,16 @@ export function PreparedPackPanel({ caseId, packs, guided = false }: { caseId: s
       guided={guided}
       eligible={eligible}
       replacement={working.id === replacementId}
+      allowCreate={allowCreate}
     />}
     {history.length > 0 && <details className="guided-details">
       <summary>Previous packs / History</summary>
       <p>Older packs stay here with their approval and publication history. They are not deleted, and opening a new draft does not remove customer access to a published pack.</p>
-      {history.map(pack => <PackArticle key={pack.id} caseId={caseId} pack={pack} current={false} guided={false} eligible={[]} replacement={false} />)}
+      {history.map(pack => <PackArticle key={pack.id} caseId={caseId} pack={pack} current={false} guided={false} eligible={[]} replacement={false} allowCreate={allowCreate} />)}
     </details>}
     {!draftOpen && packs.packs.length > 0 && !replacementId && <div className="pack-actions">
       <p>Next: create a new draft from the accepted documents.</p>
-      <CreateDraftPackForm caseId={caseId} />
+      <CreateDraftPackForm caseId={caseId} allowCreate={allowCreate} />
     </div>}
   </section>
 }

@@ -1286,6 +1286,14 @@ summary { cursor: pointer; }
 .prerequisite-danger .prerequisite-mark { color: var(--danger); }
 .prerequisite-neutral .prerequisite-mark { color: var(--muted); }
 
+#google-access,
+#agreements-permissions,
+#history,
+.panel[id],
+.activation-next {
+  scroll-margin-top: 5.5rem;
+}
+
 @media (max-width: 900px) {
   .admin-shell {
     display: block;

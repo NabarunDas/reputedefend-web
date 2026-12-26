@@ -13,12 +13,21 @@ import { ApproveSuccessFeeForm, IssuePaymentActionForm } from "../../../money/fo
 import { Notice } from "../../../ui"
 import { PurchaserForm } from "../../../commercial/purchaser-form"
 import { CaseQuoteForm } from "./forms"
+import { purchaserStatusLabel, type QuoteReadiness, unavailableQuoteReadiness } from "@/lib/case-journey/quote-readiness"
 
 /**
  * Renders the commercial workspace model. Which command appears is already
  * decided; this component does not re-read quote or payment status codes.
  */
-export function CommercialWorkspace({ model, caseDetail }: { model: CommercialWorkspaceModel; caseDetail: CaseDetail }) {
+export function CommercialWorkspace({
+  model,
+  caseDetail,
+  quoteReadiness = unavailableQuoteReadiness,
+}: {
+  model: CommercialWorkspaceModel
+  caseDetail: CaseDetail
+  quoteReadiness?: QuoteReadiness
+}) {
   const quote = model.quoteContext
   const order = model.orderContext
   const showCreate = model.commands.createQuote && model.priceChoices.length === 1
@@ -71,7 +80,12 @@ export function CommercialWorkspace({ model, caseDetail }: { model: CommercialWo
         choice={model.priceChoices[0]}
       />}
       {quote && model.commands.setTax && <SetDraftTaxForm quoteId={quote.quoteId} version={quote.version} quoteVersionId={quote.quoteVersionId} />}
-      {isUuid(caseDetail.businessId) && <PurchaserForm businessId={caseDetail.businessId} businessName={caseDetail.business} customerName={caseDetail.client} />}
+      {isUuid(caseDetail.businessId) && <PurchaserRecord
+        businessId={caseDetail.businessId}
+        businessName={caseDetail.business}
+        customerName={caseDetail.client}
+        readiness={quoteReadiness}
+      />}
       {quote && model.commands.offer && <QuoteActionForm operation="offer" quoteId={quote.quoteId} version={quote.version} quoteVersionId={quote.quoteVersionId} label="Offer quote" />}
       {quote && model.commands.newVersion && <CreateVersionForm quoteId={quote.quoteId} version={quote.version} />}
       {quote && model.commands.issueAcceptance && <OfferQuoteActionForm quoteId={quote.quoteId} quoteValidUntil={quote.validUntil} />}
@@ -117,6 +131,38 @@ export function CommercialWorkspace({ model, caseDetail }: { model: CommercialWo
         {model.technical.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       </dl>
     </details>}
+  </>
+}
+
+function PurchaserRecord({
+  businessId,
+  businessName,
+  customerName,
+  readiness,
+}: {
+  businessId: string
+  businessName: string
+  customerName?: string | null
+  readiness: QuoteReadiness
+}) {
+  if (readiness.status === "verified") {
+    return <section className="purchaser-snapshot" aria-labelledby="purchaser-snapshot-heading">
+      <h3 id="purchaser-snapshot-heading">Verified purchasing establishment</h3>
+      <p>This is the recorded purchaser. It is not a form default and amending it does not change an accepted quotation.</p>
+      <dl>
+        <div><dt>Legal name</dt><dd>{readiness.legalName}</dd></div>
+        <div><dt>Country</dt><dd>{readiness.countryLabel}</dd></div>
+        <div><dt>Verification</dt><dd>Verified</dd></div>
+      </dl>
+    </section>
+  }
+  return <>
+    <p>{purchaserStatusLabel(readiness)}</p>
+    {(readiness.status === "missing" || readiness.status === "pending") && <PurchaserForm
+      businessId={businessId}
+      businessName={businessName}
+      customerName={customerName}
+    />}
   </>
 }
 

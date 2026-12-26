@@ -54,7 +54,7 @@ function dueObligations(order: PaymentOrder): PaymentObligation[] {
 }
 
 type Figure = {
-  caption: "Amount due today" | "Amount paid" | "Order total"
+  caption: "Amount due today" | "Payable today" | "Amount paid" | "Order total"
   minor: number
   currency: string
   kind: "due" | "paid" | "total" | "none"
@@ -122,12 +122,12 @@ function successFeePresentation(order: PaymentOrder): {
       payable: "This agreed fee is not an outstanding balance.",
       collected: "This invoice is void. No charge is due.",
       feeIsOutstanding: false,
-      showUnearnedBlock: true,
+      showUnearnedBlock: false,
     }
   }
   return {
     status: "No payment due",
-    payable: "Payable only after the contractually defined and verified successful outcome.",
+    payable: "Payment required only after the contractually defined successful outcome has been verified.",
     collected: "No charge is due yet.",
     feeIsOutstanding: false,
     showUnearnedBlock: true,
@@ -148,7 +148,7 @@ function prominentFigure(order: PaymentOrder): Figure {
     return { caption: "Amount paid", minor: receipt.amountMinor, currency: receipt.currency, kind: "paid" }
   }
   if (order.paymentModel === "SUCCESS_FEE" && !successFeeInvoiceIssued(order) && dues.length === 0) {
-    return { caption: "Amount due today", minor: 0, currency: order.currency, kind: "none" }
+    return { caption: "Payable today", minor: 0, currency: order.currency, kind: "none" }
   }
   return { caption: "Order total", minor: order.amountMinor, currency: order.currency, kind: "total" }
 }
@@ -464,7 +464,7 @@ function OrderSection({
         <div className="payments-figure">
           <p className={styles.moneyCaption}>{figure.caption}</p>
           <p className={figure.kind === "due" ? "payments-outstanding" : figure.kind === "none" ? "payments-amount recovery-amount-zero" : "payments-amount"}>{moneyLabel(figure.minor, figure.currency)}</p>
-          {figure.kind === "none" ? <p className="payments-secondary-total">Agreed conditional success fee {moneyLabel(order.amountMinor, order.currency)}</p> : null}
+          {figure.kind === "none" ? <p className="payments-secondary-total">Agreed success fee {moneyLabel(order.amountMinor, order.currency)}</p> : null}
           {orderTotalVisible ? <p className="payments-secondary-total">Order total {moneyLabel(order.amountMinor, order.currency)}</p> : null}
         </div>
       </div>
@@ -476,9 +476,9 @@ function OrderSection({
       ) : null}
       {successFee?.showUnearnedBlock ? (
         <div className="payments-support">
-          <p>Status: {successFee.status}</p>
+          <p>Payment due: No</p>
           <p>{successFee.payable}</p>
-          {successFee.collected ? <p>{successFee.collected}</p> : null}
+          <p>No automatic card charge.</p>
         </div>
       ) : successFee && !successFee.showUnearnedBlock ? (
         <div className="payments-support">

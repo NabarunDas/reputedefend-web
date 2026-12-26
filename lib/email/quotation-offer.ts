@@ -241,6 +241,9 @@ export function renderQuotationOffer(input: {
   const guidedPayment = conciseGuidedRelaunch
     ? "Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
     : "Payment: The £59 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
+  const glanceOutcome = conciseManagedReview
+    ? "payable only following verified successful removal"
+    : "payable only following verified successful restoration"
   const blocks: CustomerEmailBlock[] = conciseManaged
     ? [
       ...opening.map(text => ({ type: "paragraph" as const, text })),
@@ -251,6 +254,20 @@ export function renderQuotationOffer(input: {
           { label: "Success fee", value: amountLabel, tone: "success-fee" },
         ],
       },
+      {
+        type: "list",
+        title: "Your quotation at a glance",
+        items: [
+          `Service: ${serviceName}.`,
+          "Upfront fee: £0.",
+          `Agreed fee ${amountLabel}, ${glanceOutcome}.`,
+          "We manage the authorised case work on your behalf.",
+          "Google makes the final decision.",
+          "No automatic card charge.",
+        ],
+      },
+      { type: "heading", text: "What happens next?" },
+      { type: "paragraph", text: "Open the secure link below to review your quotation." },
       { type: "list", title: "What's included", items: includedItems },
       {
         type: "list",

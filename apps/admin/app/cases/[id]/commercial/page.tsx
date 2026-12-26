@@ -9,6 +9,8 @@ import { loadSuccessVerification } from "@/lib/payments/success-fee-cases"
 import { PageHeader } from "../../../ui"
 import { CommercialWorkspace } from "./workspace-view"
 import { CaseSectionNav } from "../../../workspace/case-nav"
+import { loadCaseQuoteReadiness } from "@/lib/case-journey/quote-readiness-command"
+import { unavailableQuoteReadiness } from "@/lib/case-journey/quote-readiness"
 
 export const metadata = { title: "Commercial and money" }
 
@@ -20,11 +22,12 @@ export const metadata = { title: "Commercial and money" }
 export default async function CaseCommercialPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const now = new Date().toISOString()
-  const [caseDetail, facts, catalogue, money] = await Promise.all([
+  const [caseDetail, facts, catalogue, money, quoteReadiness] = await Promise.all([
     getCase(id),
     loadCaseFlowFacts(id),
     loadCatalogue(),
     loadMoney(),
+    loadCaseQuoteReadiness(id).catch(() => unavailableQuoteReadiness),
   ])
   const flow = resolveCaseFlow(facts, now)
   const commercial = summariseCommercial(facts, now)
@@ -56,6 +59,6 @@ export default async function CaseCommercialPage({ params }: { params: Promise<{
       title="Commercial and money"
       description={<>{caseDetail.reference} · {caseDetail.client} — {caseDetail.business}. Quote, acceptance, service order and payment or setup for this case.</>}
     />
-    <CommercialWorkspace caseDetail={caseDetail} model={model} />
+    <CommercialWorkspace caseDetail={caseDetail} model={model} quoteReadiness={quoteReadiness} />
   </section>
 }

@@ -13,6 +13,8 @@
  */
 
 import type { CaseActionOwner, CaseActionState, CaseFlowModel, CaseNextAction, CaseNextActionId, CaseServiceTrack } from "@/lib/case-flow/model"
+import { caseDetailsHref, caseWorkflowHref } from "@/lib/case-journey/gate"
+import { journeyStepForAction } from "@/lib/case-journey/present"
 
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger"
 
@@ -218,4 +220,44 @@ export function actionTarget(action: CaseNextAction, caseBase = ""): { href: str
   if (target.kind !== "CASE") return { href: target.href, label: target.label }
   const section = caseActionSections[action.id]
   return section ? { href: `${caseBase}#${section}`, label: caseSections[section] } : null
+}
+
+/** Journey panel hash for the actions that live on an activation subsection. */
+const actionPanelAnchors: Partial<Record<CaseNextActionId, string>> = {
+  VERIFY_MANAGER_ACCESS: "google-access",
+  ISSUE_SERVICE_AGREEMENT: "agreements-permissions",
+  WAIT_FOR_SERVICE_AGREEMENT: "agreements-permissions",
+  ISSUE_CASE_PERMISSION: "agreements-permissions",
+  WAIT_FOR_CASE_PERMISSION: "agreements-permissions",
+  RESOLVE_AUTHORISATION_REVIEW: "agreements-permissions",
+}
+
+export function actionPanelLabel(action: CaseNextAction): string {
+  if (action.id === "VERIFY_MANAGER_ACCESS") return "Open Google access verification"
+  if (action.id === "ISSUE_SERVICE_AGREEMENT") return "Issue service agreement"
+  if (action.id === "WAIT_FOR_SERVICE_AGREEMENT") return "Open service agreement"
+  if (action.id === "ISSUE_CASE_PERMISSION") return "Issue case-management permission"
+  if (action.id === "WAIT_FOR_CASE_PERMISSION") return "Open case-management permission"
+  if (action.id === "REVIEW_EVIDENCE" || action.id === "RESOLVE_EVIDENCE_THREAT" || action.id === "REPLACE_INVALID_EVIDENCE") {
+    return "Review submitted evidence"
+  }
+  return action.label
+}
+
+/**
+ * Canonical Admin route and panel for a recommended action, including on DEV
+ * where `/cases/:id` redirects to Journey and drops a fragment.
+ */
+export function actionPanelTarget(action: CaseNextAction, caseId: string): { href: string; label: string } | null {
+  const destination = action.destination
+  if (!destination) return null
+  const label = actionPanelLabel(action)
+  if (destination.kind !== "CASE") return { href: destination.href, label }
+  const step = journeyStepForAction[action.id]
+  if (step) {
+    const hash = actionPanelAnchors[action.id]
+    return { href: `${caseWorkflowHref(caseId)}?step=${step}${hash ? `#${hash}` : ""}`, label }
+  }
+  const section = caseActionSections[action.id]
+  return { href: `${caseDetailsHref(caseId)}${section ? `#${section}` : ""}`, label }
 }

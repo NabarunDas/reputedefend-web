@@ -215,6 +215,7 @@ function ProgressStep({ step, showState }: { step: PresentedProgressStep; showSt
   const owner = step.ownerLabel === "Your step" ? "you" : step.ownerLabel === "Recorded" ? "recorded" : "team"
   return (
     <li className={`case-progress-${step.position}`} {...(step.position === "current" ? { "aria-current": "step" as const } : {})}>
+      <span className="case-progress-mark" aria-hidden="true">{step.position === "earlier" ? "✓" : step.position === "current" ? "●" : "○"}</span>
       <span className="case-progress-label">{step.label}</span>
       <span className={showState ? "case-progress-now" : "sr-only"}>{step.text.replace(`${step.label}. `, "")}</span>
       <span className={`case-progress-owner case-progress-owner-${owner}`}>{step.ownerLabel}</span>

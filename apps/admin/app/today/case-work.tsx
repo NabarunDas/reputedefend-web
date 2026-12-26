@@ -20,7 +20,8 @@ import { ukDate } from "@/lib/admin/activity"
 import type { TodayCaseItem, TodayCaseWork } from "@/lib/today/model"
 import { todayWaitingGroups } from "@/lib/today/model"
 import { Badge, EmptyState } from "../ui"
-import { actionStatePresentation, actionTarget, caseAttentionNotices, ownerSentence } from "../cases/presentation"
+import { caseDetailsHref, caseWorkflowHref } from "@/lib/case-journey/gate"
+import { actionPanelTarget, actionStatePresentation, caseAttentionNotices, ownerSentence } from "../cases/presentation"
 
 /** How many of each list the home page shows before sending the operator on. */
 export const todayDisplayLimits = { doNext: 10, blocked: 5, waiting: 5 } as const
@@ -39,7 +40,9 @@ export function TodayCaseItemRow({ item, mode, level = 3 }: { item: TodayCaseIte
   const { row, flow, action } = item
   const heading = `today-case-${row.id}`
   const reference = `today-case-ref-${row.id}`
-  const target = mode === "ACTIONABLE" ? actionTarget(action, `/cases/${row.id}`) : { href: `/cases/${row.id}`, label: "Open the case" }
+  const target = mode === "ACTIONABLE"
+    ? actionPanelTarget(action, row.id)
+    : { href: caseWorkflowHref(row.id), label: "Open the case" }
   const notices = caseAttentionNotices(flow)
   const state = actionStatePresentation[action.state]
   const Headline = level === 3 ? "h3" : "h4"
@@ -49,10 +52,10 @@ export function TodayCaseItemRow({ item, mode, level = 3 }: { item: TodayCaseIte
         "RD-1024, review uploaded evidence" rather than ten identical rows. */}
     <article className={`today-case today-case-${mode.toLowerCase()}`} aria-labelledby={`${reference} ${heading}`}>
       <Headline className="today-case-headline" id={heading}>
-        {target ? <Link href={target.href}>{action.label}</Link> : action.label}
+        {mode === "ACTIONABLE" && target ? <Link href={target.href}>{target.label}</Link> : action.label}
       </Headline>
       <p className="today-case-identity">
-        <Link id={reference} href={`/cases/${row.id}`}>{row.reference}</Link>
+        <Link id={reference} href={caseDetailsHref(row.id)}>{row.reference}</Link>
         <span className="today-case-business"> · {row.business}</span>
       </p>
       <p className="today-case-meta muted">

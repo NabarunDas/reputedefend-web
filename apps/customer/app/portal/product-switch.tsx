@@ -111,7 +111,7 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
               const active = choice.key === current
               if (choice.kind === "open" && choice.href) {
                 return (
-                  <li key={choice.key}>
+                  <li key={choice.key} className="portal-switch-item portal-switch-item-open">
                     <PortalLink role="menuitem" href={choice.href} {...(active ? { "aria-current": "true" as const } : {})}>
                       {choice.name}
                     </PortalLink>
@@ -119,11 +119,12 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
                 )
               }
               return (
-                <li key={choice.key} {...(active ? { "aria-current": "true" as const } : {})}>
+                <li key={choice.key} className={`portal-switch-item portal-switch-item-${choice.kind}`} {...(active ? { "aria-current": "true" as const } : {})}>
                   <p className="portal-switch-name">{choice.name}</p>
                   {choice.note ? <p className="portal-switch-note">{choice.note}</p> : null}
                   {choice.action ? (
                     <PortalLink
+                      className="portal-switch-secondary"
                       role="menuitem"
                       href={choice.action.href}
                       {...(external(choice.action.href) ? { rel: "noopener noreferrer" } : {})}

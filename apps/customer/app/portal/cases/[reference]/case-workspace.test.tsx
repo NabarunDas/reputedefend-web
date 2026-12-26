@@ -79,7 +79,7 @@ describe("customer case workspace", () => {
     expect(screen.getByRole("link", { name: "Case messages" })).toHaveAttribute("href", "/portal/messages#case-PR-26-ABCDEF")
     expect(screen.getByText("You also have 1 other step waiting for you.")).toBeTruthy()
     expect(screen.getByText("Review your quote")).toBeTruthy()
-    expect(screen.queryByText("Nothing is needed from you right now. We'll let you know when that changes.")).toBeNull()
+    expect(screen.queryByText("No action needed from you. Our team is handling the next step.")).toBeNull()
     const progress = screen.getByRole("heading", { name: "Progress" }).parentElement
     expect(progress?.querySelector("[aria-current='step']")).toHaveTextContent("Information")
     expect(progress?.querySelector("[aria-current='step']")).toHaveTextContent("Now")
@@ -290,7 +290,7 @@ describe("customer case workspace", () => {
 
     rerender(<CaseWorkspace detail={published} packHref={null} packPublished={false} />)
     expect(screen.getByRole("heading", { name: "We're preparing your pack" })).toBeTruthy()
-    expect(screen.getByText("Nothing is needed from you right now. We'll let you know when your pack is ready.")).toBeTruthy()
+    expect(screen.getByText("No action needed from you. Our team is handling the next step.")).toBeTruthy()
     expect(screen.queryByRole("link", { name: "Download your completed pack" })).toBeNull()
     expect(screen.getByRole("heading", { name: "Progress" }).parentElement?.querySelector("[aria-current='step']")).toHaveTextContent("Preparing your pack")
   })

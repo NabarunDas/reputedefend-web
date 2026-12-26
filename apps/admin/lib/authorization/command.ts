@@ -5,8 +5,24 @@ import { authConfig, sessionCookie } from "../auth/config"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
-import { authorizationArgs, managerArgs } from "./validation"
-import { authorizationOperations, managerOperations, LOST_LINK_NOTE, type AuthorizationOperation, type ManagerOperation } from "./model"
+import { authorizationArgs, managerArgs, type ManagerVerifyArgs } from "./validation"
+import {
+  clientCaseRefMatchesTarget,
+  currentManagedJourneyEnvironment,
+  isSimulatedEvidence,
+  managedJourneySimulationGate,
+  recordCaseScopedSimulation,
+  SIMULATED_STATUS,
+  SIMULATION_CONTROL,
+  simulatedManagerEvidence,
+  simulatedVerifyMessage,
+  simulationTargetMatchesFixture,
+  type SimulationTarget,
+} from "../dev-qa/managed-journey"
+import { meadowWordingForbidden, unapprovedDraftWording, issuableTemplate, renderOperationalTemplate } from "./operational-templates"
+import { draftAuthorizationRequest, authorizationRequestKindFromAgreement } from "../communications/authorization-request-draft"
+import type { CaseDetail } from "../cases/model"
+import { authorizationOperations, managerOperations, LOST_LINK_NOTE, type AuthorizationOperation, type ManagerOperation, type CaseAuthorization } from "./model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
@@ -77,9 +93,49 @@ export async function authorizationCommand(request: NextRequest) {
     if (!args) return reply("Check the fields before saving.", 400)
     const customerOrigin = issuesCustomerLink(operation) ? config.customerOrigin : null
     if (issuesCustomerLink(operation) && !customerOrigin) return reply("The workspace is unavailable. Please try again shortly.", 503)
+    let issuedTitle = "title" in args ? args.title : ""
+    let issuedBody = "bodyText" in args ? args.bodyText : ""
+    let issuedScope = "scopeText" in args ? args.scopeText : ""
+    if (operation === "create_agreement_action" && "bodyText" in args) {
+      if (!args.templateId || !args.templateVersion) {
+        return reply("Approved template identity and version are required.", 403)
+      }
+      const loadedCase = await backend().rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+        p_token: tokenHash(token),
+        p_case: args.caseId,
+      })
+      if (loadedCase == null) return reply("Please sign in again.", 401)
+      if ("missing" in loadedCase) return reply("The case could not be confirmed.", 403)
+      const fixture = simulationTargetMatchesFixture(targetFromAuthorization(loadedCase))
+      const environment = managedJourneySimulationGate(currentManagedJourneyEnvironment(loadedCase.reference))
+      const allowDevIsolated = fixture.allowed && environment.allowed
+      const template = issuableTemplate(args.templateId, args.templateVersion, args.kind, allowDevIsolated)
+      if (!template) {
+        return reply("That template is not an approved operative version and cannot be issued.", 403)
+      }
+      const detail = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
+        p_token: tokenHash(token),
+        p_id: args.caseId,
+        p_before: null,
+      })
+      if (detail == null) return reply("Please sign in again.", 401)
+      if (!detail || "missing" in detail) return reply("The case could not be confirmed.", 403)
+      const rendered = renderOperationalTemplate(template, {
+        caseRef: loadedCase.reference,
+        businessName: detail.business,
+        locationName: null,
+      })
+      const wording = `${rendered.title}\n${rendered.body}\n${rendered.scope}`
+      if (unapprovedDraftWording(wording) || meadowWordingForbidden(wording)) {
+        return reply("Draft templates are for owner review only and cannot be issued as customer acceptance actions.", 403)
+      }
+      issuedTitle = rendered.title
+      issuedBody = rendered.body
+      issuedScope = rendered.scope
+    }
     const secret = issuesCustomerLink(operation) ? newToken() : ""
     const payload = operation === "create_agreement_action" && "bodyText" in args ? {
-      kind: args.kind, title: args.title, bodyText: args.bodyText, scopeText: args.scopeText, expiresAt: args.expiresAt, secretHash: tokenHash(secret),
+      kind: args.kind, title: issuedTitle, bodyText: issuedBody, scopeText: issuedScope, expiresAt: args.expiresAt, secretHash: tokenHash(secret),
     } : operation === "revoke_action" && "actionId" in args && "reason" in args && !("authorizationId" in args) ? {
       actionId: args.actionId, reason: args.reason, confirmed: true,
     } : operation === "create_revocation_action" && "authorizationId" in args && "expiresAt" in args ? {
@@ -97,12 +153,46 @@ export async function authorizationCommand(request: NextRequest) {
     })
     if (result.status !== "success") return reply(commandMessage(result.status), mapStatus(result.status))
     const issued = issuesCustomerLink(operation) && result.replay !== true && result.id && customerOrigin
+    const extra: Record<string, unknown> = issued
+      ? { id: result.id, actionUrl: actionLink(customerOrigin!, result.id!, secret), expiresAt: result.expiresAt, versionNumber: result.versionNumber }
+      : { id: result.id, actionStatus: result.actionStatus, authorizationStatus: result.authorizationStatus, recordVersion: result.recordVersion }
+    if (issued && operation === "create_agreement_action" && "kind" in args && result.id && result.expiresAt) {
+      const kind = authorizationRequestKindFromAgreement(args.kind)
+      const loadedCase = await backend().rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+        p_token: tokenHash(token),
+        p_case: args.caseId,
+      })
+      const detail = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
+        p_token: tokenHash(token),
+        p_id: args.caseId,
+        p_before: null,
+      })
+      if (kind && loadedCase && !("missing" in loadedCase) && detail && !("missing" in detail)) {
+        const drafted = await draftAuthorizationRequest({
+          rpc: backend(),
+          tokenHash: tokenHash(token),
+          requestId: crypto.randomUUID(),
+          caseId: args.caseId,
+          actionId: result.id,
+          kind,
+          caseRef: loadedCase.reference,
+          businessName: detail.business,
+          origin: customerOrigin!,
+          expiresAt: result.expiresAt,
+        })
+        if (drafted?.status === "success" && drafted.id) extra.communicationId = drafted.id
+      }
+    }
     return reply(
-      issued ? `The secure customer action is ready. ${LOST_LINK_NOTE}` : issuesCustomerLink(operation)
-        ? "This action was already created. The secret cannot be shown again. Revoke it and create a new action if the link was lost."
+      issued
+        ? extra.communicationId
+          ? `The secure customer action is ready and the authorization request is drafted for review. ${LOST_LINK_NOTE}`
+          : `The secure customer action is ready. ${LOST_LINK_NOTE}`
+        : issuesCustomerLink(operation)
+          ? "This action was already created. The secret cannot be shown again. Revoke it and create a new action if the link was lost."
         : "The authorisation record has been updated. This does not change the case stage or take payment.",
       200,
-      issued ? { id: result.id, actionUrl: actionLink(customerOrigin!, result.id!, secret), expiresAt: result.expiresAt, versionNumber: result.versionNumber } : { id: result.id, actionStatus: result.actionStatus, authorizationStatus: result.authorizationStatus, recordVersion: result.recordVersion },
+      extra,
     )
   } catch {
     return reply("We couldn’t confirm the change. Reload the case before trying again.", 503)
@@ -129,8 +219,15 @@ export async function managerAccessCommand(request: NextRequest) {
     const operation = (body as { operation: ManagerOperation }).operation
     const args = managerArgs(operation, body)
     if (!args) return reply("Check the fields before saving.", 400)
+    const evidence = operation === "verify" && "evidence" in args ? args.evidence : ""
+    if (operation === "verify" && "simulated" in args && args.simulated === true) {
+      return simulatedManagerAccess(token as string, args)
+    }
+    if (operation === "verify" && isSimulatedEvidence(evidence)) {
+      return reply("Simulated evidence cannot be recorded as genuine Google verification.", 403)
+    }
     const payload = operation === "verify" && "accessLevel" in args
-      ? { accessLevel: args.accessLevel, evidence: args.evidence, confirmed: true, recordVersion: args.recordVersion }
+      ? { accessLevel: args.accessLevel, evidence, confirmed: true, recordVersion: args.recordVersion }
       : { reason: "reason" in args ? args.reason : "", confirmed: true, recordVersion: args.recordVersion }
     const result = await backend().rpc<{ status: string; id?: string; managerStatus?: string; recordVersion?: number }>("admin_manager_access_command_v1", {
       p_token: tokenHash(token), p_request: key, p_case: args.caseId, p_operation: operation, p_data: payload,
@@ -141,9 +238,56 @@ export async function managerAccessCommand(request: NextRequest) {
         ? "Google Manager access is recorded as verified. This is not customer permission, payment or a workflow transition."
         : "Google Manager access has been revoked. Managed readiness now requires a new verification.",
       200,
-      { id: result.id, managerStatus: result.managerStatus, recordVersion: result.recordVersion },
+      { id: result.id, managerStatus: result.managerStatus, recordVersion: result.recordVersion, simulated: false },
     )
   } catch {
     return reply("We couldn’t confirm the change. Reload the case before trying again.", 503)
   }
+}
+
+function targetFromAuthorization(row: CaseAuthorization): SimulationTarget {
+  return {
+    caseId: row.caseId,
+    reference: row.reference,
+    customerId: row.customerId,
+    businessId: row.businessId,
+    locationId: row.locationId,
+    track: row.track,
+  }
+}
+
+async function simulatedManagerAccess(token: string, args: ManagerVerifyArgs) {
+  const loaded = await backend().rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+    p_token: tokenHash(token),
+    p_case: args.caseId,
+  })
+  if (loaded == null) return reply("Please sign in again.", 401)
+  if ("missing" in loaded) return reply("The case could not be confirmed.", 403)
+  const target = targetFromAuthorization(loaded)
+  if (target.caseId !== args.caseId) return reply("The requested fixture does not match the case being updated.", 403)
+  const identity = clientCaseRefMatchesTarget(args.caseRef, target)
+  if (!identity.allowed) return reply(identity.reason, 403)
+  const fixture = simulationTargetMatchesFixture(target)
+  if (!fixture.allowed) return reply(fixture.reason, 403)
+  const gate = managedJourneySimulationGate(currentManagedJourneyEnvironment(target.reference))
+  if (!gate.allowed) return reply(gate.reason, 403)
+  const labelled = simulatedManagerEvidence(args.evidence)
+  if (!labelled) return reply("Check the fields before saving.", 400)
+  recordCaseScopedSimulation({
+    caseId: target.caseId,
+    reference: target.reference,
+    customerId: target.customerId,
+    businessId: target.businessId,
+    locationId: target.locationId,
+    note: labelled,
+    recordedAt: new Date().toISOString(),
+    provenance: SIMULATION_CONTROL,
+  })
+  return reply(simulatedVerifyMessage(), 200, {
+    id: target.caseId,
+    managerStatus: SIMULATED_STATUS,
+    recordVersion: args.recordVersion,
+    simulated: true,
+    provenance: SIMULATION_CONTROL,
+  })
 }

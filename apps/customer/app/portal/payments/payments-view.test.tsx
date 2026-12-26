@@ -244,7 +244,7 @@ describe("payments screens", () => {
     expect(screen.getByText("Your payments and receipts.")).toBeTruthy()
     expect(document.querySelectorAll(".payments-order")).toHaveLength(1)
     expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£99.00")
-    expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due")
+    expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due today")
     expect(document.querySelector(".payments-amount")).toBeNull()
     expect(screen.getByText("Order total £99.00")).toBeTruthy()
     expect(screen.getAllByText("£99.00")).toHaveLength(1)
@@ -311,7 +311,7 @@ describe("payment amount headings", () => {
   it("keeps an unpaid upfront order total separate from the recorded amount due", async () => {
     render(<PaymentsView focused cases={[item()]} />)
     expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£99.00")
-    expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due")
+    expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due today")
     expect(screen.getByText("Order total £99.00")).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Payment required" })).toBeTruthy()
     expect(screen.getByText("No payment recorded yet.")).toBeTruthy()
@@ -335,7 +335,7 @@ describe("payment amount headings", () => {
     expect(screen.getByRole("link", { name: "View receipt for SO-26-ABCDEF" })).toBeTruthy()
     expect(screen.queryByText(/Paid £99\.00/)).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
-    expect(screen.queryByText("Amount due")).toBeNull()
+    expect(screen.queryByText("Amount due today")).toBeNull()
     expect(screen.queryByText("No payment recorded yet.")).toBeNull()
     expect(screen.getByText("Order total £99.00")).toBeTruthy()
   })
@@ -351,11 +351,11 @@ describe("payment amount headings", () => {
       })],
     })]} />)
     expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£99.00")
-    expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due")
+    expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due today")
     expect(screen.getByText(/Paid £40\.00/)).toBeTruthy()
     expect(screen.getByText("Order total £99.00")).toBeTruthy()
     expect(document.body.textContent).not.toContain("£59.00")
-    expect(screen.getAllByText("Amount due")).toHaveLength(1)
+    expect(screen.getAllByText("Amount due today")).toHaveLength(1)
     expect(screen.getByRole("heading", { name: "Payment required" })).toBeTruthy()
     cleanup()
 
@@ -370,7 +370,7 @@ describe("payment amount headings", () => {
     })]} />)
     expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£59.00")
     expect(screen.getByText("Order total £99.00")).toBeTruthy()
-    expect(screen.getAllByText("Amount due")).toHaveLength(1)
+    expect(screen.getAllByText("Amount due today")).toHaveLength(1)
     expect(document.body.textContent).not.toContain("£19.00")
   })
 
@@ -382,7 +382,7 @@ describe("payment amount headings", () => {
     expect(screen.getByRole("heading", { name: "Payment was not completed" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Try secure checkout again" })).toBeTruthy()
     expect(screen.getByText("The last attempt did not complete. You can try again when secure checkout is available.")).toBeTruthy()
-    expect(screen.queryByText("Amount due")).toBeNull()
+    expect(screen.queryByText("Amount due today")).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(screen.getByText("No payment recorded yet.")).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/payment has been received/i)
@@ -393,7 +393,7 @@ describe("payment amount headings", () => {
     })]} />)
     expect(screen.getByRole("heading", { name: "Payment pending" })).toBeTruthy()
     expect(screen.getByText("We're confirming this payment. It is not marked paid.")).toBeTruthy()
-    expect(screen.queryByText("Amount due")).toBeNull()
+    expect(screen.queryByText("Amount due today")).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(orderTotal().textContent).toBe("£99.00")
     expect(document.body.textContent).not.toMatch(/payment has been received/i)
@@ -407,7 +407,7 @@ describe("payment amount headings", () => {
     expect(orderTotal().previousElementSibling?.textContent).toBe("Order total")
     expect(orderTotal().textContent).toBe("£99.00")
     expect(screen.getByRole("heading", { name: "Void" })).toBeTruthy()
-    expect(screen.queryByText("Amount due")).toBeNull()
+    expect(screen.queryByText("Amount due today")).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(screen.queryByRole("button", { name: /Pay|checkout/i })).toBeNull()
     expect(screen.getByText("No payment was recorded.")).toBeTruthy()
@@ -423,14 +423,60 @@ describe("payment amount headings", () => {
       })],
       actions: [],
     })]} />)
-    expect(orderTotal().textContent).toBe("£99.00")
-    expect(orderTotal().previousElementSibling?.textContent).toBe("Order total")
-    expect(screen.queryByText("Amount due")).toBeNull()
+    expect(orderTotal().textContent).toBe("£0.00")
+    expect(orderTotal().previousElementSibling?.textContent).toBe("Amount due today")
+    expect(screen.getByText("Agreed conditional success fee £99.00")).toBeTruthy()
+    expect(screen.getByText("Status: No payment due")).toBeTruthy()
+    expect(screen.getByText("Payable only after the contractually defined and verified successful outcome.")).toBeTruthy()
+    expect(screen.getByText("No charge is due yet.")).toBeTruthy()
+    expect(screen.queryByText("No payment has been collected. No charge is due yet.")).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(screen.queryByRole("button", { name: /Pay|checkout|invoice/i })).toBeNull()
-    expect(screen.getByText("No charge is due yet.")).toBeTruthy()
     expect(screen.getByText("No payment was recorded.")).toBeTruthy()
     expect(screen.getByText(/invoiced only after documented success/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/arrears|automatic card/i)
+    expect(document.body.textContent).toMatch(/not an outstanding balance/)
+  })
+
+  it("derives Managed success-fee wording from invoice, payment and receipt state", async () => {
+    const managed = (
+      obligations: PaymentOrder["obligations"],
+      receipts: PaymentOrder["receipts"] = [],
+    ) => item({
+      serviceTrack: "MANAGED",
+      orders: [order({ paymentModel: "SUCCESS_FEE", obligations, receipts })],
+      actions: [],
+    })
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
+    expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
+    expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
+    expect(document.body.textContent).toMatch(/currently an outstanding balance/)
+    expect(screen.queryByText("No payment has been collected")).toBeNull()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "COLLECTING", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
+    expect(screen.getByText("Status: Payment pending")).toBeTruthy()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "FAILED", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
+    expect(screen.getByText("Status: Payment unsuccessful")).toBeTruthy()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "PAID", invoice: { status: "PAID", hostedAvailable: false } })], [receipt(9900, "ab")])]} />)
+    expect(screen.getByText("Status: Payment collected")).toBeTruthy()
+    expect(screen.getByText("This payment has been collected.")).toBeTruthy()
+    expect(screen.queryByText("No payment has been collected")).toBeNull()
+    expect(screen.queryByText("No charge is due yet.")).toBeNull()
+    cleanup()
+    render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "VOID", invoice: { status: "VOID", hostedAvailable: false } })])]} />)
+    expect(screen.getByText("Status: Invoice voided")).toBeTruthy()
+    expect(document.body.textContent).toMatch(/not an outstanding balance/)
+    cleanup()
+    render(<PaymentsView focused cases={[managed(
+      [obligation({ kind: "success_fee", state: "DUE", invoice: { status: "ISSUED", hostedAvailable: true } })],
+      [receipt(9900, "ab")],
+    )]} />)
+    expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
+    expect(screen.queryByText("Status: Payment collected")).toBeNull()
+    expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
   })
 
   it("lists every receipt and does not replace them with one inferred balance", async () => {
@@ -445,7 +491,7 @@ describe("payment amount headings", () => {
     expect(screen.getByText(/Paid £49\.00/)).toBeTruthy()
     expect(screen.getByRole("link", { name: "View receipt 1 for SO-26-ABCDEF" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "View receipt 2 for SO-26-ABCDEF" })).toBeTruthy()
-    expect(screen.queryByText("Amount due")).toBeNull()
+    expect(screen.queryByText("Amount due today")).toBeNull()
     expect(screen.queryByText("Amount paid")).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(orderTotal().previousElementSibling?.textContent).toBe("Order total")
@@ -459,7 +505,7 @@ describe("payment amount headings", () => {
       actions: [],
     })]} />)
     expect(orderTotal().previousElementSibling?.textContent).toBe("Order total")
-    expect(screen.queryByText("Amount due")).toBeNull()
+    expect(screen.queryByText("Amount due today")).toBeNull()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(screen.queryByText(/Paid £/)).toBeNull()
     expect(screen.getByText("No payment was recorded.")).toBeTruthy()

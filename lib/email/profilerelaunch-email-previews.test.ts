@@ -8,6 +8,7 @@ import { composeEvidenceRequestEmail } from "./evidence-request"
 import { renderGuidedCompletion, renderPackReady, renderPaymentConfirmation } from "./fulfilment"
 import { renderManagedNotice } from "./managed-journey"
 import { renderPaymentRequest } from "./payment-request"
+import { renderAuthorizationRequest } from "./authorization-request"
 import { renderQuotationOffer } from "./quotation-offer"
 import {
   PROFILERELAUNCH_CTA_GREEN,
@@ -20,6 +21,7 @@ const OUT = "/opt/cursor/artifacts/profilerelaunch-email-previews"
 const origin = "https://customer.profilerelaunch.com"
 const replyTo = "cases@profilerelaunch.com"
 const actionUrl = `${origin}/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
+const portalServiceUrl = `${origin}/portal/cases/RV-26-QATEST/service`
 const enquiry: EnquiryInput = {
   fullName: "Alex Morgan",
   email: "alex@example.com",
@@ -256,6 +258,35 @@ describe("ProfileRelaunch customer email previews", () => {
             currency: "GBP",
             origin,
             replyTo,
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "service-agreement-request",
+        ...(() => {
+          const rendered = renderAuthorizationRequest({
+            kind: "SERVICE_AGREEMENT",
+            caseRef: "RV-26-QATEST",
+            businessName: "North Harbour Clinic",
+            locationName: "High Street",
+            portalUrl: portalServiceUrl,
+            replyTo,
+            expiresLabel: "28 December 2026",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "case-permission-request",
+        ...(() => {
+          const rendered = renderAuthorizationRequest({
+            kind: "CASE_MANAGEMENT_PERMISSION",
+            caseRef: "RV-26-QATEST",
+            businessName: "North Harbour Clinic",
+            portalUrl: portalServiceUrl,
+            replyTo,
+            expiresLabel: "28 December 2026",
           })
           return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
         })(),

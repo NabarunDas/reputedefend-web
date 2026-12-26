@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { DUAL_PRODUCT_DEV_FIXTURE } from "@/lib/portal/products/dual-product-fixture"
 import { presentProducts } from "@/lib/portal/products/present"
 import { ProductsView } from "../products-view"
 
@@ -8,9 +9,41 @@ import { ProductsView } from "../products-view"
  */
 export const metadata = { title: "My Products visual" }
 
-type State = "prospect" | "multi" | "empty" | "paid" | "active" | "suspended" | "cancelled"
+type State = "prospect" | "multi" | "empty" | "paid" | "active" | "suspended" | "cancelled" | "dual"
 
 function fixture(state: State, review = false) {
+  if (state === "dual") {
+    return presentProducts({
+      recovery: {
+        status: "ready",
+        dashboard: {
+          summary: { activeCases: 1, attentionCases: 0, previousCases: 0 },
+          attentionCases: [],
+          recentCases: [{
+            reference: DUAL_PRODUCT_DEV_FIXTURE.recoveryCaseRef,
+            caseType: "REVIEW_PROTECTION",
+            serviceTrack: "MANAGED",
+            businessName: DUAL_PRODUCT_DEV_FIXTURE.businessName,
+            locationName: "High Street",
+            status: "UNDER_REVIEW",
+            workStage: "AUTHORIZATION_REQUIRED",
+            submittedAt: "2026-10-08T12:00:00.000Z",
+            closedAt: null,
+            attentionItems: [],
+          }],
+        },
+      },
+      guard: { status: "ready", locations: [] },
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: DUAL_PRODUCT_DEV_FIXTURE.businessName,
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+    })
+  }
   if (state === "empty") {
     return presentProducts({
       recovery: {
@@ -204,7 +237,7 @@ export default async function ProductsVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const requested = params.state
-  const state: State = requested === "multi" || requested === "empty" || requested === "paid" || requested === "active" || requested === "suspended" || requested === "cancelled"
+  const state: State = requested === "multi" || requested === "empty" || requested === "paid" || requested === "active" || requested === "suspended" || requested === "cancelled" || requested === "dual"
     ? requested
     : "prospect"
   return (

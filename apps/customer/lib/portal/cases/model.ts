@@ -153,11 +153,12 @@ export function presentAttention(item: AttentionItem, reference?: string): Prese
         : item.code === "CASE_PERMISSION"
           ? `Confirm case-management permission for ${destination}`
           : `Review your service for ${destination}`
+    const fragment = item.code === "SERVICE_AGREEMENT" ? "#agreement" : item.code === "CASE_PERMISSION" ? "#permission" : "#quote"
     return {
       label: ATTENTION_LABELS[item.code],
       timing: `Available until ${formatPortalDate(item.expiresAt)}`,
       support: PORTAL_SERVICE_SUPPORT[item.code],
-      href: destination ? `/portal/cases/${destination}/service` : null,
+      href: destination ? `/portal/cases/${destination}/service${fragment}` : null,
       actionLabel,
     }
   }
@@ -290,6 +291,24 @@ function publishedPackAvailable(row: CustomerCaseRow, publishedPackRefs: Readonl
   return publishedPackRefs.has(row.reference)
 }
 
+export function isServiceSetupStage(workStage: WorkStage): boolean {
+  return workStage === "SERVICE_SELECTION" || workStage === "PAYMENT_REQUIRED" || workStage === "AUTHORIZATION_REQUIRED"
+}
+
+function serviceSetupHero(row: CustomerCaseRow): DashboardHero {
+  return {
+    eyebrow: productKicker(row),
+    title: "We're setting up your service",
+    body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
+    href: `/portal/cases/${row.reference}`,
+    actionLabel: `View case ${row.reference}`,
+    businessName: row.businessName,
+    badge: "Service setup",
+    statusLine: "Service setup is in progress. ProfileRelaunch is responsible for the next step.",
+    kind: "setup",
+  }
+}
+
 function packReadyHero(row: CustomerCaseRow): DashboardHero {
   return {
     eyebrow: "Pack ready",
@@ -330,6 +349,7 @@ export function presentDashboardHero(rows: {
   const active = ordered.filter(isActiveCase)
   const activePack = active.find(row => publishedPackAvailable(row, publishedPackRefs))
   if (activePack) return packReadyHero(activePack)
+  if (active[0] && isServiceSetupStage(active[0].workStage)) return serviceSetupHero(active[0])
   if (active[0]) {
     return {
       eyebrow: productKicker(active[0]),

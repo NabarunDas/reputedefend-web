@@ -178,7 +178,7 @@ export function CaseWorkspace({
         <a className="portal-button secondary" href={`/portal/cases/${item.reference}/documents`}>Documents and evidence</a>
         <a className="portal-button secondary" href={`/portal/cases/${item.reference}/service`}>Service and permissions</a>
         <a className="portal-button secondary" href={`/portal/cases/${item.reference}/payments`}>Payments for this case</a>
-        <a className="portal-button secondary" href="/portal/messages">Case messages</a>
+        <a className="portal-button secondary" href={`/portal/messages#case-${item.reference}`}>Case messages</a>
       </nav>
 
       <section className="case-details-section recovery-supporting" aria-labelledby="details-heading">

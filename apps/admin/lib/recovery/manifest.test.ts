@@ -19,13 +19,13 @@ describe("the migration chain manifest", () => {
   })
 
   it("records the observed DEV ledger head, with Production/AWS still at SEC-08", () => {
-    expect(appliedMigrationHead.filename).toBe("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")
-    expect(appliedMigrationHead.version).toBe("20261226180000")
+    expect(appliedMigrationHead.filename).toBe("20261226200000_managed_quote_offer_email_snapshot_v1.sql")
+    expect(appliedMigrationHead.version).toBe("20261226200000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261226200000_managed_quote_offer_email_snapshot_v1.sql")
-    expect(migrationHead.version).toBe("20261226200000")
+    expect(migrationHead.filename).toBe("20261226220000_authorization_request_draft_v1.sql")
+    expect(migrationHead.version).toBe("20261226220000")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(findMigration("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -379,7 +379,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226200000_managed_quote_offer_email_snapshot_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -451,7 +451,7 @@ describe("the migration chain manifest", () => {
       "20260916000000_relaunch_guard_data_foundation_v1.sql",
     ]
     expect(ledgerGap.every(filename => findMigration(filename)?.appliedToDev === true)).toBe(true)
-    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(188)
+    expect(migrationChain.filter(entry => entry.appliedToDev).length - ledgerGap.length).toBe(189)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261028160000_guided_pack_publish_visibility_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration("20261028120000_guided_postpayment_handover_v1.sql")?.appliedToDev).toBe(true)
@@ -551,8 +551,8 @@ describe("the migration chain manifest", () => {
       probe: "admin_private.telloya_managed_routing_used_seconds_v1",
     })
     expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
-      category: "ProfileRelaunch Recovery email origin",
-      probe: "admin_private.dev_mail_link_reason_core_v1",
+      category: "quotation email snapshot",
+      probe: "admin_private.quote_offer_snapshot_reason_v1",
     })
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.appliedToDev).toBe(true)
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.containsDataChange).toBe(true)
@@ -681,13 +681,17 @@ describe("the migration chain manifest", () => {
       category: "Telloya managed routing demonstration readiness",
       probe: "public.telloya_managed_routing_reconcile_progress_v1",
     })
-    expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
+    expect(findMigration("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")?.verification).toEqual({
       category: "ProfileRelaunch Recovery email origin",
       probe: "admin_private.dev_mail_link_reason_core_v1",
     })
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+    expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
       category: "quotation email snapshot",
       probe: "admin_private.quote_offer_snapshot_reason_v1",
+    })
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "authorization request draft",
+      probe: "public.admin_draft_authorization_request_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

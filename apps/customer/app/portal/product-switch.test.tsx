@@ -55,6 +55,21 @@ describe("Switch product", () => {
     expect(guardRow).toHaveAttribute("aria-current", "true")
   })
 
+  it("switches between entitled Recovery and Telloya without opening unpurchased Guard", () => {
+    nav.pathname = "/portal/recovery"
+    const dual: ProductSwitchChoice[] = [
+      { key: "recovery", name: "Recovery & Review Support", kind: "open", href: "/portal/recovery", note: null },
+      { key: "guard", name: "Relaunch Guard", kind: "contact", action: { label: "Learn more about Relaunch Guard", href: "https://profilerelaunch.com" }, note: null },
+      { key: "telloya", name: "Telloya", kind: "open", href: "/portal/telloya", note: null },
+    ]
+    render(<ProductSwitch initial={dual} />)
+    fireEvent.click(screen.getByRole("button", { name: "Switch product" }))
+    expect(screen.getByRole("menuitem", { name: "Recovery & Review Support" })).toHaveAttribute("aria-current", "true")
+    expect(screen.getByRole("menuitem", { name: "Telloya" })).toHaveAttribute("href", "/portal/telloya")
+    expect(screen.queryByRole("menuitem", { name: "Relaunch Guard" })).toBeNull()
+    expect(screen.getByRole("menuitem", { name: "Learn more about Relaunch Guard" })).toBeTruthy()
+  })
+
   it("keeps an unconfirmed read from being described as inactive", () => {
     render(<ProductSwitch initial={null} />)
     fireEvent.click(screen.getByRole("button", { name: "Switch product" }))

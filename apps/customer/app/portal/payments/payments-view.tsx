@@ -53,19 +53,102 @@ function dueObligations(order: PaymentOrder): PaymentObligation[] {
   return order.obligations.filter(recordedOutstanding)
 }
 
-type Figure = { caption: "Amount due" | "Amount paid" | "Order total"; minor: number; currency: string; kind: "due" | "paid" | "total" }
+type Figure = {
+  caption: "Amount due today" | "Amount paid" | "Order total"
+  minor: number
+  currency: string
+  kind: "due" | "paid" | "total" | "none"
+}
+
+function successFeeInvoiceIssued(order: PaymentOrder): boolean {
+  return order.paymentModel === "SUCCESS_FEE"
+    && order.obligations.some(item => item.kind === "success_fee" && item.invoice?.status === "ISSUED")
+}
+
+function successFeePresentation(order: PaymentOrder): {
+  status: string
+  payable: string
+  collected: string | null
+  feeIsOutstanding: boolean
+  showUnearnedBlock: boolean
+} | null {
+  if (order.paymentModel !== "SUCCESS_FEE") return null
+  const obligation = order.obligations.find(item => item.kind === "success_fee") ?? order.obligations[0] ?? null
+  const invoice = obligation?.invoice ?? null
+  const paid = obligation?.state === "PAID" || invoice?.status === "PAID"
+  const failed = obligation?.state === "FAILED"
+  const pending = obligation?.state === "COLLECTING" || obligation?.state === "AUTHENTICATION_REQUIRED"
+  const issued = invoice?.status === "ISSUED"
+  const voided = invoice?.status === "VOID" || obligation?.state === "VOID"
+  if (paid) {
+    return {
+      status: "Payment collected",
+      payable: "The agreed success fee was invoiced after documented success and has been paid.",
+      collected: "This payment has been collected.",
+      feeIsOutstanding: false,
+      showUnearnedBlock: false,
+    }
+  }
+  if (failed) {
+    return {
+      status: "Payment unsuccessful",
+      payable: "The agreed success fee remains payable after documented success.",
+      collected: "The last payment attempt did not complete.",
+      feeIsOutstanding: issued,
+      showUnearnedBlock: false,
+    }
+  }
+  if (pending) {
+    return {
+      status: "Payment pending",
+      payable: "The agreed success fee is payable after documented success.",
+      collected: "Payment has been requested and is not yet collected.",
+      feeIsOutstanding: issued,
+      showUnearnedBlock: false,
+    }
+  }
+  if (issued) {
+    return {
+      status: "Invoice issued",
+      payable: "The agreed success fee is now an outstanding balance.",
+      collected: "Payment is due on this issued invoice.",
+      feeIsOutstanding: true,
+      showUnearnedBlock: false,
+    }
+  }
+  if (voided) {
+    return {
+      status: "Invoice voided",
+      payable: "This agreed fee is not an outstanding balance.",
+      collected: "This invoice is void. No charge is due.",
+      feeIsOutstanding: false,
+      showUnearnedBlock: true,
+    }
+  }
+  return {
+    status: "No payment due",
+    payable: "Payable only after the contractually defined and verified successful outcome.",
+    collected: "No charge is due yet.",
+    feeIsOutstanding: false,
+    showUnearnedBlock: true,
+  }
+}
 
 /**
  * The large figure is one stored amount. A receipt does not make the order paid,
  * and receipts are never subtracted from the order total.
+ * A Managed success fee is not an amount due until an issued invoice exists.
  */
 function prominentFigure(order: PaymentOrder): Figure {
   const dues = dueObligations(order)
-  if (dues.length === 1) return { caption: "Amount due", minor: dues[0].amountMinor, currency: dues[0].currency, kind: "due" }
+  if (dues.length === 1) return { caption: "Amount due today", minor: dues[0].amountMinor, currency: dues[0].currency, kind: "due" }
   const solePaid = order.obligations.length === 1 && order.obligations[0].state === "PAID" && order.receipts.length === 1
   if (solePaid) {
     const receipt = order.receipts[0]
     return { caption: "Amount paid", minor: receipt.amountMinor, currency: receipt.currency, kind: "paid" }
+  }
+  if (order.paymentModel === "SUCCESS_FEE" && !successFeeInvoiceIssued(order) && dues.length === 0) {
+    return { caption: "Amount due today", minor: 0, currency: order.currency, kind: "none" }
   }
   return { caption: "Order total", minor: order.amountMinor, currency: order.currency, kind: "total" }
 }
@@ -352,13 +435,13 @@ function OrderSection({
   const dues = dueObligations(order)
   const soleReceipt = figure.kind === "paid" ? order.receipts[0] : null
   const listedReceipts = soleReceipt ? [] : order.receipts
-  const orderTotalVisible = figure.kind !== "total" && !sameMoney(figure.minor, figure.currency, order.amountMinor, order.currency)
+  const orderTotalVisible = figure.kind !== "total" && figure.kind !== "none" && !sameMoney(figure.minor, figure.currency, order.amountMinor, order.currency)
   const single = order.obligations.length === 1 ? order.obligations[0] : null
   const support = grouped ? null : [item.businessName, focused ? null : item.reference].filter(Boolean).join(" · ")
   const priceNote = order.taxBehaviour === "EXCLUSIVE"
     ? "The total shown is the amount recorded on this quote."
     : "The total includes any applicable taxes. ProfileRelaunch does not add a further fee."
-  const issuedInvoice = order.obligations.some(obligation => obligation.invoice?.status === "ISSUED")
+  const successFee = successFeePresentation(order)
   const track = trackLabel(
     item.serviceTrack,
     /Review/.test(order.serviceName) ? "REVIEW_PROTECTION" : /Relaunch|Profile Recovery/.test(order.serviceName) ? "PROFILE_RECOVERY" : undefined,
@@ -380,7 +463,8 @@ function OrderSection({
         </div>
         <div className="payments-figure">
           <p className={styles.moneyCaption}>{figure.caption}</p>
-          <p className={figure.kind === "due" ? "payments-outstanding" : "payments-amount"}>{moneyLabel(figure.minor, figure.currency)}</p>
+          <p className={figure.kind === "due" ? "payments-outstanding" : figure.kind === "none" ? "payments-amount recovery-amount-zero" : "payments-amount"}>{moneyLabel(figure.minor, figure.currency)}</p>
+          {figure.kind === "none" ? <p className="payments-secondary-total">Agreed conditional success fee {moneyLabel(order.amountMinor, order.currency)}</p> : null}
           {orderTotalVisible ? <p className="payments-secondary-total">Order total {moneyLabel(order.amountMinor, order.currency)}</p> : null}
         </div>
       </div>
@@ -390,7 +474,18 @@ function OrderSection({
           <ReceiptActions orderRef={order.orderRef} receipt={soleReceipt} index={0} total={1} />
         </div>
       ) : null}
-      {order.paymentModel === "SUCCESS_FEE" && !issuedInvoice ? <p className="payments-support">No charge is due yet.</p> : null}
+      {successFee?.showUnearnedBlock ? (
+        <div className="payments-support">
+          <p>Status: {successFee.status}</p>
+          <p>{successFee.payable}</p>
+          {successFee.collected ? <p>{successFee.collected}</p> : null}
+        </div>
+      ) : successFee && !successFee.showUnearnedBlock ? (
+        <div className="payments-support">
+          <p>Status: {successFee.status}</p>
+          {successFee.collected ? <p>{successFee.collected}</p> : null}
+        </div>
+      ) : null}
       {order.obligations.map((obligation, index) => (
         <ObligationBlock
           key={`${order.orderRef}-${obligation.kind}-${index}`}
@@ -423,14 +518,14 @@ function OrderSection({
       <details className="portal-more">
         <summary>Payment details</summary>
         <p>Service order: {order.orderRef}</p>
-        {figure.kind !== "total" && !orderTotalVisible ? <p>Order total {moneyLabel(order.amountMinor, order.currency)}</p> : null}
+        {figure.kind !== "total" && figure.kind !== "none" && !orderTotalVisible ? <p>Order total {moneyLabel(order.amountMinor, order.currency)}</p> : null}
         {order.paymentModel === "UPFRONT" ? <p>One-time payment</p> : null}
         <p>{priceNote}</p>
         {track ? <p>{track}</p> : null}
-        {order.paymentModel === "SUCCESS_FEE" ? (
+        {order.paymentModel === "SUCCESS_FEE" && successFee ? (
           <div className="payments-authority">
             <h4>Managed service payment</h4>
-            <p>The Managed success fee is invoiced only after documented success. Saving a card for an off-session charge is not available, and no card is charged automatically.</p>
+            <p>The Managed success fee is invoiced only after documented success. Saving a card for an off-session charge is not available, and no card is charged automatically.{successFee.feeIsOutstanding ? " This agreed fee is currently an outstanding balance." : " This agreed fee is not an outstanding balance."}</p>
           </div>
         ) : null}
       </details>

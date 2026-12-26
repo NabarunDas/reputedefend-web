@@ -54,9 +54,9 @@ export type PresentedProgressStep = {
   ownerLabel: "Your step" | "ProfileRelaunch" | "Recorded"
 }
 
-export const GUIDED_PROGRESS_NOTE = "We prepare your pack. Sending it to Google is a separate step, and a Google decision appears here only after one has been recorded."
+export const GUIDED_PROGRESS_NOTE = "We prepare it. You submit it. A Google decision appears here only after one has been recorded."
 
-export const MANAGED_PROGRESS_NOTE = "We prepare your case and send it to Google. A Google decision appears here only after one has been recorded."
+export const MANAGED_PROGRESS_NOTE = "We manage the authorised case work for you. A Google decision appears here only after one has been recorded."
 
 export function progressContext(serviceTrack: string | undefined): string | null {
   if (serviceTrack === "GUIDED") return GUIDED_PROGRESS_NOTE
@@ -417,7 +417,7 @@ export function presentNextStep(input: {
   if (state === "IN_PROGRESS" && (input.workStage === "SERVICE_SELECTION" || input.workStage === "PAYMENT_REQUIRED" || input.workStage === "AUTHORIZATION_REQUIRED")) {
     return {
       title: "We're setting up your service",
-      body: "Nothing is needed from you unless a step is shown here. An amount already recorded as paid is not charged again from this page.",
+      body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
       timing: null,
       support: null,
       href: null,

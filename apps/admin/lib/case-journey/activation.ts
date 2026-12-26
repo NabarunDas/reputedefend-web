@@ -194,6 +194,15 @@ export type JourneyActivationContinue = {
   headline: string
 }
 
+export type JourneyActivationNext = {
+  id: string
+  label: string
+  detail: string
+  who: string
+  button: string
+  href: string
+}
+
 export type JourneyActivationPanel = {
   track: CaseServiceTrack
   headline: string
@@ -201,6 +210,9 @@ export type JourneyActivationPanel = {
   trackNote: string
   order: JourneyActivationOrder | null
   requirements: JourneyActivationRequirement[]
+  outstandingRequirements: JourneyActivationRequirement[]
+  nextAction: JourneyActivationNext | null
+  statusRecordNote: string | null
   notices: string[]
   who: string
   issueUpfront: { serviceOrderId: string; version: number } | null
@@ -220,6 +232,36 @@ export type JourneyActivationPanel = {
 
 function requirement(label: string, met: boolean, detail: string): JourneyActivationRequirement {
   return { label, state: met ? "Met" : "Not met", detail }
+}
+
+function managedOutstandingDetail(auth: CaseFlowFacts["authorization"]): string {
+  const recorded = [
+    auth.businessAuthorityVerified ? "business authority" : null,
+    auth.serviceAgreementAccepted ? "service agreement" : null,
+    auth.caseManagementPermissionActive ? "case-management permission" : null,
+  ].filter((item): item is string => item !== null)
+  if (!auth.managerAccessVerified && recorded.length > 0) {
+    const prefix = recorded.length === 3
+      ? "The quotation, business authority, service agreement and case-management permission are recorded."
+      : `Recorded: ${recorded.join(", ")}.`
+    return `${prefix} Google Manager access remains outstanding.`
+  }
+  if (!auth.caseManagementPermissionActive) return "Case-management permission remains outstanding."
+  if (!auth.serviceAgreementAccepted) return "The operational service agreement remains outstanding."
+  if (!auth.businessAuthorityVerified) return "Business authority remains outstanding."
+  if (!auth.customerEmailVerified) return "Verified customer contact remains outstanding."
+  return "At least one Managed authorisation requirement remains outstanding."
+}
+
+function nextActionButton(id: string): { button: string; href: string } {
+  if (id === "VERIFY_MANAGER_ACCESS") return { button: "Open Google access verification", href: "#google-access" }
+  if (id === "ISSUE_SERVICE_AGREEMENT" || id === "WAIT_FOR_SERVICE_AGREEMENT") {
+    return { button: "Open service agreement", href: "#agreements-permissions" }
+  }
+  if (id === "ISSUE_CASE_PERMISSION" || id === "WAIT_FOR_CASE_PERMISSION") {
+    return { button: "Open case-management permission", href: "#agreements-permissions" }
+  }
+  return { button: "Open authorisation", href: "#agreements-permissions" }
 }
 
 export function buildJourneyActivationPanel(input: {
@@ -447,6 +489,26 @@ export function buildJourneyActivationPanel(input: {
         requirement("Upfront payment", false, "Managed has no upfront fee. Continue does not collect one."),
       ]
     : requirements
+  const outstandingRequirements = shownRequirements.filter(item => item.state === "Not met")
+  const primary = flow.primaryAction
+  const nextAction = !continueToPayment && primary && facts.serviceTrack === "MANAGED" && !managedReady
+    ? {
+      id: primary.id,
+      label: primary.label,
+      detail: managedOutstandingDetail(facts.authorization),
+      who: primary.owner === "ADMIN"
+        ? "ProfileRelaunch must act."
+        : primary.owner === "CUSTOMER"
+          ? "The customer must act."
+          : "An external step is outstanding.",
+      ...nextActionButton(primary.id),
+    }
+    : null
+  const statusRecordNote = facts.serviceTrack === "MANAGED"
+    && facts.caseStatus === "AWAITING_CUSTOMER"
+    && primary?.owner === "ADMIN"
+    ? "The case record remains AWAITING_CUSTOMER because Managed work has not started. That stored status is not a customer action. The next step is a ProfileRelaunch action."
+    : null
 
   return {
     track: facts.serviceTrack,
@@ -461,10 +523,13 @@ export function buildJourneyActivationPanel(input: {
       : trackNote,
     order,
     requirements: shownRequirements,
+    outstandingRequirements,
+    nextAction,
+    statusRecordNote,
     notices,
     who: continueToPayment
       ? "ProfileRelaunch confirms the accepted order. The customer has already chosen the service."
-      : who,
+      : nextAction?.who ?? who,
     issueUpfront,
     paymentRequest,
     paymentRequestStatus: paymentRequestBase,

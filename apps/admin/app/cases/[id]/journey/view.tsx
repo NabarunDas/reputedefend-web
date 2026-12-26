@@ -160,6 +160,12 @@ export function CaseJourneyView({
         </p>
       </div>
     </header>
+    {journey.nextAction ? (
+      <section className="panel activation-next" aria-labelledby="journey-next-heading">
+        <h2 id="journey-next-heading">Recommended next action</h2>
+        <Recommended action={journey.nextAction} caseId={caseId} />
+      </section>
+    ) : null}
     {journey.attention.length > 0 && <section className="panel guided-warning" aria-labelledby="journey-attention-heading">
       <h2 id="journey-attention-heading">Needs attention</h2>
       <ul className="notice-list">{journey.attention.map(item => <li key={item.code}>
@@ -313,7 +319,7 @@ function StepWorkspace({
       membership={membership}
       emailRecovery={emailRecovery}
     />}
-    {showActivation && activation && <ActivationPanel caseId={caseId} version={version} panel={activation} email={paymentEmail} />}
+    {showActivation && activation && <ActivationPanel caseId={caseId} version={version} panel={activation} email={paymentEmail} businessName={business} />}
     {showPreparation && preparation && <PreparationPanel caseId={caseId} panel={preparation} />}
     {showSubmission && submission && <SubmissionPanel caseDetail={submission.caseDetail} panel={submission.panel} />}
     {showOutcome && outcome && <OutcomePanel caseDetail={outcome.caseDetail} panel={outcome.panel} />}

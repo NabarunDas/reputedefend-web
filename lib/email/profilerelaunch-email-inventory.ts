@@ -63,6 +63,26 @@ export const PROFILERELAUNCH_EMAIL_INVENTORY: readonly ProfileRelaunchEmailInven
     composedInApp: true,
   },
   {
+    // Presentation renderer. Live dispatch remains CASE_UPDATE, branded by renderAuthorizationRequest.
+    templateKey: "SERVICE_AGREEMENT_REQUEST",
+    name: "Operational service agreement request",
+    senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,
+    subject: "ProfileRelaunch — Your service agreement is ready · Case {case_ref}",
+    previewText: "Review the operational service agreement. This is not a payment request.",
+    customerFacing: true,
+    composedInApp: true,
+  },
+  {
+    // Presentation renderer. Live dispatch remains CASE_UPDATE, branded by renderAuthorizationRequest.
+    templateKey: "CASE_PERMISSION_REQUEST",
+    name: "Case-management permission request",
+    senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,
+    subject: "ProfileRelaunch — Your case-management permission is ready · Case {case_ref}",
+    previewText: "Review the case-management permission. This is not Google access.",
+    customerFacing: true,
+    composedInApp: true,
+  },
+  {
     templateKey: "GUIDED_PAYMENT_REQUEST",
     name: "Payment request",
     senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,

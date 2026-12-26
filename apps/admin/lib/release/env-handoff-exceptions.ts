@@ -207,6 +207,12 @@ export const envHandoffExceptions: readonly EnvHandoffException[] = [
     files: ["apps/admin/lib/communications/handler.ts"],
     reason: "Issues the customer invitation link under the same versioned secret family. The handler receives the injected environment so a test can prove the token never enters the stored body.",
   },
+  {
+    helper: "configuredCustomerPortalOrigin",
+    files: ["apps/admin/lib/communications/handler.ts"],
+    reason:
+      "Authorization CASE_UPDATE dispatch compares the locked portal destination with the same CUSTOMER_ORIGIN and production VERCEL_ENV pin the worker already holds. Handler tests inject env so a mismatched origin cannot reach the provider.",
+  },
 
   // Payments.
   {

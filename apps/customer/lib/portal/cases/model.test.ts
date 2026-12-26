@@ -74,12 +74,17 @@ describe("customer case presentation", () => {
       SERVICE_AGREEMENT: "Accept the service agreement for PR-26-ABCDEF",
       CASE_PERMISSION: "Confirm case-management permission for PR-26-ABCDEF",
     } as const
+    const fragments = {
+      QUOTE_ACCEPTANCE: "#quote",
+      SERVICE_AGREEMENT: "#agreement",
+      CASE_PERMISSION: "#permission",
+    } as const
     for (const [code, label, support] of portalActions) {
       expect(presentAttention({ code, expiresAt: due }, "PR-26-ABCDEF")).toEqual({
         label,
         timing: "Available until 8 October 2026",
         support,
-        href: "/portal/cases/PR-26-ABCDEF/service",
+        href: `/portal/cases/PR-26-ABCDEF/service${fragments[code]}`,
         actionLabel: actionLabels[code],
       })
       expect(presentAttention({ code, expiresAt: due }).href).toBeNull()
@@ -150,6 +155,21 @@ describe("customer case presentation", () => {
       publishedPackRefs: new Set(["PR-26-ABCDEF"]),
     })?.title).toBe("Upload evidence")
     expect(presentDashboardHero({
+      attention: [],
+      recent: [{
+        ...base,
+        reference: "RV-26-KVCR8E",
+        serviceTrack: "MANAGED",
+        workStage: "AUTHORIZATION_REQUIRED",
+        attentionItems: [],
+      }],
+    })).toMatchObject({
+      title: "We're setting up your service",
+      kind: "setup",
+      badge: "Service setup",
+      body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
+    })
+    expect(presentDashboardHero({
       attention: [{
         ...base,
         caseType: "REVIEW_PROTECTION",
@@ -160,7 +180,7 @@ describe("customer case presentation", () => {
     })).toMatchObject({
       title: "Accept your service agreement",
       kind: "action",
-      href: "/portal/cases/PR-26-ABCDEF/service",
+      href: "/portal/cases/PR-26-ABCDEF/service#agreement",
       actionLabel: "Accept the service agreement for PR-26-ABCDEF",
     })
     expect(presentDashboardHero({

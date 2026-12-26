@@ -88,6 +88,8 @@ describe("shared customer email", () => {
     expect(trustedCustomerLink(`${payments}?x=1`)).toBe(false)
     expect(trustedCustomerLink(`${receptionist}?x=1`)).toBe(false)
     expect(trustedCustomerLink("/portal/onboarding/setup/VC-26-W6WUPJ/receptionist")).toBe(false)
+    expect(trustedCustomerLink("https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service")).toBe(true)
+    expect(trustedCustomerLink("https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service#t=secret")).toBe(false)
     const rendered = renderCustomerEmail({
       title: "Your quotation",
       blocks: [{ type: "paragraph", text: "Hello," }],

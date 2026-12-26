@@ -11,6 +11,8 @@ describe("ProfileRelaunch email inventory", () => {
       "AUTH_OTP",
       "EVIDENCE_REQUEST",
       "QUOTE_OFFER",
+      "SERVICE_AGREEMENT_REQUEST",
+      "CASE_PERMISSION_REQUEST",
       "GUIDED_PAYMENT_REQUEST",
       "PAYMENT_CONFIRMATION",
       "CUSTOMER_PORTAL_INVITATION",

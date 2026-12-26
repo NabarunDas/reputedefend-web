@@ -354,6 +354,42 @@ describe("guided service activation", () => {
     expect(synthetic.requirements.find(item => item.label === "Accepted upfront order")?.state).toBe("Not met")
   })
 
+  it("names Google Manager access as the exact next Admin action when agreements are recorded", () => {
+    const view = panel({
+      technicalStage: "AUTHORIZATION_REQUIRED",
+      caseStatus: "AWAITING_CUSTOMER",
+      serviceTrack: "MANAGED",
+      payment: { complete: true, orders: [upfront({ paymentModel: "SUCCESS_FEE", orderState: "ACCEPTED_SUCCESS_FEE", obligationKind: null, obligationState: null })] },
+      authorization: authorization({ serviceAgreementAccepted: true, caseManagementPermissionActive: true }),
+    }, {
+      authorization: {
+        ...managedAuthorization,
+        readiness: {
+          ...managedAuthorization.readiness,
+          serviceAgreementAccepted: true,
+          caseManagementPermissionActive: true,
+        },
+      },
+      moneyOrders: [],
+    })
+    expect(view.nextAction).toMatchObject({
+      id: "VERIFY_MANAGER_ACCESS",
+      label: "Verify Google Manager access",
+      button: "Open Google access verification",
+      href: "#google-access",
+      who: "ProfileRelaunch must act.",
+    })
+    expect(view.nextAction?.detail).toContain("Google Manager access remains outstanding")
+    expect(view.nextAction?.detail).toContain("service agreement")
+    expect(view.statusRecordNote).toMatch(/AWAITING_CUSTOMER/)
+    expect(view.outstandingRequirements.map(item => item.label)).toEqual([
+      "Google manager access",
+      "Authorisation record complete",
+    ])
+    expect(view.requirements.find(item => item.label === "Service agreement")?.state).toBe("Met")
+    expect(view.requirements.find(item => item.label === "Case-management permission")?.state).toBe("Met")
+  })
+
   it("shows Managed requirements without a saved card or an upfront link", () => {
     const view = panel({
       technicalStage: "AUTHORIZATION_REQUIRED",
@@ -366,6 +402,9 @@ describe("guided service activation", () => {
     expect(view.authorization).toBe(managedAuthorization)
     expect(view.requirements.find(item => item.label === "Saved card")?.state).toBe("Not required")
     expect(view.requirements.find(item => item.label === "Google manager access")?.state).toBe("Not met")
+    expect(view.outstandingRequirements.some(item => item.label === "Google manager access")).toBe(true)
+    expect(view.nextAction?.id).toBe("WAIT_FOR_SERVICE_AGREEMENT")
+    expect(view.nextAction?.href).toBe("#agreements-permissions")
     expect(view.notices.join(" ")).toMatch(/saved card is not required/i)
     expect(view.notices.join(" ")).toMatch(/expired/)
     expect(view.detail).toMatch(/Nothing is collected now/)

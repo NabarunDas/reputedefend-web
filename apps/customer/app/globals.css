@@ -1651,6 +1651,82 @@ main.customer-main > section .document-list a {
   border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
 }
+
+.service-setup {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper, #fff);
+}
+
+.service-setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.service-setup-item {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.45rem 0.55rem;
+  border-radius: 10px;
+}
+
+.service-setup-item.is-completed { color: var(--ink); }
+.service-setup-item.is-current {
+  background: #e7f4ec;
+  font-weight: 600;
+}
+.service-setup-item.is-pending { color: var(--muted); }
+
+.service-setup-mark {
+  flex: none;
+  width: 1.25rem;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.service-setup-item.is-completed .service-setup-mark { color: #086846; }
+.service-setup-item.is-current .service-setup-mark { color: #b45309; }
+.service-setup-item.is-pending .service-setup-mark { color: var(--muted); }
+
+.accepted-quote-summary {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.65rem 0.85rem;
+}
+
+.accepted-quote-summary summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.service-section:focus {
+  outline: none;
+}
+
+.service-section:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 4px;
+}
+
+.permission-card { display: grid; gap: 0.75rem; }
+.permission-facts { display: grid; gap: 0.45rem; margin: 0; }
+.permission-facts div { display: grid; gap: 0.1rem; }
+.permission-facts dt { color: var(--muted); font-size: 0.9rem; }
+.permission-facts dd { margin: 0; }
+.permission-status.is-complete { color: #086846; font-weight: 600; }
+.permission-status.is-current { color: #9a3412; font-weight: 600; }
+.permission-status.is-pending { color: #b45309; }
+.permission-status.is-problem { color: #9a3412; font-weight: 600; }
+.permission-status.is-quiet { color: var(--muted); }
+
+.case-history-note { color: var(--muted); margin: 0.75rem 0 0; }
 .service-page a:focus-visible,
 .service-page button:focus-visible,
 .service-page input:focus-visible,

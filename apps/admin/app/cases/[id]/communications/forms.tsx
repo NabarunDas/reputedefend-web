@@ -52,7 +52,15 @@ export function CaseEvidenceRequestDraftForm({ caseId, requests }: { caseId: str
   </form>
 }
 
-export function CaseUpdateDraftForm({ caseId }: { caseId: string }) {
+export function CaseUpdateDraftForm({
+  caseId,
+  defaults,
+  submitLabel = "Draft case update",
+}: {
+  caseId: string
+  defaults?: { fact?: string; effect?: string; nextStep?: string }
+  submitLabel?: string
+}) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const commandKey = useRef<string | null>(null)
@@ -83,10 +91,10 @@ export function CaseUpdateDraftForm({ caseId }: { caseId: string }) {
   }
   return <form onSubmit={submit}>
     <p className="muted">This drafts a case update. It is not the case’s next action, and it has not been sent.</p>
-    <label>Fact<textarea name="fact" required minLength={10} maxLength={400} rows={2} /></label>
-    <label>Effect<textarea name="effect" required minLength={10} maxLength={400} rows={2} /></label>
-    <label>Next step<textarea name="nextStep" required minLength={10} maxLength={400} rows={2} /></label>
-    <button type="submit" disabled={busy}>{busy ? "Drafting…" : "Draft case update"}</button>
+    <label>Fact<textarea name="fact" required minLength={10} maxLength={400} rows={2} defaultValue={defaults?.fact} /></label>
+    <label>Effect<textarea name="effect" required minLength={10} maxLength={400} rows={2} defaultValue={defaults?.effect} /></label>
+    <label>Next step<textarea name="nextStep" required minLength={10} maxLength={400} rows={2} defaultValue={defaults?.nextStep} /></label>
+    <button type="submit" disabled={busy}>{busy ? "Drafting…" : submitLabel}</button>
     {message && <p role="status">{message}</p>}
   </form>
 }

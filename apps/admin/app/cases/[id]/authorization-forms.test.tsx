@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import React from "react"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -91,5 +93,54 @@ describe("authorization panel", () => {
     expect(screen.getByText("Issue customer case-access link")).toBeTruthy()
     expect(screen.getByText(/An open case-access action already exists/)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/dashboard|billing|upload evidence/i)
+  })
+  it("offers labelled DEV QA simulation only on the designated fixture", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-QATEST",
+      readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
+    }} />)
+    expect(screen.getByText(/DEV QA ONLY — record a case-scoped rehearsal note/)).toBeTruthy()
+    expect(screen.getByText(/not write genuine Google verification/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Record simulated rehearsal note" })).toBeTruthy()
+    expect(screen.getByText(/Owner review draft/)).toBeTruthy()
+    expect(screen.queryByText("Select a draft for owner review")).toBeNull()
+  })
+  it("does not offer simulated Google access on the preserved Meadow case", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-KVCR8E",
+      readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
+    }} />)
+    expect(screen.getByText(/Meadow DEV case is preserved/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Record simulated Manager access" })).toBeNull()
+  })
+
+  it("writes authorization panel HTML at the review viewports", () => {
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-recovery-previews"
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    mkdirSync(OUT, { recursive: true })
+    const view = render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-QATEST",
+      readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
+    }} />)
+    const body = view.container.innerHTML
+    expect(body).toContain("DEV isolated")
+    expect(body).toContain("Owner review draft")
+    expect(body).not.toContain("Meadow Test Clinic")
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      writeFileSync(`${OUT}/admin-authorization-${width}.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>admin-authorization — ${width}px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:${width}px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${body}</div></body></html>`)
+    }
+    writeFileSync(`${OUT}/admin-authorization-1440-zoom200.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>admin-authorization — 1440px zoom 200</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:1440px;margin:0 auto;padding:1.5rem;zoom:2}</style>
+</head><body><div class="preview-frame">${body}</div></body></html>`)
+    view.unmount()
   })
 })

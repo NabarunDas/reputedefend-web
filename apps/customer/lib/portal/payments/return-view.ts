@@ -78,7 +78,7 @@ function latestReceipt(order: PaymentOrder) {
 
 function isPaid(order: PaymentOrder): boolean {
   const obligation = upfront(order)
-  return order.receipts.length > 0 || obligation?.state === "PAID"
+  return obligation?.state === "PAID"
 }
 
 function isProcessing(order: PaymentOrder): boolean {

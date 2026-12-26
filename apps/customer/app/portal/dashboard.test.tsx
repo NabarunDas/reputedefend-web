@@ -43,8 +43,8 @@ describe("customer dashboard", () => {
     expect(screen.getByRole("heading", { level: 2, name: "No active cases" })).toBeTruthy()
     expect(screen.getByText("When you start a ProfileRelaunch case, it will appear here.")).toBeTruthy()
     const terms = screen.getAllByRole("term").map(item => item.textContent)
-    expect(terms).toEqual(["Active cases", "Action required", "Amount due today", "Completed cases", "Cancelled cases", "Previous cases"])
-    expect(screen.getAllByRole("definition").map(item => item.textContent)).toEqual(["0", "0", "£0.00", "0", "0", "0"])
+    expect(terms).toEqual(["Active cases", "Action required", "Amount due today", "Completed cases"])
+    expect(screen.getAllByRole("definition").map(item => item.textContent)).toEqual(["0", "0", "£0.00", "0"])
     expect(screen.queryByRole("link", { name: "View all cases" })).toBeNull()
     expect(document.body.textContent).not.toMatch(/revenue|success rate/)
   })
@@ -60,6 +60,23 @@ describe("customer dashboard", () => {
     expect(screen.queryByRole("heading", { name: "Nothing needed from you right now" })).toBeNull()
     expect(screen.queryByText("Undecided")).toBeNull()
     expect(screen.queryByText("everything is on track")).toBeNull()
+  })
+
+  it("describes Managed service setup instead of claiming work has started", () => {
+    render(<PortalHome dashboard={dashboard({
+      summary: { activeCases: 1, attentionCases: 0, previousCases: 0 },
+      recentCases: [row({
+        attentionItems: [],
+        serviceTrack: "MANAGED",
+        workStage: "AUTHORIZATION_REQUIRED",
+      })],
+    })} />)
+    expect(screen.getByText("We're setting up your service")).toBeTruthy()
+    expect(screen.getByText("Nothing is needed from you right now. We are completing the remaining service-setup steps.")).toBeTruthy()
+    expect(screen.queryByText("Your agreement and permission have been received. We are arranging the remaining access requirements.")).toBeNull()
+    expect(screen.getByText("Service setup")).toBeTruthy()
+    expect(screen.queryByText("We're working on your case")).toBeNull()
+    expect(screen.queryByRole("link", { name: "Accept the service agreement for PR-26-ABCDEF" })).toBeNull()
   })
 
   it("describes one attention case without a fake action", () => {
@@ -81,7 +98,7 @@ describe("customer dashboard", () => {
     expect(screen.getAllByText("Review your quote in the customer portal.").length).toBeGreaterThan(0)
     const review = screen.getAllByRole("link", { name: "Review your service for PR-26-ABCDEF" })
     expect(review.length).toBeGreaterThan(0)
-    expect(review[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/service")
+    expect(review[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/service#quote")
     const viewCase = screen.getAllByRole("link", { name: "View case PR-26-ABCDEF" })
     expect(viewCase.length).toBeGreaterThan(0)
     expect(viewCase[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF")
@@ -260,7 +277,7 @@ describe("customer dashboard", () => {
       })],
     })} />)
     const agreement = screen.getAllByRole("link", { name: "Accept the service agreement for PR-26-ABCDEF" })
-    expect(agreement[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/service")
+    expect(agreement[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/service#agreement")
     expect(agreement[0]).toHaveClass("ty-primary")
     expect(agreement.length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText("Accept your service agreement").length).toBeGreaterThan(0)
@@ -278,7 +295,7 @@ describe("customer dashboard", () => {
       })],
     })} />)
     const permission = screen.getAllByRole("link", { name: "Confirm case-management permission for PR-26-PERM2S" })
-    expect(permission[0]).toHaveAttribute("href", "/portal/cases/PR-26-PERM2S/service")
+    expect(permission[0]).toHaveAttribute("href", "/portal/cases/PR-26-PERM2S/service#permission")
     expect(permission[0]).toHaveClass("ty-primary")
     expect(screen.getAllByText("Confirm case-management permission").length).toBeGreaterThan(0)
     expect(document.body.textContent).not.toMatch(/We'll let you know when your next action is ready/)
@@ -306,7 +323,7 @@ describe("customer dashboard", () => {
       })],
     })} />)
     const values = screen.getAllByRole("definition").map(item => item.textContent)
-    expect(values).toEqual(["1", "1", "—", "—", "—", "4"])
+    expect(values).toEqual(["1", "1", "—", "—"])
     expect(screen.queryByText("£0.00")).toBeNull()
   })
 

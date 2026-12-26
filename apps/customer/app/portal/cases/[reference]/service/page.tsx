@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation"
 import { portalAvailable } from "@/lib/portal/config"
 import { isPublicCaseReference } from "@/lib/portal/cases/parse"
+import { loadCustomerCase } from "@/lib/portal/cases/queries"
 import { loadCustomerCaseService } from "@/lib/portal/service/queries"
 import { ServiceUnavailable, ServiceView } from "./service-view"
 
@@ -14,5 +15,7 @@ export default async function CustomerCaseServicePage({ params }: { params: Prom
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "not_found") notFound()
   if (loaded.status === "unavailable") return <ServiceUnavailable />
-  return <ServiceView service={loaded.service} />
+  const detail = await loadCustomerCase(reference)
+  const workStage = detail.status === "ready" ? detail.detail.case.workStage : null
+  return <ServiceView service={loaded.service} workStage={workStage} />
 }

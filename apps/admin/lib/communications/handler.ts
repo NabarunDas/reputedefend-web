@@ -6,6 +6,8 @@ import { linkSecretForVersion, materializeInvitationUrl, materializeUploadUrl, p
 import { evidenceBodiesSharePortal } from "./snapshot"
 import { profilerelaunchFromDisplay } from "../../../../lib/email/profilerelaunch-brand"
 import { isTelloyaCustomerTemplate, telloyaFromDisplay } from "../../../../lib/email/telloya-brand"
+import { authorizationDestinationValid, configuredCustomerPortalOrigin } from "../../../../lib/email/authorization-request"
+import { strictCaseReference } from "../../../../lib/email/customer-reference"
 import { resolveMailProvider, type OutgoingMailProvider } from "./mail"
 
 type LoadedSend = {
@@ -18,6 +20,7 @@ type LoadedSend = {
   suppressed?: boolean
   templateKey?: string
   customerActionId?: string | null
+  casePublicRef?: string | null
   customerOrigin?: string | null
   firstProviderAttemptAt?: string | null
   contentVersion?: number
@@ -123,6 +126,23 @@ export function sendEmailHandler(env: EnvMap = process.env, provider?: OutgoingM
         const body = `${text}\n${html ?? ""}`
         if (body.includes("#t=") || body.includes("/action/") || !loaded.customerOrigin || !body.includes(`${loaded.customerOrigin}/portal/cases/`)) {
           return { ok: false, retryable: false, error: "Secure payment page cannot be confirmed" }
+        }
+      }
+      if (loaded.templateKey === "CASE_UPDATE" && loaded.customerActionId) {
+        const caseRef = loaded.casePublicRef || ""
+        const configuredOrigin = configuredCustomerPortalOrigin(env)
+        if (!strictCaseReference(caseRef) || !loaded.customerOrigin || !configuredOrigin) {
+          return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
+        }
+        if (!authorizationDestinationValid({
+          origin: loaded.customerOrigin,
+          configuredOrigin,
+          caseRef,
+          subject: loaded.subject || "",
+          bodyText: text,
+          bodyHtml: html,
+        })) {
+          return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
         }
       }
       const begun = await input.rpc.rpc<BeginAttempt>("communication_begin_provider_attempt_v1", {

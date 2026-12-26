@@ -33,6 +33,7 @@ export function CustomerHeader({
   const pathname = chrome.pathname
   const portal = pathname === "/portal" || !!pathname?.startsWith("/portal/")
   const telloyaApp = chrome.telloya
+  const recoveryApp = chrome.recovery
   const telloyaVisual = isTelloyaVisualPath(pathname)
   const loginGateway = isLoginGatewayPath(pathname)
   const [stuck, setStuck] = useState(false)
@@ -58,6 +59,7 @@ export function CustomerHeader({
     "customer-header",
     stuck ? "is-stuck" : "",
     telloyaApp ? "is-telloya-app" : "",
+    recoveryApp ? "is-recovery-app" : "",
   ].filter(Boolean).join(" ")
 
   return (
@@ -76,6 +78,18 @@ export function CustomerHeader({
             />
             <small>by ProfileRelaunch</small>
           </PortalLink>
+        ) : recoveryApp ? (
+          <PortalLink className="customer-logo-link telloya-app-mark ty-brand" href="/portal/recovery" aria-label="ProfileRelaunch home">
+            <Image
+              src="/brand/profile-relaunch-logo-light.png"
+              alt=""
+              width={logoSize.width}
+              height={logoSize.height}
+              sizes="168px"
+              className="customer-logo recovery-app-lockup"
+              priority
+            />
+          </PortalLink>
         ) : (
           <a className="customer-logo-link" href={marketingOrigin} aria-label={marketingHomeLabel}>
             <Image
@@ -90,8 +104,8 @@ export function CustomerHeader({
           </a>
         )}
         {portal ? (
-          <div className={telloyaApp ? "telloya-header-actions" : undefined}>
-            {telloyaApp ? <ProductSwitch initial={telloyaVisual ? [] : undefined} /> : null}
+          <div className={telloyaApp || recoveryApp ? "telloya-header-actions" : undefined}>
+            {telloyaApp || recoveryApp ? <ProductSwitch initial={telloyaVisual ? [] : undefined} /> : null}
             <PortalAccountMenu accountName={accountName} />
           </div>
         ) : (

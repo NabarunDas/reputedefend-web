@@ -84,6 +84,8 @@ export function currentProductKey(pathname: string, product?: string | null): Pr
     || pathname.startsWith("/portal/cases/")
     || pathname === "/portal/documents"
     || pathname.startsWith("/portal/documents/")
+    || pathname === "/portal/permissions"
+    || pathname.startsWith("/portal/permissions/")
   ) return "recovery"
   return null
 }

@@ -114,7 +114,7 @@ describe("portal shell", () => {
     expect(more).toHaveAttribute("aria-expanded", "false")
     expect(more.getAttribute("aria-controls")).toBeTruthy()
     expect(navigation.querySelector("[aria-disabled='true']")).toBeNull()
-    expect(document.body.textContent).not.toMatch(/@|customerId|session token|£|sample case|coming soon|Get Help|Admin/i)
+    expect((document.body.textContent ?? "").replaceAll("£0.00", "")).not.toMatch(/@|customerId|session token|£|sample case|coming soon|Get Help|Admin/i)
     expect(screen.getByRole("button", { name: "Sign out" })).toHaveClass("secondary")
   })
 

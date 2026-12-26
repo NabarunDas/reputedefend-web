@@ -47,6 +47,7 @@ export function CaseWorkspace({
     outcomeCode: item.outcomeCode,
     timeline: detail.timeline,
     packPublished,
+    customerMustAct: item.attentionItems.length > 0,
   })
   const timeline = presentTimeline(detail)
   const details = presentDetailRows(detail, commerce)

@@ -64,10 +64,15 @@ export function progressContext(serviceTrack: string | undefined): string | null
   return null
 }
 
-function progressOwnerLabel(code: CustomerProgressStep): PresentedProgressStep["ownerLabel"] {
+function progressOwnerLabel(
+  code: CustomerProgressStep,
+  position: ProgressPosition,
+  customerMustAct: boolean,
+): PresentedProgressStep["ownerLabel"] {
   switch (code) {
     case "INFORMATION":
     case "SERVICE_SETUP":
+      return position === "current" && !customerMustAct ? "ProfileRelaunch" : "Your step"
     case "HANDOVER":
       return "Your step"
     case "SUBMISSION":
@@ -233,9 +238,10 @@ function progressList(current: CustomerProgressStep, serviceTrack: string | unde
 export function presentProgress(
   status: CaseStatus,
   workStage: WorkStage,
-  options?: { serviceTrack?: string } & ProgressEvidence,
+  options?: { serviceTrack?: string; customerMustAct?: boolean } & ProgressEvidence,
 ): PresentedProgressStep[] | null {
   const serviceTrack = options?.serviceTrack
+  const customerMustAct = options?.customerMustAct === true
   const evidence = { outcomeCode: options?.outcomeCode, timeline: options?.timeline, packPublished: options?.packPublished }
   const current = customerProgressStep(status, workStage, serviceTrack, evidence)
   if (!current) return null
@@ -254,7 +260,7 @@ export function presentProgress(
       label: step.label,
       position,
       text: `${step.label}. ${state}.`,
-      ownerLabel: progressOwnerLabel(step.code),
+      ownerLabel: progressOwnerLabel(step.code, position, customerMustAct),
     }
   })
 }

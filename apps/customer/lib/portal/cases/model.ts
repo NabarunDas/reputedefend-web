@@ -87,7 +87,7 @@ export function caseTypeLabel(caseType: CaseType): string {
 
 export function serviceLabel(track: ServiceTrack): string | null {
   if (track === "GUIDED") return "Guided service"
-  if (track === "MANAGED") return "Managed service"
+  if (track === "MANAGED") return "Managed Review"
   return null
 }
 
@@ -211,7 +211,29 @@ export type DashboardHero = {
   href: string | null
   actionLabel: string | null
   businessName: string | null
+  badge: string | null
+  statusLine: string | null
+  kind: "action" | "setup" | "progress" | "pack" | "closed"
 }
+
+export function amountDueTodayLabel(attention: ReadonlyArray<{ code: AttentionCode }>): {
+  amount: string
+  due: boolean
+} {
+  const due = attention.some(item =>
+    item.code === "GUIDED_PAYMENT" || item.code === "INVOICE_PAYMENT" || item.code === "PAYMENT_RECOVERY",
+  )
+  return due ? { amount: "Due", due: true } : { amount: "£0.00", due: false }
+}
+
+function productKicker(row: CustomerCaseRow): string {
+  if (row.caseType === "REVIEW_PROTECTION" && row.serviceTrack === "MANAGED") return "Managed Review Protection"
+  if (row.caseType === "PROFILE_RECOVERY" && row.serviceTrack === "MANAGED") return "Managed Profile Recovery"
+  if (row.serviceTrack === "GUIDED") return row.caseType === "REVIEW_PROTECTION" ? "Guided Review" : "Guided Relaunch"
+  return caseTypeLabel(row.caseType)
+}
+
+const SETUP_ATTENTION = new Set<AttentionCode>(["SERVICE_AGREEMENT", "CASE_PERMISSION"])
 
 function packHref(reference: string) {
   return `/portal/cases/${reference}/documents`
@@ -254,6 +276,9 @@ function packReadyHero(row: CustomerCaseRow): DashboardHero {
     href: packHref(row.reference),
     actionLabel: "View and download pack",
     businessName: row.businessName,
+    badge: "Pack ready",
+    statusLine: "Your submission pack is ready to download.",
+    kind: "pack",
   }
 }
 
@@ -268,6 +293,25 @@ export function presentDashboardHero(rows: {
   if (attentionRow) {
     const presented = presentCase(attentionRow)
     const step = presented.attention[0]
+    const customerPaymentDue = attentionRow.attentionItems.some(item =>
+      item.code === "GUIDED_PAYMENT" || item.code === "INVOICE_PAYMENT" || item.code === "PAYMENT_RECOVERY",
+    )
+    const setupOnly = attentionRow.attentionItems.some(item => SETUP_ATTENTION.has(item.code))
+      && !attentionRow.attentionItems.some(item => item.code === "QUOTE_ACCEPTANCE" || item.code === "EVIDENCE_REQUIRED")
+      && !customerPaymentDue
+    if (setupOnly) {
+      return {
+        eyebrow: productKicker(attentionRow),
+        title: "We're setting up your service",
+        body: "Your quotation has been accepted. We'll let you know when your next action is ready.",
+        href: `/portal/cases/${presented.reference}/service`,
+        actionLabel: `Open service setup for ${presented.reference}`,
+        businessName: presented.businessName,
+        badge: "Service setup",
+        statusLine: "Quotation accepted. Awaiting service setup.",
+        kind: "setup",
+      }
+    }
     return {
       eyebrow: "Action needed",
       title: step?.label ?? "Open this case",
@@ -275,6 +319,9 @@ export function presentDashboardHero(rows: {
       href: step?.href ?? `/portal/cases/${presented.reference}`,
       actionLabel: step?.actionLabel ?? `View case ${presented.reference}`,
       businessName: presented.businessName,
+      badge: "Action needed",
+      statusLine: step?.label ?? "A step is waiting for you.",
+      kind: "action",
     }
   }
   const active = ordered.filter(isActiveCase)
@@ -282,12 +329,15 @@ export function presentDashboardHero(rows: {
   if (activePack) return packReadyHero(activePack)
   if (active[0]) {
     return {
-      eyebrow: "In progress",
-      title: "View case progress",
-      body: "Nothing is needed from you right now. ProfileRelaunch is working on this case.",
+      eyebrow: productKicker(active[0]),
+      title: "We're working on your case",
+      body: "Nothing is needed from you right now. We'll let you know when your next action is ready.",
       href: `/portal/cases/${active[0].reference}`,
       actionLabel: `View case ${active[0].reference}`,
       businessName: active[0].businessName,
+      badge: "In progress",
+      statusLine: "We'll let you know when the next action is ready.",
+      kind: "progress",
     }
   }
   const previous = ordered.filter(row => !isActiveCase(row))
@@ -305,6 +355,9 @@ export function presentDashboardHero(rows: {
       href: `/portal/cases/${historical.reference}`,
       actionLabel: `View case ${historical.reference}`,
       businessName: historical.businessName,
+      badge: complete ? "Completed" : "Closed",
+      statusLine: complete ? "This case is complete." : "This case is no longer active.",
+      kind: "closed",
     }
   }
   return null

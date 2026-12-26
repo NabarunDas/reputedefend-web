@@ -20,7 +20,7 @@ describe("customer case presentation", () => {
     expect(caseTypeLabel("PROFILE_RECOVERY")).toBe("Profile Recovery")
     expect(caseTypeLabel("REVIEW_PROTECTION")).toBe("Review Protection")
     expect(serviceLabel("GUIDED")).toBe("Guided service")
-    expect(serviceLabel("MANAGED")).toBe("Managed service")
+    expect(serviceLabel("MANAGED")).toBe("Managed Review")
     expect(serviceLabel("UNDECIDED")).toBeNull()
   })
 
@@ -100,7 +100,7 @@ describe("customer case presentation", () => {
     const presented = presentCase({ ...base, serviceTrack: "MANAGED", attentionItems: [{ code: "QUOTE_ACCEPTANCE", expiresAt: due }] })
     expect(presented).toMatchObject({
       caseTypeLabel: "Profile Recovery",
-      serviceLabel: "Managed service",
+      serviceLabel: "Managed Review",
       statusLabel: "Action needed",
       startedLabel: "Started 8 October 2026",
     })
@@ -132,12 +132,25 @@ describe("customer case presentation", () => {
       attention: [],
       recent: [closed, active],
       publishedPackRefs: new Set(["PR-26-ABCDEF"]),
-    })).toMatchObject({ title: "View case progress", href: "/portal/cases/PR-26-NEWCASE" })
+    })).toMatchObject({ title: "We're working on your case", href: "/portal/cases/PR-26-NEWCASE" })
     expect(presentDashboardHero({
       attention: [{ ...active, attentionItems: [{ code: "EVIDENCE_REQUIRED", dueAt: "2026-10-20T12:00:00.000Z" }] }],
       recent: [closed],
       publishedPackRefs: new Set(["PR-26-ABCDEF"]),
     })?.title).toBe("Upload evidence")
+    expect(presentDashboardHero({
+      attention: [{
+        ...base,
+        caseType: "REVIEW_PROTECTION",
+        serviceTrack: "MANAGED",
+        attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }],
+      }],
+      recent: [],
+    })).toMatchObject({
+      title: "We're setting up your service",
+      badge: "Service setup",
+      statusLine: "Quotation accepted. Awaiting service setup.",
+    })
     expect(presentDashboardHero({
       attention: [],
       recent: [{ ...closed, status: "CANCELLED" }],

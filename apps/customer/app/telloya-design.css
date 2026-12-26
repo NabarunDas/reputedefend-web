@@ -1,7 +1,9 @@
 /* Telloya customer shell. Layout follows the owner visual reference. */
 
 .customer-header.is-telloya-app,
-.customer-header.is-telloya-app.is-stuck {
+.customer-header.is-telloya-app.is-stuck,
+.customer-header.is-recovery-app,
+.customer-header.is-recovery-app.is-stuck {
   min-height: 72px;
   background: #092e25;
   border-bottom: 0;
@@ -9,12 +11,14 @@
   backdrop-filter: none;
 }
 
-.customer-header.is-telloya-app .customer-header-inner {
+.customer-header.is-telloya-app .customer-header-inner,
+.customer-header.is-recovery-app .customer-header-inner {
   min-height: 72px;
   width: min(100% - 48px, 1440px);
 }
 
-.customer-header.is-telloya-app .ty-brand {
+.customer-header.is-telloya-app .ty-brand,
+.customer-header.is-recovery-app .ty-brand {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -26,6 +30,11 @@
   width: 132px;
   height: auto;
   mix-blend-mode: screen;
+}
+
+.customer-header.is-recovery-app .recovery-app-lockup {
+  width: 168px;
+  height: auto;
 }
 
 .customer-header.is-telloya-app .ty-brand small {
@@ -706,4 +715,73 @@ body:has(.telloya-app) {
 .telloya-app .payments-page section {
   padding: 8px 16px 12px;
   margin-bottom: 12px;
+}
+
+.customer-header.is-recovery-app .telloya-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.customer-header.is-recovery-app .portal-switch-button,
+.customer-header.is-recovery-app .portal-switch-button:hover,
+.customer-header.is-recovery-app .portal-switch-button:focus-visible,
+.customer-header.is-recovery-app .portal-switch-button[aria-expanded="true"],
+.customer-header.is-recovery-app .products-account-trigger,
+.customer-header.is-recovery-app .products-account-trigger:hover,
+.customer-header.is-recovery-app .products-account-trigger:focus-visible {
+  min-height: 36px;
+  color: #f4f6f2;
+  border: 1px solid rgba(244, 246, 242, 0.34);
+  background: rgba(244, 246, 242, 0.1);
+  box-shadow: none;
+}
+
+.recovery-home-banner {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 8px;
+  min-height: 148px;
+  margin: 0 0 22px;
+  padding: 28px 32px;
+  border-radius: 22px;
+  color: #f4f6f2;
+  background: linear-gradient(165deg, #092e25 0%, #0d3f34 62%, #092e25 100%);
+}
+
+.recovery-home-banner h2 {
+  margin: 0;
+  color: #f4f6f2;
+  font-size: clamp(1.55rem, 2.2vw, 2.1rem);
+}
+
+.recovery-home-banner p { margin: 0; }
+.recovery-home-banner .telloya-home-status { color: #d7e4dc; }
+.recovery-amount-zero { color: #086846; }
+.recovery-active-case {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0 22px;
+  padding: 18px 20px;
+  border: 1px solid #dfe6df;
+  border-radius: 18px;
+  background: #fff;
+}
+.recovery-active-case-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.recovery-active-case-head h3 { margin: 0; font-size: 1rem; }
+.recovery-home .telloya-metric { background: #fff; border: 1px solid #dfe6df; border-radius: 16px; }
+.recovery-home .telloya-metric dt { margin: 0; color: #5b6d64; font-size: 13px; font-weight: 500; }
+.recovery-home .telloya-metric dd { margin: 0.2rem 0 0; font-size: 2rem; font-weight: 650; color: #142c25; }
+.recovery-home .portal-page-head { margin-bottom: 8px; }
+
+@media (max-width: 760px) {
+  .recovery-home-banner { padding: 22px 18px; min-height: 0; }
+  .customer-header.is-recovery-app .portal-switch-label-full { display: none; }
+  .customer-header.is-recovery-app .portal-switch-label-short { display: inline; }
 }

@@ -125,9 +125,10 @@ describe("shared portal product context", () => {
     nav.pathname = "/portal/payments"
     nav.search = "product=recovery"
     renderChrome(decision({ pathname: "/portal/payments", product: "recovery" }), <p>Billing</p>)
-    expect(screen.getByRole("link", { name: "Cases" })).toHaveAttribute("href", "/portal/cases")
+    expect(screen.getAllByRole("link", { name: "My cases" }).some(link => link.getAttribute("href") === "/portal/cases")).toBe(true)
     expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=recovery")
-    expect(document.querySelector(".telloya-sidebar")).toBeNull()
+    expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
+    expect(document.querySelector(".portal-bar")).toBeNull()
   })
 
   it("keeps the Telloya sidebar mounted when moving from Usage to Messages before the next server render", async () => {
@@ -164,7 +165,7 @@ describe("shared portal product context", () => {
     nav.search = ""
     const cases = decision({ pathname: "/portal/cases" })
     const { rerender } = renderChrome(cases, <p>Cases</p>)
-    expect(screen.getByRole("link", { name: "Cases" })).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "My cases" }).length).toBeGreaterThan(0)
 
     phase.mockResolvedValue({ phase: "operational", setupReferences: [], dashboardPreview: false })
     nav.pathname = "/portal/messages"
@@ -174,8 +175,8 @@ describe("shared portal product context", () => {
         <PortalChrome hub decision={cases}><p>Messages</p></PortalChrome>
       </PortalChromeProvider>,
     )
-    expect(screen.getByRole("link", { name: "Cases" })).toBeTruthy()
-    expect(document.querySelector(".telloya-sidebar")).toBeNull()
+    expect(screen.getAllByRole("link", { name: "My cases" }).length).toBeGreaterThan(0)
+    expect(document.getElementById("recovery-sidebar")).toBeTruthy()
     await waitFor(() => expect(screen.getAllByRole("link", { name: "Call history" }).length).toBeGreaterThan(0))
     expect(document.querySelector(".portal-bar")).toBeNull()
     expect(phase).toHaveBeenCalledTimes(1)

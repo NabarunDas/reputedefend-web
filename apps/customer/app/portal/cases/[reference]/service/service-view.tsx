@@ -135,6 +135,26 @@ export function ServiceView({ service }: { service: CustomerCaseService }) {
       </header>
       {notice ? <p className="service-notice" role="alert">{notice}</p> : null}
 
+      {service.quote?.status === "accepted" ? (
+        <section className="service-setup" aria-labelledby="setup-heading">
+          <h2 id="setup-heading">Service setup</h2>
+          <p>Quotation acceptance is the commercial decision. It is not case-management permission, Google Manager access, or service activation.</p>
+          <ul className="ty-ticks">
+            <li>Quotation and paid-service agreement accepted</li>
+            <li>
+              {service.serviceAgreement?.status === "accepted"
+                ? "Service agreement recorded"
+                : "Service agreement still required — this is a separate operational agreement, not the quotation wording you already accepted"}
+            </li>
+            <li>
+              {service.casePermission?.status === "accepted"
+                ? "Case-management permission recorded"
+                : "Case-management permission still required"}
+            </li>
+          </ul>
+        </section>
+      ) : null}
+
       <QuoteSection
         reference={item.reference}
         businessName={item.businessName}
@@ -253,12 +273,24 @@ function QuoteSection({
             </p>
           ) : null}
           {agreementReady(quote) ? (
-            <PaidServiceAgreementDocument
-              version={quote.commercialAgreementVersion}
-              hash={quote.commercialAgreementHash}
-              body={quote.commercialAgreementBody}
-              heading="h3"
-            />
+            quote.status === "accepted" ? (
+              <details className="quotation-agreement">
+                <summary>Full paid-service agreement already accepted with this quotation</summary>
+                <PaidServiceAgreementDocument
+                  version={quote.commercialAgreementVersion}
+                  hash={quote.commercialAgreementHash}
+                  body={quote.commercialAgreementBody}
+                  heading="h3"
+                />
+              </details>
+            ) : (
+              <PaidServiceAgreementDocument
+                version={quote.commercialAgreementVersion}
+                hash={quote.commercialAgreementHash}
+                body={quote.commercialAgreementBody}
+                heading="h3"
+              />
+            )
           ) : null}
           {quote.paymentNext ? (
             <p className={styles.next}>

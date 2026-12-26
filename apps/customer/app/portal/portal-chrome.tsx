@@ -13,6 +13,7 @@ import { SignOutButton } from "./sign-out-button"
 import { loadTelloyaNavPhaseAction, type TelloyaNavState } from "./telloya/telloya-phase-action"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/telloya-nav"
+import { RecoveryNav, RecoveryTabBar } from "./recovery/recovery-nav"
 import { useAdoptPortalChrome, usePortalChromeMemory } from "./portal-chrome-provider"
 
 function telloyaVisualDestination(surface: string | null): string {
@@ -128,6 +129,7 @@ function PortalChromeFrame({
   const telloyaSetup = presentation.shellPath.startsWith("/portal/onboarding/setup")
   const telloyaShared = telloyaShell && isSharedPortalPath(presentation.shellPath)
   const telloyaApp = telloyaShell && (isTelloyaOperationalPath(presentation.shellPath) || telloyaSetup || telloyaShared)
+  const recoveryApp = shell === "recovery"
   const launcher = shell === "launcher"
   const offerProposal = pathname.startsWith("/portal/onboarding/offer/")
     || presentation.shellPath.startsWith("/portal/onboarding/offer/")
@@ -176,20 +178,21 @@ function PortalChromeFrame({
   }, [presentation.pendingVerification, adopt, pathname, requested])
 
   const [menuPath, setMenuPath] = useState<string | null>(null)
-  const open = telloyaApp && menuPath === pathname
+  const productApp = telloyaApp || recoveryApp
+  const open = productApp && menuPath === pathname
   const narrow = useNarrowDrawer()
   const toggleRef = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLElement>(null)
   const returnFocus = useRef(false)
 
   useEffect(() => {
-    if (!telloyaApp) return
+    if (!productApp) return
     document.body.classList.toggle("telloya-nav-open", open)
     return () => document.body.classList.remove("telloya-nav-open")
-  }, [open, telloyaApp])
+  }, [open, productApp])
 
   useEffect(() => {
-    if (!open || !narrow || !telloyaApp) return
+    if (!open || !narrow || !productApp) return
     const sidebar = sidebarRef.current
     const focusable = "a[href], button:not([disabled]), summary, input:not([disabled]), select:not([disabled]), textarea:not([disabled])"
     const drawerControls = () => {
@@ -234,7 +237,7 @@ function PortalChromeFrame({
       document.removeEventListener("keydown", onKey)
       document.removeEventListener("focusin", onFocusIn)
     }
-  }, [open, narrow, telloyaApp])
+  }, [open, narrow, productApp])
 
   useEffect(() => {
     if (open || !returnFocus.current) return
@@ -247,19 +250,24 @@ function PortalChromeFrame({
     setMenuPath(null)
   }
 
-  if (telloyaApp) {
+  if (productApp) {
     const backgroundInert = narrow && open ? true : undefined
+    const sidebarId = telloyaApp ? "telloya-sidebar" : "recovery-sidebar"
     return (
       <TelloyaPhaseProvider initial={navState}>
         <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
         <div className="telloya-app-bar" inert={backgroundInert}>
-          <Image className="telloya-app-logo" src="/brand/telloya-connected-t-lockup.webp" alt="Telloya" width={132} height={36} priority />
+          {telloyaApp ? (
+            <Image className="telloya-app-logo" src="/brand/telloya-connected-t-lockup.webp" alt="Telloya" width={132} height={36} priority />
+          ) : (
+            <Image className="telloya-app-logo recovery-app-logo" src="/brand/profile-relaunch-logo-light.png" alt="ProfileRelaunch" width={168} height={39} priority />
+          )}
           <button
             ref={toggleRef}
             type="button"
             className="telloya-nav-toggle"
             aria-expanded={open}
-            aria-controls="telloya-sidebar"
+            aria-controls={sidebarId}
             onClick={() => (open ? closeMenu(true) : setMenuPath(pathname))}
           >
             {open ? "Close" : "Menu"}
@@ -278,18 +286,22 @@ function PortalChromeFrame({
         ) : null}
         <aside
           ref={sidebarRef}
-          id="telloya-sidebar"
+          id={sidebarId}
           className="telloya-sidebar"
           inert={narrow && !open ? true : undefined}
           aria-hidden={narrow && !open ? true : undefined}
         >
-          <TelloyaNav onNavigate={() => closeMenu(false)} />
+          {telloyaApp
+            ? <TelloyaNav onNavigate={() => closeMenu(false)} />
+            : <RecoveryNav onNavigate={() => closeMenu(false)} />}
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
-        <TelloyaTabBar
-          onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))}
-        />
+        {telloyaApp ? (
+          <TelloyaTabBar onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))} />
+        ) : (
+          <RecoveryTabBar onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))} />
+        )}
         </div>
       </TelloyaPhaseProvider>
     )

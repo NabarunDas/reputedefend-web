@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { chromeRequestedProduct, mergePortalChromeDecision, presentPortalChrome, sharedLinkProduct, telloyaWorkspaceChrome, type PortalChromeDecision } from "./chrome-presentation"
+import { chromeRequestedProduct, mergePortalChromeDecision, presentPortalChrome, recoveryWorkspaceChrome, sharedLinkProduct, telloyaWorkspaceChrome, type PortalChromeDecision } from "./chrome-presentation"
 
 function decision(patch: Partial<PortalChromeDecision> = {}): PortalChromeDecision {
   return {
@@ -27,6 +27,12 @@ describe("portal chrome presentation", () => {
     expect(telloyaWorkspaceChrome("/portal/onboarding", "telloya", false)).toBe(true)
     expect(telloyaWorkspaceChrome("/portal/onboarding/offer/VC-26-W6WUPJ", null, false)).toBe(false)
     expect(telloyaWorkspaceChrome("/portal/onboarding/offer/VC-26-W6WUPJ", "telloya", false)).toBe(true)
+    expect(recoveryWorkspaceChrome("/portal/recovery", null)).toBe(true)
+    expect(recoveryWorkspaceChrome("/portal/cases", null)).toBe(true)
+    expect(recoveryWorkspaceChrome("/portal/permissions", null)).toBe(true)
+    expect(recoveryWorkspaceChrome("/portal/payments", "recovery")).toBe(true)
+    expect(recoveryWorkspaceChrome("/portal/payments", "telloya")).toBe(false)
+    expect(recoveryWorkspaceChrome("/portal/account", null)).toBe(false)
   })
 
   it("uses the loaded offer product when a Telloya proposal URL has no query", () => {

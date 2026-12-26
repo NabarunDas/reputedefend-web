@@ -80,11 +80,6 @@ function PriceSnapshot() {
           </ul>
         </div>
       ))}
-      <p className={s.visualGuard}>
-        <span>{pricingVisual.guard.name}</span>
-        <strong>{pricingVisual.guard.figure}</strong>
-        <em>{pricingVisual.guard.cadence}</em>
-      </p>
     </figure>
   )
 }

@@ -19,11 +19,11 @@ export const homepageHero = {
   eyebrow: brandTagline,
   titleLines: ["Google Business Profile Recovery", "& Review Support"] as const,
   lead:
-    "A suspended profile or a suspicious review can leave you unsure what to do next. We help you understand the problem and prepare your next step. If your profile is running smoothly, Relaunch Guard helps you keep an eye on it.",
+    "A suspended profile or a suspicious review can leave you unsure what to do next. We help you understand the problem and prepare your next step. You choose Guided or Managed support only after we recommend a route — submitting an enquiry does not create a paid order.",
   primaryCta: "Start your assessment",
   primaryHref: "/get-help",
-  secondaryCta: "Explore monitoring",
-  secondaryHref: "/relaunch-guard",
+  secondaryCta: "How it works",
+  secondaryHref: "/how-it-works",
   supportLine: "Human-reviewed • Evidence-led • Clear next steps",
 } as const
 
@@ -53,9 +53,8 @@ export const homepageProblems = {
 
 export const homepageServices = {
   eyebrow: "What we do",
-  title: "Help with profile problems, reviews and everyday monitoring.",
-  lead:
-    "Need help with an existing problem? Start with Profile Recovery or Review Protection. If you want us to check a profile that is running normally, explore Relaunch Guard below.",
+  title: "Help with profile problems and reviews.",
+  lead: "Need help with an existing problem? Start with Profile Recovery or Review Protection.",
   profile: {
     kicker: "Service 01",
     title: "Profile Recovery",
@@ -91,8 +90,7 @@ export const homepageServices = {
 export const homepageProcess = {
   eyebrow: "How it works",
   title: "A short, clear path from what happened to how you proceed.",
-  lead:
-    "You can attempt Google's process yourself. Paying for support is about reducing confusion: understanding what actually happened, avoiding unnecessary profile changes, presenting relevant evidence clearly, and choosing the correct route rather than repeating unsupported attempts.",
+  lead: "Paying for support is about reducing confusion: understanding what happened, presenting relevant evidence, and choosing the correct route.",
   moreHref: "/how-it-works",
   moreCta: "See exactly how it works",
   steps: [
@@ -152,11 +150,6 @@ export const homepagePricingPreview = {
       figure: managedRelaunch.detail ?? "£0 today",
       detail: "Success fee only when the defined successful outcome is achieved.",
     },
-    {
-      label: "Relaunch Guard",
-      figure: `${guardPrice}/month`,
-      detail: "Per location. Two manual checks a day.",
-    },
   ],
   note: pricingNote,
   primaryCta: "View pricing",
@@ -167,7 +160,7 @@ export const homepagePricingPreview = {
 
 export const homepageGuard = {
   eyebrow: "Relaunch Guard",
-  title: "Your profile is running smoothly. Let’s help you keep an eye on it.",
+  title: "Profile monitoring is not currently available.",
   lead:
     "We manually check your Google Business Profile and reviews each morning and evening, UK time, including weekends and bank holidays. If we spot a concerning change, we review it and email you with what we found and what to do next.",
   points: [
@@ -178,7 +171,9 @@ export const homepageGuard = {
   price: `${guardPrice} per month, per location`,
   boundary:
     "Monitoring does not prevent suspensions or guarantee instant detection. Help with an appeal or review challenge is a separate service, with any fee agreed before work starts.",
-  cta: "Explore Relaunch Guard",
+  availability:
+    "Relaunch Guard is currently unavailable for new customers. Existing contractual entitlements are unchanged.",
+  cta: "Read about Relaunch Guard",
   href: "/relaunch-guard",
 } as const
 
@@ -226,7 +221,7 @@ export const homepageFaqs = [
   },
   {
     q: "What is Guided vs Managed?",
-    a: "Guided means we prepare it and you submit it. Managed means you authorise us and we manage the case. Both start with the same human assessment. The fee model differs: Guided is an upfront fee; Managed is £0 today, with a success fee only if the defined successful outcome is achieved.",
+    a: "Guided means we prepare it and you submit it. Managed means you authorise us and we manage the case. Both start with the same human assessment. The fee model differs: Guided is an upfront fee; Managed is £0 today, with a success fee only on qualifying success under the service terms.",
   },
   {
     q: `Is ${brandName} affiliated with Google?`,
@@ -234,11 +229,11 @@ export const homepageFaqs = [
   },
   {
     q: "How much does support cost?",
-    a: `${pricingLabel}: Guided Profile Recovery is ${guidedRelaunch.price} ${guidedRelaunch.cadence}; Guided Review Protection is ${guidedReview.price} ${guidedReview.cadence}. Managed Profile Recovery is ${managedRelaunch.price} ${managedRelaunch.cadence} (${managedRelaunch.detail}); Managed Review Protection is ${managedReview.price} ${managedReview.cadence} (${managedReview.detail}). Relaunch Guard costs ${guardPrice} per month, per location. Google makes final platform decisions. ${customerPriceLine} ${customerPriceBoundary}`,
+    a: `${pricingLabel}: Guided Relaunch is ${guidedRelaunch.price} ${guidedRelaunch.cadence}; Guided Review is ${guidedReview.price} ${guidedReview.cadence}. Managed Relaunch is ${managedRelaunch.price} on qualifying success (${managedRelaunch.detail}); Managed Review is ${managedReview.price} on qualifying success (${managedReview.detail}). Google makes final platform decisions. ${customerPriceLine} ${customerPriceBoundary}`,
   },
   {
     q: "Can I use Relaunch Guard without a recovery case?",
-    a: "Yes. Relaunch Guard is available for a profile that is running normally, even if you have never used our other services. Before monitoring starts, we confirm your permission, verify Manager access and check the profile’s starting condition. We then arrange payment and confirm activation. Sending a setup request does not start monitoring or take payment.",
+    a: "Relaunch Guard monitoring is currently unavailable for new customers. Existing subscriptions and any separately agreed monitoring period continue under their existing terms. An enquiry does not start monitoring, take payment or create a paid order.",
   },
 ] as const
 

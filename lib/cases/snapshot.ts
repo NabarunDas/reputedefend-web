@@ -1,7 +1,9 @@
 import {
   isCaseService,
   isEnquirySource,
+  parseSupportModelParam,
   type EnquiryInput,
+  type SupportModel,
 } from "@/lib/enquiry"
 
 export type IntakeSnapshot = {
@@ -18,6 +20,7 @@ export type IntakeSnapshot = {
   informationAccurate: boolean
   privacyAccepted: boolean
   source: EnquiryInput["source"]
+  supportModel: SupportModel
 }
 
 export function buildIntakeSnapshot(data: EnquiryInput): IntakeSnapshot {
@@ -35,6 +38,7 @@ export function buildIntakeSnapshot(data: EnquiryInput): IntakeSnapshot {
     informationAccurate: data.informationAccurate,
     privacyAccepted: data.privacyAccepted,
     source: data.source,
+    supportModel: parseSupportModelParam(data.supportModel ?? ""),
   }
 }
 
@@ -80,6 +84,7 @@ export function parseIntakeSnapshot(value: unknown): IntakeSnapshot | null {
     informationAccurate: raw.informationAccurate === true,
     privacyAccepted: raw.privacyAccepted === true,
     source,
+    supportModel: parseSupportModelParam(asOptionalString(raw.supportModel)),
   }
 }
 

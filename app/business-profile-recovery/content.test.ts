@@ -52,6 +52,8 @@ describe("Profile Recovery page copy", () => {
     expect(recoveryModels.guided.line).toBe("We prepare it. You submit it.")
     expect(recoveryModels.managed.price).toBe(managed.price)
     expect(recoveryModels.managed.today).toBe("£0 today")
+    expect(recoveryModels.guided.cta).toBe("Start Guided Recovery assessment")
+    expect(recoveryModels.managed.cta).toBe("Start Managed Recovery assessment")
     expect(recoveryModels.managed.line).toBe("You authorise us. We manage the case.")
     expect(recoveryModels.managed.copy.toLowerCase()).toContain("agreed case work")
     expect(copy).not.toContain("£399")

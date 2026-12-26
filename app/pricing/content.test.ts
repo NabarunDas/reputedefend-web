@@ -11,6 +11,10 @@ import {
   pricingGuardHref,
   pricingHelpHref,
   pricingHero,
+  pricingGuidedRecoveryHref,
+  pricingGuidedReviewHref,
+  pricingManagedRecoveryHref,
+  pricingManagedReviewHref,
   pricingRecovery,
   pricingRecoveryHref,
   pricingReview,
@@ -66,21 +70,21 @@ describe("Pricing page copy", () => {
     expect(pricingHero.primaryCta).toBe("Start your assessment")
     expect(pricingHero.primaryHref).toBe("/get-help")
     expect(pricingHelpHref).toBe("/get-help")
-    expect(pricingHero.secondaryCta).toBe("Explore monitoring")
-    expect(pricingHero.secondaryHref).toBe("/relaunch-guard")
+    expect(pricingHero.secondaryCta).toBe("How it works")
+    expect(pricingHero.secondaryHref).toBe("/how-it-works")
     expect(pricingGuardHref).toBe("/relaunch-guard")
     expect(pricingClose.primaryHref).toBe("/get-help")
     expect(pricingClose.secondaryHref).toBe("/how-it-works")
     expect(pricingHero.supportLine).toBe("Prices in GBP • Clear fees • No obligation to proceed")
     expect(pricingHero.lead).toContain("start with an assessment")
-    expect(pricingHero.lead).toContain("Relaunch Guard monitoring on its own")
+    expect(pricingHero.lead).not.toContain("new online setup is not currently available")
     expect(pricingTrustStrip[0]).toBe("Clear service options")
     expect(pricingStart.eyebrow).toBe("For profile and review problems")
     expect(pricingVisual.assessment.label).toBe("For profile and review problems")
     expect(pricingVisual.assessment.note).toBe("We review the problem before you choose paid case support.")
-    expect(pricingVisual.ariaLabel).toBe("Prices for Profile Recovery, Review Protection and Relaunch Guard")
+    expect(pricingVisual.ariaLabel).toBe("Prices for Profile Recovery and Review Protection")
     expect(pricingSeo.description).toBe(
-      "Compare Profile Recovery, Review Protection and Relaunch Guard monitoring. See what each service includes, what it costs and when you pay. Prices shown in GBP.",
+      "Compare Profile Recovery and Review Protection. See what each service includes, what it costs and when you pay. Prices shown in GBP.",
     )
   })
 
@@ -94,9 +98,9 @@ describe("Pricing page copy", () => {
     expect(pricingRecovery.managed.today).toBe("£0 today")
     expect(pricingRecovery.managed.cadence).toBe("on successful restoration")
     expect(pricingRecovery.managed.line).toBe("You authorise us. We manage the case.")
-    expect(pricingRecovery.guided.href).toBe("/get-help?service=profile-recovery")
+    expect(pricingRecovery.guided.href).toBe(pricingGuidedRecoveryHref)
     expect(pricingRecoveryHref).toBe("/get-help?service=profile-recovery")
-    expect(pricingRecovery.managed.href).toBe(pricingRecoveryHref)
+    expect(pricingRecovery.managed.href).toBe(pricingManagedRecoveryHref)
   })
 
   it("locks Review Protection Guided £59 and Managed £149 with £0 today", () => {
@@ -108,9 +112,9 @@ describe("Pricing page copy", () => {
     expect(pricingReview.managed.today).toBe("£0 today")
     expect(pricingReview.managed.cadence).toBe("on successful removal")
     expect(pricingReview.managed.line).toBe("You authorise us. We manage the case.")
-    expect(pricingReview.guided.href).toBe("/get-help?service=review")
+    expect(pricingReview.guided.href).toBe(pricingGuidedReviewHref)
     expect(pricingReviewHref).toBe("/get-help?service=review")
-    expect(pricingReview.managed.href).toBe(pricingReviewHref)
+    expect(pricingReview.managed.href).toBe(pricingManagedReviewHref)
   })
 
   it("uses the shared Guard price and sends Guard links to the sales page", () => {
@@ -120,13 +124,13 @@ describe("Pricing page copy", () => {
     expect(pricingGuard.spoken).toBe(`${guardPrice} per month, per location.`)
     expect(pricingGuard.kicker).toBe("Profile and review monitoring")
     expect(pricingGuard.title).toBe("Monitoring for your Google Business Profile")
-    expect(pricingGuard.lead).toContain("Our team checks")
+    expect(pricingGuard.lead).toContain("When monitoring is active")
     expect(pricingGuard.points[0]).toBe("Two manual checks a day")
     expect(pricingGuard.supporting).toContain("not continuous")
     expect(pricingVisual.guard.figure).toBe(`${guardPrice}/month`)
     expect(pricingVisual.guard.cadence).toBe("Per location")
-    expect(pricingTiming.items[2].title).toBe(`${guardPrice} per month, per location`)
-    expect(pricingTiming.items[2].copy).toContain("Sending a setup request does not take payment")
+    expect(pricingTiming.items).toHaveLength(2)
+    expect(pricingTiming.items[1].title).toBe("£0 today")
     expect(copy).toContain(`${guardPrice}/month`)
     expect(copy).not.toContain("/month/location")
     expect(copy.toLowerCase()).not.toContain("30 days free")
@@ -135,7 +139,7 @@ describe("Pricing page copy", () => {
     expect(pricingGuard.cta).toBe("Explore Relaunch Guard")
     expect(pricingGuard.secondaryCta).toBe("Get help with an existing problem")
     expect(pricingGuard.secondaryHref).toBe("/get-help")
-    expect(pricingHero.secondaryHref).toBe("/relaunch-guard")
+    expect(pricingHero.secondaryHref).toBe("/how-it-works")
   })
 
   it("explains Guided vs Managed, success-fee timing and assessment-first value", () => {
@@ -156,19 +160,17 @@ describe("Pricing page copy", () => {
 
   it("keeps included Guard optional, discount exclusions visible and Guard FAQs sourced", () => {
     const included = faq("Is Relaunch Guard included?")
-    expect(included.a).toContain(`${guardOffer.includedRecoveryDays} days of Guard`)
-    expect(included.a).toContain("The period starts when monitoring is activated")
-    expect(included.a).toContain("paid monitoring starts only if you choose to continue")
-    expect(included.a).toContain("does not apply to Guided recovery or review services")
+    expect(included.a).toContain("currently unavailable for new customers")
+    expect(included.a).toContain(`${guardOffer.includedRecoveryDays}-day period cannot be started`)
+    expect(included.a).toContain("already have a separately agreed included period")
 
     const subscription = faq("Is Relaunch Guard a subscription?")
-    expect(subscription.a).toBe(
-      `Yes. Guard costs ${guardPrice} per month, per location. You can subscribe without a recovery or review case. We confirm your permission, Manager access and the profile’s starting condition before arranging payment and confirming activation.`,
-    )
+    expect(subscription.a).toContain(`${guardPrice} per month, per location`)
+    expect(subscription.a).toContain("New online Guard purchases and setup are not currently available")
 
     const discount = faq("Do Guard members receive a discount on case work?")
     expect(discount.a).toContain(`${guardOffer.managedDiscountPercent}% off`)
-    expect(discount.a).toContain("pre-existing problems are excluded")
+    expect(discount.a.toLowerCase()).toContain("pre-existing problems are excluded")
     expect(discount.a).toContain("does not apply to Guided support, Guard subscriptions, custom or bulk quotations")
     expect(discount.a).toContain(`included ${guardOffer.includedRecoveryDays}-day period`)
     expect(discount.a).toContain("It cannot be combined with another offer")

@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { pricingGroups } from "@/lib/pricing"
 import { guardOffer, guardPrice } from "@/lib/guard-offer"
-import { termsPricing, termsSeo } from "./content"
+import { termsPricing, termsSeo, termsUpdated } from "./content"
 
 const copy = JSON.stringify({ termsPricing, termsSeo }).toLowerCase()
 const recoveryGuided = pricingGroups[0].items[0]
@@ -13,6 +14,8 @@ const guard = pricingGroups[2].items[0]
 describe("Terms commercial copy", () => {
   it("no longer claims the website does not publish a price list", () => {
     expect(copy).not.toContain("does not publish a price list")
+    expect(termsUpdated).toBe("25 December 2026")
+    expect(readFileSync(new URL("./page.tsx", import.meta.url), "utf8")).toContain("updated={termsUpdated}")
     expect(termsPricing.intro).toBe(
       "This website publishes prices for the service options below. Publishing those prices does not take payment or activate a service. The website does not currently process checkout.",
     )

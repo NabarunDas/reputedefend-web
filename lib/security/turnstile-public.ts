@@ -23,10 +23,13 @@ export const TURNSTILE_ACTIONS = {
   customerLoginResend: "customer_login_resend",
   customerInvite: "customer_invite",
   customerInviteResend: "customer_invite_resend",
+  marketingEnquiry: "marketing_enquiry",
+  marketingContact: "marketing_contact",
+  marketingCaseIntake: "marketing_case_intake",
 } as const
 
 export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[keyof typeof TURNSTILE_ACTIONS]
-export type TurnstileApp = "telloya" | "admin" | "customer"
+export type TurnstileApp = "telloya" | "admin" | "customer" | "marketing"
 
 export const TURNSTILE_ACTIONS_BY_APP: Record<TurnstileApp, readonly TurnstileAction[]> = {
   telloya: [TURNSTILE_ACTIONS.telloyaEnquiry, TURNSTILE_ACTIONS.telloyaDemo],
@@ -37,6 +40,23 @@ export const TURNSTILE_ACTIONS_BY_APP: Record<TurnstileApp, readonly TurnstileAc
     TURNSTILE_ACTIONS.customerInvite,
     TURNSTILE_ACTIONS.customerInviteResend,
   ],
+  marketing: [
+    TURNSTILE_ACTIONS.marketingEnquiry,
+    TURNSTILE_ACTIONS.marketingContact,
+    TURNSTILE_ACTIONS.marketingCaseIntake,
+  ],
+}
+
+/** ProfileRelaunch public forms. Telloya, Admin and Customer keep their own actions. */
+export function marketingTurnstileAction(source: "homepage" | "contact" | "get-help"): TurnstileAction {
+  switch (source) {
+    case "contact":
+      return TURNSTILE_ACTIONS.marketingContact
+    case "get-help":
+      return TURNSTILE_ACTIONS.marketingCaseIntake
+    case "homepage":
+      return TURNSTILE_ACTIONS.marketingEnquiry
+  }
 }
 
 /**

@@ -8,7 +8,6 @@ import {
   PricingClose,
   PricingCompare,
   PricingFaq,
-  PricingGuard,
   PricingHero,
   PricingRecovery,
   PricingReviewPlans,
@@ -42,7 +41,6 @@ export default function PricingPage() {
       <PricingCompare />
       <PricingSuccess />
       <PricingTiming />
-      <PricingGuard />
       <PricingClarity />
       <PricingFaq />
       <PricingClose />

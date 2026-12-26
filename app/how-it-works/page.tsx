@@ -9,7 +9,6 @@ import {
   HowChoice,
   HowClose,
   HowFaq,
-  HowGuard,
   HowHero,
   HowOutcomes,
   HowPaths,
@@ -40,15 +39,14 @@ export default function HowItWorksPage() {
       <HowHero />
       <HowTrustStrip />
       <HowStart />
+      <HowChoice />
+      <HowPricing />
       <HowSend />
       <HowAssess />
       <HowOutcomes />
       <HowValue />
-      <HowChoice />
       <HowAuth />
       <HowPaths />
-      <HowPricing />
-      <HowGuard />
       <HowTimeline />
       <HowFaq />
       <HowClose />

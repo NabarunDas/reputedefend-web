@@ -36,6 +36,7 @@ describe("buildIntakeSnapshot", () => {
       informationAccurate: true,
       privacyAccepted: true,
       source: "get-help",
+      supportModel: "",
     })
     expect(JSON.stringify(snapshot)).not.toMatch(/companyFax|honeypot|RESEND|SUPABASE|apiKey|secret/i)
     expect(snapshot).not.toHaveProperty("companyFax")

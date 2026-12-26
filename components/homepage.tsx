@@ -262,6 +262,7 @@ export function HomeGuard() {
         <Eyebrow>{homepageGuard.eyebrow}</Eyebrow>
         <h2 id="guard-title">{homepageGuard.title}</h2>
         <p>{homepageGuard.lead}</p>
+        <p className={styles.guardBoundary}>{homepageGuard.availability}</p>
         <p className={styles.guardBoundary}>{homepageGuard.boundary}</p>
         <Link className={styles.textLink} href={homepageGuard.href}>
           {homepageGuard.cta}
@@ -328,7 +329,7 @@ export function HomeFaq() {
   )
 }
 
-export function HomeConversion() {
+export function HomeConversion({ turnstile }: { turnstile?: { siteKey: string } }) {
   return (
     <section className={`${styles.conversionBand} ${styles.reveal}`} aria-labelledby="case-title">
       <div className={styles.conversion}>
@@ -354,7 +355,7 @@ export function HomeConversion() {
         </div>
         <div className={styles.formPanel}>
           <p className={styles.formIntro}>{homepageConversion.formIntro}</p>
-          <EnquiryForm caseMode source="homepage" submitLabel="Send a short note" />
+          <EnquiryForm caseMode source="homepage" submitLabel="Send a short note" turnstile={turnstile} />
         </div>
       </div>
     </section>

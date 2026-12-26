@@ -56,6 +56,8 @@ describe("Review Protection page copy", () => {
     expect(reviewModels.managed.price).toBe("£149")
     expect(reviewModels.managed.price).toBe(managed.price)
     expect(reviewModels.managed.today).toBe("£0 today")
+    expect(reviewModels.guided.cta).toBe("Start Guided Review assessment")
+    expect(reviewModels.managed.cta).toBe("Start Managed Review assessment")
     expect(reviewModels.managed.line).toBe("You authorise us. We manage the case.")
     expect(reviewModels.managed.copy).toContain("agreed review case work")
     expect(reviewModels.managed.copy).toContain("defined successful removal outcome")

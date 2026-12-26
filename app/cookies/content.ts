@@ -2,6 +2,8 @@ import { brandName } from "@/lib/brand"
 
 export const cookiesPrivacyHref = "/privacy"
 
+export const cookiesUpdated = "25 December 2026"
+
 export const cookiesSeo = {
   titlePage: "Cookies and analytics",
   description:
@@ -25,6 +27,7 @@ export const cookiesNecessary = {
   paragraphs: [
     "Necessary storage is used for basic site operation, security, and remembering your analytics choice where that is required. This category is always active because the website cannot function as a public information and enquiry site without it.",
     "The analytics preference is stored in your browser as a small first-party value named profilerelaunch:analytics-consent:v1. It records only whether analytics was accepted or rejected. It does not store your name, email, business, case type, profile URL, review URL or assessment details.",
+    "When CAPTCHA protection is enabled, Cloudflare Turnstile may set a challenge cookie so we can tell automated form submissions from people. That check is necessary security storage. It does not store your enquiry answers, case details, passwords or recovery codes.",
   ],
 } as const
 

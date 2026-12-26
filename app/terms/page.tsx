@@ -4,7 +4,7 @@ import { pageTitle } from "@/lib/brand"
 import { LegalCallout, LegalPage, type LegalSection } from "@/components/legal-page"
 import { hasLegalValue, legalIdentity, tradingAsLine } from "@/lib/legal"
 import { socialOpenGraph, socialTwitter } from "@/lib/social-metadata"
-import { termsHero, termsPricing, termsSeo } from "./content"
+import { termsHero, termsPricing, termsSeo, termsUpdated } from "./content"
 
 const title = pageTitle(termsSeo.titlePage)
 const description = termsSeo.description
@@ -178,6 +178,7 @@ export default function TermsPage() {
       lead={termsHero.lead}
       currentPath="/terms"
       sections={sections}
+      updated={termsUpdated}
     />
   )
 }

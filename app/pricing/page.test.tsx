@@ -55,19 +55,19 @@ describe("/pricing page", () => {
     )
   })
 
-  it("sends Guard journeys to /relaunch-guard and keeps case-service prices and links", () => {
+  it("keeps case-service prices and assessment links without a Guard promo band", () => {
     render(<PricingPage />)
-    expect(screen.getByRole("link", { name: "Explore monitoring" })).toHaveAttribute("href", "/relaunch-guard")
-    expect(screen.getByRole("link", { name: "Explore Relaunch Guard" })).toHaveAttribute("href", "/relaunch-guard")
-    expect(screen.getByRole("link", { name: "Get help with an existing problem" })).toHaveAttribute("href", "/get-help")
-    expect(document.querySelectorAll('a[href="/relaunch-guard"]')).toHaveLength(2)
-    expect(screen.getAllByRole("link", { name: "Start Recovery assessment" })[0]).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/how-it-works")
+    expect(screen.queryByRole("link", { name: "Explore Relaunch Guard" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Get help with an existing problem" })).not.toBeInTheDocument()
+    expect(document.querySelectorAll('a[href="/relaunch-guard"]')).toHaveLength(0)
+    expect(screen.getAllByRole("link", { name: "Start Guided Recovery assessment" })[0]).toHaveAttribute(
       "href",
-      "/get-help?service=profile-recovery",
+      "/get-help?service=profile-recovery&mode=guided",
     )
-    expect(screen.getAllByRole("link", { name: "Start Review assessment" })[0]).toHaveAttribute(
+    expect(screen.getAllByRole("link", { name: "Start Guided Review assessment" })[0]).toHaveAttribute(
       "href",
-      "/get-help?service=review",
+      "/get-help?service=review&mode=guided",
     )
     const copy = renderedCopy()
     expect(copy).toContain("£99")

@@ -19,6 +19,7 @@ export {
   TURNSTILE_TOKEN_FIELD,
   TURNSTILE_USER_MESSAGE,
   isTurnstileAction,
+  marketingTurnstileAction,
 } from "./turnstile-public"
 export type { TurnstileAction, TurnstileApp } from "./turnstile-public"
 
@@ -75,26 +76,41 @@ function parseHostnames(value: string) {
 }
 
 export function turnstileProtection(app: TurnstileApp, env: EnvMap = process.env): TurnstileProtection {
-  const values = app === "telloya"
-    ? {
+  let values: { enabled?: string; siteKey?: string; secret?: string; hostnames?: string }
+  switch (app) {
+    case "telloya":
+      values = {
         enabled: env.TELLOYA_TURNSTILE_ENABLED,
         siteKey: env.TELLOYA_TURNSTILE_SITE_KEY,
         secret: env.TELLOYA_TURNSTILE_SECRET_KEY,
         hostnames: env.TELLOYA_TURNSTILE_HOSTNAMES,
       }
-    : app === "admin"
-      ? {
-          enabled: env.ADMIN_TURNSTILE_ENABLED,
-          siteKey: env.ADMIN_TURNSTILE_SITE_KEY,
-          secret: env.ADMIN_TURNSTILE_SECRET_KEY,
-          hostnames: env.ADMIN_TURNSTILE_HOSTNAMES,
-        }
-      : {
-          enabled: env.CUSTOMER_TURNSTILE_ENABLED,
-          siteKey: env.CUSTOMER_TURNSTILE_SITE_KEY,
-          secret: env.CUSTOMER_TURNSTILE_SECRET_KEY,
-          hostnames: env.CUSTOMER_TURNSTILE_HOSTNAMES,
-        }
+      break
+    case "admin":
+      values = {
+        enabled: env.ADMIN_TURNSTILE_ENABLED,
+        siteKey: env.ADMIN_TURNSTILE_SITE_KEY,
+        secret: env.ADMIN_TURNSTILE_SECRET_KEY,
+        hostnames: env.ADMIN_TURNSTILE_HOSTNAMES,
+      }
+      break
+    case "customer":
+      values = {
+        enabled: env.CUSTOMER_TURNSTILE_ENABLED,
+        siteKey: env.CUSTOMER_TURNSTILE_SITE_KEY,
+        secret: env.CUSTOMER_TURNSTILE_SECRET_KEY,
+        hostnames: env.CUSTOMER_TURNSTILE_HOSTNAMES,
+      }
+      break
+    case "marketing":
+      values = {
+        enabled: env.MARKETING_TURNSTILE_ENABLED,
+        siteKey: env.MARKETING_TURNSTILE_SITE_KEY,
+        secret: env.MARKETING_TURNSTILE_SECRET_KEY,
+        hostnames: env.MARKETING_TURNSTILE_HOSTNAMES,
+      }
+      break
+  }
   if (trim(values.enabled) !== "true") return { status: "disabled" }
 
   const siteKey = trim(values.siteKey)

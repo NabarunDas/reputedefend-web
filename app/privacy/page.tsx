@@ -13,6 +13,9 @@ import {
   privacyHomepageFields,
   privacyMarketing,
   privacyMonitoringFields,
+  privacyAccounts,
+  privacyCaptcha,
+  privacyMonitoringAvailability,
   privacyNoPayment,
   privacyNoUpload,
   privacySeo,
@@ -79,6 +82,8 @@ const sections: LegalSection[] = [
           {privacyUses.map((item) => <li key={item}>{item}</li>)}
         </ul>
         <p>{privacyNoPayment}</p>
+        <p>{privacyAccounts}</p>
+        <p>{privacyMonitoringAvailability}</p>
         <p>{feeWording}</p>
       </>
     ),
@@ -120,7 +125,9 @@ const sections: LegalSection[] = [
     title: "Cookies, accounts and tracking",
     content: (
       <>
-        <p>This website does not use advertising cookies, session replay, heatmaps, Google Ads or social-media advertising tags. There is no account registration, customer dashboard or payment collection.</p>
+        <p>This website does not use advertising cookies, session replay, heatmaps, Google Ads or social-media advertising tags. There is no public account registration or payment collection on this marketing website.</p>
+        <p>{privacyAccounts}</p>
+        <p>{privacyCaptcha}</p>
         <p>If analytics is configured, a first-visit choice is shown so you can accept or reject it. Necessary storage can remember that choice. Typefaces used on the site are prepared during the website build and served from this site.</p>
       </>
     ),
@@ -130,13 +137,17 @@ const sections: LegalSection[] = [
     title: "Service providers",
     content: (
       <>
-        <p>ProfileRelaunch reviews the information you submit. We use Resend to send service emails, including internal notifications and customer confirmations where enabled.</p>
-        <p>When monitoring setup is available, we store setup requests and related customer, business and location details in Supabase. We also keep records of request activity and email delivery attempts so we can follow up and handle delivery problems.</p>
+        <p>ProfileRelaunch reviews the information you submit. We use Resend to send service emails, including customer confirmations.</p>
+        <p>Get Help assessments, homepage enquiries and contact messages may be stored with our database provider, Supabase, so we can review them and follow up. We also keep records of request activity and email delivery attempts so we can handle delivery problems.</p>
+        <p>Where a monitoring setup request is received, we store setup requests and related customer, business and location details in Supabase. New online Guard purchases and monitoring jobs are not currently enabled.</p>
+        <p>{privacyMonitoringAvailability}</p>
         <p>If Google Analytics is configured and you have accepted analytics, Google processes usage and technical information as the analytics provider. This notice does not invent processor contractual clauses.</p>
         <ul>
           {hasLegalValue(legalIdentity.hostingProvider) ? <li>Website hosting: {legalIdentity.hostingProvider}</li> : null}
           {hasLegalValue(legalIdentity.enquiryProcessorName) ? <li>Enquiry email delivery: {legalIdentity.enquiryProcessorName}</li> : null}
+          <li>Case and enquiry records: Supabase</li>
           <li>Monitoring setup records: Supabase</li>
+          <li>CAPTCHA challenge: Cloudflare Turnstile, when that protection is enabled</li>
           <li>Optional website analytics: Google Analytics 4, only if configured and accepted</li>
         </ul>
       </>
@@ -170,7 +181,7 @@ const sections: LegalSection[] = [
     title: "Security",
     content: (
       <>
-        <p>We take reasonable steps to protect information submitted through this website, including validation of submissions and measures intended to reduce automated abuse. No method of sending or storing information is completely secure, and we do not promise that a submission cannot be intercepted or misused.</p>
+        <p>We take reasonable steps to protect information submitted through this website, including validation of submissions, rate limiting and, when enabled, a CAPTCHA check before an enquiry is stored or notification email is sent. No method of sending or storing information is completely secure, and we do not promise that a submission cannot be intercepted or misused.</p>
       </>
     ),
   },

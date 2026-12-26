@@ -56,6 +56,15 @@ export const CONTACT_SUBJECTS = [
 
 export type ContactSubject = (typeof CONTACT_SUBJECTS)[number]["value"]
 
+export const SUPPORT_MODELS = ["guided", "managed", "unsure"] as const
+export type SupportModel = (typeof SUPPORT_MODELS)[number] | ""
+
+export const SUPPORT_MODEL_OPTIONS = [
+  { value: "guided", label: "Guided — we prepare it, you submit it" },
+  { value: "managed", label: "Managed — you authorise us to manage the case" },
+  { value: "unsure", label: "Not sure yet" },
+] as const
+
 export const enquiryLimits = {
   fullName: 100,
   email: 254,
@@ -69,6 +78,7 @@ export const enquiryLimits = {
   reviewUrl: 1000,
   details: 5000,
   source: 32,
+  supportModel: 16,
 } as const
 
 export type EnquiryInput = {
@@ -86,6 +96,7 @@ export type EnquiryInput = {
   informationAccurate: boolean
   privacyAccepted: boolean
   source: EnquirySource
+  supportModel?: SupportModel
 }
 
 export type EnquiryField = keyof EnquiryInput
@@ -128,6 +139,7 @@ const STRING_FIELDS = [
   "reviewUrl",
   "details",
   "source",
+  "supportModel",
   "companyFax",
 ] as const
 const BOOLEAN_FIELDS = ["informationAccurate", "privacyAccepted"] as const
@@ -168,6 +180,23 @@ export function parseServiceParam(value: string | string[] | undefined) {
 export function parseFormalCaseService(value: string | string[] | undefined): FormalCaseService | "" {
   const parsed = parseServiceParam(value)
   return isFormalCaseService(parsed) ? parsed : ""
+}
+
+export function isSupportModel(value: string): value is Exclude<SupportModel, ""> {
+  return (SUPPORT_MODELS as readonly string[]).includes(value)
+}
+
+export function parseSupportModelParam(value: string | string[] | undefined): SupportModel {
+  const raw = Array.isArray(value) ? value[0] : value
+  if (!raw) return ""
+  const normalised = raw.trim().toLowerCase()
+  return isSupportModel(normalised) ? normalised : ""
+}
+
+export function assessmentHref(service: "profile-recovery" | "review", mode?: SupportModel) {
+  const params = new URLSearchParams({ service })
+  if (mode === "guided" || mode === "managed") params.set("mode", mode)
+  return `/get-help?${params.toString()}`
 }
 
 export function showsBusinessProfileUrl(service: string) {
@@ -242,6 +271,7 @@ export function validateEnquiry(raw: unknown): EnquiryValidation {
     informationAccurate: asAccepted(input.informationAccurate),
     privacyAccepted: asAccepted(input.privacyAccepted),
     source,
+    supportModel: parseSupportModelParam(asString(input.supportModel)),
   }
 
   const errors = collectEnquiryErrors(data)
@@ -360,6 +390,7 @@ export function getCaseIntakeStepErrors(step: 1 | 2 | 3 | 4, values: Partial<Enq
     informationAccurate: values.informationAccurate === true,
     privacyAccepted: values.privacyAccepted === true,
     source: "get-help",
+    supportModel: parseSupportModelParam(values.supportModel ?? ""),
   }
 
   const all = collectEnquiryErrors(draft)

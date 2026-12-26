@@ -135,32 +135,8 @@ export function HowStart() {
               </li>
             ))}
           </ul>
+          <p className={s.soonNote}>{howStart.future.note}</p>
           <HelpLink>{howStart.live.cta}</HelpLink>
-        </article>
-        <article className={s.intakeSoon}>
-          <p className={s.statusSoon}>
-            {howStart.future.status}
-          </p>
-          <h3>{howStart.future.title}</h3>
-          <p>{howStart.future.copy}</p>
-          <ul>
-            {howStart.future.points.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          <div className={s.soonFooter}>
-            <p className={s.soonNote} id="google-connection-note">
-              {howStart.future.note}
-            </p>
-            <button
-              type="button"
-              className={s.connectDisabled}
-              disabled
-              aria-describedby="google-connection-note"
-            >
-              Connect Google
-            </button>
-          </div>
         </article>
       </div>
     </section>

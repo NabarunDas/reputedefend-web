@@ -1,3 +1,4 @@
+import { assessmentHref } from "@/lib/enquiry"
 import { pricingGroups, pricingLabel, pricingNote } from "@/lib/pricing"
 
 const reviewGroup = pricingGroups[1]
@@ -150,8 +151,8 @@ export const reviewModels = {
       "Professional response wording where appropriate",
       "You submit the challenge or report",
     ],
-    cta: "Choose Guided",
-    href: reviewHelpHref,
+    cta: "Start Guided Review assessment",
+    href: assessmentHref("review", "guided"),
   },
   managed: {
     name: "Managed Review",
@@ -169,8 +170,8 @@ export const reviewModels = {
       "You complete any owner-only step if required",
       "Success fee only on defined successful removal",
     ],
-    cta: "Start Managed assessment",
-    href: reviewHelpHref,
+    cta: "Start Managed Review assessment",
+    href: assessmentHref("review", "managed"),
   },
 } as const
 

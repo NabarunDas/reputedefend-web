@@ -17,6 +17,8 @@ describe("marketing customer portal destination", () => {
     expect(present).toContain(new URL(PRODUCTION_CUSTOMER_PORTAL_HREF).host)
     expect(DEV_CUSTOMER_PORTAL_HREF).toBe(`${DEV_ORIGIN}/portal`)
     expect(PRODUCTION_CUSTOMER_PORTAL_HREF).toBe(`${PRODUCTION_ORIGIN}/portal`)
+    expect(DEV_CUSTOMER_PORTAL_HREF).not.toMatch(/vercel\.com\/login|\/login\?next=/)
+    expect(new URL(DEV_CUSTOMER_PORTAL_HREF).pathname).toBe("/portal")
   })
 
   it("publishes the canonical production portal only when the link is release-approved", () => {

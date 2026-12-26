@@ -50,24 +50,24 @@ describe("Footer explore navigation", () => {
     expect(screen.queryByText(/VAT/)).not.toBeInTheDocument()
   })
 
-  it("adds one Customer portal link in Information and nowhere else", () => {
+  it("adds one Customer login link in Information and nowhere else", () => {
     const { rerender } = render(<Footer />)
-    expect(screen.queryByRole("link", { name: "Customer portal" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Customer login" })).not.toBeInTheDocument()
 
     rerender(<Footer portalHref={DEV_CUSTOMER_PORTAL_HREF} />)
-    const portal = screen.getByRole("link", { name: "Customer portal" })
+    const portal = screen.getByRole("link", { name: "Customer login" })
     expect(portal).toHaveAttribute("href", DEV_CUSTOMER_PORTAL_HREF)
     expect(portal).toHaveAttribute("rel", "noopener noreferrer")
     const information = screen.getByText("Information").parentElement
     const explore = screen.getByText("Explore").parentElement
     expect(information).toContainElement(portal)
     expect(explore).not.toContainElement(portal)
-    expect(screen.getAllByRole("link", { name: "Customer portal" })).toHaveLength(1)
+    expect(screen.getAllByRole("link", { name: "Customer login" })).toHaveLength(1)
     const informationLinks = [...information!.querySelectorAll("a")].map((link) => link.textContent?.trim())
     expect(informationLinks).toEqual([
       "Get Help",
       "Contact",
-      "Customer portal",
+      "Customer login",
       "Privacy",
       "Cookies",
       "Terms",
@@ -76,6 +76,6 @@ describe("Footer explore navigation", () => {
     ])
 
     rerender(<Footer portalHref="https://customer.profilerelaunch.com/login?next=/" />)
-    expect(screen.queryByRole("link", { name: "Customer portal" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Customer login" })).not.toBeInTheDocument()
   })
 })

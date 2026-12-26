@@ -10,6 +10,8 @@ import {
 } from "@/lib/enquiry"
 import { sendLeadConversion } from "@/lib/analytics"
 import { HoneypotField } from "@/components/honeypot-field"
+import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "@/lib/security/turnstile-public"
+import { TurnstileField, type TurnstileFieldHandle } from "@/lib/security/turnstile-widget"
 import styles from "./enquiry-form.module.css"
 
 const SEND_ERROR = "We couldn't send this enquiry right now. Your information is still on this page. Please try again shortly."
@@ -18,14 +20,16 @@ type EnquiryFormProps = {
   source?: "homepage" | "contact"
   caseMode?: boolean
   submitLabel?: string
+  turnstile?: { siteKey: string }
 }
 
-export function EnquiryForm({ source = "homepage", caseMode = false, submitLabel }: EnquiryFormProps) {
+export function EnquiryForm({ source = "homepage", caseMode = false, submitLabel, turnstile }: EnquiryFormProps) {
   const buttonLabel = submitLabel ?? (caseMode ? "Get help with a case" : "Send enquiry")
   const formId = useId()
   const submission = useRef<{ signature: string; key: string } | null>(null)
   const summaryRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLHeadingElement>(null)
+  const turnstileRef = useRef<TurnstileFieldHandle>(null)
   const [errors, setErrors] = useState<EnquiryFieldErrors>({})
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle")
   const [deliveryError, setDeliveryError] = useState(false)
@@ -54,10 +58,23 @@ export function EnquiryForm({ source = "homepage", caseMode = false, submitLabel
     setStatusText("Sending your enquiry.")
 
     try {
+      const payload: Record<string, unknown> = { ...body, submissionKey: submission.current.key }
+      if (turnstile?.siteKey) {
+        const token = await turnstileRef.current?.waitForToken() ?? ""
+        if (!token) {
+          setStatus("idle")
+          setDeliveryError(true)
+          setStatusText(TURNSTILE_USER_MESSAGE.retry)
+          window.setTimeout(() => summaryRef.current?.focus(), 0)
+          return
+        }
+        payload[TURNSTILE_TOKEN_FIELD] = token
+      }
+
       const res = await fetch("/api/enquiry", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...body, submissionKey: submission.current.key }),
+        body: JSON.stringify(payload),
       })
       const json = await res.json() as { ok?: boolean; simulated?: boolean; errors?: EnquiryFieldErrors; message?: string }
 
@@ -80,11 +97,13 @@ export function EnquiryForm({ source = "homepage", caseMode = false, submitLabel
       setStatus("idle")
       setDeliveryError(true)
       setStatusText(json.message ?? SEND_ERROR)
+      try { turnstileRef.current?.reset() } catch { /* Widget reset is best-effort. */ }
       window.setTimeout(() => summaryRef.current?.focus(), 0)
     } catch {
       setStatus("idle")
       setDeliveryError(true)
       setStatusText(SEND_ERROR)
+      try { turnstileRef.current?.reset() } catch { /* Widget reset is best-effort. */ }
       window.setTimeout(() => summaryRef.current?.focus(), 0)
     }
   }
@@ -230,7 +249,16 @@ export function EnquiryForm({ source = "homepage", caseMode = false, submitLabel
 
       <HoneypotField />
 
-      <p className={styles.privacy}>Please do not include passwords, verification codes or account credentials.</p>
+      {turnstile?.siteKey ? (
+        <TurnstileField
+          ref={turnstileRef}
+          siteKey={turnstile.siteKey}
+          action={TURNSTILE_ACTIONS.marketingEnquiry}
+          className={styles.turnstile}
+        />
+      ) : null}
+
+      <p className={styles.privacy}>Please do not include passwords, verification codes or account credentials. Submitting this note does not create a paid order.</p>
 
       <button type="submit" className={styles.submit} disabled={status === "loading"}>
         {status === "loading" ? "Sending…" : buttonLabel}

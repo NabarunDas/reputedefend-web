@@ -9,6 +9,10 @@ import {
   privacyMonitoringFields,
   privacyNoUpload,
   privacySeo,
+  privacyAccounts,
+  privacyCaptcha,
+  privacyMonitoringAvailability,
+  privacyNoPayment,
   privacyUpdated,
   privacyUses,
 } from "./content"
@@ -61,7 +65,12 @@ describe("Privacy notice copy", () => {
     ])
     expect(privacyUses).toContain("review a monitoring setup request and arrange the next setup steps")
     expect(privacyUses).toContain("keep a record of the request and related service communications")
-    expect(privacyUpdated).toBe("14 October 2026")
+    expect(privacyUpdated).toBe("25 December 2026")
+    expect(privacyNoPayment.toLowerCase()).toContain("does not collect payment")
+    expect(privacyNoPayment.toLowerCase()).toContain("paid order")
+    expect(privacyAccounts.toLowerCase()).toContain("customer portal")
+    expect(privacyCaptcha.toLowerCase()).toContain("turnstile")
+    expect(privacyMonitoringAvailability.toLowerCase()).toContain("not currently enabled")
     expect(readFileSync(new URL("./page.tsx", import.meta.url), "utf8")).toContain("updated={privacyUpdated}")
   })
 

@@ -152,12 +152,19 @@ export function Header({ portalHref = null }: { portalHref?: string | null }) {
           ))}
         </nav>
         <div className="flex shrink-0 items-center gap-2 xl:gap-3">
+          <Link
+            href="/contact"
+            className={`nav-link header-desktop-only ${pathname === "/contact" ? "nav-link-active" : ""}`}
+            aria-current={pathname === "/contact" ? "page" : undefined}
+          >
+            Contact
+          </Link>
           {customerPortalHref ? (
             <CustomerLoginLink href={customerPortalHref} className="customer-login hidden lg:inline-flex" />
           ) : null}
           <Link
             href="/get-help"
-            className="button-primary group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--green)] px-3 py-2.5 text-[.78rem] font-bold text-white sm:gap-2 sm:px-5 sm:py-3 sm:text-sm"
+            className="button-primary group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2.5 text-[.78rem] font-bold sm:gap-2 sm:px-5 sm:py-3 sm:text-sm"
             aria-current={pathname === "/get-help" ? "page" : undefined}
           >
             Get Help <ArrowUpRight data-icon="inline-end" className="button-arrow" aria-hidden="true" />

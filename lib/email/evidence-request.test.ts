@@ -52,8 +52,8 @@ describe("evidence request email", () => {
     expect(one?.html.match(/<li/g)).toHaveLength(1)
     expect(several?.html.match(/<li/g)).toHaveLength(2)
     expect(several?.text).toContain("- Shop licence\n- Proof of operating location")
-    expect(one?.text).toContain("Please upload the documents listed below so we can continue your case.")
-    expect(several?.text).toContain("Please upload the documents listed below so we can continue your case.")
+    expect(one?.text).toContain("could you please provide the following information?")
+    expect(several?.text).toContain("could you please provide the following information?")
   })
 
   it("promises a reply only when a monitored mailbox is configured", () => {
@@ -104,7 +104,7 @@ describe("evidence request email", () => {
       uploadUrl: upload,
     })
     const intro = editableEvidenceIntroduction(first?.text ?? "", upload)
-    expect(intro).toContain("Please upload the documents listed below so we can continue your case.")
+    expect(intro).toContain("Thank you for contacting ProfileRelaunch.")
     expect(intro).not.toContain("Documents requested")
     expect(intro).not.toContain(upload)
     const edited = "Hello Alex,\n\nPlease send the two documents named below so we can review the listing."

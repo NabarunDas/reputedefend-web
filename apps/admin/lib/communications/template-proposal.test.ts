@@ -46,7 +46,8 @@ describe("version 2 communication templates", () => {
     const several = renderEvidence("Shop licence; Proof of operating location")
     for (const body of [one, several]) {
       expect(body.startsWith("Hello,")).toBe(true)
-      expect(body).toContain("continue case PR-1042")
+      expect(body).toContain("reference PR-1042")
+      expect(body).toContain("the following supporting information?")
       expect(body).not.toMatch(/\bthis document\b/i)
       expect(body).toContain("Please upload the requested information using the secure link at the end of this email.")
       expect(body).toContain("please never share passwords, verification codes or sign-in credentials.")
@@ -68,7 +69,8 @@ describe("version 2 communication templates", () => {
     const body = renderEvidence("Shop licence")
     expect(paragraphs(body)).toEqual([
       "Hello,",
-      "Please upload the documents listed below so we can continue case PR-1042.",
+      "Thank you for contacting ProfileRelaunch about your Google Business Profile.",
+      "We're reviewing your enquiry, reference PR-1042. To help us understand the issue and advise you on the next steps, could you please provide the following supporting information?",
       "Shop licence",
       "Please upload the requested information using the secure link at the end of this email.",
       "If you're unsure what to provide, you can contact our team through the ProfileRelaunch website.",

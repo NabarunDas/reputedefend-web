@@ -209,12 +209,13 @@ export function recordedClosureLabel(input: {
   summary?: string
 }): string {
   if (input.outcomeLabel) return input.outcomeLabel
-  if (
-    input.serviceTrack === "GUIDED"
-    && (input.status === undefined || input.status === "CLOSED")
-    && (input.stage === undefined || input.stage === "FINISHED")
-    && (input.summary === undefined || summaryOk(input.summary))
-  ) {
+  if (guidedFulfilmentClosed({
+    serviceTrack: input.serviceTrack,
+    status: input.status ?? "",
+    stage: input.stage ?? "",
+    outcome: null,
+    summary: input.summary ?? "",
+  })) {
     return "Guided preparation delivered"
   }
   return "Historical closure — outcome not recorded"

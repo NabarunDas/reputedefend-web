@@ -278,9 +278,9 @@ function StepWorkspace({
     <p className="badge-row"><Badge tone={toneFor(step.state)}>{journeyStatePresentation[step.state].label}</Badge></p>
     <dl className="guided-brief">
       <div><dt>What needs to happen?</dt><dd>{instructionFor(step, journey)}</dd></div>
-      <div><dt>Who must act?</dt><dd>{step.whoMustAct}</dd></div>
+      <div><dt>Who must act?</dt><dd>{step.focus && journey.nextAction ? ownerSentence(journey.nextAction) : step.whoMustAct}</dd></div>
       <div><dt>What is preventing progress?</dt><dd>{step.missing.length === 0 ? "Nothing further is blocking this step." : step.missing.join(" ")}</dd></div>
-      <div><dt>What is the next step?</dt><dd>{step.unlock}</dd></div>
+      <div><dt>What is the next step?</dt><dd>{step.focus && journey.nextAction ? journey.nextAction.label : step.unlock}</dd></div>
     </dl>
     {step.unavailableReason && <p className="notice">{step.unavailableReason}</p>}
     {showMissing && <div className="guided-warning">

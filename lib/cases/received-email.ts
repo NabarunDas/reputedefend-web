@@ -1,6 +1,5 @@
 import { formattedFromAddress } from "@/lib/enquiry-config"
 import {
-  brandAssets,
   brandColors,
   brandName,
   brandSiteUrl,
@@ -10,6 +9,8 @@ import {
 import { caseTypeLabel, type CaseType } from "@/lib/cases/domain"
 import { caseServiceLabel, type EnquiryInput } from "@/lib/enquiry"
 import { customerCaseSubject } from "@/lib/email/customer-reference"
+import { profilerelaunchEmailLogoUrl } from "@/lib/email/profilerelaunch-brand"
+import { publicLegalDisclosure } from "@/lib/legal"
 import { escapeHtml } from "@/lib/enquiry-email"
 import type { EnquiryEmailMessage } from "@/lib/enquiry-provider"
 import {
@@ -32,7 +33,7 @@ const EMAIL_LOGO_WIDTH = 180
 const EMAIL_LOGO_HEIGHT = Math.round((EMAIL_LOGO_WIDTH * logoSize.height) / logoSize.width)
 
 export function caseReceivedCustomerLogoUrl() {
-  return `${brandSiteUrl}${brandAssets.horizontal.dark}`
+  return profilerelaunchEmailLogoUrl
 }
 
 type CustomerReceiptCopy = {
@@ -173,6 +174,12 @@ export function caseReceivedCustomerHtml(
   const escapedSiteUrl = escapeHtml(brandSiteUrl)
   const escapedSiteHost = escapeHtml(copy.siteHost)
   const escapedLogoUrl = escapeHtml(logoUrl)
+  const legal = publicLegalDisclosure()
+  const legalHtml = [
+    legal.tradingStatement,
+    `${legal.companyNumber} ${legal.placeOfRegistration}`,
+    `${legal.registeredOfficeLabel}: ${legal.registeredOfficeInline}`,
+  ].map(line => `<p style="margin:0 0 6px 0;font-size:12px;line-height:1.5;color:${muted};">${escapeHtml(line)}</p>`).join("")
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -188,7 +195,7 @@ export function caseReceivedCustomerHtml(
     <td align="center" style="padding:24px 12px;">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="email-container" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid ${mist};border-collapse:collapse;">
         <tr>
-          <td style="padding:28px 36px 16px 36px;background-color:#ffffff;">
+          <td bgcolor="${forest}" style="padding:28px 36px;background-color:${forest};">
             <img src="${escapedLogoUrl}" alt="${escapedBrand}" width="${EMAIL_LOGO_WIDTH}" height="${EMAIL_LOGO_HEIGHT}" style="display:block;width:${EMAIL_LOGO_WIDTH}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />
           </td>
         </tr>
@@ -254,9 +261,10 @@ export function caseReceivedCustomerHtml(
           <td style="padding:20px 36px 28px 36px;border-top:1px solid ${mist};font-family:${fontStack};text-align:left;background-color:${paper};">
             <p style="margin:0 0 6px 0;font-size:14px;line-height:1.5;font-weight:700;color:${forest};">${escapedBrand}</p>
             <p style="margin:0 0 6px 0;font-size:13px;line-height:1.5;color:${muted};">${escapedTagline}</p>
-            <p style="margin:0;font-size:13px;line-height:1.5;">
+            <p style="margin:0 0 8px 0;font-size:13px;line-height:1.5;">
               <a href="${escapedSiteUrl}" style="color:${green};text-decoration:underline;">${escapedSiteHost}</a>
             </p>
+            ${legalHtml}
           </td>
         </tr>
       </table>

@@ -24,7 +24,7 @@ import { actionOwnershipSummary, actionStatePresentation, caseAttentionNotices, 
 
 export type CaseQueueEntry = { row: CaseRow; flow: CaseFlowModel }
 
-export type QueueBand = "admin" | "customer" | "provider" | "ready" | "completed"
+export type QueueBand = "admin" | "customer" | "google" | "system" | "payment" | "ready" | "completed"
 
 export function queueBand(entry: CaseQueueEntry): QueueBand {
   const action = entry.flow.primaryAction
@@ -32,7 +32,10 @@ export function queueBand(entry: CaseQueueEntry): QueueBand {
   if (action.state === "READY") return "ready"
   if (action.state === "WAITING") {
     if (action.owner === "CUSTOMER") return "customer"
-    return "provider"
+    if (action.owner === "GOOGLE") return "google"
+    if (action.owner === "PAYMENT_PROVIDER") return "payment"
+    if (action.owner === "SYSTEM") return "system"
+    return "admin"
   }
   return "admin"
 }
@@ -40,7 +43,9 @@ export function queueBand(entry: CaseQueueEntry): QueueBand {
 const bandLabels: Record<QueueBand, string> = {
   admin: "Action required from Admin",
   customer: "Waiting for the customer",
-  provider: "Waiting for a provider",
+  google: "Waiting for Google",
+  system: "Waiting on the system",
+  payment: "Waiting for the payment provider",
   ready: "Ready to progress",
   completed: "Completed",
 }
@@ -49,11 +54,11 @@ export function CaseQueue({ entries }: { entries: CaseQueueEntry[] }) {
   const counts = entries.reduce<Record<QueueBand, number>>((summary, entry) => {
     summary[queueBand(entry)] += 1
     return summary
-  }, { admin: 0, customer: 0, provider: 0, ready: 0, completed: 0 })
+  }, { admin: 0, customer: 0, google: 0, system: 0, payment: 0, ready: 0, completed: 0 })
   return <>
     {entries.length > 0 ? (
       <p className="muted queue-band-summary" aria-label="Queue groups">
-        {(["admin", "customer", "provider", "ready", "completed"] as const)
+        {(["admin", "customer", "google", "system", "payment", "ready", "completed"] as const)
           .map(band => `${bandLabels[band]}: ${counts[band]}`)
           .join(" · ")}
       </p>

@@ -30,7 +30,6 @@ export function PaymentRequestForm({ serviceOrderId, version }: { serviceOrderId
       setMessage(result.message || "Unable to queue the payment-request email.")
       if (response.ok) {
         router.refresh()
-        window.setTimeout(() => window.location.reload(), 350)
       }
       else key.current = null
     } catch {

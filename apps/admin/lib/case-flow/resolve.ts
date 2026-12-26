@@ -1266,7 +1266,7 @@ function buildPhases(
   const currentOrdinal = phaseOrdinal(current)
   const attentionByPhase = new Map<CasePhaseId, CaseAttentionItem>()
   const skipSubmission = guidedSubmissionNotApplicable(facts)
-  for (const item of caseComplete ? [] : attentionItems) {
+  for (const item of attentionItems) {
     if (item.severity === "INFO") continue
     const existing = attentionByPhase.get(item.phase)
     if (!existing || (existing.severity === "WARNING" && item.severity === "CRITICAL")) {
@@ -1274,15 +1274,16 @@ function buildPhases(
     }
   }
   return casePhaseIds.map(id => {
-    const notApplicable = skipSubmission && (id === "SUBMISSION" || id === "DECISION")
+    const attention = attentionByPhase.get(id)
+    const notApplicable = skipSubmission && (id === "SUBMISSION" || id === "DECISION") && !attention
     const ordinal = phaseOrdinal(id)
     const base: CasePhaseState =
       notApplicable ? "NOT_APPLICABLE"
-      : caseComplete ? "COMPLETE"
+      : caseComplete && !attention ? "COMPLETE"
       : ordinal < currentOrdinal ? "COMPLETE"
       : ordinal === currentOrdinal ? "CURRENT"
       : "UPCOMING"
-    const flagged = base !== "UPCOMING" && base !== "NOT_APPLICABLE" ? attentionByPhase.get(id) : undefined
+    const flagged = base !== "UPCOMING" && base !== "NOT_APPLICABLE" ? attention : undefined
     return {
       id,
       label: casePhaseLabels[id],

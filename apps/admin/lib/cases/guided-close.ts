@@ -1,5 +1,5 @@
 import "server-only"
-import { NextRequest, NextResponse } from "next/server"
+import { after, NextRequest, NextResponse } from "next/server"
 import { renderGuidedCompletion } from "../../../../lib/email/fulfilment"
 import { backend, tokenHash, validToken } from "../auth/backend"
 import { authConfig, customerPortalOrigin, sessionCookie } from "../auth/config"
@@ -15,6 +15,15 @@ const reply = (message: string, status: number) =>
 
 const DISPATCH_WAIT_MS = 1800
 
+function continueAfterResponse(work: Promise<unknown>) {
+  const settle = () => work.then(() => undefined, () => undefined)
+  try {
+    after(settle)
+  } catch {
+    void settle()
+  }
+}
+
 async function dispatchQueuedCompletion(token: string, caseId: string): Promise<"accepted" | "queued"> {
   try {
     const listed = await backend().rpc<{
@@ -28,8 +37,10 @@ async function dispatchQueuedCompletion(token: string, caseId: string): Promise<
       && isUuid(row.id),
     )
     if (!queued?.id) return "queued"
+    const work = dispatchQueuedGuidedCompletionMail(queued.id)
+    continueAfterResponse(work)
     const dispatched = await Promise.race([
-      dispatchQueuedGuidedCompletionMail(queued.id),
+      work,
       new Promise<"timeout">(resolve => setTimeout(() => resolve("timeout"), DISPATCH_WAIT_MS)),
     ])
     return dispatched === "accepted" ? "accepted" : "queued"

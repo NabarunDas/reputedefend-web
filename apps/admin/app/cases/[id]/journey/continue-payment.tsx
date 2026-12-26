@@ -30,7 +30,6 @@ export function ContinueAcceptedServiceForm({ caseId, version, label }: { caseId
       if (response.ok) {
         setDone(true)
         router.refresh()
-        window.setTimeout(() => window.location.reload(), 350)
       } else key.current = null
     } catch {
       setMessage("Uncertain result. Reload before trying again.")

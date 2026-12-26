@@ -6,9 +6,28 @@ import { useRouter } from "next/navigation"
 const INTERVAL_MS = 8000
 const MAX_POLLS = 12
 
+function pageHasUnsavedEdits(): boolean {
+  if (typeof document === "undefined") return false
+  return [...document.querySelectorAll("form")].some(form =>
+    [...form.querySelectorAll("input, textarea, select")].some(field => {
+      if (field instanceof HTMLInputElement) {
+        if (field.type === "checkbox" || field.type === "radio") return field.checked !== field.defaultChecked
+        if (field.type === "file") return field.files != null && field.files.length > 0
+        return field.value !== field.defaultValue
+      }
+      if (field instanceof HTMLTextAreaElement) return field.value !== field.defaultValue
+      if (field instanceof HTMLSelectElement) {
+        return [...field.options].some(option => option.selected !== option.defaultSelected)
+      }
+      return false
+    }),
+  )
+}
+
 /**
  * Bounded scan refresh while a pending malware scan is on the open page.
- * Manual refresh remains available. This does not open a file.
+ * Manual refresh remains available. Unsaved form edits skip a poll so drafts
+ * are not wiped. This does not open a file.
  */
 export function EvidenceScanPoller({ pending }: { pending: boolean }) {
   const router = useRouter()
@@ -20,7 +39,7 @@ export function EvidenceScanPoller({ pending }: { pending: boolean }) {
     }
     const timer = window.setInterval(() => {
       polls.current += 1
-      router.refresh()
+      if (!pageHasUnsavedEdits()) router.refresh()
       if (polls.current >= MAX_POLLS) window.clearInterval(timer)
     }, INTERVAL_MS)
     return () => window.clearInterval(timer)

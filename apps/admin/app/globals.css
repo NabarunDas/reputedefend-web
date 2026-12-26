@@ -843,6 +843,28 @@ summary { cursor: pointer; }
   max-width: 42rem;
 }
 .pack-status { font-weight: 800; margin: 0 0 .35rem; }
+.pack-stage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 0 0 .85rem;
+  padding: 0;
+  list-style: none;
+}
+.pack-stage-strip li {
+  padding: .3rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 700;
+}
+.pack-stage-strip li.is-done { color: var(--ink); }
+.pack-stage-strip li.is-current {
+  background: var(--forest, #10261F);
+  border-color: var(--forest, #10261F);
+  color: #fff;
+}
 .pack-action-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .pack-action-row > button { margin: 0; }
 .pack-actions .record-form { margin-top: .35rem; }

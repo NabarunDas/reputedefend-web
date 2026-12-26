@@ -49,7 +49,7 @@ function VersionBody({
     {(actions.accept || actions.reject) && <ReviewForms caseId={caseId} version={version} actions={actions} context={context} />}
     {showVisibility && actions.visibility && <VisibilityForm caseId={caseId} version={version} />}
     {actions.viewHint && !actions.view && <p className="muted" id={`view-hint-${version.id}`}>{actions.viewHint}</p>}
-    <details>
+    <details open={state !== "ACCEPTED"}>
       <summary>Processing stages</summary>
       <ol className="evidence-pipeline">
         {pipeline.map(step => <li key={step.stage}>
@@ -89,7 +89,8 @@ function EvidenceRequestCard({ caseId, request, showVisibility = true }: { caseI
   return <article id={request.anchorId} className={satisfied ? "evidence-request is-satisfied" : open ? "evidence-request" : "evidence-request is-quiet"}>
     <h3>{request.request.title}</h3>
     <p className="evidence-status">{request.label}.</p>
-    <p className={satisfied ? "notice-strong" : undefined}>{request.headline}</p>
+    <p className={satisfied ? "notice-strong" : undefined}><strong>Now:</strong> {request.headline}</p>
+    <p className="muted">A clean malware scan is not acceptance. Accepting a file does not fulfil the request. Fulfilment is a separate command.</p>
     <p className="preserve-lines">{request.request.requestText}</p>
     <p className="muted">Recorded {ukDate(request.request.createdAt)}{request.request.dueAt ? ` · due ${ukDate(request.request.dueAt)}` : ""}{request.request.fulfilledAt ? ` · fulfilled ${ukDate(request.request.fulfilledAt)}` : ""}</p>
     {request.overdue && request.request.dueAt && <p className="notice-danger">Overdue · due {ukDate(request.request.dueAt)}</p>}

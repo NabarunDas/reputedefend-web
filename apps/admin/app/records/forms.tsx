@@ -3,7 +3,7 @@ import { useEffect, useState, useRef, type FormEvent, type ReactNode } from "rea
 import { useRouter } from "next/navigation"
 import { recordPath, type Entity, type Membership, type RecordItem } from "@/lib/records/model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "@/lib/admin/reauth-copy"
-export function CommandForm({ endpoint, payload, children, destination, actionUrl, submitLabel = "Save", submitName, submitClass, resetKey, advanceOnSuccess = false }: { endpoint: string; payload: (form: FormData) => unknown; children?: ReactNode; destination?: (id: string) => string; actionUrl?: string; submitLabel?: string; submitName?: string; submitClass?: string; resetKey?: string | number; advanceOnSuccess?: boolean }) {
+export function CommandForm({ endpoint, payload, children, destination, actionUrl, submitLabel = "Save", submitName, submitClass, resetKey }: { endpoint: string; payload: (form: FormData) => unknown; children?: ReactNode; destination?: (id: string) => string; actionUrl?: string; submitLabel?: string; submitName?: string; submitClass?: string; resetKey?: string | number }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("")
   const [uncertain, setUncertain] = useState(false)
   const [completed, setCompleted] = useState(false)
@@ -33,14 +33,13 @@ export function CommandForm({ endpoint, payload, children, destination, actionUr
         setCompleted(true)
         if (destination && result.id) router.push(destination(result.id))
         router.refresh()
-        if (advanceOnSuccess) window.setTimeout(() => window.location.reload(), 350)
       }
       else if (response.status >= 500 || response.status === 409) setUncertain(true)
       else commandKey.current = null
     } catch { setMessage("We couldn’t confirm the change. Reload the record before trying again."); setUncertain(true) }
     finally { setBusy(false) }
   }
-  return <form className="record-form" onSubmit={submit}><fieldset disabled={busy || uncertain || completed}>{children}<button type="submit" className={submitClass} aria-label={submitName}>{busy ? "Saving…" : submitLabel}</button></fieldset><p role="status">{message}</p>{(uncertain || (completed && resetKey === undefined && !advanceOnSuccess)) && <button type="button" className="secondary" onClick={() => window.location.reload()}>Reload record</button>}</form>
+  return <form className="record-form" onSubmit={submit}><fieldset disabled={busy || uncertain || completed}>{children}<button type="submit" className={submitClass} aria-label={submitName}>{busy ? "Saving…" : submitLabel}</button></fieldset><p role="status">{message}</p>{(uncertain || (completed && resetKey === undefined)) && <button type="button" className="secondary" onClick={() => window.location.reload()}>Reload record</button>}</form>
 }
 export function Reason({ label = "Reason for this change", name = "reason", maxLength = 1000 }: { label?: string; name?: string; maxLength?: number }) {
   const [count, setCount] = useState(0)

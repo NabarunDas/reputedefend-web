@@ -1,6 +1,6 @@
 import { CaseSummary } from "./case-summary"
 import { PageHeading, welcomeHeading } from "@/components/portal-ui"
-import { presentCase, presentDashboardHero, type PresentedCase } from "@/lib/portal/cases/model"
+import { dashboardHistoryCounts, presentCase, presentDashboardHero, type PresentedCase } from "@/lib/portal/cases/model"
 import type { CustomerDashboard } from "@/lib/portal/cases/parse"
 import { brandSiteUrl } from "../../../../lib/brand"
 
@@ -29,7 +29,18 @@ export function PortalUnavailable() {
   )
 }
 
-export function PortalHome({ dashboard, accountName = null, context }: { dashboard: CustomerDashboard; accountName?: string | null; context?: string }) {
+export function PortalHome({
+  dashboard,
+  accountName = null,
+  context,
+  publishedPackRefs = [],
+}: {
+  dashboard: CustomerDashboard
+  accountName?: string | null
+  context?: string
+  publishedPackRefs?: readonly string[]
+}) {
+  const packRefs = new Set(publishedPackRefs)
   const attention = dashboard.attentionCases.map(presentCase)
   const attentionRefs = new Set(attention.map(item => item.reference))
   const recent = dashboard.recentCases.map(presentCase).filter(item => !attentionRefs.has(item.reference))
@@ -37,9 +48,14 @@ export function PortalHome({ dashboard, accountName = null, context }: { dashboa
   const previousRecent = recent.filter(isPrevious)
   const { activeCases, attentionCases, previousCases } = dashboard.summary
   const hasCases = activeCases + previousCases > 0
+  const history = dashboardHistoryCounts(
+    [...dashboard.attentionCases, ...dashboard.recentCases],
+    previousCases,
+  )
   const hero = presentDashboardHero({
     attention: dashboard.attentionCases,
     recent: [...dashboard.attentionCases, ...dashboard.recentCases],
+    publishedPackRefs: packRefs,
   })
   const listed = [...attention, ...activeRecent, ...previousRecent]
   const uniqueListed = listed.filter((item, index) => listed.findIndex(entry => entry.reference === item.reference) === index)
@@ -62,10 +78,28 @@ export function PortalHome({ dashboard, accountName = null, context }: { dashboa
               <dt>Action needed</dt>
               <dd>{attentionCases}</dd>
             </div>
-            <div>
-              <dt>Completed</dt>
-              <dd>{previousCases}</dd>
-            </div>
+            {previousCases === 0 ? (
+              <div>
+                <dt>Completed</dt>
+                <dd>0</dd>
+              </div>
+            ) : history.complete ? (
+              <>
+                <div>
+                  <dt>Completed</dt>
+                  <dd>{history.completed}</dd>
+                </div>
+                <div>
+                  <dt>Cancelled</dt>
+                  <dd>{history.cancelled}</dd>
+                </div>
+              </>
+            ) : (
+              <div>
+                <dt>Previous</dt>
+                <dd>{previousCases}</dd>
+              </div>
+            )}
           </dl>
         </section>
 
@@ -93,7 +127,13 @@ export function PortalHome({ dashboard, accountName = null, context }: { dashboa
           <section className="portal-cases-section" aria-labelledby="your-cases-heading">
             <h2 id="your-cases-heading">Your cases</h2>
             <CaseList items={uniqueListed} />
-            {hasCases ? <p className="case-more"><a href={activeCases > 0 ? "/portal/cases?view=active" : "/portal/cases?view=all"}>{activeCases > 0 && attentionCases > attention.length ? "View all active cases" : "View all cases"}</a></p> : null}
+            {hasCases ? (
+              <p className="case-more">
+                {attentionCases > attention.length ? <a href="/portal/cases?view=active">View all active cases</a> : null}
+                {attentionCases > attention.length ? " · " : null}
+                <a href="/portal/cases?view=all">View all cases</a>
+              </p>
+            ) : null}
           </section>
         ) : null}
 

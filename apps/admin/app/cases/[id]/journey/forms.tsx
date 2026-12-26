@@ -64,7 +64,6 @@ function useDecision() {
       if (response.ok) {
         setDone(true)
         router.refresh()
-        window.setTimeout(() => window.location.reload(), 350)
       } else if (response.status >= 500 || response.status === 409) setUncertain(true)
       else key.current = null
     } catch {

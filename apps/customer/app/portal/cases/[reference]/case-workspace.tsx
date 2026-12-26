@@ -67,7 +67,8 @@ export function CaseWorkspace({
     outcomeReported: handover?.outcomeReported,
     outcomeReviewed: handover?.outcomeReviewed,
   })
-  const packPrimary = Boolean(packHref && (next.href === packHref || state === "COMPLETE" || item.workStage === "READY_TO_SUBMIT"))
+  const outstandingAction = item.attentionItems.length > 0
+  const packPrimary = Boolean(packHref && !outstandingAction && (next.href === packHref || state === "COMPLETE"))
   return (
     <div className="case-workspace recovery-case">
       <nav className="case-breadcrumb" aria-label="Breadcrumb">
@@ -99,7 +100,7 @@ export function CaseWorkspace({
         {next.timing ? <p className="attention-timing">{next.timing}</p> : null}
         {next.body ? <p>{next.body}</p> : null}
         {next.support ? <p className="attention-support">{next.support}</p> : null}
-        {packHref && handover ? (
+        {packPrimary && packHref && handover ? (
           <>
             <p>ProfileRelaunch prepared this pack. You submit it to Google yourself.</p>
             <p className="attention-action"><a className="portal-button" href={packHref}>Download your completed pack</a></p>
@@ -107,6 +108,12 @@ export function CaseWorkspace({
           </>
         ) : next.href && next.actionLabel ? (
           <p className="attention-action"><a className="portal-button" href={next.href}>{next.actionLabel}</a></p>
+        ) : packHref && handover && !outstandingAction ? (
+          <>
+            <p>ProfileRelaunch prepared this pack. You submit it to Google yourself.</p>
+            <p className="attention-action"><a className="portal-button" href={packHref}>Download your completed pack</a></p>
+            <GuidedHandoverForm reference={item.reference} {...handover} />
+          </>
         ) : null}
         {next.alsoWaiting ? <p>{next.alsoWaiting}</p> : null}
         {next.remaining.length > 0 ? (
@@ -160,7 +167,7 @@ export function CaseWorkspace({
           {packHref ? (
             <a className="recovery-shortcut-card" href={packHref} aria-label="Open documents for this case">
               <p className="recovery-shortcut-label">Documents</p>
-              <p>Ready to download</p>
+              <p>{packPrimary ? "Ready to download" : "Open case documents"}</p>
             </a>
           ) : null}
         </div>

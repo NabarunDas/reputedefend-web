@@ -207,7 +207,7 @@ describe("case received customer HTML", () => {
     const html = caseReceivedCustomerHtml(validCase, "PROFILE_RECOVERY", "PR-26-7K4M2Q")
     const logoUrl = caseReceivedCustomerLogoUrl()
 
-    expect(logoUrl).toBe(`${brandSiteUrl}${brandAssets.horizontal.dark}`)
+    expect(logoUrl).toBe(`${brandSiteUrl}${brandAssets.horizontal.light}`)
     expect(html).toContain('role="presentation"')
     expect(html).toMatch(/max-width:\s*600px/)
     expect(html).toContain(logoUrl)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { assessProposedClose, assessProposedOutcomeRecord, coherentTerminalClosure, readStoredOutcome } from "./outcome-proposal"
+import { assessProposedClose, assessProposedOutcomeRecord, coherentTerminalClosure, guidedFulfilmentClosed, readStoredOutcome, recordedClosureLabel } from "./outcome-proposal"
 
 const summary = "The listing was restored and the customer can see it again."
 
@@ -235,5 +235,32 @@ describe("terminal closure coherence", () => {
     expect(readStoredOutcome({
       caseType: "PROFILE_RECOVERY", stage: "FINISHED", status: "CLOSED", outcome: "RESTORED", summary, reopened: false,
     })).toBe("closed")
+  })
+
+  it("labels Guided fulfilment from the same closed projection used on Overview and the queue", () => {
+    const guided = {
+      serviceTrack: "GUIDED",
+      status: "CLOSED",
+      stage: "FINISHED",
+      outcome: null,
+      summary: "The Guided pack is in the customer portal.",
+    }
+    expect(guidedFulfilmentClosed(guided)).toBe(true)
+    expect(recordedClosureLabel({
+      outcomeLabel: null,
+      serviceTrack: "GUIDED",
+      status: "CLOSED",
+      stage: "FINISHED",
+      summary: "The Guided pack is in the customer portal.",
+    })).toBe("Guided preparation delivered")
+    expect(recordedClosureLabel({
+      outcomeLabel: null,
+      serviceTrack: "GUIDED",
+      status: "CLOSED",
+      stage: "FINISHED",
+      summary: "short",
+    })).toBe("Historical closure — outcome not recorded")
+    expect(recordedClosureLabel({ outcomeLabel: "Restored" })).toBe("Restored")
+    expect(guidedFulfilmentClosed({ ...guided, summary: "short" })).toBe(false)
   })
 })

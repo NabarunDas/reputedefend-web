@@ -8,7 +8,6 @@ export function GuidedCloseForm({ c }: { c: CaseDetail }) {
     actionUrl="/api/cases/guided-close"
     submitClass="danger"
     submitLabel="Close the Guided preparation"
-    advanceOnSuccess
     payload={form => ({
       id: c.id,
       version: c.version,

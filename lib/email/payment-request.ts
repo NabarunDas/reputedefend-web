@@ -71,6 +71,16 @@ export function renderPaymentRequest(input: {
   const blocks: CustomerEmailBlock[] = [
     { type: "paragraph", text: "Hello," },
     { type: "paragraph", text: `Your ${serviceName} service is accepted.` },
+    {
+      type: "summary",
+      title: "Payment summary",
+      rows: [
+        { label: "Service", value: serviceName },
+        { label: "Service order", value: orderRef },
+        ...(businessLine ? [{ label: "Business", value: businessLine.slice("Business: ".length) }] : []),
+        { label: "Amount", value: amountLabel, emphasize: true },
+      ],
+    },
     { type: "paragraph", text: serviceOrderLine(orderRef) },
     ...(businessLine ? [{ type: "paragraph" as const, text: businessLine }] : []),
     { type: "paragraph", text: `Amount: ${amountLabel}` },
@@ -80,7 +90,12 @@ export function renderPaymentRequest(input: {
     { type: "button", label: buttonLabel, url: paymentsUrl },
     { type: "paragraph", text: paymentRequestReplySentence },
   ]
-  const rendered = renderCustomerEmail({ title: "Your payment is ready", blocks, caseRef })
+  const rendered = renderCustomerEmail({
+    title: "Your payment is ready",
+    blocks,
+    caseRef,
+    previewText: "Open the secure payments page. Opening this email does not start a card payment.",
+  })
   if (!rendered) return null
   if (rendered.text.includes("#t=") || rendered.html.includes("#t=") || rendered.text.includes("/action/") || rendered.html.includes("/action/")) return null
   if (!rendered.text.includes(buttonLabel) || !rendered.html.includes(buttonLabel)) return null

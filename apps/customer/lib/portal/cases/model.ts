@@ -217,10 +217,53 @@ function packHref(reference: string) {
   return `/portal/cases/${reference}/documents`
 }
 
+/** Published Guided pack files only. Status CLOSED/FINISHED is not enough. */
+export function publishedPackReferences(
+  documents: ReadonlyArray<{ reference: string; serviceTrack: ServiceTrack }>,
+): string[] {
+  return [...new Set(
+    documents.filter(document => document.serviceTrack === "GUIDED").map(document => document.reference),
+  )]
+}
+
+function uniqueRows(rows: CustomerCaseRow[]): CustomerCaseRow[] {
+  const seen = new Set<string>()
+  const unique: CustomerCaseRow[] = []
+  for (const row of rows) {
+    if (seen.has(row.reference)) continue
+    seen.add(row.reference)
+    unique.push(row)
+  }
+  return unique
+}
+
+function isActiveCase(row: CustomerCaseRow): boolean {
+  return row.status !== "CLOSED" && row.status !== "CANCELLED"
+}
+
+function publishedPackAvailable(row: CustomerCaseRow, publishedPackRefs: ReadonlySet<string>): boolean {
+  if (row.status === "CANCELLED") return false
+  return publishedPackRefs.has(row.reference)
+}
+
+function packReadyHero(row: CustomerCaseRow): DashboardHero {
+  return {
+    eyebrow: "Pack ready",
+    title: "Your submission pack is ready",
+    body: "We have prepared your documents. Review and download them when you're ready.",
+    href: packHref(row.reference),
+    actionLabel: "View and download pack",
+    businessName: row.businessName,
+  }
+}
+
 export function presentDashboardHero(rows: {
   attention: CustomerCaseRow[]
   recent: CustomerCaseRow[]
+  publishedPackRefs?: ReadonlySet<string>
 }): DashboardHero | null {
+  const publishedPackRefs = rows.publishedPackRefs ?? new Set<string>()
+  const ordered = uniqueRows([...rows.attention, ...rows.recent])
   const attentionRow = rows.attention[0]
   if (attentionRow) {
     const presented = presentCase(attentionRow)
@@ -234,48 +277,50 @@ export function presentDashboardHero(rows: {
       businessName: presented.businessName,
     }
   }
-  const packReady = rows.recent.find(row =>
-    row.serviceTrack === "GUIDED"
-    && row.attentionItems.length === 0
-    && (row.workStage === "READY_TO_SUBMIT"
-      || (row.status === "CLOSED" && row.workStage === "FINISHED")),
-  )
-  if (packReady) {
-    return {
-      eyebrow: "Pack ready",
-      title: "Your submission pack is ready",
-      body: "We have prepared your documents. Review and download them when you're ready.",
-      href: packHref(packReady.reference),
-      actionLabel: "View and download pack",
-      businessName: packReady.businessName,
-    }
-  }
-  const active = rows.recent.find(row => row.status !== "CLOSED" && row.status !== "CANCELLED")
-  if (active) {
+  const active = ordered.filter(isActiveCase)
+  const activePack = active.find(row => publishedPackAvailable(row, publishedPackRefs))
+  if (activePack) return packReadyHero(activePack)
+  if (active[0]) {
     return {
       eyebrow: "In progress",
       title: "View case progress",
       body: "Nothing is needed from you right now. ProfileRelaunch is working on this case.",
-      href: `/portal/cases/${active.reference}`,
-      actionLabel: `View case ${active.reference}`,
-      businessName: active.businessName,
+      href: `/portal/cases/${active[0].reference}`,
+      actionLabel: `View case ${active[0].reference}`,
+      businessName: active[0].businessName,
     }
   }
-  const previous = rows.recent.find(row => row.status === "CLOSED" || row.status === "CANCELLED")
-  if (previous) {
-    const complete = previous.status === "CLOSED"
+  const previous = ordered.filter(row => !isActiveCase(row))
+  const previousPack = previous.find(row => row.status === "CLOSED" && publishedPackAvailable(row, publishedPackRefs))
+  if (previousPack) return packReadyHero(previousPack)
+  const historical = previous[0]
+  if (historical) {
+    const complete = historical.status === "CLOSED"
     return {
       eyebrow: complete ? "Completed" : "Closed",
-      title: complete ? (previous.serviceTrack === "MANAGED" ? "View outcome and case summary" : "Access completed pack") : "This case is closed",
+      title: complete ? "View outcome and case summary" : "This case is closed",
       body: complete
         ? "Your previous ProfileRelaunch work stays available here."
         : "This case is no longer active.",
-      href: complete && previous.serviceTrack === "GUIDED"
-        ? packHref(previous.reference)
-        : `/portal/cases/${previous.reference}`,
-      actionLabel: complete && previous.serviceTrack === "GUIDED" ? "View and download pack" : `View case ${previous.reference}`,
-      businessName: previous.businessName,
+      href: `/portal/cases/${historical.reference}`,
+      actionLabel: `View case ${historical.reference}`,
+      businessName: historical.businessName,
     }
   }
   return null
+}
+
+export function dashboardHistoryCounts(rows: CustomerCaseRow[], previousCases: number): {
+  completed: number
+  cancelled: number
+  complete: boolean
+} {
+  const previous = uniqueRows(rows).filter(row => !isActiveCase(row))
+  const completed = previous.filter(row => row.status === "CLOSED").length
+  const cancelled = previous.filter(row => row.status === "CANCELLED").length
+  return {
+    completed,
+    cancelled,
+    complete: completed + cancelled === previousCases,
+  }
 }

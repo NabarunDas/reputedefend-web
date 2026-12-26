@@ -54,6 +54,8 @@ describe("guided fulfilment close", () => {
     const source = readFileSync(new URL("./guided-close.ts", import.meta.url), "utf8")
     expect(source).not.toContain("wakeDevMailDispatch")
     expect(source).not.toContain("runDevMailDispatchWorker")
+    expect(source).toContain("after(")
+    expect(source).toContain("continueAfterResponse")
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name.startsWith("dev_mail_dispatch_") || name === "communication_begin_provider_attempt_v1") return new Promise(() => {})
       if (name === "admin_guided_completion_context_v1") {

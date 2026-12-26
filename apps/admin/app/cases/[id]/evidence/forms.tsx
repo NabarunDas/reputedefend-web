@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { CommandForm as RecordCommandForm, Reason } from "../../../records/forms"
 
 function CommandForm(props: ComponentProps<typeof RecordCommandForm>) {
-  return <RecordCommandForm advanceOnSuccess {...props} />
+  return <RecordCommandForm {...props} />
 }
 import { Badge } from "../../../ui"
 import {
@@ -416,6 +416,32 @@ function GuidedRoleSummary({ items }: { items: PreparedPack["items"] }) {
   </>
 }
 
+function PackStageStrip({ pack }: { pack: PreparedPack }) {
+  const stage = pack.published ? "publish" : pack.status === "APPROVED" ? "approve" : pack.status === "DRAFT" ? "prepare" : "history"
+  const steps = [
+    { id: "prepare", label: "Prepare draft" },
+    { id: "approve", label: "Internal approval" },
+    { id: "publish", label: "Customer publication" },
+  ] as const
+  return (
+    <ol className="pack-stage-strip" aria-label="Pack stages">
+      {steps.map(step => {
+        const current = stage === step.id
+        const done = stage === "publish"
+          ? true
+          : stage === "approve"
+            ? step.id === "prepare"
+            : false
+        return (
+          <li key={step.id} aria-current={current ? "step" : undefined} className={current ? "is-current" : done ? "is-done" : undefined}>
+            {step.label}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 function PackSummary({ pack, current }: { pack: PreparedPack; current: boolean }) {
   const count = `${pack.items.length} file${pack.items.length === 1 ? "" : "s"}`
   if (pack.published) {
@@ -470,6 +496,7 @@ function PackArticle({
   return <article className="evidence-document" aria-label={current ? `Current pack ${pack.packNumber}` : `Pack ${pack.packNumber}`}>
     <h3>Pack #{pack.packNumber}</h3>
     <p className="badge-row"><Badge tone={pack.published ? "success" : packStatusTone(pack.status)}>{pack.published ? "Published" : pack.status}</Badge></p>
+    {current && pack.status !== "STALE" && pack.status !== "SUPERSEDED" ? <PackStageStrip pack={pack} /> : null}
     <div className="pack-actions">
       <PackSummary pack={pack} current={current} />
       {current && pack.status === "DRAFT" && <p>This is the pack to change.</p>}

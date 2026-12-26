@@ -469,6 +469,20 @@ describe("customer case workspace", () => {
     expect(screen.queryByText(/Separate event/)).toBeNull()
   })
 
+  it("keeps outstanding evidence ahead of a published pack", () => {
+    render(<CaseWorkspace
+      detail={detail()}
+      packHref="/portal/cases/PR-26-ABCDEF/documents"
+      packPublished
+      handover={{ submitted: false, correctionRequested: false, outcomeReported: false, outcomeReviewed: false, evidenceOptions: [] }}
+    />)
+    expect(screen.getByRole("heading", { name: "What happens next" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Upload evidence" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Your pack is ready" })).toBeNull()
+    expect(screen.getByText("Open case documents")).toBeTruthy()
+    expect(screen.queryByText("Ready to download")).toBeNull()
+  })
+
   it("shows a load failure that is not a missing case", async () => {
     render(<CaseUnavailable />)
     expect(screen.getByRole("heading", { level: 1, name: "We couldn't load this case" })).toBeTruthy()

@@ -122,7 +122,7 @@ describe("customer dashboard", () => {
     expect(screen.getByRole("link", { name: "View all cases" })).toHaveAttribute("href", "/portal/cases?view=all")
   })
 
-  it("surfaces a Guided completed pack instead of an empty active panel", () => {
+  it("surfaces a published Guided pack, and does not invent one from CLOSED status", () => {
     const previous = row({
       status: "CLOSED",
       workStage: "FINISHED",
@@ -131,14 +131,87 @@ describe("customer dashboard", () => {
       serviceTrack: "GUIDED",
       businessName: "Riverside Test Services",
     })
-    render(<PortalHome dashboard={dashboard({
+    const { unmount } = render(<PortalHome dashboard={dashboard({
       summary: { activeCases: 0, attentionCases: 0, previousCases: 1 },
       recentCases: [previous],
     })} />)
+    expect(screen.queryByRole("heading", { name: "Your submission pack is ready" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "View outcome and case summary" })).toBeTruthy()
+    unmount()
+    render(<PortalHome
+      dashboard={dashboard({
+        summary: { activeCases: 0, attentionCases: 0, previousCases: 1 },
+        recentCases: [previous],
+      })}
+      publishedPackRefs={["PR-26-ABCDEF"]}
+    />)
     expect(screen.getByRole("heading", { name: "Your submission pack is ready" })).toBeTruthy()
     expect(screen.getAllByText("Riverside Test Services").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "View and download pack" })).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/documents")
     expect(screen.queryByRole("heading", { name: "Nothing needed from you right now" })).toBeNull()
+  })
+
+  it("keeps a current obligation and an active case ahead of an older published pack", () => {
+    const closed = row({
+      status: "CLOSED",
+      workStage: "FINISHED",
+      closedAt: "2026-09-09T12:00:00.000Z",
+      attentionItems: [],
+      serviceTrack: "GUIDED",
+      businessName: "Old Harbour",
+    })
+    const active = row({
+      reference: "PR-26-NEWCASE",
+      status: "UNDER_REVIEW",
+      workStage: "PREPARATION",
+      attentionItems: [],
+      businessName: "New Harbour",
+    })
+    const { unmount } = render(<PortalHome
+      dashboard={dashboard({
+        summary: { activeCases: 1, attentionCases: 0, previousCases: 1 },
+        recentCases: [closed, active],
+      })}
+      publishedPackRefs={["PR-26-ABCDEF"]}
+    />)
+    expect(screen.getByRole("heading", { name: "View case progress" })).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "View case PR-26-NEWCASE" })[0]).toHaveAttribute("href", "/portal/cases/PR-26-NEWCASE")
+    expect(screen.queryByRole("heading", { name: "Your submission pack is ready" })).toBeNull()
+    unmount()
+    const attention = row({
+      reference: "PR-26-NEWCASE",
+      attentionItems: [{ code: "EVIDENCE_REQUIRED", dueAt: "2026-10-20T12:00:00.000Z" }],
+      businessName: "New Harbour",
+    })
+    render(<PortalHome
+      dashboard={dashboard({
+        summary: { activeCases: 1, attentionCases: 1, previousCases: 1 },
+        attentionCases: [attention],
+        recentCases: [closed, attention],
+      })}
+      publishedPackRefs={["PR-26-ABCDEF", "PR-26-NEWCASE"]}
+    />)
+    expect(screen.getByRole("heading", { name: "Upload evidence" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Your submission pack is ready" })).toBeNull()
+  })
+
+  it("does not advertise a pack for a cancelled case", () => {
+    const cancelled = row({
+      status: "CANCELLED",
+      workStage: "FINISHED",
+      attentionItems: [],
+      serviceTrack: "GUIDED",
+    })
+    render(<PortalHome
+      dashboard={dashboard({
+        summary: { activeCases: 0, attentionCases: 0, previousCases: 1 },
+        recentCases: [cancelled],
+      })}
+      publishedPackRefs={["PR-26-ABCDEF"]}
+    />)
+    expect(screen.queryByRole("heading", { name: "Your submission pack is ready" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "This case is closed" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View all cases" })).toHaveAttribute("href", "/portal/cases?view=all")
   })
 
   it("greets the signed-in customer and leaves the fallback unnamed", () => {

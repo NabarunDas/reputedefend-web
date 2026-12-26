@@ -10,7 +10,7 @@ vi.mock("next/link", () => ({
   },
 }))
 
-import { CaseQueue, CaseQueueAction, CaseQueueItem, CaseQueueStatus } from "./queue"
+import { CaseQueue, CaseQueueAction, CaseQueueItem, CaseQueueStatus, queueBand } from "./queue"
 import { queueEntries, queueScenarios } from "./queue-fixtures"
 import type { CaseQueueEntry } from "./queue"
 
@@ -171,6 +171,26 @@ describe("every one of the seventeen states", () => {
       .toHaveAttribute("href", `/cases/${entry.row.id}/journey`)
     expect(within(article).getAllByText(entry.flow.phaseLabel).length).toBeGreaterThan(0)
     expect(within(article).getAllByText(entry.flow.primaryAction?.label ?? "Complete").length).toBeGreaterThan(0)
+  })
+
+  it("groups waiting work by the real owner, not a catch-all provider band", () => {
+    expect(queueBand(queueScenarios.waitingOnTheCustomer)).toBe("customer")
+    expect(queueBand(queueScenarios.newCaseToTriage)).toBe("admin")
+    const waiting = queueScenarios.waitingOnTheCustomer.flow.primaryAction
+    expect(queueBand({
+      ...queueScenarios.waitingOnTheCustomer,
+      flow: { ...queueScenarios.waitingOnTheCustomer.flow, primaryAction: waiting ? { ...waiting, owner: "SYSTEM" } : waiting },
+    })).toBe("system")
+    expect(queueBand({
+      ...queueScenarios.waitingOnTheCustomer,
+      flow: { ...queueScenarios.waitingOnTheCustomer.flow, primaryAction: waiting ? { ...waiting, owner: "GOOGLE" } : waiting },
+    })).toBe("google")
+    expect(queueBand({
+      ...queueScenarios.waitingOnTheCustomer,
+      flow: { ...queueScenarios.waitingOnTheCustomer.flow, primaryAction: waiting ? { ...waiting, owner: "PAYMENT_PROVIDER" } : waiting },
+    })).toBe("payment")
+    render(<CaseQueue entries={queueEntries} />)
+    expect(screen.getByLabelText("Queue groups").textContent).not.toMatch(/provider waiting|Waiting for the provider/i)
   })
 
   it("renders all seventeen together as one list", () => {

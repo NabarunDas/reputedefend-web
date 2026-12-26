@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { brandAssets, brandColors, brandName, brandSiteUrl } from "@/lib/brand"
+import { brandColors, brandName, brandSiteUrl } from "@/lib/brand"
 import {
-  customerEmailLogoUrl,
   customerEmailSecurityNote,
   renderCustomerEmail,
   trustedActionUrl,
   trustedCustomerLink,
 } from "@/lib/email/customer-message"
+import { profilerelaunchEmailLogoUrl } from "@/lib/email/profilerelaunch-brand"
 
 const upload = "https://customer.profilerelaunch.com/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
@@ -24,10 +24,9 @@ describe("shared customer email", () => {
     expect(rendered).not.toBeNull()
     const html = rendered?.html ?? ""
     const text = rendered?.text ?? ""
-    expect(customerEmailLogoUrl).toBe(`${brandSiteUrl}${brandAssets.horizontal.dark}`)
-    expect(html).toContain(customerEmailLogoUrl)
+    expect(html).toContain(profilerelaunchEmailLogoUrl)
     expect(html).toContain(`alt="${brandName}"`)
-    expect(html).toContain(`>${brandName}</p>`)
+    expect(html).toContain('bgcolor="#10261F"')
     expect(html).toContain(brandColors.forest)
     expect(html).toContain(brandColors.green)
     expect(html).toContain('role="presentation"')
@@ -93,9 +92,9 @@ describe("shared customer email", () => {
       title: "Your quotation",
       blocks: [{ type: "paragraph", text: "Hello," }],
     })
-    expect(rendered?.html).toContain(customerEmailLogoUrl)
+    expect(rendered?.html).toContain(profilerelaunchEmailLogoUrl)
     expect(rendered?.html).toContain(`alt="${brandName}"`)
-    expect(rendered?.html).not.toContain('bgcolor="#10261F"')
+    expect(rendered?.html).toContain('bgcolor="#10261F"')
   })
 
   it("keeps a preformatted summary block additive without changing default enquiry chrome", () => {
@@ -109,7 +108,7 @@ describe("shared customer email", () => {
     expect(rendered?.html).toContain("Caller: Sam Rivera")
     expect(rendered?.html).toContain("Follow-up requested.")
     expect(rendered?.html).toContain("Leak &amp; &quot;pipe&quot;")
-    expect(rendered?.html).toContain(customerEmailLogoUrl)
+    expect(rendered?.html).toContain(profilerelaunchEmailLogoUrl)
     const enquiry = renderCustomerEmail({
       title: "Your quotation",
       blocks: [{ type: "paragraph", text: "Hello," }],

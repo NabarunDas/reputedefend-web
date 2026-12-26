@@ -690,7 +690,7 @@ function paymentHeadline(
 ): string {
   if (guardNote) return "Recurring Guard"
   if (guided) return guidedLabels[guided]
-  if (managed) return managed.collectedNow?.startsWith("The success fee is settled") ? "Success fee settled" : managed.rows.some(row => row.label === "Accepted success-fee order" && row.state === "In place") ? "No upfront payment" : "Success-fee order is missing"
+  if (managed) return managed.collectedNow?.startsWith("The success fee is settled") ? "Success fee settled" : managed.rows.some(row => row.label === "Accepted quotation — success fee after verified outcome" && row.state === "In place") ? "No upfront payment" : "Success-fee order is missing"
   if (!accepted) return "No payment or setup yet"
   return "Payment or setup cannot be confirmed"
 }
@@ -728,7 +728,7 @@ function managedSection(
   const settled = !!payment.successFeeOrder && payment.successFeeOrder.obligationState === "PAID" && payment.successFeeOrder.receiptRecorded
   const rows: ManagedSetupRow[] = [
     {
-      label: "Accepted success-fee order",
+      label: "Accepted quotation — success fee after verified outcome",
       state: hasOrder ? "In place" : "Missing",
       detail: hasOrder ? "The accepted quote created the order. The fee is invoiced only after verified success." : "There is no accepted success-fee order.",
     },

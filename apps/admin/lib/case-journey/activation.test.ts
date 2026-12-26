@@ -439,7 +439,7 @@ describe("guided service activation", () => {
     }, { authorization: managedAuthorization, moneyOrders: [] })
     expect(mismatched.headline).toBe("Activation records disagree")
     expect(mismatched.issueUpfront).toBeNull()
-    expect(mismatched.requirements.find(item => item.label === "Accepted success-fee order")?.state).toBe("Not met")
+    expect(mismatched.requirements.find(item => item.label === "Accepted quotation — success fee after verified outcome")?.state).toBe("Not met")
 
     const missing = panel({
       ...source,

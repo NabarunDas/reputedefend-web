@@ -309,6 +309,17 @@ const scenarios: Scenario[] = [
     primary: "REVIEW_NEW_CASE",
     attention: ["COMPLAINT_OPEN"],
   },
+  {
+    name: "an offered quote while the technical stage is still initial review",
+    facts: facts({
+      technicalStage: "INITIAL_REVIEW",
+      serviceTrack: "GUIDED",
+      commercial: { complete: true, quotes: [quote({ status: "OFFERED", actionStatus: "OPEN", actionExpiresAt: FUTURE })] },
+    }),
+    primary: "WAIT_FOR_QUOTE_ACCEPTANCE",
+    waitingOn: "CUSTOMER",
+    phase: "SERVICE",
+  },
 
   // --- Evidence -----------------------------------------------------------
   {

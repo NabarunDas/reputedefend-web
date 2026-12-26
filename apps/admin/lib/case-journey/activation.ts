@@ -305,12 +305,12 @@ export function buildJourneyActivationPanel(input: {
 
   const requirements = facts.serviceTrack === "MANAGED"
     ? [
-      requirement("Accepted success-fee order", link.linked && link.trackOrder?.orderState === "ACCEPTED_SUCCESS_FEE", "The order named by the accepted quote. A different order on the case is not this acceptance."),
+      requirement("Accepted quotation — success fee after verified outcome", link.linked && link.trackOrder?.orderState === "ACCEPTED_SUCCESS_FEE", "The order named by the accepted quote. A different order on the case is not this acceptance."),
       requirement("Service agreement", facts.authorization.serviceAgreementAccepted, "The customer accepts the existing agreement. This step does not change its wording."),
       requirement("Business authority", facts.authorization.businessAuthorityVerified, "Verified membership of the business. Email control is not authority."),
       requirement("Case-management permission", facts.authorization.caseManagementPermissionActive, "An active permission. A revoked permission is not still valid."),
       requirement("Google manager access", facts.authorization.managerAccessVerified, "Recorded through the existing manager-access command. Choosing Managed does not grant it."),
-      requirement("Database authorisation readiness", facts.authorization.authorizationReady, "The existing authorisation rule, not a checkbox on this page."),
+      requirement("Authorisation record complete", facts.authorization.authorizationReady, "The existing authorisation rule, not a checkbox on this page."),
       { label: "Saved card", state: "Not required" as const, detail: "A saved payment method is not activation and is not collected here." },
     ]
     : facts.serviceTrack === "GUIDED"
@@ -442,7 +442,7 @@ export function buildJourneyActivationPanel(input: {
         requirement("Upfront obligation PAID", false, "Stripe settlement and a receipt mark the payment complete. This step does not."),
       ]
       : [
-        requirement("Accepted success-fee order", true, "The customer has already accepted Managed. Continue does not ask for that choice again."),
+        requirement("Accepted quotation — success fee after verified outcome", true, "The customer has already accepted Managed. Continue does not ask for that choice again."),
         requirement("Stored service track", facts.serviceTrack === "MANAGED", "The case record changes only when Continue succeeds."),
         requirement("Upfront payment", false, "Managed has no upfront fee. Continue does not collect one."),
       ]

@@ -560,6 +560,29 @@ describe("the step 3 document request", () => {
     expect(screen.queryByText(/Accepted by email provider. Delivery is not confirmed./)).toBeNull()
   })
 
+  it("does not describe a delivered email as still waiting", () => {
+    render(<DocumentRequestPanel caseId={CASE_ID} documents={documents({
+      requests: [request()],
+      history: {
+        status: "success",
+        complete: true,
+        total: 1,
+        returned: 1,
+        verifiedEmail: "alex@example.com",
+        verifiedEmailSuppressed: false,
+        communications: [communication({
+          lifecycle: "QUEUED",
+          deliveryStatus: "DELIVERED",
+          contentLocked: true,
+          queuedAt: "2026-02-03T00:00:00.000Z",
+          evidenceRequestId: REQUEST_ID,
+        })],
+      },
+    })} />)
+    expect(screen.getByText("Delivery is recorded.")).toBeInTheDocument()
+    expect(screen.queryByText("This email is waiting. This page does not send another copy.")).toBeNull()
+  })
+
   it("keeps the public logo inside sandboxed previews for a new draft and an approved email", () => {
     const upload = "https://customer.profilerelaunch.com/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     const rendered = renderEvidenceRequest({

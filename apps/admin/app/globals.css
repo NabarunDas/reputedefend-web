@@ -1129,6 +1129,9 @@ summary { cursor: pointer; }
 .guided-workspace { grid-area: workspace; }
 .guided-instruction { margin: .2rem 0 .85rem; font-size: 1.05rem; }
 .guided-brief { display: grid; gap: .65rem; margin: .35rem 0 1rem; }
+@media (min-width: 1100px) {
+  .guided-brief { grid-template-columns: 1fr 1fr; gap: .85rem 1.5rem; }
+}
 .guided-brief dt { font-size: .78rem; font-weight: 700; color: var(--muted); }
 .guided-brief dd { margin: .15rem 0 0; }
 .guided-facts dl { margin-bottom: .85rem; }
@@ -1139,7 +1142,7 @@ summary { cursor: pointer; }
 }
 .guided-facts dl.quote-summary > div {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
+  grid-template-columns: 13rem minmax(0, 1fr);
   gap: .35rem 1rem;
   align-items: start;
   min-width: 0;

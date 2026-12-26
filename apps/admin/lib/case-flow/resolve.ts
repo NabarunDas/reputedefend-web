@@ -483,7 +483,8 @@ export function resolveCaseFlow(facts: CaseFlowFacts, now: string): CaseFlowMode
     attention: [],
   }
 
-  const phase = phaseForStage(facts.technicalStage)
+  const stagePhase = phaseForStage(facts.technicalStage)
+  const phase = derivedPhase(collector, stagePhase)
   const caseComplete =
     facts.technicalStage === "FINISHED" || facts.caseStatus === "CLOSED" || facts.caseStatus === "CANCELLED"
 
@@ -677,6 +678,31 @@ function collectStage(collector: Collector, phase: CasePhaseId): void {
   if (phase === "PREPARATION") return preparationRules(collector)
   if (phase === "SUBMISSION") return submissionRules(collector, stage)
   if (phase === "DECISION") return decisionRules(collector, stage)
+}
+
+/**
+ * The technical stage is not always moved when later work exists. Journey
+ * intake can complete while `work_stage` stays INITIAL_REVIEW, so the next
+ * action must follow the furthest facts, not the stored stage alone.
+ */
+function factsDerivedPhase(collector: Collector): CasePhaseId | null {
+  const { facts, commercial, evidence, packs } = collector
+  if (facts.submissions.length > 0) {
+    return facts.submissions.some(entry => entry.result === null) ? "SUBMISSION" : "DECISION"
+  }
+  if (packs.any) return "PREPARATION"
+  // Raise into the phase that still owns the ADVANCE action. Jumping past
+  // SERVICE or EVIDENCE hides "advance to the next stage" and falls back to
+  // REVIEW_CASE_STATE.
+  if (commercial.state !== "NONE" && commercial.state !== "UNKNOWN") return "SERVICE"
+  if (evidence.anyRequest || evidence.versionStates.length > 0) return "EVIDENCE"
+  return null
+}
+
+function derivedPhase(collector: Collector, stagePhase: CasePhaseId): CasePhaseId {
+  const fromFacts = factsDerivedPhase(collector)
+  if (!fromFacts) return stagePhase
+  return phaseOrdinal(fromFacts) > phaseOrdinal(stagePhase) ? fromFacts : stagePhase
 }
 
 function allows(collector: Collector, target: string): boolean {

@@ -73,7 +73,7 @@ describe("Admin Recovery visual previews", () => {
     expect(evidence).toContain("Customer publication")
     for (const width of [320, 390, 768, 1024, 1440]) {
       writeFileSync(`${OUT}/admin-evidence-${width}.html`, page("admin-evidence", width, evidence))
+      writeFileSync(`${OUT}/admin-evidence-${width}-zoom200.html`, page("admin-evidence", width, evidence, 2))
     }
-    writeFileSync(`${OUT}/admin-evidence-1440-zoom200.html`, page("admin-evidence", 1440, evidence, 2))
   })
 })

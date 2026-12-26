@@ -61,7 +61,7 @@ describe("actionPanelTarget", () => {
     stubLane(PRODUCTION)
     const target = actionPanelTarget(action("VERIFY_MANAGER_ACCESS"), CASE_ID)
     expect(target).toEqual({
-      href: `/cases/${CASE_ID}#case-authorisation`,
+      href: `/cases/${CASE_ID}#google-access`,
       label: "Open Google access verification",
     })
   })
@@ -70,7 +70,7 @@ describe("actionPanelTarget", () => {
     stubLane(OTHER_PREVIEW)
     const target = actionPanelTarget(action("VERIFY_MANAGER_ACCESS"), CASE_ID)
     expect(target).toEqual({
-      href: `/cases/${CASE_ID}#case-authorisation`,
+      href: `/cases/${CASE_ID}#google-access`,
       label: "Open Google access verification",
     })
   })

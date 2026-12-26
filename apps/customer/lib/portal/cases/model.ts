@@ -37,7 +37,7 @@ const ATTENTION_LABELS: Record<AttentionCode, string> = {
   SERVICE_AGREEMENT: "Accept your service agreement",
   CASE_PERMISSION: "Confirm case-management permission",
   GUIDED_PAYMENT: "Complete your payment",
-  MANAGED_PAYMENT_SETUP: "Managed fee follows documented success",
+  MANAGED_PAYMENT_SETUP: "Managed fee follows verified successful removal",
   PAYMENT_RECOVERY: "Complete payment authentication",
   INVOICE_PAYMENT: "Pay your invoice",
 }
@@ -121,7 +121,7 @@ const PORTAL_SERVICE_SUPPORT = {
 
 const PORTAL_PAYMENT_SUPPORT = {
   GUIDED_PAYMENT: "Complete your payment in the customer portal.",
-  MANAGED_PAYMENT_SETUP: "The Managed success fee is invoiced after documented success. Saving a card is not available.",
+  MANAGED_PAYMENT_SETUP: "The Managed success fee is invoiced only after the contractually defined and verified successful removal. No automatic card charge.",
   PAYMENT_RECOVERY: "Complete payment authentication in the customer portal.",
   INVOICE_PAYMENT: "Open your invoice from the customer portal.",
 } as const
@@ -254,10 +254,7 @@ export function featuredCaseReference(href: string | null | undefined): string |
 }
 
 function productKicker(row: CustomerCaseRow): string {
-  if (row.caseType === "REVIEW_PROTECTION" && row.serviceTrack === "MANAGED") return "Managed Review Protection"
-  if (row.caseType === "PROFILE_RECOVERY" && row.serviceTrack === "MANAGED") return "Managed Profile Recovery"
-  if (row.serviceTrack === "GUIDED") return row.caseType === "REVIEW_PROTECTION" ? "Guided Review" : "Guided Relaunch"
-  return caseTypeLabel(row.caseType)
+  return serviceLabel(row.serviceTrack, row.caseType) ?? caseTypeLabel(row.caseType)
 }
 
 function packHref(reference: string) {

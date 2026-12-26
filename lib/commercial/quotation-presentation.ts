@@ -38,7 +38,7 @@ const WORK: Record<string, { provider: string; customer: string }> = {
 
 const PAYMENT_BASIS = {
   UPFRONT: "Payable after acceptance, before work starts",
-  SUCCESS_FEE: "Payable only after the agreed outcome",
+  SUCCESS_FEE: "Payable only after the contractually defined and verified successful removal",
   RECURRING_MONTHLY: "Billed monthly after monitoring starts",
 } as const
 

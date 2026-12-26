@@ -137,6 +137,7 @@ export type CommercialWorkspaceModel = {
   orderHeadline: string
   orderDetail: string
   paymentHeadline: string
+  paymentSectionTitle: string
   paymentDetail: string
   guided: { kind: GuidedPaymentKind; label: string; detail: string } | null
   managed: { rows: ManagedSetupRow[]; collectedNow: string | null; approval: string | null } | null
@@ -266,13 +267,18 @@ function presentCaseAction(action: CaseNextAction | null): CommercialCaseAction 
   if (action.destination?.kind === "CASE_COMMERCIAL") {
     return { kind: "here", label: action.label, description: action.description }
   }
-  const href = action.destination && isInternalPath(action.destination.href) ? action.destination.href : null
+  let href = action.destination && isInternalPath(action.destination.href) ? action.destination.href : null
+  let destinationLabel = href ? action.destination?.label ?? null : null
+  if (action.id === "VERIFY_MANAGER_ACCESS" && href && !href.includes("#")) {
+    href = `${href}#google-access`
+    destinationLabel = "Open Google access verification"
+  }
   return {
     kind: "elsewhere",
     label: action.label,
     description: action.description,
     href,
-    destinationLabel: href ? action.destination?.label ?? null : null,
+    destinationLabel,
   }
 }
 
@@ -488,6 +494,15 @@ export function buildCommercialWorkspaceModel(input: {
     orderHeadline: orderHeadline(kind, orderMissing, orderUnexpected || orphanOrder, orderPresent, serviceOrder, moneyOrder, listsComplete),
     orderDetail: orderDetail(serviceOrder, moneyOrder, flowOrder, accepted, orderMissing),
     paymentHeadline: paymentHeadline(mode, guided, managed, guardNote, accepted),
+    paymentSectionTitle: paymentStageLabel(mode, paymentTone({
+      mode,
+      guided,
+      payment,
+      setupConflict: false,
+      accepted,
+      kind,
+      orderMissing,
+    })),
     paymentDetail: detailText,
     guided: guided ? { kind: guided, label: guidedLabels[guided], detail: detailText } : null,
     managed,
@@ -626,7 +641,7 @@ function buildJourney(input: {
     stage("quote", "Quote", quoteTone, quoteHeadlines[input.kind]),
     stage("acceptance", "Acceptance", acceptanceTone, acceptanceDetail(input.kind, input.commercial)),
     stage("order", "Order", orderTone, orderTone === "complete" ? "Service order created" : orderTone === "attention" ? "The quote and the order do not agree" : orderTone === "unknown" ? "The order position is incomplete" : orderTone === "not_applicable" ? "No order follows this quote" : "No order expected yet"),
-    stage("payment", "Payment/setup", paymentTone(input), paymentJourneyDetail(input)),
+    stage("payment", paymentStageLabel(input.mode, paymentTone(input)), paymentTone(input), paymentJourneyDetail(input)),
   ]
 }
 
@@ -682,7 +697,7 @@ function paymentJourneyDetail(input: {
   accepted: boolean
   orderMissing: boolean
 }): string {
-  if (input.orderMissing) return "Payment or setup cannot start without the service order."
+  if (input.orderMissing) return "Payment cannot start without the service order."
   if (input.mode === "guard" && input.accepted) return "Recurring Guard billing, not an upfront payment."
   if (input.mode === "guided" && input.guided) return guidedLabels[input.guided]
   if (input.mode === "managed") {
@@ -691,8 +706,14 @@ function paymentJourneyDetail(input: {
     if (order.obligationState === "PAID" && order.receiptRecorded) return "The success fee is settled by the provider receipt."
     return "No upfront payment. A saved card is not required and nothing is charged automatically."
   }
-  if (!input.accepted) return "Payment or setup starts after acceptance."
-  return "Payment or setup cannot be confirmed."
+  if (!input.accepted) return "Payment starts after acceptance."
+  return "Payment cannot be confirmed."
+}
+
+function paymentStageLabel(mode: "guided" | "managed" | "guard" | "none", tone: JourneyTone): string {
+  if (mode === "managed") return tone === "complete" ? "Payment" : "Service setup"
+  if (mode === "guard") return "Billing"
+  return "Payment"
 }
 
 function paymentHeadline(
@@ -705,8 +726,8 @@ function paymentHeadline(
   if (guardNote) return "Recurring Guard"
   if (guided) return guidedLabels[guided]
   if (managed) return managed.collectedNow?.startsWith("The success fee is settled") ? "Success fee settled" : managed.rows.some(row => row.label === "Accepted quotation — success fee after verified outcome" && row.state === "In place") ? "No upfront payment" : "Success-fee order is missing"
-  if (!accepted) return "No payment or setup yet"
-  return "Payment or setup cannot be confirmed"
+  if (!accepted) return "No payment due yet"
+  return "Payment cannot be confirmed"
 }
 
 function paymentDetail(

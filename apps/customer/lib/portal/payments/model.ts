@@ -214,7 +214,7 @@ export function presentCaseCommerce(item: PaymentCase): { purchasedService: stri
   if (item.orders.length === 1 && item.orders[0].paymentModel === "SUCCESS_FEE" && !voidedOnly(item.orders[0])) {
     return {
       purchasedService: item.orders[0].serviceName,
-      payment: "The success fee is charged only after a documented result",
+      payment: "The success fee is payable only after the contractually defined and verified successful removal",
     }
   }
   if (item.orders.every(voidedOnly)) return { purchasedService: null, payment: "This payment was voided." }

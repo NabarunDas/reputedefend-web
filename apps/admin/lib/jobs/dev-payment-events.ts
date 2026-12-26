@@ -50,6 +50,11 @@ export function devPaymentEventWorkerBlock(env: PaymentEnv = process.env): strin
   return null
 }
 
+/** Three missed 5-minute beats before LATE. One skipped Vercel cron is not a charge. */
+export function parseDevPaymentLateAfterSeconds(cadence = parseDevPaymentCadenceSeconds()): number {
+  return cadence * 3
+}
+
 export function parseDevPaymentCadenceSeconds(env: PaymentEnv = process.env): number {
   const raw = env.DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS
   if (raw === undefined || raw === "") return DEFAULT_DEV_PAYMENT_CADENCE_SECONDS
@@ -169,7 +174,7 @@ async function heartbeat(
     p_error: error,
     p_deployment: deployment ? deployment.slice(0, 80) : null,
     p_expected_interval: cadence,
-    p_late_after: cadence + 300,
+    p_late_after: parseDevPaymentLateAfterSeconds(cadence),
   })
 }
 

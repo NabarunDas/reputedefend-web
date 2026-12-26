@@ -33,8 +33,8 @@ export function CustomerQuotation({
       {managed ? (
         <div className="quotation-commercial">
           <p className="quotation-price recovery-amount-zero">Amount due today £0.00</p>
-          <p>Success fee {quotation.total}, payable only after the contractually defined and verified successful outcome.</p>
-          <p>No automatic card charge. No upfront payment or invoice.</p>
+          <p>Success fee {quotation.total}, payable only after {input.serviceCode === "MANAGED_RELAUNCH" ? "the contractually defined and verified successful restoration" : "the contractually defined and verified successful removal"}.</p>
+          <p>No automatic card charge. Google makes the final platform decision.</p>
         </div>
       ) : null}
       <div className="quotation-summary">

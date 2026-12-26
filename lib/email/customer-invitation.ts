@@ -22,12 +22,17 @@ export function composeCustomerInvitationEmail(input: {
         type: "paragraph",
         text: `${legalIdentity.legalName} operates the Customer Portal. This invitation does not start a subscription, take a payment, or activate Telloya or Guard.`,
       },
+      { type: "heading", text: "What happens next?" },
       {
-        type: "paragraph",
-        text: "Open your invitation, then enter the verification code sent to this email address. The link expires and works once.",
+        type: "list",
+        items: [
+          "Open your invitation.",
+          "Enter the verification code sent to this email address.",
+          "The link expires and works once.",
+        ],
       },
       ...(reference ? [{ type: "paragraph" as const, text: `Reference: ${reference}` }] : []),
-      { type: "button", label: "Open your invitation", url: `${input.origin}/login/invite/ready` },
+      { type: "button", label: "Open your invitation", url: `${input.origin}/login/invite/ready`, fullWidth: true },
     ],
   })
   if (!rendered) return null

@@ -85,9 +85,9 @@ export function QuotePanel({
       <div><dt>Current purchaser record</dt><dd>{establishmentFact(readiness)}</dd></div>
       {panel.headline === "Quote accepted" && quote ? (
         <div>
-          <dt>Accepted quotation purchaser snapshot</dt>
+          <dt>Accepted quotation record</dt>
           <dd>
-            Bound to {quote.publicRef} at acceptance. This is not the current purchaser record.
+            Quotation {quote.publicRef} was accepted. Purchaser legal name is not stored on this quotation record.
           </dd>
         </div>
       ) : null}

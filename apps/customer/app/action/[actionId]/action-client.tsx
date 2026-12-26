@@ -450,7 +450,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
       <h1>Managed payment</h1>
       <p>{paymentDetails?.orderRef ? `${paymentDetails.orderRef} · ` : ""}{session.caseReference} · {session.businessName}</p>
       {paymentDetails ? <p>Agreed success fee {formatGbp(paymentDetails.amountMinor)} {paymentDetails.currency}.</p> : null}
-      <p>The Managed success fee is invoiced only after documented success. Saving a card for an off-session charge is not available, and no card is charged automatically.</p>
+      <p>Pay today £0.00. The Managed success fee is invoiced only after the contractually defined and verified successful removal. No automatic card charge. Google makes the final platform decision.</p>
       <p role="status">{message}</p>
     </section></ActionFrame>
   }
@@ -471,7 +471,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
     return <ActionFrame><section>
       <h1>Complete this earned fee</h1>
       <p>{paymentDetails.orderRef}. Amount due {formatGbp(paymentDetails.amountMinor)} {paymentDetails.currency}.</p>
-      <p>The previous off-session attempt needs additional authentication. This is not yet paid.</p>
+      <p>The previous payment attempt needs additional authentication. This is not yet paid.</p>
       <form onSubmit={event => { event.preventDefault(); void payment("start_checkout") }}>
         <button type="submit">Continue securely with Stripe</button>
       </form>

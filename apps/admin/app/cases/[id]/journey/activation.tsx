@@ -1,5 +1,7 @@
 import type { JourneyActivationPanel } from "@/lib/case-journey/activation"
 import { emptyPaymentRequestEmail, offerPaymentRequestSend, type PaymentRequestEmailView } from "@/lib/case-journey/payment-request-email"
+import { orderStateLabel, paymentModelLabel } from "@/lib/commerce/model"
+import { obligationLabel } from "@/lib/payments/model"
 import { AuthorizationPanel } from "../authorization-forms"
 import { ContinueAcceptedServiceForm } from "./continue-payment"
 import { PaymentRequestForm } from "./payment-request-form"
@@ -19,10 +21,10 @@ export function ActivationPanel({
     <p><strong>{panel.headline}.</strong> {panel.detail}</p>
     {order && <dl>
       <div><dt>Service order</dt><dd>{order.reference}</dd></div>
-      <div><dt>Payment model</dt><dd>{order.paymentModel}</dd></div>
+      <div><dt>Payment model</dt><dd>{paymentModelLabel(order.paymentModel)}</dd></div>
       {order.amountLabel && <div><dt>Amount</dt><dd>{order.amountLabel}</dd></div>}
-      <div><dt>Order state</dt><dd>{order.orderState}</dd></div>
-      <div><dt>Obligation</dt><dd>{order.obligationState ?? "None"}</dd></div>
+      <div><dt>Order state</dt><dd>{orderStateLabel(order.orderState)}</dd></div>
+      <div><dt>Obligation</dt><dd>{obligationLabel(order.obligationState)}</dd></div>
     </dl>}
     {next ? (
       <div className="activation-next" id="activation-next">

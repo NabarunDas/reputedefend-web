@@ -22,7 +22,7 @@ function quote(overrides: Partial<ServiceQuote> = {}): ServiceQuote {
     totalAmountMinor: 14900,
     currency: "GBP",
     taxBehaviour: "NOT_APPLICABLE",
-    paymentTiming: "The success fee is payable only after the contractually defined and verified successful outcome.",
+    paymentTiming: "The success fee is payable only after the contractually defined and verified successful removal.",
     validUntil,
     termsReference: "The service terms sent with this quote apply.",
     serviceCode: "MANAGED_REVIEW",

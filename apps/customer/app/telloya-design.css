@@ -758,6 +758,23 @@ body:has(.telloya-app) {
 
 .recovery-home-banner p { margin: 0; }
 .recovery-home-banner .telloya-home-status { color: #d7e4dc; }
+.recovery-view-case { margin: 0.45rem 0 0; }
+.recovery-home-banner .portal-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.55rem 1rem;
+  border: 1px solid color-mix(in srgb, #fff 55%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: #f4f6f2;
+  font-weight: 650;
+  text-decoration: none;
+}
+.recovery-home-banner .portal-button:hover,
+.recovery-home-banner .portal-button:focus-visible {
+  background: color-mix(in srgb, #fff 14%, transparent);
+}
 .recovery-amount-zero { color: #086846; }
 .recovery-active-case {
   display: grid;

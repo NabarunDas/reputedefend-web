@@ -80,7 +80,7 @@ describe("acceptedQuotePaymentFacts", () => {
       amountDueLabel: "Payable today",
       amountDueValue: "£0.00",
       paymentDue: "No",
-      conditional: "Success fee payable only after the contractually defined and verified successful outcome. No automatic card charge.",
+      conditional: "Success fee payable only after the contractually defined and verified successful removal. No automatic card charge. Google makes the final platform decision.",
       paymentsUnknown: false,
     })
   })

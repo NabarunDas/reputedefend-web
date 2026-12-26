@@ -153,6 +153,7 @@ export const caseSections = {
   "case-plan": "Case planning",
   "case-progress": "Progress case",
   "case-authorisation": "Agreements and permissions",
+  "google-access": "Google access",
   "case-tasks": "Tasks",
   "case-submissions": "Submission attempts",
   "case-closure": "Close or withdraw this case",
@@ -194,7 +195,7 @@ const caseActionSections: Partial<Record<CaseNextActionId, CaseSectionId>> = {
   WAIT_FOR_SERVICE_AGREEMENT: "case-authorisation",
   ISSUE_CASE_PERMISSION: "case-authorisation",
   WAIT_FOR_CASE_PERMISSION: "case-authorisation",
-  VERIFY_MANAGER_ACCESS: "case-authorisation",
+  VERIFY_MANAGER_ACCESS: "google-access",
 
   REQUEST_CUSTOMER_ACTION: "case-tasks",
   WAIT_FOR_CUSTOMER_ACTION: "case-tasks",

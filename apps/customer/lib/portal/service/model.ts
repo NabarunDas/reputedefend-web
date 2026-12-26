@@ -21,9 +21,16 @@ export function quoteStatusText(quote: ServiceQuote): string {
   return "This quote is no longer available."
 }
 
-export function paymentFollowUp(next: PaymentNext): string {
+export function verifiedSuccessPhrase(serviceCode?: string | null): string {
+  if (serviceCode === "MANAGED_RELAUNCH" || serviceCode === "GUIDED_RELAUNCH") {
+    return "the contractually defined and verified successful restoration"
+  }
+  return "the contractually defined and verified successful removal"
+}
+
+export function paymentFollowUp(next: PaymentNext, serviceCode?: string | null): string {
   if (next === "payment") return "Payment is the next step. Continue in Payments in the customer portal."
-  return "The Managed success fee is invoiced after documented success. Saving a card for an off-session charge is not available."
+  return `The Managed success fee is invoiced only after ${verifiedSuccessPhrase(serviceCode)}. No automatic card charge. Google makes the final platform decision.`
 }
 
 export function agreementStatusText(kind: "agreement" | "permission", item: ServiceAgreement): string {
@@ -77,7 +84,7 @@ export function acceptedQuotePaymentFacts(
 ): AcceptedQuotePaymentFacts {
   const successFee = quote.paymentModel === "SUCCESS_FEE"
   const conditional = successFee
-    ? "Success fee payable only after the contractually defined and verified successful outcome. No automatic card charge."
+    ? `Success fee payable only after ${verifiedSuccessPhrase(quote.serviceCode)}. No automatic card charge. Google makes the final platform decision.`
     : null
   if (!paymentsLoaded || !order) {
     return {

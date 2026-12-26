@@ -4,7 +4,7 @@ This procedure is for a reviewed, isolated dual-product fixture on canonical hos
 
 Preserve Meadow `RV-26-KVCR8E` / `QT-26-CJURDT` / `SO-26-EQ28YP`. Do not reset, replace, duplicate, or modify those records.
 
-Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam`) has independently been verified at ledger head `20261226200000` (193 entries). Do not replay applied migrations.
+Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam`) has independently been verified at ledger head `20261226230000` (195 entries: 194 canonical + 1 DEV-only). Do not replay applied migrations.
 
 ## Designated identity
 
@@ -56,4 +56,4 @@ That walk covers preparation, submission recording, outcome verification, succes
 
 The CaseFlow suite in `apps/admin/lib/dev-qa/managed-journey-rehearsal.test.ts` checks stored-fact denials only. It is not a hosted end-to-end substitute.
 
-Hosted fixture provisioning for `RV-26-QATEST` / `VC-26-QATEST` is not created by this change. Additive migration `20261226220000_authorization_request_draft_v1.sql` is source-only (`appliedToDev: false`). Do not apply either to hosted DEV without separate owner approval. Do not apply them to Production. Do not seed, reset, or modify Meadow.
+Hosted fixture provisioning for `RV-26-QATEST` / `VC-26-QATEST` is not created by this change. Additive migrations `20261226220000_authorization_request_draft_v1.sql` and `20261226230000_pack_draft_activation_gate_v1.sql` are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not seed, reset, or modify Meadow.

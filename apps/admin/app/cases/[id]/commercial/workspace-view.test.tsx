@@ -195,8 +195,9 @@ describe("commercial workspace view", () => {
     renderWorkspace({}, [], { readiness })
     expect(screen.getByRole("heading", { name: "Current verified purchaser record" })).toBeTruthy()
     expect(screen.getByText("Harbour Bakery Ltd")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "Purchaser snapshot on the accepted quotation" })).toBeTruthy()
-    expect(screen.getByText("This snapshot was bound when quotation QT-26-ABCDEF was accepted. It is not the current verified purchaser record.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Accepted quotation record" })).toBeTruthy()
+    expect(screen.getByText(/A purchaser legal name is not recorded here/)).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Purchaser snapshot on the accepted quotation" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Verified purchasing establishment" })).toBeNull()
   })
 
@@ -245,6 +246,8 @@ describe("commercial workspace view", () => {
       commercial: { complete: true, quotes: [{ id: QUOTE_ID, status: "ACCEPTED", taxBehaviour: "INCLUSIVE", validUntil: "2026-11-03T12:00:00.000Z", actionStatus: null, actionExpiresAt: null, orderId: ORDER_ID }] },
       payment: { complete: true, orders: [{ orderId: ORDER_ID, paymentModel: "SUCCESS_FEE", orderState: "ACCEPTED_SUCCESS_FEE", obligationKind: null, obligationState: null, setupReady: true, consentRecorded: true, receiptRecorded: false }] },
     })
+    expect(screen.getByRole("heading", { name: "Service setup" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Payment/setup" })).toBeNull()
     expect(screen.getAllByText(/£0 collected now/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Not required/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/Payment method saved for the agreed success fee/)).toBeNull()

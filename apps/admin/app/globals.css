@@ -1294,6 +1294,27 @@ summary { cursor: pointer; }
   scroll-margin-top: 5.5rem;
 }
 
+.accepted-quote-summary {
+  margin-top: 0.75rem;
+}
+
+.accepted-quote-summary summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 44px;
+  list-style: none;
+}
+
+.accepted-quote-summary summary::-webkit-details-marker { display: none; }
+
+.accepted-quote-summary summary::after {
+  content: "▾";
+  float: right;
+  color: var(--muted);
+}
+
+.accepted-quote-summary[open] summary::after { content: "▴"; }
+
 @media (max-width: 900px) {
   .admin-shell {
     display: block;

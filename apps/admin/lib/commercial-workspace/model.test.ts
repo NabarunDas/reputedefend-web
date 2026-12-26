@@ -491,6 +491,28 @@ describe("commercial workspace model", () => {
     if (unsafe.caseAction.kind === "elsewhere") expect(unsafe.caseAction.href).toBeNull()
   })
 
+  it("opens Google access verification on the case panel, not the top of the case page", () => {
+    const model = modelFor({}, {
+      primaryAction: {
+        id: "VERIFY_MANAGER_ACCESS",
+        label: "Verify Google Manager access",
+        description: "Record that ProfileRelaunch has Manager or Owner access.",
+        owner: "ADMIN",
+        state: "ACTION_REQUIRED",
+        priorityBand: "JOURNEY",
+        dueAt: null,
+        overdue: false,
+        destination: { kind: "CASE", href: `/cases/${CASE_ID}`, label: "Case" },
+        reasonCodes: ["MANAGER_ACCESS_UNVERIFIED"],
+      },
+    })
+    expect(model.caseAction).toMatchObject({
+      kind: "elsewhere",
+      href: `/cases/${CASE_ID}#google-access`,
+      destinationLabel: "Open Google access verification",
+    })
+  })
+
   it("distinguishes superseded, cancelled and expired quotes without offering them", () => {
     for (const status of ["SUPERSEDED", "CANCELLED", "EXPIRED"] as const) {
       const model = modelFor({

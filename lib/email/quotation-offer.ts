@@ -7,7 +7,7 @@ import {
   trustedActionUrl,
   type CustomerEmailBlock,
 } from "./customer-message"
-import { customerCaseSubject, quotationNumberLine, strictCaseReference } from "./customer-reference"
+import { customerCaseSubject, strictCaseReference } from "./customer-reference"
 import { validReplyMailbox } from "./reply-mailbox"
 
 export const quotationButtonLabel = "Review and accept quotation"
@@ -287,24 +287,19 @@ export function renderQuotationOffer(input: {
         rows: [
           { label: "Quotation number", value: publicRef },
           { label: "Service", value: serviceName },
-          { label: "Amount", value: amountLabel, emphasize: true },
+          { label: "Amount", value: conciseGuided ? `${amountLabel} — inclusive of any applicable taxes.` : amountLabel, emphasize: true },
           ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
           { label: "Valid until", value: validUntilLabel },
         ],
       },
-      { type: "paragraph" as const, text: quotationNumberLine(publicRef) },
-      { type: "paragraph" as const, text: `Service: ${serviceName}` },
-      { type: "paragraph" as const, text: conciseGuided
-        ? `Amount: ${amountLabel} — inclusive of any applicable taxes.`
-        : `Amount: ${amountLabel}` },
       ...(conciseGuided ? [{ type: "paragraph" as const, text: customerPriceBoundary }] : []),
-      { type: "paragraph" as const, text: conciseGuided
-        ? guidedPayment
-        : `Payment: ${payment}` },
+      ...(conciseGuided ? [{ type: "paragraph" as const, text: guidedPayment }] : []),
       { type: "paragraph" as const, text: `This quotation is valid until ${validUntilLabel}.` },
       { type: "list", title: "Included in this quotation", items: includedItems },
       { type: "list", title: "Not included", items: excludedItems },
-      { type: "button", label: buttonLabel, url: input.actionUrl },
+      { type: "heading", text: "What happens next?" },
+      { type: "paragraph", text: "Open the secure link below to review your quotation." },
+      { type: "button", label: buttonLabel, url: input.actionUrl, fullWidth: true },
       { type: "paragraph", text: quotationLinkExpirySentence },
       { type: "paragraph", text: replyTo ? (caseRef ? quotationReplySentence : "If you have any questions about this quotation, simply reply to this email and keep your quotation reference in the subject.") : quotationWebsiteSentence },
       { type: "paragraph", text: "Kind regards," },

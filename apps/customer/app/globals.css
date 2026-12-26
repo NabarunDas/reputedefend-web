@@ -95,7 +95,19 @@ button, input, textarea { font: inherit; color: inherit; }
   min-width: 0;
   margin: 0;
   padding: 0;
-  scroll-margin-top: 5.25rem;
+  scroll-margin-top: 5.75rem;
+}
+
+.portal-page-head h1,
+.portal-page-head,
+.payments-page h1,
+.messages-page h1,
+.service-section,
+.payments-order,
+.payments-case,
+.payments-case-context,
+.payments-intro {
+  scroll-margin-top: 5.75rem;
 }
 
 a {
@@ -884,11 +896,34 @@ form button { margin: 1rem 0; }
   font-size: 0.875rem;
 }
 
+.portal-switch-item-open {
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
 .portal-switch-item-pending,
 .portal-switch-item-contact,
 .portal-switch-item-unconfirmed {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--mist) 55%, var(--surface));
+}
+
+.portal-switch-availability {
+  margin: 0;
+  padding: 0 0.7rem 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.portal-switch-availability.is-subscribed {
+  color: #086846;
+}
+
+.portal-switch-availability.is-unavailable,
+.portal-switch-availability.is-unconfirmed {
+  color: var(--muted);
 }
 
 .portal-switch-item-pending .portal-switch-name,
@@ -1758,15 +1793,32 @@ main.customer-main > section .document-list a {
   list-style: none;
 }
 
-.accepted-quote-summary summary::-webkit-details-marker { display: none; }
+.accepted-quote-summary summary::-webkit-details-marker,
+.quotation-agreement summary::-webkit-details-marker,
+.portal-more summary::-webkit-details-marker,
+.documents-history summary::-webkit-details-marker,
+.timeline-more summary::-webkit-details-marker {
+  display: none;
+}
 
-.accepted-quote-summary summary::after {
+.accepted-quote-summary summary::after,
+.quotation-agreement summary::after,
+.portal-more summary::after,
+.documents-history summary::after,
+.timeline-more summary::after {
   content: "▾";
   float: right;
   color: var(--muted);
+  font-weight: 700;
 }
 
-.accepted-quote-summary[open] summary::after { content: "▴"; }
+.accepted-quote-summary[open] summary::after,
+.quotation-agreement[open] summary::after,
+.portal-more[open] summary::after,
+.documents-history[open] summary::after,
+.timeline-more[open] summary::after {
+  content: "▴";
+}
 
 .service-section:focus {
   outline: none;
@@ -1777,7 +1829,14 @@ main.customer-main > section .document-list a {
   outline-offset: 4px;
 }
 
-.permission-card { display: grid; gap: 0.75rem; }
+.permission-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
 .permission-facts { display: grid; gap: 0.45rem; margin: 0; }
 .permission-facts div { display: grid; gap: 0.1rem; }
 .permission-facts dt { color: var(--muted); font-size: 0.9rem; }
@@ -1855,6 +1914,7 @@ main.customer-main > section .document-list a {
   min-height: 44px;
   display: flex;
   align-items: center;
+  list-style: none;
 }
 
 .quotation-note {
@@ -2381,6 +2441,7 @@ main.customer-main > section .document-list a {
   cursor: pointer;
   color: var(--green-dark);
   font-weight: 700;
+  list-style: none;
 }
 
 .message-groups {
@@ -2628,6 +2689,7 @@ button.message-group-toggle .message-group-meta {
   cursor: pointer;
   color: var(--green-dark);
   font-weight: 700;
+  list-style: none;
 }
 
 .document-group {
@@ -2691,6 +2753,7 @@ button.message-group-toggle .message-group-meta {
   min-height: 44px;
   cursor: pointer;
   font-weight: 700;
+  list-style: none;
 }
 .document-files {
   display: grid;

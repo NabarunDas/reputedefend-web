@@ -96,7 +96,7 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
     ?? (agreement === "unknown" || permission === "unknown" || google === "unknown"
       ? "Status not yet confirmed"
       : "No customer action required")
-  const owner = step ? "You" : "No action needed"
+  const owner = step ? "You" : (managed ? "ProfileRelaunch" : "No action needed")
   const href = step?.href ?? `/portal/cases/${item.reference}/service`
   return {
     item,
@@ -117,8 +117,10 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
 export function PermissionsUnavailable() {
   return (
     <div className="portal-dashboard">
-      <StatePanel title="Permissions">
-        <h2>We couldn&apos;t load your permissions</h2>
+      <StatePanel
+        title="We couldn't load your permissions"
+        actions={<a className="portal-button secondary" href="/portal">Back to your dashboard</a>}
+      >
         <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
       </StatePanel>
     </div>

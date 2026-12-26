@@ -88,6 +88,7 @@ export function renderPaymentRequest(input: {
     ...(businessLine ? [{ type: "paragraph" as const, text: businessLine }] : []),
     { type: "paragraph", text: customerPriceBoundary },
     { type: "paragraph", text: paymentRequestOpeningSentence },
+    { type: "heading", text: "What happens next?" },
     { type: "paragraph", text: "Choose the button below to open the secure ProfileRelaunch payments page. You sign in there if needed, then choose Stripe Checkout yourself." },
     { type: "button", label: buttonLabel, url: paymentsUrl, fullWidth: true },
     { type: "paragraph", text: paymentRequestReplySentence },

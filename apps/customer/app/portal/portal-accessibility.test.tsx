@@ -11,6 +11,7 @@ import { CaseDocumentsUnavailable } from "./cases/[reference]/documents/case-doc
 import { CaseUnavailable } from "./cases/[reference]/case-workspace"
 import { ServiceUnavailable } from "./cases/[reference]/service/service-view"
 import { PaymentsUnavailable, PaymentsView } from "./payments/payments-view"
+import { PermissionsUnavailable, PermissionsView } from "./permissions/permissions-view"
 import { GuardUnavailable, GuardView } from "./guard/guard-view"
 import { MessagesUnavailable, MessagesView } from "./messages/messages-view"
 import { AccountUnavailable, AccountView } from "./account/account-view"
@@ -146,5 +147,14 @@ describe("assembled portal accessibility", () => {
     expect(screen.queryByRole("link", { name: "Messages" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Payments" })).toBeNull()
     vi.unstubAllEnvs()
+  })
+
+  it("gives Permissions one labelled heading and named controls", () => {
+    nav.pathname = "/portal/permissions"
+    const { unmount } = render(<PermissionsView page={{ cases: [], nextCursor: null }} />)
+    oneHeading("Permissions")
+    unmount()
+    render(<PermissionsUnavailable />)
+    oneHeading("We couldn't load your permissions")
   })
 })

@@ -323,8 +323,8 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226200000_managed_quote_offer_email_snapshot_v1.sql"])
-  expect(appliedMigrationHead.version).toBe("20261226180000")
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+  expect(appliedMigrationHead.version).toBe("20261226200000")
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

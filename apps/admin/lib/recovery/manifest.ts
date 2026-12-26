@@ -1,11 +1,10 @@
 /**
  * Repository migration chain, in the order a rebuild applies it.
  *
- * Current verified state (2026-12-25): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 191 repository
- * migration versions are applied there through 20261226180000.
- * A further source-only file 20261226200000 is pending and must not be
- * applied from this change. Hosted ledger count is 192 because of a
+ * Current verified state (2026-12-26): canonical DEV is
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 192 repository
+ * migration versions are applied there through 20261226200000.
+ * pendingMigrations() is empty. Hosted ledger count is 193 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3092,18 +3091,19 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only pending. CREATE OR REPLACE of quote_offer_snapshot_reason_v1
-    // so concise Managed Review / Managed Relaunch SUCCESS_FEE emails validate
-    // quotation reference, service, contracted price, currency, Pay today vs
-    // success fee, and success conditions in both HTML and plain text. Extra
-    // custom stored lines must appear in both channels. Existing Guided and
-    // previous Managed snapshots remain valid. Do not apply to hosted DEV or
-    // Production from this change.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
+    // CREATE OR REPLACE of quote_offer_snapshot_reason_v1 so concise Managed
+    // Review / Managed Relaunch SUCCESS_FEE emails validate quotation
+    // reference, service, contracted price, currency, Pay today vs success
+    // fee, and success conditions in both HTML and plain text. Extra custom
+    // stored lines must appear in both channels. Existing Guided and previous
+    // Managed snapshots remain valid. The transient connector-generated
+    // version was reconciled to this canonical version.
     version: "20261226200000",
     filename: "20261226200000_managed_quote_offer_email_snapshot_v1.sql",
-    step: "Managed quotation email snapshot (source-only)",
+    step: "Managed quotation email snapshot",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3121,12 +3121,10 @@ export const migrationChain: readonly MigrationEntry[] = [
 export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
- * Current verified state (2026-12-25): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 192 entries, latest applied version
- * `20261226180000`. Repository chain 192 versions ending at source-only
- * `20261226200000`. pendingMigrations() contains
- * `20261226200000_managed_quote_offer_email_snapshot_v1.sql`. Do not apply
- * that file from this change.
+ * Current verified state (2026-12-26): canonical DEV profilerelaunch-clean-dev
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 193 entries, latest applied version
+ * `20261226200000`. Repository chain 192 versions. pendingMigrations() is empty.
+ * Do not replay 20261226200000. Do not apply it to Production.
  * Do not replay 20261226180000. Do not apply it to Production.
  * Extra hosted entry `20261223232003` is DEV-only infrastructure
  * provenance and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.
@@ -3436,7 +3434,7 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261101200000` must not be replayed or applied to Production.
  * `20261101190000` remains applied, with the previous ledger at 94 entries,
  * and must not be replayed or applied to Production.
- * Current canonical DEV includes all 191 repository versions, including the
+ * Current canonical DEV includes all 192 repository versions, including the
  * three foundation files. Historical profilerelaunch-dev omitted those three
  * from its ledger (issue #190); that is not the current canonical DEV database.
  * Production remains on its own historical migration head `20261014170000`.

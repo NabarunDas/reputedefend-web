@@ -25,17 +25,17 @@ const infrastructureRemote: RemoteMigration = {
   name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name,
 }
 const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name}.sql`
-// This validator fixture models the complete applied repository chain (191
+// This validator fixture models the complete applied repository chain (192
 // versions, including the three foundation files). That is the correct remote
 // history for a local rehearsal. Current canonical DEV
-// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 191
+// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 192
 // applied repository versions plus the separate DEV-only infrastructure row
 // 20261223232003, which is not in this synthetic chain. Historical
 // profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
-// is not the current canonical DEV database. pendingMigrations() contains
-// source-only 20261226200000. Do not apply it from this change.
-// 20261226180000 is applied and must not be replayed. Production remains at
-// SEC-08 and is NOT represented by this synthetic ledger.
+// is not the current canonical DEV database. pendingMigrations() is empty.
+// 20261226200000 is applied and must not be replayed. 20261226180000 is
+// applied and must not be replayed. Production remains at SEC-08 and is NOT
+// represented by this synthetic ledger.
 const healthyRemote: RemoteMigration[] = appliedChain.map(entry => ({
   version: entry.version,
   name: logicalName(entry.filename),
@@ -56,19 +56,18 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual(["20261226200000"])
+    expect(pending.map(entry => entry.version)).toEqual([])
     expect(healthyRemote.at(-1)).toEqual({
-      version: "20261226180000",
-      name: "profilerelaunch_recovery_email_origin_v1",
+      version: "20261226200000",
+      name: "managed_quote_offer_email_snapshot_v1",
     })
     const appliedPredecessor = healthyRemote.slice(0, -1)
     expect(appliedPredecessor.at(-1)).toEqual({
-      version: "20261226010000",
-      name: "telloya_usage_seconds_metering_v1",
+      version: "20261226180000",
+      name: "profilerelaunch_recovery_email_origin_v1",
     })
     const previousTail = appliedPredecessor.slice(0, -1)
     expect(previousTail.slice(-48).map(entry => entry.version)).toEqual([
-      "20261205010000",
       "20261207010000",
       "20261207120000",
       "20261207180000",
@@ -116,337 +115,342 @@ describe("the migration history validator", () => {
       "20261225200000",
       "20261225220000",
       "20261225240000",
+      "20261226010000",
     ])
     const priorApplied = previousTail.slice(0, -48)
     expect(previousTail.at(-1)).toEqual({
+      version: "20261226010000",
+      name: "telloya_usage_seconds_metering_v1",
+    })
+    expect(previousTail.at(-2)).toEqual({
       version: "20261225240000",
       name: "telloya_managed_activation_journey_v1",
     })
-    expect(previousTail.at(-2)).toEqual({
+    expect(previousTail.at(-3)).toEqual({
       version: "20261225220000",
       name: "telloya_managed_routing_progress_v1",
     })
-    expect(previousTail.at(-3)).toEqual({
+    expect(previousTail.at(-4)).toEqual({
       version: "20261225200000",
       name: "telloya_managed_routing_journey_v1",
     })
-    expect(previousTail.at(-4)).toEqual({
+    expect(previousTail.at(-5)).toEqual({
       version: "20261225180000",
       name: "telloya_managed_routing_provider_verify_v1",
     })
-    expect(previousTail.at(-5)).toEqual({
+    expect(previousTail.at(-6)).toEqual({
       version: "20261225160000",
       name: "telloya_managed_routing_admission_bind_v1",
     })
-    expect(previousTail.at(-6)).toEqual({
+    expect(previousTail.at(-7)).toEqual({
       version: "20261225140000",
       name: "telloya_managed_routing_settlement_v1",
     })
-    expect(previousTail.at(-7)).toEqual({
+    expect(previousTail.at(-8)).toEqual({
       version: "20261225120000",
       name: "telloya_managed_routing_admit_v1",
     })
-    expect(previousTail.at(-8)).toEqual({
+    expect(previousTail.at(-9)).toEqual({
       version: "20261224200000",
       name: "telloya_service_lifecycle_v1",
     })
-    expect(previousTail.at(-9)).toEqual({
+    expect(previousTail.at(-10)).toEqual({
       version: "20261224180000",
       name: "telloya_e2e_remediation_v1",
     })
-    expect(previousTail.at(-10)).toEqual({
+    expect(previousTail.at(-11)).toEqual({
       version: "20261224120000",
       name: "telloya_operational_inbound_caller_v1",
     })
-    expect(previousTail.at(-11)).toEqual({
+    expect(previousTail.at(-12)).toEqual({
       version: "20261223210000",
       name: "telloya_activation_lifecycle_v1",
     })
-    expect(previousTail.at(-12)).toEqual({
+    expect(previousTail.at(-13)).toEqual({
       version: "20261223200000",
       name: "telloya_operational_e2e_v1",
     })
-    expect(previousTail.at(-13)).toEqual({
+    expect(previousTail.at(-14)).toEqual({
       version: "20261223180000",
       name: "telloya_receptionist_reapproval_v1",
     })
-    expect(previousTail.at(-14)).toEqual({
+    expect(previousTail.at(-15)).toEqual({
       version: "20261223140000",
       name: "telloya_customer_journey_polish_v1",
     })
-    expect(previousTail.at(-15)).toEqual({
+    expect(previousTail.at(-16)).toEqual({
       version: "20261223120000",
       name: "telloya_setup_activation_readiness_v1",
     })
-    expect(previousTail.at(-16)).toEqual({
+    expect(previousTail.at(-17)).toEqual({
       version: "20261222210000",
       name: "telloya_dev_test_number_release_v1",
     })
-    expect(previousTail.at(-17)).toEqual({
+    expect(previousTail.at(-18)).toEqual({
       version: "20261222180000",
       name: "telloya_mbn_provisioning_progress_v1",
     })
-    expect(previousTail.at(-18)).toEqual({
+    expect(previousTail.at(-19)).toEqual({
       version: "20261222120000",
       name: "telloya_setup_defect_remediation_v1",
     })
-    expect(previousTail.at(-19)).toEqual({
+    expect(previousTail.at(-20)).toEqual({
       version: "20261221180000",
       name: "telloya_post_payment_setup_v1",
     })
-    expect(previousTail.at(-20)).toEqual({
+    expect(previousTail.at(-21)).toEqual({
       version: "20261221140000",
       name: "telloya_payment_prepare_managed_number_v1",
     })
-    expect(previousTail.at(-21)).toEqual({
+    expect(previousTail.at(-22)).toEqual({
       version: "20261221120000",
       name: "telloya_issued_offer_revision_v1",
     })
-    expect(previousTail.at(-22)).toEqual({
+    expect(previousTail.at(-23)).toEqual({
       version: "20261220210000",
       name: "telloya_connection_agreement_v1",
     })
-    expect(previousTail.at(-23)).toEqual({
+    expect(previousTail.at(-24)).toEqual({
       version: "20261220200000",
       name: "customer_offer_eligibility_managed_number_v1",
     })
-    expect(previousTail.at(-24)).toEqual({
+    expect(previousTail.at(-25)).toEqual({
       version: "20261220190000",
       name: "telloya_offer_mail_managed_number_v1",
     })
-    expect(previousTail.at(-25)).toEqual({
+    expect(previousTail.at(-26)).toEqual({
       version: "20261220180000",
       name: "telloya_prepare_offer_managed_number_v1",
     })
-    expect(previousTail.at(-26)).toEqual({
+    expect(previousTail.at(-27)).toEqual({
       version: "20261220120000",
       name: "telloya_offer_email_managed_number_v1",
     })
-    expect(previousTail.at(-27)).toEqual({
+    expect(previousTail.at(-28)).toEqual({
       version: "20261219180000",
       name: "telloya_enquiry_connection_preference_v1",
     })
-    expect(previousTail.at(-28)).toEqual({
+    expect(previousTail.at(-29)).toEqual({
       version: "20261218230000",
       name: "telloya_managed_business_number_v1",
     })
-    expect(previousTail.at(-29)).toEqual({
+    expect(previousTail.at(-30)).toEqual({
       version: "20261214120000",
       name: "commercial_subscription_lifecycle_reads_v1",
     })
-    expect(previousTail.at(-30)).toEqual({
+    expect(previousTail.at(-31)).toEqual({
       version: "20261214000000",
       name: "telloya_setup_handover_projection_v1",
     })
-    expect(previousTail.at(-31)).toEqual({
+    expect(previousTail.at(-32)).toEqual({
       version: "20261213210000",
       name: "telloya_operational_mvp_v1",
     })
-    expect(previousTail.at(-32)).toEqual({
+    expect(previousTail.at(-33)).toEqual({
       version: "20261213000000",
       name: "telloya_connection_preparation_contract_v1",
     })
-    expect(previousTail.at(-33)).toEqual({
+    expect(previousTail.at(-34)).toEqual({
       version: "20261212230000",
       name: "telloya_connection_preparation_form_v1",
     })
-    expect(previousTail.at(-34)).toEqual({
+    expect(previousTail.at(-35)).toEqual({
       version: "20261212150000",
       name: "telloya_activation_readiness_v1",
     })
-    expect(previousTail.at(-35)).toEqual({
+    expect(previousTail.at(-36)).toEqual({
       version: "20261211210000",
       name: "telloya_operational_admission_v1",
     })
-    expect(previousTail.at(-36)).toEqual({
+    expect(previousTail.at(-37)).toEqual({
       version: "20261211160000",
       name: "telloya_completed_call_metering_v1",
     })
-    expect(previousTail.at(-37)).toEqual({
+    expect(previousTail.at(-38)).toEqual({
       version: "20261210140000",
       name: "telloya_test_notice_presentation_v1",
     })
-    expect(previousTail.at(-38)).toEqual({
+    expect(previousTail.at(-39)).toEqual({
       version: "20261210120000",
       name: "telloya_operational_rpc_names_v1",
     })
-    expect(previousTail.at(-39)).toEqual({
+    expect(previousTail.at(-40)).toEqual({
       version: "20261209160000",
       name: "telloya_voice_operations_v1",
     })
-    expect(previousTail.at(-40)).toEqual({
+    expect(previousTail.at(-41)).toEqual({
       version: "20261209140000",
       name: "telloya_customer_experience_v1",
     })
-    expect(previousTail.at(-41)).toEqual({
+    expect(previousTail.at(-42)).toEqual({
       version: "20261208210000",
       name: "telloya_connection_readiness_v1",
     })
-    expect(previousTail.at(-42)).toEqual({
+    expect(previousTail.at(-43)).toEqual({
       version: "20261208180000",
       name: "telloya_customer_demonstration_v1",
     })
-    expect(previousTail.at(-43)).toEqual({
+    expect(previousTail.at(-44)).toEqual({
       version: "20261208150000",
       name: "telloya_completed_test_restore_v1",
     })
-    expect(previousTail.at(-44)).toEqual({
+    expect(previousTail.at(-45)).toEqual({
       version: "20261208120000",
       name: "telloya_unconnected_test_recovery_v1",
     })
-    expect(previousTail.at(-45)).toEqual({
+    expect(previousTail.at(-46)).toEqual({
       version: "20261207180000",
       name: "telloya_allocation_projection_lifecycle_v1",
     })
-    expect(previousTail.at(-46)).toEqual({
+    expect(previousTail.at(-47)).toEqual({
       version: "20261207120000",
       name: "telloya_setup_handover_v1",
     })
-    expect(previousTail.at(-47)).toEqual({
+    expect(previousTail.at(-48)).toEqual({
       version: "20261207010000",
       name: "commercial_quantity_trigger_definer_v1",
     })
-    expect(previousTail.at(-48)).toEqual({
+    expect(priorApplied.at(-1)).toEqual({
       version: "20261205010000",
       name: "telloya_operational_call_integration_v1",
     })
-    expect(priorApplied.at(-1)).toEqual({
+    expect(priorApplied.at(-2)).toEqual({
       version: "20261204200000",
       name: "commercial_setup_preference_review_v1",
     })
-    expect(priorApplied.at(-2)).toEqual({
+    expect(priorApplied.at(-3)).toEqual({
       version: "20261203200000",
       name: "commercial_setup_assistance_consultation_v1",
     })
-    expect(priorApplied.at(-3)).toEqual({
+    expect(priorApplied.at(-4)).toEqual({
       version: "20261203180000",
       name: "customer_portal_commercial_receipt_document_v1",
     })
-    expect(priorApplied.at(-4)).toEqual({
+    expect(priorApplied.at(-5)).toEqual({
       version: "20261203120000",
       name: "customer_portal_setup_handover_plan_v1",
     })
-    expect(priorApplied.at(-5)).toEqual({
+    expect(priorApplied.at(-6)).toEqual({
       version: "20261203010000",
       name: "customer_setup_questionnaire_v1",
     })
-    expect(priorApplied.at(-6)).toEqual({
+    expect(priorApplied.at(-7)).toEqual({
       version: "20261202200000",
       name: "telloya_commercial_payment_confirmation_v1",
     })
-    expect(priorApplied.at(-7)).toEqual({
+    expect(priorApplied.at(-8)).toEqual({
       version: "20261202180000",
       name: "telloya_offer_commercial_eligibility_v1",
     })
-    expect(priorApplied.at(-8)).toEqual({
+    expect(priorApplied.at(-9)).toEqual({
       version: "20261201220000",
       name: "customer_portal_telloya_workspace_reads_v1",
     })
-    expect(priorApplied.at(-9)).toEqual({
+    expect(priorApplied.at(-10)).toEqual({
       version: "20261201120000",
       name: "telloya_offer_premium_email_v2",
     })
-    expect(priorApplied.at(-10)).toEqual({
+    expect(priorApplied.at(-11)).toEqual({
       version: "20261130150000",
       name: "telloya_offer_immediate_dispatch_v1",
     })
-    expect(priorApplied.at(-11)).toEqual({
+    expect(priorApplied.at(-12)).toEqual({
       version: "20261130140000",
       name: "telloya_r9_15_offer_after_demo_v1",
     })
-    expect(priorApplied.at(-12)).toEqual({
+    expect(priorApplied.at(-13)).toEqual({
       version: "20261128140000",
       name: "telloya_commercial_checkout_country_eligibility_v1",
     })
-    expect(priorApplied.at(-13)).toEqual({
+    expect(priorApplied.at(-14)).toEqual({
       version: "20261128130000",
       name: "telloya_inbound_admission_usage_ingest_v1",
     })
-    expect(priorApplied.at(-14)).toEqual({
+    expect(priorApplied.at(-15)).toEqual({
       version: "20261128120000",
       name: "commercial_recurring_billing_v1",
     })
-    expect(priorApplied.at(-15)).toEqual({
+    expect(priorApplied.at(-16)).toEqual({
       version: "20261113120000",
       name: "telloya_offer_mail_test_allowlist_v1",
     })
-    expect(priorApplied.at(-16)).toEqual({
+    expect(priorApplied.at(-17)).toEqual({
       version: "20261112223000",
       name: "telloya_approve_send_offer_v1",
     })
-    expect(priorApplied.at(-17)).toEqual({
+    expect(priorApplied.at(-18)).toEqual({
       version: "20261112210000",
       name: "telloya_offer_draft_v1",
     })
-    expect(priorApplied.at(-18)).toEqual({
+    expect(priorApplied.at(-19)).toEqual({
       version: "20261112180000",
       name: "telloya_sales_context_v1",
     })
-    expect(priorApplied.at(-19)).toEqual({
+    expect(priorApplied.at(-20)).toEqual({
       version: "20261112120000",
       name: "telloya_admin_journey_v1",
     })
-    expect(priorApplied.at(-20)).toEqual({
+    expect(priorApplied.at(-21)).toEqual({
       version: "20261111130000",
       name: "telloya_marketing_enquiry_retention_v1",
     })
-    expect(priorApplied.at(-21)).toEqual({
+    expect(priorApplied.at(-22)).toEqual({
       version: "20261110170000",
       name: "telloya_enquiry_receptionist_questions_v1",
     })
-    expect(priorApplied.at(-22)).toEqual({
+    expect(priorApplied.at(-23)).toEqual({
       version: "20261107120000",
       name: "telloya_inbound_admission_reservation_v1",
     })
-    expect(priorApplied.at(-23)).toEqual({
+    expect(priorApplied.at(-24)).toEqual({
       version: "20261107110000",
       name: "telloya_subscription_usage_ledger_v1",
     })
-    expect(priorApplied.at(-24)).toEqual({
+    expect(priorApplied.at(-25)).toEqual({
       version: "20261106200000",
       name: "admin_commercial_initiate_agent_test_call_v1",
     })
-    expect(priorApplied.at(-25)).toEqual({
+    expect(priorApplied.at(-26)).toEqual({
       version: "20261106140000",
       name: "telloya_standard_location_cap_v1",
     })
-    expect(priorApplied.at(-26)).toEqual({
+    expect(priorApplied.at(-27)).toEqual({
       version: "20261106120000",
       name: "admin_commercial_verify_agent_test_call_v1",
     })
-    expect(priorApplied.at(-27)).toEqual({
+    expect(priorApplied.at(-28)).toEqual({
       version: "20261106003939",
       name: "admin_commercial_record_forwarding_instructions_v1",
     })
-    expect(priorApplied.at(-28)).toEqual({
+    expect(priorApplied.at(-29)).toEqual({
       version: "20261105200000",
       name: "admin_commercial_record_number_allocation_v1",
     })
-    expect(priorApplied.at(-29)).toEqual({
+    expect(priorApplied.at(-30)).toEqual({
       version: "20261105190000",
       name: "telloya_guard_addon_v1",
     })
-    expect(priorApplied.at(-30)).toEqual({
+    expect(priorApplied.at(-31)).toEqual({
       version: "20261105180000",
       name: "telloya_tier_catalogue_v1",
     })
-    expect(priorApplied.at(-31)).toEqual({
+    expect(priorApplied.at(-32)).toEqual({
       version: "20261105172055",
       name: "admin_commercial_confirm_ai_configuration_v1",
     })
-    expect(priorApplied.at(-32)).toEqual({
+    expect(priorApplied.at(-33)).toEqual({
       version: "20261105144256",
       name: "admin_commercial_confirm_preferences_v1",
     })
-    expect(priorApplied.at(-33)).toEqual({
+    expect(priorApplied.at(-34)).toEqual({
       version: "20261105130000",
       name: "admin_commercial_begin_setup_v1",
     })
-    expect(priorApplied.at(-34)).toEqual({
+    expect(priorApplied.at(-35)).toEqual({
       version: "20261105120000",
       name: "telloya_voice_persistence_v1",
     })
-    expect(priorApplied.at(-35)).toEqual({
+    expect(priorApplied.at(-36)).toEqual({
       version: "20261104220000",
       name: "customer_commercial_setup_handover_v1",
     })
@@ -872,9 +876,9 @@ function withInfrastructure(remote: readonly RemoteMigration[], extra: RemoteMig
 }
 
 describe("canonical DEV infrastructure ledger recognition", () => {
-  it("accepts the 192-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
+  it("accepts the 193-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
     const remote = withInfrastructure(healthyRemote)
-    expect(remote).toHaveLength(192)
+    expect(remote).toHaveLength(193)
     expect(remote.filter(row => row.version === infrastructureRemote.version)).toEqual([infrastructureRemote])
     const result = validateMigrationHistory({
       repoFilenames,
@@ -889,7 +893,7 @@ describe("canonical DEV infrastructure ledger recognition", () => {
   })
 
   it("keeps the applied repository chain valid for a local rehearsal", () => {
-    expect(healthyRemote).toHaveLength(191)
+    expect(healthyRemote).toHaveLength(192)
     expect(healthyRemote.some(row => row.version === infrastructureRemote.version)).toBe(false)
     const result = validateMigrationHistory({
       repoFilenames,

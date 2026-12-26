@@ -126,9 +126,14 @@ describe("quotation offer email", () => {
       if (paymentModel === "SUCCESS_FEE") {
         expect(rendered?.text).toContain("Amount due today: £0.00")
         expect(rendered?.text).toContain(`Amount: ${own} GBP`)
-        expect(rendered?.text).toContain("Payment: Success fee")
+        expect(rendered?.text).toContain("Nothing to pay upfront")
         expect(rendered?.text).toContain("No automatic card charge")
-        expect(rendered?.html).toContain("Review and accept quotation")
+        expect(rendered?.html).toContain("Review your quotation")
+        expect(rendered?.text).toContain("Review your quotation")
+        expect(rendered?.text).not.toContain("Review and accept quotation")
+        expect(rendered?.text).not.toContain("Thank you for contacting")
+        expect(rendered?.text).not.toContain("This quotation is valid until")
+        expect(rendered?.text.match(/Quotation number: QT-26-OTHER01/g)).toHaveLength(1)
         expect(rendered?.text).not.toContain("The £99 fee is payable upfront")
       } else {
         expect(rendered?.text).toContain(`Amount: ${own} GBP`)
@@ -149,5 +154,29 @@ describe("quotation offer email", () => {
     expect(offer({ introduction: "Please open https://example.com before you accept." })).toBeNull()
     expect(offer({ subject: "A quotation without the reference" })).toBeNull()
     expect(offer({ scope: "This quote also costs £59.00." })).toBeNull()
+  })
+
+  it("keeps Managed success-fee copy for discounted and customised quotations", () => {
+    const discounted = offer({
+      serviceName: "Managed Relaunch",
+      amountMinor: 19900,
+      paymentModel: "SUCCESS_FEE",
+      scope: "Restore this listing after a verified outcome.\nCustom evidence pack for this location.",
+      exclusions: "Google decisions stay outside this quotation.",
+    })
+    expect(discounted?.text).toContain("Amount due today: £0.00")
+    expect(discounted?.text).toContain("£199.00 only after verified successful restoration")
+    expect(discounted?.text).toContain("Custom evidence pack for this location.")
+    expect(discounted?.text).not.toContain("£299.00")
+    expect(discounted?.text).not.toContain("£149.00")
+    const review = offer({
+      serviceName: "Managed Review",
+      amountMinor: 9900,
+      paymentModel: "SUCCESS_FEE",
+    })
+    expect(review?.text).toContain("£99.00 only after verified successful removal")
+    expect(review?.html).toContain("Review your quotation")
+    expect(discounted?.text).not.toContain("This quotation is valid until")
+    expect(discounted?.text).not.toContain("Thank you for contacting")
   })
 })

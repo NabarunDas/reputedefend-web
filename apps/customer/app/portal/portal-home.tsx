@@ -1,10 +1,13 @@
 import { CaseSummary } from "./case-summary"
 import { PageHeading, welcomeHeading } from "@/components/portal-ui"
 import {
-  amountDueTodayLabel,
   dashboardHistoryCounts,
+  emptyAmountDueToday,
+  featuredCaseReference,
   presentCase,
   presentDashboardHero,
+  unknownAmountDueToday,
+  type AmountDueToday,
   type DashboardHero,
   type PresentedCase,
 } from "@/lib/portal/cases/model"
@@ -37,19 +40,20 @@ export function PortalUnavailable() {
 }
 
 function RecoveryBanner({ hero }: { hero: DashboardHero }) {
-  const featured = hero.href?.match(/\/portal\/cases\/((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})/)?.[1] ?? null
+  const featured = featuredCaseReference(hero.href)
+  const showAction = Boolean(hero.href && hero.actionLabel && (hero.kind === "action" || hero.kind === "pack"))
   return (
     <section className="recovery-home-banner" aria-labelledby="recovery-hero-heading">
       <p className="telloya-home-kicker">{hero.eyebrow}</p>
       {hero.businessName ? <h2 id="recovery-hero-heading">{hero.businessName}</h2> : <h2 id="recovery-hero-heading">{hero.title}</h2>}
       {hero.businessName ? <p className="telloya-home-status">{hero.title}</p> : null}
       <p>{hero.body}</p>
-      {hero.href && hero.actionLabel && (hero.kind === "action" || hero.kind === "pack") ? (
+      {showAction ? (
         <p className="attention-action">
-          <a className="ty-primary" href={hero.href}>{hero.actionLabel}</a>
+          <a className="ty-primary" href={hero.href!}>{hero.actionLabel}</a>
         </p>
       ) : null}
-      {featured && hero.kind !== "action" ? (
+      {featured && !showAction ? (
         <p className="sr-only"><a href={hero.href ?? `/portal/cases/${featured}`}>Open case {featured}</a></p>
       ) : null}
     </section>
@@ -57,7 +61,7 @@ function RecoveryBanner({ hero }: { hero: DashboardHero }) {
 }
 
 function ActiveCaseCard({ item, hero }: { item: PresentedCase; hero: DashboardHero | null }) {
-  const same = hero && (hero.href?.includes(item.reference) || hero.businessName === item.businessName)
+  const same = Boolean(hero && featuredCaseReference(hero.href) === item.reference)
   return (
     <article className="recovery-active-case">
       <div className="recovery-active-case-head">
@@ -71,16 +75,22 @@ function ActiveCaseCard({ item, hero }: { item: PresentedCase; hero: DashboardHe
   )
 }
 
+function countLabel(value: number | string) {
+  return value
+}
+
 export function PortalHome({
   dashboard,
   accountName = null,
   context,
   publishedPackRefs = [],
+  amountDue,
 }: {
   dashboard: CustomerDashboard
   accountName?: string | null
   context?: string
   publishedPackRefs?: readonly string[]
+  amountDue?: AmountDueToday | null
 }) {
   const packRefs = new Set(publishedPackRefs)
   const attention = dashboard.attentionCases.map(presentCase)
@@ -101,9 +111,15 @@ export function PortalHome({
   })
   const listed = [...attention, ...activeRecent, ...previousRecent]
   const uniqueCases = listed.filter((item, index) => listed.findIndex(entry => entry.reference === item.reference) === index)
-  const due = amountDueTodayLabel([...dashboard.attentionCases, ...dashboard.recentCases].flatMap(row => row.attentionItems))
-  const completedCount = previousCases === 0 ? 0 : history.complete ? history.completed : previousCases
-  const featured = uniqueCases.find(item => item.state !== "COMPLETE" && item.state !== "CANCELLED") ?? uniqueCases[0] ?? null
+  const due = amountDue ?? (hasCases ? unknownAmountDueToday() : emptyAmountDueToday())
+  const completedCount = previousCases === 0 ? "0" : history.complete ? String(history.completed) : "—"
+  const cancelledCount = previousCases === 0 ? "0" : history.complete ? String(history.cancelled) : "—"
+  const previousCount = String(previousCases)
+  const featuredRef = featuredCaseReference(hero?.href)
+  const featured = (featuredRef ? uniqueCases.find(item => item.reference === featuredRef) : null)
+    ?? uniqueCases.find(item => item.state !== "COMPLETE" && item.state !== "CANCELLED")
+    ?? uniqueCases[0]
+    ?? null
   return (
     <div className="portal-dashboard recovery-home telloya-home">
       <PageHeading
@@ -125,11 +141,11 @@ export function PortalHome({
         <dl className="telloya-metric-grid recovery-glance-grid" aria-label="Case summary">
           <div className="telloya-metric">
             <dt>Active cases</dt>
-            <dd>{activeCases}</dd>
+            <dd>{countLabel(activeCases)}</dd>
           </div>
           <div className="telloya-metric">
             <dt>Action required</dt>
-            <dd>{attentionCases}</dd>
+            <dd>{countLabel(attentionCases)}</dd>
           </div>
           <div className="telloya-metric">
             <dt>Amount due today</dt>
@@ -138,6 +154,14 @@ export function PortalHome({
           <div className="telloya-metric">
             <dt>Completed cases</dt>
             <dd>{completedCount}</dd>
+          </div>
+          <div className="telloya-metric">
+            <dt>Cancelled cases</dt>
+            <dd>{cancelledCount}</dd>
+          </div>
+          <div className="telloya-metric">
+            <dt>Previous cases</dt>
+            <dd>{previousCount}</dd>
           </div>
         </dl>
 

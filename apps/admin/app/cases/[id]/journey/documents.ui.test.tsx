@@ -555,7 +555,7 @@ describe("the step 3 document request", () => {
       requests: [request()],
       history: history("NONE"),
     })} />)
-    expect(screen.getByText("Queued. Not sent.")).toBeInTheDocument()
+    expect(screen.getByText("Queued. Waiting for delivery.")).toBeInTheDocument()
     expect(screen.getByText("This email is waiting. This page does not send another copy.")).toBeInTheDocument()
     expect(screen.queryByText(/Accepted by email provider. Delivery is not confirmed./)).toBeNull()
   })

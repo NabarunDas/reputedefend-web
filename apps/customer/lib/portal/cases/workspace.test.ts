@@ -405,6 +405,6 @@ describe("case detail rows", () => {
     const closed = presentDetailRows(detail({ closedAt, locationName: "High Street" }))
     expect(closed.map(row => row.term)).toEqual(["Reference", "Business", "Location", "Case", "Arrangement", "Status", "Started", "Closed"])
     expect(closed.find(row => row.term === "Closed")?.value).toBe("8 October 2026")
-    expect(closed.find(row => row.term === "Arrangement")?.value).toBe("Managed Review")
+    expect(closed.find(row => row.term === "Arrangement")?.value).toBe("Managed Relaunch")
   })
 })

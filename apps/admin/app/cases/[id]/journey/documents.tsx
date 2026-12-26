@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { lifecycleLabel } from "@/lib/communications/model"
+import { presentOutboundMailStatus } from "@/lib/communications/model"
 import {
   alreadySaved,
   approvalNotice,
@@ -171,7 +171,7 @@ function EmailDraft({ caseId, documents, replyMailbox }: { caseId: string; docum
   }
   return <section aria-labelledby="journey-email-heading">
     <h3 id="journey-email-heading">{approvedUnsent ? "Approved — Not sent" : draft ? "Email draft" : reviewed ? "Approved email" : "Evidence-request email"}</h3>
-    <p>{draft ? "This is a draft. It has not been approved, and it has not been sent." : approvedUnsent ? "The customer has not been sent this email." : providerAccepted ? "Accepted by email provider. Delivery is not confirmed." : `${lifecycleLabel(message.lifecycle)}. ${message.delivery}.`}</p>
+    <p>{presentOutboundMailStatus({ lifecycle: message.lifecycle, delivery: message.delivery })}</p>
     {failed && <p>This email was not delivered. This page does not send it again.</p>}
     {message.lifecycle === "QUEUED" && !providerAccepted && message.delivery !== "Delivered" && !failed && <p>This email is waiting. This page does not send another copy.</p>}
     {message.delivery === "Delivered" && <p>Delivery is recorded.</p>}

@@ -181,7 +181,7 @@ describe("communications workspace view", () => {
     expect(screen.getByText(/does not make it accepted evidence/)).toBeTruthy()
     expect(screen.getByRole("button", { name: "Record for evidence follow-up" })).toBeTruthy()
     expect(screen.getByText(/Accepted by email provider/)).toBeTruthy()
-    expect(screen.getByText(/Delivery is not yet confirmed/)).toBeTruthy()
+    expect(screen.getByText(/Delivery is not confirmed/)).toBeTruthy()
     expect(screen.queryByText(/^Email sent$/)).toBeNull()
     expect(screen.queryByRole("button", { name: "Create contact recovery task" })).toBeNull()
     expect(screen.getByRole("button", { name: "Draft reply" })).toBeTruthy()

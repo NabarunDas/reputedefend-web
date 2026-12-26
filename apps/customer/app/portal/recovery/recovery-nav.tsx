@@ -124,6 +124,14 @@ export function RecoveryNav({ onNavigate, id }: { onNavigate?: () => void; id?: 
           </li>
         ))}
       </ul>
+      <p className="ty-nav-label">Your products</p>
+      <ul className="telloya-nav-list">
+        <li>
+          <PortalLink className="telloya-nav-link" href="/portal/products" onClick={onNavigate}>
+            <span className="telloya-nav-label">My Products</span>
+          </PortalLink>
+        </li>
+      </ul>
       <div className="telloya-nav-shared">
         <p className="telloya-nav-shared-label">Your account</p>
         <ul className="telloya-nav-shared-list">

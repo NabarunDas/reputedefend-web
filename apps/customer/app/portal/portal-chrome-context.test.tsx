@@ -318,4 +318,29 @@ describe("shared portal product context", () => {
     expect(complete.container.querySelector(".portal-bar")).toBeTruthy()
     expect(complete.container.querySelector(".is-journey-progress")).toBeTruthy()
   })
+
+  it("paints Recovery application chrome on the recovery visual fixture without the hub flag", () => {
+    nav.pathname = "/portal/recovery/visual"
+    nav.search = "state=agreement"
+    const { container } = renderChrome(decision({ pathname: "/portal/recovery/visual" }), <p>Dashboard</p>, false)
+    expect(container.querySelector(".telloya-app")).toBeTruthy()
+    expect(container.querySelector("#recovery-sidebar")).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "Dashboard" }).length).toBeGreaterThan(0)
+    expect(screen.getByRole("link", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
+    expect(container.querySelector(".portal-bar")).toBeNull()
+  })
+
+  it("paints Recovery application chrome on the payments visual fixture for product=recovery", () => {
+    nav.pathname = "/portal/payments/visual"
+    nav.search = "product=recovery&state=recovery"
+    const { container } = renderChrome(
+      decision({ pathname: "/portal/payments/visual", product: "recovery" }),
+      <p>Payments</p>,
+      false,
+    )
+    expect(container.querySelector(".telloya-app")).toBeTruthy()
+    expect(container.querySelector("#recovery-sidebar")).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "Payments" })[0]).toHaveAttribute("href", "/portal/payments?product=recovery")
+    expect(container.querySelector(".portal-bar")).toBeNull()
+  })
 })

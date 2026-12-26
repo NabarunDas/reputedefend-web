@@ -55,7 +55,7 @@ export function CaseWorkspace({
   const older = timeline.slice(PREVIEW_UPDATES)
   const current = progress?.find(step => step.position === "current") ?? null
   const preparationComplete = progress != null && progress.length > 0 && progress.every(step => step.position === "earlier")
-  const service = serviceLabel(item.serviceTrack)
+  const service = serviceLabel(item.serviceTrack, item.caseType)
   const context = progressContext(item.serviceTrack)
   const separation = presentGuidedSeparation({
     status: item.status,

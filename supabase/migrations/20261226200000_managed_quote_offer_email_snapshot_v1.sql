@@ -1,0 +1,212 @@
+-- Source-only pending. Not applied to canonical DEV. Do not apply to DEV or
+-- Production from this change. CREATE OR REPLACE only: quote offer snapshot
+-- validation also accepts concise Managed Review / Managed Relaunch SUCCESS_FEE
+-- emails. Existing Guided and previous Managed snapshots remain valid.
+-- Production dispatch stays closed. Do not enable production send.
+
+CREATE OR REPLACE FUNCTION admin_private.quote_offer_snapshot_reason_v1(
+  p_subject text,
+  p_text text,
+  p_html text,
+  p_origin text,
+  p_action uuid,
+  p_public_ref text,
+  p_service_name text,
+  p_amount integer,
+  p_currency text,
+  p_payment text,
+  p_scope text,
+  p_exclusions text,
+  p_valid timestamptz,
+  p_agreement_hash text,
+  p_reply_to text,
+  p_tax text
+) RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $fn$
+DECLARE
+  own text;
+  amount_label text;
+  pay text;
+  until_label text;
+  expected text;
+  stripped text;
+  label text;
+  concise boolean;
+  managed_concise boolean;
+  reply_case text := 'If you have any questions about this quotation, simply reply to this email and keep your case reference in the subject.';
+  case_ref text;
+  reply_quote text := 'If you have any questions about this quotation, simply reply to this email and keep your quotation reference in the subject.';
+  reply_legacy text := 'If you have a question about this quotation, reply to this email.';
+  website text := 'If you have a question about this quotation, contact us through the ProfileRelaunch website.';
+  independence text := 'ProfileRelaunch is independent of Google. We do not control Google''s systems, decisions or timescales.';
+  security text := 'For your security, please never share passwords, verification codes or sign-in credentials.';
+  guided_scope text := $scope$Guided Relaunch (£99 upfront). The final customer price is £99 upfront. ProfileRelaunch prepares the work and the customer submits it. We prepare it. You submit it. We organise the evidence and prepare what needs to be submitted. You remain the person who files it with Google. A Guided fee is payable upfront only after you have accepted a valid quotation and this agreement. Total price, inclusive of any applicable taxes. No additional taxes or mandatory fees charged by ProfileRelaunch.
+
+Standard wording version SCOPE-2026-10-21.3.$scope$;
+  guided_exclusions text := $exclusions$Google makes final platform decisions. Managed success fees are payable only when the defined successful outcome is achieved under the service terms. Total price, inclusive of any applicable taxes. No additional taxes or mandatory fees charged by ProfileRelaunch. ProfileRelaunch does not submit the prepared profile work to Google. This quote does not include Managed case work, a success fee, or Relaunch Guard monitoring. This is an upfront guided recovery service. Payment collection is a later step and is not taken by accepting this quote. The quoted amount is payable later through the payment workflow. Accepting this quote does not charge a card and is not payment authorisation.$exclusions$;
+BEGIN
+  IF p_subject IS NULL OR p_text IS NULL OR p_html IS NULL OR p_origin IS NULL OR p_action IS NULL
+    OR p_public_ref IS NULL OR p_service_name IS NULL OR p_amount IS NULL OR p_currency IS NULL
+    OR p_payment IS NULL OR p_valid IS NULL
+    OR length(btrim(p_subject)) NOT BETWEEN 1 AND 200
+    OR length(p_text) NOT BETWEEN 20 AND 100000
+    OR length(p_html) NOT BETWEEN 20 AND 100000
+    OR p_origin !~ '^https://[A-Za-z0-9.-]+$'
+    OR p_currency !~ '^[A-Z]{3}$'
+    OR p_amount < 0
+    OR position('#t=' IN p_subject) > 0
+    OR p_subject ~ '[<>]'
+    OR p_subject ~* 'https?://'
+  THEN RETURN 'snapshot_mismatch'; END IF;
+  case_ref := substring(p_text from 'Case reference: ((PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})');
+  IF case_ref IS NOT NULL THEN
+    IF position('Case ' || case_ref IN p_subject) = 0 THEN RETURN 'snapshot_mismatch'; END IF;
+  ELSIF position(p_public_ref IN p_subject) = 0 THEN
+    RETURN 'snapshot_mismatch';
+  END IF;
+  own := '£' || (p_amount / 100)::text || '.' || lpad((p_amount % 100)::text, 2, '0');
+  amount_label := own || ' ' || p_currency;
+  pay := CASE p_payment
+    WHEN 'UPFRONT' THEN 'Upfront'
+    WHEN 'SUCCESS_FEE' THEN 'Success fee'
+    WHEN 'RECURRING_MONTHLY' THEN 'Recurring monthly'
+    ELSE NULL
+  END;
+  IF pay IS NULL THEN RETURN 'snapshot_mismatch'; END IF;
+  until_label := to_char(p_valid AT TIME ZONE 'Europe/London', 'FMDD FMMonth YYYY');
+  expected := p_origin || '/action/' || p_action::text;
+  concise := p_service_name = 'Guided Relaunch'
+    AND p_amount = 9900
+    AND p_currency = 'GBP'
+    AND p_payment = 'UPFRONT'
+    AND p_tax IN ('NOT_APPLICABLE', 'INCLUSIVE')
+    AND p_scope = guided_scope
+    AND p_exclusions = guided_exclusions;
+  managed_concise := p_payment = 'SUCCESS_FEE'
+    AND p_service_name IN ('Managed Review', 'Managed Relaunch')
+    AND position('Amount due today' IN p_text) > 0
+    AND position('Review your quotation' IN p_text) > 0
+    AND position('Review your quotation' IN p_html) > 0;
+  IF managed_concise THEN
+    IF position(p_public_ref IN p_text) = 0
+      OR position(p_service_name IN p_text) = 0
+      OR position(own IN p_text) = 0
+      OR position(until_label IN p_text) = 0
+      OR position('Amount due today' IN p_text) = 0
+      OR position('£0.00' IN p_text) = 0
+      OR position('Nothing to pay upfront' IN p_text) = 0
+      OR position('No automatic card charge' IN p_text) = 0
+      OR position('This secure link expires before that date and no later than seven days after it is sent.' IN p_text) = 0
+      OR position('Kind regards,' IN p_text) = 0
+      OR position('ProfileRelaunch Support Team' IN p_text) = 0
+      OR position(independence IN p_text) = 0
+      OR position('independent of Google' IN p_html) = 0
+      OR position(security IN p_text) = 0
+      OR position(security IN p_html) = 0
+      OR position('https://profilerelaunch.com' IN p_text) = 0
+      OR NOT admin_private.quote_offer_lines_present_v1(p_scope, p_text)
+      OR NOT admin_private.quote_offer_lines_present_v1(p_exclusions, p_text)
+      OR position('The £99 fee is payable upfront through a separate payment step' IN p_text) > 0
+      OR position('— inclusive of any applicable taxes.' IN p_text) > 0
+    THEN RETURN 'snapshot_mismatch'; END IF;
+  ELSE
+    IF position('Quotation number: ' || p_public_ref IN p_text) = 0
+      OR position('Service: ' || p_service_name IN p_text) = 0
+      OR position('Amount: ' || amount_label IN p_text) = 0
+      OR position('This quotation is valid until ' || until_label || '.' IN p_text) = 0
+      OR position('Included in this quotation' IN p_text) = 0
+      OR position('Not included' IN p_text) = 0
+      OR position('This secure link expires before that date and no later than seven days after it is sent.' IN p_text) = 0
+      OR position('Review and accept quotation' IN p_text) = 0
+      OR position('Review and accept quotation' IN p_html) = 0
+      OR position('Kind regards,' IN p_text) = 0
+      OR position('ProfileRelaunch Support Team' IN p_text) = 0
+      OR position(independence IN p_text) = 0
+      OR position('independent of Google' IN p_html) = 0
+      OR position(security IN p_text) = 0
+      OR position(security IN p_html) = 0
+      OR position('https://profilerelaunch.com' IN p_text) = 0
+    THEN RETURN 'snapshot_mismatch'; END IF;
+    IF concise THEN
+      IF position('Amount: ' || amount_label || ' — inclusive of any applicable taxes.' IN p_text) = 0
+        OR position('Amount: ' || amount_label || ' — inclusive of any applicable taxes.' IN p_html) = 0
+        OR position('No additional taxes or mandatory fees charged by ProfileRelaunch.' IN p_text) = 0
+        OR position('No additional taxes or mandatory fees charged by ProfileRelaunch.' IN p_html) = 0
+        OR position('Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card.' IN p_text) = 0
+        OR position('Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card.' IN p_html) = 0
+        OR position('We organise your evidence and prepare the materials needed for your Google Business Profile relaunch submission.' IN p_text) = 0
+        OR position('We organise your evidence and prepare the materials needed for your Google Business Profile relaunch submission.' IN p_html) = 0
+        OR position('You review and submit the prepared materials to Google yourself.' IN p_text) = 0
+        OR position('You review and submit the prepared materials to Google yourself.' IN p_html) = 0
+        OR position('Submitting the prepared work to Google or managing the case with Google on your behalf.' IN p_text) = 0
+        OR position('Submitting the prepared work to Google or managing the case with Google on your behalf.' IN p_html) = 0
+        OR position('Ongoing profile and review monitoring.' IN p_text) = 0
+        OR position('Ongoing profile and review monitoring.' IN p_html) = 0
+        OR position('A guaranteed result or processing time; Google makes the final decision.' IN p_text) = 0
+        OR position('A guaranteed result or processing time; Google makes the final decision.' IN p_html) = 0
+        OR position('We prepare it. You submit it.' IN p_text) > 0
+        OR position('We prepare it. You submit it.' IN p_html) > 0
+        OR position('Managed success fees are payable' IN p_text) > 0
+        OR position('Managed success fees are payable' IN p_html) > 0
+        OR position('Payment: Upfront' IN p_text) > 0
+        OR position('Payment: Upfront' IN p_html) > 0
+      THEN RETURN 'snapshot_mismatch'; END IF;
+    ELSE
+      IF position('Payment: ' || pay IN p_text) = 0
+        OR NOT admin_private.quote_offer_lines_present_v1(p_scope, p_text)
+        OR NOT admin_private.quote_offer_lines_present_v1(p_exclusions, p_text)
+        OR position('The £99 fee is payable upfront through a separate payment step' IN p_text) > 0
+        OR position('— inclusive of any applicable taxes.' IN p_text) > 0
+      THEN RETURN 'snapshot_mismatch'; END IF;
+    END IF;
+  END IF;
+  IF p_reply_to IS NULL THEN
+    IF position(website IN p_text) = 0 OR position(website IN p_html) = 0 THEN
+      RETURN 'snapshot_mismatch';
+    END IF;
+  ELSIF concise OR managed_concise THEN
+    IF (position(reply_case IN p_text) = 0 OR position(reply_case IN p_html) = 0)
+      AND (position(reply_quote IN p_text) = 0 OR position(reply_quote IN p_html) = 0)
+    THEN RETURN 'snapshot_mismatch'; END IF;
+  ELSIF NOT (
+    (position(reply_legacy IN p_text) > 0 AND position(reply_legacy IN p_html) > 0)
+    OR (position(reply_case IN p_text) > 0 AND position(reply_case IN p_html) > 0)
+    OR (position(reply_quote IN p_text) > 0 AND position(reply_quote IN p_html) > 0)
+  ) THEN
+    RETURN 'snapshot_mismatch';
+  END IF;
+  FOR label IN SELECT unnest(ARRAY['£99.00', '£59.00', '£299.00', '£149.00', '£9.99'])
+  LOOP
+    IF position(label IN own) = 0 AND (
+      position(label IN p_text) > 0 OR position(label IN p_html) > 0
+    ) THEN RETURN 'snapshot_mismatch'; END IF;
+  END LOOP;
+  IF position('#t=' IN p_text) > 0 OR position('#t=' IN p_html) > 0
+    OR position('SHA-256' IN p_text) > 0 OR position('SHA-256' IN p_html) > 0
+    OR position('PS-' IN p_text) > 0 OR position('PS-' IN p_html) > 0
+    OR position('Standard wording version ' IN p_text) > 0
+    OR position('Standard wording version ' IN p_html) > 0
+    OR position('<script' IN lower(p_html)) > 0
+    OR (p_agreement_hash IS NOT NULL AND (
+      position(p_agreement_hash IN p_text) > 0 OR position(p_agreement_hash IN p_html) > 0
+    ))
+    OR (length(p_text) - length(replace(p_text, expected, ''))) IS DISTINCT FROM length(expected)
+    OR (length(p_html) - length(replace(p_html, expected, ''))) IS DISTINCT FROM length(expected)
+  THEN RETURN 'snapshot_mismatch'; END IF;
+  stripped := replace(replace(p_text, expected, ''), 'https://profilerelaunch.com', '');
+  IF position('https://' IN stripped) > 0 OR position('http://' IN stripped) > 0 THEN
+    RETURN 'snapshot_mismatch';
+  END IF;
+  stripped := replace(replace(p_html, expected, ''), 'https://profilerelaunch.com', '');
+  IF position('https://' IN stripped) > 0 OR position('http://' IN stripped) > 0 THEN
+    RETURN 'snapshot_mismatch';
+  END IF;
+  RETURN NULL;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION admin_private.quote_offer_snapshot_reason_v1(
+  text, text, text, text, uuid, text, text, integer, text, text, text, text, timestamptz, text, text, text
+) FROM PUBLIC, anon, authenticated, service_role;

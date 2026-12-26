@@ -253,6 +253,31 @@ describe("customer layout", () => {
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
   })
 
+  it("uses Recovery application chrome on the recovery visual fixture", () => {
+    nav.pathname = "/portal/recovery/visual"
+    nav.search = "state=agreement"
+    const { container } = render(
+      <PortalChromeProvider decision={{
+        pathname: "/portal/recovery/visual",
+        requestedProduct: null,
+        telloyaResolved: false,
+        telloyaEntitled: false,
+        phase: "unknown",
+        setupReferences: [],
+        dashboardPreview: false,
+      }}>
+        <CustomerHeader initialPathname="/portal/recovery/visual" />
+      </PortalChromeProvider>,
+    )
+    expect(container.querySelector("header")).toHaveClass("is-recovery-app")
+    expect(screen.getByRole("link", { name: "ProfileRelaunch home" })).toHaveAttribute("href", "/portal/recovery")
+    expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
+    fireEvent.click(screen.getByRole("button", { name: "Switch product" }))
+    expect(screen.getByRole("menuitem", { name: "Telloya" })).toHaveAttribute("href", "/portal/telloya")
+    expect(screen.getByRole("menuitem", { name: "Recovery & Review Support" })).toHaveAttribute("href", "/portal/recovery")
+    expect(screen.getByRole("menuitem", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
+  })
+
   it("keeps one compact branded header with Account and Sign out on the Telloya journey", () => {
     nav.pathname = "/portal/onboarding"
     const { container } = render(

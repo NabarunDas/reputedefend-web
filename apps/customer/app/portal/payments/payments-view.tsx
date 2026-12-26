@@ -359,7 +359,10 @@ function OrderSection({
     ? "The total shown is the amount recorded on this quote."
     : "The total includes any applicable taxes. ProfileRelaunch does not add a further fee."
   const issuedInvoice = order.obligations.some(obligation => obligation.invoice?.status === "ISSUED")
-  const track = trackLabel(item.serviceTrack)
+  const track = trackLabel(
+    item.serviceTrack,
+    /Review/.test(order.serviceName) ? "REVIEW_PROTECTION" : /Relaunch|Profile Recovery/.test(order.serviceName) ? "PROFILE_RECOVERY" : undefined,
+  )
   const ServiceHeading = grouped ? "h3" : "h2"
   return (
     <article className="payments-order">

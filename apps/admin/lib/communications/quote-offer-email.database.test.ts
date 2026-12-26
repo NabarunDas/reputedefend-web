@@ -349,9 +349,15 @@ describe("quotation email queue", () => {
         if (label !== own) expect(queued.rendered!.text).not.toContain(label)
       }
       expect(queued.rendered!.text).toContain(queued.row.currentVersion.serviceName)
-      const payment = queued.row.currentVersion.paymentModel === "SUCCESS_FEE" ? "Payment: Success fee" : "Payment: Upfront"
-      expect(queued.rendered!.text).toContain(payment)
-      expect(queued.rendered!.html).toContain(payment)
+      if (queued.row.currentVersion.paymentModel === "SUCCESS_FEE") {
+        expect(queued.rendered!.text).toContain("Amount due today: £0.00")
+        expect(queued.rendered!.text).toContain("Nothing to pay upfront")
+        expect(queued.rendered!.html).toContain("Review your quotation")
+        expect(queued.rendered!.text).not.toContain("Review and accept quotation")
+      } else {
+        expect(queued.rendered!.text).toContain("Payment: Upfront")
+        expect(queued.rendered!.html).toContain("Payment: Upfront")
+      }
       expect(queued.rendered!.text).not.toContain("The £99 fee is payable upfront through a separate payment step")
       expect(queued.rendered!.text).not.toContain("Standard wording version ")
       expect(queued.rendered!.text).not.toContain("SHA-256")

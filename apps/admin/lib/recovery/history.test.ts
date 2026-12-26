@@ -32,7 +32,8 @@ const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}
 // applied repository versions plus the separate DEV-only infrastructure row
 // 20261223232003, which is not in this synthetic chain. Historical
 // profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
-// is not the current canonical DEV database. pendingMigrations() is empty.
+// is not the current canonical DEV database. pendingMigrations() contains
+// source-only 20261226200000. Do not apply it from this change.
 // 20261226180000 is applied and must not be replayed. Production remains at
 // SEC-08 and is NOT represented by this synthetic ledger.
 const healthyRemote: RemoteMigration[] = appliedChain.map(entry => ({
@@ -55,7 +56,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual([])
+    expect(pending.map(entry => entry.version)).toEqual(["20261226200000"])
     expect(healthyRemote.at(-1)).toEqual({
       version: "20261226180000",
       name: "profilerelaunch_recovery_email_origin_v1",

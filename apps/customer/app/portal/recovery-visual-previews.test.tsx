@@ -95,8 +95,9 @@ describe("Recovery visual previews", () => {
         accountName="Alex"
       />,
     )
-    expect(setup).toMatch(/We(?:'|&#x27;)re setting up your service/)
-    expect(setup).toContain("£0.00")
+    expect(setup).toContain("Accept your service agreement")
+    expect(setup).toContain("Accept the service agreement for RV-26-KVCR8E")
+    expect(setup).not.toMatch(/We(?:'|&#x27;)ll let you know when your next action is ready/)
     expect(setup).toContain("Managed Review")
     const workspace = renderToStaticMarkup(
       <CaseWorkspace

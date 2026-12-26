@@ -43,8 +43,8 @@ describe("customer dashboard", () => {
     expect(screen.getByRole("heading", { level: 2, name: "No active cases" })).toBeTruthy()
     expect(screen.getByText("When you start a ProfileRelaunch case, it will appear here.")).toBeTruthy()
     const terms = screen.getAllByRole("term").map(item => item.textContent)
-    expect(terms).toEqual(["Active cases", "Action required", "Amount due today", "Completed cases"])
-    expect(screen.getAllByRole("definition").map(item => item.textContent)).toEqual(["0", "0", "£0.00", "0"])
+    expect(terms).toEqual(["Active cases", "Action required", "Amount due today", "Completed cases", "Cancelled cases", "Previous cases"])
+    expect(screen.getAllByRole("definition").map(item => item.textContent)).toEqual(["0", "0", "£0.00", "0", "0", "0"])
     expect(screen.queryByRole("link", { name: "View all cases" })).toBeNull()
     expect(document.body.textContent).not.toMatch(/revenue|success rate/)
   })
@@ -121,7 +121,7 @@ describe("customer dashboard", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Harbour Bakery" })).toBeTruthy()
     expect(screen.getByText("View outcome and case summary")).toBeTruthy()
     expect(screen.getByText("Complete")).toBeTruthy()
-    expect(screen.getByText("Managed Review")).toBeTruthy()
+    expect(screen.getByText("Managed Relaunch")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View all cases" })).toHaveAttribute("href", "/portal/cases?view=all")
   })
 
@@ -249,5 +249,113 @@ describe("customer dashboard", () => {
     expect(screen.getByText("Refresh the page and try again. If the problem continues, contact ProfileRelaunch.")).toBeTruthy()
     expect(screen.queryByText("When you start a ProfileRelaunch case, it will appear here.")).toBeNull()
     expect(screen.queryByText("customer_portal_dashboard_v1")).toBeNull()
+  })
+
+  it("shows a prominent agreement button instead of hiding the customer obligation", () => {
+    render(<PortalHome dashboard={dashboard({
+      summary: { activeCases: 1, attentionCases: 1, previousCases: 0 },
+      attentionCases: [row({
+        serviceTrack: "MANAGED",
+        attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }],
+      })],
+    })} />)
+    const agreement = screen.getAllByRole("link", { name: "Accept the service agreement for PR-26-ABCDEF" })
+    expect(agreement[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/service")
+    expect(agreement[0]).toHaveClass("ty-primary")
+    expect(agreement.length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText("Accept your service agreement").length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/We'll let you know when your next action is ready/)
+    expect(screen.getAllByText("Managed Relaunch").length).toBeGreaterThan(0)
+  })
+
+  it("shows a prominent case-management permission button for a valid case reference", () => {
+    render(<PortalHome dashboard={dashboard({
+      summary: { activeCases: 1, attentionCases: 1, previousCases: 0 },
+      attentionCases: [row({
+        reference: "PR-26-PERM2S",
+        serviceTrack: "MANAGED",
+        attentionItems: [{ code: "CASE_PERMISSION", expiresAt: "2026-10-20T12:00:00.000Z" }],
+      })],
+    })} />)
+    const permission = screen.getAllByRole("link", { name: "Confirm case-management permission for PR-26-PERM2S" })
+    expect(permission[0]).toHaveAttribute("href", "/portal/cases/PR-26-PERM2S/service")
+    expect(permission[0]).toHaveClass("ty-primary")
+    expect(screen.getAllByText("Confirm case-management permission").length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/We'll let you know when your next action is ready/)
+  })
+
+  it("does not treat an invalid Crockford case reference as a customer obligation destination", () => {
+    render(<PortalHome dashboard={dashboard({
+      summary: { activeCases: 1, attentionCases: 1, previousCases: 0 },
+      attentionCases: [row({
+        reference: "PR-26-PERMIS",
+        serviceTrack: "MANAGED",
+        attentionItems: [{ code: "CASE_PERMISSION", expiresAt: "2026-10-20T12:00:00.000Z" }],
+      })],
+    })} />)
+    expect(screen.queryByRole("link", { name: /Confirm case-management permission for/ })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Accept the service agreement for PR-26-PERMIS" })).toBeNull()
+  })
+
+  it("does not infer £0.00 from missing payment attention, and keeps incomplete history off completed", () => {
+    render(<PortalHome dashboard={dashboard({
+      summary: { activeCases: 1, attentionCases: 1, previousCases: 4 },
+      attentionCases: [row({
+        serviceTrack: "MANAGED",
+        attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }],
+      })],
+    })} />)
+    const values = screen.getAllByRole("definition").map(item => item.textContent)
+    expect(values).toEqual(["1", "1", "—", "—", "—", "4"])
+    expect(screen.queryByText("£0.00")).toBeNull()
+  })
+
+  it("features the case named by the hero reference, not a shared business name", () => {
+    const bakery = row({
+      attentionItems: [{ code: "EVIDENCE_REQUIRED", dueAt: "2026-10-20T12:00:00.000Z" }],
+    })
+    const other = row({
+      reference: "PR-26-OTHER1",
+      businessName: "Harbour Bakery",
+      attentionItems: [],
+    })
+    render(<PortalHome dashboard={dashboard({
+      summary: { activeCases: 2, attentionCases: 1, previousCases: 0 },
+      attentionCases: [bakery],
+      recentCases: [other, bakery],
+    })} />)
+    expect(screen.getAllByRole("link", { name: "Upload evidence for PR-26-ABCDEF" })[0]).toHaveAttribute(
+      "href",
+      "/portal/cases/PR-26-ABCDEF/documents",
+    )
+    const featured = screen.getByRole("heading", { level: 3, name: "Your active case" }).closest("article")
+    expect(featured?.textContent).toContain("PR-26-ABCDEF")
+    expect(featured?.textContent).not.toContain("PR-26-OTHER1")
+  })
+
+  it("shows a recorded Guided amount due and leaves an uninvoiced Managed success fee at £0.00", () => {
+    const guided = render(<PortalHome
+      dashboard={dashboard({
+        summary: { activeCases: 1, attentionCases: 1, previousCases: 0 },
+        attentionCases: [row({
+          attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }],
+        })],
+      })}
+      amountDue={{ amount: "£99.00", due: true, known: true }}
+    />)
+    expect(screen.getAllByRole("definition").map(item => item.textContent)[2]).toBe("£99.00")
+    guided.unmount()
+    render(<PortalHome
+      dashboard={dashboard({
+        summary: { activeCases: 1, attentionCases: 1, previousCases: 0 },
+        attentionCases: [row({
+          serviceTrack: "MANAGED",
+          caseType: "REVIEW_PROTECTION",
+          attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }],
+        })],
+      })}
+      amountDue={{ amount: "£0.00", due: false, known: true }}
+    />)
+    expect(screen.getAllByRole("definition").map(item => item.textContent)[2]).toBe("£0.00")
   })
 })

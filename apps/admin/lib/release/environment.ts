@@ -666,6 +666,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "apps/customer/app/portal/onboarding/visual/page.tsx",
       "apps/customer/app/portal/payments/commercial-receipt/visual/page.tsx",
       "apps/customer/app/portal/payments/visual/page.tsx",
+      "apps/customer/app/portal/recovery/visual/page.tsx",
       "apps/customer/app/portal/portal-chrome.tsx",
       "apps/customer/app/portal/products/visual/page.tsx",
       "apps/customer/app/portal/telloya/visual/page.tsx",

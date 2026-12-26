@@ -1,4 +1,5 @@
 import { formatPortalDate, serviceLabel } from "@/lib/portal/cases/model"
+import type { CaseType } from "@/lib/portal/cases/parse"
 import { formatMoney } from "../../../../../lib/money"
 import { customerFacingTaxNote } from "../../../../../lib/pricing"
 import type { AgreementStatus, PaymentNext, ServiceAgreement, ServiceQuote, TaxBehaviour } from "./parse"
@@ -40,8 +41,17 @@ export function agreementStatusText(kind: "agreement" | "permission", item: Serv
   return "This is no longer available."
 }
 
-export function trackLabel(track: Parameters<typeof serviceLabel>[0]): string | null {
-  return serviceLabel(track)
+export function caseTypeFromServiceCode(code: string | null | undefined): CaseType | undefined {
+  if (code === "GUIDED_REVIEW" || code === "MANAGED_REVIEW") return "REVIEW_PROTECTION"
+  if (code === "GUIDED_RELAUNCH" || code === "MANAGED_RELAUNCH") return "PROFILE_RECOVERY"
+  return undefined
+}
+
+export function trackLabel(
+  track: Parameters<typeof serviceLabel>[0],
+  caseType?: CaseType,
+): string | null {
+  return serviceLabel(track, caseType)
 }
 
 export const AGREEMENT_STATUSES_VISIBLE: AgreementStatus[] = ["review", "accepted", "declined", "revoked", "review_required", "unavailable"]

@@ -109,6 +109,34 @@ export function deliveryLabel(row: Pick<CommunicationRow, "deliveryStatus" | "le
   return "Unknown"
 }
 
+/**
+ * One customer-facing status. Delivery evidence outranks queueing, so a
+ * delivered message is never described as queued.
+ */
+export function presentOutboundMailStatus(row: {
+  lifecycle: string | null
+  deliveryStatus?: DeliveryStatus | null
+  legacyStatus?: string | null
+  delivery?: string
+}): string {
+  const delivery = row.delivery ?? deliveryLabel({
+    deliveryStatus: row.deliveryStatus ?? null,
+    legacyStatus: row.legacyStatus ?? null,
+  })
+  if (delivery === "Delivered") return "Delivered."
+  if (row.lifecycle === "DRAFT") return "This is a draft. It has not been approved, and it has not been sent."
+  if (row.lifecycle === "REVIEWED" && (delivery === "Not sent" || delivery === "Unknown")) {
+    return "The customer has not been sent this email."
+  }
+  if (delivery === "Accepted by email provider" || delivery.startsWith("Accepted by email provider")) {
+    return "Accepted by email provider. Delivery is not confirmed."
+  }
+  if (delivery === "Failed" || delivery === "Failed (legacy)") return "This email was not delivered."
+  if (row.lifecycle === "QUEUED") return "Queued. Waiting for delivery."
+  if (row.lifecycle === "CANCELLED") return "Cancelled."
+  return delivery.endsWith(".") ? delivery : `${delivery}.`
+}
+
 export function queuedEmailNeedsProcessing(row: Pick<CommunicationRow, "lifecycle" | "deliveryStatus">): boolean {
   if (row.lifecycle !== "QUEUED") return false
   const status = row.deliveryStatus

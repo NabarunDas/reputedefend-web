@@ -7,6 +7,7 @@ const session = vi.hoisted(() => vi.fn(async () => null as { customerId: string 
 const loadHub = vi.hoisted(() => vi.fn())
 const loadDashboard = vi.hoisted(() => vi.fn())
 const loadDocuments = vi.hoisted(() => vi.fn())
+const loadPayments = vi.hoisted(() => vi.fn())
 const loadName = vi.hoisted(() => vi.fn(async () => "Ada Okonkwo"))
 
 vi.mock("next/navigation", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/portal/session", () => ({ getPortalSession: session }))
 vi.mock("@/lib/portal/products/load", () => ({ loadProductHub: loadHub }))
 vi.mock("@/lib/portal/cases/queries", () => ({ loadCustomerDashboard: loadDashboard }))
 vi.mock("@/lib/portal/documents/queries", () => ({ loadCustomerDocuments: loadDocuments }))
+vi.mock("@/lib/portal/payments/queries", () => ({ loadCustomerPayments: loadPayments }))
 vi.mock("@/lib/portal/account/header", () => ({ loadPortalHeaderName: loadName }))
 
 const readyDashboard = {
@@ -37,6 +39,7 @@ describe("product hub routes", () => {
     loadHub.mockReset()
     loadDashboard.mockReset()
     loadDocuments.mockReset().mockResolvedValue({ status: "ready", documents: { needs: [], submissions: [], documents: [] } })
+    loadPayments.mockReset().mockResolvedValue({ status: "ready", payments: { cases: [] } })
     loadName.mockClear()
   })
 

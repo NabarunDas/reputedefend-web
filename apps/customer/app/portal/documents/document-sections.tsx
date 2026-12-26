@@ -48,7 +48,7 @@ export function DownloadControl({ href, title }: { href: string; title: string }
 }
 
 function CaseIdentity({ item, count }: { item: PortalCaseContext; count?: number }) {
-  const service = serviceLabel(item.serviceTrack)
+  const service = serviceLabel(item.serviceTrack, item.caseType)
   return (
     <div className="document-case-identity">
       <p className="document-case-business">{item.businessName}</p>

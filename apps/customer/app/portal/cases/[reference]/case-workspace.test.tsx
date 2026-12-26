@@ -66,7 +66,7 @@ describe("customer case workspace", () => {
     expect(screen.getAllByText("Harbour Bakery").length).toBeGreaterThan(0)
     expect(screen.getAllByText("High Street").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Action needed").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Guided service").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Guided Relaunch").length).toBeGreaterThan(0)
     expect(screen.getByText("3 October 2026")).toBeTruthy()
     expect(screen.queryByText(/^Closed /)).toBeNull()
     expect(screen.getByRole("heading", { name: "What happens next" })).toBeTruthy()
@@ -245,7 +245,7 @@ describe("customer case workspace", () => {
       detail={detail({ attentionItems: [], status: "AWAITING_CUSTOMER", workStage: "PAYMENT_REQUIRED" })}
       commerce={{ purchasedService: "Guided Relaunch", payment: "Paid £99.00" }}
     />)
-    expect(screen.getByText("Guided Relaunch")).toBeTruthy()
+    expect(screen.getAllByText("Guided Relaunch").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Paid £99.00").length).toBeGreaterThan(0)
     expect(screen.getAllByText("In progress").length).toBeGreaterThan(0)
     expect(screen.queryByRole("link", { name: /pay £|pay now/i })).toBeNull()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { presentAttention, presentCase, presentDashboardHero, publishedPackReferences, customerCaseState, caseTypeLabel, serviceLabel, formatPortalDate, formatPortalDateTime, attentionIntro, calmActiveCopy, statusLabel } from "./model"
+import { presentAttention, presentCase, presentDashboardHero, publishedPackReferences, customerCaseState, caseTypeLabel, dashboardHistoryCounts, serviceLabel, formatPortalDate, formatPortalDateTime, attentionIntro, calmActiveCopy, statusLabel } from "./model"
 import type { CustomerCaseRow } from "./parse"
 
 const base: CustomerCaseRow = {
@@ -20,7 +20,11 @@ describe("customer case presentation", () => {
     expect(caseTypeLabel("PROFILE_RECOVERY")).toBe("Profile Recovery")
     expect(caseTypeLabel("REVIEW_PROTECTION")).toBe("Review Protection")
     expect(serviceLabel("GUIDED")).toBe("Guided service")
-    expect(serviceLabel("MANAGED")).toBe("Managed Review")
+    expect(serviceLabel("GUIDED", "PROFILE_RECOVERY")).toBe("Guided Relaunch")
+    expect(serviceLabel("GUIDED", "REVIEW_PROTECTION")).toBe("Guided Review")
+    expect(serviceLabel("MANAGED")).toBe("Managed service")
+    expect(serviceLabel("MANAGED", "PROFILE_RECOVERY")).toBe("Managed Relaunch")
+    expect(serviceLabel("MANAGED", "REVIEW_PROTECTION")).toBe("Managed Review")
     expect(serviceLabel("UNDECIDED")).toBeNull()
   })
 
@@ -65,15 +69,22 @@ describe("customer case presentation", () => {
       ["SERVICE_AGREEMENT", "Accept your service agreement", "Review your Service Agreement in the customer portal."],
       ["CASE_PERMISSION", "Confirm case-management permission", "Review your case management permission in the customer portal."],
     ] as const
+    const actionLabels = {
+      QUOTE_ACCEPTANCE: "Review your service for PR-26-ABCDEF",
+      SERVICE_AGREEMENT: "Accept the service agreement for PR-26-ABCDEF",
+      CASE_PERMISSION: "Confirm case-management permission for PR-26-ABCDEF",
+    } as const
     for (const [code, label, support] of portalActions) {
       expect(presentAttention({ code, expiresAt: due }, "PR-26-ABCDEF")).toEqual({
         label,
         timing: "Available until 8 October 2026",
         support,
         href: "/portal/cases/PR-26-ABCDEF/service",
-        actionLabel: "Review your service for PR-26-ABCDEF",
+        actionLabel: actionLabels[code],
       })
       expect(presentAttention({ code, expiresAt: due }).href).toBeNull()
+      expect(presentAttention({ code, expiresAt: due }, "PR-26-PERMIS").href).toBeNull()
+      expect(presentAttention({ code, expiresAt: due }, "PR-26-PERMIS").actionLabel).toBeNull()
     }
     const paymentActions = [
       ["GUIDED_PAYMENT", "Complete your payment"],
@@ -100,7 +111,7 @@ describe("customer case presentation", () => {
     const presented = presentCase({ ...base, serviceTrack: "MANAGED", attentionItems: [{ code: "QUOTE_ACCEPTANCE", expiresAt: due }] })
     expect(presented).toMatchObject({
       caseTypeLabel: "Profile Recovery",
-      serviceLabel: "Managed Review",
+      serviceLabel: "Managed Relaunch",
       statusLabel: "Action needed",
       startedLabel: "Started 8 October 2026",
     })
@@ -147,10 +158,35 @@ describe("customer case presentation", () => {
       }],
       recent: [],
     })).toMatchObject({
-      title: "We're setting up your service",
-      badge: "Service setup",
-      statusLine: "Quotation accepted. Awaiting service setup.",
+      title: "Accept your service agreement",
+      kind: "action",
+      href: "/portal/cases/PR-26-ABCDEF/service",
+      actionLabel: "Accept the service agreement for PR-26-ABCDEF",
     })
+    expect(presentDashboardHero({
+      attention: [{
+        ...base,
+        attentionItems: [{ code: "CASE_PERMISSION", expiresAt: "2026-10-20T12:00:00.000Z" }],
+      }],
+      recent: [],
+    })).toMatchObject({
+      title: "Confirm case-management permission",
+      kind: "action",
+      actionLabel: "Confirm case-management permission for PR-26-ABCDEF",
+    })
+    expect(JSON.stringify(presentDashboardHero({
+      attention: [{
+        ...base,
+        attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }],
+      }],
+      recent: [],
+    }))).not.toMatch(/We'll let you know when your next action is ready/)
+    expect(dashboardHistoryCounts([
+      { ...base, status: "CLOSED", workStage: "FINISHED", closedAt: "2026-10-09T12:00:00.000Z" },
+    ], 1)).toEqual({ completed: 1, cancelled: 0, complete: true })
+    expect(dashboardHistoryCounts([
+      { ...base, status: "CLOSED", workStage: "FINISHED", closedAt: "2026-10-09T12:00:00.000Z" },
+    ], 4)).toEqual({ completed: 1, cancelled: 0, complete: false })
     expect(presentDashboardHero({
       attention: [],
       recent: [{ ...closed, status: "CANCELLED" }],

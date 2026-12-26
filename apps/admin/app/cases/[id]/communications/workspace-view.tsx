@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { ukDate } from "@/lib/admin/activity"
 import type { CommunicationsWorkspaceModel } from "@/lib/communications-workspace/model"
-import { deliveryLabel, lifecycleLabel, type DeliveryStatus } from "@/lib/communications/model"
+import { presentOutboundMailStatus, type DeliveryStatus } from "@/lib/communications/model"
 import { trustedEmailSnapshot } from "@/lib/communications/snapshot"
 import { conversationStateLabel, senderMatchLabel } from "@/lib/conversations/model"
 import type { CaseDetail } from "@/lib/cases/model"
@@ -172,9 +172,10 @@ function ConversationThread({
       <h4>{entry.kind === "PHONE_NOTE" ? "Phone note" : entry.kind === "OUTBOUND_EMAIL" ? "Outgoing reply" : "Inbound email"}</h4>
       {entry.kind === "INBOUND_EMAIL" && <p>{senderMatchLabel(entry.senderMatch || "NONE")}</p>}
       {entry.kind === "OUTBOUND_EMAIL" && <p>
-        {lifecycleLabel(entry.lifecycle ?? null)}
-        {entry.deliveryStatus ? ` · ${deliveryLabel({ deliveryStatus: entry.deliveryStatus as DeliveryStatus, legacyStatus: null })}` : ""}
-        {entry.deliveryStatus === "PROVIDER_ACCEPTED" && " Delivery is not yet confirmed."}
+        {presentOutboundMailStatus({
+          lifecycle: entry.lifecycle ?? null,
+          deliveryStatus: (entry.deliveryStatus as DeliveryStatus | null) ?? null,
+        })}
       </p>}
       <p className="preserve-lines">{entry.bodyText || "No plain-text body."}</p>
       {!model.caseClosed && entry.lifecycle === "DRAFT" && entry.version && <ReviewCommunicationForm communicationId={entry.id} version={entry.version} />}

@@ -6,7 +6,7 @@ import { formatPortalDate } from "@/lib/portal/cases/model"
 import { AgreementAcceptanceClosed, PaidServiceAgreementDocument } from "@/lib/commercial/agreement-document"
 import { CustomerQuotation } from "@/lib/commercial/quotation"
 import { QUOTATION_ACCEPTANCE } from "../../../../../../../lib/commercial/quotation-presentation"
-import { agreementStatusText, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
+import { agreementStatusText, caseTypeFromServiceCode, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
 import type { CustomerCaseService, ServiceAction, ServiceAgreement, ServiceQuote } from "@/lib/portal/service/parse"
 import styles from "../../../payments/transaction.module.css"
 
@@ -41,7 +41,7 @@ export function ServiceUnavailable() {
 export function ServiceView({ service }: { service: CustomerCaseService }) {
   const router = useRouter()
   const item = service.case
-  const track = trackLabel(item.serviceTrack)
+  const track = trackLabel(item.serviceTrack, caseTypeFromServiceCode(service.quote?.serviceCode))
   const [busy, setBusy] = useState<Operation | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)

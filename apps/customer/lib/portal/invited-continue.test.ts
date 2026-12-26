@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   INVITED_CONTINUE_PORTAL,
+  caseOwned,
   enquiryOwned,
   invitedContinueFromInvitation,
   invitedContinuePath,
@@ -52,6 +53,12 @@ describe("invited continue destination", () => {
     expect(invitedContinuePath("/portal/telloya/usage")).toBe("/portal/telloya/usage")
     expect(invitedContinuePath("/portal/onboarding/setup")).toBe("/portal/onboarding/setup")
     expect(invitedContinuePath("/portal/payments")).toBe("/portal/payments")
+    expect(invitedContinuePath("/portal/recovery")).toBe("/portal/recovery")
+    expect(invitedContinuePath("/portal/cases/PR-26-ABCDEF")).toBe("/portal/cases/PR-26-ABCDEF")
+    expect(invitedContinuePath("/portal/cases/PR-26-ABCDEF/service")).toBe("/portal/cases/PR-26-ABCDEF/service")
+    expect(invitedContinuePath("/portal/cases/PR-26-ABCDEF/payments")).toBe("/portal/cases/PR-26-ABCDEF/payments")
+    expect(invitedContinuePath("/portal/cases/RV-26-ABCDEF/documents")).toBe("/portal/cases/RV-26-ABCDEF/documents")
+    expect(invitedContinuePath("/portal/cases/PR-26-ABCDEF/extra")).toBe(INVITED_CONTINUE_PORTAL)
     expect(invitedContinuePath("/portal/onboarding/setup/VC-26-T49EBU/connection")).toBe("/portal/onboarding/setup/VC-26-T49EBU/connection")
     expect(invitedContinuePath("/portal/onboarding/setup/VC-26-T49EBU/receptionist")).toBe("/portal/onboarding/setup/VC-26-T49EBU/receptionist")
     expect(invitedContinuePath("https://evil.example/portal/telloya")).toBe(INVITED_CONTINUE_PORTAL)
@@ -98,6 +105,16 @@ describe("invited continue destination", () => {
     expect(portalContinuePathFromToken("telloya")).toBe("/portal/telloya")
     expect(portalContinuePathFromToken("setup-rx-VC-26-T49EBU")).toBe("/portal/onboarding/setup/VC-26-T49EBU/receptionist")
     expect(portalContinuePathFromToken("not-a-token")).toBe(INVITED_CONTINUE_PORTAL)
+    expect(portalContinueTokenFromPath("/portal/recovery")).toBe("recovery")
+    expect(portalContinueTokenFromPath("/portal/cases/PR-26-ABCDEF/service")).toBe("case-svc-PR-26-ABCDEF")
+    expect(parsePortalContinueToken("case-pay-RV-26-ABCDEF")).toEqual({
+      kind: "case",
+      value: "case-pay-RV-26-ABCDEF",
+      path: "/portal/cases/RV-26-ABCDEF/payments",
+    })
+    expect(portalContinuePathFromToken("case-PR-26-ABCDEF")).toBe("/portal/cases/PR-26-ABCDEF")
+    expect(portalContinuePathFromToken("case-PR-26-IIIIII")).toBe(INVITED_CONTINUE_PORTAL)
+    expect(parsePortalContinueToken("case-https://evil.example")).toBeNull()
   })
 
   it("treats only a ready enquiry or an owned inactive service as a continue destination", () => {
@@ -109,5 +126,12 @@ describe("invited continue destination", () => {
     expect(enquiryOwned({ status: "unauthorized" })).toBe(false)
     expect(enquiryOwned({ status: "ready" })).toBe(false)
     expect(enquiryOwned(null)).toBe(false)
+  })
+
+  it("treats only a found owned case as a continue destination", () => {
+    expect(caseOwned({ found: true, case: { reference: "PR-26-ABCDEF" } })).toBe(true)
+    expect(caseOwned({ found: false })).toBe(false)
+    expect(caseOwned(null)).toBe(false)
+    expect(caseOwned({ status: "unauthorized" })).toBe(false)
   })
 })

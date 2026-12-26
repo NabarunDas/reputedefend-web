@@ -591,7 +591,7 @@ export function presentDetailRows(detail: CustomerCaseDetail, commerce?: CaseCom
   if (item.locationName) rows.push({ term: "Location", value: item.locationName })
   if (commerce?.purchasedService) rows.push({ term: "Purchased service", value: commerce.purchasedService })
   rows.push({ term: "Case", value: caseTypeLabel(item.caseType) })
-  const track = serviceLabel(item.serviceTrack)
+  const track = serviceLabel(item.serviceTrack, item.caseType)
   if (track) rows.push({ term: "Arrangement", value: track })
   rows.push({ term: "Status", value: statusLabel(state) })
   if (commerce?.payment) rows.push({ term: "Payment", value: commerce.payment })

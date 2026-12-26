@@ -129,6 +129,7 @@ describe("assembled portal accessibility", () => {
     expect(screen.getByText("Recovery & Review Support / Dashboard")).toBeTruthy()
     expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
     expect(screen.getByRole("navigation", { name: "Recovery workspace" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
     recovery.unmount()
     nav.pathname = "/portal/guard"
     const guard = render(await PortalLayout({ children: <GuardView locations={[]} focused={false} />}))

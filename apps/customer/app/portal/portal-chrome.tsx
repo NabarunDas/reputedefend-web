@@ -340,6 +340,7 @@ function visualFixturePath(pathname: string) {
       pathname === "/portal/products/visual"
       || pathname === "/portal/account/visual"
       || pathname === "/portal/messages/visual"
+      || pathname === "/portal/payments/visual"
       || pathname === "/portal/payments/commercial-receipt/visual"
       || pathname === "/portal/onboarding/offer/visual"
       || pathname === "/portal/onboarding/visual"
@@ -350,5 +351,6 @@ function visualFixturePath(pathname: string) {
       || pathname === "/portal/onboarding/setup/connection/visual"
       || pathname === "/portal/telloya/visual"
       || pathname.startsWith("/portal/telloya/visual/")
+      || pathname === "/portal/recovery/visual"
     )
 }

@@ -117,12 +117,8 @@ export function renderQuotationOffer(input: {
     && input.scope.trim() === canonical.scope
     && input.exclusions.trim() === canonical.exclusions
   const conciseManagedReview = input.serviceName === "Managed Review"
-    && input.amountMinor === 14900
-    && input.currency === "GBP"
     && input.paymentModel === "SUCCESS_FEE"
   const conciseManagedRelaunch = input.serviceName === "Managed Relaunch"
-    && input.amountMinor === 29900
-    && input.currency === "GBP"
     && input.paymentModel === "SUCCESS_FEE"
   const conciseManaged = conciseManagedReview || conciseManagedRelaunch
   const includedItems = conciseGuided
@@ -151,10 +147,15 @@ export function renderQuotationOffer(input: {
   if (caseRef && strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (caseRef && !strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (!caseRef && !subject.includes(publicRef)) return null
-  const buttonLabel = quotationButtonLabel
+  const buttonLabel = conciseManaged ? managedQuotationButtonLabel : quotationButtonLabel
   const successOutcome = conciseManagedReview ? "removal" : "restoration"
+  const managedIntro = [
+    "Hello,",
+    `Your ${serviceName} quotation is ready to review. Acceptance does not charge a card.`,
+  ]
+  const opening = conciseManaged ? managedIntro : introduction.split(/\n{2,}/)
   const blocks: CustomerEmailBlock[] = [
-    ...introduction.split(/\n{2,}/).map(text => ({ type: "paragraph" as const, text })),
+    ...opening.map(text => ({ type: "paragraph" as const, text })),
     {
       type: "summary",
       title: "Quotation summary",
@@ -163,21 +164,22 @@ export function renderQuotationOffer(input: {
         { label: "Service", value: serviceName },
         ...(conciseManaged ? [{ label: "Amount due today", value: "£0.00", emphasize: true }] : []),
         { label: "Amount", value: amountLabel, emphasize: !conciseManaged },
-        ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
+        ...(conciseGuided || conciseManaged ? [] : [{ label: "Payment", value: payment }]),
         { label: "Valid until", value: validUntilLabel },
       ],
     },
-    { type: "paragraph", text: quotationNumberLine(publicRef) },
-    { type: "paragraph", text: `Service: ${serviceName}` },
-    { type: "paragraph", text: conciseGuided
-      ? `Amount: ${amountLabel} — inclusive of any applicable taxes.`
-      : `Amount: ${amountLabel}` },
-    ...(conciseManaged ? [{ type: "paragraph" as const, text: "Amount due today: £0.00" }] : []),
+    ...(conciseManaged ? [] : [
+      { type: "paragraph" as const, text: quotationNumberLine(publicRef) },
+      { type: "paragraph" as const, text: `Service: ${serviceName}` },
+      { type: "paragraph" as const, text: conciseGuided
+        ? `Amount: ${amountLabel} — inclusive of any applicable taxes.`
+        : `Amount: ${amountLabel}` },
+    ]),
     ...(conciseGuided ? [{ type: "paragraph" as const, text: customerPriceBoundary }] : []),
-    { type: "paragraph", text: conciseGuided
+    ...(conciseManaged ? [] : [{ type: "paragraph" as const, text: conciseGuided
       ? "Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
-      : `Payment: ${payment}` },
-    { type: "paragraph", text: `This quotation is valid until ${validUntilLabel}.` },
+      : `Payment: ${payment}` }]),
+    ...(conciseManaged ? [] : [{ type: "paragraph" as const, text: `This quotation is valid until ${validUntilLabel}.` }]),
     { type: "list", title: "Included in this quotation", items: includedItems },
     ...(conciseManaged
       ? [{

@@ -85,9 +85,17 @@ export function caseTypeLabel(caseType: CaseType): string {
   return CASE_TYPE_LABELS[caseType]
 }
 
-export function serviceLabel(track: ServiceTrack): string | null {
-  if (track === "GUIDED") return "Guided service"
-  if (track === "MANAGED") return "Managed Review"
+export function serviceLabel(track: ServiceTrack, caseType?: CaseType): string | null {
+  if (track === "GUIDED") {
+    if (caseType === "PROFILE_RECOVERY") return "Guided Relaunch"
+    if (caseType === "REVIEW_PROTECTION") return "Guided Review"
+    return "Guided service"
+  }
+  if (track === "MANAGED") {
+    if (caseType === "PROFILE_RECOVERY") return "Managed Relaunch"
+    if (caseType === "REVIEW_PROTECTION") return "Managed Review"
+    return "Managed service"
+  }
   return null
 }
 
@@ -138,12 +146,19 @@ export function presentAttention(item: AttentionItem, reference?: string): Prese
     }
   }
   if (item.code === "QUOTE_ACCEPTANCE" || item.code === "SERVICE_AGREEMENT" || item.code === "CASE_PERMISSION") {
+    const actionLabel = !destination
+      ? null
+      : item.code === "SERVICE_AGREEMENT"
+        ? `Accept the service agreement for ${destination}`
+        : item.code === "CASE_PERMISSION"
+          ? `Confirm case-management permission for ${destination}`
+          : `Review your service for ${destination}`
     return {
       label: ATTENTION_LABELS[item.code],
       timing: `Available until ${formatPortalDate(item.expiresAt)}`,
       support: PORTAL_SERVICE_SUPPORT[item.code],
       href: destination ? `/portal/cases/${destination}/service` : null,
-      actionLabel: destination ? `Review your service for ${destination}` : null,
+      actionLabel,
     }
   }
   if (item.code === "GUIDED_PAYMENT" || item.code === "MANAGED_PAYMENT_SETUP" || item.code === "PAYMENT_RECOVERY" || item.code === "INVOICE_PAYMENT") {
@@ -182,7 +197,7 @@ export function presentCase(row: CustomerCaseRow): PresentedCase {
   return {
     reference: row.reference,
     caseTypeLabel: caseTypeLabel(row.caseType),
-    serviceLabel: serviceLabel(row.serviceTrack),
+    serviceLabel: serviceLabel(row.serviceTrack, row.caseType),
     businessName: row.businessName,
     locationName: row.locationName,
     state,
@@ -216,14 +231,23 @@ export type DashboardHero = {
   kind: "action" | "setup" | "progress" | "pack" | "closed"
 }
 
-export function amountDueTodayLabel(attention: ReadonlyArray<{ code: AttentionCode }>): {
+export type AmountDueToday = {
   amount: string
   due: boolean
-} {
-  const due = attention.some(item =>
-    item.code === "GUIDED_PAYMENT" || item.code === "INVOICE_PAYMENT" || item.code === "PAYMENT_RECOVERY",
-  )
-  return due ? { amount: "Due", due: true } : { amount: "£0.00", due: false }
+  known: boolean
+}
+
+/** Amount due is never inferred from attention items. Callers must pass payments data. */
+export function unknownAmountDueToday(): AmountDueToday {
+  return { amount: "—", due: false, known: false }
+}
+
+export function emptyAmountDueToday(): AmountDueToday {
+  return { amount: "£0.00", due: false, known: true }
+}
+
+export function featuredCaseReference(href: string | null | undefined): string | null {
+  return href?.match(/\/portal\/cases\/((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})(?:\/|$|\?)/)?.[1] ?? null
 }
 
 function productKicker(row: CustomerCaseRow): string {
@@ -232,8 +256,6 @@ function productKicker(row: CustomerCaseRow): string {
   if (row.serviceTrack === "GUIDED") return row.caseType === "REVIEW_PROTECTION" ? "Guided Review" : "Guided Relaunch"
   return caseTypeLabel(row.caseType)
 }
-
-const SETUP_ATTENTION = new Set<AttentionCode>(["SERVICE_AGREEMENT", "CASE_PERMISSION"])
 
 function packHref(reference: string) {
   return `/portal/cases/${reference}/documents`
@@ -293,25 +315,6 @@ export function presentDashboardHero(rows: {
   if (attentionRow) {
     const presented = presentCase(attentionRow)
     const step = presented.attention[0]
-    const customerPaymentDue = attentionRow.attentionItems.some(item =>
-      item.code === "GUIDED_PAYMENT" || item.code === "INVOICE_PAYMENT" || item.code === "PAYMENT_RECOVERY",
-    )
-    const setupOnly = attentionRow.attentionItems.some(item => SETUP_ATTENTION.has(item.code))
-      && !attentionRow.attentionItems.some(item => item.code === "QUOTE_ACCEPTANCE" || item.code === "EVIDENCE_REQUIRED")
-      && !customerPaymentDue
-    if (setupOnly) {
-      return {
-        eyebrow: productKicker(attentionRow),
-        title: "We're setting up your service",
-        body: "Your quotation has been accepted. We'll let you know when your next action is ready.",
-        href: `/portal/cases/${presented.reference}/service`,
-        actionLabel: `Open service setup for ${presented.reference}`,
-        businessName: presented.businessName,
-        badge: "Service setup",
-        statusLine: "Quotation accepted. Awaiting service setup.",
-        kind: "setup",
-      }
-    }
     return {
       eyebrow: "Action needed",
       title: step?.label ?? "Open this case",

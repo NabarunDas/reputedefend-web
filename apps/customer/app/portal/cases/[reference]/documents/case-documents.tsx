@@ -17,7 +17,7 @@ export function CaseDocumentsUnavailable() {
 
 export function CaseDocuments({ documents }: { documents: CustomerCaseDocuments }) {
   const item = documents.case
-  const service = serviceLabel(item.serviceTrack)
+  const service = serviceLabel(item.serviceTrack, item.caseType)
   const requests = documents.requests.filter(request => needsAttention(request.state, request.canUpload))
   const submissions: EvidenceSubmission[] = documents.submissions.map(submission => ({ ...item, ...submission }))
   const ready = documents.documents.length > 0 || documents.pack ? [{

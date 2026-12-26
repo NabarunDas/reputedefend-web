@@ -9,9 +9,21 @@ import { PortalAccountMenu } from "@/components/portal-account-menu"
 import { PortalLink } from "@/components/portal-link"
 import { useTelloyaWorkspaceChrome } from "@/app/portal/portal-chrome-provider"
 import { ProductSwitch } from "@/app/portal/product-switch"
+import type { ProductSwitchChoice } from "@/lib/portal/products/switch"
 
 function isTelloyaVisualPath(pathname: string | null) {
   return pathname === "/portal/telloya/visual" || !!pathname?.startsWith("/portal/telloya/visual/")
+}
+
+function visualProductSwitchChoices(pathname: string | null): ProductSwitchChoice[] | undefined {
+  if (isTelloyaVisualPath(pathname)) return []
+  if (pathname === "/portal/recovery/visual" || pathname === "/portal/payments/visual") {
+    return [
+      { key: "recovery", name: "Recovery & Review Support", kind: "open", href: "/portal/recovery", note: null },
+      { key: "telloya", name: "Telloya", kind: "open", href: "/portal/telloya", note: null },
+    ]
+  }
+  return undefined
 }
 
 function isLoginGatewayPath(pathname: string | null) {
@@ -105,7 +117,7 @@ export function CustomerHeader({
         )}
         {portal ? (
           <div className={telloyaApp || recoveryApp ? "telloya-header-actions" : undefined}>
-            {telloyaApp || recoveryApp ? <ProductSwitch initial={telloyaVisual ? [] : undefined} /> : null}
+            {telloyaApp || recoveryApp ? <ProductSwitch initial={visualProductSwitchChoices(pathname)} /> : null}
             <PortalAccountMenu accountName={accountName} />
           </div>
         ) : (

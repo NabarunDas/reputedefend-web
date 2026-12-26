@@ -2,10 +2,10 @@
  * Customer-facing payment wording. Amounts are formatted from stored minor
  * units. This module does not decide eligibility or change a payment.
  */
-import { serviceLabel } from "@/lib/portal/cases/model"
+import { serviceLabel, type AmountDueToday } from "@/lib/portal/cases/model"
 import { formatMoney } from "../../../../../lib/money"
 import { customerFacingTaxNote } from "../../../../../lib/pricing"
-import type { ObligationState, PaymentAction, PaymentCase, PaymentObligation, PaymentOrder, PaymentTax } from "./parse"
+import type { CustomerPayments, ObligationState, PaymentAction, PaymentCase, PaymentObligation, PaymentOrder, PaymentTax } from "./parse"
 
 export function moneyLabel(minor: number, currency: string): string {
   return formatMoney(minor, currency)
@@ -81,8 +81,11 @@ export function methodSentence(saved: boolean): string {
     : "A payment method is not saved yet."
 }
 
-export function trackLabel(track: Parameters<typeof serviceLabel>[0]): string | null {
-  return serviceLabel(track)
+export function trackLabel(
+  track: Parameters<typeof serviceLabel>[0],
+  caseType?: Parameters<typeof serviceLabel>[1],
+): string | null {
+  return serviceLabel(track, caseType)
 }
 
 const OPEN_STATES = new Set<ObligationState>(["DUE", "COLLECTING", "AUTHENTICATION_REQUIRED", "FAILED"])
@@ -154,6 +157,28 @@ function paidAmount(orders: PaymentOrder[]): { amountMinor: number; currency: st
  * This does not infer a catalogue product from case status, and it does not
  * start or repeat a charge.
  */
+function dueNowObligation(obligation: PaymentObligation): boolean {
+  if (!OPEN_STATES.has(obligation.state)) return false
+  if (obligation.kind === "upfront") return true
+  return obligation.kind === "success_fee" && obligation.invoice?.status === "ISSUED"
+}
+
+/**
+ * Amount due today from recorded payment obligations. Missing payments data
+ * is unknown ("—"), never inferred as £0.00. Success fees are due only when
+ * an invoice is issued.
+ */
+export function amountDueTodayFromPayments(payments: CustomerPayments | null | undefined): AmountDueToday {
+  if (!payments) return { amount: "—", due: false, known: false }
+  const dues = payments.cases.flatMap(item => item.orders.flatMap(order => order.obligations.filter(dueNowObligation)))
+  if (dues.length === 0) return { amount: "£0.00", due: false, known: true }
+  const currencies = new Set(dues.map(item => item.currency))
+  if (currencies.size !== 1) return { amount: "—", due: true, known: false }
+  const total = dues.reduce((sum, item) => sum + item.amountMinor, 0)
+  if (!Number.isSafeInteger(total) || total < 0) return { amount: "—", due: true, known: false }
+  return { amount: moneyLabel(total, [...currencies][0]), due: total > 0, known: true }
+}
+
 export function presentCaseCommerce(item: PaymentCase): { purchasedService: string | null; payment: string | null } {
   if (item.orders.length === 0) return { purchasedService: null, payment: null }
   if (item.orders.some(confirmationIncomplete)) {

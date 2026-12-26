@@ -30,6 +30,7 @@ import { commercialOfferReadEnabled, onboardingStatusReadEnabled } from "./onboa
 import { parseOnboardingStatus } from "./onboarding/types"
 import {
   INVITED_CONTINUE_PORTAL,
+  caseOwned,
   enquiryOwned,
   invitedContinueFromInvitation,
   parsePortalContinueToken,
@@ -412,10 +413,32 @@ async function returningContinuePath(sessionHash: string, token: unknown): Promi
     if (!productsHubEnabled()) return INVITED_CONTINUE_PORTAL
     return destination.path
   }
+  if (destination.kind === "recovery") {
+    if (!productsHubEnabled()) return INVITED_CONTINUE_PORTAL
+    return destination.path
+  }
+  if (destination.kind === "case") {
+    return returningCaseContinuePath(sessionHash, destination.path)
+  }
   if (destination.kind === "setup") {
     return returningSetupContinuePath(sessionHash, destination.path, destination.value)
   }
   return INVITED_CONTINUE_PORTAL
+}
+
+async function returningCaseContinuePath(sessionHash: string, path: string): Promise<string> {
+  const match = /^\/portal\/cases\/((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})(?:\/(service|payments|documents))?$/.exec(path)
+  if (!match) return INVITED_CONTINUE_PORTAL
+  try {
+    const row = await backend().rpc<unknown>("customer_portal_case_v1", {
+      p_token_hash: sessionHash,
+      p_reference: match[1],
+    })
+    if (!caseOwned(row)) return INVITED_CONTINUE_PORTAL
+    return path
+  } catch {
+    return INVITED_CONTINUE_PORTAL
+  }
 }
 
 async function returningOfferContinuePath(sessionHash: string, offerRef: string): Promise<string> {

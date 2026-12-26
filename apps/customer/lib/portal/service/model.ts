@@ -2,6 +2,7 @@ import { formatPortalDate, serviceLabel } from "@/lib/portal/cases/model"
 import type { CaseType } from "@/lib/portal/cases/parse"
 import { formatMoney } from "../../../../../lib/money"
 import { customerFacingTaxNote } from "../../../../../lib/pricing"
+import type { PaymentOrder } from "@/lib/portal/payments/parse"
 import type { AgreementStatus, PaymentNext, ServiceAgreement, ServiceQuote, TaxBehaviour } from "./parse"
 
 export function moneyLabel(minor: number, currency: string): string {
@@ -55,3 +56,109 @@ export function trackLabel(
 }
 
 export const AGREEMENT_STATUSES_VISIBLE: AgreementStatus[] = ["review", "accepted", "declined", "revoked", "review_required", "unavailable"]
+
+export type AcceptedQuotePaymentFacts = {
+  amountDueLabel: string | null
+  amountDueValue: string | null
+  paymentDue: string | null
+  conditional: string | null
+  paymentsUnknown: boolean
+}
+
+/**
+ * Amount due on an accepted quotation comes from recorded payment
+ * obligations, not from the quotation payment model. Missing payments data
+ * is not shown as £0.00.
+ */
+export function acceptedQuotePaymentFacts(
+  quote: ServiceQuote,
+  order: PaymentOrder | null | undefined,
+  paymentsLoaded: boolean,
+): AcceptedQuotePaymentFacts {
+  const successFee = quote.paymentModel === "SUCCESS_FEE"
+  const conditional = successFee
+    ? "Success fee payable only after the contractually defined and verified successful outcome. No automatic card charge."
+    : null
+  if (!paymentsLoaded || !order) {
+    return {
+      amountDueLabel: null,
+      amountDueValue: null,
+      paymentDue: null,
+      conditional,
+      paymentsUnknown: true,
+    }
+  }
+  const obligation = successFee
+    ? order.obligations.find(item => item.kind === "success_fee") ?? order.obligations[0] ?? null
+    : order.obligations.find(item => item.kind === "upfront") ?? order.obligations[0] ?? null
+  const invoice = obligation?.invoice ?? null
+  const paid = obligation?.state === "PAID" || invoice?.status === "PAID"
+  const failed = obligation?.state === "FAILED"
+  const pending = obligation?.state === "COLLECTING" || obligation?.state === "AUTHENTICATION_REQUIRED"
+  const issued = invoice?.status === "ISSUED"
+  const voided = invoice?.status === "VOID" || obligation?.state === "VOID"
+  const due = obligation?.state === "DUE" && (!successFee || issued)
+  if (paid) {
+    const receipt = order.receipts[0]
+    return {
+      amountDueLabel: "Amount paid",
+      amountDueValue: receipt ? moneyLabel(receipt.amountMinor, receipt.currency) : moneyLabel(obligation!.amountMinor, obligation!.currency),
+      paymentDue: "No",
+      conditional,
+      paymentsUnknown: false,
+    }
+  }
+  if (failed) {
+    const issuedFailed = issued || !successFee
+    return {
+      amountDueLabel: issuedFailed ? "Amount due today" : null,
+      amountDueValue: issuedFailed ? moneyLabel(obligation!.amountMinor, obligation!.currency) : null,
+      paymentDue: "Payment was not completed",
+      conditional,
+      paymentsUnknown: false,
+    }
+  }
+  if (pending) {
+    return {
+      amountDueLabel: "Amount due today",
+      amountDueValue: moneyLabel(obligation!.amountMinor, obligation!.currency),
+      paymentDue: "Payment pending",
+      conditional,
+      paymentsUnknown: false,
+    }
+  }
+  if (voided) {
+    return {
+      amountDueLabel: null,
+      amountDueValue: null,
+      paymentDue: "Invoice voided. No charge is due.",
+      conditional,
+      paymentsUnknown: false,
+    }
+  }
+  if (due) {
+    return {
+      amountDueLabel: "Amount due today",
+      amountDueValue: moneyLabel(obligation!.amountMinor, obligation!.currency),
+      paymentDue: "Yes",
+      conditional,
+      paymentsUnknown: false,
+    }
+  }
+  if (successFee) {
+    return {
+      amountDueLabel: "Payable today",
+      amountDueValue: moneyLabel(0, order.currency),
+      paymentDue: "No",
+      conditional,
+      paymentsUnknown: false,
+    }
+  }
+  return {
+    amountDueLabel: null,
+    amountDueValue: null,
+    paymentDue: null,
+    conditional,
+    paymentsUnknown: false,
+  }
+}

@@ -172,6 +172,8 @@ describe("a synthetic Admin working day", () => {
     ])).requestStatus).toBe("FULFILLED")
 
     // 11. A prepared pack is assembled from the accepted evidence.
+    // Draft creation is locked until service activation (PREPARATION).
+    await db.query("update public.cases set work_stage = 'PREPARATION' where id = $1", [caseId])
     // The customer bill stays supporting evidence. Guided approval also needs
     // one staff-authored statement and one staff-authored instruction file.
     const packCmd = (operation: string, data: Record<string, unknown> = {}, pack: string | null = null, version: number | null = null) =>
@@ -309,7 +311,7 @@ describe("a synthetic Admin working day", () => {
     // of unrelated fragments.
     const final = await rpc("admin_case_detail_v1", [token, caseId, null])
     expect(final.reference).toBe(reference)
-    expect(final.stage).toBe("EVIDENCE_COLLECTION")
+    expect(final.stage).toBe("PREPARATION")
     expect(final.track).toBe("GUIDED")
     expect(final.events.map((event: Json) => event.event)).toEqual(["transition", "plan"])
     const evidence = await rpc("admin_evidence_case_v1", [token, caseId])

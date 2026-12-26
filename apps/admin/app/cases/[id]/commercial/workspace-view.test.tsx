@@ -9,6 +9,7 @@ import type { CaseFlowFacts } from "@/lib/case-flow/model"
 import { buildCommercialWorkspaceModel } from "@/lib/commercial-workspace/model"
 import { OfferQuoteActionForm } from "../../../commercial/forms"
 import { CommercialWorkspace } from "./workspace-view"
+import type { QuoteReadiness } from "@/lib/case-journey/quote-readiness"
 
 vi.mock("next/link", () => ({
   default({ href, children, ...props }: { href: string; children: React.ReactNode } & Record<string, unknown>) {
@@ -80,7 +81,7 @@ function facts(overrides: Partial<CaseFlowFacts> = {}): CaseFlowFacts {
 function renderWorkspace(
   overrides: Partial<CaseFlowFacts> = {},
   prices: Array<{ id: string; serviceCode: string; displayName: string; amountMinor: number; paymentModel: string; status: string; effectiveFrom: string; effectiveTo: null }> = [],
-  options: { evidence?: boolean; verificationReady?: boolean } = {},
+  options: { evidence?: boolean; verificationReady?: boolean; readiness?: QuoteReadiness } = {},
 ) {
   const loaded = facts(overrides)
   const flow = resolveCaseFlow(loaded, NOW)
@@ -175,13 +176,30 @@ function renderWorkspace(
     prices: prices as never,
     verificationReady: options.verificationReady,
   })
-  render(<CommercialWorkspace model={model} caseDetail={caseDetail} />)
+  render(<CommercialWorkspace model={model} caseDetail={caseDetail} quoteReadiness={options.readiness} />)
   return model
 }
 
 afterEach(() => cleanup())
 
 describe("commercial workspace view", () => {
+  it("separates the current verified purchaser from the accepted quotation snapshot", () => {
+    const readiness: QuoteReadiness = {
+      status: "verified",
+      countryCode: "GB",
+      countryLabel: "United Kingdom",
+      legalName: "Harbour Bakery Ltd",
+      sellerVat: "NOT_VAT_REGISTERED",
+      taxPath: "uk_not_charged",
+    }
+    renderWorkspace({}, [], { readiness })
+    expect(screen.getByRole("heading", { name: "Current verified purchaser record" })).toBeTruthy()
+    expect(screen.getByText("Harbour Bakery Ltd")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Purchaser snapshot on the accepted quotation" })).toBeTruthy()
+    expect(screen.getByText("This snapshot was bound when quotation QT-26-ABCDEF was accepted. It is not the current verified purchaser record.")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Verified purchasing establishment" })).toBeNull()
+  })
+
   it("shows the accepted order and the case next action without a collection control", () => {
     const model = renderWorkspace()
     expect(screen.getByRole("heading", { name: "Next action" })).toBeInTheDocument()

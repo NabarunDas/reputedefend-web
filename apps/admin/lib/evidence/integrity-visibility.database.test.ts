@@ -39,7 +39,7 @@ beforeAll(async () => {
     insert into public.customers(id,full_name,email) values('${customer}','Alex','alex@example.com');
     insert into public.businesses(id,display_name) values('${business}','Bakery');
     insert into public.locations(id,business_id,country) values('${location}','${business}','UK');
-    insert into public.cases(id,case_type,customer_id,business_id,location_id,issue_description,created_at) values('${caseId}','PROFILE_RECOVERY','${customer}','${business}','${location}','Profile suspended','2026-01-01');`)
+    insert into public.cases(id,case_type,customer_id,business_id,location_id,issue_description,created_at,work_stage) values('${caseId}','PROFILE_RECOVERY','${customer}','${business}','${location}','Profile suspended','2026-01-01','PREPARATION');`)
   expect(await rpc("admin_begin_otp_v1", [challenge])).toBe(uid)
   expect(await rpc("admin_attempt_otp_v1", [challenge])).toBe(uid)
   expect(await rpc("admin_finish_otp_v1", [challenge, token, uid])).toBe(true)

@@ -657,6 +657,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "apps/admin/proxy.ts",
       "apps/customer/app/login/visual/page.tsx",
       "apps/customer/app/portal/account/visual/page.tsx",
+      "apps/customer/app/portal/cases/visual/page.tsx",
       "apps/customer/app/portal/messages/visual/page.tsx",
       "apps/customer/app/portal/onboarding/offer/visual/page.tsx",
       "apps/customer/app/portal/onboarding/setup/connection/visual/page.tsx",

@@ -6,8 +6,10 @@ import { formatPortalDate } from "@/lib/portal/cases/model"
 import { AgreementAcceptanceClosed, PaidServiceAgreementDocument } from "@/lib/commercial/agreement-document"
 import { CustomerQuotation } from "@/lib/commercial/quotation"
 import { QUOTATION_ACCEPTANCE } from "../../../../../../../lib/commercial/quotation-presentation"
-import { agreementStatusText, caseTypeFromServiceCode, moneyLabel, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
+import { acceptedQuotePaymentFacts, agreementStatusText, caseTypeFromServiceCode, moneyLabel, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
+import type { AcceptedQuotePaymentFacts } from "@/lib/portal/service/model"
 import type { CustomerCaseService, ServiceAction, ServiceAgreement, ServiceQuote } from "@/lib/portal/service/parse"
+import type { PaymentOrder } from "@/lib/portal/payments/parse"
 import type { WorkStage } from "@/lib/portal/cases/parse"
 import styles from "../../../payments/transaction.module.css"
 
@@ -54,7 +56,17 @@ function setupPending(status: ServiceAgreement["status"] | undefined, pending: s
   return pending
 }
 
-export function ServiceView({ service, workStage = null }: { service: CustomerCaseService; workStage?: WorkStage | null }) {
+export function ServiceView({
+  service,
+  workStage = null,
+  paymentOrder = null,
+  paymentsLoaded = false,
+}: {
+  service: CustomerCaseService
+  workStage?: WorkStage | null
+  paymentOrder?: PaymentOrder | null
+  paymentsLoaded?: boolean
+}) {
   const router = useRouter()
   const item = service.case
   const track = trackLabel(item.serviceTrack, caseTypeFromServiceCode(service.quote?.serviceCode))
@@ -138,7 +150,8 @@ export function ServiceView({ service, workStage = null }: { service: CustomerCa
       businessName={item.businessName}
       locationName={item.locationName}
       quote={service.quote}
-      compact={Boolean(quoteAccepted && outstandingKind)}
+      compact={Boolean(quoteAccepted)}
+      paymentFacts={service.quote ? acceptedQuotePaymentFacts(service.quote, paymentOrder, paymentsLoaded) : null}
       action={quoteAction}
       busy={busy}
       open={open}
@@ -308,7 +321,7 @@ function SetupItem({
 }
 
 function QuoteSection({
-  reference, businessName, locationName, quote, compact = false, action, busy, open, setOpen, purposeAgreed, termsAgreed, feeAgreed,
+  reference, businessName, locationName, quote, compact = false, paymentFacts = null, action, busy, open, setOpen, purposeAgreed, termsAgreed, feeAgreed,
   setPurposeAgreed, setTermsAgreed, setFeeAgreed, onSubmit,
 }: {
   reference: string
@@ -316,6 +329,7 @@ function QuoteSection({
   locationName: string | null
   quote: ServiceQuote | null
   compact?: boolean
+  paymentFacts?: AcceptedQuotePaymentFacts | null
   action: ServiceAction | null
   busy: Operation | null
   open: string | null
@@ -340,9 +354,24 @@ function QuoteSection({
             <dl className="accepted-quote-facts">
               <div><dt>Selected service</dt><dd>{quote.serviceName}</dd></div>
               <div><dt>Agreed price</dt><dd>{moneyLabel(quote.totalAmountMinor, quote.currency)}</dd></div>
-              <div><dt>Amount due today</dt><dd>{quote.paymentModel === "SUCCESS_FEE" ? moneyLabel(0, quote.currency) : moneyLabel(quote.totalAmountMinor, quote.currency)}</dd></div>
-              {quote.paymentModel === "SUCCESS_FEE" ? (
-                <div><dt>Conditional payment</dt><dd>Success fee payable only after the contractually defined and verified successful outcome. No automatic card charge.</dd></div>
+              {paymentFacts?.amountDueLabel && paymentFacts.amountDueValue ? (
+                <div><dt>{paymentFacts.amountDueLabel}</dt><dd>{paymentFacts.amountDueValue}</dd></div>
+              ) : null}
+              {paymentFacts?.paymentDue ? (
+                <div><dt>Payment due</dt><dd>{paymentFacts.paymentDue}</dd></div>
+              ) : null}
+              {paymentFacts?.paymentsUnknown ? (
+                <div>
+                  <dt>Payment status</dt>
+                  <dd>
+                    See{" "}
+                    <a href={`/portal/cases/${reference}/payments`}>Payments</a>
+                    {" "}for the current amount due.
+                  </dd>
+                </div>
+              ) : null}
+              {paymentFacts?.conditional ? (
+                <div><dt>Conditional payment</dt><dd>{paymentFacts.conditional}</dd></div>
               ) : null}
               <div><dt>Acceptance</dt><dd>{quote.acceptedAt ? `Accepted on ${formatPortalDate(quote.acceptedAt)}` : "Accepted"}</dd></div>
             </dl>

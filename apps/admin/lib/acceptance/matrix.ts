@@ -140,7 +140,7 @@ export const acceptanceMatrix: AcceptanceRow[] = [
   },
   {
     area: "Cases list",
-    routes: ["/cases", "/recovery", "/recovery/completed", "/workspace/preview/recovery", "/workspace/preview/recovery/case"],
+    routes: ["/cases", "/recovery", "/recovery/completed", "/workspace/preview/recovery", "/workspace/preview/recovery/case", "/workspace/preview/recovery/commercial"],
     surfaces: [],
     action: "Find and filter active cases.",
     expected: "Cases list with reference, stage, status and the next action date.",

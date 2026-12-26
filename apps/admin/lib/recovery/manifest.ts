@@ -4,7 +4,8 @@
  * Current verified state (2026-12-26): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 192 repository
  * migration versions are applied there through 20261226200000.
- * pendingMigrations() contains 20261226220000_authorization_request_draft_v1.sql.
+ * pendingMigrations() contains 20261226220000_authorization_request_draft_v1.sql
+ * and 20261226230000_pack_draft_activation_gate_v1.sql.
  * Hosted ledger count is 193 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
@@ -3130,6 +3131,24 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.admin_draft_authorization_request_v1",
     },
   },
+  {
+    // Source-only. Not applied to hosted canonical DEV. Do not apply without
+    // separate owner approval. Do not apply to Production. Do not replay
+    // 20261226220000. Enforces the pack-create activation gate inside
+    // admin_prepared_pack_command_v1 so a direct RPC cannot draft a pack
+    // before PREPARATION.
+    version: "20261226230000",
+    filename: "20261226230000_pack_draft_activation_gate_v1.sql",
+    step: "Pack draft activation gate",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "pack draft activation gate",
+      probe: "public.admin_prepared_pack_command_v1",
+    },
+  },
 ]
 
 /**
@@ -3142,10 +3161,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-26): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 193 entries, latest applied version
- * `20261226200000`. Repository chain 193 versions, latest source
- * `20261226220000`. pendingMigrations() contains
- * 20261226220000_authorization_request_draft_v1.sql. Do not apply it to hosted
- * DEV without owner approval. Do not apply it to Production.
+ * `20261226200000`. Repository chain 194 versions, latest source
+ * `20261226230000`. pendingMigrations() contains
+ * 20261226220000_authorization_request_draft_v1.sql and
+ * 20261226230000_pack_draft_activation_gate_v1.sql. Do not apply them to hosted
+ * DEV without owner approval. Do not apply them to Production.
  * Do not replay 20261226200000. Do not apply 20261226200000 to Production.
  * Do not replay 20261226180000. Do not apply it to Production.
  * Extra hosted entry `20261223232003` is DEV-only infrastructure

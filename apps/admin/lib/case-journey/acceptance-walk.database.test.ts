@@ -321,6 +321,9 @@ describe("eleven-step Guided acceptance walk", () => {
     expect((await db.query<{ state: string }>("select state from public.payment_obligations where id = $1", [obligationId])).rows[0].state).toBe("PAID")
     expect((await db.query<{ n: number }>("select count(*)::int as n from public.payment_receipts where obligation_id = $1", [obligationId])).rows[0].n).toBe(1)
 
+    await move("PAYMENT_REQUIRED", "2026-12-01T12:00:00.000Z")
+    await move("PREPARATION")
+
     const pack = await rpc("admin_prepared_pack_command_v1", [token, key(), caseId, null, null, "create", {}])
     expectOk(pack, "pack")
     const added = await rpc("admin_prepared_pack_command_v1", [token, key(), caseId, pack.id, pack.recordVersion, "add_item", { versionId: begun.versionId, role: "EVIDENCE" }])
@@ -338,10 +341,7 @@ describe("eleven-step Guided acceptance walk", () => {
     expectOk(await rpc("admin_prepared_pack_command_v1", [
       token, key(), caseId, pack.id, approvedPack.recordVersion, "publish", { note: publishNote, confirmed: true },
     ]), "pack publication")
-
-    await move("PAYMENT_REQUIRED", "2026-12-01T12:00:00.000Z")
-    await move("PREPARATION")
-    await move("READY_TO_SUBMIT")
+    expect((await db.query<{ work_stage: string }>("select work_stage from public.cases where id = $1", [caseId])).rows[0].work_stage).toBe("READY_TO_SUBMIT")
     const filed = await caseCommand("submission", {
       submittedAt: "2026-02-01T12:00:00.000Z",
       reference: "GOOGLE-WALK-1",

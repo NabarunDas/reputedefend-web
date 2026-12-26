@@ -13,7 +13,7 @@
  */
 
 import type { CaseActionOwner, CaseActionState, CaseFlowModel, CaseNextAction, CaseNextActionId, CaseServiceTrack } from "@/lib/case-flow/model"
-import { caseDetailsHref, caseWorkflowHref } from "@/lib/case-journey/gate"
+import { caseDetailsHref, caseWorkflowHref, devCaseJourneyPreviewEnabled } from "@/lib/case-journey/gate"
 import { journeyStepForAction } from "@/lib/case-journey/present"
 
 export type Tone = "neutral" | "info" | "success" | "warning" | "danger"
@@ -245,18 +245,26 @@ export function actionPanelLabel(action: CaseNextAction): string {
 }
 
 /**
- * Canonical Admin route and panel for a recommended action, including on DEV
- * where `/cases/:id` redirects to Journey and drops a fragment.
+ * Canonical Admin route and panel for a recommended action.
+ *
+ * Journey URLs exist only on the DEV/develop Preview lane. Production and
+ * every other Preview stay on the case cockpit, which is the working place
+ * for those environments.
  */
-export function actionPanelTarget(action: CaseNextAction, caseId: string): { href: string; label: string } | null {
+export function actionPanelTarget(
+  action: CaseNextAction,
+  caseId: string,
+): { href: string; label: string } | null {
   const destination = action.destination
   if (!destination) return null
   const label = actionPanelLabel(action)
   if (destination.kind !== "CASE") return { href: destination.href, label }
-  const step = journeyStepForAction[action.id]
-  if (step) {
-    const hash = actionPanelAnchors[action.id]
-    return { href: `${caseWorkflowHref(caseId)}?step=${step}${hash ? `#${hash}` : ""}`, label }
+  if (devCaseJourneyPreviewEnabled()) {
+    const step = journeyStepForAction[action.id]
+    if (step) {
+      const hash = actionPanelAnchors[action.id]
+      return { href: `${caseWorkflowHref(caseId)}?step=${step}${hash ? `#${hash}` : ""}`, label }
+    }
   }
   const section = caseActionSections[action.id]
   return { href: `${caseDetailsHref(caseId)}${section ? `#${section}` : ""}`, label }

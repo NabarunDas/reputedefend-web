@@ -62,8 +62,8 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql"])
-  expect(migrationHead.filename).toBe("20261226220000_authorization_request_draft_v1.sql")
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql", "20261226230000_pack_draft_activation_gate_v1.sql"])
+  expect(migrationHead.filename).toBe("20261226230000_pack_draft_activation_gate_v1.sql")
   expect(migrationHead.appliedToDev).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })

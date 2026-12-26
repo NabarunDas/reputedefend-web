@@ -402,7 +402,7 @@ describe("guided quote acceptance", () => {
       "Expiry",
       "Quotation status",
       "Customer email",
-      "Purchasing establishment",
+      "Current purchaser record",
       "Business authority",
       "Quotation",
       "Pricing",
@@ -611,7 +611,7 @@ describe("guided quote acceptance", () => {
   it("hides the purchaser form when the establishment is already verified", () => {
     show(facts({ commercial: { complete: true, quotes: [quoteFact({ taxBehaviour: "UNCONFIRMED" })] } }), quoteItem("DRAFT", "UNCONFIRMED"))
     expect(screen.getByText("Verified — United Kingdom")).toBeTruthy()
-    expect(screen.getByText("View Verification Details")).toBeTruthy()
+    expect(screen.getByText("View current purchaser verification")).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Record the purchasing establishment" })).toBeNull()
     expect(screen.getByRole("button", { name: "Confirm Pricing" })).toBeTruthy()
     expect(screen.getByText("VAT: Not charged")).toBeTruthy()
@@ -722,6 +722,10 @@ describe("guided quote acceptance", () => {
       commercial: { complete: true, quotes: [quoteFact({ status: "ACCEPTED", taxBehaviour: "NOT_APPLICABLE", orderId: "order-1" })] },
     })
     show(accepted, quoteItem("ACCEPTED", "NOT_APPLICABLE"))
+    expect(summaryFact("Current purchaser record")).toBe("Verified — United Kingdom")
+    expect(summaryFact("Accepted quotation purchaser snapshot")).toMatch(/Bound to Q-100 at acceptance/)
+    expect(summaryFact("Accepted quotation purchaser snapshot")).toContain("This is not the current purchaser record")
+    expect(screen.getByText("Current verified purchaser record. This is not the purchaser snapshot on an accepted quotation.")).toBeTruthy()
     expect(screen.getByText("Quotation accepted — Continue to Step 7")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Continue to Step 7" })).toHaveAttribute("href", `/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION`)
     expect(document.querySelector("[data-step='QUOTE_ACCEPTANCE']")).toHaveAttribute("data-state", "COMPLETED")
@@ -1017,7 +1021,7 @@ describe("guided quote acceptance", () => {
       quoteItem("OFFERED", "NOT_APPLICABLE"),
     )
     expect(summaryFact("Customer email")).toBe("Verified")
-    expect(summaryFact("Purchasing establishment")).toBe("Verified — United Kingdom")
+    expect(summaryFact("Current purchaser record")).toBe("Verified — United Kingdom")
     expect(summaryFact("Business authority")).toBe("Not yet verified")
     expect(summaryFact("Quotation")).toBe("Offered; £99.00 pricing confirmed")
     expect(screen.getByText(/business authority is not yet verified/)).toBeTruthy()
@@ -1140,7 +1144,7 @@ describe("guided quote acceptance", () => {
     )
     expect(summaryFact("Customer email")).toBe("Not verified")
     expect(summaryFact("Business authority")).toBe("Not yet verified")
-    expect(summaryFact("Purchasing establishment")).toBe("Verified — United Kingdom")
+    expect(summaryFact("Current purchaser record")).toBe("Verified — United Kingdom")
     expect(document.querySelector("[data-primary-action='confirm-email']")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Send confirmation" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Record business authority/ })).toBeNull()

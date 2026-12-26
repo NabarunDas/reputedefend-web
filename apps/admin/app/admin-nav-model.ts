@@ -279,6 +279,10 @@ export function breadcrumbsFor(pathname: string, context: NavMatchContext = {}):
       crumbs.push({ href: "/workspace/preview/recovery", label: "ProfileRelaunch" }, { href: pathname, label: "Case" })
       return crumbs
     }
+    if (section(pathname, "/workspace/preview/recovery/commercial")) {
+      crumbs.push({ href: "/workspace/preview/recovery", label: "ProfileRelaunch" }, { href: pathname, label: "Purchaser records" })
+      return crumbs
+    }
     const previewLabels: Record<string, string> = {
       "/workspace/preview/telloya": "Telloya",
       "/workspace/preview/recovery": "ProfileRelaunch",

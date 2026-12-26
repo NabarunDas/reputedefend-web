@@ -85,6 +85,13 @@ export function CommercialWorkspace({
         businessName={caseDetail.business}
         customerName={caseDetail.client}
         readiness={quoteReadiness}
+        acceptedQuote={model.quoteHeadline === "Quote accepted" && quote
+          ? {
+            quoteRef: quote.publicRef,
+            acceptedAt: quote.acceptedAt,
+            taxBehaviour: quote.taxBehaviour,
+          }
+          : null}
       />}
       {quote && model.commands.offer && <QuoteActionForm operation="offer" quoteId={quote.quoteId} version={quote.version} quoteVersionId={quote.quoteVersionId} label="Offer quote" />}
       {quote && model.commands.newVersion && <CreateVersionForm quoteId={quote.quoteId} version={quote.version} />}
@@ -134,35 +141,53 @@ export function CommercialWorkspace({
   </>
 }
 
-function PurchaserRecord({
+export function PurchaserRecord({
   businessId,
   businessName,
   customerName,
   readiness,
+  acceptedQuote = null,
 }: {
   businessId: string
   businessName: string
   customerName?: string | null
   readiness: QuoteReadiness
+  acceptedQuote?: { quoteRef: string; acceptedAt: string | null; taxBehaviour: string } | null
 }) {
-  if (readiness.status === "verified") {
-    return <section className="purchaser-snapshot" aria-labelledby="purchaser-snapshot-heading">
-      <h3 id="purchaser-snapshot-heading">Verified purchasing establishment</h3>
-      <p>This is the recorded purchaser. It is not a form default and amending it does not change an accepted quotation.</p>
+  const current = readiness.status === "verified" ? (
+    <section className="purchaser-current" aria-labelledby="purchaser-current-heading">
+      <h3 id="purchaser-current-heading">Current verified purchaser record</h3>
+      <p>This is the live purchaser record for this case. It is not the purchaser snapshot bound to an accepted quotation. Amending it does not change that snapshot.</p>
       <dl>
         <div><dt>Legal name</dt><dd>{readiness.legalName}</dd></div>
         <div><dt>Country</dt><dd>{readiness.countryLabel}</dd></div>
         <div><dt>Verification</dt><dd>Verified</dd></div>
       </dl>
     </section>
-  }
+  ) : (
+    <>
+      <p>{purchaserStatusLabel(readiness)}</p>
+      {(readiness.status === "missing" || readiness.status === "pending") && <PurchaserForm
+        businessId={businessId}
+        businessName={businessName}
+        customerName={customerName}
+      />}
+    </>
+  )
+  const historical = acceptedQuote ? (
+    <section className="purchaser-snapshot" aria-labelledby="purchaser-snapshot-heading">
+      <h3 id="purchaser-snapshot-heading">Purchaser snapshot on the accepted quotation</h3>
+      <p>This snapshot was bound when quotation {acceptedQuote.quoteRef} was accepted. It is not the current verified purchaser record.</p>
+      <dl>
+        <div><dt>Quotation</dt><dd>{acceptedQuote.quoteRef}</dd></div>
+        {acceptedQuote.acceptedAt ? <div><dt>Accepted</dt><dd>{acceptedQuote.acceptedAt}</dd></div> : null}
+        <div><dt>Tax on quotation</dt><dd>{acceptedQuote.taxBehaviour}</dd></div>
+      </dl>
+    </section>
+  ) : null
   return <>
-    <p>{purchaserStatusLabel(readiness)}</p>
-    {(readiness.status === "missing" || readiness.status === "pending") && <PurchaserForm
-      businessId={businessId}
-      businessName={businessName}
-      customerName={customerName}
-    />}
+    {current}
+    {historical}
   </>
 }
 

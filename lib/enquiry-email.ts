@@ -124,7 +124,7 @@ function customerAcknowledgement() {
     title: "We have received your enquiry",
     blocks: [
       { type: "paragraph", text: "Hello," },
-      { type: "paragraph", text: "Thank you for contacting ProfileRelaunch. We have received your enquiry and will review it." },
+      { type: "paragraph", text: "We have received your enquiry and will review it." },
       { type: "paragraph", text: "Sending this form does not, by itself, create a client or paid-service relationship." },
       { type: "paragraph", text: "If we need anything further, we will write to the email address you provided." },
       { type: "paragraph", text: "Kind regards," },

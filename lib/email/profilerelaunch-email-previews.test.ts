@@ -8,6 +8,7 @@ import { composeEvidenceRequestEmail } from "./evidence-request"
 import { renderGuidedCompletion, renderPackReady, renderPaymentConfirmation } from "./fulfilment"
 import { renderManagedNotice } from "./managed-journey"
 import { renderPaymentRequest } from "./payment-request"
+import { renderAuthorizationRequest } from "./authorization-request"
 import { renderQuotationOffer } from "./quotation-offer"
 import {
   PROFILERELAUNCH_CTA_GREEN,
@@ -256,6 +257,35 @@ describe("ProfileRelaunch customer email previews", () => {
             currency: "GBP",
             origin,
             replyTo,
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "service-agreement-request",
+        ...(() => {
+          const rendered = renderAuthorizationRequest({
+            kind: "SERVICE_AGREEMENT",
+            caseRef: "RV-26-QATEST",
+            businessName: "North Harbour Clinic",
+            locationName: "High Street",
+            actionUrl,
+            replyTo,
+            expiresLabel: "28 December 2026",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "case-permission-request",
+        ...(() => {
+          const rendered = renderAuthorizationRequest({
+            kind: "CASE_MANAGEMENT_PERMISSION",
+            caseRef: "RV-26-QATEST",
+            businessName: "North Harbour Clinic",
+            actionUrl,
+            replyTo,
+            expiresLabel: "28 December 2026",
           })
           return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
         })(),

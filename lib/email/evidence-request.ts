@@ -57,8 +57,7 @@ export const evidenceButtonSentence = "Please use the secure button below to upl
 const evidenceTitle = "Supporting documents"
 const canonicalIntroduction = [
   "Hello,",
-  `Thank you for contacting ${brandName}.`,
-  "We're reviewing your Google Business Profile enquiry. To help us understand the issue and advise you on the next steps, could you please provide the following information?",
+  "Please upload the documents listed below so we can continue your case.",
 ]
 
 const structuralParagraphs = new Set([

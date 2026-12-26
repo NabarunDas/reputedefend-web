@@ -266,7 +266,7 @@ describe("enquiry email mapping", () => {
     const acknowledgement = customerAcknowledgementText()
     const acknowledgementHtml = customerAcknowledgementHtml()
     expect(acknowledgement).toContain("Hello,")
-    expect(acknowledgement).toContain("Thank you for contacting ProfileRelaunch. We have received your enquiry and will review it.")
+    expect(acknowledgement).toContain("We have received your enquiry and will review it.")
     expect(acknowledgement).toContain("does not, by itself, create a client or paid-service relationship")
     expect(acknowledgement).toContain("If we need anything further, we will write to the email address you provided.")
     expect(acknowledgement.trim().endsWith("sign-in credentials.")).toBe(true)

@@ -29,7 +29,7 @@ INSERT INTO admin_private.communication_templates (
   2,
   'Evidence request',
   'Supporting information for your enquiry — {case_ref}',
-  E'Hello,\n\nThank you for contacting ProfileRelaunch about your Google Business Profile.\n\nWe\'re reviewing your enquiry, reference {case_ref}. To help us understand the issue and advise you on the next steps, could you please provide the following supporting information?\n\n{specific_document}\n\nPlease upload the requested information using the secure link at the end of this email.\n\nIf you\'re unsure what to provide, you can contact our team through the ProfileRelaunch website.\n\nFor your security, please never share passwords, verification codes or sign-in credentials.\n\nKind regards,\n\nProfileRelaunch Support Team\n\nSecure document-upload link:\n\n{upload_url}',
+  E'Hello,\n\nPlease upload the documents listed below so we can continue case {case_ref}.\n\n{specific_document}\n\nPlease upload the requested information using the secure link at the end of this email.\n\nIf you\'re unsure what to provide, you can contact our team through the ProfileRelaunch website.\n\nFor your security, please never share passwords, verification codes or sign-in credentials.\n\nKind regards,\n\nProfileRelaunch Support Team\n\nSecure document-upload link:\n\n{upload_url}',
   'DRAFT',
   'Proposed customer wording. Not approved. Version 1 remains the live approved template.'
 ), (

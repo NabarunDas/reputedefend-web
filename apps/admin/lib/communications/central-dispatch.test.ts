@@ -19,6 +19,7 @@ vi.mock("./mail", async () => {
 import { readFileSync } from "node:fs"
 import {
   centralDispatchCommand,
+  centralDispatchLaneOpen,
   dispatchPublishedPackMail,
   dispatchQueuedGuidedCompletionMail,
   dispatchQueuedMailRequest,
@@ -340,24 +341,32 @@ describe("central mail dispatch", () => {
     expect(await dispatchQueuedTelloyaTestNoticeMail(communicationId)).toBe("disabled")
   })
 
-  it("leases one queued GUIDED_COMPLETION communication through the existing claim gate", async () => {
-    mocks.rpc.mockImplementation(async (name: string) => {
+  function guidedCompletionLoaded() {
+    return {
+      ...loaded(),
+      templateKey: "GUIDED_COMPLETION",
+      subject: "ProfileRelaunch — Your case is complete · Case PR-26-FULF99",
+      bodyText: "Your Guided Relaunch preparation is complete.",
+      bodyHtml: "<p>Your Guided Relaunch preparation is complete.</p>",
+    }
+  }
+
+  function guidedCompletionDispatchRpc(extra: Record<string, unknown> = {}) {
+    return async (name: string) => {
+      if (name in extra) return extra[name]
       if (name === "dev_mail_dispatch_claim_v1") return claim()
-      if (name === "communication_load_send_v1") {
-        return {
-          ...loaded(),
-          templateKey: "GUIDED_COMPLETION",
-          subject: "ProfileRelaunch — Your case is complete · Case PR-26-FULF99",
-          bodyText: "Your Guided Relaunch preparation is complete.",
-          bodyHtml: "<p>Your Guided Relaunch preparation is complete.</p>",
-        }
-      }
+      if (name === "communication_load_send_v1") return guidedCompletionLoaded()
       if (name === "communication_begin_provider_attempt_v1") {
         return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: "2026-12-26T12:00:00.000Z" }
       }
       if (name === "communication_mark_provider_accepted_v1" || name === "job_complete_v1") return { status: "success" }
+      if (name === "communication_mark_provider_rejected_v1" || name === "job_fail_v1") return { status: "success" }
       throw new Error(`unexpected ${name}`)
-    })
+    }
+  }
+
+  it("leases one queued GUIDED_COMPLETION communication through the existing claim gate", async () => {
+    mocks.rpc.mockImplementation(guidedCompletionDispatchRpc())
     expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("accepted")
     expect(mocks.rpc.mock.calls[0]).toEqual(["dev_mail_dispatch_claim_v1", {
       p_communication: communicationId,
@@ -365,15 +374,59 @@ describe("central mail dispatch", () => {
     }])
     expect(mocks.send).toHaveBeenCalledTimes(1)
     expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_dev_send_email_claim_v1")
+  })
+
+  it("retries a failed GUIDED_COMPLETION send through job_fail_v1 then accepts the later claim", async () => {
+    mocks.send.mockResolvedValueOnce({ ok: false, retryable: true, error: "temporary" })
+    mocks.rpc.mockImplementation(guidedCompletionDispatchRpc())
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("retry")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "dev_mail_dispatch_claim_v1",
+      "communication_load_send_v1",
+      "communication_begin_provider_attempt_v1",
+      "job_fail_v1",
+    ])
     mocks.send.mockClear()
+    mocks.send.mockResolvedValue({ ok: true, providerMessageId: "msg_retry", replay: false })
     mocks.rpc.mockReset()
+    mocks.rpc.mockImplementation(guidedCompletionDispatchRpc())
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("accepted")
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("job_complete_v1")
+  })
+
+  it("does not send while a GUIDED_COMPLETION lease is live and reclaims after expiry", async () => {
+    mocks.rpc.mockResolvedValueOnce({ status: "conflict", reason: "leased" })
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("conflict")
+    expect(mocks.send).not.toHaveBeenCalled()
+    mocks.rpc.mockReset()
+    mocks.rpc.mockImplementation(guidedCompletionDispatchRpc())
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("accepted")
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not send a second GUIDED_COMPLETION copy for an already processed claim", async () => {
     mocks.rpc.mockResolvedValue({ status: "denied", reason: "already_processed" })
     expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("accepted")
     expect(mocks.send).not.toHaveBeenCalled()
-    mocks.rpc.mockResolvedValue({ status: "conflict", reason: "leased" })
-    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("conflict")
+  })
+
+  it("keeps production GUIDED_COMPLETION dispatch closed and documents the go-live outbox", () => {
+    const source = readFileSync(new URL("./central-dispatch.ts", import.meta.url), "utf8")
+    expect(source).toContain("Do not enable production dispatch")
+    expect(source).toContain("after()")
+    expect(source).toContain("job_fail_v1")
+    expect(source).toContain("expired lease")
+    expect(source).toContain("already_processed")
+    vi.stubEnv("VERCEL_ENV", "production")
+    expect(centralDispatchLaneOpen()).toBe(false)
+  })
+
+  it("does not enable production GUIDED_COMPLETION dispatch", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
     expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("disabled")
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
   it("leases one queued SETUP_RECEPTIONIST_REVIEW communication through the existing claim gate", async () => {

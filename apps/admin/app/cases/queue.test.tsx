@@ -266,16 +266,56 @@ describe("the pieces on their own", () => {
     }
   })
 
-  it("names Guided fulfilment when a closed Guided case has no Google outcome", () => {
-    const flow = { ...queueScenarios.closedSuccessfully.flow, outcome: null, serviceTrack: "GUIDED" as const }
-    render(<CaseQueueAction flow={flow} />)
+  it("names Guided fulfilment only when the shared closure projection is coherent", () => {
+    const row = queueScenarios.closedSuccessfully.row
+    const flow = {
+      ...queueScenarios.closedSuccessfully.flow,
+      outcome: null,
+      serviceTrack: "GUIDED" as const,
+      technicalStage: "FINISHED" as const,
+      outcomeSummary: "The Guided preparation is complete and the pack is in the portal.",
+    }
+    render(<CaseQueueAction flow={flow} row={row} />)
     expect(screen.getByText("Guided preparation delivered")).toBeInTheDocument()
-    expect(screen.queryByText("Outcome not recorded")).not.toBeInTheDocument()
+    expect(screen.queryByText("Historical closure — outcome not recorded")).not.toBeInTheDocument()
   })
 
-  it("says an unrecorded outcome plainly rather than leaving the row blank", () => {
+  it("does not treat a cancelled, unfinished, or short Guided closure as delivered", () => {
+    const closed = queueScenarios.closedSuccessfully.row
+    const validSummary = "The Guided preparation is complete and the pack is in the portal."
+    const guided = {
+      ...queueScenarios.closedSuccessfully.flow,
+      outcome: null,
+      serviceTrack: "GUIDED" as const,
+      technicalStage: "FINISHED" as const,
+      outcomeSummary: validSummary,
+    }
+
+    cleanup()
+    render(<CaseQueueAction flow={guided} row={{ ...closed, status: "CANCELLED" }} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+
+    cleanup()
+    render(<CaseQueueAction flow={{ ...guided, technicalStage: "PREPARATION" }} row={closed} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+
+    cleanup()
+    render(<CaseQueueAction flow={{ ...guided, outcomeSummary: "short" }} row={closed} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+
+    cleanup()
+    render(<CaseQueueAction flow={guided} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+  })
+
+  it("says an unrecorded Managed outcome using the shared historical label", () => {
     const flow = { ...queueScenarios.closedSuccessfully.flow, outcome: null, serviceTrack: "MANAGED" as const }
-    render(<CaseQueueAction flow={flow} />)
-    expect(screen.getByText("Outcome not recorded")).toBeInTheDocument()
+    render(<CaseQueueAction flow={flow} row={queueScenarios.closedSuccessfully.row} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
   })
 })

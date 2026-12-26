@@ -1,9 +1,10 @@
 -- Source-only pending. Not applied to canonical DEV. Do not apply to DEV or
 -- Production from this change. CREATE OR REPLACE only: quote offer snapshot
 -- validation accepts concise Managed Review / Managed Relaunch SUCCESS_FEE
--- emails with Pay today vs success-fee cards. Extra custom stored lines must
--- appear in both HTML and plain text. Existing Guided and previous Managed
--- snapshots remain valid. Production dispatch stays closed.
+-- emails with Pay today vs success-fee cards. Each HTML price is bound to its
+-- payment label so swapped cards fail. Extra custom stored lines must appear
+-- in both HTML and plain text. Existing Guided and previous Managed snapshots
+-- remain valid. Production dispatch stays closed.
 
 CREATE OR REPLACE FUNCTION admin_private.quote_offer_present_in_both_v1(
   p_text text,
@@ -68,6 +69,40 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION admin_private.quote_offer_extra_lines_in_both_v1(text, text, text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- The first money amount in the HTML element after p_label must equal p_amount.
+-- Preview text in the same node as the label is skipped. Swapped cards fail.
+CREATE OR REPLACE FUNCTION admin_private.quote_offer_html_labelled_amount_v1(
+  p_html text,
+  p_label text,
+  p_amount text
+) RETURNS boolean
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+  start_at integer;
+  rest text;
+  tag_end integer;
+  found text;
+BEGIN
+  IF p_html IS NULL OR p_label IS NULL OR p_amount IS NULL
+    OR btrim(p_label) = '' OR btrim(p_amount) = '' THEN
+    RETURN false;
+  END IF;
+  start_at := position(p_label IN p_html);
+  IF start_at = 0 THEN RETURN false; END IF;
+  rest := substr(p_html, start_at + length(p_label));
+  tag_end := position('>' IN rest);
+  IF tag_end = 0 THEN RETURN false; END IF;
+  rest := substr(rest, tag_end + 1);
+  found := (regexp_match(rest, '(£[0-9]+\.[0-9]{2}(?: [A-Z]{3})?)'))[1];
+  RETURN found IS NOT DISTINCT FROM p_amount;
+END;
+$$;
+REVOKE ALL ON FUNCTION admin_private.quote_offer_html_labelled_amount_v1(text, text, text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION admin_private.quote_offer_snapshot_reason_v1(
@@ -203,7 +238,8 @@ BEGIN
       OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, until_label)
       OR position('Pay today: £0.00' IN p_text) = 0
       OR position('Success fee: ' || amount_label IN p_text) = 0
-      OR position('£0.00' IN p_html) = 0
+      OR NOT admin_private.quote_offer_html_labelled_amount_v1(p_html, 'Pay today', '£0.00')
+      OR NOT admin_private.quote_offer_html_labelled_amount_v1(p_html, 'Success fee', amount_label)
       OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, pay_when)
       OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'Two verification checks, at least 48 hours apart.')
       OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'No automatic card charge.')
@@ -276,7 +312,8 @@ BEGIN
       OR position('https://profilerelaunch.com' IN p_text) = 0
     THEN RETURN 'snapshot_mismatch'; END IF;
     IF concise THEN
-      IF NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'Amount: ' || amount_label || ' — inclusive of any applicable taxes.')
+      IF NOT admin_private.quote_offer_html_labelled_amount_v1(p_html, 'Amount', amount_label)
+        OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'Amount: ' || amount_label || ' — inclusive of any applicable taxes.')
         OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'No additional taxes or mandatory fees charged by ProfileRelaunch.')
         OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card.')
         OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'We organise your evidence and prepare the materials needed for your Google Business Profile relaunch submission.')
@@ -294,7 +331,8 @@ BEGIN
         OR position('Payment: Upfront' IN p_html) > 0
       THEN RETURN 'snapshot_mismatch'; END IF;
     ELSIF concise_review THEN
-      IF NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'Amount: ' || amount_label || ' — inclusive of any applicable taxes.')
+      IF NOT admin_private.quote_offer_html_labelled_amount_v1(p_html, 'Amount', amount_label)
+        OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'Amount: ' || amount_label || ' — inclusive of any applicable taxes.')
         OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'No additional taxes or mandatory fees charged by ProfileRelaunch.')
         OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'Payment: The £59 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card.')
         OR NOT admin_private.quote_offer_present_in_both_v1(p_text, p_html, 'We organise your evidence and prepare the materials needed for your Google Business Profile review submission.')

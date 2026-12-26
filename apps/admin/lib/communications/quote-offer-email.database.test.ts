@@ -416,6 +416,78 @@ describe("quotation email queue", () => {
       .toBe("snapshot_mismatch")
   })
 
+  it("rejects swapped payment-card values, the wrong currency, the wrong success fee and the wrong upfront amount", async () => {
+    const proposed = proposedServiceAgreements.find(item => item.serviceCode === "MANAGED_REVIEW")!
+    expect(["confirmed", "replay", "already_confirmed"]).toContain(
+      (await rpc("admin_record_owner_paid_service_agreement_approval_v1", [adminToken, key(), proposed.version, ownerEvidence])).status,
+    )
+    const offered = await offerService("MANAGED_REVIEW", { standard: true })
+    const row = await detail(offered.id)
+    const action = randomUUID()
+    const body = renderStoredOffer(row, `${origin}/action/${action}`)!
+    const snapshot = (text: string, html: string) => db.query<{ value: string | null }>(
+      `select admin_private.quote_offer_snapshot_reason_v1(
+        $1,$2,$3,$4,$5::uuid,$6,$7,$8::integer,$9,$10,$11,$12,$13::timestamptz,$14,$15,$16
+      ) as value`,
+      [
+        body.subject, text, html, origin, action, row.publicRef,
+        row.currentVersion.serviceName, row.currentVersion.totalAmountMinor, row.currentVersion.currency,
+        row.currentVersion.paymentModel, row.currentVersion.scope, row.currentVersion.exclusions,
+        row.currentVersion.validUntil, null, monitoredReply, row.currentVersion.taxBehaviour,
+      ],
+    )
+    const labelledHtmlAmount = (html: string, label: string, from: string, to: string) => {
+      const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      const next = html.replace(
+        new RegExp(`(${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}<\\/p>\\s*<p[^>]*>)${escaped}(<\\/p>)`),
+        `$1${to}$2`,
+      )
+      expect(next, `HTML ${label} ${from} -> ${to}`).not.toBe(html)
+      return next
+    }
+    expect((await snapshot(body.text, body.html)).rows[0].value).toBeNull()
+    const swapped = labelledHtmlAmount(
+      labelledHtmlAmount(body.html, "Pay today", "£0.00", "£149.00 GBP"),
+      "Success fee",
+      "£149.00 GBP",
+      "£0.00",
+    )
+    expect(swapped).toContain("Pay today")
+    expect(swapped).toContain("£0.00")
+    expect(swapped).toContain("£149.00 GBP")
+    expect((await snapshot(body.text, swapped)).rows[0].value).toBe("snapshot_mismatch")
+    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Success fee", "£149.00 GBP", "£149.00 USD"))).rows[0].value)
+      .toBe("snapshot_mismatch")
+    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Success fee", "£149.00 GBP", "£199.00 GBP"))).rows[0].value)
+      .toBe("snapshot_mismatch")
+    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Pay today", "£0.00", "£10.00"))).rows[0].value)
+      .toBe("snapshot_mismatch")
+
+    const guided = await offerService("GUIDED_RELAUNCH", { standard: true })
+    const guidedRow = await detail(guided.id)
+    const guidedAction = randomUUID()
+    const guidedBody = renderStoredOffer(guidedRow, `${origin}/action/${guidedAction}`)!
+    const guidedSnapshot = (html: string) => db.query<{ value: string | null }>(
+      `select admin_private.quote_offer_snapshot_reason_v1(
+        $1,$2,$3,$4,$5::uuid,$6,$7,$8::integer,$9,$10,$11,$12,$13::timestamptz,$14,$15,$16
+      ) as value`,
+      [
+        guidedBody.subject, guidedBody.text, html, origin, guidedAction, guidedRow.publicRef,
+        guidedRow.currentVersion.serviceName, guidedRow.currentVersion.totalAmountMinor, guidedRow.currentVersion.currency,
+        guidedRow.currentVersion.paymentModel, guidedRow.currentVersion.scope, guidedRow.currentVersion.exclusions,
+        guidedRow.currentVersion.validUntil, null, monitoredReply, guidedRow.currentVersion.taxBehaviour,
+      ],
+    )
+    expect((await guidedSnapshot(guidedBody.html)).rows[0].value).toBeNull()
+    const wrongUpfront = guidedBody.html.replace(
+      /(Amount<\/td>\s*<td[^>]*>)£99\.00 GBP/,
+      "$1£10.00 GBP",
+    )
+    expect(wrongUpfront).not.toBe(guidedBody.html)
+    expect(wrongUpfront).toContain("Amount: £99.00 GBP — inclusive of any applicable taxes.")
+    expect((await guidedSnapshot(wrongUpfront)).rows[0].value).toBe("snapshot_mismatch")
+  })
+
   it("refuses an unverified contact, a changed recipient, a short validity and a stale snapshot", async () => {
     const offered = await offerService("GUIDED_RELAUNCH")
     await db.query("delete from public.customer_contact_verifications where customer_id = $1", [customer])

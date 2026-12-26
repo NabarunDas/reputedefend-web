@@ -285,14 +285,14 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
     : ""
 
   // Dark Telloya headers already carry the Connected T wordmark in the PNG.
-  // Keep a text wordmark only when the logo is missing (image-disabled fallback
-  // still has alt text and the plain-text brand name). Light ProfileRelaunch
-  // headers keep the extra wordmark under the logo.
+  // ProfileRelaunch dark headers keep a visible text wordmark because Gmail
+  // often blocks the hosted light PNG, which otherwise leaves an empty bar.
+  const showHeaderWordmark = !darkHeader || effectiveBrand.name === "ProfileRelaunch"
   const headerInner = logo
-    ? darkHeader
-      ? `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />`
-      : `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />
+    ? showHeaderWordmark
+      ? `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />
             <p style="margin:8px 0 0 0;font-family:${FONT};font-size:16px;line-height:1.4;font-weight:700;color:${headerFg};">${brand}</p>`
+      : `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />`
     : `<p style="margin:0;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;letter-spacing:0.02em;color:${headerFg};">${brand}</p>`
 
   const html = `${commentPrefix}<!DOCTYPE html>

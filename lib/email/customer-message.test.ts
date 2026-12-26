@@ -146,6 +146,15 @@ describe("shared customer email", () => {
     expect(rendered?.text.startsWith("Telloya\n\n")).toBe(true)
   })
 
+  it("keeps a visible ProfileRelaunch wordmark on a dark header when the hosted logo is blocked", () => {
+    const rendered = renderCustomerEmail({
+      title: "Your quotation",
+      blocks: [{ type: "paragraph", text: "Hello," }],
+    })
+    expect(rendered?.html).toContain('alt="ProfileRelaunch"')
+    expect(rendered?.html).toMatch(/alt="ProfileRelaunch"[^>]*>\s*<p[^>]*>ProfileRelaunch<\/p>/)
+  })
+
   it("hides inbox preview text that does not repeat the subject", () => {
     const repeated = renderCustomerEmail({
       title: "Your Telloya payment is confirmed",

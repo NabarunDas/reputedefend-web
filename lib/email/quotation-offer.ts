@@ -11,6 +11,7 @@ import { customerCaseSubject, quotationNumberLine, strictCaseReference } from ".
 import { validReplyMailbox } from "./reply-mailbox"
 
 export const quotationButtonLabel = "Review and accept quotation"
+export const managedQuotationButtonLabel = "Review your quotation"
 export const quotationIndependenceSentence = `${brandName} is independent of Google. We do not control Google's systems, decisions or timescales.`
 export const quotationLinkExpirySentence = "This secure link expires before that date and no later than seven days after it is sent."
 export const quotationReplySentence = "If you have any questions about this quotation, simply reply to this email and keep your case reference in the subject."
@@ -115,19 +116,50 @@ export function renderQuotationOffer(input: {
     && (input.taxBehaviour === "NOT_APPLICABLE" || input.taxBehaviour === "INCLUSIVE")
     && input.scope.trim() === canonical.scope
     && input.exclusions.trim() === canonical.exclusions
+  const conciseManagedReview = input.serviceName === "Managed Review"
+    && input.amountMinor === 14900
+    && input.currency === "GBP"
+    && input.paymentModel === "SUCCESS_FEE"
+  const conciseManagedRelaunch = input.serviceName === "Managed Relaunch"
+    && input.amountMinor === 29900
+    && input.currency === "GBP"
+    && input.paymentModel === "SUCCESS_FEE"
+  const conciseManaged = conciseManagedReview || conciseManagedRelaunch
   const includedItems = conciseGuided
     ? [
       "We organise your evidence and prepare the materials needed for your Google Business Profile relaunch submission.",
       "You review and submit the prepared materials to Google yourself.",
     ]
-    : scope
+    : conciseManagedReview
+      ? [
+        "We prepare and manage your review case.",
+        "We carry out authorised case work on your behalf.",
+        "We verify the agreed outcome.",
+      ]
+      : conciseManagedRelaunch
+        ? [
+          "We prepare and manage your recovery case.",
+          "We carry out authorised case work on your behalf.",
+          "We verify the agreed restoration outcome.",
+        ]
+        : scope
   const excludedItems = conciseGuided
     ? [
       "Submitting the prepared work to Google or managing the case with Google on your behalf.",
       "Ongoing profile and review monitoring.",
       "A guaranteed result or processing time; Google makes the final decision.",
     ]
-    : exclusions
+    : conciseManagedReview
+      ? [
+        "Guaranteed removal — Google makes the final decision.",
+        "Guided service or Relaunch Guard monitoring.",
+      ]
+      : conciseManagedRelaunch
+        ? [
+          "Guaranteed restoration — Google makes the final decision.",
+          "Guided service or Relaunch Guard monitoring.",
+        ]
+        : exclusions
   const ownPrice = amountLabel.split(" ")[0]
   if (publishedCustomerPriceLabels.some(label => label !== ownPrice && input.scope.includes(label))) return null
   if (publishedCustomerPriceLabels.some(label => label !== ownPrice && input.exclusions.includes(label))) return null
@@ -141,38 +173,63 @@ export function renderQuotationOffer(input: {
   if (caseRef && strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (caseRef && !strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (!caseRef && !subject.includes(publicRef)) return null
+  const buttonLabel = conciseManaged ? managedQuotationButtonLabel : quotationButtonLabel
+  const successOutcome = conciseManagedReview ? "removal" : "restoration"
   const blocks: CustomerEmailBlock[] = [
     ...introduction.split(/\n{2,}/).map(text => ({ type: "paragraph" as const, text })),
     {
       type: "summary",
-      title: "Quotation summary",
-      rows: [
-        { label: "Quotation number", value: publicRef },
-        { label: "Service", value: serviceName },
-        { label: "Amount", value: amountLabel, emphasize: true },
-        ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
-        { label: "Valid until", value: validUntilLabel },
-      ],
+      title: conciseManaged ? undefined : "Quotation summary",
+      rows: conciseManaged
+        ? [
+          { label: "Quotation", value: publicRef },
+          { label: "Amount due today", value: "£0.00", emphasize: true },
+          { label: "Success fee", value: amountLabel },
+          { label: "Valid until", value: validUntilLabel },
+        ]
+        : [
+          { label: "Quotation number", value: publicRef },
+          { label: "Service", value: serviceName },
+          { label: "Amount", value: amountLabel, emphasize: true },
+          ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
+          { label: "Valid until", value: validUntilLabel },
+        ],
     },
-    { type: "paragraph", text: quotationNumberLine(publicRef) },
-    { type: "paragraph", text: `Service: ${serviceName}` },
-    { type: "paragraph", text: conciseGuided ? `Amount: ${amountLabel} — inclusive of any applicable taxes.` : `Amount: ${amountLabel}` },
-    ...(conciseGuided ? [{ type: "paragraph" as const, text: customerPriceBoundary }] : []),
-    { type: "paragraph", text: conciseGuided
-      ? "Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
-      : `Payment: ${payment}` },
-    { type: "paragraph", text: `This quotation is valid until ${validUntilLabel}.` },
-    { type: "list", title: "Included in this quotation", items: includedItems },
-    { type: "list", title: "Not included", items: excludedItems },
+    ...(conciseManaged ? [] : [
+      { type: "paragraph" as const, text: quotationNumberLine(publicRef) },
+      { type: "paragraph" as const, text: `Service: ${serviceName}` },
+      { type: "paragraph" as const, text: conciseGuided
+        ? `Amount: ${amountLabel} — inclusive of any applicable taxes.`
+        : `Amount: ${amountLabel}` },
+      ...(conciseGuided ? [{ type: "paragraph" as const, text: customerPriceBoundary }] : []),
+      { type: "paragraph" as const, text: conciseGuided
+        ? "Payment: The £99 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
+        : `Payment: ${payment}` },
+      { type: "paragraph" as const, text: `This quotation is valid until ${validUntilLabel}.` },
+    ]),
+    { type: "list", title: conciseManaged ? "What's included" : "Included in this quotation", items: includedItems },
+    ...(conciseManaged
+      ? [{
+        type: "list" as const,
+        title: "When you pay",
+        items: [
+          "Nothing to pay upfront.",
+          `${ownPrice} only after verified successful ${successOutcome}.`,
+          "Two verification checks at least 48 hours apart.",
+          "No automatic card charge.",
+        ],
+      }]
+      : []),
+    { type: "list", title: conciseManaged ? "What's not included" : "Not included", items: excludedItems },
+    { type: "button", label: buttonLabel, url: input.actionUrl },
     { type: "paragraph", text: quotationLinkExpirySentence },
-    { type: "button", label: quotationButtonLabel, url: input.actionUrl },
     { type: "paragraph", text: replyTo ? (caseRef ? quotationReplySentence : "If you have any questions about this quotation, simply reply to this email and keep your quotation reference in the subject.") : quotationWebsiteSentence },
     { type: "paragraph", text: "Kind regards," },
     { type: "paragraph", text: `${brandName} Support Team` },
-    { type: "paragraph", text: quotationIndependenceSentence },
+    ...(conciseManaged ? [] : [{ type: "paragraph" as const, text: quotationIndependenceSentence }]),
   ]
   const rendered = renderCustomerEmail({
-    title: "Your quotation",
+    title: conciseManaged ? "Your quotation is ready" : "Your quotation",
     blocks,
     caseRef: caseRef || null,
     previewText: "Review and accept this quotation. Acceptance does not charge a card.",

@@ -123,8 +123,16 @@ describe("quotation offer email", () => {
     ] as const
     for (const [serviceName, amountMinor, paymentModel, own] of cases) {
       const rendered = offer({ serviceName, amountMinor, paymentModel, publicRef: "QT-26-OTHER01" })
-      expect(rendered?.text).toContain(`Amount: ${own} GBP`)
-      expect(rendered?.text).toContain(`Service: ${serviceName}`)
+      if (paymentModel === "SUCCESS_FEE") {
+        expect(rendered?.text).toContain("Amount due today: £0.00")
+        expect(rendered?.text).toContain(`Success fee: ${own} GBP`)
+        expect(rendered?.text).toContain("No automatic card charge")
+        expect(rendered?.html).toContain("Review your quotation")
+        expect(rendered?.text).not.toContain("The £99 fee is payable upfront")
+      } else {
+        expect(rendered?.text).toContain(`Amount: ${own} GBP`)
+        expect(rendered?.text).toContain(`Service: ${serviceName}`)
+      }
       for (const label of publishedCustomerPriceLabels) {
         if (label !== own) expect(rendered?.text).not.toContain(label)
       }

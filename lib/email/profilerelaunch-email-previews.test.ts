@@ -118,6 +118,27 @@ describe("ProfileRelaunch customer email previews", () => {
         })(),
       },
       {
+        slug: "quotation-managed-review",
+        ...(() => {
+          const rendered = renderQuotationOffer({
+            publicRef: "QT-26-CJURDT",
+            caseRef: "RV-26-KVCR8E",
+            serviceName: "Managed Review",
+            amountMinor: 14900,
+            currency: "GBP",
+            paymentModel: "SUCCESS_FEE",
+            taxBehaviour: "NOT_APPLICABLE",
+            scope: "We prepare and manage your review case.\nWe carry out authorised case work on your behalf.\nWe verify the agreed outcome.",
+            exclusions: "Guaranteed removal — Google makes the final decision.\nGuided service or Relaunch Guard monitoring.",
+            validUntil: "2027-01-25T12:00:00.000Z",
+            actionUrl,
+            replyTo,
+            introduction: "Hi Alex,\n\nWe've prepared your Managed Review quotation.",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
         slug: "payment-request",
         ...(() => {
           const rendered = renderPaymentRequest({
@@ -248,5 +269,5 @@ describe("ProfileRelaunch customer email previews", () => {
       writeFileSync(`${OUT}/${sample.slug}-desktop.html`, wrap(sample.slug, sample.html, 600))
       writeFileSync(`${OUT}/${sample.slug}-mobile.html`, wrap(sample.slug, sample.html, 375))
     }
-  })
+  }, 20_000)
 })

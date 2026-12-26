@@ -56,8 +56,8 @@ async function insertCase(reference: string, track = "MANAGED") {
   await db.query(
     `insert into public.cases(
       id, public_ref, case_type, customer_id, business_id, location_id, issue_description,
-      information_accurate_at, privacy_accepted_at, service_track
-    ) values ($1,$2,'PROFILE_RECOVERY',$3,$4,$5,'Profile suspended', now(), now(), $6)`,
+      information_accurate_at, privacy_accepted_at, service_track, work_stage
+    ) values ($1,$2,'PROFILE_RECOVERY',$3,$4,$5,'Profile suspended', now(), now(), $6, 'PREPARATION')`,
     [id, reference, customer, business, location, track],
   )
   return id

@@ -1,5 +1,5 @@
 import { PageHeading, StatePanel } from "@/components/portal-ui"
-import { presentCase, type PresentedCase } from "@/lib/portal/cases/model"
+import { formatPortalDate, presentCase, type PresentedCase } from "@/lib/portal/cases/model"
 import type { CustomerCasePage, CustomerCaseRow, WorkStage } from "@/lib/portal/cases/parse"
 import type { ServiceAgreement } from "@/lib/portal/service/parse"
 
@@ -16,6 +16,8 @@ type PermissionCard = {
   agreement: SetupStatus
   permission: SetupStatus
   google: SetupStatus
+  agreementAcceptedAt: string | null
+  permissionAcceptedAt: string | null
   historicalActivation: boolean
   outstanding: string
   owner: string
@@ -101,6 +103,8 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
     agreement,
     permission,
     google,
+    agreementAcceptedAt: records?.agreement?.status === "accepted" ? records.agreement.acceptedAt : null,
+    permissionAcceptedAt: records?.permission?.status === "accepted" ? records.permission.acceptedAt : null,
     historicalActivation,
     outstanding,
     owner,
@@ -149,15 +153,21 @@ export function PermissionsView({
                 <p className="case-ref">{card.item.reference}{card.item.serviceLabel ? ` · ${card.item.serviceLabel}` : ""}</p>
                 <dl className="permission-facts">
                   <div>
+                    <dt>Permission type</dt>
+                    <dd>{card.item.serviceLabel ?? card.item.caseTypeLabel}</dd>
+                  </div>
+                  <div>
                     <dt>Service agreement</dt>
                     <dd className={statusClass(card.agreement)}>
                       {statusLabel(card.agreement, "Still required", "Accepted")}
+                      {card.agreementAcceptedAt ? ` · ${formatPortalDate(card.agreementAcceptedAt)}` : ""}
                     </dd>
                   </div>
                   <div>
                     <dt>Case-management permission</dt>
                     <dd className={statusClass(card.permission)}>
                       {statusLabel(card.permission, "Still required", "Accepted")}
+                      {card.permissionAcceptedAt ? ` · ${formatPortalDate(card.permissionAcceptedAt)}` : ""}
                     </dd>
                   </div>
                   {card.google !== "not_applicable" ? (

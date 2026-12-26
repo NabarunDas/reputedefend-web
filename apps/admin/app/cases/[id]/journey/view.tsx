@@ -1,7 +1,7 @@
 import Link from "next/link"
 import type { CaseDestination } from "@/lib/case-flow/destinations"
 import type { CaseBlocker, CaseNextAction } from "@/lib/case-flow/model"
-import { actionStatePresentation, actionTarget, caseStatusLabel, ownerSentence, serviceTrackLabels } from "../../presentation"
+import { actionPanelTarget, actionStatePresentation, caseStatusLabel, ownerSentence, serviceTrackLabels } from "../../presentation"
 import { Badge } from "../../../ui"
 import { journeyStep, type JourneyStepId } from "@/lib/case-journey/catalogue"
 import type { JourneyIntakeBrief } from "@/lib/case-journey/intake"
@@ -279,7 +279,7 @@ function StepWorkspace({
   const guidedCommand = step.id === "REQUEST_DOCUMENTS" || step.id === "EVIDENCE_REVIEW" || step.id === "ASSESSMENT" || step.id === "QUOTE_ACCEPTANCE" || step.id === "SERVICE_ACTIVATION" || step.id === "PREPARATION" || step.id === "SUBMISSION" || step.id === "OUTCOME_BILLING" || step.id === "CLOSURE"
   const showMissing = step.missing.length > 0 && step.state !== "COMPLETED" && step.state !== "LOCKED" && !showDocuments && !showEvidence && !showAssessment && !showActivation && !showPreparation && !showSubmission && !showOutcome && !showClosure && (step.state === "NEEDS_ATTENTION" || (!showIntakeForm && !showVerificationForm))
   return <article className="panel guided-workspace" aria-labelledby="journey-step-heading">
-    <p className="eyebrow">Current step</p>
+    <p className="eyebrow">{step.focus ? "Current step" : step.state === "LOCKED" ? "Locked step" : "Previewing this step"}</p>
     <h2 id="journey-step-heading">{step.title}</h2>
     <p className="badge-row"><Badge tone={toneFor(step.state)}>{journeyStatePresentation[step.state].label}</Badge></p>
     <dl className="guided-brief">
@@ -471,13 +471,13 @@ function terminalSentence(journey: CaseJourneyPresentation): string {
 
 function Recommended({ action, caseId }: { action: CaseNextAction; caseId: string }) {
   const state = actionStatePresentation[action.state]
-  const target = actionTarget(action, `/cases/${caseId}?view=details`)
+  const target = actionPanelTarget(action, caseId)
   return <>
     <h3>{action.label}</h3>
     <p className="badge-row"><Badge tone={state.tone}>{state.word}</Badge></p>
     <p>{action.description}</p>
     <p className="cockpit-owner">{ownerSentence(action)}</p>
-    {target && <p><Link href={target.href}>Open the existing place for this</Link></p>}
+    {target && <p><Link className="button-link" href={target.href}>{target.label}</Link></p>}
   </>
 }
 

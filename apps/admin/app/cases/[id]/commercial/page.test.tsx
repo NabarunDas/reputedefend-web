@@ -155,7 +155,7 @@ describe("case commercial page", () => {
     render(await CaseCommercialPage({ params: Promise.resolve({ id: caseId }) }))
     expect(loadQuote).toHaveBeenCalledWith(quoteId)
     expect(loadOrder).toHaveBeenCalledWith(orderId)
-    expect(screen.getByText(/QT-EXACT/)).toBeInTheDocument()
+    expect(screen.getAllByText(/QT-EXACT/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/SO-EXACT/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/SO-OTHER/)).toBeNull()
     expect(screen.getByRole("button", { name: "Issue upfront payment link" })).toBeInTheDocument()

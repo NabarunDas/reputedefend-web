@@ -130,7 +130,7 @@ const savedCardReason =
  * `null` means the recommendation does not identify a step. The stage is
  * then only a fallback for where to stand, never for what is finished.
  */
-const stepForAction: Record<CaseNextActionId, JourneyStepId | null> = {
+export const journeyStepForAction: Record<CaseNextActionId, JourneyStepId | null> = {
   REVIEW_NEW_CASE: "CASE_RECEIVED",
   CONFIRM_CASE_LOCATION: "VERIFICATION",
   REQUEST_EVIDENCE: "REQUEST_DOCUMENTS",
@@ -257,7 +257,11 @@ export function presentCaseJourney(
     return {
       id: definition.id,
       order: definition.order,
-      title: definition.title,
+      title: definition.id === "SERVICE_ACTIVATION" && facts.serviceTrack === "GUIDED"
+        ? "Guided service activation"
+        : definition.id === "SERVICE_ACTIVATION" && facts.serviceTrack === "MANAGED"
+          ? "Managed service activation"
+          : definition.title,
       purpose: definition.purpose,
       state,
       focus: definition.id === focusStepId,
@@ -321,7 +325,7 @@ function chooseFocus(
 ): JourneyStepId | null {
   if (closed) return null
   if (!isTechnicalStage(facts.technicalStage)) return null
-  const fromAction = primary ? stepForAction[primary.id] : null
+  const fromAction = primary ? journeyStepForAction[primary.id] : null
   let seed = fromAction ?? (isTechnicalStage(facts.technicalStage) ? stageFocus(facts.technicalStage) : null)
   if (!seed) return null
   const requestProof = readings.REQUEST_DOCUMENTS.proof

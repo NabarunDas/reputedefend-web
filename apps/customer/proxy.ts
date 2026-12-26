@@ -113,6 +113,7 @@ export async function proxy(request: NextRequest) {
       || pathname === "/portal/telloya/visual"
       || pathname === "/portal/recovery/visual"
       || pathname === "/portal/permissions/visual"
+      || pathname === "/portal/cases/visual"
       || pathname === "/login/visual"
     )
   const portalPage = pathname === "/portal" || pathname.startsWith("/portal/")

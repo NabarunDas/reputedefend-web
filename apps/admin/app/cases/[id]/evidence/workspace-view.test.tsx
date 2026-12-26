@@ -19,7 +19,7 @@ vi.mock("next/link", () => ({
 
 const NOW = "2026-10-03T12:00:00.000Z"
 const caseId = "55555555-5555-4555-8555-555555555555"
-const caseDetail = { id: caseId, reference: "PR-1", client: "Alex", business: "Bakery" } as CaseDetail
+const caseDetail = { id: caseId, reference: "PR-1", client: "Alex", business: "Bakery", stage: "PREPARATION" } as CaseDetail
 
 function version(id: string, overrides: Partial<EvidenceVersionRow> = {}): EvidenceVersionRow {
   return {

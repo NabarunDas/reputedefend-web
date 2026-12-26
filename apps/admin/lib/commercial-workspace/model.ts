@@ -149,7 +149,17 @@ export type CommercialWorkspaceModel = {
   commands: CommercialCommands
   priceChoices: CommercialPriceChoice[]
   priceGap: { message: string; href: string; hrefLabel: string } | null
-  quoteContext: { quoteId: string; version: number; quoteVersionId: string; actionId: string | null; validUntil: string } | null
+  quoteContext: {
+    quoteId: string
+    version: number
+    quoteVersionId: string
+    actionId: string | null
+    validUntil: string
+    publicRef: string
+    acceptedAt: string | null
+    taxBehaviour: string
+    status: string
+  } | null
   orderContext: {
     orderId: string
     version: number
@@ -492,6 +502,10 @@ export function buildCommercialWorkspaceModel(input: {
       quoteVersionId: detail.currentVersion.id,
       validUntil: detail.currentVersion.validUntil,
       actionId: detail.action?.status === "OPEN" ? detail.action.id : null,
+      publicRef: detail.publicRef,
+      acceptedAt: detail.acceptedAt,
+      taxBehaviour: detail.currentVersion.taxBehaviour,
+      status: detail.status,
     } : null,
     orderContext: moneyOrder && !failClosed ? {
       orderId: moneyOrder.orderId,

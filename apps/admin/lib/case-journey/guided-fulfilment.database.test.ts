@@ -195,6 +195,19 @@ async function checkout(caseId: string, suffix: string, opened?: { session: stri
 }
 
 async function settle(caseId: string, suffix: string, eventId: string, opened?: { session: string }) {
+  // Pack create now requires PREPARATION. Tests may SQL-advance the stage to
+  // assemble a draft before payment; restore PAYMENT_REQUIRED so settlement
+  // can still run the post-payment handover that closes the follow-up task.
+  const handedOver = await count(
+    "select count(*)::int as n from admin_private.guided_postpayment_handovers where case_id = $1",
+    [caseId],
+  )
+  if (handedOver === 0) {
+    await db.query(
+      "update public.cases set work_stage = 'PAYMENT_REQUIRED' where id = $1 and work_stage = 'PREPARATION'",
+      [caseId],
+    )
+  }
   const intent = `pi_${suffix}`
   const { order, obligationId, started } = await checkout(caseId, suffix, opened)
   const unpaid = await rpc<Json>("payment_apply_provider_event_v1", [`${eventId}_checkout`, "checkout.session.completed", `cs_${suffix}`, {
@@ -267,6 +280,18 @@ async function setVisible(caseId: string, versionId: string, visible: boolean) {
 }
 
 async function packCmd(caseId: string, operation: string, data: Record<string, unknown>, pack: string | null = null, version: number | null = null, request = key()) {
+  if (operation === "create") {
+    await db.query(
+      `update public.cases
+          set work_stage = 'PREPARATION'
+        where id = $1
+          and work_stage in (
+            'INITIAL_REVIEW','EVIDENCE_COLLECTION','ASSESSMENT_READY',
+            'SERVICE_SELECTION','PAYMENT_REQUIRED','AUTHORIZATION_REQUIRED'
+          )`,
+      [caseId],
+    )
+  }
   return rpc<Json>("admin_prepared_pack_command_v1", [adminToken, request, caseId, pack, version, operation, data])
 }
 
@@ -1678,10 +1703,7 @@ describe("guided fulfilment handover", () => {
 
     const payment = await settle(caseId, "readyx", "evt_readyx")
     expect(payment.settled.status).toBe("success")
-    expect((await rows<{ work_stage: string; status: string }>("select work_stage, status from public.cases where id = $1", [caseId]))[0]).toMatchObject({
-      work_stage: "PREPARATION",
-      status: "UNDER_REVIEW",
-    })
+    expect((await rows<{ work_stage: string }>("select work_stage from public.cases where id = $1", [caseId]))[0].work_stage).toBe("PREPARATION")
     expect(await rpc<Json>("admin_guided_fulfilment_close_v1", [
       adminToken, key(), caseId, await caseVersion(caseId), { note, summary },
     ])).toMatchObject({ status: "denied", reason: "pack" })

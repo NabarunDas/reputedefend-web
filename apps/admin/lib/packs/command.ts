@@ -11,7 +11,7 @@ import { communicationsSendEnabled, outgoingFromAddress } from "../communication
 import { isUuid } from "../records/model"
 import { packArgs, isPackApproveArgs, isPackEmailArgs, isPackItemArgs, isPackMoveArgs, isPackUnpublishArgs } from "./validation"
 import { packOperations, type PackOperation } from "./model"
-import { PACK_COMMAND_CONFLICT, PACK_COMMAND_UNCERTAIN, packDeniedMessage, packPreflightFailedMessage } from "./publication"
+import { PACK_COMMAND_CONFLICT, PACK_COMMAND_UNCERTAIN, PACK_CREATE_LOCKED, packDeniedMessage, packDraftAllowed, packPreflightFailedMessage } from "./publication"
 
 const reply = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
@@ -154,6 +154,16 @@ export async function packCommand(request: NextRequest) {
         }
       } else if (operation === "send_pack_email") {
         return reply("This pack is not ready for a customer notification. No email was queued.", 409)
+      }
+    }
+    if (operation === "create") {
+      const detail = await backend().rpc<{ stage?: string; missing?: true } | null>("admin_case_detail_v1", {
+        p_token: tokenHash(token),
+        p_id: args.caseId,
+        p_before: null,
+      })
+      if (!detail || "missing" in detail || !packDraftAllowed(detail.stage)) {
+        return reply(PACK_CREATE_LOCKED, 409)
       }
     }
     stage = "command"

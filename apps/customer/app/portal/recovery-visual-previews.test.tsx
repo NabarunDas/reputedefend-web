@@ -192,8 +192,8 @@ describe("Recovery visual previews", () => {
         actions: [],
       }]} focused={false} />,
     )
-    expect(payments).toContain("Amount due today")
-    expect(payments).toContain("Agreed conditional success fee")
+    expect(payments).toContain("Payable today")
+    expect(payments).toContain("Agreed success fee")
     expect(payments).not.toContain("ORDER TOTAL")
 
     for (const width of widths) {

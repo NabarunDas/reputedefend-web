@@ -188,16 +188,16 @@ describe("what happens next", () => {
     })
     expect(presentNextStep({ ...base, status: "UNDER_REVIEW", workStage: "PREPARATION" })).toMatchObject({
       title: "We're preparing your case",
-      body: "Nothing is needed from you right now. We'll let you know when that changes.",
+      body: "No action needed from you. Our team is handling the next step.",
     })
     expect(presentNextStep({ ...base, status: "UNDER_REVIEW", workStage: "PREPARATION", serviceTrack: "GUIDED" })).toMatchObject({
       title: "We're preparing your pack",
-      body: "Nothing is needed from you right now. We'll let you know when your pack is ready.",
+      body: "No action needed from you. Our team is handling the next step.",
       href: null,
     })
     expect(presentNextStep({ ...base, status: "UNDER_REVIEW", workStage: "READY_TO_SUBMIT", serviceTrack: "GUIDED" })).toMatchObject({
       title: "We're preparing your pack",
-      body: "Nothing is needed from you right now. We'll let you know when your pack is ready.",
+      body: "No action needed from you. Our team is handling the next step.",
       href: null,
       actionLabel: null,
     })
@@ -215,7 +215,7 @@ describe("what happens next", () => {
     })
     expect(presentNextStep({ ...base, status: "UNDER_REVIEW", workStage: "SUBMITTED" })).toMatchObject({
       title: "Your case has been submitted",
-      body: "We've recorded the submission to Google. Nothing is needed from you right now.",
+      body: "We've recorded the submission to Google. No action needed from you. Our team is handling the next step.",
     })
     expect(presentNextStep({ ...base, status: "UNDER_REVIEW", workStage: "WAITING_GOOGLE" })).toMatchObject({
       title: "We're waiting for Google",

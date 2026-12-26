@@ -72,8 +72,8 @@ beforeEach(async () => {
     insert into public.customers(id,full_name,email) values('${customer}','Alex','alex@example.com');
     insert into public.businesses(id,display_name) values('${business}','Bakery');
     insert into public.locations(id,business_id,country) values('${location}','${business}','UK');
-    insert into public.cases(id,case_type,customer_id,business_id,location_id,issue_description,created_at) values('${caseId}','PROFILE_RECOVERY','${customer}','${business}','${location}','Profile suspended','2026-01-01');
-    insert into public.cases(id,case_type,customer_id,business_id,location_id,issue_description,created_at) values('${otherCase}','PROFILE_RECOVERY','${customer}','${business}','${location}','Second case','2026-01-02');`)
+    insert into public.cases(id,case_type,customer_id,business_id,location_id,issue_description,created_at,work_stage) values('${caseId}','PROFILE_RECOVERY','${customer}','${business}','${location}','Profile suspended','2026-01-01','PREPARATION');
+    insert into public.cases(id,case_type,customer_id,business_id,location_id,issue_description,created_at,work_stage) values('${otherCase}','PROFILE_RECOVERY','${customer}','${business}','${location}','Second case','2026-01-02','PREPARATION');`)
 })
 
 const begin = async (filename = "invoice.pdf", type = "application/pdf", document: string | null = null, id = caseId) => {
@@ -261,7 +261,8 @@ describe("prepared pack SQL", () => {
     expect(packs?.packs?.find(pack => pack.id === first.id)?.status).toBe("SUPERSEDED")
     expect(packs?.packs?.filter(pack => pack.status === "APPROVED")).toHaveLength(1)
     const stage = await db.query<{ work_stage: string; status: string; service_track: string }>("select work_stage, status, service_track from public.cases where id=$1", [caseId])
-    expect(stage.rows[0]).toEqual({ work_stage: "INITIAL_REVIEW", status: "RECEIVED", service_track: "UNDECIDED" })
+    expect(stage.rows[0]).toEqual({ work_stage: "PREPARATION", status: "RECEIVED", service_track: "UNDECIDED" })
+    await db.query("update public.cases set work_stage='INITIAL_REVIEW' where id=$1", [caseId])
     const detail = await rpc("admin_case_detail_v1", [token, caseId, null])
     await caseCmd("plan", { track: "GUIDED", priority: "NORMAL", assigned: true, nextAction: "Review the request", due: null, firstResponseDue: null }, detail?.version ?? 1)
     let current = await rpc("admin_case_detail_v1", [token, caseId, null])

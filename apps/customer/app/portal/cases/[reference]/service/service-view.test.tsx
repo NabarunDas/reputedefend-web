@@ -182,6 +182,37 @@ describe("service and permissions", () => {
     expect(screen.getByText("Payment is the next step. Continue in Payments in the customer portal.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open payments for PR-26-ABCDEF" })).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/payments")
     expect(screen.queryByRole("button", { name: "Accept this quote" })).toBeNull()
+    expect(screen.getByText("Agreed price")).toBeTruthy()
+    expect(screen.getByText(/for the current amount due/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/payments")
+    expect(screen.queryByText("Amount due today")).toBeNull()
+    expect(screen.getByText("Accepted quotation — open the full wording")).toBeTruthy()
+  })
+
+  it("keeps the compact accepted quotation after later setup is complete", async () => {
+    render(<ServiceView service={view({
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: agreement({ status: "accepted", canAccept: false, canDecline: false, acceptedAt }),
+      casePermission: agreement({
+        title: "Case management permission",
+        body: "This permission lets ProfileRelaunch manage this case only.",
+        scope: "The permission is limited to the stored case scope.",
+        status: "accepted",
+        acceptedAt,
+        canAccept: false,
+        canDecline: false,
+      }),
+      actions: [],
+    })} workStage="PREPARATION" />)
+    expect(screen.getByText("Agreed price")).toBeTruthy()
+    expect(screen.getByText("Accepted quotation — open the full wording")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Quoted amount" })).toBeNull()
   })
 
   it("shows declined and expired quotes without an accept control", async () => {

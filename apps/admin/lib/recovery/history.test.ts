@@ -57,7 +57,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual(["20261226220000"])
+    expect(pending.map(entry => entry.version)).toEqual(["20261226220000", "20261226230000"])
     expect(healthyRemote.at(-1)).toEqual({
       version: "20261226200000",
       name: "managed_quote_offer_email_snapshot_v1",

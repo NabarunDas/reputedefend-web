@@ -95,8 +95,8 @@ function acceptPayload(offer: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql"])
-  expect(migrationHead.filename).toBe("20261226220000_authorization_request_draft_v1.sql")
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql", "20261226230000_pack_draft_activation_gate_v1.sql"])
+  expect(migrationHead.filename).toBe("20261226230000_pack_draft_activation_gate_v1.sql")
   expect(migrationHead.appliedToDev).toBe(false)
   expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)

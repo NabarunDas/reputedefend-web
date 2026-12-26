@@ -60,7 +60,10 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(migrationChain).toHaveLength(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount)
     expect(migrationChain.map(entry => entry.filename)).toEqual(repositoryFilenames)
     expect(migrationChain.filter(entry => entry.appliedToDev)).toHaveLength(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261226220000_authorization_request_draft_v1.sql",
+      "20261226230000_pack_draft_activation_gate_v1.sql",
+    ])
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestAppliedVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestRepositoryVersion)
@@ -91,7 +94,7 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261226010000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
     expect(USAGE_SECONDS_METERING.version).toBe("20261226010000")
-    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20261226220000"])
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20261226220000", "20261226230000"])
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(USAGE_SECONDS_METERING.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(RECOVERY_EMAIL_ORIGIN.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(MANAGED_QUOTE_OFFER_SNAPSHOT.version)

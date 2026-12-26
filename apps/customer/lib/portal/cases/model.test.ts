@@ -126,8 +126,8 @@ describe("customer case presentation", () => {
   it("pluralises the dashboard sentences", () => {
     expect(attentionIntro(1)).toBe("One of your cases has a step for you.")
     expect(attentionIntro(2)).toBe("Some of your cases have steps for you.")
-    expect(calmActiveCopy(1)).toBe("We're working on your active case. We'll let you know when you need to do something.")
-    expect(calmActiveCopy(2)).toBe("We're working on your active cases. We'll let you know when you need to do something.")
+    expect(calmActiveCopy(1)).toBe("We're working on your active case. No action needed from you. Our team is handling the next step.")
+    expect(calmActiveCopy(2)).toBe("We're working on your active cases. No action needed from you. Our team is handling the next step.")
   })
 
   it("derives pack availability from published Guided files, not CLOSED status", () => {
@@ -167,7 +167,7 @@ describe("customer case presentation", () => {
       title: "We're setting up your service",
       kind: "setup",
       badge: "Service setup",
-      body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
+      body: "No action needed from you. Our team is handling the next step.",
     })
     expect(presentDashboardHero({
       attention: [{

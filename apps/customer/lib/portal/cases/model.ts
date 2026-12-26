@@ -214,10 +214,12 @@ export function attentionIntro(count: number): string {
     : "Some of your cases have steps for you."
 }
 
+export const TEAM_HANDLING_NEXT_STEP = "No action needed from you. Our team is handling the next step."
+
 export function calmActiveCopy(activeCases: number): string {
   return activeCases === 1
-    ? "We're working on your active case. We'll let you know when you need to do something."
-    : "We're working on your active cases. We'll let you know when you need to do something."
+    ? `We're working on your active case. ${TEAM_HANDLING_NEXT_STEP}`
+    : `We're working on your active cases. ${TEAM_HANDLING_NEXT_STEP}`
 }
 
 export type DashboardHero = {
@@ -299,7 +301,7 @@ function serviceSetupHero(row: CustomerCaseRow): DashboardHero {
   return {
     eyebrow: productKicker(row),
     title: "We're setting up your service",
-    body: "Nothing is needed from you right now. We are completing the remaining service-setup steps.",
+    body: TEAM_HANDLING_NEXT_STEP,
     href: `/portal/cases/${row.reference}`,
     actionLabel: `View case ${row.reference}`,
     businessName: row.businessName,
@@ -354,12 +356,12 @@ export function presentDashboardHero(rows: {
     return {
       eyebrow: productKicker(active[0]),
       title: "We're working on your case",
-      body: "Nothing is needed from you right now. We'll let you know when your next action is ready.",
+      body: TEAM_HANDLING_NEXT_STEP,
       href: `/portal/cases/${active[0].reference}`,
       actionLabel: `View case ${active[0].reference}`,
       businessName: active[0].businessName,
       badge: "In progress",
-      statusLine: "We'll let you know when the next action is ready.",
+      statusLine: TEAM_HANDLING_NEXT_STEP,
       kind: "progress",
     }
   }

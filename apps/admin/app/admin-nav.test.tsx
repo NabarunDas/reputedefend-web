@@ -219,7 +219,13 @@ describe("what the sidebar renders", () => {
       "Business overview",
       "ProfileRelaunch",
       "Active cases",
-      "Case",
+      "Overview",
+    ])
+    expect(breadcrumbsFor("/cases/case-1/journey").map(crumb => crumb.label)).toEqual([
+      "Business overview",
+      "ProfileRelaunch",
+      "Active cases",
+      "Journey",
     ])
     expect(workspaceForPath("/commercial/setup")).toBe("telloya")
     expect(workspaceForPath("/cases/case-1")).toBe("recovery")

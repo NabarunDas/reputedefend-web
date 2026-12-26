@@ -169,6 +169,11 @@ describe("evidence forms", () => {
     expect(screen.getByRole("button", { name: "Create new draft pack" })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Submit to Google|customer portal|payment received/i)
   })
+  it("hides Create new draft pack until service activation is recorded", () => {
+    render(<CreateDraftPackForm caseId="55555555-5555-4555-8555-555555555555" allowCreate={false} />)
+    expect(screen.queryByRole("button", { name: "Create new draft pack" })).toBeNull()
+    expect(screen.getByText(/only after service activation is recorded/)).toBeTruthy()
+  })
   it("offers Create new draft pack only when no DRAFT pack exists", () => {
     const caseId = "55555555-5555-4555-8555-555555555555"
     const draft: PreparedPack = {

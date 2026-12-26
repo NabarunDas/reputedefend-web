@@ -82,7 +82,15 @@ export function QuotePanel({
       {quote && <div><dt>Expiry</dt><dd>{quote.validUntilLabel}</dd></div>}
       <div><dt>Quotation status</dt><dd>{quotationStatus(panel, email)}</dd></div>
       <div><dt>Customer email</dt><dd>{panel.trust.emailVerified ? "Verified" : "Not verified"}</dd></div>
-      <div><dt>Purchasing establishment</dt><dd>{establishmentFact(readiness)}</dd></div>
+      <div><dt>Current purchaser record</dt><dd>{establishmentFact(readiness)}</dd></div>
+      {panel.headline === "Quote accepted" && quote ? (
+        <div>
+          <dt>Accepted quotation purchaser snapshot</dt>
+          <dd>
+            Bound to {quote.publicRef} at acceptance. This is not the current purchaser record.
+          </dd>
+        </div>
+      ) : null}
       <div><dt>Business authority</dt><dd>{authorityFact(panel.trust.authority)}</dd></div>
       <div><dt>Quotation</dt><dd>{quotationFact(panel, readiness, email)}</dd></div>
       <div><dt>Pricing</dt><dd>{recordedTax ? (pricingConfirmed ? "Pricing confirmed" : "Tax treatment recorded") : pricingStatusLabel(readiness, quote?.taxBehaviour ?? null, pricingConfirmed)}</dd></div>
@@ -94,7 +102,8 @@ export function QuotePanel({
     </>}
     {pricingConfirmed && <p><strong>Pricing confirmed</strong></p>}
     {readiness.status === "verified" && <details>
-      <summary>View Verification Details</summary>
+      <summary>View current purchaser verification</summary>
+      <p>Current verified purchaser record. This is not the purchaser snapshot on an accepted quotation.</p>
       <p>{readiness.legalName}</p>
       <p>{readiness.countryLabel}</p>
     </details>}

@@ -30,6 +30,7 @@ describe("Switch product", () => {
     expect(screen.getByRole("menuitem", { name: "Relaunch Guard" })).toHaveAttribute("href", "/portal/guard")
     expect(screen.getByRole("menuitem", { name: "Relaunch Guard" })).not.toHaveAttribute("aria-current")
     expect(screen.getByText("Telloya is being prepared for your business.")).toBeTruthy()
+    expect(screen.getByText("Telloya").closest("li")?.className).toContain("portal-switch-item-pending")
     expect(screen.queryByRole("menuitem", { name: "Telloya" })).toBeNull()
     expect(document.body.innerHTML).not.toContain("/portal/telloya")
     expect(screen.getByRole("menuitem", { name: "My Products" })).toHaveAttribute("href", "/portal/products")

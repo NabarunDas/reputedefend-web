@@ -279,6 +279,10 @@ export function breadcrumbsFor(pathname: string, context: NavMatchContext = {}):
       crumbs.push({ href: "/workspace/preview/recovery", label: "ProfileRelaunch" }, { href: pathname, label: "Case" })
       return crumbs
     }
+    if (section(pathname, "/workspace/preview/recovery/commercial")) {
+      crumbs.push({ href: "/workspace/preview/recovery", label: "ProfileRelaunch" }, { href: pathname, label: "Purchaser records" })
+      return crumbs
+    }
     const previewLabels: Record<string, string> = {
       "/workspace/preview/telloya": "Telloya",
       "/workspace/preview/recovery": "ProfileRelaunch",
@@ -296,7 +300,18 @@ export function breadcrumbsFor(pathname: string, context: NavMatchContext = {}):
   const group = activeNavGroup(pathname, adminNavigation, context)
   if (group) crumbs.push({ href: linksIn(group).find(item => item.match(item.href, context))?.href ?? match?.href ?? group.id, label: group.label })
   if (match && match.href !== crumbs[crumbs.length - 1]?.href) crumbs.push({ href: match.href, label: match.accessibleName ?? match.label })
-  if (section(pathname, "/cases") && pathname !== "/cases") crumbs.push({ href: pathname, label: "Case" })
+  if (section(pathname, "/cases") && pathname !== "/cases") {
+    const caseLabel = pathname.includes("/journey")
+      ? "Journey"
+      : pathname.includes("/evidence")
+        ? "Evidence"
+        : pathname.includes("/commercial")
+          ? "Payments and agreements"
+          : pathname.includes("/communications")
+            ? "Messages"
+            : "Overview"
+    crumbs.push({ href: pathname, label: caseLabel })
+  }
   if (enquiryRecordPath(pathname) && context.enquiryLine === "telloya") crumbs.push({ href: pathname, label: "Enquiry" })
   if (section(pathname, "/telloya/setup") && pathname !== "/telloya/setup") crumbs.push({ href: pathname, label: "Customer" })
   if (section(pathname, "/guard/checks") && pathname !== "/guard/checks") crumbs.push({ href: pathname, label: "Check" })

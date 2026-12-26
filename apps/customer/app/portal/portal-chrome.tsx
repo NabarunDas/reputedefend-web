@@ -353,5 +353,6 @@ function visualFixturePath(pathname: string) {
       || pathname.startsWith("/portal/telloya/visual/")
       || pathname === "/portal/recovery/visual"
       || pathname === "/portal/permissions/visual"
+      || pathname === "/portal/cases/visual"
     )
 }

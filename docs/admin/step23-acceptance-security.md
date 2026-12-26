@@ -50,7 +50,7 @@ exercised. Rendering a component is not acceptance and was not accepted as such.
 | Tasks | `/tasks`, `/work` | PASS |
 | Enquiries queue | `/enquiries` | PASS |
 | Enquiry triage and conversion | `/enquiries/[id]`, `/enquiries/new`, `/enquiries/visual` | PASS |
-| Cases list | `/cases`, `/recovery`, `/recovery/completed`, `/workspace/preview/recovery`, `/workspace/preview/recovery/case` | PASS |
+| Cases list | `/cases`, `/recovery`, `/recovery/completed`, `/workspace/preview/recovery`, `/workspace/preview/recovery/case`, `/workspace/preview/recovery/commercial` | PASS |
 | Case workflow | `/cases/[id]` | PASS |
 | Guided case workflow | `/cases/[id]/journey` | PASS |
 | Case authorization and manager access | `/records/client/[id]/link` | PASS |

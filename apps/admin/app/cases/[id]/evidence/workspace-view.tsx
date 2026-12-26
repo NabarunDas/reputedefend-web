@@ -7,6 +7,7 @@ import type { EvidenceDocumentWorkspace, EvidenceRequestWorkspace, EvidenceVersi
 import { evidenceVersionPipeline } from "@/lib/evidence/workspace"
 import type { PreparedPackCase } from "@/lib/packs/model"
 import type { CaseDetail } from "@/lib/cases/model"
+import { packDraftAllowed } from "@/lib/packs/publication"
 import {
   AccessButtons, CreateRequestForm, PreparedPackPanel, RequestStatusForm, ReviewForms, ScanRefreshForm, UploadEvidenceForm, VisibilityForm,
 } from "./forms"
@@ -205,7 +206,7 @@ export function EvidenceWorkspace({
         {model.completedRequests.map(request => <EvidenceRequestCard key={request.request.id} caseId={caseDetail.id} request={request} showVisibility={!review} />)}
       </section>}
 
-      {!review && <PreparedPackPanel caseId={caseDetail.id} packs={packs} guided={caseDetail.track === "GUIDED"} />}
+      {!review && <PreparedPackPanel caseId={caseDetail.id} packs={packs} guided={caseDetail.track === "GUIDED"} allowCreate={packDraftAllowed(caseDetail.stage)} />}
     </>}
   </>
 }

@@ -336,7 +336,7 @@ function fakePrep(args: {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226180000_profilerelaunch_recovery_email_origin_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

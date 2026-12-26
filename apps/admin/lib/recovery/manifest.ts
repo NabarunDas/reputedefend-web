@@ -2,11 +2,9 @@
  * Repository migration chain, in the order a rebuild applies it.
  *
  * Current verified state (2026-12-25): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 190 repository
- * migration versions are applied there through 20261226010000.
- * pendingMigrations() contains source-only 20261226180000
- * profilerelaunch_recovery_email_origin_v1. Do not apply it to DEV or
- * Production from this change. Hosted ledger count is 191 because of a
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 191 repository
+ * migration versions are applied there through 20261226180000.
+ * pendingMigrations() is empty. Hosted ledger count is 192 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3076,7 +3074,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Not applied to canonical DEV. Do not apply to Production.
+    // Applied once to canonical DEV. Do not replay. Do not apply to Production.
     // CREATE OR REPLACE only: evidence request plain text gains the company
     // legal footer, and the DEV mail origin allowlist accepts the Recovery
     // light logo URL already used by TypeScript customer mail. No rows change.
@@ -3084,7 +3082,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20261226180000_profilerelaunch_recovery_email_origin_v1.sql",
     step: "ProfileRelaunch Recovery email origin",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3103,10 +3101,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Current verified state (2026-12-25): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 191 entries, latest applied version
- * `20261226010000`. Repository chain 191 versions. pendingMigrations()
- * contains source-only 20261226180000. Do not apply it to DEV or Production
- * from this change.
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 192 entries, latest applied version
+ * `20261226180000`. Repository chain 191 versions. pendingMigrations() is empty.
+ * Do not replay 20261226180000. Do not apply it to Production.
  * Extra hosted entry `20261223232003` is DEV-only infrastructure
  * provenance and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.
  *
@@ -3415,7 +3412,7 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
  * `20261101200000` must not be replayed or applied to Production.
  * `20261101190000` remains applied, with the previous ledger at 94 entries,
  * and must not be replayed or applied to Production.
- * Current canonical DEV includes all 190 repository versions, including the
+ * Current canonical DEV includes all 191 repository versions, including the
  * three foundation files. Historical profilerelaunch-dev omitted those three
  * from its ledger (issue #190); that is not the current canonical DEV database.
  * Production remains on its own historical migration head `20261014170000`.

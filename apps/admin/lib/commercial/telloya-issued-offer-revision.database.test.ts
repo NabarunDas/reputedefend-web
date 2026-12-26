@@ -240,9 +240,9 @@ function acceptPayload(offer: Result) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226180000_profilerelaunch_recovery_email_origin_v1.sql"])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
   expect(migrationHead.filename).toBe("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.appliedToDev).toBe(true)
   expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db)

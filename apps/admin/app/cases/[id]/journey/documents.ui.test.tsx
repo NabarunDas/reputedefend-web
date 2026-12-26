@@ -567,7 +567,7 @@ describe("the step 3 document request", () => {
       documents: ["Shop licence"],
       uploadUrl: upload,
     })
-    expect(rendered?.html).toContain("https://profilerelaunch.com/brand/profile-relaunch-logo.png")
+    expect(rendered?.html).toContain("https://profilerelaunch.com/brand/profile-relaunch-logo-light.png")
     const history = (lifecycle: "DRAFT" | "REVIEWED") => ({
       status: "success" as const,
       complete: true,
@@ -602,7 +602,7 @@ describe("the step 3 document request", () => {
     expect(approvedPreview).toHaveAttribute("sandbox", "")
     expect(approvedPreview.getAttribute("srcdoc")).toBe(rendered!.html)
     expect(screen.getByRole("heading", { name: "Approved — Not sent" })).toBeInTheDocument()
-    expect(approvedPreview.getAttribute("srcdoc")).toContain("https://profilerelaunch.com/brand/profile-relaunch-logo.png")
+    expect(approvedPreview.getAttribute("srcdoc")).toContain("https://profilerelaunch.com/brand/profile-relaunch-logo-light.png")
   })
 
   it("shows the stored email and withholds approval when that snapshot is missing", () => {

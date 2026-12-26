@@ -18,10 +18,10 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 
 | Fact | Value |
 | --- | --- |
-| Repository canonical versions | 190 |
+| Repository canonical versions | 191 |
 | Latest applied repository version | `20261226010000` |
-| Latest repository version | `20261226010000` |
-| `pendingMigrations()` | empty |
+| Latest repository version | `20261226180000` |
+| `pendingMigrations()` | `20261226180000` (source-only; not applied to DEV; do not apply to Production) |
 | Applied migration flags | `appliedToDev: true`, `containsDataChange: true` (reservation `reserved_seconds` backfill), `safeToReplay: false` |
 | Hosted canonical DEV ledger entries | 191 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |

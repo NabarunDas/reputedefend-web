@@ -46,6 +46,7 @@ export const phaseStatePresentation: Record<CasePhaseState, { symbol: string; st
   CURRENT: { symbol: "●", status: "In progress", tone: "info" },
   UPCOMING: { symbol: "○", status: "Not started", tone: "neutral" },
   NEEDS_ATTENTION: { symbol: "!", status: "Needs attention", tone: "warning" },
+  NOT_APPLICABLE: { symbol: "—", status: "Not applicable", tone: "neutral" },
 }
 
 export const prerequisiteStatePresentation: Record<CasePrerequisiteState, { symbol: string; status: string; tone: Tone }> = {

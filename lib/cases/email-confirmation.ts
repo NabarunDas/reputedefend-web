@@ -374,6 +374,9 @@ export function emailConfirmationResendContent(input: {
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(EMAIL_CONFIRM_HEADING)}</title></head>
 <body style="margin:0;padding:24px 12px;background:#f7f8f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#10261F;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #A8B8B0;">
+    <tr><td bgcolor="#10261F" style="padding:28px 24px;background-color:#10261F;">
+      <p style="margin:0;font-size:18px;font-weight:700;color:#ffffff;">ProfileRelaunch</p>
+    </td></tr>
     <tr><td style="padding:28px 24px;font-size:16px;line-height:1.6;">
       <h1 style="margin:0 0 12px;font-size:22px;line-height:1.35;">${escapeHtml(EMAIL_CONFIRM_HEADING)}</h1>
       <p style="margin:0 0 16px;">${escapeHtml(EMAIL_CONFIRM_BODY)}</p>

@@ -72,8 +72,9 @@ describe("product switch choices", () => {
     }))
     expect(choices[0]).toMatchObject({ kind: "contact", action: { label: "Start an assessment", href: "https://profilerelaunch.com/get-help" } })
     expect(choices[0].href).toBeUndefined()
-    expect(choices[1]).toMatchObject({ kind: "contact", action: { label: "Enquire about Relaunch Guard" } })
+    expect(choices[1]).toMatchObject({ kind: "pending", name: "Relaunch Guard" })
     expect(choices[1].href).toBeUndefined()
+    expect(choices[1].action).toBeUndefined()
     expect(choices[2]).toMatchObject({
       kind: "contact",
       action: { label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com" },

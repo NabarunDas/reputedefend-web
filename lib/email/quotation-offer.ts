@@ -138,11 +138,22 @@ export function renderQuotationOffer(input: {
     ? customerCaseSubject("Your quotation is ready", caseRef)
     : `Your quotation is ready — Quotation number ${publicRef}`)).trim()
   if (subject.length > 200 || unsafeCopy(subject)) return null
-  if (caseRef && strictCaseReference(caseRef) && !subject.includes(`Case ${caseRef}`)) return null
+  if (caseRef && strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (caseRef && !strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (!caseRef && !subject.includes(publicRef)) return null
   const blocks: CustomerEmailBlock[] = [
     ...introduction.split(/\n{2,}/).map(text => ({ type: "paragraph" as const, text })),
+    {
+      type: "summary",
+      title: "Quotation summary",
+      rows: [
+        { label: "Quotation number", value: publicRef },
+        { label: "Service", value: serviceName },
+        { label: "Amount", value: amountLabel, emphasize: true },
+        ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
+        { label: "Valid until", value: validUntilLabel },
+      ],
+    },
     { type: "paragraph", text: quotationNumberLine(publicRef) },
     { type: "paragraph", text: `Service: ${serviceName}` },
     { type: "paragraph", text: conciseGuided ? `Amount: ${amountLabel} — inclusive of any applicable taxes.` : `Amount: ${amountLabel}` },
@@ -160,7 +171,12 @@ export function renderQuotationOffer(input: {
     { type: "paragraph", text: `${brandName} Support Team` },
     { type: "paragraph", text: quotationIndependenceSentence },
   ]
-  const rendered = renderCustomerEmail({ title: "Your quotation", blocks, caseRef: caseRef || null })
+  const rendered = renderCustomerEmail({
+    title: "Your quotation",
+    blocks,
+    caseRef: caseRef || null,
+    previewText: "Review and accept this quotation. Acceptance does not charge a card.",
+  })
   if (!rendered) return null
   if (rendered.text.includes("#t=") || rendered.html.includes("#t=")) return null
   if (rendered.text.includes(quotationWordingMarker) || rendered.html.includes(quotationWordingMarker)) return null

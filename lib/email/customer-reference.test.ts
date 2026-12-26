@@ -13,7 +13,8 @@ const uploadUrl = "https://customer.example/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaa
 
 function assertCaseLed(subject: string, text: string, html: string, caseRef: string, secondary: string[]) {
   expect(subject).toBe(subject.trim())
-  expect(subject).toContain(`Case ${caseRef}`)
+  expect(subject.startsWith("ProfileRelaunch —")).toBe(true)
+  expect(subject).toContain(caseRef)
   expect(subject.endsWith(caseRef)).toBe(true)
   for (const reference of secondary) {
     expect(subject).not.toContain(reference)
@@ -85,10 +86,10 @@ describe("customer reference consistency", () => {
 
     expect(quotation!.subject).toBe(customerCaseSubject("Your quotation is ready", caseRef))
     expect(documents!.subject).toBe(customerCaseSubject("Documents needed", caseRef))
-    expect(payment!.subject).toBe(customerCaseSubject("Your secure payment link", caseRef))
+    expect(payment!.subject).toBe(customerCaseSubject("Your payment is ready", caseRef))
     expect(confirmation!.subject).toBe(customerCaseSubject("Payment received", caseRef))
-    expect(pack!.subject).toBe(customerCaseSubject("Your document pack is ready", caseRef))
-    expect(completion!.subject).toBe(customerCaseSubject("Your case has been completed", caseRef))
+    expect(pack!.subject).toBe(customerCaseSubject("Your submission pack is ready", caseRef))
+    expect(completion!.subject).toBe(customerCaseSubject("Your case is complete", caseRef))
 
     assertCaseLed(quotation!.subject, quotation!.text, quotation!.html, caseRef, [quoteRef])
     assertCaseLed(payment!.subject, payment!.text, payment!.html, caseRef, [orderRef])
@@ -136,7 +137,7 @@ describe("customer reference consistency", () => {
       origin,
       replyTo,
     })
-    expect(managed?.subject).toBe("Your success fee invoice is ready — Case RV-26-REVW2K")
+    expect(managed?.subject).toBe(customerCaseSubject("Your success fee invoice is ready", "RV-26-REVW2K"))
     expect(managed?.pageUrl).toBe(`${origin}/portal/cases/RV-26-REVW2K/payments`)
     expect(managed?.text.toLowerCase()).toContain("keep the case reference in the subject")
   })

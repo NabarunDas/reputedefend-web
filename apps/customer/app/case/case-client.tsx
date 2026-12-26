@@ -10,10 +10,18 @@ const EVIDENCE_RECEIVED = "Your document has been received. Our team will review
 
 export function CaseClient({ data }: { data: CustomerCasePack }) {
   const pack = data.kind === "COMMUNICATION_ACCESS" ? null : data.pack
-  return <section>
+  const evidenceOpen = data.evidenceRequests.length > 0
+  return <section className="auth-card case-action-page">
+    <p className="eyebrow">Secure case documents</p>
     <h1>Case documents</h1>
     <p>{data.caseReference} · {data.businessName}{data.locationName ? ` · ${data.locationName}` : ""}</p>
     <p className="muted">Signed in as {data.maskedEmail}. This session is short-lived and only covers this case.</p>
+    <p>{evidenceOpen
+      ? "You are here to upload the requested documents. After they are received, ProfileRelaunch reviews them and contacts you if anything else is needed."
+      : pack
+        ? "You are here to view or download the published pack. Sending it to Google is a separate step."
+        : "You are here to view the documents for this case."}</p>
+    <p><a href={`/portal/cases/${data.caseReference}`}>Open this case in your portal</a> · <a href="/portal">Dashboard</a></p>
     {!pack && data.kind !== "COMMUNICATION_ACCESS" && <p>No case documents are currently published.</p>}
     {pack && <>
       <p>Published pack #{pack.packNumber}</p>

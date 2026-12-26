@@ -2,6 +2,7 @@ import { caseTypeLabel, customerCaseState, serviceLabel, statusLabel } from "@/l
 import { presentDetailRows, presentGuidedSeparation, presentNextStep, presentProgress, presentTimeline, progressContext, type CaseCommerce, type PresentedProgressStep, type PresentedTimelineEntry } from "@/lib/portal/cases/workspace"
 import type { CustomerCaseDetail } from "@/lib/portal/cases/parse"
 import { GuidedHandoverForm, type GuidedHandoverState } from "./documents/handover-form"
+import { brandSiteUrl } from "../../../../../../lib/brand"
 
 const STATE_CLASS = {
   ACTION_NEEDED: "status-action-needed",
@@ -66,8 +67,10 @@ export function CaseWorkspace({
     outcomeReported: handover?.outcomeReported,
     outcomeReviewed: handover?.outcomeReviewed,
   })
+  const outstandingAction = item.attentionItems.length > 0
+  const packPrimary = Boolean(packHref && !outstandingAction && (next.href === packHref || state === "COMPLETE"))
   return (
-    <div className="case-workspace">
+    <div className="case-workspace recovery-case">
       <nav className="case-breadcrumb" aria-label="Breadcrumb">
         <ol>
           <li><a href="/portal/cases">Cases</a></li>
@@ -91,34 +94,27 @@ export function CaseWorkspace({
         </div>
       </header>
 
-      {packHref && handover ? (
-        <section className="guided-pack-actions" aria-labelledby="pack-actions-heading">
-          <h2 id="pack-actions-heading">Your completed pack</h2>
-          <p>ProfileRelaunch prepared this pack. You submit it to Google yourself.</p>
-          <p className="attention-action"><a className="portal-button" href={packHref}>Download your completed pack</a></p>
-          <GuidedHandoverForm reference={item.reference} {...handover} />
-        </section>
-      ) : null}
-
-      <section className="case-details-section" aria-labelledby="details-heading">
-        <h2 id="details-heading">Case details</h2>
-        <dl className="case-details">
-          {details.map(row => (
-            <div key={row.term}>
-              <dt>{row.term}</dt>
-              <dd>{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className="attention-surface case-next" aria-labelledby="next-heading">
-        <h2 id="next-heading">What happens next</h2>
+      <section className={`attention-surface case-next${packPrimary ? " recovery-pack-hero" : ""}`} aria-labelledby="next-heading">
+        <h2 id="next-heading">{packPrimary ? "Your pack is ready" : "What happens next"}</h2>
         <h3>{next.title}</h3>
         {next.timing ? <p className="attention-timing">{next.timing}</p> : null}
         {next.body ? <p>{next.body}</p> : null}
         {next.support ? <p className="attention-support">{next.support}</p> : null}
-        {next.href && next.actionLabel ? <p className="attention-action"><a className="portal-button" href={next.href}>{next.actionLabel}</a></p> : null}
+        {packPrimary && packHref && handover ? (
+          <>
+            <p>ProfileRelaunch prepared this pack. You submit it to Google yourself.</p>
+            <p className="attention-action"><a className="portal-button" href={packHref}>Download your completed pack</a></p>
+            <GuidedHandoverForm reference={item.reference} {...handover} />
+          </>
+        ) : next.href && next.actionLabel ? (
+          <p className="attention-action"><a className="portal-button" href={next.href}>{next.actionLabel}</a></p>
+        ) : packHref && handover && !outstandingAction ? (
+          <>
+            <p>ProfileRelaunch prepared this pack. You submit it to Google yourself.</p>
+            <p className="attention-action"><a className="portal-button" href={packHref}>Download your completed pack</a></p>
+            <GuidedHandoverForm reference={item.reference} {...handover} />
+          </>
+        ) : null}
         {next.alsoWaiting ? <p>{next.alsoWaiting}</p> : null}
         {next.remaining.length > 0 ? (
           <ul className="attention-list">
@@ -126,13 +122,6 @@ export function CaseWorkspace({
           </ul>
         ) : null}
       </section>
-
-      <nav className="case-actions" aria-label="Case sections">
-        <a className="portal-button secondary" href={`/portal/cases/${item.reference}/documents`}>Documents and evidence</a>
-        <a className="portal-button secondary" href={`/portal/cases/${item.reference}/service`}>Service and permissions</a>
-        <a className="portal-button secondary" href={`/portal/cases/${item.reference}/payments`}>Payments for this case</a>
-        <a className="portal-button secondary" href="/portal/messages">Case messages</a>
-      </nav>
 
       {progress ? (
         <section className="case-progress-section" aria-labelledby="progress-heading">
@@ -166,6 +155,43 @@ export function CaseWorkspace({
         </section>
       ) : null}
 
+      {(commerce?.payment || packHref) ? (
+        <div className="recovery-case-shortcuts">
+          {commerce?.payment ? (
+            <a className="recovery-shortcut-card" href={`/portal/cases/${item.reference}/payments`} aria-label="Open payments for this case">
+              <p className="recovery-shortcut-label">Payment</p>
+              <p>{commerce.payment}</p>
+              {commerce.payment.startsWith("Paid") ? <p className="recovery-shortcut-note">Receipt available</p> : null}
+            </a>
+          ) : null}
+          {packHref ? (
+            <a className="recovery-shortcut-card" href={packHref} aria-label="Open documents for this case">
+              <p className="recovery-shortcut-label">Documents</p>
+              <p>{packPrimary ? "Ready to download" : "Open case documents"}</p>
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
+      <nav className="case-actions" aria-label="Case sections">
+        <a className="portal-button secondary" href={`/portal/cases/${item.reference}/documents`}>Documents and evidence</a>
+        <a className="portal-button secondary" href={`/portal/cases/${item.reference}/service`}>Service and permissions</a>
+        <a className="portal-button secondary" href={`/portal/cases/${item.reference}/payments`}>Payments for this case</a>
+        <a className="portal-button secondary" href="/portal/messages">Case messages</a>
+      </nav>
+
+      <section className="case-details-section recovery-supporting" aria-labelledby="details-heading">
+        <h2 id="details-heading">Case details</h2>
+        <dl className="case-details">
+          {details.map(row => (
+            <div key={row.term}>
+              <dt>{row.term}</dt>
+              <dd>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       <section className="case-updates" aria-labelledby="updates-heading">
         <h2 id="updates-heading">Case updates</h2>
         <Timeline events={recent} />
@@ -178,6 +204,7 @@ export function CaseWorkspace({
         {detail.timelineTruncated ? <p>Showing the latest 20 case updates.</p> : null}
       </section>
 
+      <p className="recovery-support">Need a correction or further help? <a href={`${brandSiteUrl}/get-help`}>Contact support</a></p>
       <p className="case-back"><a href="/portal/cases">Back to cases</a></p>
     </div>
   )

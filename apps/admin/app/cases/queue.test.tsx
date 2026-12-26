@@ -10,7 +10,7 @@ vi.mock("next/link", () => ({
   },
 }))
 
-import { CaseQueue, CaseQueueAction, CaseQueueItem, CaseQueueStatus } from "./queue"
+import { CaseQueue, CaseQueueAction, CaseQueueItem, CaseQueueStatus, queueBand } from "./queue"
 import { queueEntries, queueScenarios } from "./queue-fixtures"
 import type { CaseQueueEntry } from "./queue"
 
@@ -168,15 +168,37 @@ describe("every one of the seventeen states", () => {
     const article = item(entry.row.reference)
 
     expect(within(article).getByRole("link", { name: entry.row.reference }))
-      .toHaveAttribute("href", `/cases/${entry.row.id}`)
+      .toHaveAttribute("href", `/cases/${entry.row.id}/journey`)
     expect(within(article).getAllByText(entry.flow.phaseLabel).length).toBeGreaterThan(0)
     expect(within(article).getAllByText(entry.flow.primaryAction?.label ?? "Complete").length).toBeGreaterThan(0)
+  })
+
+  it("groups waiting work by the real owner, not a catch-all provider band", () => {
+    expect(queueBand(queueScenarios.waitingOnTheCustomer)).toBe("customer")
+    expect(queueBand(queueScenarios.newCaseToTriage)).toBe("admin")
+    const waiting = queueScenarios.waitingOnTheCustomer.flow.primaryAction
+    expect(queueBand({
+      ...queueScenarios.waitingOnTheCustomer,
+      flow: { ...queueScenarios.waitingOnTheCustomer.flow, primaryAction: waiting ? { ...waiting, owner: "SYSTEM" } : waiting },
+    })).toBe("system")
+    expect(queueBand({
+      ...queueScenarios.waitingOnTheCustomer,
+      flow: { ...queueScenarios.waitingOnTheCustomer.flow, primaryAction: waiting ? { ...waiting, owner: "GOOGLE" } : waiting },
+    })).toBe("google")
+    expect(queueBand({
+      ...queueScenarios.waitingOnTheCustomer,
+      flow: { ...queueScenarios.waitingOnTheCustomer.flow, primaryAction: waiting ? { ...waiting, owner: "PAYMENT_PROVIDER" } : waiting },
+    })).toBe("payment")
+    render(<CaseQueue entries={queueEntries} />)
+    expect(screen.getByLabelText("Queue groups").textContent).not.toMatch(/provider waiting|Waiting for the provider/i)
   })
 
   it("renders all seventeen together as one list", () => {
     render(<CaseQueue entries={queueEntries} />)
     expect(screen.getAllByRole("listitem")).toHaveLength(17)
     expect(screen.getAllByRole("article")).toHaveLength(17)
+    expect(screen.getByLabelText("Queue groups").textContent).toMatch(/Action required from Admin/)
+    expect(screen.getByLabelText("Queue groups").textContent).toMatch(/Completed/)
   })
 
   it("keeps the order it was given, and does not re-rank by urgency", () => {
@@ -244,9 +266,56 @@ describe("the pieces on their own", () => {
     }
   })
 
-  it("says an unrecorded outcome plainly rather than leaving the row blank", () => {
-    const flow = { ...queueScenarios.closedSuccessfully.flow, outcome: null }
-    render(<CaseQueueAction flow={flow} />)
-    expect(screen.getByText("Outcome not recorded")).toBeInTheDocument()
+  it("names Guided fulfilment only when the shared closure projection is coherent", () => {
+    const row = queueScenarios.closedSuccessfully.row
+    const flow = {
+      ...queueScenarios.closedSuccessfully.flow,
+      outcome: null,
+      serviceTrack: "GUIDED" as const,
+      technicalStage: "FINISHED" as const,
+      outcomeSummary: "The Guided preparation is complete and the pack is in the portal.",
+    }
+    render(<CaseQueueAction flow={flow} row={row} />)
+    expect(screen.getByText("Guided preparation delivered")).toBeInTheDocument()
+    expect(screen.queryByText("Historical closure — outcome not recorded")).not.toBeInTheDocument()
+  })
+
+  it("does not treat a cancelled, unfinished, or short Guided closure as delivered", () => {
+    const closed = queueScenarios.closedSuccessfully.row
+    const validSummary = "The Guided preparation is complete and the pack is in the portal."
+    const guided = {
+      ...queueScenarios.closedSuccessfully.flow,
+      outcome: null,
+      serviceTrack: "GUIDED" as const,
+      technicalStage: "FINISHED" as const,
+      outcomeSummary: validSummary,
+    }
+
+    cleanup()
+    render(<CaseQueueAction flow={guided} row={{ ...closed, status: "CANCELLED" }} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+
+    cleanup()
+    render(<CaseQueueAction flow={{ ...guided, technicalStage: "PREPARATION" }} row={closed} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+
+    cleanup()
+    render(<CaseQueueAction flow={{ ...guided, outcomeSummary: "short" }} row={closed} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+
+    cleanup()
+    render(<CaseQueueAction flow={guided} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
+  })
+
+  it("says an unrecorded Managed outcome using the shared historical label", () => {
+    const flow = { ...queueScenarios.closedSuccessfully.flow, outcome: null, serviceTrack: "MANAGED" as const }
+    render(<CaseQueueAction flow={flow} row={queueScenarios.closedSuccessfully.row} />)
+    expect(screen.getByText("Historical closure — outcome not recorded")).toBeInTheDocument()
+    expect(screen.queryByText("Guided preparation delivered")).not.toBeInTheDocument()
   })
 })

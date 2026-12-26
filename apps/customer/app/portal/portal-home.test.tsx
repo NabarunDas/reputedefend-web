@@ -80,7 +80,7 @@ describe("portal shell", () => {
     expect(screen.getByText("My ProfileRelaunch").tagName).not.toBe("H1")
     expect(screen.queryByText("Secure customer area")).toBeNull()
     expect(screen.getByRole("heading", { level: 1, name: "Welcome back" })).toBeTruthy()
-    expect(screen.getByText("Here is where your cases stand, and the one step that needs you when there is one.")).toBeTruthy()
+    expect(screen.getByText("Your ProfileRelaunch dashboard")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Tell us about your business" })).toHaveAttribute("href", "https://profilerelaunch.com/get-help")
     expect(screen.getByRole("heading", { level: 2, name: "No active cases" })).toBeTruthy()
     expect(screen.getByText("When you start a ProfileRelaunch case, it will appear here.")).toBeTruthy()

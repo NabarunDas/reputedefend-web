@@ -39,6 +39,7 @@ import {
   phaseCompleteDetails,
   phaseForStage,
   phaseOrdinal,
+  phaseNotApplicableDetails,
   phaseUpcomingDetails,
   stageLabel,
   type CasePhaseId,
@@ -500,7 +501,7 @@ export function resolveCaseFlow(facts: CaseFlowFacts, now: string): CaseFlowMode
   const prerequisites = buildPrerequisiteGroups(collector, facts)
   const chosen = caseComplete ? null : highestPriority(collector.candidates)
   const primaryAction = chosen ? materialise(collector, chosen) : null
-  const phases = buildPhases(phase, caseComplete, collector.attention, stageLabel(facts.technicalStage))
+  const phases = buildPhases(phase, caseComplete, collector.attention, stageLabel(facts.technicalStage), facts)
 
   return {
     caseId: facts.caseId,
@@ -518,7 +519,7 @@ export function resolveCaseFlow(facts: CaseFlowFacts, now: string): CaseFlowMode
     prerequisites,
     progressSummary: {
       completed: phases.filter(entry => entry.state === "COMPLETE").length,
-      total: phases.length,
+      total: phases.filter(entry => entry.state !== "NOT_APPLICABLE").length,
     },
     caseComplete,
     reopened: facts.reopened && !caseComplete,
@@ -1248,15 +1249,24 @@ function buildPrerequisiteGroups(collector: Collector, facts: CaseFlowFacts): Ca
  * A finished case is exempt. Its journey is over, and an exception that
  * outlives it — an open complaint — is not an unfinished step in it.
  */
+function guidedSubmissionNotApplicable(facts: CaseFlowFacts): boolean {
+  return facts.serviceTrack === "GUIDED"
+    && (facts.caseStatus === "CLOSED" || facts.technicalStage === "FINISHED")
+    && !facts.outcome
+    && facts.submissions.length === 0
+}
+
 function buildPhases(
   current: CasePhaseId,
   caseComplete: boolean,
   attentionItems: CaseAttentionItem[],
   currentDetail: string,
+  facts: CaseFlowFacts,
 ): CasePhase[] {
   const currentOrdinal = phaseOrdinal(current)
   const attentionByPhase = new Map<CasePhaseId, CaseAttentionItem>()
-  for (const item of caseComplete ? [] : attentionItems) {
+  const skipSubmission = guidedSubmissionNotApplicable(facts)
+  for (const item of attentionItems) {
     if (item.severity === "INFO") continue
     const existing = attentionByPhase.get(item.phase)
     if (!existing || (existing.severity === "WARNING" && item.severity === "CRITICAL")) {
@@ -1264,19 +1274,23 @@ function buildPhases(
     }
   }
   return casePhaseIds.map(id => {
+    const attention = attentionByPhase.get(id)
+    const notApplicable = skipSubmission && (id === "SUBMISSION" || id === "DECISION") && !attention
     const ordinal = phaseOrdinal(id)
     const base: CasePhaseState =
-      caseComplete ? "COMPLETE"
+      notApplicable ? "NOT_APPLICABLE"
+      : caseComplete && !attention ? "COMPLETE"
       : ordinal < currentOrdinal ? "COMPLETE"
       : ordinal === currentOrdinal ? "CURRENT"
       : "UPCOMING"
-    const flagged = base !== "UPCOMING" ? attentionByPhase.get(id) : undefined
+    const flagged = base !== "UPCOMING" && base !== "NOT_APPLICABLE" ? attention : undefined
     return {
       id,
       label: casePhaseLabels[id],
       state: flagged ? "NEEDS_ATTENTION" : base,
       detail:
         flagged ? flagged.title
+        : base === "NOT_APPLICABLE" ? phaseNotApplicableDetails[id]
         : base === "COMPLETE" ? phaseCompleteDetails[id]
         : base === "CURRENT" ? currentDetail
         : phaseUpcomingDetails[id],

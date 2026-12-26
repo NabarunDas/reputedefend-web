@@ -123,7 +123,7 @@ describe("Telloya catalogue proposal", () => {
     expect(migrations).toContain("20261106140000_telloya_standard_location_cap_v1.sql")
     expect(migrations).not.toContain("proposed-location-number-constraint.sql")
     expect(migrations).toContain("20261106120000_admin_commercial_verify_agent_test_call_v1.sql")
-        expect(pendingMigrations()).toEqual([])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226180000_profilerelaunch_recovery_email_origin_v1.sql"])
     expect(findMigration("20261106200000_admin_commercial_initiate_agent_test_call_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,

@@ -814,7 +814,7 @@ async function recordEvidence(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations()).toEqual([])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226180000_profilerelaunch_recovery_email_origin_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

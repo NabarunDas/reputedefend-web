@@ -323,7 +323,7 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations()).toEqual([])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226180000_profilerelaunch_recovery_email_origin_v1.sql"])
   expect(appliedMigrationHead.version).toBe("20261226010000")
   await preparePlatform(db)
   await applyChain(db)

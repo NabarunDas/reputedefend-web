@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { presentAttention, presentCase, customerCaseState, caseTypeLabel, serviceLabel, formatPortalDate, formatPortalDateTime, attentionIntro, calmActiveCopy, statusLabel } from "./model"
+import { presentAttention, presentCase, presentDashboardHero, publishedPackReferences, customerCaseState, caseTypeLabel, serviceLabel, formatPortalDate, formatPortalDateTime, attentionIntro, calmActiveCopy, statusLabel } from "./model"
 import type { CustomerCaseRow } from "./parse"
 
 const base: CustomerCaseRow = {
@@ -112,5 +112,36 @@ describe("customer case presentation", () => {
     expect(attentionIntro(2)).toBe("Some of your cases have steps for you.")
     expect(calmActiveCopy(1)).toBe("We're working on your active case. We'll let you know when you need to do something.")
     expect(calmActiveCopy(2)).toBe("We're working on your active cases. We'll let you know when you need to do something.")
+  })
+
+  it("derives pack availability from published Guided files, not CLOSED status", () => {
+    expect(publishedPackReferences([
+      { reference: "PR-26-ABCDEF", serviceTrack: "GUIDED" },
+      { reference: "PR-26-ABCDEF", serviceTrack: "GUIDED" },
+      { reference: "PR-26-MANAGE", serviceTrack: "MANAGED" },
+    ])).toEqual(["PR-26-ABCDEF"])
+    const closed = { ...base, status: "CLOSED" as const, workStage: "FINISHED" as const, serviceTrack: "GUIDED" as const }
+    const active = { ...base, reference: "PR-26-NEWCASE", attentionItems: [] }
+    expect(presentDashboardHero({ attention: [], recent: [closed] })?.title).toBe("View outcome and case summary")
+    expect(presentDashboardHero({
+      attention: [],
+      recent: [closed],
+      publishedPackRefs: new Set(["PR-26-ABCDEF"]),
+    })?.title).toBe("Your submission pack is ready")
+    expect(presentDashboardHero({
+      attention: [],
+      recent: [closed, active],
+      publishedPackRefs: new Set(["PR-26-ABCDEF"]),
+    })).toMatchObject({ title: "View case progress", href: "/portal/cases/PR-26-NEWCASE" })
+    expect(presentDashboardHero({
+      attention: [{ ...active, attentionItems: [{ code: "EVIDENCE_REQUIRED", dueAt: "2026-10-20T12:00:00.000Z" }] }],
+      recent: [closed],
+      publishedPackRefs: new Set(["PR-26-ABCDEF"]),
+    })?.title).toBe("Upload evidence")
+    expect(presentDashboardHero({
+      attention: [],
+      recent: [{ ...closed, status: "CANCELLED" }],
+      publishedPackRefs: new Set(["PR-26-ABCDEF"]),
+    })?.title).toBe("This case is closed")
   })
 })

@@ -73,6 +73,16 @@ export function renderPaymentConfirmation(input: {
   const blocks: CustomerEmailBlock[] = [
     { type: "paragraph", text: "Hello," },
     { type: "paragraph", text: `We have received payment for your ${ready.serviceName} service.` },
+    {
+      type: "summary",
+      title: "Payment summary",
+      rows: [
+        { label: "Service", value: ready.serviceName },
+        { label: "Service order", value: orderRef },
+        { label: "Receipt number", value: receiptRef },
+        { label: "Amount received", value: ready.amountLabel, emphasize: true },
+      ],
+    },
     { type: "paragraph", text: serviceOrderLine(orderRef) },
     { type: "paragraph", text: receiptNumberLine(receiptRef) },
     { type: "paragraph", text: `Amount received: ${ready.amountLabel}` },
@@ -82,7 +92,12 @@ export function renderPaymentConfirmation(input: {
     { type: "paragraph", text: "ProfileRelaunch will now prepare your submission materials. You submit the finished pack to Google yourself." },
     { type: "paragraph", text: paymentConfirmationReply },
   ]
-  const rendered = renderCustomerEmail({ title: "Payment received", blocks, caseRef: ready.caseRef })
+  const rendered = renderCustomerEmail({
+    title: "Payment received",
+    blocks,
+    caseRef: ready.caseRef,
+    previewText: "Your payment is recorded. This email does not contain card details.",
+  })
   if (!rendered || rendered.text.includes("#t=") || rendered.html.includes("#t=") || rendered.text.includes("/action/") || rendered.html.includes("/action/")) return null
   if (!rendered.text.includes(pageUrl) || !rendered.html.includes(pageUrl)) return null
   if (!rendered.text.includes(paymentConfirmationButton) || !rendered.html.includes(customerEmailSecurityNote)) return null
@@ -102,7 +117,7 @@ export function renderPackReady(input: {
   const pageUrl = portalCasePage(input.origin, input.caseRef, "documents")
   const replyTo = validReplyMailbox(input.replyTo)
   if (!ready || !pageUrl || !replyTo) return null
-  const subject = customerCaseSubject("Your document pack is ready", ready.caseRef)
+  const subject = customerCaseSubject("Your submission pack is ready", ready.caseRef)
   const blocks: CustomerEmailBlock[] = [
     { type: "paragraph", text: "Hello," },
     { type: "paragraph", text: `Your ${ready.serviceName} submission pack for case ${ready.caseRef} is ready in the Customer Portal.` },
@@ -114,7 +129,12 @@ export function renderPackReady(input: {
     { type: "paragraph", text: "If something in the pack needs a correction, use the button above and ask us before you submit it to Google." },
     { type: "paragraph", text: "Reply to this email if you need help. Keep the case reference in the subject." },
   ]
-  const rendered = renderCustomerEmail({ title: "Your submission pack is ready", blocks, caseRef: ready.caseRef })
+  const rendered = renderCustomerEmail({
+    title: "Your submission pack is ready",
+    blocks,
+    caseRef: ready.caseRef,
+    previewText: "Your documents are ready in the Customer Portal.",
+  })
   if (!rendered || rendered.text.includes("#t=") || rendered.html.includes("#t=") || rendered.text.includes("/action/") || rendered.html.includes("/action/")) return null
   if (!rendered.text.includes(pageUrl) || !rendered.html.includes(pageUrl)) return null
   if (!rendered.text.includes(packReadyButton) || !rendered.text.includes(guidedCustomerSubmitsSentence)) return null
@@ -134,7 +154,7 @@ export function renderGuidedCompletion(input: {
   const pageUrl = portalCasePage(input.origin, input.caseRef, "documents")
   const replyTo = validReplyMailbox(input.replyTo)
   if (!ready || !pageUrl || !replyTo) return null
-  const subject = customerCaseSubject("Your case has been completed", ready.caseRef)
+  const subject = customerCaseSubject("Your case is complete", ready.caseRef)
   const blocks: CustomerEmailBlock[] = [
     { type: "paragraph", text: "Hello," },
     { type: "paragraph", text: `Your ${ready.serviceName} preparation for case ${ready.caseRef} is complete. The completed statement, supporting evidence and submission instructions are in the Customer Portal.` },
@@ -147,7 +167,12 @@ export function renderGuidedCompletion(input: {
     { type: "button", label: packReadyButton, url: pageUrl },
     { type: "paragraph", text: "Reply to this email if you need a correction. Keep the case reference in the subject." },
   ]
-  const rendered = renderCustomerEmail({ title: "Your Guided preparation is complete", blocks, caseRef: ready.caseRef })
+  const rendered = renderCustomerEmail({
+    title: "Your Guided preparation is complete",
+    blocks,
+    caseRef: ready.caseRef,
+    previewText: "Your preparation is complete. You submit the pack to Google yourself.",
+  })
   if (!rendered || rendered.text.includes("#t=") || rendered.html.includes("#t=") || rendered.text.includes("/action/") || rendered.html.includes("/action/")) return null
   if (!rendered.text.includes(pageUrl) || !rendered.html.includes(pageUrl)) return null
   if (!rendered.text.includes(packReadyButton) || !rendered.text.includes(guidedCustomerSubmitsSentence) || !rendered.text.includes(guidedCompletionGuardSentence)) return null

@@ -129,4 +129,16 @@ describe("a completed case", () => {
     render(<CaseCompletion outcome={null} summary="" />)
     expect(screen.getByText("Outcome: Historical closure — outcome not recorded")).toBeInTheDocument()
   })
+
+  it("names Guided fulfilment instead of a missing Google outcome", () => {
+    render(<CaseCompletion
+      outcome={null}
+      summary="The Guided preparation is complete and the pack is in the portal."
+      serviceTrack="GUIDED"
+      status="CLOSED"
+      stage="FINISHED"
+    />)
+    expect(screen.getByText("Outcome: Guided preparation delivered")).toBeInTheDocument()
+    expect(screen.queryByText(/Historical closure/)).toBeNull()
+  })
 })

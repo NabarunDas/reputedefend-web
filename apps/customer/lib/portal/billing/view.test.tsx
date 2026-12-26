@@ -35,7 +35,27 @@ describe("on-screen billing document", () => {
     expect(html).not.toContain("Save as PDF")
     expect(html).not.toContain("<button")
     expect(html).not.toContain("Harbour Bakery")
+    expect(html).not.toContain("DEV / TEST TRANSACTION")
     expect(pdf).toContain("£99.00")
     expect(pdf).toContain("Amount paid")
+  })
+
+  it("labels a DEV document without changing the recorded amounts", () => {
+    const document = paymentReceiptDocument({
+      state: "PAID",
+      reference: "RC-26-TEST01",
+      issuedOn: "2026-10-26T18:04:00.000Z",
+      serviceName: "Guided Relaunch",
+      amountMinor: 9900,
+      currency: "GBP",
+      taxBehaviour: "NOT_APPLICABLE",
+      taxAmountMinor: 0,
+      paymentModel: "UPFRONT",
+      billTo: { name: "Synthetic Purchasing Business Ltd" },
+      testLane: true,
+    })
+    const html = renderToStaticMarkup(<BillingDocumentView document={document!} />)
+    expect(html).toContain("DEV / TEST TRANSACTION")
+    expect(html).toContain("£99.00")
   })
 })

@@ -109,9 +109,9 @@ describe("customer case workspace", () => {
     expect(portalNav.querySelector("[aria-current='page']")).toHaveTextContent("Cases")
     expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current")
     const headings = screen.getAllByRole("heading").map(item => item.textContent)
-    expect(headings.indexOf("Case details")).toBeLessThan(headings.indexOf("What happens next"))
     expect(headings.indexOf("What happens next")).toBeLessThan(headings.indexOf("Progress"))
-    expect(headings.indexOf("Progress")).toBeLessThan(headings.indexOf("Case updates"))
+    expect(headings.indexOf("Progress")).toBeLessThan(headings.indexOf("Case details"))
+    expect(headings.indexOf("Case details")).toBeLessThan(headings.indexOf("Case updates"))
   })
 
   it("hides the tracker for a cancelled case and shows a closed outcome", async () => {
@@ -246,7 +246,7 @@ describe("customer case workspace", () => {
       commerce={{ purchasedService: "Guided Relaunch", payment: "Paid £99.00" }}
     />)
     expect(screen.getByText("Guided Relaunch")).toBeTruthy()
-    expect(screen.getByText("Paid £99.00")).toBeTruthy()
+    expect(screen.getAllByText("Paid £99.00").length).toBeGreaterThan(0)
     expect(screen.getAllByText("In progress").length).toBeGreaterThan(0)
     expect(screen.queryByRole("link", { name: /pay £|pay now/i })).toBeNull()
     expect(screen.queryByText("Submitted to Google")).toBeNull()
@@ -271,10 +271,11 @@ describe("customer case workspace", () => {
       packPublished
       handover={{ submitted: false, correctionRequested: false, outcomeReported: false, outcomeReviewed: false, evidenceOptions: [] }}
     />)
+    expect(screen.getByRole("heading", { name: "Your pack is ready" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Pack ready for you" })).toBeTruthy()
     expect(screen.getByText("Download your documents. You choose if and when to send them to Google. We have not sent them.")).toBeTruthy()
     expect(screen.getByText("ProfileRelaunch prepared this pack. You submit it to Google yourself.")).toBeTruthy()
-    expect(screen.getAllByRole("link", { name: "Download your completed pack" })).toHaveLength(2)
+    expect(screen.getAllByRole("link", { name: "Download your completed pack" })).toHaveLength(1)
     expect(screen.getByRole("heading", { name: "What would you like to do next?" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "I've submitted my pack to Google" })).toHaveAttribute("aria-expanded", "false")
     expect(screen.getByRole("button", { name: "Request a correction" })).toHaveAttribute("aria-expanded", "false")
@@ -314,9 +315,10 @@ describe("customer case workspace", () => {
       handover={{ submitted: false, correctionRequested: false, outcomeReported: false, outcomeReviewed: false, evidenceOptions: [] }}
     />)
     expect(screen.getByText("Preparation complete")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Your pack is ready" })).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Your Guided Relaunch service is complete" })).toBeTruthy()
     expect(screen.getByText("Your Guided Relaunch service is complete. Your submission pack remains available in your account. You can tell us when you've submitted it to Google and update us when you hear back.")).toBeTruthy()
-    expect(screen.getAllByRole("link", { name: "Download your completed pack" })).toHaveLength(2)
+    expect(screen.getAllByRole("link", { name: "Download your completed pack" })).toHaveLength(1)
     expect(screen.getByRole("button", { name: "I've submitted my pack to Google" })).toHaveAttribute("aria-expanded", "false")
     expect(screen.queryByRole("button", { name: "Update Google's decision" })).toBeNull()
     expect(screen.getByText("ProfileRelaunch service")).toBeTruthy()
@@ -465,6 +467,20 @@ describe("customer case workspace", () => {
     expect(screen.getAllByText("We received a payment for this case.")).toHaveLength(2)
     expect(screen.queryByText("Separate event on this day.")).toBeNull()
     expect(screen.queryByText(/Separate event/)).toBeNull()
+  })
+
+  it("keeps outstanding evidence ahead of a published pack", () => {
+    render(<CaseWorkspace
+      detail={detail()}
+      packHref="/portal/cases/PR-26-ABCDEF/documents"
+      packPublished
+      handover={{ submitted: false, correctionRequested: false, outcomeReported: false, outcomeReviewed: false, evidenceOptions: [] }}
+    />)
+    expect(screen.getByRole("heading", { name: "What happens next" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Upload evidence" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Your pack is ready" })).toBeNull()
+    expect(screen.getByText("Open case documents")).toBeTruthy()
+    expect(screen.queryByText("Ready to download")).toBeNull()
   })
 
   it("shows a load failure that is not a missing case", async () => {

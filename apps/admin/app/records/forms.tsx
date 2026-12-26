@@ -29,7 +29,11 @@ export function CommandForm({ endpoint, payload, children, destination, actionUr
       const response = await fetch(actionUrl ?? `/api/records/${endpoint}`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": commandKey.current }, body: JSON.stringify(payload(form)) })
       const result = await response.json()
       setMessage(result.message)
-      if (response.ok) { setCompleted(true); if (destination && result.id) router.push(destination(result.id)); router.refresh() }
+      if (response.ok) {
+        setCompleted(true)
+        if (destination && result.id) router.push(destination(result.id))
+        router.refresh()
+      }
       else if (response.status >= 500 || response.status === 409) setUncertain(true)
       else commandKey.current = null
     } catch { setMessage("We couldn’t confirm the change. Reload the record before trying again."); setUncertain(true) }
@@ -38,7 +42,8 @@ export function CommandForm({ endpoint, payload, children, destination, actionUr
   return <form className="record-form" onSubmit={submit}><fieldset disabled={busy || uncertain || completed}>{children}<button type="submit" className={submitClass} aria-label={submitName}>{busy ? "Saving…" : submitLabel}</button></fieldset><p role="status">{message}</p>{(uncertain || (completed && resetKey === undefined)) && <button type="button" className="secondary" onClick={() => window.location.reload()}>Reload record</button>}</form>
 }
 export function Reason({ label = "Reason for this change", name = "reason", maxLength = 1000 }: { label?: string; name?: string; maxLength?: number }) {
-  return <label>{label}<textarea name={name} required minLength={10} maxLength={maxLength} rows={3} /><span className="muted">Use a brief factual note. Don’t include passwords, codes or sensitive document contents.</span></label>
+  const [count, setCount] = useState(0)
+  return <label>{label}<textarea name={name} required minLength={10} maxLength={maxLength} rows={3} onChange={event => setCount(event.currentTarget.value.length)} /><span className="muted">{count}/{maxLength} characters · at least 10. Use a brief factual note. Don’t include passwords, codes or sensitive document contents.</span></label>
 }
 export function RecordForm({ entity, record, businessId }: { entity: Entity; record?: RecordItem; businessId?: string }) {
   return <CommandForm endpoint="save" destination={id => recordPath(entity, id)} payload={form => ({ entity, id: record?.id || null, version: record?.version || 0, reason: form.get("reason"), data: entity === "client" ? { name: form.get("name"), email: form.get("email"), phone: form.get("phone") } : entity === "business" ? { name: form.get("name"), website: form.get("website") } : { name: form.get("name"), country: form.get("country"), profileUrl: form.get("profileUrl"), businessId: record?.businessId || businessId } })}>

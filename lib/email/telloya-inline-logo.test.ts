@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { customerEmailLogoUrl, renderCustomerEmail } from "./customer-message"
+import { profilerelaunchEmailLogoUrl } from "./profilerelaunch-brand"
 import {
   applyTelloyaInlineLogo,
   telloyaEmailHtmlForBrowserPreview,
@@ -58,7 +59,8 @@ describe("Telloya inline email logo", () => {
       title: "Supporting documents",
       blocks: [{ type: "paragraph", text: "Hello," }],
     })
-    expect(branded?.html).toContain(customerEmailLogoUrl)
+    expect(branded?.html).toContain(profilerelaunchEmailLogoUrl)
+    expect(branded?.html).not.toContain(customerEmailLogoUrl)
     expect(branded?.html).not.toContain(telloyaEmailLogoCid)
     expect(branded?.html).not.toContain("data:image/png")
     expect(applyTelloyaInlineLogo(branded?.html ?? "")).toEqual({ html: branded?.html })

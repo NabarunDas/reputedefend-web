@@ -271,7 +271,7 @@ describe("enquiry email mapping", () => {
     expect(acknowledgement).toContain("If we need anything further, we will write to the email address you provided.")
     expect(acknowledgement.trim().endsWith("sign-in credentials.")).toBe(true)
     expect(acknowledgementHtml).toContain("<!DOCTYPE html>")
-    expect(acknowledgementHtml).toContain("profile-relaunch-logo.png")
+    expect(acknowledgementHtml).toContain("profile-relaunch-logo-light.png")
     expect(acknowledgementHtml).toContain("does not, by itself, create a client or paid-service relationship")
     expect(acknowledgement).not.toMatch(/\b(reply|outcome|guarantee|payment|delivered|lifecycle|template)\b/i)
     expect(acknowledgementHtml).not.toMatch(/\b(reply|outcome|guarantee|payment|delivered)\b/i)

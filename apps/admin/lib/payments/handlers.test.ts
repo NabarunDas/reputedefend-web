@@ -511,7 +511,7 @@ describe("payment job handlers", () => {
         },
       })
       const payload = (queuedCall?.[1] as { p_payload: { subject: string; bodyText: string; bodyHtml: string } }).p_payload
-      expect(payload.subject).toBe("Payment received — Case PR-26-FULF99")
+      expect(payload.subject).toBe("ProfileRelaunch — Payment received · Case PR-26-FULF99")
       expect(payload.subject).not.toContain("SO-26-FULF99")
       expect(payload.bodyText).toContain("Service order: SO-26-FULF99")
       expect(payload.bodyText).toContain("Receipt number: RC-26-FULF99")

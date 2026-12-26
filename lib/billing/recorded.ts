@@ -120,6 +120,7 @@ export function paymentReceiptDocument(input: {
   coveredLocation?: string | null
   /** False when the only stored time is the invoice record, not a verified collection. */
   paymentSettled?: boolean
+  testLane?: boolean
 }): BillingDocument | null {
   return settledReceipt(input.state, () => {
     const period = input.periodStart && input.periodEnd ? billingPeriodLabel(input.periodStart, input.periodEnd) : undefined
@@ -151,6 +152,7 @@ export function paymentReceiptDocument(input: {
       taxBehaviour: priced.taxMinor > 0 ? input.taxBehaviour : "NOT_APPLICABLE",
       totalMinor: input.amountMinor,
       details,
+      testLane: input.testLane,
     })
   })
 }
@@ -172,6 +174,7 @@ export function quotationDocument(input: {
   orderReference?: string | null
   validUntil?: string | null
   paymentModel?: "UPFRONT" | "SUCCESS_FEE" | "RECURRING_MONTHLY" | null
+  testLane?: boolean
 }): BillingDocument {
   const basis = input.paymentModel === "SUCCESS_FEE"
     ? "Success fee, payable only after the agreed outcome"
@@ -203,6 +206,7 @@ export function quotationDocument(input: {
       { label: "Service order", value: input.orderReference ?? "" },
       { label: "Valid until", value: input.validUntil ? billingDateTimeLabel(input.validUntil) : "" },
     ],
+    testLane: input.testLane,
   })
 }
 
@@ -220,6 +224,7 @@ export function invoiceDocument(input: {
   orderReference?: string | null
   caseReference?: string | null
   price?: RecordedPrice | null
+  testLane?: boolean
 }): BillingDocument | null {
   if (input.state !== "ISSUED") return null
   const priced = priceLines(input.serviceName, undefined, input.amountMinor, input.taxBehaviour, input.taxAmountMinor, input.price ?? undefined)
@@ -240,6 +245,7 @@ export function invoiceDocument(input: {
       { label: "Service order", value: input.orderReference ?? "" },
       { label: "Case reference", value: input.caseReference ?? "" },
     ],
+    testLane: input.testLane,
   })
 }
 
@@ -257,6 +263,7 @@ export function creditNoteDocument(input: {
   orderReference?: string | null
   periodStart?: string | null
   periodEnd?: string | null
+  testLane?: boolean
 }): BillingDocument | null {
   const period = input.periodStart && input.periodEnd ? billingPeriodLabel(input.periodStart, input.periodEnd) : undefined
   return settledReceipt(input.state, () => buildBillingDocument({
@@ -284,5 +291,6 @@ export function creditNoteDocument(input: {
       { label: "Credit date", value: billingDateTimeLabel(input.issuedOn) },
       { label: "Billing period", value: period ?? "" },
     ],
+    testLane: input.testLane,
   }))
 }

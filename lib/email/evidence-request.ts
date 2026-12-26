@@ -28,7 +28,7 @@ const vagueTitles = new Set([
 
 const actionUrlInText = /https:\/\/[A-Za-z0-9.-]+\/action\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
-export const evidenceRequestSubject = "Documents needed — Case {case_ref}"
+export const evidenceRequestSubject = "ProfileRelaunch — Documents needed · Case {case_ref}"
 
 export function evidenceDocumentItems(title: string): string[] | null {
   const items = title.split("; ").map(item => item.trim()).filter(Boolean)
@@ -128,7 +128,12 @@ export function renderEvidenceRequest(input: {
     { type: "paragraph", text: "Kind regards," },
     { type: "paragraph", text: `${brandName} Support Team` },
   ]
-  const rendered = renderCustomerEmail({ title: evidenceTitle, blocks, caseRef })
+  const rendered = renderCustomerEmail({
+    title: evidenceTitle,
+    blocks,
+    caseRef,
+    previewText: "Upload the listed documents through the secure link.",
+  })
   if (!rendered) return null
   const subject = input.subject?.trim() || evidenceRequestSubject.replaceAll("{case_ref}", caseRef)
   if (!subject.includes(caseRef) || subject.length > 200) return null

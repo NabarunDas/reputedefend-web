@@ -221,6 +221,7 @@ export function presentJourneyClosure(input: {
     summary: facts.outcomeSummary,
     reopened: facts.reopened,
     events: input.events,
+    serviceTrack: facts.serviceTrack,
   })
   const summaryAgrees = detail.summary === facts.outcomeSummary
   const identityAgrees = detail.status === facts.caseStatus

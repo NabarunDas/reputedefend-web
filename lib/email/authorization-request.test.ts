@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest"
 import {
   agreementRequestButton,
   authorizationCaseUpdateFields,
+  authorizationDestinationValid,
   authorizationGoogleSentence,
   authorizationPortalUrl,
   brandAuthorizationCaseUpdate,
+  configuredCustomerPortalOrigin,
   isAuthorizationCaseUpdate,
   permissionRequestButton,
   renderAuthorizationRequest,
@@ -80,6 +82,16 @@ describe("authorization request email", () => {
       expiresLabel: "28 December 2026",
     })).toBeNull()
     expect(authorizationPortalUrl("https://customer.profilerelaunch.com", "RV-26-QATEST")).toBe(portalUrl)
+    expect(configuredCustomerPortalOrigin({ CUSTOMER_ORIGIN: "https://customer.example" })).toBe("https://customer.example")
+    expect(configuredCustomerPortalOrigin({ VERCEL_ENV: "production", CUSTOMER_ORIGIN: "https://customer.example" })).toBe("https://customer.profilerelaunch.com")
+    expect(authorizationDestinationValid({
+      origin: "https://customer.example",
+      configuredOrigin: "https://customer.profilerelaunch.com",
+      caseRef: "RV-26-QATEST",
+      subject: "ProfileRelaunch — Your service agreement is ready · Case RV-26-QATEST",
+      bodyText: `Open ${portalUrl}`,
+      bodyHtml: `<p>${portalUrl}</p>`,
+    })).toBe(false)
   })
 
   it("brands a CASE_UPDATE draft onto the dedicated authorization renderer", () => {

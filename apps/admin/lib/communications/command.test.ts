@@ -292,6 +292,13 @@ describe("communications admin commands", () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ message: "The communication was queued for the durable email worker." })
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_communication_command_v1"])
+    expect(mocks.rpc.mock.calls[0][1]).toEqual(expect.objectContaining({
+      p_operation: "queue",
+      p_payload: expect.objectContaining({
+        sendEnabled: true,
+        customerOrigin: "https://customer.profilerelaunch.com",
+      }),
+    }))
   })
 
   it("drafts branded authorization mail from the issued action, not browser wording", async () => {

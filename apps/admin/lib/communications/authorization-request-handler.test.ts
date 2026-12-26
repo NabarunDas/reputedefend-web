@@ -3,6 +3,7 @@ import { authorizationCaseUpdateFields, renderAuthorizationRequest } from "../..
 import { sendEmailHandler } from "./handler"
 
 const origin = "https://customer.example"
+const env = { CUSTOMER_ORIGIN: origin }
 const replyTo = "support@example.com"
 const fields = authorizationCaseUpdateFields("SERVICE_AGREEMENT", "RV-26-QATEST", origin)
 const branded = renderAuthorizationRequest({
@@ -53,7 +54,7 @@ describe("authorization request dispatch", () => {
   it("sends the locked authorization snapshot without rewriting it", async () => {
     const sent: Array<{ to: string; subject?: string; text: string; html?: string | null }> = []
     const calls: string[] = []
-    const result = await sendEmailHandler({}, {
+    const result = await sendEmailHandler(env, {
       async send(message) {
         sent.push({ to: message.to, subject: message.subject, text: message.text, html: message.html })
         return { ok: true, providerMessageId: "msg_auth", replay: false }
@@ -76,7 +77,7 @@ describe("authorization request dispatch", () => {
 
   it("identifies authorization mail from the linked action, not subject wording", async () => {
     const sent: string[] = []
-    const result = await sendEmailHandler({}, {
+    const result = await sendEmailHandler(env, {
       async send(message) {
         sent.push(message.text)
         return { ok: true, providerMessageId: "msg_meta", replay: false }
@@ -97,7 +98,7 @@ describe("authorization request dispatch", () => {
   })
 
   it("refuses an authorization CASE_UPDATE without the linked case reference", async () => {
-    const result = await sendEmailHandler({}, {
+    const result = await sendEmailHandler(env, {
       async send() { return { ok: true, providerMessageId: "msg", replay: false } },
     }).execute({
       idempotencyKey: "send-email:auth:v1",
@@ -108,7 +109,7 @@ describe("authorization request dispatch", () => {
   })
 
   it("refuses an authorization CASE_UPDATE without a trusted portal destination", async () => {
-    const result = await sendEmailHandler({}, {
+    const result = await sendEmailHandler(env, {
       async send() { return { ok: true, providerMessageId: "msg", replay: false } },
     }).execute({
       idempotencyKey: "send-email:auth:v1",
@@ -118,9 +119,20 @@ describe("authorization request dispatch", () => {
     expect(result).toMatchObject({ ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" })
   })
 
+  it("refuses an authorization CASE_UPDATE whose destination is not the configured customer portal origin", async () => {
+    const result = await sendEmailHandler({ CUSTOMER_ORIGIN: "https://customer.profilerelaunch.com" }, {
+      async send() { return { ok: true, providerMessageId: "msg", replay: false } },
+    }).execute({
+      idempotencyKey: "send-email:auth:v1",
+      payload: { communicationId: "comm", contentVersion: 1 },
+      rpc: rpcFor(loaded()),
+    })
+    expect(result).toMatchObject({ ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" })
+  })
+
   it("leaves a generic CASE_UPDATE unbranded", async () => {
     let sent = ""
-    const result = await sendEmailHandler({}, {
+    const result = await sendEmailHandler(env, {
       async send(message) {
         sent = message.text
         return { ok: true, providerMessageId: "msg_generic", replay: false }

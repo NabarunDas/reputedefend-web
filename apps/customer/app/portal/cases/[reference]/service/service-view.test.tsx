@@ -546,6 +546,8 @@ describe("service and permissions", () => {
     expect(screen.getByText("Quotation accepted")).toBeTruthy()
     expect(screen.getByText(/Service agreement still required/)).toBeTruthy()
     expect(screen.getByText("Case-management permission still required")).toBeTruthy()
+    expect(screen.getByText("Google Manager access — status not yet confirmed")).toBeTruthy()
+    expect(screen.queryByText(/waiting for ProfileRelaunch/)).toBeNull()
     const agreementHeading = screen.getByRole("heading", { name: "Service agreement" })
     const quoteHeading = screen.getByRole("heading", { name: "Your quotation" })
     expect(agreementHeading.compareDocumentPosition(quoteHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

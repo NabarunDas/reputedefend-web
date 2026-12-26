@@ -6,7 +6,7 @@ import { linkSecretForVersion, materializeInvitationUrl, materializeUploadUrl, p
 import { evidenceBodiesSharePortal } from "./snapshot"
 import { profilerelaunchFromDisplay } from "../../../../lib/email/profilerelaunch-brand"
 import { isTelloyaCustomerTemplate, telloyaFromDisplay } from "../../../../lib/email/telloya-brand"
-import { authorizationDestinationValid } from "../../../../lib/email/authorization-request"
+import { authorizationDestinationValid, configuredCustomerPortalOrigin } from "../../../../lib/email/authorization-request"
 import { strictCaseReference } from "../../../../lib/email/customer-reference"
 import { resolveMailProvider, type OutgoingMailProvider } from "./mail"
 
@@ -130,11 +130,13 @@ export function sendEmailHandler(env: EnvMap = process.env, provider?: OutgoingM
       }
       if (loaded.templateKey === "CASE_UPDATE" && loaded.customerActionId) {
         const caseRef = loaded.casePublicRef || ""
-        if (!strictCaseReference(caseRef) || !loaded.customerOrigin) {
+        const configuredOrigin = configuredCustomerPortalOrigin(env)
+        if (!strictCaseReference(caseRef) || !loaded.customerOrigin || !configuredOrigin) {
           return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
         }
         if (!authorizationDestinationValid({
           origin: loaded.customerOrigin,
+          configuredOrigin,
           caseRef,
           subject: loaded.subject || "",
           bodyText: text,

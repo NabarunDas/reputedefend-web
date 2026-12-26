@@ -47,7 +47,6 @@ function fromRecord(
 
 function googleStatus(row: CustomerCaseRow): SetupStatus {
   if (row.serviceTrack !== "MANAGED") return "not_applicable"
-  if (row.workStage === "AUTHORIZATION_REQUIRED") return "waiting"
   return "unknown"
 }
 
@@ -92,12 +91,10 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
     entry.label === "Accept your service agreement" || entry.label === "Confirm case-management permission",
   ) ?? item.attention[0] ?? null
   const outstanding = step?.label
-    ?? (google === "waiting" && agreement !== "required" && permission !== "required"
-      ? "Google Manager access verification"
-      : agreement === "unknown" || permission === "unknown" || google === "unknown"
-        ? "Status not yet confirmed"
-        : "No customer action required")
-  const owner = step ? "You" : google === "waiting" ? "ProfileRelaunch" : "No action needed"
+    ?? (agreement === "unknown" || permission === "unknown" || google === "unknown"
+      ? "Status not yet confirmed"
+      : "No customer action required")
+  const owner = step ? "You" : "No action needed"
   const href = step?.href ?? `/portal/cases/${item.reference}/service`
   return {
     item,
@@ -108,7 +105,7 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
     outstanding,
     owner,
     href,
-    actionLabel: step?.actionLabel ?? (google === "waiting" ? `View service setup for ${item.reference}` : null),
+    actionLabel: step?.actionLabel ?? null,
     startedLabel: item.startedLabel,
   }
 }
@@ -184,7 +181,7 @@ export function PermissionsView({
                     <dd>{card.startedLabel}</dd>
                   </div>
                 </dl>
-                {card.google === "waiting" && card.owner !== "You" ? (
+                {card.google === "unknown" && card.owner !== "You" ? (
                   <p>Google Manager access is arranged by ProfileRelaunch. We never ask for a Google password, one-time code or recovery code. Accepting a permission does not grant Google access.</p>
                 ) : null}
                 {card.historicalActivation ? (

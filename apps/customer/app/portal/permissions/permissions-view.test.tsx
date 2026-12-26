@@ -35,10 +35,10 @@ describe("permissions page", () => {
     }} />)
     expect(screen.getByRole("heading", { name: "North Harbour Clinic" })).toBeTruthy()
     expect(screen.getByText("RV-26-QATEST · Managed Review")).toBeTruthy()
-    expect(screen.getByText("Google Manager access verification")).toBeTruthy()
-    expect(screen.getByText("ProfileRelaunch")).toBeTruthy()
-    expect(screen.getByText("Waiting for ProfileRelaunch")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "View service setup for RV-26-QATEST" })).toHaveAttribute("href", "/portal/cases/RV-26-QATEST/service")
+    expect(screen.getAllByText("Status not yet confirmed").length).toBeGreaterThan(0)
+    expect(screen.getByText("No action needed")).toBeTruthy()
+    expect(screen.queryByText("Waiting for ProfileRelaunch")).toBeNull()
+    expect(screen.getByRole("link", { name: "Open service and permissions for RV-26-QATEST" })).toHaveAttribute("href", "/portal/cases/RV-26-QATEST/service")
     expect(screen.getByText(/never ask for a Google password/)).toBeTruthy()
   })
 
@@ -59,8 +59,8 @@ describe("permissions page", () => {
     const card = presentPermissionCard(row(), { loaded: true, agreement: null, permission: null })
     expect(card.agreement).toBe("unknown")
     expect(card.permission).toBe("unknown")
-    expect(card.google).toBe("waiting")
-    expect(card.outstanding).toBe("Google Manager access verification")
+    expect(card.google).toBe("unknown")
+    expect(card.outstanding).toBe("Status not yet confirmed")
   })
 
   it("shows revoked and expired authorisations from records", () => {

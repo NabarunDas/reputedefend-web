@@ -3115,7 +3115,8 @@ export const migrationChain: readonly MigrationEntry[] = [
   {
     // Source-only. Not applied to hosted canonical DEV. Do not apply without
     // separate owner approval. Do not apply to Production. Do not replay
-    // 20261226200000. Adds admin_draft_authorization_request_v1 and CASE_UPDATE
+    // 20261226200000. Adds admin_draft_authorization_request_v1, live
+    // authorization-request revalidation at queue and load_send, and CASE_UPDATE
     // origin extraction in communication_load_send_v1.
     version: "20261226220000",
     filename: "20261226220000_authorization_request_draft_v1.sql",

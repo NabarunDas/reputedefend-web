@@ -166,7 +166,8 @@ describe("Recovery visual previews", () => {
       }} />,
     )
     expect(permissions).toContain("Google Manager access")
-    expect(permissions).toContain("Waiting for ProfileRelaunch")
+    expect(permissions).toContain("Status not yet confirmed")
+    expect(permissions).not.toContain("Waiting for ProfileRelaunch")
 
     const payments = renderToStaticMarkup(
       <PaymentsView cases={[{

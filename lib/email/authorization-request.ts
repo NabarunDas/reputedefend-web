@@ -26,14 +26,26 @@ export function authorizationExpiresLabel(expiresAt: string): string | null {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(at))
 }
 
+export function configuredCustomerPortalOrigin(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  if (env.VERCEL_ENV === "production") return "https://customer.profilerelaunch.com"
+  const raw = (env.CUSTOMER_ORIGIN || "").trim().replace(/\/$/, "")
+  if (!raw || !/^https:\/\/[A-Za-z0-9.-]+$/.test(raw)) return null
+  return raw
+}
+
 export function authorizationDestinationValid(input: {
   origin: string | null | undefined
   caseRef: string
   subject: string
   bodyText: string
   bodyHtml?: string | null
+  configuredOrigin?: string | null
 }): boolean {
   const origin = (input.origin || "").trim().replace(/\/$/, "")
+  const configured = (input.configuredOrigin || "").trim().replace(/\/$/, "")
+  if (configured && origin !== configured) return false
   const portalUrl = authorizationPortalUrl(origin, input.caseRef)
   if (!portalUrl) return false
   const body = `${input.subject}\n${input.bodyText}\n${input.bodyHtml ?? ""}`

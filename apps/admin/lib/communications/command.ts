@@ -211,7 +211,9 @@ export async function communicationsCommand(request: NextRequest) {
     }
     if (operation === "queue") {
       if (!communicationsSendEnabled()) return reply(sendDisabledReason(), 403)
+      if (!config.customerOrigin) return reply("The customer site origin is not configured.", 503)
       payload.sendEnabled = true
+      payload.customerOrigin = config.customerOrigin
     }
     const version = (body as { version?: unknown }).version
     if (["review", "queue", "cancel"].includes(operation) && (typeof version !== "number" || !Number.isInteger(version) || version < 1)) {

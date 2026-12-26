@@ -127,7 +127,6 @@ export function ServiceView({ service, workStage = null }: { service: CustomerCa
   const agreementAccepted = setupDone(service.serviceAgreement?.status)
   const permissionAccepted = setupDone(service.casePermission?.status)
   const managed = item.serviceTrack === "MANAGED"
-  const googleWaiting = managed && workStage === "AUTHORIZATION_REQUIRED"
   const historicalActivation = managed && workStage != null && HISTORICAL_ACTIVATION.has(workStage)
   const outstandingKind = !quoteAccepted
     ? null
@@ -256,13 +255,8 @@ export function ServiceView({ service, workStage = null }: { service: CustomerCa
                 />
                 <SetupItem
                   done={false}
-                  current={Boolean(quoteAccepted && agreementAccepted && permissionAccepted && !outstandingKind && googleWaiting)}
                   label="Google Manager access verified"
-                  pending={quoteAccepted && agreementAccepted && permissionAccepted
-                    ? googleWaiting
-                      ? "Google Manager access verification — waiting for ProfileRelaunch"
-                      : "Google Manager access — status not yet confirmed"
-                    : "Google Manager access verification"}
+                  pending="Google Manager access — status not yet confirmed"
                 />
                 <SetupItem
                   done={false}

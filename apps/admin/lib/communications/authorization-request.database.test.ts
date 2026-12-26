@@ -156,6 +156,7 @@ describe("authorization request database integration", () => {
     const queued = await rpc("admin_communication_command_v1", [adminToken, key(), "queue", {
       communicationId: drafted!.id,
       sendEnabled: true,
+      customerOrigin: origin,
     }, reviewed!.version])
     expect(queued?.status, JSON.stringify(queued)).toBe("success")
 
@@ -170,7 +171,7 @@ describe("authorization request database integration", () => {
     expect(loaded.subject).toBe(rendered!.subject)
 
     const sent: Array<{ subject?: string; text: string; html?: string | null }> = []
-    const result = await sendEmailHandler({}, {
+    const result = await sendEmailHandler({ CUSTOMER_ORIGIN: origin }, {
       async send(message) {
         sent.push({ subject: message.subject, text: message.text, html: message.html })
         return { ok: true, providerMessageId: "msg_auth_db", replay: false }
@@ -209,5 +210,153 @@ describe("authorization request database integration", () => {
     expect(loaded.status).toBe("success")
     expect(loaded.customerOrigin).toBeNull()
     expect(loaded.customerActionId).toBeNull()
+  })
+
+  async function revokeOpenActions() {
+    const open = await db.query<{ id: string }>(
+      "select id from public.customer_actions where case_id = $1 and status = 'OPEN'",
+      [caseId],
+    )
+    for (const row of open.rows) {
+      const revoked = await rpc("admin_authorization_command_v1", [adminToken, key(), caseId, "revoke_action", {
+        actionId: row.id,
+        confirmed: true,
+        reason: "Obsolete authorization request regression.",
+      }])
+      expect(revoked?.status, JSON.stringify(revoked)).toBe("success")
+    }
+  }
+
+  async function expireAction(actionId: string) {
+    await db.exec("alter table public.customer_actions disable trigger customer_actions_protect")
+    await db.query("update public.customer_actions set expires_at = now() - interval '1 minute' where id = $1", [actionId])
+    await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+  }
+
+  async function issueReviewedAuthorization() {
+    await revokeOpenActions()
+    const created = await rpc("admin_authorization_command_v1", [adminToken, key(), caseId, "create_agreement_action", {
+      kind: "SERVICE_AGREEMENT",
+      title,
+      bodyText,
+      scopeText,
+      expiresAt: later(),
+      secretHash: sha256(randomUUID()),
+    }])
+    expect(created?.status, JSON.stringify(created)).toBe("success")
+    const caseRef = (await db.query<{ public_ref: string }>("select public_ref from public.cases where id = $1", [caseId])).rows[0].public_ref
+    const rendered = renderAuthorizationRequest({
+      kind: "SERVICE_AGREEMENT",
+      caseRef,
+      businessName: "North Harbour Clinic",
+      locationName: "High Street",
+      portalUrl: `${origin}/portal/cases/${caseRef}/service`,
+      replyTo,
+      expiresLabel: "28 December 2026",
+    })!
+    const drafted = await rpc("admin_draft_authorization_request_v1", [adminToken, key(), {
+      caseId,
+      actionId: created!.id,
+      kind: "SERVICE_AGREEMENT",
+      customerOrigin: origin,
+      subject: rendered.subject,
+      bodyText: rendered.text,
+      bodyHtml: rendered.html,
+      fromAddress: "ops@example.com",
+      replyTo,
+    }])
+    expect(drafted?.status, JSON.stringify(drafted)).toBe("success")
+    const reviewed = await rpc("admin_communication_command_v1", [adminToken, key(), "review", {
+      communicationId: drafted!.id,
+      fromAddress: "ops@example.com",
+    }, drafted!.version])
+    expect(reviewed?.status, JSON.stringify(reviewed)).toBe("success")
+    return { actionId: created!.id as string, communicationId: drafted!.id as string, version: reviewed!.version as number }
+  }
+
+  async function jobCount(communicationId: string) {
+    return (await db.query<{ n: number }>(
+      "select count(*)::int as n from admin_private.jobs where job_type = 'SEND_EMAIL' and payload->>'communicationId' = $1",
+      [communicationId],
+    )).rows[0].n
+  }
+
+  async function trySend(communicationId: string) {
+    const sent: string[] = []
+    const result = await sendEmailHandler({ CUSTOMER_ORIGIN: origin }, {
+      async send(message) {
+        sent.push(message.text)
+        return { ok: true, providerMessageId: "msg_obsolete", replay: false }
+      },
+    }).execute({
+      idempotencyKey: `send-email:${communicationId}:v1`,
+      payload: { communicationId, contentVersion: 1 },
+      rpc: namedRpc(),
+    })
+    return { result, sent }
+  }
+
+  it("refuses to queue an expired, revoked or completed authorization request", async () => {
+    const expired = await issueReviewedAuthorization()
+    await expireAction(expired.actionId)
+    const expiredQueue = await rpc("admin_communication_command_v1", [adminToken, key(), "queue", {
+      communicationId: expired.communicationId,
+      sendEnabled: true,
+      customerOrigin: origin,
+    }, expired.version])
+    expect(expiredQueue).toMatchObject({ status: "denied", reason: "expired" })
+    expect(await jobCount(expired.communicationId)).toBe(0)
+
+    const revoked = await issueReviewedAuthorization()
+    const revokeResult = await rpc("admin_authorization_command_v1", [adminToken, key(), caseId, "revoke_action", {
+      actionId: revoked.actionId,
+      confirmed: true,
+      reason: "Revoked before the authorization request was queued.",
+    }])
+    expect(revokeResult?.status, JSON.stringify(revokeResult)).toBe("success")
+    const revokedQueue = await rpc("admin_communication_command_v1", [adminToken, key(), "queue", {
+      communicationId: revoked.communicationId,
+      sendEnabled: true,
+      customerOrigin: origin,
+    }, revoked.version])
+    expect(revokedQueue).toMatchObject({ status: "denied", reason: "revoked" })
+    expect(await jobCount(revoked.communicationId)).toBe(0)
+
+    const completed = await issueReviewedAuthorization()
+    await db.query("update public.customer_actions set status = 'COMPLETED', completed_at = now() where id = $1", [completed.actionId])
+    const completedQueue = await rpc("admin_communication_command_v1", [adminToken, key(), "queue", {
+      communicationId: completed.communicationId,
+      sendEnabled: true,
+      customerOrigin: origin,
+    }, completed.version])
+    expect(completedQueue).toMatchObject({ status: "denied", reason: "completed" })
+    expect(await jobCount(completed.communicationId)).toBe(0)
+  })
+
+  it("does not email an obsolete authorization request at provider dispatch", async () => {
+    const live = await issueReviewedAuthorization()
+    const queued = await rpc("admin_communication_command_v1", [adminToken, key(), "queue", {
+      communicationId: live.communicationId,
+      sendEnabled: true,
+      customerOrigin: origin,
+    }, live.version])
+    expect(queued?.status, JSON.stringify(queued)).toBe("success")
+    await expireAction(live.actionId)
+    const loaded = await rpc<Json>("communication_load_send_v1", [live.communicationId, 1])
+    expect(loaded.status).toBe("unavailable")
+    const { result, sent } = await trySend(live.communicationId)
+    expect(result.ok).toBe(false)
+    expect(sent).toEqual([])
+  })
+
+  it("refuses a queue whose destination is not the configured customer portal origin", async () => {
+    const issued = await issueReviewedAuthorization()
+    const mismatched = await rpc("admin_communication_command_v1", [adminToken, key(), "queue", {
+      communicationId: issued.communicationId,
+      sendEnabled: true,
+      customerOrigin: "https://evil.example",
+    }, issued.version])
+    expect(mismatched).toMatchObject({ status: "denied", reason: "destination" })
+    expect(await jobCount(issued.communicationId)).toBe(0)
   })
 })

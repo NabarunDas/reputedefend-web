@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { formatPortalDate } from "@/lib/portal/cases/model"
 import { AgreementAcceptanceClosed, PaidServiceAgreementDocument } from "@/lib/commercial/agreement-document"
@@ -52,6 +52,15 @@ export function ServiceView({ service }: { service: CustomerCaseService }) {
   const [feeAgreed, setFeeAgreed] = useState(false)
   const keys = useRef<Record<string, string>>({})
 
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#/, "")
+    if (!hash) return
+    const node = document.getElementById(hash)
+    if (!(node instanceof HTMLElement)) return
+    node.scrollIntoView({ block: "start" })
+    node.focus({ preventScroll: true })
+  }, [])
+
   async function submit(operation: Operation, selector: string, confirmation?: Record<string, unknown>) {
     if (busy) return
     setBusy(operation)
@@ -98,6 +107,77 @@ export function ServiceView({ service }: { service: CustomerCaseService }) {
   const permissionAction = actionFor(service.actions, "case_permission")
   const agreementRevoke = actionFor(service.actions, "revocation", "service_agreement")
   const permissionRevoke = actionFor(service.actions, "revocation", "case_permission")
+  const quoteAccepted = service.quote?.status === "accepted"
+  const agreementAccepted = service.serviceAgreement?.status === "accepted"
+  const permissionAccepted = service.casePermission?.status === "accepted"
+  const outstandingKind = !quoteAccepted
+    ? null
+    : agreementAction ? "agreement" : permissionAction ? "permission" : null
+
+  const quoteSection = (
+    <QuoteSection
+      reference={item.reference}
+      businessName={item.businessName}
+      locationName={item.locationName}
+      quote={service.quote}
+      compact={Boolean(quoteAccepted && outstandingKind)}
+      action={quoteAction}
+      busy={busy}
+      open={open}
+      setOpen={setOpen}
+      purposeAgreed={purposeAgreed}
+      termsAgreed={termsAgreed}
+      feeAgreed={feeAgreed}
+      setPurposeAgreed={setPurposeAgreed}
+      setTermsAgreed={setTermsAgreed}
+      setFeeAgreed={setFeeAgreed}
+      onSubmit={submit}
+    />
+  )
+  const agreementSection = (
+    <AgreementSection
+      heading="Service agreement"
+      headingId="agreement-heading"
+      sectionId="agreement"
+      kind="agreement"
+      item={service.serviceAgreement}
+      empty="There isn't a service agreement for this case yet."
+      acceptLabel="I have read and agree to this Service Agreement."
+      agreed={agreed}
+      setAgreed={setAgreed}
+      action={agreementAction}
+      revoke={agreementRevoke}
+      busy={busy}
+      open={open}
+      setOpen={setOpen}
+      onSubmit={submit}
+      declineEffect="Declining this Service Agreement means you do not agree to it. It does not cancel a service order."
+      revokeLabel="Withdraw this agreement"
+      revokeEffect="Withdrawing this Service Agreement means it is no longer in effect. It does not cancel a service order."
+    />
+  )
+  const permissionSection = (
+    <AgreementSection
+      heading="Case management permission"
+      headingId="permission-heading"
+      sectionId="permission"
+      kind="permission"
+      item={service.casePermission}
+      empty="There isn't a case management permission for this case yet."
+      acceptLabel="I have read and agree to this case management permission."
+      agreed={permissionAgreed}
+      setAgreed={setPermissionAgreed}
+      action={permissionAction}
+      revoke={permissionRevoke}
+      busy={busy}
+      open={open}
+      setOpen={setOpen}
+      onSubmit={submit}
+      declineEffect="Declining this permission means ProfileRelaunch will not use it. It does not cancel a service order."
+      revokeLabel="Withdraw this permission"
+      revokeEffect="Withdrawing this permission stops ProfileRelaunch using it. It does not cancel a service order."
+    />
+  )
 
   return (
     <div className={`service-page ${styles.page}`}>
@@ -135,93 +215,84 @@ export function ServiceView({ service }: { service: CustomerCaseService }) {
       </header>
       {notice ? <p className="service-notice" role="alert">{notice}</p> : null}
 
-      {service.quote?.status === "accepted" ? (
+      {quoteAccepted ? (
         <section className="service-setup" aria-labelledby="setup-heading">
           <h2 id="setup-heading">Service setup</h2>
           <p>Quotation acceptance is the commercial decision. It is not case-management permission, Google Manager access, or service activation.</p>
-          <ul className="ty-ticks">
-            <li>Quotation and paid-service agreement accepted</li>
-            <li>
-              {service.serviceAgreement?.status === "accepted"
-                ? "Service agreement recorded"
-                : "Service agreement still required — this is a separate operational agreement, not the quotation wording you already accepted"}
-            </li>
-            <li>
-              {service.casePermission?.status === "accepted"
-                ? "Case-management permission recorded"
-                : "Case-management permission still required"}
-            </li>
-          </ul>
+          <ol className="service-setup-list">
+            <SetupItem done label="Quotation accepted" />
+            <SetupItem
+              done={agreementAccepted}
+              current={Boolean(agreementAction)}
+              label="Service agreement accepted"
+              pending="Service agreement still required — this is a separate operational agreement, not the quotation wording you already accepted"
+            />
+            <SetupItem
+              done={permissionAccepted}
+              current={Boolean(!agreementAction && permissionAction)}
+              label="Case-management permission accepted"
+              pending="Case-management permission still required"
+            />
+            <SetupItem
+              done={false}
+              current={Boolean(quoteAccepted && agreementAccepted && permissionAccepted && !outstandingKind)}
+              label="Google Manager access verified"
+              pending={quoteAccepted && agreementAccepted && permissionAccepted
+                ? "Google Manager access verification — waiting for ProfileRelaunch"
+                : "Google Manager access verification"}
+            />
+            <SetupItem
+              done={false}
+              label="Service activation"
+              pending="Service activation"
+            />
+          </ol>
         </section>
       ) : null}
 
-      <QuoteSection
-        reference={item.reference}
-        businessName={item.businessName}
-        locationName={item.locationName}
-        quote={service.quote}
-        action={quoteAction}
-        busy={busy}
-        open={open}
-        setOpen={setOpen}
-        purposeAgreed={purposeAgreed}
-        termsAgreed={termsAgreed}
-        feeAgreed={feeAgreed}
-        setPurposeAgreed={setPurposeAgreed}
-        setTermsAgreed={setTermsAgreed}
-        setFeeAgreed={setFeeAgreed}
-        onSubmit={submit}
-      />
-      <AgreementSection
-        heading="Service agreement"
-        headingId="agreement-heading"
-        kind="agreement"
-        item={service.serviceAgreement}
-        empty="There isn't a service agreement for this case yet."
-        acceptLabel="I have read and agree to this Service Agreement."
-        agreed={agreed}
-        setAgreed={setAgreed}
-        action={agreementAction}
-        revoke={agreementRevoke}
-        busy={busy}
-        open={open}
-        setOpen={setOpen}
-        onSubmit={submit}
-        declineEffect="Declining this Service Agreement means you do not agree to it. It does not cancel a service order."
-        revokeLabel="Withdraw this agreement"
-        revokeEffect="Withdrawing this Service Agreement means it is no longer in effect. It does not cancel a service order."
-      />
-      <AgreementSection
-        heading="Case management permission"
-        headingId="permission-heading"
-        kind="permission"
-        item={service.casePermission}
-        empty="There isn't a case management permission for this case yet."
-        acceptLabel="I have read and agree to this case management permission."
-        agreed={permissionAgreed}
-        setAgreed={setPermissionAgreed}
-        action={permissionAction}
-        revoke={permissionRevoke}
-        busy={busy}
-        open={open}
-        setOpen={setOpen}
-        onSubmit={submit}
-        declineEffect="Declining this permission means ProfileRelaunch will not use it. It does not cancel a service order."
-        revokeLabel="Withdraw this permission"
-        revokeEffect="Withdrawing this permission stops ProfileRelaunch using it. It does not cancel a service order."
-      />
+      {outstandingKind === "agreement" ? agreementSection : null}
+      {outstandingKind === "permission" ? permissionSection : null}
+      {quoteSection}
+      {outstandingKind !== "agreement" ? agreementSection : null}
+      {outstandingKind !== "permission" ? permissionSection : null}
     </div>
   )
 }
 
+function SetupItem({
+  done,
+  current = false,
+  label,
+  pending,
+}: {
+  done: boolean
+  current?: boolean
+  label: string
+  pending?: string
+}) {
+  const state = done ? "completed" : current ? "current" : "pending"
+  const text = done ? label : pending ?? label
+  const status = done ? "Completed" : current ? "Current" : "Pending"
+  return (
+    <li className={`service-setup-item is-${state}`}>
+      <span className="service-setup-mark" aria-hidden="true">{done ? "✓" : current ? "●" : "○"}</span>
+      <span>
+        {text}
+        <span className="sr-only"> {status}</span>
+      </span>
+    </li>
+  )
+}
+
 function QuoteSection({
-  reference, businessName, locationName, quote, action, busy, open, setOpen, purposeAgreed, termsAgreed, feeAgreed,
+  reference, businessName, locationName, quote, compact = false, action, busy, open, setOpen, purposeAgreed, termsAgreed, feeAgreed,
   setPurposeAgreed, setTermsAgreed, setFeeAgreed, onSubmit,
 }: {
   reference: string
   businessName: string
   locationName: string | null
   quote: ServiceQuote | null
+  compact?: boolean
   action: ServiceAction | null
   busy: Operation | null
   open: string | null
@@ -235,12 +306,42 @@ function QuoteSection({
   onSubmit: (operation: Operation, selector: string, confirmation?: Record<string, unknown>) => void
 }) {
   return (
-    <section className="service-section" aria-labelledby="quote-heading">
+    <section id="quote" tabIndex={-1} className="service-section" aria-labelledby="quote-heading">
       <h2 id="quote-heading">Your quotation</h2>
       {!quote ? <p>There isn&apos;t a quote for this case yet.</p> : (
         <>
           <p className={`${styles.status} ${quoteTone(quote.status)}`}>{quoteBadge(quote.status)}</p>
           <p>{quoteStatusText(quote)}</p>
+          {compact && quote.status === "accepted" ? (
+            <details className="accepted-quote-summary">
+              <summary>Accepted quotation — open the full wording</summary>
+              <CustomerQuotation
+            businessName={businessName}
+            locationName={locationName}
+            caseReference={reference}
+            quoteReference={quote.reference}
+            orderReference={quote.orderReference}
+            serviceName={quote.serviceName}
+            serviceCode={quote.serviceCode}
+            paymentModel={quote.paymentModel}
+            scope={quote.scope}
+            exclusions={quote.exclusions}
+            successDefinition={quote.successDefinition}
+            paymentTiming={quote.paymentTiming}
+            termsReference={quote.termsReference}
+            standardAmountMinor={quote.standardAmountMinor}
+            discountAmountMinor={quote.discountAmountMinor}
+            quotedAmountMinor={quote.quotedAmountMinor}
+            taxBehaviour={quote.taxBehaviour}
+            taxAmountMinor={quote.taxAmountMinor}
+            totalAmountMinor={quote.totalAmountMinor}
+            currency={quote.currency}
+            validUntilLabel={formatPortalDate(quote.validUntil)}
+            validUntilIso={quote.validUntil}
+            sectionHeading="h3"
+          />
+            </details>
+          ) : (
           <CustomerQuotation
             businessName={businessName}
             locationName={locationName}
@@ -266,6 +367,7 @@ function QuoteSection({
             validUntilIso={quote.validUntil}
             sectionHeading="h3"
           />
+          )}
           {quote.status === "offered" || quote.status === "accepted" ? (
             <p className="portal-actions">
               <a className="portal-button" href={`/portal/cases/${reference}/quotation`}>View quotation</a>
@@ -371,10 +473,11 @@ function QuoteSection({
 }
 
 function AgreementSection({
-  heading, headingId, kind, item, empty, acceptLabel, agreed, setAgreed, action, revoke, busy, open, setOpen, onSubmit,   declineEffect, revokeLabel, revokeEffect,
+  heading, headingId, sectionId, kind, item, empty, acceptLabel, agreed, setAgreed, action, revoke, busy, open, setOpen, onSubmit,   declineEffect, revokeLabel, revokeEffect,
 }: {
   heading: string
   headingId: string
+  sectionId: string
   kind: "agreement" | "permission"
   item: ServiceAgreement | null
   empty: string
@@ -395,18 +498,30 @@ function AgreementSection({
   const declineKey = kind === "agreement" ? "decline-agreement" : "decline-permission"
   const revokeKey = kind === "agreement" ? "revoke-agreement" : "revoke-permission"
   const checkboxId = kind === "agreement" ? "agree-service" : "agree-permission"
+  const compactAccepted = item?.status === "accepted" && !item.canAccept && !item.canDecline
   return (
-    <section className="service-section" aria-labelledby={headingId}>
+    <section id={sectionId} tabIndex={-1} className="service-section" aria-labelledby={headingId}>
       <h2 id={headingId}>{heading}</h2>
       {!item ? <p>{empty}</p> : (
         <>
           <p className={`${styles.status} ${agreementTone(item.status)}`}>{agreementBadge(kind, item.status)}</p>
           <p>{agreementStatusText(kind, item)}</p>
           <p className="service-version">Version {item.versionNumber}</p>
-          <h3>{item.title}</h3>
-          <p className={`service-prose ${styles.prose}`}>{item.body}</p>
-          <h3>Scope</h3>
-          <p className="service-prose">{item.scope}</p>
+          {compactAccepted ? (
+            <details className="accepted-quote-summary">
+              <summary>{item.title} — open the full wording</summary>
+              <p className={`service-prose ${styles.prose}`}>{item.body}</p>
+              <h3>Scope</h3>
+              <p className="service-prose">{item.scope}</p>
+            </details>
+          ) : (
+            <>
+              <h3>{item.title}</h3>
+              <p className={`service-prose ${styles.prose}`}>{item.body}</p>
+              <h3>Scope</h3>
+              <p className="service-prose">{item.scope}</p>
+            </>
+          )}
           {item.canAccept && action ? (
             <form className="service-confirm" onSubmit={event => { event.preventDefault(); if (agreed) onSubmit("accept_agreement", action.selector) }}>
               <label className="service-check" htmlFor={checkboxId}>

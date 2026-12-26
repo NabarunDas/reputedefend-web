@@ -17,7 +17,7 @@ function isTelloyaVisualPath(pathname: string | null) {
 
 function visualProductSwitchChoices(pathname: string | null): ProductSwitchChoice[] | undefined {
   if (isTelloyaVisualPath(pathname)) return []
-  if (pathname === "/portal/recovery/visual" || pathname === "/portal/payments/visual") {
+  if (pathname === "/portal/recovery/visual" || pathname === "/portal/payments/visual" || pathname === "/portal/permissions/visual") {
     return [
       { key: "recovery", name: "Recovery & Review Support", kind: "open", href: "/portal/recovery", note: null },
       { key: "telloya", name: "Telloya", kind: "open", href: "/portal/telloya", note: null },

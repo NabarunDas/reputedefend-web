@@ -515,4 +515,32 @@ describe("service and permissions", () => {
     render(<ServiceUnavailable />)
     expect(screen.getByRole("heading", { level: 1, name: "We couldn't load service details" })).toBeTruthy()
   })
+
+  it("puts the outstanding operational agreement first and does not tick pending setup items", async () => {
+    render(<ServiceView service={view({
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: agreement(),
+      actions: [action("service_agreement", agreementSelector)],
+    })} />)
+    expect(screen.getByRole("heading", { name: "Service setup" })).toBeTruthy()
+    expect(screen.getByText("Quotation accepted")).toBeTruthy()
+    expect(screen.getByText(/Service agreement still required/)).toBeTruthy()
+    expect(screen.getByText("Case-management permission still required")).toBeTruthy()
+    const agreementHeading = screen.getByRole("heading", { name: "Service agreement" })
+    const quoteHeading = screen.getByRole("heading", { name: "Your quotation" })
+    expect(agreementHeading.compareDocumentPosition(quoteHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText("Accepted quotation — open the full wording")).toBeTruthy()
+    const pending = document.querySelectorAll(".service-setup-item.is-pending, .service-setup-item.is-current")
+    expect(pending.length).toBeGreaterThan(0)
+    for (const item of pending) {
+      expect(item.textContent).not.toMatch(/^✓/)
+      expect(item.className).not.toContain("is-completed")
+    }
+  })
 })

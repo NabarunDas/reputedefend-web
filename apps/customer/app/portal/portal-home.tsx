@@ -114,7 +114,6 @@ export function PortalHome({
   const due = amountDue ?? (hasCases ? unknownAmountDueToday() : emptyAmountDueToday())
   const completedCount = previousCases === 0 ? "0" : history.complete ? String(history.completed) : "—"
   const cancelledCount = previousCases === 0 ? "0" : history.complete ? String(history.cancelled) : "—"
-  const previousCount = String(previousCases)
   const featuredRef = featuredCaseReference(hero?.href)
   const featured = (featuredRef ? uniqueCases.find(item => item.reference === featuredRef) : null)
     ?? uniqueCases.find(item => item.state !== "COMPLETE" && item.state !== "CANCELLED")
@@ -155,14 +154,6 @@ export function PortalHome({
             <dt>Completed cases</dt>
             <dd>{completedCount}</dd>
           </div>
-          <div className="telloya-metric">
-            <dt>Cancelled cases</dt>
-            <dd>{cancelledCount}</dd>
-          </div>
-          <div className="telloya-metric">
-            <dt>Previous cases</dt>
-            <dd>{previousCount}</dd>
-          </div>
         </dl>
 
         {featured && featured.state !== "COMPLETE" && featured.state !== "CANCELLED" ? (
@@ -173,6 +164,13 @@ export function PortalHome({
           <section className="portal-cases-section" aria-labelledby="your-cases-heading">
             <h2 id="your-cases-heading">Your cases</h2>
             <CaseList items={uniqueCases} />
+            {previousCases > 0 ? (
+              <p className="case-history-note">
+                Case history includes {completedCount === "—" ? "completed" : `${completedCount} completed`}
+                {cancelledCount !== "0" ? ` and ${cancelledCount} cancelled` : ""} cases
+                {history.complete ? "" : " among previous work"}.
+              </p>
+            ) : null}
             {hasCases ? (
               <p className="case-more">
                 {attentionCases > attention.length ? <a href="/portal/cases?view=active">View all active cases</a> : null}

@@ -211,6 +211,32 @@ export default async function RecoveryVisualPage({
       </>
     )
   }
+  if (state === "setup") {
+    const setup = row({
+      reference: "RV-26-QATEST",
+      caseType: "REVIEW_PROTECTION",
+      serviceTrack: "MANAGED",
+      businessName: "North Harbour Clinic",
+      locationName: "High Street",
+      workStage: "AUTHORIZATION_REQUIRED",
+      attentionItems: [],
+    })
+    return (
+      <>
+        <p className="ty-fine">Sample for layout review. Not a customer record.</p>
+        <PortalHome
+          dashboard={{
+            summary: { activeCases: 1, attentionCases: 0, previousCases: 0 },
+            attentionCases: [],
+            recentCases: [setup],
+          }}
+          accountName="Alex Morgan"
+          amountDue={amountDueTodayFromPayments({ cases: [managedAccepted("RV-26-QATEST", "North Harbour Clinic", "Managed Review")] })}
+          context="Recovery & Review Support / Dashboard"
+        />
+      </>
+    )
+  }
   if (state === "evidence") {
     return (
       <>

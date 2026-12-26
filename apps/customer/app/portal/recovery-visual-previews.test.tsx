@@ -8,9 +8,14 @@ import { describe, expect, it, vi } from "vitest"
 import { PortalHome } from "./portal-home"
 import { CaseWorkspace } from "./cases/[reference]/case-workspace"
 import { ActionClient } from "../action/[actionId]/action-client"
+import { PermissionsView } from "./permissions/permissions-view"
+import { PaymentsView } from "./payments/payments-view"
 import type { CustomerCaseRow } from "@/lib/portal/cases/parse"
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
 
 const OUT = "/opt/cursor/artifacts/profilerelaunch-recovery-previews"
 const css = [
@@ -123,6 +128,80 @@ describe("Recovery visual previews", () => {
     }
     writeFileSync(`${OUT}/dashboard-1440-zoom200.html`, page("dashboard", 1440, dashboard, 2))
     writeFileSync(`${OUT}/workspace-1440-zoom200.html`, page("workspace", 1440, workspace, 2))
+
+    const serviceSetup = renderToStaticMarkup(
+      <PortalHome
+        dashboard={{
+          summary: { activeCases: 1, attentionCases: 0, previousCases: 0 },
+          attentionCases: [],
+          recentCases: [row({
+            reference: "RV-26-QATEST",
+            caseType: "REVIEW_PROTECTION",
+            serviceTrack: "MANAGED",
+            businessName: "North Harbour Clinic",
+            workStage: "AUTHORIZATION_REQUIRED",
+            attentionItems: [],
+          })],
+        }}
+        accountName="Alex Morgan"
+        amountDue={{ amount: "£0.00", due: false, known: true }}
+      />,
+    )
+    expect(serviceSetup).toContain("We&#x27;re setting up your service")
+    expect(serviceSetup).not.toContain("We&#x27;re working on your case")
+    expect(serviceSetup).toContain("Amount due today")
+    expect(serviceSetup).toContain("Completed cases")
+
+    const permissions = renderToStaticMarkup(
+      <PermissionsView page={{
+        cases: [row({
+          reference: "RV-26-QATEST",
+          caseType: "REVIEW_PROTECTION",
+          serviceTrack: "MANAGED",
+          businessName: "North Harbour Clinic",
+          workStage: "AUTHORIZATION_REQUIRED",
+          attentionItems: [],
+        })],
+        nextCursor: null,
+      }} />,
+    )
+    expect(permissions).toContain("Google Manager access")
+    expect(permissions).toContain("Waiting for ProfileRelaunch")
+
+    const payments = renderToStaticMarkup(
+      <PaymentsView cases={[{
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+        orders: [{
+          orderRef: "SO-26-QATEST",
+          serviceName: "Managed Review",
+          amountMinor: 14900,
+          currency: "GBP",
+          taxBehaviour: "NOT_APPLICABLE",
+          taxAmountMinor: 0,
+          paymentModel: "SUCCESS_FEE",
+          paymentMethodSaved: false,
+          consent: { recorded: true, text: null },
+          consentOfferText: null,
+          obligations: [],
+          receipts: [],
+        }],
+        actions: [],
+      }]} focused={false} />,
+    )
+    expect(payments).toContain("Amount due today")
+    expect(payments).toContain("Agreed conditional success fee")
+    expect(payments).not.toContain("ORDER TOTAL")
+
+    for (const width of widths) {
+      writeFileSync(`${OUT}/service-setup-${width}.html`, page("service-setup", width, serviceSetup))
+      writeFileSync(`${OUT}/permissions-${width}.html`, page("permissions", width, permissions))
+      writeFileSync(`${OUT}/payments-success-fee-${width}.html`, page("payments-success-fee", width, payments))
+    }
+    writeFileSync(`${OUT}/service-setup-1440-zoom200.html`, page("service-setup", 1440, serviceSetup, 2))
+    writeFileSync(`${OUT}/permissions-390.html`, page("permissions", 390, permissions))
 
     const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     const otp = render(<ActionClient actionId={actionId} preview={{ phase: "otp", otpSent: true, maskedEmail: "a***@example.com" }} />)

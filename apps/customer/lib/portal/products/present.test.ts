@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { CustomerCaseRow, CustomerDashboard } from "@/lib/portal/cases/parse"
 import type { OnboardingRequestView } from "@/lib/portal/onboarding/types"
+import { DUAL_PRODUCT_DEV_FIXTURE } from "./dual-product-fixture"
 import { presentProducts, type ProductCard, type ProductKey, type ProductSources } from "./present"
 
 const submittedAt = "2026-10-08T12:00:00.000Z"
@@ -752,6 +753,27 @@ describe("product launcher", () => {
       { label: "Open dashboard", href: "/portal/telloya", kind: "open_workspace" },
     ])
     expect(tile(open, "telloya").context).not.toMatch(/Service setup/i)
+
+    const dualProduct = presentProducts(sources({
+      recovery: { status: "ready", dashboard: dashboard() },
+      commercial: {
+        reads: { telloya: "ok", guard: "ok" },
+        businesses: [{
+          businessName: DUAL_PRODUCT_DEV_FIXTURE.businessName,
+          telloya: { status: "active", locations: [{ locationName: "High Street", status: "active", nextStep: null }] },
+          guard: { status: "not_subscribed", locations: [] },
+        }],
+      },
+    }))
+    expect(tile(dualProduct, "recovery").group).toBe("yours")
+    expect(tile(dualProduct, "recovery").actions).toEqual([openRecovery])
+    expect(tile(dualProduct, "telloya").group).toBe("yours")
+    expect(tile(dualProduct, "telloya").actions).toEqual([
+      { label: "Open dashboard", href: "/portal/telloya", kind: "open_workspace" },
+    ])
+    expect(tile(dualProduct, "guard").group).toBe("explore")
+    expect(labels(tile(dualProduct, "guard"))).not.toContain("Open dashboard")
+    expect(text(dualProduct)).not.toMatch(/Not subscribed/)
 
     const named = presentProducts(sources({
       commercial: {

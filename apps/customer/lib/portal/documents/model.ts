@@ -19,7 +19,7 @@ export function evidenceStateLabel(state: EvidenceState): string {
 export function documentContext(item: PortalCaseContext): string {
   const parts = [caseTypeLabel(item.caseType), item.businessName]
   if (item.locationName) parts.push(item.locationName)
-  const service = serviceLabel(item.serviceTrack)
+  const service = serviceLabel(item.serviceTrack, item.caseType)
   if (service) parts.push(service)
   return parts.join(" · ")
 }

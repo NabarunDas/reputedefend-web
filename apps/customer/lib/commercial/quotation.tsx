@@ -27,8 +27,16 @@ export function CustomerQuotation({
   const quotation = presentCustomerQuotation(input)
   const HeadingTag = sectionHeading
   const DetailTag = sectionHeading === "h2" ? "h3" : "h4"
+  const managed = input.paymentModel === "SUCCESS_FEE"
   return (
     <div className="quotation">
+      {managed ? (
+        <div className="quotation-commercial">
+          <p className="quotation-price recovery-amount-zero">Amount due today £0.00</p>
+          <p>Success fee {quotation.total}, payable only after the contractually defined and verified successful outcome.</p>
+          <p>No automatic card charge. No upfront payment or invoice.</p>
+        </div>
+      ) : null}
       <div className="quotation-summary">
         <dl className="quotation-facts">
           {businessName ? <div><dt>Business</dt><dd>{businessName}</dd></div> : null}

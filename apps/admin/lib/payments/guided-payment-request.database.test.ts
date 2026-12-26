@@ -333,7 +333,7 @@ describe("guided payment-request queue", () => {
     expect(queued.rendered?.buttonLabel).toBe("Pay £79.20 securely")
     expect(queued.result).toMatchObject({ status: "success", reusedAction: true, actionId: discounted.paymentAction })
     const stored = await db.query<{ body_text: string }>("select body_text from public.communications where id = $1", [queued.result.id])
-    expect(stored.rows[0].body_text).toContain("Amount: £79.20 GBP")
+    expect(stored.rows[0].body_text).toContain("Pay today: £79.20 GBP")
     expect(stored.rows[0].body_text).toContain("Pay £79.20 securely")
     expect(stored.rows[0].body_text).toContain("simply reply to this email")
     expect(stored.rows[0].body_text).not.toContain("£99.00")

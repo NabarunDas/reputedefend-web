@@ -26,6 +26,9 @@ describe("evidence request email", () => {
     ])
     expect(evidenceDocumentItems("Other evidence")).toBeNull()
     expect(evidenceDocumentItems("Shop licence; Other evidence")).toBeNull()
+    expect(evidenceDocumentItems("Shop licence — The notice Google sent about the suspension.")).toEqual([
+      "Shop licence — The notice Google sent about the suspension.",
+    ])
 
     const one = composeEvidenceRequestEmail({ caseRef: "PR-1042", documents: ["Shop licence"], uploadUrl: upload })
     const several = composeEvidenceRequestEmail({

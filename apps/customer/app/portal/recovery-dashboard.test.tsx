@@ -5,6 +5,7 @@ const hub = vi.hoisted(() => vi.fn(() => false))
 const session = vi.hoisted(() => vi.fn(async () => null as { customerId: string } | null))
 const loadDashboard = vi.hoisted(() => vi.fn())
 const loadDocuments = vi.hoisted(() => vi.fn())
+const loadPayments = vi.hoisted(() => vi.fn())
 const loadName = vi.hoisted(() => vi.fn(async () => "Ada Okonkwo"))
 
 vi.mock("next/navigation", () => ({
@@ -15,6 +16,7 @@ vi.mock("@/lib/portal/products-hub", () => ({ productsHubEnabled: hub }))
 vi.mock("@/lib/portal/session", () => ({ getPortalSession: session }))
 vi.mock("@/lib/portal/cases/queries", () => ({ loadCustomerDashboard: loadDashboard }))
 vi.mock("@/lib/portal/documents/queries", () => ({ loadCustomerDocuments: loadDocuments }))
+vi.mock("@/lib/portal/payments/queries", () => ({ loadCustomerPayments: loadPayments }))
 vi.mock("@/lib/portal/account/header", () => ({ loadPortalHeaderName: loadName }))
 
 const readyDashboard = {
@@ -53,6 +55,7 @@ describe("Recovery dashboard pack loading", () => {
     session.mockReset().mockResolvedValue({ customerId: "customer-1" })
     loadDashboard.mockReset().mockResolvedValue(readyDashboard)
     loadDocuments.mockReset().mockResolvedValue(documentsReady())
+    loadPayments.mockReset().mockResolvedValue({ status: "ready", payments: { cases: [] } })
     loadName.mockReset().mockResolvedValue("Ada Okonkwo")
   })
 
@@ -123,6 +126,21 @@ describe("Recovery dashboard pack loading", () => {
     hub.mockReturnValue(true)
     const { default: RecoveryPage } = await import("./recovery/page")
     await expect(RecoveryPage()).rejects.toThrow("REDIRECT:/login")
+  })
+
+  it("sends both Recovery routes to login when payments are unauthenticated", async () => {
+    loadPayments.mockResolvedValue({ status: "unauthenticated" })
+    const { default: PortalPage } = await import("./page")
+    await expect(PortalPage()).rejects.toThrow("REDIRECT:/login")
+    hub.mockReturnValue(true)
+    const { default: RecoveryPage } = await import("./recovery/page")
+    await expect(RecoveryPage()).rejects.toThrow("REDIRECT:/login")
+  })
+
+  it("does not infer £0.00 when the payments projection is unavailable", async () => {
+    loadPayments.mockResolvedValue({ status: "unavailable" })
+    const { default: PortalPage } = await import("./page")
+    expect((await PortalPage()).props.amountDue).toEqual({ amount: "—", due: false, known: false })
   })
 
   it("fails closed to an empty pack list when published documents are unavailable", async () => {

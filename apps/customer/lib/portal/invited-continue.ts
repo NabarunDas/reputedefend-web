@@ -22,10 +22,13 @@ const TELLOYA_ENQUIRIES = "/portal/telloya/enquiries"
 const TELLOYA_USAGE = "/portal/telloya/usage"
 const SETUP_HOME = "/portal/onboarding/setup"
 const PAYMENTS_HOME = "/portal/payments"
+const RECOVERY_HOME = "/portal/recovery"
+const CASE_REF = /^(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
+const CASE_CONTINUE = /^\/portal\/cases\/((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})(?:\/(service|payments|documents))?$/
 const SETUP_CONNECTION = /^\/portal\/onboarding\/setup\/(VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})\/connection$/
 const SETUP_RECEPTIONIST = /^\/portal\/onboarding\/setup\/(VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})\/receptionist$/
 const ENQUIRY_SELECTOR = /^te-[0-9a-f]{64}$/
-const CONTINUE_TOKEN = /^(?:VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}|te-[0-9a-f]{64}|telloya(?:-(?:calls|enquiries|usage))?|payments|setup(?:-(?:conn|rx)-VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})?)$/
+const CONTINUE_TOKEN = /^(?:VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6}|te-[0-9a-f]{64}|telloya(?:-(?:calls|enquiries|usage))?|payments|setup(?:-(?:conn|rx)-VC-[0-9]{2}-[A-HJ-NP-Z2-9]{6})?|recovery|case-(?:(?:svc|pay|doc)-)?(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})$/
 
 export type PortalContinueKind =
   | "offer"
@@ -33,6 +36,8 @@ export type PortalContinueKind =
   | "telloya"
   | "setup"
   | "payments"
+  | "recovery"
+  | "case"
 
 export type PortalContinueToken = {
   kind: PortalContinueKind
@@ -51,7 +56,9 @@ export function invitedContinuePath(value: unknown): string {
   if (value === TELLOYA_HOME || value === TELLOYA_CALLS || value === TELLOYA_ENQUIRIES || value === TELLOYA_USAGE) {
     return value
   }
-  if (value === SETUP_HOME || value === PAYMENTS_HOME) return value
+  if (value === SETUP_HOME || value === PAYMENTS_HOME || value === RECOVERY_HOME) return value
+  const casePath = CASE_CONTINUE.exec(value)
+  if (casePath && CASE_REF.test(casePath[1])) return value
   const offer = OFFER_CONTINUE.exec(value)
   if (offer && OFFER_REF.test(offer[1])) return value
   const enquiry = ENQUIRY_CONTINUE.exec(value)
@@ -84,6 +91,15 @@ export function portalContinueTokenFromPath(pathname: string): string | null {
   if (pathname === TELLOYA_ENQUIRIES) return "telloya-enquiries"
   if (pathname === TELLOYA_USAGE) return "telloya-usage"
   if (pathname === PAYMENTS_HOME) return "payments"
+  if (pathname === RECOVERY_HOME) return "recovery"
+  const casePath = CASE_CONTINUE.exec(pathname)
+  if (casePath && CASE_REF.test(casePath[1])) {
+    const suffix = casePath[2]
+    if (suffix === "service") return `case-svc-${casePath[1]}`
+    if (suffix === "payments") return `case-pay-${casePath[1]}`
+    if (suffix === "documents") return `case-doc-${casePath[1]}`
+    return `case-${casePath[1]}`
+  }
   if (pathname === SETUP_HOME) return "setup"
   const connection = SETUP_CONNECTION.exec(pathname)
   if (connection && OFFER_REF.test(connection[1])) return `setup-conn-${connection[1]}`
@@ -105,6 +121,24 @@ export function parsePortalContinueToken(value: unknown): PortalContinueToken | 
   if (value === "telloya-enquiries") return { kind: "telloya", value, path: TELLOYA_ENQUIRIES }
   if (value === "telloya-usage") return { kind: "telloya", value, path: TELLOYA_USAGE }
   if (value === "payments") return { kind: "payments", value, path: PAYMENTS_HOME }
+  if (value === "recovery") return { kind: "recovery", value, path: RECOVERY_HOME }
+  if (value.startsWith("case-")) {
+    const rest = value.slice("case-".length)
+    let suffix = ""
+    let ref = rest
+    if (rest.startsWith("svc-")) {
+      suffix = "service"
+      ref = rest.slice("svc-".length)
+    } else if (rest.startsWith("pay-")) {
+      suffix = "payments"
+      ref = rest.slice("pay-".length)
+    } else if (rest.startsWith("doc-")) {
+      suffix = "documents"
+      ref = rest.slice("doc-".length)
+    }
+    if (!CASE_REF.test(ref)) return null
+    return { kind: "case", value, path: suffix ? `/portal/cases/${ref}/${suffix}` : `/portal/cases/${ref}` }
+  }
   if (value === "setup") return { kind: "setup", value, path: SETUP_HOME }
   if (value.startsWith("setup-conn-")) {
     const ref = value.slice("setup-conn-".length)
@@ -142,6 +176,12 @@ export function invitedContinueFromInvitation(
  * `unavailable` without `service_not_active` includes read_failed before a
  * tenant match, so it is not treated as owned.
  */
+/** A case continue token may only resume when the case RPC proves ownership. */
+export function caseOwned(row: unknown): boolean {
+  if (!row || typeof row !== "object") return false
+  return (row as { found?: unknown }).found === true
+}
+
 export function enquiryOwned(row: unknown): boolean {
   if (!row || typeof row !== "object") return false
   const payload = row as Record<string, unknown>

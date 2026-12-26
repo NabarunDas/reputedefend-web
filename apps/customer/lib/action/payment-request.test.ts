@@ -99,7 +99,7 @@ describe("quotation acceptance payment request", () => {
     expect(payload.bodyText).toContain("Service order: SO-26-ABCDEF")
     expect(payload.bodyText).toContain("Business: North Bakery")
     expect(payload.bodyText).toContain("Case reference: PR-26-ABCDEF")
-    expect(payload.bodyText).toContain("Amount: £99.00 GBP")
+    expect(payload.bodyText).toContain("Pay today: £99.00 GBP")
     expect(payload.bodyText).toContain("Pay £99.00 securely")
     expect(payload.bodyText).toContain(`${origin}/portal/cases/PR-26-ABCDEF/payments`)
     expect(payload.bodyText).toContain("Opening this email does not start a card payment.")

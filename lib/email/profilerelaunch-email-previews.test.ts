@@ -118,6 +118,48 @@ describe("ProfileRelaunch customer email previews", () => {
         })(),
       },
       {
+        slug: "quotation-managed-review",
+        ...(() => {
+          const rendered = renderQuotationOffer({
+            publicRef: "QT-26-CJURDT",
+            caseRef: "RV-26-KVCR8E",
+            serviceName: "Managed Review",
+            amountMinor: 14900,
+            currency: "GBP",
+            paymentModel: "SUCCESS_FEE",
+            taxBehaviour: "NOT_APPLICABLE",
+            scope: "We prepare and manage your review case.\nWe carry out authorised case work on your behalf.\nWe verify the agreed outcome.",
+            exclusions: "Guaranteed removal — Google makes the final decision.\nGuided service or Relaunch Guard monitoring.",
+            validUntil: "2027-01-25T12:00:00.000Z",
+            actionUrl,
+            replyTo,
+            introduction: "Hi Alex,\n\nWe've prepared your Managed Review quotation.",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "quotation-managed-relaunch-discounted",
+        ...(() => {
+          const rendered = renderQuotationOffer({
+            publicRef: "QT-26-DISC01",
+            caseRef: "PR-26-ABCDEF",
+            serviceName: "Managed Relaunch",
+            amountMinor: 19900,
+            currency: "GBP",
+            paymentModel: "SUCCESS_FEE",
+            taxBehaviour: "NOT_APPLICABLE",
+            scope: "Restore this listing after a verified outcome.\nCustom evidence pack for this location.",
+            exclusions: "Google decisions stay outside this quotation.",
+            validUntil: "2027-01-25T12:00:00.000Z",
+            actionUrl,
+            replyTo,
+            introduction: "Hi Alex,\n\nWe've prepared your Managed Relaunch quotation with a customised fee.",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
         slug: "payment-request",
         ...(() => {
           const rendered = renderPaymentRequest({
@@ -244,9 +286,20 @@ describe("ProfileRelaunch customer email previews", () => {
         expect(sample.html).toContain('bgcolor="#10261F"')
         expect(sample.html).toContain("ProfileRelaunch")
       }
+      if (sample.slug.startsWith("quotation-managed")) {
+        expect(sample.text).toContain("Pay today: £0.00")
+        expect(sample.text).toContain("Success fee:")
+        expect(sample.text).toContain("Evidence assessment.")
+        expect(sample.html).toContain("Review your quotation")
+        expect(sample.text).not.toContain("Thank you for contacting")
+        expect(sample.text).not.toContain("This quotation is valid until")
+        expect(sample.text).toContain("We've prepared your Managed")
+        expect(sample.text).not.toContain("You authorise us. We manage the case.")
+        expect(sample.html).not.toContain("Review and accept quotation")
+      }
       expect(sample.html).not.toMatch(/<script|javascript:/i)
       writeFileSync(`${OUT}/${sample.slug}-desktop.html`, wrap(sample.slug, sample.html, 600))
       writeFileSync(`${OUT}/${sample.slug}-mobile.html`, wrap(sample.slug, sample.html, 375))
     }
-  })
+  }, 20_000)
 })

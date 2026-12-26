@@ -182,5 +182,5 @@ describe("Telloya customer email previews", () => {
       writeFileSync(`${OUT}/${sample.slug}-desktop.html`, wrap(sample.slug, preview, 600))
       writeFileSync(`${OUT}/${sample.slug}-mobile.html`, wrap(sample.slug, preview, 375))
     }
-  })
+  }, 20_000)
 })

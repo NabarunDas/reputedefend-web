@@ -31,9 +31,12 @@ const actionUrlInText = /https:\/\/[A-Za-z0-9.-]+\/action\/[0-9a-f]{8}-[0-9a-f]{
 export const evidenceRequestSubject = "ProfileRelaunch — Documents needed · Case {case_ref}"
 
 export function evidenceDocumentItems(title: string): string[] | null {
-  const items = title.split("; ").map(item => item.trim()).filter(Boolean)
+  const items = title.split(/\n|; /).map(item => item.trim()).filter(Boolean)
   if (items.length === 0 || items.length > 20) return null
-  if (items.some(item => vagueTitles.has(item.toLowerCase()) || item.length > 200 || /[<>]/.test(item))) return null
+  if (items.some(item => {
+    const heading = (item.split(" — ")[0] ?? item).trim()
+    return vagueTitles.has(heading.toLowerCase()) || vagueTitles.has(item.toLowerCase()) || item.length > 400 || /[<>]/.test(item)
+  })) return null
   return items
 }
 

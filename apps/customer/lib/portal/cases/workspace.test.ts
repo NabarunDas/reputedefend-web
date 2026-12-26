@@ -64,6 +64,12 @@ describe("customer progress presentation", () => {
       "Decision. Upcoming.",
     ])
     expect(progress?.find(step => step.position === "current")?.code).toBe("SERVICE_SETUP")
+    expect(progress?.find(step => step.position === "current")?.ownerLabel).toBe("ProfileRelaunch")
+    expect(presentProgress("UNDER_REVIEW", "EVIDENCE_COLLECTION", { customerMustAct: true })?.find(step => step.position === "current")).toMatchObject({
+      code: "INFORMATION",
+      ownerLabel: "Your step",
+    })
+    expect(presentProgress("UNDER_REVIEW", "EVIDENCE_COLLECTION")?.find(step => step.position === "current")?.ownerLabel).toBe("ProfileRelaunch")
     const source = readFileSync(new URL("./workspace.ts", import.meta.url), "utf8")
     expect(source).toContain("current-position presentation")
     expect(source).toContain("If the authoritative case moves backward")
@@ -399,6 +405,6 @@ describe("case detail rows", () => {
     const closed = presentDetailRows(detail({ closedAt, locationName: "High Street" }))
     expect(closed.map(row => row.term)).toEqual(["Reference", "Business", "Location", "Case", "Arrangement", "Status", "Started", "Closed"])
     expect(closed.find(row => row.term === "Closed")?.value).toBe("8 October 2026")
-    expect(closed.find(row => row.term === "Arrangement")?.value).toBe("Managed service")
+    expect(closed.find(row => row.term === "Arrangement")?.value).toBe("Managed Relaunch")
   })
 })

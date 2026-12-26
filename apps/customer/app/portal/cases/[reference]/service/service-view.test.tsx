@@ -116,7 +116,7 @@ describe("service and permissions", () => {
     expect(screen.getAllByText("PR-26-ABCDEF").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Harbour Bakery").length).toBeGreaterThan(0)
     expect(screen.getAllByText("High Street").length).toBeGreaterThan(0)
-    expect(screen.getByText("Guided service")).toBeTruthy()
+    expect(screen.getByText("Guided Relaunch")).toBeTruthy()
     expect(screen.getByText("QT-26-ABCDEF")).toBeTruthy()
     expect(screen.getAllByText("£299.00").length).toBeGreaterThan(0)
     expect(screen.getByText("Total price, inclusive of any applicable taxes. No additional taxes or mandatory fees charged by ProfileRelaunch.")).toBeTruthy()

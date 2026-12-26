@@ -136,7 +136,7 @@ describe("customer action page", () => {
     fireEvent.click(screen.getByRole("checkbox"))
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ status: "ok" }) })
     fireEvent.click(screen.getByRole("button", { name: "Accept" }))
-    await waitFor(() => expect(screen.getByText("This action is complete.")).toBeTruthy())
+    await waitFor(() => expect(screen.getByText("Service agreement accepted — we will confirm the next step.")).toBeTruthy())
     expect(screen.queryByRole("button", { name: "Send code" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Verify code" })).toBeNull()
     expect(screen.queryByLabelText("Eight-digit code")).toBeNull()
@@ -587,7 +587,7 @@ describe("customer action page", () => {
     fireEvent.click(screen.getByRole("checkbox"))
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ status: "ok" }) })
     fireEvent.click(screen.getByRole("button", { name: "Accept Guard permission" }))
-    await waitFor(() => expect(screen.getByText("This action is complete.")).toBeTruthy())
+    await waitFor(() => expect(screen.getByText("Permission recorded — we will confirm the next step.")).toBeTruthy())
     expect(JSON.stringify(fetchMock.mock.calls.at(-1)?.[1].body)).toContain("GUARD_PERMISSION_V1")
   })
 
@@ -627,7 +627,7 @@ describe("customer action page", () => {
     fireEvent.click(screen.getByRole("checkbox"))
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ status: "ok" }) })
     fireEvent.click(screen.getByRole("button", { name: "Accept monthly billing for this location" }))
-    await waitFor(() => expect(screen.getByText("This action is complete.")).toBeTruthy())
+    await waitFor(() => expect(screen.getByText("Guard billing consent recorded — we will confirm the next step.")).toBeTruthy())
     expect(JSON.stringify(fetchMock.mock.calls.at(-1)?.[1].body)).toContain("GUARD_RECURRING_CONSENT_V1")
   })
 

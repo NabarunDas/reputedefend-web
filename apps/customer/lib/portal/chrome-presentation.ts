@@ -51,6 +51,27 @@ export function isTelloyaAppPath(pathname: string | null): boolean {
     || !!pathname?.startsWith("/portal/onboarding/setup/")
 }
 
+export function isRecoveryAppPath(pathname: string | null): boolean {
+  return pathname === "/portal/recovery"
+    || !!pathname?.startsWith("/portal/recovery/")
+    || pathname === "/portal/cases"
+    || !!pathname?.startsWith("/portal/cases/")
+    || pathname === "/portal/documents"
+    || !!pathname?.startsWith("/portal/documents/")
+    || pathname === "/portal/permissions"
+    || !!pathname?.startsWith("/portal/permissions/")
+}
+
+/** Recovery forest header and compact footer. Shared routes need product=recovery. */
+export function recoveryWorkspaceChrome(
+  pathname: string | null,
+  product: PortalProductContext | null,
+): boolean {
+  if (isRecoveryAppPath(pathname)) return true
+  if (!pathname || !isSharedPortalPath(pathname)) return false
+  return product === "recovery"
+}
+
 export function isTelloyaJourneyPath(pathname: string | null): boolean {
   return pathname === "/portal/onboarding"
     || pathname === "/portal/onboarding/visual"

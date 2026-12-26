@@ -23,6 +23,7 @@ export function EvidenceUploadForm({ reference, selector }: { reference: string;
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   const [error, setError] = useState("")
+  const [chosenName, setChosenName] = useState("")
   const lock = useRef(false)
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -45,6 +46,7 @@ export function EvidenceUploadForm({ reference, selector }: { reference: string;
     lock.current = true
     setBusy(true)
     setError("")
+    setChosenName(chosen.name)
     setStatus("Uploading evidence.")
     try {
       const begun = await fetch("/api/portal/evidence", {
@@ -77,6 +79,7 @@ export function EvidenceUploadForm({ reference, selector }: { reference: string;
         setStatus("")
         return
       }
+      setStatus("Checking the file for security.")
       const finalized = await fetch("/api/portal/evidence", {
         method: "POST",
         headers: {
@@ -108,7 +111,17 @@ export function EvidenceUploadForm({ reference, selector }: { reference: string;
     <form className="evidence-upload" onSubmit={onSubmit}>
       <p id={hintId}>{UPLOAD_CONSTRAINTS}</p>
       <label htmlFor={inputId}>Choose a file</label>
-      <input id={inputId} name="evidence" type="file" accept={allowedFileAccept} aria-describedby={hintId} disabled={busy} required />
+      <input
+        id={inputId}
+        name="evidence"
+        type="file"
+        accept={allowedFileAccept}
+        aria-describedby={hintId}
+        disabled={busy}
+        required
+        onChange={event => setChosenName(event.currentTarget.files?.[0]?.name ?? "")}
+      />
+      {chosenName ? <p className="evidence-upload-file">Selected: {chosenName}</p> : null}
       <button type="submit" disabled={busy}>{busy ? "Uploading evidence" : "Upload evidence"}</button>
       {status ? <p role="status">{status}</p> : null}
       {error ? <p role="alert">{error}</p> : null}

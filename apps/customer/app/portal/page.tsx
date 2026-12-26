@@ -21,6 +21,7 @@ export default async function PortalPage() {
       dashboard={home.dashboard}
       accountName={home.accountName}
       publishedPackRefs={home.publishedPackRefs}
+      amountDue={home.amountDue}
     />
   )
 }

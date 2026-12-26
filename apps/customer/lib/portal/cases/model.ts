@@ -85,9 +85,17 @@ export function caseTypeLabel(caseType: CaseType): string {
   return CASE_TYPE_LABELS[caseType]
 }
 
-export function serviceLabel(track: ServiceTrack): string | null {
-  if (track === "GUIDED") return "Guided service"
-  if (track === "MANAGED") return "Managed service"
+export function serviceLabel(track: ServiceTrack, caseType?: CaseType): string | null {
+  if (track === "GUIDED") {
+    if (caseType === "PROFILE_RECOVERY") return "Guided Relaunch"
+    if (caseType === "REVIEW_PROTECTION") return "Guided Review"
+    return "Guided service"
+  }
+  if (track === "MANAGED") {
+    if (caseType === "PROFILE_RECOVERY") return "Managed Relaunch"
+    if (caseType === "REVIEW_PROTECTION") return "Managed Review"
+    return "Managed service"
+  }
   return null
 }
 
@@ -138,12 +146,19 @@ export function presentAttention(item: AttentionItem, reference?: string): Prese
     }
   }
   if (item.code === "QUOTE_ACCEPTANCE" || item.code === "SERVICE_AGREEMENT" || item.code === "CASE_PERMISSION") {
+    const actionLabel = !destination
+      ? null
+      : item.code === "SERVICE_AGREEMENT"
+        ? `Accept the service agreement for ${destination}`
+        : item.code === "CASE_PERMISSION"
+          ? `Confirm case-management permission for ${destination}`
+          : `Review your service for ${destination}`
     return {
       label: ATTENTION_LABELS[item.code],
       timing: `Available until ${formatPortalDate(item.expiresAt)}`,
       support: PORTAL_SERVICE_SUPPORT[item.code],
       href: destination ? `/portal/cases/${destination}/service` : null,
-      actionLabel: destination ? `Review your service for ${destination}` : null,
+      actionLabel,
     }
   }
   if (item.code === "GUIDED_PAYMENT" || item.code === "MANAGED_PAYMENT_SETUP" || item.code === "PAYMENT_RECOVERY" || item.code === "INVOICE_PAYMENT") {
@@ -182,7 +197,7 @@ export function presentCase(row: CustomerCaseRow): PresentedCase {
   return {
     reference: row.reference,
     caseTypeLabel: caseTypeLabel(row.caseType),
-    serviceLabel: serviceLabel(row.serviceTrack),
+    serviceLabel: serviceLabel(row.serviceTrack, row.caseType),
     businessName: row.businessName,
     locationName: row.locationName,
     state,
@@ -211,6 +226,35 @@ export type DashboardHero = {
   href: string | null
   actionLabel: string | null
   businessName: string | null
+  badge: string | null
+  statusLine: string | null
+  kind: "action" | "setup" | "progress" | "pack" | "closed"
+}
+
+export type AmountDueToday = {
+  amount: string
+  due: boolean
+  known: boolean
+}
+
+/** Amount due is never inferred from attention items. Callers must pass payments data. */
+export function unknownAmountDueToday(): AmountDueToday {
+  return { amount: "—", due: false, known: false }
+}
+
+export function emptyAmountDueToday(): AmountDueToday {
+  return { amount: "£0.00", due: false, known: true }
+}
+
+export function featuredCaseReference(href: string | null | undefined): string | null {
+  return href?.match(/\/portal\/cases\/((?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})(?:\/|$|\?)/)?.[1] ?? null
+}
+
+function productKicker(row: CustomerCaseRow): string {
+  if (row.caseType === "REVIEW_PROTECTION" && row.serviceTrack === "MANAGED") return "Managed Review Protection"
+  if (row.caseType === "PROFILE_RECOVERY" && row.serviceTrack === "MANAGED") return "Managed Profile Recovery"
+  if (row.serviceTrack === "GUIDED") return row.caseType === "REVIEW_PROTECTION" ? "Guided Review" : "Guided Relaunch"
+  return caseTypeLabel(row.caseType)
 }
 
 function packHref(reference: string) {
@@ -254,6 +298,9 @@ function packReadyHero(row: CustomerCaseRow): DashboardHero {
     href: packHref(row.reference),
     actionLabel: "View and download pack",
     businessName: row.businessName,
+    badge: "Pack ready",
+    statusLine: "Your submission pack is ready to download.",
+    kind: "pack",
   }
 }
 
@@ -275,6 +322,9 @@ export function presentDashboardHero(rows: {
       href: step?.href ?? `/portal/cases/${presented.reference}`,
       actionLabel: step?.actionLabel ?? `View case ${presented.reference}`,
       businessName: presented.businessName,
+      badge: "Action needed",
+      statusLine: step?.label ?? "A step is waiting for you.",
+      kind: "action",
     }
   }
   const active = ordered.filter(isActiveCase)
@@ -282,12 +332,15 @@ export function presentDashboardHero(rows: {
   if (activePack) return packReadyHero(activePack)
   if (active[0]) {
     return {
-      eyebrow: "In progress",
-      title: "View case progress",
-      body: "Nothing is needed from you right now. ProfileRelaunch is working on this case.",
+      eyebrow: productKicker(active[0]),
+      title: "We're working on your case",
+      body: "Nothing is needed from you right now. We'll let you know when your next action is ready.",
       href: `/portal/cases/${active[0].reference}`,
       actionLabel: `View case ${active[0].reference}`,
       businessName: active[0].businessName,
+      badge: "In progress",
+      statusLine: "We'll let you know when the next action is ready.",
+      kind: "progress",
     }
   }
   const previous = ordered.filter(row => !isActiveCase(row))
@@ -305,6 +358,9 @@ export function presentDashboardHero(rows: {
       href: `/portal/cases/${historical.reference}`,
       actionLabel: `View case ${historical.reference}`,
       businessName: historical.businessName,
+      badge: complete ? "Completed" : "Closed",
+      statusLine: complete ? "This case is complete." : "This case is no longer active.",
+      kind: "closed",
     }
   }
   return null

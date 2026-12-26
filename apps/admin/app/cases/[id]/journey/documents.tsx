@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { lifecycleLabel } from "@/lib/communications/model"
+import { presentOutboundMailStatus } from "@/lib/communications/model"
 import {
   alreadySaved,
   approvalNotice,
@@ -130,7 +130,8 @@ function EmailDraft({ caseId, documents, replyMailbox }: { caseId: string; docum
   const savedProse = parts.prose
   const dirty = nextSubject.trim() !== savedSubject.trim() || nextMessage.trim() !== savedProse.trim()
   const failed = message.delivery === "Failed" || message.delivery === "Suppressed" || message.delivery.startsWith("Permanently") || message.delivery.startsWith("Temporarily") || message.delivery.startsWith("Bounce") || message.delivery === "Complained"
-  const documentTitle = requirementCoverage(documents).included?.title ?? null
+  const includedRequirement = requirementCoverage(documents).included
+  const documentTitle = includedRequirement?.requestText || includedRequirement?.title || null
   const providerAccepted = message.delivery.startsWith("Accepted by email provider")
   const approvedUnsent = reviewed && message.delivery === "Not sent"
   const sendState = evidenceSendState(documents)
@@ -170,9 +171,9 @@ function EmailDraft({ caseId, documents, replyMailbox }: { caseId: string; docum
   }
   return <section aria-labelledby="journey-email-heading">
     <h3 id="journey-email-heading">{approvedUnsent ? "Approved — Not sent" : draft ? "Email draft" : reviewed ? "Approved email" : "Evidence-request email"}</h3>
-    <p>{draft ? "This is a draft. It has not been approved, and it has not been sent." : approvedUnsent ? "The customer has not been sent this email." : providerAccepted ? "Accepted by email provider. Delivery is not confirmed." : `${lifecycleLabel(message.lifecycle)}. ${message.delivery}.`}</p>
+    <p>{presentOutboundMailStatus({ lifecycle: message.lifecycle, delivery: message.delivery })}</p>
     {failed && <p>This email was not delivered. This page does not send it again.</p>}
-    {message.lifecycle === "QUEUED" && !providerAccepted && <p>This email is waiting. This page does not send another copy.</p>}
+    {message.lifecycle === "QUEUED" && !providerAccepted && message.delivery !== "Delivered" && !failed && <p>This email is waiting. This page does not send another copy.</p>}
     {message.delivery === "Delivered" && <p>Delivery is recorded.</p>}
     {providerAccepted && <p>The email provider accepted the message. That does not confirm the customer received it. This page does not send another copy.</p>}
     <EmailCoverage documents={documents} />

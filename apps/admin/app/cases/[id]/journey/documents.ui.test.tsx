@@ -555,9 +555,32 @@ describe("the step 3 document request", () => {
       requests: [request()],
       history: history("NONE"),
     })} />)
-    expect(screen.getByText("Queued. Not sent.")).toBeInTheDocument()
+    expect(screen.getByText("Queued. Waiting for delivery.")).toBeInTheDocument()
     expect(screen.getByText("This email is waiting. This page does not send another copy.")).toBeInTheDocument()
     expect(screen.queryByText(/Accepted by email provider. Delivery is not confirmed./)).toBeNull()
+  })
+
+  it("does not describe a delivered email as still waiting", () => {
+    render(<DocumentRequestPanel caseId={CASE_ID} documents={documents({
+      requests: [request()],
+      history: {
+        status: "success",
+        complete: true,
+        total: 1,
+        returned: 1,
+        verifiedEmail: "alex@example.com",
+        verifiedEmailSuppressed: false,
+        communications: [communication({
+          lifecycle: "QUEUED",
+          deliveryStatus: "DELIVERED",
+          contentLocked: true,
+          queuedAt: "2026-02-03T00:00:00.000Z",
+          evidenceRequestId: REQUEST_ID,
+        })],
+      },
+    })} />)
+    expect(screen.getByText("Delivery is recorded.")).toBeInTheDocument()
+    expect(screen.queryByText("This email is waiting. This page does not send another copy.")).toBeNull()
   })
 
   it("keeps the public logo inside sandboxed previews for a new draft and an approved email", () => {

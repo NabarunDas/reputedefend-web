@@ -156,7 +156,7 @@ export function quoteStatusLabel(value: string): string {
 
 export function orderStateLabel(value: string): string {
   if (value === "ACCEPTED_AWAITING_PAYMENT") return "Accepted — awaiting later payment"
-  if (value === "ACCEPTED_SUCCESS_FEE") return "Accepted success-fee order"
+  if (value === "ACCEPTED_SUCCESS_FEE") return "Accepted — success fee after verified outcome"
   if (value === "ACCEPTED_RECURRING") return "Accepted recurring Guard order"
   return value
 }

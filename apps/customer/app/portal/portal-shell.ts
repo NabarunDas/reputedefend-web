@@ -45,14 +45,16 @@ export function workspaceHeading(pathname: string, shell: PortalShell): { produc
   }
   if (shell === "recovery") {
     const destination = pathname === "/portal/cases" || pathname.startsWith("/portal/cases/")
-      ? "Cases"
-      : pathname === "/portal/documents" || pathname.startsWith("/portal/documents/")
-        ? "Documents"
-        : pathname === "/portal/messages" || pathname.startsWith("/portal/messages/")
-          ? "Messages"
-          : pathname === "/portal/payments" || pathname.startsWith("/portal/payments/")
-            ? "Payments"
-            : "Dashboard"
+      ? "My cases"
+      : pathname === "/portal/permissions" || pathname.startsWith("/portal/permissions/")
+        ? "Permissions"
+        : pathname === "/portal/documents" || pathname.startsWith("/portal/documents/")
+          ? "Documents"
+          : pathname === "/portal/messages" || pathname.startsWith("/portal/messages/")
+            ? "Messages"
+            : pathname === "/portal/payments" || pathname.startsWith("/portal/payments/")
+              ? "Payments"
+              : "Dashboard"
     return { product: "Recovery & Review Support", destination }
   }
   if (shell === "account") {

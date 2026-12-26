@@ -13,7 +13,10 @@ import type { CustomerCaseRow } from "@/lib/portal/cases/parse"
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 
 const OUT = "/opt/cursor/artifacts/profilerelaunch-recovery-previews"
-const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+const css = [
+  readFileSync(join(process.cwd(), "app/globals.css"), "utf8"),
+  readFileSync(join(process.cwd(), "app/telloya-design.css"), "utf8"),
+].join("\n")
 const submittedAt = "2026-10-08T12:00:00.000Z"
 
 function row(overrides: Partial<CustomerCaseRow> = {}): CustomerCaseRow {
@@ -75,6 +78,27 @@ describe("Recovery visual previews", () => {
         publishedPackRefs={["PR-26-ABCDEF"]}
       />,
     )
+    const setup = renderToStaticMarkup(
+      <PortalHome
+        dashboard={{
+          summary: { activeCases: 1, attentionCases: 1, previousCases: 0 },
+          attentionCases: [row({
+            reference: "RV-26-KVCR8E",
+            caseType: "REVIEW_PROTECTION",
+            serviceTrack: "MANAGED",
+            businessName: "Meadow Test Clinic",
+            locationName: null,
+            attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }],
+          })],
+          recentCases: [],
+        }}
+        accountName="Alex"
+      />,
+    )
+    expect(setup).toContain("Accept your service agreement")
+    expect(setup).toContain("Accept the service agreement for RV-26-KVCR8E")
+    expect(setup).not.toMatch(/We(?:'|&#x27;)ll let you know when your next action is ready/)
+    expect(setup).toContain("Managed Review")
     const workspace = renderToStaticMarkup(
       <CaseWorkspace
         detail={{
@@ -94,6 +118,7 @@ describe("Recovery visual previews", () => {
     const widths = [320, 390, 768, 1024, 1440]
     for (const width of widths) {
       writeFileSync(`${OUT}/dashboard-${width}.html`, page("dashboard", width, dashboard))
+      writeFileSync(`${OUT}/setup-dashboard-${width}.html`, page("setup-dashboard", width, setup))
       writeFileSync(`${OUT}/workspace-${width}.html`, page("workspace", width, workspace))
     }
     writeFileSync(`${OUT}/dashboard-1440-zoom200.html`, page("dashboard", 1440, dashboard, 2))
@@ -110,5 +135,5 @@ describe("Recovery visual previews", () => {
     writeFileSync(`${OUT}/action-invalid-1440.html`, page("action-invalid", 1440, invalid.container.innerHTML))
     otp.unmount()
     invalid.unmount()
-  })
+  }, 20_000)
 })

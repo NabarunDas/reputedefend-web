@@ -7,6 +7,7 @@ import {
   chromeDecisionKey,
   chromeRequestedProduct,
   mergePortalChromeDecision,
+  recoveryWorkspaceChrome,
   telloyaWorkspaceChrome,
   type PortalChromeDecision,
 } from "@/lib/portal/chrome-presentation"
@@ -79,5 +80,10 @@ export function useTelloyaWorkspaceChrome(initial: {
   const entitled = resolvedHere
     ? memory.telloyaEntitled
     : memory.telloyaEntitled || (path === initial.pathname && initial.entitled && !memory.telloyaResolved)
-  return { pathname: path, telloya: telloyaWorkspaceChrome(path, product, entitled) }
+  const telloya = telloyaWorkspaceChrome(path, product, entitled)
+  return {
+    pathname: path,
+    telloya,
+    recovery: !telloya && recoveryWorkspaceChrome(path, product),
+  }
 }

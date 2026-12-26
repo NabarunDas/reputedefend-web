@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { deliveryLabel, queuedEmailNeedsProcessing } from "./model"
+import { deliveryLabel, presentOutboundMailStatus, queuedEmailNeedsProcessing } from "./model"
 
 describe("queued email processing", () => {
   it("offers processing only while delivery still needs a send or retry", () => {
@@ -50,6 +50,21 @@ describe("queued email processing", () => {
       lifecycle: "QUEUED",
       templateKey: "EVIDENCE_REQUEST",
     })).toBe("Not sent")
+    expect(presentOutboundMailStatus({
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      delivery: "Delivered",
+    })).toBe("Delivered.")
+    expect(presentOutboundMailStatus({
+      lifecycle: "QUEUED",
+      deliveryStatus: "NONE",
+      delivery: "Not sent",
+    })).toBe("Queued. Waiting for delivery.")
+    expect(presentOutboundMailStatus({
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      delivery: "Delivered",
+    })).not.toMatch(/Queued/)
     expect(deliveryLabel({
       deliveryStatus: "NONE",
       legacyStatus: null,

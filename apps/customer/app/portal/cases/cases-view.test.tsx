@@ -53,7 +53,7 @@ describe("cases page", () => {
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.getByText("High Street")).toBeTruthy()
     expect(screen.getByText("Action needed")).toBeTruthy()
-    expect(screen.getByText("Guided service")).toBeTruthy()
+    expect(screen.getByText("Guided Relaunch")).toBeTruthy()
     expect(screen.getByText("Started 8 October 2026")).toBeTruthy()
     expect(screen.getByText("Upload evidence")).toBeTruthy()
     expect(screen.getByText("Upload the requested evidence in your customer portal.")).toBeTruthy()

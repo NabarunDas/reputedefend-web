@@ -1606,6 +1606,7 @@ main.customer-main > section .document-list a {
 }
 
 .evidence-upload input[type="file"] { max-width: 100%; }
+.evidence-upload-file { margin: 0; color: var(--muted); font-size: 0.92rem; }
 
 .evidence-upload input:focus-visible,
 .evidence-upload button:focus-visible,
@@ -1684,6 +1685,38 @@ main.customer-main > section .document-list a {
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.2;
+}
+
+.quotation-commercial,
+.quotation-decision {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 14px;
+  background: #e7f4ec;
+}
+
+.quotation-commercial .quotation-price,
+.quotation-commercial .recovery-amount-zero {
+  color: #086846;
+  font-size: 1.45rem;
+}
+
+.quotation-agreement {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line, #dfe6df);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.quotation-agreement summary {
+  cursor: pointer;
+  font-weight: 650;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
 }
 
 .quotation-note {

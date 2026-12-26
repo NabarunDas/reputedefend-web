@@ -169,6 +169,8 @@ describe("guided assessment", () => {
     expect(payload.data.recordVersion).toBe(0)
     expect(payload).not.toHaveProperty("actor")
     expect(document.querySelector("[data-step='ASSESSMENT']")).not.toHaveAttribute("data-state", "COMPLETED")
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Save draft" }).closest("fieldset")).not.toBeDisabled()
   })
 
   it("reviews a stored draft and approves only the stored record version", async () => {

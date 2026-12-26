@@ -33,7 +33,7 @@ export function CustomerFooter({
   const chrome = useTelloyaWorkspaceChrome({ pathname: initialPathname, product: initialProduct, entitled: initialEntitled })
   const pathname = chrome.pathname
   const loginGateway = isLoginGatewayPath(pathname)
-  const compact = loginGateway || chrome.telloya
+  const compact = loginGateway || chrome.telloya || chrome.recovery
   const year = new Date().getFullYear()
 
   if (loginGateway) {

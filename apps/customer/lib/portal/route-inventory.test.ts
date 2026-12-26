@@ -148,6 +148,7 @@ describe("customer portal route inventory", () => {
       "app/portal/portal-nav.tsx",
       "app/portal/product-switch.tsx",
       "app/portal/telloya/telloya-nav.tsx",
+      "app/portal/recovery/recovery-nav.tsx",
     ]
       .map(file => readFileSync(new URL(file, customerRoot), "utf8"))
       .join("\n")

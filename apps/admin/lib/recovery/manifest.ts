@@ -4,7 +4,8 @@
  * Current verified state (2026-12-25): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 191 repository
  * migration versions are applied there through 20261226180000.
- * pendingMigrations() is empty. Hosted ledger count is 192 because of a
+ * A further source-only file 20261226200000 is pending and must not be
+ * applied from this change. Hosted ledger count is 192 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3090,6 +3091,26 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.dev_mail_link_reason_core_v1",
     },
   },
+  {
+    // Source-only pending. CREATE OR REPLACE of quote_offer_snapshot_reason_v1
+    // so concise Managed Review / Managed Relaunch SUCCESS_FEE emails validate
+    // quotation reference, service, contracted price, currency, Pay today vs
+    // success fee, and success conditions in both HTML and plain text. Extra
+    // custom stored lines must appear in both channels. Existing Guided and
+    // previous Managed snapshots remain valid. Do not apply to hosted DEV or
+    // Production from this change.
+    version: "20261226200000",
+    filename: "20261226200000_managed_quote_offer_email_snapshot_v1.sql",
+    step: "Managed quotation email snapshot (source-only)",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "quotation email snapshot",
+      probe: "admin_private.quote_offer_snapshot_reason_v1",
+    },
+  },
 ]
 
 /**
@@ -3102,7 +3123,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-25): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 192 entries, latest applied version
- * `20261226180000`. Repository chain 191 versions. pendingMigrations() is empty.
+ * `20261226180000`. Repository chain 192 versions ending at source-only
+ * `20261226200000`. pendingMigrations() contains
+ * `20261226200000_managed_quote_offer_email_snapshot_v1.sql`. Do not apply
+ * that file from this change.
  * Do not replay 20261226180000. Do not apply it to Production.
  * Extra hosted entry `20261223232003` is DEV-only infrastructure
  * provenance and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.
@@ -3429,6 +3453,7 @@ export {
   CANONICAL_DEV_LEDGER,
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   HISTORICAL_PRODUCTION_HEAD,
+  MANAGED_QUOTE_OFFER_SNAPSHOT,
   RECOVERY_EMAIL_ORIGIN,
   USAGE_SECONDS_METERING,
 } from "./canonical-dev"

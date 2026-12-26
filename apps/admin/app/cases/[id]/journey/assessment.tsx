@@ -25,22 +25,34 @@ function useAssessmentPost() {
   const [message, setMessage] = useState("")
   const key = useRef<string | null>(null)
   async function send(body: unknown) {
-    if (busy || done || uncertain) return
+    const operation = typeof body === "object" && body && "operation" in body
+      ? String((body as { operation?: string }).operation)
+      : ""
+    const latch = operation === "submit_review" || operation === "approve"
+    if (busy || uncertain || (latch && done)) return false
     key.current ||= crypto.randomUUID()
     setBusy(true)
     setMessage("")
     try {
       const response = await postAssessment(key.current, body)
       const result = await response.json() as { message?: string }
-      setMessage(result.message || "Unable to confirm the change.")
       if (response.ok) {
-        setDone(true)
+        if (latch) setDone(true)
+        else key.current = null
+        setMessage(operation === "save_draft"
+          ? (result.message || "Draft saved.")
+          : (result.message || "Unable to confirm the change."))
         router.refresh()
-      } else if (response.status >= 500 || response.status === 409) setUncertain(true)
+        return true
+      }
+      setMessage(result.message || "Unable to confirm the change.")
+      if (response.status >= 500 || response.status === 409) setUncertain(true)
       else key.current = null
+      return false
     } catch {
       setMessage("Uncertain result. Reload before trying again.")
       setUncertain(true)
+      return false
     } finally {
       setBusy(false)
     }
@@ -227,12 +239,13 @@ function AssessmentForm({
       stale: false,
       staleReason: null,
     }
-    await send({
+    const saved = await send({
       caseId,
       version,
       operation: "save_draft",
       data: draftBody(recordVersion, blank, new FormData(event.currentTarget)),
     })
+    if (saved) setDirty(false)
   }
   return <form className="record-form" onSubmit={submit} onChange={() => setDirty(true)}>
     <h3>Assessment draft</h3>

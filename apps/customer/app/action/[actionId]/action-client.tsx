@@ -54,6 +54,24 @@ const BUSINESS_PURPOSE = "I confirm that I am acting for the business named on t
 const MANAGED_FEE = "I acknowledge that the Managed success fee is payable only after documented success, within 14 calendar days of the invoice. No card is charged automatically and the fee is not collected before that documented success."
 const GUARD_FEE = "I authorise monthly billing for Relaunch Guard for this exact location at the accepted monthly amount until cancelled under the agreed cancellation terms. This consent covers only this location and this accepted price. Opening a link or verifying a one-time code is not acceptance."
 
+function completionCopy(operation: string, current: Session | null): string {
+  if (operation === "decline") return "You declined this action."
+  if (operation === "revoke") return "Authorisation withdrawn — we will confirm the next step."
+  if (current?.kind === "QUOTE_ACCEPTANCE") {
+    return current.quote?.paymentModel === "SUCCESS_FEE"
+      ? "Quotation accepted — nothing to pay today."
+      : "Quotation accepted. Payment is a separate step."
+  }
+  if (current?.kind === "AGREEMENT_ACCEPTANCE" && current.agreement?.kind === "CASE_MANAGEMENT_PERMISSION") {
+    return "Permission recorded — we will confirm the next step."
+  }
+  if (current?.kind === "AGREEMENT_ACCEPTANCE") return "Service agreement accepted — we will confirm the next step."
+  if (current?.kind === "GUARD_PERMISSION") return "Permission recorded — we will confirm the next step."
+  if (current?.kind === "GUARD_SUBSCRIPTION_START") return "Guard billing consent recorded — we will confirm the next step."
+  if (current?.kind === "GUARD_PRICE_CHANGE_ACCEPTANCE") return "Price change accepted — we will confirm the next step."
+  return "This action is complete."
+}
+
 function quoteFeeLabel(quote: Quote) {
   if (quote.paymentModel === "SUCCESS_FEE") return MANAGED_FEE
   if (quote.paymentModel === "RECURRING_MONTHLY") return GUARD_FEE
@@ -320,7 +338,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
     })
     if (!response.ok) { setPhase("unavailable"); return }
     setPhase("done")
-    setMessage(operation === "decline" ? "You declined this action." : "This action is complete.")
+    setMessage(completionCopy(operation, session))
   }
   async function subscription(operation: string, extra: Record<string, unknown> = {}) {
     setMessage("")
@@ -547,6 +565,15 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
     return <ActionFrame wide><section className="quotation-page">
       <h1>Your quotation</h1>
       <p>You are here to review this quotation and accept or decline it. Acceptance is not payment.</p>
+      {quote.paymentModel === "SUCCESS_FEE" ? (
+        <div className="quotation-decision">
+          <p><strong>Amount due today £0.00.</strong> The quoted success fee is payable only after the verified outcome. No automatic card charge.</p>
+        </div>
+      ) : (
+        <div className="quotation-decision">
+          <p>Accepting this quotation records your decision. Payment is a separate later step.</p>
+        </div>
+      )}
       <CustomerQuotation
         businessName={session.businessName}
         locationName={session.locationName}
@@ -571,11 +598,14 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
         sectionHeading="h2"
       />
       {agreementReady ? (
-        <PaidServiceAgreementDocument
-          version={quote.commercialAgreementVersion!}
-          hash={quote.commercialAgreementHash!}
-          body={quote.commercialAgreementBody!}
-        />
+        <details className="quotation-agreement">
+          <summary>Full paid-service agreement</summary>
+          <PaidServiceAgreementDocument
+            version={quote.commercialAgreementVersion!}
+            hash={quote.commercialAgreementHash!}
+            body={quote.commercialAgreementBody!}
+          />
+        </details>
       ) : null}
       <div className="button-row quotation-actions">
         {agreementReady ? (

@@ -21,6 +21,7 @@ export default async function RecoveryPage() {
       dashboard={home.dashboard}
       accountName={home.accountName}
       publishedPackRefs={home.publishedPackRefs}
+      amountDue={home.amountDue}
       context="Recovery & Review Support / Dashboard"
     />
   )

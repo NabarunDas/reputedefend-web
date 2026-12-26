@@ -150,7 +150,7 @@ export function renderQuotationOffer(input: {
         { label: "Quotation number", value: publicRef },
         { label: "Service", value: serviceName },
         { label: "Amount", value: amountLabel, emphasize: true },
-        { label: "Payment", value: payment },
+        ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
         { label: "Valid until", value: validUntilLabel },
       ],
     },

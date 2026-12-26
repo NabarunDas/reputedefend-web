@@ -687,7 +687,7 @@ describe("communications outgoing mail SQL", () => {
     })).rejects.toBeInstanceOf(WorkerCrash)
     expect(provider.payloads).toHaveLength(1)
     const original = provider.payloads[0]
-    expect(original.from).toBe("sender-a@example.com")
+    expect(original.from).toBe("ProfileRelaunch <sender-a@example.com>")
     expect(original.text).toContain("#t=")
     const envV2 = {
       JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32),

@@ -93,6 +93,8 @@ beforeAll(async () => {
   const approvedV2 = await rpc("admin_settings_command_v1", [token, key(), "approve_template_draft", { id: evidenceV2.id }, evidenceV2.record_version])
   if (approvedV2?.status !== "success") throw new Error(`version 2 template approval failed: ${JSON.stringify(approvedV2)}`)
   await db.exec(readFileSync(new URL("20261017170000_comms_brand_evidence_request_v3.sql", docs), "utf8"))
+  const originSql = read("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")
+  await db.exec(originSql.split("CREATE OR REPLACE FUNCTION admin_private.dev_mail_link_reason_core_v1")[0])
 }, 180000)
 
 afterAll(async () => { await db.close() })

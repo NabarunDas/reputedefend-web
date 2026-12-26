@@ -22,6 +22,32 @@ function ActionFrame({ children, wide = false }: { children: React.ReactNode; wi
   )
 }
 
+function CaseIdentity({ session }: { session: Session | null }) {
+  if (!session?.caseReference && !session?.businessName) return null
+  return (
+    <p>
+      {[session.caseReference, session.businessName, session.locationName].filter(Boolean).join(" · ")}
+    </p>
+  )
+}
+
+function PortalReturn({ reference }: { reference?: string }) {
+  if (reference) {
+    return (
+      <p className={styles.next}>
+        Next: <a href={`/portal/cases/${reference}`}>open case {reference}</a>
+        {" or "}
+        <a href="/portal">go to your dashboard</a>.
+      </p>
+    )
+  }
+  return (
+    <p className={styles.next}>
+      Next: <a href="/portal">sign in to your customer dashboard</a> if you need to continue.
+    </p>
+  )
+}
+
 const SERVICE_ACCEPTANCE = "I have read and agree to this service agreement and scope."
 const PERMISSION_ACCEPTANCE = "I authorise ProfileRelaunch to carry out the agreed case-management work described in this permission. This is not payment, Google Manager access, or permission to submit."
 const BUSINESS_PURPOSE = "I confirm that I am acting for the business named on this quotation and that I am authorised to bind it for the location on this quotation."
@@ -335,12 +361,15 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
     <p className="eyebrow">Secure action</p>
     <h1>This link is not available</h1>
     <p className="lead">{ACTION_UNAVAILABLE}</p>
-    <p className={styles.next}>Request a new link from ProfileRelaunch, or return to the page that sent you here. Do not reuse an expired code.</p>
+    <p>This happens when a link has expired, already been completed, or is not valid. A new link can be sent if the step is still needed.</p>
+    <p className={styles.next}>Request a new link from ProfileRelaunch if you still need to finish this step. Do not reuse an expired code.</p>
+    <p><a href="/portal">Open your customer dashboard</a></p>
   </section>
   if (phase === "start") return <section className="auth-card" data-phase="start">
     <p className="eyebrow">Secure action</p>
     <h1>Secure action</h1>
     <p className="muted">Checking this link…</p>
+    <p>You opened a secure ProfileRelaunch link. We will ask you to confirm it is you before showing the next step.</p>
   </section>
   if (phase === "otp") {
     const recipient = maskedEmail || "the verified email for this action"
@@ -349,6 +378,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
       <p className="eyebrow">Secure action</p>
       <h1>Confirm it&apos;s you</h1>
       <p className="lead" role="status">{otpSent ? `We sent an eight-digit code to ${recipient}.` : `A one-time code will be sent to ${recipient}.`}</p>
+      <p>You are here to confirm this secure ProfileRelaunch action. After the code is verified, you will see the exact step to complete.</p>
       <p className="auth-note">This code confirms this secure action only. It does not sign you in to the customer portal.</p>
       {!otpSent && <form onSubmit={sendOtp} aria-busy={pending === "send"}>
         {message ? <p id="action-send-error" className="notice-danger" role="alert">{message}</p> : null}
@@ -371,7 +401,13 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
       </>}
     </section>
   }
-  if (phase === "done") return <ActionFrame><section><h1>Secure action</h1><p>{message}</p><p className={styles.next}>You can close this page. If this step continues in the customer portal, sign in there to see the updated case.</p></section></ActionFrame>
+  if (phase === "done") return <ActionFrame><section>
+    <h1>Secure action</h1>
+    <CaseIdentity session={session} />
+    <p>{message}</p>
+    <p>Nothing else is needed on this page.</p>
+    <PortalReturn reference={session?.caseReference} />
+  </section></ActionFrame>
   const agreement = session?.agreement
   const quote = session?.quote
   const paymentDetails = session?.payment
@@ -379,8 +415,10 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
   if (session?.kind === "GUIDED_PAYMENT" && paymentDetails) {
     return <ActionFrame><section>
       <h1>Pay this accepted order</h1>
+      <CaseIdentity session={session} />
       <p>{paymentDetails.orderRef} · {session.caseReference} · {session.businessName}</p>
       <p>Amount due {formatGbp(paymentDetails.amountMinor)} {paymentDetails.currency}. {customerFacingTaxNote(paymentDetails.taxBehaviour)}</p>
+      <p>You are here to pay the accepted Guided amount. After payment, we confirm settlement before it shows as received.</p>
       <p>Payment is due now for this Guided service. Stripe Checkout collects the accepted order amount only.</p>
       <form onSubmit={event => { event.preventDefault(); void payment("start_checkout") }}>
         <button type="submit">Pay securely with Stripe</button>
@@ -508,6 +546,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
     const validUntilLabel = new Date(quote.validUntil).toLocaleString("en-GB", { timeZone: "Europe/London" })
     return <ActionFrame wide><section className="quotation-page">
       <h1>Your quotation</h1>
+      <p>You are here to review this quotation and accept or decline it. Acceptance is not payment.</p>
       <CustomerQuotation
         businessName={session.businessName}
         locationName={session.locationName}
@@ -559,6 +598,8 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
   }
   return <ActionFrame><section>
     <h1>{agreement?.title || "Review this action"}</h1>
+    <CaseIdentity session={session ?? null} />
+    <p>You are here to review and accept or decline this agreement. Opening the link is not acceptance.</p>
     <p>{session?.caseReference} · {session?.businessName}{session?.locationName ? ` · ${session.locationName}` : ""}</p>
     {agreement && <>
       <h2>Agreement</h2>

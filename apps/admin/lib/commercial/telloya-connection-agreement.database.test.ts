@@ -95,10 +95,10 @@ function acceptPayload(offer: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations()).toEqual([])
-  expect(migrationHead.filename).toBe("20261226010000_telloya_usage_seconds_metering_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(true)
-  expect(migrationHead.containsDataChange).toBe(true)
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226180000_profilerelaunch_recovery_email_origin_v1.sql"])
+  expect(migrationHead.filename).toBe("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
   await db.exec(`

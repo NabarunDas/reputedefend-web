@@ -16,7 +16,7 @@ export function GuidedCloseForm({ c }: { c: CaseDetail }) {
     })}
   >
     <p>The completed pack is already available to the customer. Closing records that the Guided preparation is delivered. It does not record a Google decision, and it does not enrol Relaunch Guard.</p>
-    <label>Customer summary<textarea name="summary" required minLength={10} maxLength={2000} /></label>
+    <label>Customer summary<textarea name="summary" required minLength={10} maxLength={2000} /><span className="muted">10–2000 characters.</span></label>
     <Reason name="note" label="Supporting note" />
     <label className="checkbox"><input type="checkbox" required />I reviewed the customer summary. The customer submits this pack to Google. ProfileRelaunch does not.</label>
   </CommandForm>

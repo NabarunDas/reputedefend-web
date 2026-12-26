@@ -112,10 +112,25 @@ export function renderManagedNotice(input: {
   }
   blocks.push({ type: "button", label: button, url: pageUrl })
   blocks.push({ type: "paragraph", text: managedReplySentence })
+  const title = input.variant === "invoice"
+    ? "Your invoice is ready"
+    : input.variant === "complete_paid"
+      ? "Your case is complete"
+      : "An update on your case"
+  const previewText = input.variant === "invoice"
+    ? "Payable within 14 days from the signed-in Customer Portal."
+    : input.variant === "complete_paid"
+      ? "The agreed outcome was checked. This does not enrol Relaunch Guard."
+      : input.variant === "withdrawn"
+        ? "This service has been withdrawn. No success fee is payable."
+        : input.variant === "complete_no_fee"
+          ? "The agreed successful outcome was not shown, so no fee is due."
+          : "This note does not finish the case and it does not create a fee."
   const rendered = renderCustomerEmail({
-    title: input.variant === "invoice" ? "Your invoice is ready" : input.variant === "complete_paid" ? "Your case is complete" : "An update on your case",
+    title,
     blocks,
     caseRef,
+    previewText,
   })
   if (!rendered) return null
   const combined = `${subject}\n${rendered.text}\n${rendered.html}`

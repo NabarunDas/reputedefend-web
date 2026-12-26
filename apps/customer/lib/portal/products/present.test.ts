@@ -8,12 +8,11 @@ const submittedAt = "2026-10-08T12:00:00.000Z"
 const learnMore = { label: "Learn more", href: "https://profilerelaunch.com", kind: "discover" as const }
 const telloyaLearnMore = { label: "Learn more", href: "https://telloya.com", kind: "discover" as const }
 const assessment = { label: "Start an assessment", href: "https://profilerelaunch.com/get-help", kind: "enquire" as const }
-const guardEnquiry = { label: "Enquire about Relaunch Guard", href: "https://profilerelaunch.com/get-help", kind: "enquire" as const }
 const telloyaEmail = { label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com", kind: "enquire" as const }
 const openRecovery = { label: "Open dashboard", href: "/portal/recovery", kind: "open_workspace" as const }
 const openGuard = { label: "Open dashboard", href: "/portal/guard", kind: "open_workspace" as const }
 const exploreRecovery = [learnMore, assessment]
-const exploreGuard = [learnMore, guardEnquiry]
+const exploreGuard: never[] = []
 const exploreTelloya = [telloyaLearnMore, telloyaEmail]
 const trackSetup = { label: "View progress", href: "/portal/onboarding?product=telloya", kind: "track_progress" as const }
 const viewProgress = { label: "View progress", href: "/portal/onboarding?product=telloya", kind: "track_progress" as const }
@@ -160,7 +159,7 @@ describe("product launcher", () => {
     const empty = tile(presentProducts(sources()), "guard")
     expect(empty.group).toBe("explore")
     expect(empty.actions).toEqual(exploreGuard)
-    expect(empty.context).toBeNull()
+    expect(empty.context).toContain("Relaunch Guard monitoring is not open for enrolment yet.")
     expect(empty.statusLabel).toBeUndefined()
 
     const quiet = tile(presentProducts(sources({

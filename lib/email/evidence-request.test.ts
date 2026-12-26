@@ -8,7 +8,7 @@ import {
   evidenceRequestSubject,
   renderEvidenceRequest,
 } from "@/lib/email/evidence-request"
-import { customerEmailLogoUrl } from "@/lib/email/customer-message"
+import { profilerelaunchEmailLogoUrl } from "@/lib/email/profilerelaunch-brand"
 
 const upload = "https://customer.profilerelaunch.com/action/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 const proposalPath = new URL("../../docs/admin/20261017170000_comms_brand_evidence_request_v3.sql", import.meta.url)
@@ -33,10 +33,10 @@ describe("evidence request email", () => {
       documents: ["Shop licence", "Proof of operating location"],
       uploadUrl: upload,
     })
-    expect(one?.subject).toBe("Documents needed — Case PR-1042")
+    expect(one?.subject).toBe("ProfileRelaunch — Documents needed · Case PR-1042")
     for (const message of [one, several]) {
       expect(message?.html).toContain("<ul")
-      expect(message?.html).toContain(customerEmailLogoUrl)
+      expect(message?.html).toContain(profilerelaunchEmailLogoUrl)
       expect(message?.html).toContain(`href="${upload}"`)
       expect(message?.html.match(new RegExp(upload, "g"))).toHaveLength(1)
       expect(message?.text.match(new RegExp(upload, "g"))).toHaveLength(1)
@@ -151,14 +151,14 @@ describe("evidence request email", () => {
     expect(branded?.html.match(/Case reference: PR-1042/g)).toHaveLength(1)
     expect(branded?.text.match(/Case reference: PR-1042/g)).toHaveLength(1)
     expect(branded?.html.match(/For your security/g)).toHaveLength(1)
-    expect(branded?.html.match(/profile-relaunch-logo.png/g)).toHaveLength(1)
+    expect(branded?.html.match(/profile-relaunch-logo-light\.png/g)).toHaveLength(1)
   })
 
   it("matches the unapplied version 3 draft and does not edit version 2", () => {
     const sql = readFileSync(proposalPath, "utf8")
     expect(proposalPath.pathname).not.toContain("/supabase/migrations/")
     expect(sql).toContain("Supporting documents for your ProfileRelaunch enquiry — {case_ref}")
-    expect(evidenceRequestSubject).toBe("Documents needed — Case {case_ref}")
+    expect(evidenceRequestSubject).toBe("ProfileRelaunch — Documents needed · Case {case_ref}")
     const templateBody = sqlBodies(sql).find(body => body.includes("{specific_document}"))
     expect(templateBody).toContain("{upload_url}")
     expect(templateBody).toContain("{case_ref}")

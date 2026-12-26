@@ -42,14 +42,14 @@ describe("Switch product", () => {
     nav.pathname = "/portal/guard"
     const choices: ProductSwitchChoice[] = [
       { key: "recovery", name: "Recovery & Review Support", kind: "contact", action: { label: "Start an assessment", href: "https://profilerelaunch.com/get-help" }, note: null },
-      { key: "guard", name: "Relaunch Guard", kind: "contact", action: { label: "Enquire about Relaunch Guard", href: "https://profilerelaunch.com/get-help" }, note: null },
+      { key: "guard", name: "Relaunch Guard", kind: "pending", note: "Relaunch Guard monitoring is not open for enrolment yet." },
       { key: "telloya", name: "Telloya", kind: "contact", action: { label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com" }, note: "Telloya is not open in your portal yet." },
     ]
     render(<ProductSwitch initial={choices} />)
     fireEvent.click(screen.getByRole("button", { name: "Switch product" }))
     expect(screen.queryByRole("link", { name: "Open dashboard" })).toBeNull()
     expect(screen.getByRole("menuitem", { name: "Start an assessment" })).toHaveAttribute("href", "https://profilerelaunch.com/get-help")
-    expect(screen.getByRole("menuitem", { name: "Enquire about Relaunch Guard" })).toHaveAttribute("href", "https://profilerelaunch.com/get-help")
+    expect(screen.queryByRole("menuitem", { name: "Enquire about Relaunch Guard" })).toBeNull()
     expect(screen.getByRole("menuitem", { name: "Email us about Telloya" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     const guardRow = screen.getByText("Relaunch Guard").closest("li")
     expect(guardRow).toHaveAttribute("aria-current", "true")

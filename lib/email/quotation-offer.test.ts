@@ -33,7 +33,7 @@ describe("quotation offer email", () => {
   it("renders the service amount, scope, button and security wording without a bearer", () => {
     const rendered = offer()
     expect(rendered).not.toBeNull()
-    expect(rendered!.subject).toBe("Your quotation is ready — Case PR-26-CASEAA")
+    expect(rendered!.subject).toBe("ProfileRelaunch — Your quotation is ready · Case PR-26-CASEAA")
     expect(rendered!.text).toContain("Quotation number: QT-26-ABCDEF")
     expect(rendered!.subject).not.toContain("QT-26-ABCDEF")
     expect(rendered!.text).toContain("Amount: £99.00 GBP")
@@ -83,7 +83,7 @@ describe("quotation offer email", () => {
     expect(rendered!.text.match(/inclusive of any applicable taxes/g)).toHaveLength(1)
     expect(rendered!.text.match(/No additional taxes or mandatory fees charged by ProfileRelaunch\./g)).toHaveLength(1)
     expect(rendered!.text).not.toContain("Standard wording version")
-    expect(rendered!.subject).toContain("Case PR-26-CASEAA")
+    expect(rendered!.subject).toContain("PR-26-CASEAA")
     expect(rendered!.text).toContain("Acceptance does not charge your card.")
     expect(canonical.scope).toContain("We prepare it. You submit it.")
   })

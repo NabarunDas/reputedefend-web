@@ -843,6 +843,28 @@ summary { cursor: pointer; }
   max-width: 42rem;
 }
 .pack-status { font-weight: 800; margin: 0 0 .35rem; }
+.pack-stage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 0 0 .85rem;
+  padding: 0;
+  list-style: none;
+}
+.pack-stage-strip li {
+  padding: .3rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 700;
+}
+.pack-stage-strip li.is-done { color: var(--ink); }
+.pack-stage-strip li.is-current {
+  background: var(--forest, #10261F);
+  border-color: var(--forest, #10261F);
+  color: #fff;
+}
 .pack-action-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 .pack-action-row > button { margin: 0; }
 .pack-actions .record-form { margin-top: .35rem; }
@@ -1092,6 +1114,8 @@ summary { cursor: pointer; }
 .journey-upcoming .journey-mark, .journey-upcoming .journey-label { color: var(--muted); }
 .journey-needs-attention { border-left-color: var(--warning); background: #fdf5e6; }
 .journey-needs-attention .journey-mark { color: var(--warning); }
+.journey-not-applicable { border-left-color: var(--line); opacity: .78; }
+.journey-not-applicable .journey-mark, .journey-not-applicable .journey-label { color: var(--muted); }
 .journey-step[aria-current="step"] { box-shadow: inset 0 0 0 1px var(--green); }
 
 .guided-workflow-layout {
@@ -1104,6 +1128,9 @@ summary { cursor: pointer; }
 .guided-nav { grid-area: nav; }
 .guided-workspace { grid-area: workspace; }
 .guided-instruction { margin: .2rem 0 .85rem; font-size: 1.05rem; }
+.guided-brief { display: grid; gap: .65rem; margin: .35rem 0 1rem; }
+.guided-brief dt { font-size: .78rem; font-weight: 700; color: var(--muted); }
+.guided-brief dd { margin: .15rem 0 0; }
 .guided-facts dl { margin-bottom: .85rem; }
 .guided-facts dl.quote-summary {
   display: grid;

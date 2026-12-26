@@ -1,11 +1,10 @@
 import {
   brandAssets,
   brandColors,
-  brandName,
   brandSiteUrl,
-  brandTagline,
   logoSize,
 } from "../brand"
+import { profilerelaunchCustomerEmailBrand } from "./profilerelaunch-brand"
 
 const EMAIL_LOGO_WIDTH = 180
 const EMAIL_LOGO_HEIGHT = Math.round((EMAIL_LOGO_WIDTH * logoSize.height) / logoSize.width)
@@ -216,16 +215,7 @@ function blockHtml(block: CustomerEmailBlock, colors: CustomerEmailBrandColors):
  */
 export function renderCustomerEmail(content: CustomerEmailContent): { html: string; text: string } | null {
   if (!safeText(content.title)) return null
-  const effectiveBrand = content.brand || {
-    name: brandName,
-    tagline: brandTagline,
-    siteUrl: brandSiteUrl,
-    logoUrl: customerEmailLogoUrl,
-    logoWidth: EMAIL_LOGO_WIDTH,
-    logoHeight: EMAIL_LOGO_HEIGHT,
-    referenceLabel: "Case reference",
-    headerTone: "light" as const,
-  }
+  const effectiveBrand = content.brand || profilerelaunchCustomerEmailBrand()
   const colors = resolveColors(effectiveBrand)
   const textBlocks: string[] = []
   const htmlBlocks: string[] = []

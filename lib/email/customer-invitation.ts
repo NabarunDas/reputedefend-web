@@ -15,6 +15,7 @@ export function composeCustomerInvitationEmail(input: {
   if (reference && !referencePattern.test(reference)) return null
   const rendered = renderCustomerEmail({
     title: "Your Customer Portal invitation",
+    previewText: "This invitation does not start a subscription or take a payment.",
     blocks: [
       { type: "paragraph", text: "Telloya — a ProfileRelaunch company has invited you to the Customer Portal." },
       {

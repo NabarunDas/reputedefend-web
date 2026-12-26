@@ -3,6 +3,40 @@ import { useRef, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { emailReadiness, screeningContradictsRecord, screeningFieldDefaults, type JourneyIntakeBrief } from "@/lib/case-journey/intake"
 
+export function CountedTextarea({
+  name,
+  required,
+  minLength,
+  maxLength,
+  rows,
+  label,
+  defaultValue,
+}: {
+  name: string
+  required?: boolean
+  minLength?: number
+  maxLength: number
+  rows: number
+  label: string
+  defaultValue?: string
+}) {
+  const [count, setCount] = useState(defaultValue?.length ?? 0)
+  return (
+    <label>{label}
+      <textarea
+        name={name}
+        required={required}
+        minLength={minLength}
+        maxLength={maxLength}
+        rows={rows}
+        defaultValue={defaultValue}
+        onChange={event => setCount(event.currentTarget.value.length)}
+      />
+      <span className="muted">{count}/{maxLength} characters{minLength ? ` · at least ${minLength}` : ""}.</span>
+    </label>
+  )
+}
+
 function postDecision(key: string, body: unknown) {
   return fetch("/api/cases/journey", {
     method: "POST",
@@ -237,9 +271,7 @@ export function IntakeReviewForm({ caseId, version }: { caseId: string; version:
       <label>Next action if the enquiry is incomplete
         <input name="nextAction" maxLength={200} />
       </label>
-      <label>Note for the case history
-        <textarea name="note" required minLength={10} maxLength={1000} rows={3} />
-      </label>
+      <CountedTextarea name="note" required minLength={10} maxLength={1000} rows={3} label="Note for the case history" />
       <button type="submit">{busy ? "Saving…" : "Record the intake review"}</button>
     </fieldset>
     {message && <p role="status">{message}</p>}
@@ -326,12 +358,8 @@ export function VerificationForm({
         ? <p>Choose accessible, or suspended, missing or inaccessible. “Not supplied” needs escalation.</p>
         : null}
       <label className="checkbox"><input type="checkbox" name="discrepancy" value="yes" /> The business details conflict and need escalation</label>
-      <label>Reason
-        <textarea name="reason" required minLength={10} maxLength={1000} rows={3} />
-      </label>
-      <label>Note for the case history
-        <textarea name="note" required minLength={10} maxLength={1000} rows={3} />
-      </label>
+      <CountedTextarea name="reason" required minLength={10} maxLength={1000} rows={3} label="Reason" />
+      <CountedTextarea name="note" required minLength={10} maxLength={1000} rows={3} label="Note for the case history" />
       <button type="submit">{busy ? "Saving…" : "Record the screening decision"}</button>
     </fieldset>
     {warning && <p role="status">{warning}</p>}

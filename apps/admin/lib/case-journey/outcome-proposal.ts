@@ -135,6 +135,24 @@ function recordedAfterReopen(outcome: string, summary: string, events: readonly 
  * It does not mean the migration has been applied. Omitted events do not
  * prove a post-reopen record.
  */
+/**
+ * Guided fulfilment close stores a customer summary and no Google outcome.
+ * That is a coherent closed record, not a historical missing outcome.
+ */
+export function guidedFulfilmentClosed(input: {
+  serviceTrack?: string
+  status: string
+  stage: string
+  outcome: string | null
+  summary: string
+}): boolean {
+  return input.serviceTrack === "GUIDED"
+    && input.status === "CLOSED"
+    && input.stage === "FINISHED"
+    && !input.outcome
+    && summaryOk(input.summary)
+}
+
 export function readStoredOutcome(input: {
   caseType: string
   stage: string
@@ -143,9 +161,13 @@ export function readStoredOutcome(input: {
   summary: string
   reopened: boolean
   events?: readonly OutcomeProofEvent[] | null
+  serviceTrack?: string
 }): StoredOutcomeReading {
   const closed = input.status === "CLOSED" || input.status === "CANCELLED"
-  if (!input.outcome) return closed ? "conflict" : "absent"
+  if (!input.outcome) {
+    if (guidedFulfilmentClosed(input)) return "closed"
+    return closed ? "conflict" : "absent"
+  }
   if (!allowedOutcomes(input.caseType)?.includes(input.outcome)) return "conflict"
   if (closed) {
     const withdrawn = input.outcome === "WITHDRAWN"
@@ -175,11 +197,26 @@ export function coherentTerminalClosure(input: {
   serviceTrack?: string
 }): boolean {
   if (!summaryOk(input.summary)) return false
-  if (
-    input.serviceTrack === "GUIDED"
-    && input.status === "CLOSED"
-    && input.stage === "FINISHED"
-    && !input.outcome
-  ) return true
   return readStoredOutcome({ ...input, reopened: false }) === "closed"
+}
+
+/** Operator-facing closure label. Guided preparation is not a Google outcome. */
+export function recordedClosureLabel(input: {
+  outcomeLabel: string | null
+  serviceTrack?: string
+  status?: string
+  stage?: string
+  summary?: string
+}): string {
+  if (input.outcomeLabel) return input.outcomeLabel
+  if (guidedFulfilmentClosed({
+    serviceTrack: input.serviceTrack,
+    status: input.status ?? "",
+    stage: input.stage ?? "",
+    outcome: null,
+    summary: input.summary ?? "",
+  })) {
+    return "Guided preparation delivered"
+  }
+  return "Historical closure — outcome not recorded"
 }

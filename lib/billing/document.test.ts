@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { billingPdfText, buildBillingPdf } from "./document-pdf"
-import { BillingDocumentError, billingComparableLines, buildBillingDocument, sellerFromLegalIdentity } from "./document"
+import { BillingDocumentError, billingComparableLines, billingTestLane, buildBillingDocument, sellerFromLegalIdentity } from "./document"
 import { creditNoteDocument, invoiceDocument, paymentReceiptDocument, quotationDocument } from "./recorded"
 
 const logo = readFileSync(new URL("../../apps/customer/public/brand/profile-relaunch-logo.png", import.meta.url))
@@ -69,6 +69,7 @@ describe("shared billing documents", () => {
       expect(text).toContain("Not a VAT invoice.")
       expect(text).not.toContain("VAT number")
       expect(text).not.toContain("Save as PDF")
+      expect(text).not.toContain("DEV / TEST TRANSACTION")
       expect(text).toContain("Page 1 of 1")
     }
     const guard = paid("Relaunch Guard", 999, "RG-26-GUARDA", { paymentModel: "RECURRING_MONTHLY", ...period, coveredLocation: "High Street" })
@@ -422,5 +423,18 @@ describe("shared billing documents", () => {
     expect(longText).not.toContain("Page 1 of 1")
     expect(longText).toContain("Warehouse")
     expect(longText).toContain("Invoice details")
+  })
+
+  it("marks only an explicit non-production lane", () => {
+    expect(billingTestLane({ env: {} })).toBe(false)
+    expect(billingTestLane({ env: { VERCEL_ENV: "production" } })).toBe(false)
+    expect(billingTestLane({ env: { VERCEL_ENV: "preview" } })).toBe(true)
+    expect(billingTestLane({ env: { VERCEL_ENV: "development" } })).toBe(true)
+    const production = paid("Guided Relaunch", 9900, "RC-26-LIVE01", { paymentModel: "UPFRONT" })
+    expect(pdfText(production!)).not.toContain("DEV / TEST TRANSACTION")
+    const marked = paid("Guided Relaunch", 9900, "RC-26-TEST01", { paymentModel: "UPFRONT", testLane: true })
+    expect(marked?.testTransaction).toBe(true)
+    expect(pdfText(marked!)).toContain("DEV / TEST TRANSACTION")
+    expect(pdfText(marked!)).toContain("This is not a production document.")
   })
 })

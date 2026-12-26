@@ -132,6 +132,10 @@ function header(page: CommandPage, document: BillingDocument, imageName: string,
   page.commands.push(`${GREEN} rg ${chipX.toFixed(2)} 740 3 16 re f`)
   text(page, true, 9, GREEN, chipX + 10, 744, document.status)
   page.commands.push(`${GREEN} rg ${MARGIN} 732 ${(CONTENT_RIGHT - MARGIN).toFixed(2)} 2.5 re f`)
+  if (document.testTransaction) {
+    page.commands.push(`0.980 0.922 0.843 rg ${MARGIN} 704 ${(CONTENT_RIGHT - MARGIN).toFixed(2)} 22 re f`)
+    text(page, true, 10, "0.545 0.118 0.118", MARGIN + 8, 710, "DEV / TEST TRANSACTION")
+  }
 }
 
 function footer(page: CommandPage, document: BillingDocument, pageNumber: number, pageCount: number) {

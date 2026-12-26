@@ -42,6 +42,9 @@ export function BillingDocumentScreen({
 export function BillingDocumentView({ document }: { document: BillingDocument }) {
   return (
     <article className={`billing-document ${styles.document}`}>
+      {document.testTransaction ? (
+        <p className={styles.testLane} role="note">DEV / TEST TRANSACTION</p>
+      ) : null}
       <header className="billing-document-header">
         {/* The same static brand file is embedded in the PDF. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

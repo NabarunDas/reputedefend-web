@@ -4,6 +4,7 @@ import { getCase } from "@/lib/cases/queries"
 import { getCaseAuthorization } from "@/lib/authorization/queries"
 import { loadCaseFlow } from "@/lib/case-flow/load"
 import { outcomes } from "@/lib/cases/model"
+import { recordedClosureLabel } from "@/lib/case-journey/outcome-proposal"
 import { ukDate } from "@/lib/admin/activity"
 import { caseDestination } from "@/lib/case-flow/destinations"
 import { isUuid, safeWebUrl } from "@/lib/records/model"
@@ -111,7 +112,13 @@ export default async function CasePage({ params, searchParams }: { params: Promi
     <div className="cockpit-split">
       {flow.primaryAction
         ? <CaseNextActionCard action={flow.primaryAction} />
-        : <CaseCompletion outcome={c.outcome ? outcomes[c.outcome] : null} summary={c.summary} />}
+        : <CaseCompletion
+          outcome={c.outcome ? outcomes[c.outcome] : null}
+          summary={c.summary}
+          serviceTrack={c.track}
+          status={c.status}
+          stage={c.stage}
+        />}
       <CaseSnapshot c={c} flow={flow} />
     </div>
     <CaseBlockers blockers={flow.blockers} />
@@ -187,7 +194,13 @@ export default async function CasePage({ params, searchParams }: { params: Promi
       </section>}
       {closed && <section className="panel">
         <h3>Closure</h3>
-        <p>{c.outcome ? outcomes[c.outcome] : "Historical closure — outcome not recorded"}</p>
+        <p>{recordedClosureLabel({
+          outcomeLabel: c.outcome ? outcomes[c.outcome] : null,
+          serviceTrack: c.track,
+          status: c.status,
+          stage: c.stage,
+          summary: c.summary,
+        })}</p>
         <p className="preserve-lines">{c.summary}</p>
         <details><summary>Reopen with a new task</summary><TaskForm key={c.version} c={c} reopen /></details>
       </section>}

@@ -7,6 +7,7 @@ import {
   type CaseAssessmentView,
 } from "@/lib/case-journey/assessment"
 import type { JourneyStepState } from "@/lib/case-journey/present"
+import { CountedTextarea } from "./forms"
 
 function postAssessment(key: string, body: unknown) {
   return fetch("/api/cases/journey/assessment", {
@@ -237,21 +238,11 @@ function AssessmentForm({
     <h3>Assessment draft</h3>
     <p>Saving this form does not complete the step. Only a current approved assessment does.</p>
     <fieldset disabled={busy || done || uncertain}>
-      <label>Case issue and findings
-        <textarea name="findings" required minLength={20} maxLength={4000} rows={4} defaultValue={source?.findings ?? ""} />
-      </label>
-      <label>Evidence considered
-        <textarea name="evidenceConsidered" required minLength={10} maxLength={4000} rows={3} defaultValue={source?.evidenceConsidered ?? ""} />
-      </label>
-      <label>Google Business Profile issue, where known
-        <textarea name="profileIssue" maxLength={2000} rows={2} defaultValue={source?.profileIssue ?? ""} />
-      </label>
-      <label>Relevant policy concerns, where known
-        <textarea name="policyConcerns" maxLength={2000} rows={2} defaultValue={source?.policyConcerns ?? ""} />
-      </label>
-      <label>Recommended action
-        <textarea name="recommendedAction" required minLength={10} maxLength={2000} rows={3} defaultValue={source?.recommendedAction ?? ""} />
-      </label>
+      <CountedTextarea name="findings" required minLength={20} maxLength={4000} rows={4} label="Case issue and findings" defaultValue={source?.findings ?? ""} />
+      <CountedTextarea name="evidenceConsidered" required minLength={10} maxLength={4000} rows={3} label="Evidence considered" defaultValue={source?.evidenceConsidered ?? ""} />
+      <CountedTextarea name="profileIssue" maxLength={2000} rows={2} label="Google Business Profile issue, where known" defaultValue={source?.profileIssue ?? ""} />
+      <CountedTextarea name="policyConcerns" maxLength={2000} rows={2} label="Relevant policy concerns, where known" defaultValue={source?.policyConcerns ?? ""} />
+      <CountedTextarea name="recommendedAction" required minLength={10} maxLength={2000} rows={3} label="Recommended action" defaultValue={source?.recommendedAction ?? ""} />
       <label>Recommended pathway
         <select name="servicePathway" required defaultValue={source?.servicePathway ?? "UNDECIDED"}>
           <option value="UNDECIDED">Not yet decided</option>
@@ -259,15 +250,9 @@ function AssessmentForm({
           <option value="MANAGED">Managed — a recommendation, not an activated service</option>
         </select>
       </label>
-      <label>Rationale
-        <textarea name="rationale" required minLength={20} maxLength={4000} rows={3} defaultValue={source?.rationale ?? ""} />
-      </label>
-      <label>Risks
-        <textarea name="risks" required minLength={10} maxLength={2000} rows={2} defaultValue={source?.risks ?? ""} />
-      </label>
-      <label>Outstanding information
-        <textarea name="outstandingInformation" maxLength={2000} rows={2} defaultValue={source?.outstandingInformation ?? ""} />
-      </label>
+      <CountedTextarea name="rationale" required minLength={20} maxLength={4000} rows={3} label="Rationale" defaultValue={source?.rationale ?? ""} />
+      <CountedTextarea name="risks" required minLength={10} maxLength={2000} rows={2} label="Risks" defaultValue={source?.risks ?? ""} />
+      <CountedTextarea name="outstandingInformation" maxLength={2000} rows={2} label="Outstanding information" defaultValue={source?.outstandingInformation ?? ""} />
       <button type="submit" name="action" value="save_draft">{busy ? "Saving…" : "Save draft"}</button>
       {canReview && <button type="submit" name="action" value="submit_review" disabled={dirty}>Submit for review</button>}
     </fieldset>

@@ -26,7 +26,23 @@ export type CentralDispatchStatus =
 const reply = (status: CentralDispatchStatus, http = 200) =>
   NextResponse.json({ status }, { status: http, headers: privateResponseHeaders })
 
-/** The Admin develop lane that already sends quotation and evidence mail. The worker flag is not read. */
+/**
+ * DEV-only send lane. Production dispatch stays closed.
+ *
+ * Production-compatible outbox execution required before go-live.
+ * Do not enable production dispatch in this change:
+ * - a production claim RPC equivalent to `dev_mail_dispatch_claim_v1`
+ *   (lease, idempotency key, SEND_EMAIL job type, customer-origin pin)
+ * - the existing `settleDevSendEmailClaim` / `sendEmailHandler` path
+ * - `after()` continuation so a serverless HTTP return cannot strand a lease
+ * - retry via `job_fail_v1` and reclaim after an expired lease
+ * - provider acceptance distinct from delivery (`communication_mark_provider_accepted_v1`)
+ * - duplicate suppression via `already_processed` and `already_queued`
+ * - Trusted Sources / OIDC for any customer-triggered dispatch route
+ *
+ * `VERCEL_ENV=production` must keep `centralDispatchLaneOpen()` false until
+ * those production RPCs and Trusted Sources are authorised.
+ */
 export function centralDispatchLaneOpen(): boolean {
   return devAdminOutgoingMailLane()
     && devPreviewMailConfigured()
@@ -154,6 +170,21 @@ export function dispatchQueuedTelloyaEnquiryMail(
  * handler. The sweep worker stays closed.
  */
 export function dispatchQueuedTelloyaTestNoticeMail(
+  communicationId: string,
+  provider?: OutgoingMailProvider,
+): Promise<CentralDispatchStatus> {
+  return dispatchCentralClaim(
+    "dev_mail_dispatch_claim_v1",
+    { p_communication: communicationId },
+    provider,
+  )
+}
+
+/**
+ * Exact queued GUIDED_COMPLETION communication after fulfilment close.
+ * Uses the shared lease + SEND_EMAIL handler. The sweep worker stays closed.
+ */
+export function dispatchQueuedGuidedCompletionMail(
   communicationId: string,
   provider?: OutgoingMailProvider,
 ): Promise<CentralDispatchStatus> {

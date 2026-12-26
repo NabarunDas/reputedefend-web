@@ -4,6 +4,16 @@
   min-width: 0;
 }
 
+.testLane {
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: #fbe8d5;
+  color: #8b1e1e;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 .tools {
   display: flex;
   flex-wrap: wrap;

@@ -1483,7 +1483,8 @@ const scenarios: Scenario[] = [
       expect(model.caseComplete).toBe(true)
       expect(model.attentionItems.map(entry => entry.code)).toEqual(["COMPLAINT_OPEN"])
       expect(model.blockers).toEqual([])
-      expect(model.progressSummary).toEqual({ completed: 9, total: 9 })
+      expect(model.progressSummary).toEqual({ completed: 8, total: 9 })
+      expect(model.phases.find(entry => entry.id === "COMPLETE")?.state).toBe("NEEDS_ATTENTION")
     },
   },
   {
@@ -1658,7 +1659,8 @@ describe("every scenario, whatever it is about", () => {
 
   it("counts progress from the phase states it reports", () => {
     for (const { scenario, model } of resolved) {
-      expect(model.progressSummary.total, scenario.name).toBe(casePhaseIds.length)
+      expect(model.progressSummary.total, scenario.name)
+        .toBe(model.phases.filter(entry => entry.state !== "NOT_APPLICABLE").length)
       expect(model.progressSummary.completed, scenario.name)
         .toBe(model.phases.filter(entry => entry.state === "COMPLETE").length)
     }

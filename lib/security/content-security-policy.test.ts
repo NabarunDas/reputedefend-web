@@ -76,7 +76,7 @@ describe("content security policy", () => {
       uploadUrl: upload,
     })
     expect(customerEmailLogoUrl).toBe("https://profilerelaunch.com/brand/profile-relaunch-logo.png")
-    expect(email?.html).toContain(`src="${customerEmailLogoUrl}"`)
+    expect(email?.html).toContain('src="https://profilerelaunch.com/brand/profile-relaunch-logo-light.png"')
     expect(email?.html).not.toContain("#t=")
     expect(admin["img-src"]).toBe("img-src 'self' data: https://profilerelaunch.com")
     expect(admin["img-src"]?.split(" ").slice(1)).toEqual(["'self'", "data:", new URL(customerEmailLogoUrl).origin])

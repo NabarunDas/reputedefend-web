@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { CaseNextAction } from "@/lib/case-flow/model"
+import { recordedClosureLabel } from "@/lib/case-journey/outcome-proposal"
 import { ukDate } from "@/lib/admin/activity"
 import { Badge } from "../../../ui"
 import { actionStatePresentation, actionTarget, ownerSentence } from "./presentation"
@@ -35,11 +36,30 @@ export function CaseNextActionCard({ action }: { action: CaseNextAction }) {
  * What a closed case shows instead. There is no action to recommend, so
  * there is no button; the outcome and the summary are the point.
  */
-export function CaseCompletion({ outcome, summary }: { outcome: string | null; summary: string }) {
+export function CaseCompletion({
+  outcome,
+  summary,
+  serviceTrack,
+  status,
+  stage,
+}: {
+  outcome: string | null
+  summary: string
+  serviceTrack?: string
+  status?: string
+  stage?: string
+}) {
+  const label = recordedClosureLabel({
+    outcomeLabel: outcome,
+    serviceTrack,
+    status,
+    stage,
+    summary,
+  })
   return <section className="panel cockpit-next" id="case-next-action" aria-labelledby="case-completion-heading">
     <p className="eyebrow">Case complete</p>
     <h2 id="case-completion-heading">This case is closed</h2>
-    <p>Outcome: {outcome ?? "Historical closure — outcome not recorded"}</p>
+    <p>Outcome: {label}</p>
     {summary && <p className="preserve-lines">{summary}</p>}
     <p className="muted">Nothing is outstanding on the case itself. Anything still open below is handled in its own workspace.</p>
   </section>

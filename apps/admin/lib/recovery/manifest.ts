@@ -4,7 +4,9 @@
  * Current verified state (2026-12-25): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 190 repository
  * migration versions are applied there through 20261226010000.
- * pendingMigrations() is empty. Hosted ledger count is 191 because of a
+ * pendingMigrations() contains source-only 20261226180000
+ * profilerelaunch_recovery_email_origin_v1. Do not apply it to DEV or
+ * Production from this change. Hosted ledger count is 191 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3073,6 +3075,23 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.telloya_managed_routing_used_seconds_v1",
     },
   },
+  {
+    // Source-only. Not applied to canonical DEV. Do not apply to Production.
+    // CREATE OR REPLACE only: evidence request plain text gains the company
+    // legal footer, and the DEV mail origin allowlist accepts the Recovery
+    // light logo URL already used by TypeScript customer mail. No rows change.
+    version: "20261226180000",
+    filename: "20261226180000_profilerelaunch_recovery_email_origin_v1.sql",
+    step: "ProfileRelaunch Recovery email origin",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "ProfileRelaunch Recovery email origin",
+      probe: "admin_private.dev_mail_link_reason_core_v1",
+    },
+  },
 ]
 
 /**
@@ -3085,7 +3104,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-25): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 191 entries, latest applied version
- * `20261226010000`. Repository chain 190 versions. pendingMigrations() is empty.
+ * `20261226010000`. Repository chain 191 versions. pendingMigrations()
+ * contains source-only 20261226180000. Do not apply it to DEV or Production
+ * from this change.
  * Extra hosted entry `20261223232003` is DEV-only infrastructure
  * provenance and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.
  *
@@ -3411,6 +3432,7 @@ export {
   CANONICAL_DEV_LEDGER,
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   HISTORICAL_PRODUCTION_HEAD,
+  RECOVERY_EMAIL_ORIGIN,
   USAGE_SECONDS_METERING,
 } from "./canonical-dev"
 

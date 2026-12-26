@@ -122,6 +122,18 @@ export const phaseUpcomingDetails: Record<CasePhaseId, string> = {
   COMPLETE: "The case is still open.",
 }
 
+export const phaseNotApplicableDetails: Record<CasePhaseId, string> = {
+  RECEIVED: "Not applicable.",
+  EVIDENCE: "Not applicable.",
+  ASSESSMENT: "Not applicable.",
+  SERVICE: "Not applicable.",
+  PREREQUISITES: "Not applicable.",
+  PREPARATION: "Not applicable.",
+  SUBMISSION: "Guided preparation does not record a Google submission.",
+  DECISION: "Guided preparation does not wait for a Google decision.",
+  COMPLETE: "Not applicable.",
+}
+
 export function isTechnicalStage(value: string): value is TechnicalStage {
   return (technicalStages as readonly string[]).includes(value)
 }

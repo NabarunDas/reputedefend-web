@@ -296,6 +296,7 @@ function openDashboard(href: "/portal/recovery" | "/portal/guard" | "/portal/tel
 }
 
 function exploreActions(key: ProductKey): ProductAction[] {
+  if (key === "guard") return []
   const discover = discoverAction[key]
   const enquire = requestAccessAction[key]
   return uniqueActions([
@@ -463,12 +464,14 @@ function guardTile(sources: ProductSources): ProductCard {
         : showLabel
           ? label
           : undefined,
-    context: packagePending ? packageContext(packaged) : joinParts(context),
+    context: packagePending
+      ? packageContext(packaged)
+      : group === "explore"
+        ? joinParts([...context, "Relaunch Guard monitoring is not open for enrolment yet."])
+        : joinParts(context),
     actions: canOpen
       ? [openDashboard("/portal/guard")]
-      : group === "explore"
-        ? exploreActions("guard")
-        : [],
+      : [],
     attention: label === STATUS_UNAVAILABLE
       ? null
       : next ?? (packagePending && packaged.some(business => business.guard.assignment === "pending_confirmation")

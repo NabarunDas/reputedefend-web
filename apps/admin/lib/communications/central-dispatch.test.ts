@@ -20,6 +20,7 @@ import { readFileSync } from "node:fs"
 import {
   centralDispatchCommand,
   dispatchPublishedPackMail,
+  dispatchQueuedGuidedCompletionMail,
   dispatchQueuedMailRequest,
   dispatchQueuedTelloyaOfferMail,
   dispatchQueuedTelloyaReceptionistReviewMail,
@@ -337,6 +338,42 @@ describe("central mail dispatch", () => {
     expect(process.env.DEV_MAIL_DISPATCH_WORKER_ENABLED).toBe("")
     vi.stubEnv("VERCEL_ENV", "production")
     expect(await dispatchQueuedTelloyaTestNoticeMail(communicationId)).toBe("disabled")
+  })
+
+  it("leases one queued GUIDED_COMPLETION communication through the existing claim gate", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "dev_mail_dispatch_claim_v1") return claim()
+      if (name === "communication_load_send_v1") {
+        return {
+          ...loaded(),
+          templateKey: "GUIDED_COMPLETION",
+          subject: "ProfileRelaunch — Your case is complete · PR-26-FULF99",
+          bodyText: "Your Guided Relaunch preparation is complete.",
+          bodyHtml: "<p>Your Guided Relaunch preparation is complete.</p>",
+        }
+      }
+      if (name === "communication_begin_provider_attempt_v1") {
+        return { status: "success", providerCallPermitted: true, firstProviderAttemptAt: "2026-12-26T12:00:00.000Z" }
+      }
+      if (name === "communication_mark_provider_accepted_v1" || name === "job_complete_v1") return { status: "success" }
+      throw new Error(`unexpected ${name}`)
+    })
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("accepted")
+    expect(mocks.rpc.mock.calls[0]).toEqual(["dev_mail_dispatch_claim_v1", {
+      p_communication: communicationId,
+      p_customer_origin: portal,
+    }])
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_dev_send_email_claim_v1")
+    mocks.send.mockClear()
+    mocks.rpc.mockReset()
+    mocks.rpc.mockResolvedValue({ status: "denied", reason: "already_processed" })
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("accepted")
+    expect(mocks.send).not.toHaveBeenCalled()
+    mocks.rpc.mockResolvedValue({ status: "conflict", reason: "leased" })
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("conflict")
+    vi.stubEnv("VERCEL_ENV", "production")
+    expect(await dispatchQueuedGuidedCompletionMail(communicationId)).toBe("disabled")
   })
 
   it("leases one queued SETUP_RECEPTIONIST_REVIEW communication through the existing claim gate", async () => {

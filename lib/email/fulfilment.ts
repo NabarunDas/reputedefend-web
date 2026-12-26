@@ -102,7 +102,7 @@ export function renderPackReady(input: {
   const pageUrl = portalCasePage(input.origin, input.caseRef, "documents")
   const replyTo = validReplyMailbox(input.replyTo)
   if (!ready || !pageUrl || !replyTo) return null
-  const subject = customerCaseSubject("Your document pack is ready", ready.caseRef)
+  const subject = customerCaseSubject("Your submission pack is ready", ready.caseRef)
   const blocks: CustomerEmailBlock[] = [
     { type: "paragraph", text: "Hello," },
     { type: "paragraph", text: `Your ${ready.serviceName} submission pack for case ${ready.caseRef} is ready in the Customer Portal.` },
@@ -134,7 +134,7 @@ export function renderGuidedCompletion(input: {
   const pageUrl = portalCasePage(input.origin, input.caseRef, "documents")
   const replyTo = validReplyMailbox(input.replyTo)
   if (!ready || !pageUrl || !replyTo) return null
-  const subject = customerCaseSubject("Your case has been completed", ready.caseRef)
+  const subject = customerCaseSubject("Your case is complete", ready.caseRef)
   const blocks: CustomerEmailBlock[] = [
     { type: "paragraph", text: "Hello," },
     { type: "paragraph", text: `Your ${ready.serviceName} preparation for case ${ready.caseRef} is complete. The completed statement, supporting evidence and submission instructions are in the Customer Portal.` },

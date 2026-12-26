@@ -6,11 +6,37 @@ import { authConfig, customerPortalOrigin, sessionCookie } from "../auth/config"
 import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { confirmedReplyMailbox } from "../communications/brand-email"
+import { dispatchQueuedGuidedCompletionMail } from "../communications/central-dispatch"
 import { communicationsSendEnabled, outgoingFromAddress } from "../communications/gate"
 import { isUuid } from "../records/model"
 
 const reply = (message: string, status: number) =>
   NextResponse.json({ message }, { status, headers: privateResponseHeaders })
+
+const DISPATCH_WAIT_MS = 1800
+
+async function dispatchQueuedCompletion(token: string, caseId: string): Promise<"accepted" | "queued"> {
+  try {
+    const listed = await backend().rpc<{
+      status?: string
+      communications?: Array<{ id?: string; templateKey?: string | null; lifecycle?: string | null }>
+    }>("admin_case_communications_v1", { p_token: tokenHash(token), p_case: caseId })
+    const queued = listed?.communications?.find(row =>
+      row.templateKey === "GUIDED_COMPLETION"
+      && row.lifecycle === "QUEUED"
+      && typeof row.id === "string"
+      && isUuid(row.id),
+    )
+    if (!queued?.id) return "queued"
+    const dispatched = await Promise.race([
+      dispatchQueuedGuidedCompletionMail(queued.id),
+      new Promise<"timeout">(resolve => setTimeout(() => resolve("timeout"), DISPATCH_WAIT_MS)),
+    ])
+    return dispatched === "accepted" ? "accepted" : "queued"
+  } catch {
+    return "queued"
+  }
+}
 
 function textField(value: unknown, min: number, max: number): string | null {
   if (typeof value !== "string") return null
@@ -97,7 +123,13 @@ export async function guidedFulfilmentClose(request: NextRequest) {
       p_data: { note, summary, ...email },
     })
     if (result.status === "success") {
+      const dispatched = result.completionEmail === "success" || result.completionEmail === "already_queued"
+        ? await dispatchQueuedCompletion(token, fields.id)
+        : null
       if (result.recovered) {
+        if (dispatched === "accepted") {
+          return reply("Provider accepted the completion email. That is not delivered. Another copy was not sent. The case stays closed. This does not record a Google decision and it does not enrol Relaunch Guard.", 200)
+        }
         if (result.completionEmail === "already_queued") {
           return reply("The completion update was already queued. Another copy was not sent. The case stays closed.", 200)
         }
@@ -106,11 +138,13 @@ export async function guidedFulfilmentClose(request: NextRequest) {
         }
         return reply("The completion update was not sent. The case stays closed. This does not record a Google decision and it does not enrol Relaunch Guard.", 200)
       }
-      const queued = result.completionEmail === "success"
-        ? "The completion email is queued. Queued is not delivered."
-        : result.completionEmail === "already_queued"
-          ? "The completion email was already queued. Another copy was not sent."
-          : "The completion email was not sent, so the notification is pending."
+      const queued = dispatched === "accepted"
+        ? "Provider accepted the completion email. That is not delivered."
+        : result.completionEmail === "success"
+          ? "The completion email is queued. Queued is not delivered."
+          : result.completionEmail === "already_queued"
+            ? "The completion email was already queued. Another copy was not sent."
+            : "The completion email was not sent, so the notification is pending."
       return reply(`The Guided preparation is closed. ${queued} This does not record a Google decision and it does not enrol Relaunch Guard.`, 200)
     }
     if (result.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)

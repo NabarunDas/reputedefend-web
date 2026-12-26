@@ -168,7 +168,7 @@ describe("every one of the seventeen states", () => {
     const article = item(entry.row.reference)
 
     expect(within(article).getByRole("link", { name: entry.row.reference }))
-      .toHaveAttribute("href", `/cases/${entry.row.id}`)
+      .toHaveAttribute("href", `/cases/${entry.row.id}/journey`)
     expect(within(article).getAllByText(entry.flow.phaseLabel).length).toBeGreaterThan(0)
     expect(within(article).getAllByText(entry.flow.primaryAction?.label ?? "Complete").length).toBeGreaterThan(0)
   })
@@ -177,6 +177,8 @@ describe("every one of the seventeen states", () => {
     render(<CaseQueue entries={queueEntries} />)
     expect(screen.getAllByRole("listitem")).toHaveLength(17)
     expect(screen.getAllByRole("article")).toHaveLength(17)
+    expect(screen.getByLabelText("Queue groups").textContent).toMatch(/Action required from Admin/)
+    expect(screen.getByLabelText("Queue groups").textContent).toMatch(/Completed/)
   })
 
   it("keeps the order it was given, and does not re-rank by urgency", () => {
@@ -244,8 +246,15 @@ describe("the pieces on their own", () => {
     }
   })
 
+  it("names Guided fulfilment when a closed Guided case has no Google outcome", () => {
+    const flow = { ...queueScenarios.closedSuccessfully.flow, outcome: null, serviceTrack: "GUIDED" as const }
+    render(<CaseQueueAction flow={flow} />)
+    expect(screen.getByText("Guided preparation delivered")).toBeInTheDocument()
+    expect(screen.queryByText("Outcome not recorded")).not.toBeInTheDocument()
+  })
+
   it("says an unrecorded outcome plainly rather than leaving the row blank", () => {
-    const flow = { ...queueScenarios.closedSuccessfully.flow, outcome: null }
+    const flow = { ...queueScenarios.closedSuccessfully.flow, outcome: null, serviceTrack: "MANAGED" as const }
     render(<CaseQueueAction flow={flow} />)
     expect(screen.getByText("Outcome not recorded")).toBeInTheDocument()
   })

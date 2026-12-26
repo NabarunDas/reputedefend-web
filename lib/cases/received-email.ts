@@ -91,7 +91,7 @@ function customerReceiptCopy(
 }
 
 export function caseReceivedCustomerSubject(_caseType: CaseType, publicRef: string) {
-  return brandedSubject(customerCaseSubject("Your enquiry has been received", publicRef))
+  return customerCaseSubject("We've received your enquiry", publicRef)
 }
 
 export function caseReceivedCustomerText(

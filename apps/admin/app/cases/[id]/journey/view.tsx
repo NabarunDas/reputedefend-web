@@ -273,10 +273,15 @@ function StepWorkspace({
   const guidedCommand = step.id === "REQUEST_DOCUMENTS" || step.id === "EVIDENCE_REVIEW" || step.id === "ASSESSMENT" || step.id === "QUOTE_ACCEPTANCE" || step.id === "SERVICE_ACTIVATION" || step.id === "PREPARATION" || step.id === "SUBMISSION" || step.id === "OUTCOME_BILLING" || step.id === "CLOSURE"
   const showMissing = step.missing.length > 0 && step.state !== "COMPLETED" && step.state !== "LOCKED" && !showDocuments && !showEvidence && !showAssessment && !showActivation && !showPreparation && !showSubmission && !showOutcome && !showClosure && (step.state === "NEEDS_ATTENTION" || (!showIntakeForm && !showVerificationForm))
   return <article className="panel guided-workspace" aria-labelledby="journey-step-heading">
-    <p className="eyebrow">Step {step.order} of 11</p>
+    <p className="eyebrow">Current step</p>
     <h2 id="journey-step-heading">{step.title}</h2>
     <p className="badge-row"><Badge tone={toneFor(step.state)}>{journeyStatePresentation[step.state].label}</Badge></p>
-    <p className="guided-instruction">{instructionFor(step, journey)}</p>
+    <dl className="guided-brief">
+      <div><dt>What needs to happen?</dt><dd>{instructionFor(step, journey)}</dd></div>
+      <div><dt>Who must act?</dt><dd>{step.whoMustAct}</dd></div>
+      <div><dt>What is preventing progress?</dt><dd>{step.missing.length === 0 ? "Nothing further is blocking this step." : step.missing.join(" ")}</dd></div>
+      <div><dt>What is the next step?</dt><dd>{step.unlock}</dd></div>
+    </dl>
     {step.unavailableReason && <p className="notice">{step.unavailableReason}</p>}
     {showMissing && <div className="guided-warning">
       <p><strong>What is preventing completion</strong></p>

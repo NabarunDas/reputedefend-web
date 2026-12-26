@@ -1,4 +1,4 @@
-import { BillingDocumentError, type BillingDocument, type SellerFacts } from "../../../../../lib/billing/document"
+import { billingTestLane, BillingDocumentError, type BillingDocument, type SellerFacts } from "../../../../../lib/billing/document"
 import {
   creditNoteDocument,
   invoiceDocument,
@@ -63,6 +63,7 @@ export function documentFromReceipt(receipt: ReceiptDownload): BillingDocument |
       discountAmountMinor: receipt.discountAmountMinor,
       quotedSubtotalMinor: receipt.quotedSubtotalMinor,
     },
+    testLane: billingTestLane(),
   })
 }
 
@@ -85,6 +86,7 @@ export function documentFromInvoice(invoice: InvoiceDocumentDownload): BillingDo
       discountAmountMinor: invoice.discountAmountMinor,
       quotedSubtotalMinor: invoice.quotedSubtotalMinor,
     },
+    testLane: billingTestLane(),
   })
 }
 
@@ -106,6 +108,7 @@ export function documentFromQuotation(quote: QuotationDocumentDownload): Billing
     orderReference: quote.orderRef,
     validUntil: quote.validUntil,
     paymentModel: quote.paymentModel,
+    testLane: billingTestLane(),
   })
 }
 
@@ -124,6 +127,7 @@ export function documentFromGuard(row: GuardDocumentDownload): BillingDocument |
       orderReference: row.orderRef,
       periodStart: row.periodStart,
       periodEnd: row.periodEnd,
+      testLane: billingTestLane(),
     })
   }
   return paymentReceiptDocument({
@@ -144,5 +148,6 @@ export function documentFromGuard(row: GuardDocumentDownload): BillingDocument |
     periodEnd: row.periodEnd,
     coveredLocation: row.coveredLocation,
     paymentSettled: row.paymentSettled,
+    testLane: billingTestLane(),
   })
 }

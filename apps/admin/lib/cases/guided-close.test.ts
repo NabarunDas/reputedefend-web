@@ -80,6 +80,7 @@ describe("guided fulfilment close", () => {
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "admin_guided_completion_context_v1",
       "admin_guided_fulfilment_close_v1",
+      "admin_case_communications_v1",
     ])
   })
 })

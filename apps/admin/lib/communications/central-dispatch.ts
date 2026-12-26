@@ -165,6 +165,21 @@ export function dispatchQueuedTelloyaTestNoticeMail(
 }
 
 /**
+ * Exact queued GUIDED_COMPLETION communication after fulfilment close.
+ * Uses the shared lease + SEND_EMAIL handler. The sweep worker stays closed.
+ */
+export function dispatchQueuedGuidedCompletionMail(
+  communicationId: string,
+  provider?: OutgoingMailProvider,
+): Promise<CentralDispatchStatus> {
+  return dispatchCentralClaim(
+    "dev_mail_dispatch_claim_v1",
+    { p_communication: communicationId },
+    provider,
+  )
+}
+
+/**
  * Exact queued SETUP_RECEPTIONIST_REVIEW communication. Uses the existing
  * claim gate, activation watermark, lease, and SEND_EMAIL handler. The sweep
  * worker stays closed.

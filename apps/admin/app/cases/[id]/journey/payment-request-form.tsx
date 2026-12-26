@@ -28,7 +28,10 @@ export function PaymentRequestForm({ serviceOrderId, version }: { serviceOrderId
       })
       const result = await response.json() as { message?: string; actionUrl?: string }
       setMessage(result.message || "Unable to queue the payment-request email.")
-      if (response.ok) router.refresh()
+      if (response.ok) {
+        router.refresh()
+        window.setTimeout(() => window.location.reload(), 350)
+      }
       else key.current = null
     } catch {
       setMessage("Uncertain result. Reload before trying again.")

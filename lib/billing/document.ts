@@ -54,6 +54,8 @@ export type BillingDocument = {
   notes: string[]
   /** Visual mark only. Seller legal identity stays ProfileRelaunch Ltd. */
   brandMark?: "telloya" | "profilerelaunch"
+  /** Non-production documents only. Production PDFs must stay unmarked. */
+  testTransaction?: boolean
 }
 
 export type SellerFacts = {
@@ -90,6 +92,15 @@ export type BillingDocumentInput = {
   totalMinor: number
   details?: BillingDetailInput[]
   brandMark?: "telloya" | "profilerelaunch"
+  testLane?: boolean
+}
+
+const TEST_TRANSACTION_NOTE = "DEV / TEST TRANSACTION. This is not a production document."
+
+/** Preview and local development only. Production and an unset lane stay unmarked. */
+export function billingTestLane(env?: { VERCEL_ENV?: string }): boolean {
+  const lane = (env ?? process.env).VERCEL_ENV?.trim()
+  return lane === "preview" || lane === "development"
 }
 
 export class BillingDocumentError extends Error {
@@ -185,8 +196,9 @@ function detailHeadingFor(kind: BillingKind): string {
   return "Payment details"
 }
 
-function notesFor(kind: BillingKind, seller: SellerFacts): string[] {
+function notesFor(kind: BillingKind, seller: SellerFacts, testTransaction: boolean): string[] {
   const notes: string[] = []
+  if (testTransaction) notes.push(TEST_TRANSACTION_NOTE)
   if (kind === "quotation") notes.push("Proposed service and agreed total.")
   if (kind === "invoice") notes.push("Payment has not been received.")
   if (kind === "receipt") notes.push("Amount received.")
@@ -305,8 +317,9 @@ export function buildBillingDocument(input: BillingDocumentInput): BillingDocume
     totals,
     detailHeading: detailHeadingFor(input.kind),
     details,
-    notes: notesFor(input.kind, seller),
+    notes: notesFor(input.kind, seller, input.testLane === true),
     brandMark: input.brandMark === "telloya" ? "telloya" : "profilerelaunch",
+    testTransaction: input.testLane === true ? true : undefined,
   }
 }
 

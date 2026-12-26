@@ -71,10 +71,10 @@ function expectCustomerReceiptContent(
 describe("case received customer email", () => {
   it("keeps the searchable subject format", () => {
     expect(caseReceivedCustomerSubject("PROFILE_RECOVERY", "PR-26-7K4M2Q")).toBe(
-      "[ProfileRelaunch] Your enquiry has been received — Case PR-26-7K4M2Q",
+      "ProfileRelaunch — We've received your enquiry · PR-26-7K4M2Q",
     )
     expect(caseReceivedCustomerSubject("REVIEW_PROTECTION", "RV-26-X8P3LM")).toBe(
-      "[ProfileRelaunch] Your enquiry has been received — Case RV-26-X8P3LM",
+      "ProfileRelaunch — We've received your enquiry · RV-26-X8P3LM",
     )
   })
 
@@ -115,7 +115,7 @@ describe("case received customer email", () => {
       undefined,
       url,
     )
-    expect(message.subject).toBe("[ProfileRelaunch] Your enquiry has been received — Case PR-26-7K4M2Q")
+    expect(message.subject).toBe("ProfileRelaunch — We've received your enquiry · PR-26-7K4M2Q")
     for (const body of [message.text, message.html]) {
       expect(body.match(new RegExp(EMAIL_CONFIRM_BUTTON, "g"))).toHaveLength(1)
       expect(body).toContain(EMAIL_CONFIRM_HEADING)
@@ -158,9 +158,7 @@ describe("case received customer email", () => {
       publicRef,
       "enquiries@reputedefend.com",
     )
-    expect(message.subject).toBe(
-      "[ProfileRelaunch] Your enquiry has been received — Case RV-26-X8P3LM",
-    )
+    expect(message.subject).toBe("ProfileRelaunch — We've received your enquiry · RV-26-X8P3LM")
     expectCustomerReceiptContent(
       message.text,
       message.html,

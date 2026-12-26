@@ -10,6 +10,7 @@ import type { CaseDetail } from "@/lib/cases/model"
 import {
   AccessButtons, CreateRequestForm, PreparedPackPanel, RequestStatusForm, ReviewForms, ScanRefreshForm, UploadEvidenceForm, VisibilityForm,
 } from "./forms"
+import { EvidenceScanPoller } from "./scan-poller"
 
 function versionContext(documentTitle: string, versionNumber: number): string {
   return `${documentTitle}, version ${versionNumber}`
@@ -31,7 +32,9 @@ function VersionBody({
     <p className="evidence-filename"><strong>Version {version.versionNumber}</strong> · {version.originalFilename}</p>
     <p className="muted">{fileTypeLabel(version.contentType)} · {formatBytes(version.sizeBytes)} · uploaded {version.uploadedAt ? ukDate(version.uploadedAt) : "not finished"}</p>
     <p className={threat ? "notice-danger" : "evidence-status"}>{label}{label.endsWith(".") ? "" : "."}</p>
-    {version.submissionSource === "CUSTOMER" && <p>Customer submitted. This file still goes through the security scan, file validation and Admin review.</p>}
+    {version.submissionSource === "CUSTOMER" && state === "ACCEPTED" && <p>Customer submitted. This file has been accepted.</p>}
+    {version.submissionSource === "CUSTOMER" && state !== "ACCEPTED" && state !== "REJECTED" && <p>Customer submitted. This file still goes through the security scan, file validation and Admin review.</p>}
+    {version.submissionSource === "CUSTOMER" && state === "REJECTED" && <p>Customer submitted. This version was rejected.</p>}
     {version.submissionSource === "ADMIN" && <p>Admin uploaded.</p>}
     {state === "CONTENT_INVALID" && <p className="preserve-lines">File validation failed. This is not a malware result.{version.validationError ? ` ${version.validationError}` : ""}</p>}
     {state !== "CONTENT_INVALID" && version.validationError && <p className="preserve-lines evidence-note">Validation note: {version.validationError}</p>}
@@ -140,7 +143,11 @@ export function EvidenceWorkspace({
 }) {
   const openRequests = evidence.requests.filter(request => request.status === "OPEN")
   const review = scope === "review"
+  const pendingScan = [...model.openRequests, ...model.completedRequests].some(request =>
+    request.documents.some(document => document.latest.state === "SCAN_PENDING" || document.history.some(version => version.state === "SCAN_PENDING")),
+  ) || model.unlinkedDocuments.some(document => document.latest.state === "SCAN_PENDING" || document.history.some(version => version.state === "SCAN_PENDING"))
   return <>
+    <EvidenceScanPoller pending={pendingScan} />
     {model.parityMismatches.length > 0 && <section className="panel">
       <h2>Evidence records disagree</h2>
       <p className="notice-danger">The evidence records and the case-flow reading of this case disagree. Files stay with the request stored on the document. Nothing was attached by filename, date or subject.</p>
@@ -164,7 +171,7 @@ export function EvidenceWorkspace({
       <h3>Create request</h3>
       <CreateRequestForm caseId={caseDetail.id} />
       <h3>Add evidence</h3>
-      <p>Accepted types: PDF, JPG, JPEG, PNG, WebP and DOCX. Maximum file size 10 MB. The browser uploads directly to private storage. After upload, refresh scan status manually — this page does not poll GuardDuty. Uploading a file does not accept it, and a clean scan is not approval.</p>
+      <p>Accepted types: PDF, JPG, JPEG, PNG, WebP and DOCX. Maximum file size 10 MB. The browser uploads directly to private storage. Scan results refresh automatically while this page is open; use Refresh scan status if they stay pending. Uploading a file does not accept it, and a clean scan is not approval.</p>
       <UploadEvidenceForm caseId={caseDetail.id} documents={evidence.documents} openRequests={openRequests} />
     </section>) : <>
       {model.openRequests.length > 0 && <section className="panel" aria-labelledby="open-evidence-requests">
@@ -179,7 +186,7 @@ export function EvidenceWorkspace({
 
       <section className="panel" id="add-evidence">
         <h2>Add evidence</h2>
-        <p>Upload a file against an open request, add a new document, or add a new version of an existing document. Accepted types: PDF, JPG, JPEG, PNG, WebP and DOCX. Maximum file size 10 MB. The browser uploads directly to private storage. After upload, refresh scan status manually — this page does not poll GuardDuty. Uploading a file does not accept it, and a clean scan is not approval.</p>
+        <p>Upload a file against an open request, add a new document, or add a new version of an existing document. Accepted types: PDF, JPG, JPEG, PNG, WebP and DOCX. Maximum file size 10 MB. The browser uploads directly to private storage. Scan results refresh automatically while this page is open; use Refresh scan status if they stay pending. Uploading a file does not accept it, and a clean scan is not approval.</p>
         <UploadEvidenceForm caseId={caseDetail.id} documents={evidence.documents} openRequests={openRequests} />
       </section>
 

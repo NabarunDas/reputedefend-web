@@ -66,7 +66,7 @@ export function renderPaymentRequest(input: {
   if (!serviceName || input.serviceName.trim() !== serviceName || !buttonLabel || !amountLabel || !paymentsUrl || !replyTo) return null
   if (!orderRefPattern.test(orderRef) || !caseRefPattern.test(caseRef)) return null
   if (input.currency !== "GBP") return null
-  const subject = customerCaseSubject("Your secure payment link", caseRef)
+  const subject = customerCaseSubject("Your payment is ready", caseRef)
   const businessLine = paymentRequestBusinessLine(input.businessName)
   const blocks: CustomerEmailBlock[] = [
     { type: "paragraph", text: "Hello," },

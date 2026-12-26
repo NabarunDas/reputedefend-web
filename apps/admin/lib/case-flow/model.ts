@@ -42,7 +42,7 @@ export type CaseActionState = "ACTION_REQUIRED" | "WAITING" | "BLOCKED" | "READY
  */
 export type CasePriorityBand = "SAFETY" | "ADMIN_ACTION" | "JOURNEY" | "PROGRESSION"
 
-export type CasePhaseState = "COMPLETE" | "CURRENT" | "UPCOMING" | "NEEDS_ATTENTION"
+export type CasePhaseState = "COMPLETE" | "CURRENT" | "UPCOMING" | "NEEDS_ATTENTION" | "NOT_APPLICABLE"
 
 export type CasePhase = {
   id: CasePhaseId

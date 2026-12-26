@@ -186,6 +186,7 @@ function projectOutcome(facts: CaseFlowFacts, now: string, events?: readonly Out
     summary: facts.outcomeSummary,
     reopened: facts.reopened,
     events,
+    serviceTrack: facts.serviceTrack,
   })
   const expectedModel = track === "GUIDED" ? "UPFRONT" : track === "MANAGED" ? "SUCCESS_FEE" : null
   const pendingAccepted = acceptedServiceProjection(facts, now)
@@ -384,6 +385,7 @@ function canRecordOutcome(facts: CaseFlowFacts, position: OutcomeBillingPosition
     outcome: facts.outcome,
     summary: facts.outcomeSummary,
     reopened: facts.reopened,
+    serviceTrack: facts.serviceTrack,
   }) === "absent"
 }
 

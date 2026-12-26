@@ -43,20 +43,20 @@ describe("customer dashboard", () => {
     expect(screen.getByRole("heading", { level: 2, name: "No active cases" })).toBeTruthy()
     expect(screen.getByText("When you start a ProfileRelaunch case, it will appear here.")).toBeTruthy()
     const terms = screen.getAllByRole("term").map(item => item.textContent)
-    expect(terms).toEqual(["Active cases", "Needs your attention", "Previous cases"])
+    expect(terms).toEqual(["Active cases", "Action needed", "Completed"])
     expect(screen.getAllByRole("definition").map(item => item.textContent)).toEqual(["0", "0", "0"])
     expect(screen.queryByRole("link", { name: "View all cases" })).toBeNull()
-    expect(document.body.textContent).not.toMatch(/revenue|success rate|document|payment|Guard|message/i)
+    expect(document.body.textContent).not.toMatch(/revenue|success rate/)
   })
 
-  it("stays calm when active cases have no usable obligation", () => {
+  it("offers a progress action when active cases have no usable obligation", () => {
     const active = row({ attentionItems: [], serviceTrack: "UNDECIDED", locationName: null })
     render(<PortalHome dashboard={dashboard({
       summary: { activeCases: 2, attentionCases: 0, previousCases: 0 },
       recentCases: [active, { ...active, reference: "RV-26-ABCDEF", caseType: "REVIEW_PROTECTION" }],
     })} />)
-    expect(screen.getByRole("heading", { name: "Nothing needed from you right now" })).toBeTruthy()
-    expect(screen.getByText("We're working on your active cases. We'll let you know when you need to do something.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "View case progress" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Nothing needed from you right now" })).toBeNull()
     expect(screen.queryByText("Undecided")).toBeNull()
     expect(screen.queryByText("everything is on track")).toBeNull()
   })
@@ -68,8 +68,7 @@ describe("customer dashboard", () => {
       attentionCases: [item],
       recentCases: [item],
     })} />)
-    expect(screen.getByRole("heading", { name: "Your attention is needed" })).toBeTruthy()
-    expect(screen.getByText("One of your cases has a step for you.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Review your quote" })).toBeTruthy()
     expect(screen.getAllByText("PR-26-ABCDEF").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Harbour Bakery").length).toBeGreaterThan(0)
     expect(screen.getAllByText("High Street").length).toBeGreaterThan(0)
@@ -97,13 +96,11 @@ describe("customer dashboard", () => {
       attentionCases: items,
       recentCases: items.slice(0, 3),
     })} />)
-    expect(screen.getByText("Some of your cases have steps for you.")).toBeTruthy()
     expect(screen.getAllByText("Upload evidence").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Requested by 8 October 2026").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "View all active cases" })).toHaveAttribute("href", "/portal/cases?view=active")
     expect(screen.getAllByRole("list").length).toBeGreaterThan(0)
-    expect(screen.queryByRole("heading", { name: "Your cases" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "View all cases" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "Your cases" })).toBeTruthy()
   })
 
   it("keeps previous cases visible when nothing is active", () => {
@@ -118,11 +115,30 @@ describe("customer dashboard", () => {
       summary: { activeCases: 0, attentionCases: 0, previousCases: 1 },
       recentCases: [previous],
     })} />)
-    expect(screen.getByRole("heading", { name: "No active cases" })).toBeTruthy()
-    expect(screen.getByText("Your previous ProfileRelaunch cases are still available below.")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "No active cases" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "View outcome and case summary" })).toBeTruthy()
     expect(screen.getByText("Complete")).toBeTruthy()
     expect(screen.getByText("Managed service")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View all cases" })).toHaveAttribute("href", "/portal/cases?view=all")
+  })
+
+  it("surfaces a Guided completed pack instead of an empty active panel", () => {
+    const previous = row({
+      status: "CLOSED",
+      workStage: "FINISHED",
+      closedAt: "2026-10-09T12:00:00.000Z",
+      attentionItems: [],
+      serviceTrack: "GUIDED",
+      businessName: "Riverside Test Services",
+    })
+    render(<PortalHome dashboard={dashboard({
+      summary: { activeCases: 0, attentionCases: 0, previousCases: 1 },
+      recentCases: [previous],
+    })} />)
+    expect(screen.getByRole("heading", { name: "Your submission pack is ready" })).toBeTruthy()
+    expect(screen.getAllByText("Riverside Test Services").length).toBeGreaterThan(0)
+    expect(screen.getByRole("link", { name: "View and download pack" })).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/documents")
+    expect(screen.queryByRole("heading", { name: "Nothing needed from you right now" })).toBeNull()
   })
 
   it("greets the signed-in customer and leaves the fallback unnamed", () => {

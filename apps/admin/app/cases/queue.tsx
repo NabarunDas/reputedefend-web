@@ -24,10 +24,44 @@ import { actionOwnershipSummary, actionStatePresentation, caseAttentionNotices, 
 
 export type CaseQueueEntry = { row: CaseRow; flow: CaseFlowModel }
 
+export type QueueBand = "admin" | "customer" | "provider" | "ready" | "completed"
+
+export function queueBand(entry: CaseQueueEntry): QueueBand {
+  const action = entry.flow.primaryAction
+  if (!action) return "completed"
+  if (action.state === "READY") return "ready"
+  if (action.state === "WAITING") {
+    if (action.owner === "CUSTOMER") return "customer"
+    return "provider"
+  }
+  return "admin"
+}
+
+const bandLabels: Record<QueueBand, string> = {
+  admin: "Action required from Admin",
+  customer: "Waiting for the customer",
+  provider: "Waiting for a provider",
+  ready: "Ready to progress",
+  completed: "Completed",
+}
+
 export function CaseQueue({ entries }: { entries: CaseQueueEntry[] }) {
-  return <ul className="case-queue">
-    {entries.map(entry => <CaseQueueItem key={entry.row.id} row={entry.row} flow={entry.flow} />)}
-  </ul>
+  const counts = entries.reduce<Record<QueueBand, number>>((summary, entry) => {
+    summary[queueBand(entry)] += 1
+    return summary
+  }, { admin: 0, customer: 0, provider: 0, ready: 0, completed: 0 })
+  return <>
+    {entries.length > 0 ? (
+      <p className="muted queue-band-summary" aria-label="Queue groups">
+        {(["admin", "customer", "provider", "ready", "completed"] as const)
+          .map(band => `${bandLabels[band]}: ${counts[band]}`)
+          .join(" · ")}
+      </p>
+    ) : null}
+    <ul className="case-queue">
+      {entries.map(entry => <CaseQueueItem key={entry.row.id} row={entry.row} flow={entry.flow} />)}
+    </ul>
+  </>
 }
 
 export function CaseQueueItem({ row, flow }: { row: CaseRow; flow: CaseFlowModel }) {
@@ -37,7 +71,7 @@ export function CaseQueueItem({ row, flow }: { row: CaseRow; flow: CaseFlowModel
       <div className="queue-case-identity">
         {/* The single link per case. Nothing else in the row is clickable. */}
         <h2 className="queue-case-reference" id={heading}>
-          <Link href={`/cases/${row.id}`}>{row.reference}</Link>
+          <Link href={`/cases/${row.id}/journey`}>{row.reference}</Link>
         </h2>
         <p className="queue-case-parties">{row.client} · {row.business}</p>
         <p className="queue-case-assignment muted">{row.assigned ? "Assigned" : "Unassigned"}</p>
@@ -108,5 +142,6 @@ function CaseQueueDue({ action }: { action: CaseNextAction }): ReactNode {
 
 function completionLabel(flow: CaseFlowModel): string {
   if (flow.outcome && flow.outcome in outcomes) return outcomes[flow.outcome as keyof typeof outcomes]
+  if (flow.serviceTrack === "GUIDED" && !flow.outcome) return "Guided preparation delivered"
   return flow.outcome ?? "Outcome not recorded"
 }

@@ -203,3 +203,79 @@ export function calmActiveCopy(activeCases: number): string {
     ? "We're working on your active case. We'll let you know when you need to do something."
     : "We're working on your active cases. We'll let you know when you need to do something."
 }
+
+export type DashboardHero = {
+  eyebrow: string
+  title: string
+  body: string
+  href: string | null
+  actionLabel: string | null
+  businessName: string | null
+}
+
+function packHref(reference: string) {
+  return `/portal/cases/${reference}/documents`
+}
+
+export function presentDashboardHero(rows: {
+  attention: CustomerCaseRow[]
+  recent: CustomerCaseRow[]
+}): DashboardHero | null {
+  const attentionRow = rows.attention[0]
+  if (attentionRow) {
+    const presented = presentCase(attentionRow)
+    const step = presented.attention[0]
+    return {
+      eyebrow: "Action needed",
+      title: step?.label ?? "Open this case",
+      body: step?.support || `${presented.businessName} needs a step from you.`,
+      href: step?.href ?? `/portal/cases/${presented.reference}`,
+      actionLabel: step?.actionLabel ?? `View case ${presented.reference}`,
+      businessName: presented.businessName,
+    }
+  }
+  const packReady = rows.recent.find(row =>
+    row.serviceTrack === "GUIDED"
+    && row.attentionItems.length === 0
+    && (row.workStage === "READY_TO_SUBMIT"
+      || (row.status === "CLOSED" && row.workStage === "FINISHED")),
+  )
+  if (packReady) {
+    return {
+      eyebrow: "Pack ready",
+      title: "Your submission pack is ready",
+      body: "We have prepared your documents. Review and download them when you're ready.",
+      href: packHref(packReady.reference),
+      actionLabel: "View and download pack",
+      businessName: packReady.businessName,
+    }
+  }
+  const active = rows.recent.find(row => row.status !== "CLOSED" && row.status !== "CANCELLED")
+  if (active) {
+    return {
+      eyebrow: "In progress",
+      title: "View case progress",
+      body: "Nothing is needed from you right now. ProfileRelaunch is working on this case.",
+      href: `/portal/cases/${active.reference}`,
+      actionLabel: `View case ${active.reference}`,
+      businessName: active.businessName,
+    }
+  }
+  const previous = rows.recent.find(row => row.status === "CLOSED" || row.status === "CANCELLED")
+  if (previous) {
+    const complete = previous.status === "CLOSED"
+    return {
+      eyebrow: complete ? "Completed" : "Closed",
+      title: complete ? (previous.serviceTrack === "MANAGED" ? "View outcome and case summary" : "Access completed pack") : "This case is closed",
+      body: complete
+        ? "Your previous ProfileRelaunch work stays available here."
+        : "This case is no longer active.",
+      href: complete && previous.serviceTrack === "GUIDED"
+        ? packHref(previous.reference)
+        : `/portal/cases/${previous.reference}`,
+      actionLabel: complete && previous.serviceTrack === "GUIDED" ? "View and download pack" : `View case ${previous.reference}`,
+      businessName: previous.businessName,
+    }
+  }
+  return null
+}

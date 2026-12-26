@@ -90,6 +90,23 @@ describe("proposed pre-closure outcome record", () => {
       caseType: "PROFILE_RECOVERY", stage: "FINISHED", status: "CLOSED", outcome: "RESTORED", summary, reopened: false,
     })).toBe("closed")
     expect(readStoredOutcome({
+      caseType: "PROFILE_RECOVERY",
+      stage: "FINISHED",
+      status: "CLOSED",
+      outcome: null,
+      summary: "The Guided pack is in the customer portal.",
+      reopened: false,
+      serviceTrack: "GUIDED",
+    })).toBe("closed")
+    expect(readStoredOutcome({
+      caseType: "PROFILE_RECOVERY",
+      stage: "FINISHED",
+      status: "CLOSED",
+      outcome: null,
+      summary: "The Guided pack is in the customer portal.",
+      reopened: false,
+    })).toBe("conflict")
+    expect(readStoredOutcome({
       caseType: "PROFILE_RECOVERY", stage: "OUTCOME_REVIEW", status: "UNDER_REVIEW", outcome: null, summary: "", reopened: false,
     })).toBe("absent")
     expect(readStoredOutcome({
@@ -207,6 +224,14 @@ describe("terminal closure coherence", () => {
     expect(coherentTerminalClosure({
       caseType: "PROFILE_RECOVERY", stage: "FINISHED", status: "CLOSED", outcome: null, summary,
     })).toBe(false)
+    expect(coherentTerminalClosure({
+      caseType: "PROFILE_RECOVERY",
+      stage: "FINISHED",
+      status: "CLOSED",
+      outcome: null,
+      summary: "The Guided pack is in the customer portal.",
+      serviceTrack: "GUIDED",
+    })).toBe(true)
     expect(readStoredOutcome({
       caseType: "PROFILE_RECOVERY", stage: "FINISHED", status: "CLOSED", outcome: "RESTORED", summary, reopened: false,
     })).toBe("closed")

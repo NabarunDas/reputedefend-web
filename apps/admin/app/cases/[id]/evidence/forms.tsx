@@ -1,7 +1,11 @@
 "use client"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type ComponentProps, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { CommandForm, Reason } from "../../../records/forms"
+import { CommandForm as RecordCommandForm, Reason } from "../../../records/forms"
+
+function CommandForm(props: ComponentProps<typeof RecordCommandForm>) {
+  return <RecordCommandForm advanceOnSuccess {...props} />
+}
 import { Badge } from "../../../ui"
 import {
   MAX_EVIDENCE_BYTES, allowedFileAccept, evidenceActions, fileTypeLabel, formatBytes, mimeFromFilename, type EvidenceActionState, type EvidenceDocument,

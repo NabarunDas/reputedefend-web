@@ -138,7 +138,7 @@ export function renderQuotationOffer(input: {
     ? customerCaseSubject("Your quotation is ready", caseRef)
     : `Your quotation is ready — Quotation number ${publicRef}`)).trim()
   if (subject.length > 200 || unsafeCopy(subject)) return null
-  if (caseRef && strictCaseReference(caseRef) && !subject.includes(`Case ${caseRef}`)) return null
+  if (caseRef && strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (caseRef && !strictCaseReference(caseRef) && !subject.includes(caseRef)) return null
   if (!caseRef && !subject.includes(publicRef)) return null
   const blocks: CustomerEmailBlock[] = [

@@ -6,6 +6,13 @@ import { adminCommandOriginError } from "../auth/command-origin"
 import { privateResponseHeaders } from "../access"
 import { isUuid } from "../records/model"
 import { authorizationArgs, managerArgs } from "./validation"
+import {
+  currentManagedJourneyEnvironment,
+  isSimulatedEvidence,
+  managedJourneySimulationGate,
+  simulatedManagerEvidence,
+  simulatedVerifyMessage,
+} from "../dev-qa/managed-journey"
 import { authorizationOperations, managerOperations, LOST_LINK_NOTE, type AuthorizationOperation, type ManagerOperation } from "./model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 
@@ -129,8 +136,20 @@ export async function managerAccessCommand(request: NextRequest) {
     const operation = (body as { operation: ManagerOperation }).operation
     const args = managerArgs(operation, body)
     if (!args) return reply("Check the fields before saving.", 400)
+    let evidence = operation === "verify" && "evidence" in args ? args.evidence : ""
+    let simulated = false
+    if (operation === "verify" && "simulated" in args && args.simulated === true && args.caseRef) {
+      const gate = managedJourneySimulationGate(currentManagedJourneyEnvironment(args.caseRef))
+      if (!gate.allowed) return reply(gate.reason, 403)
+      const labelled = simulatedManagerEvidence(args.evidence)
+      if (!labelled) return reply("Check the fields before saving.", 400)
+      evidence = labelled
+      simulated = true
+    } else if (operation === "verify" && isSimulatedEvidence(evidence)) {
+      return reply("Simulated evidence cannot be recorded as genuine Google verification.", 403)
+    }
     const payload = operation === "verify" && "accessLevel" in args
-      ? { accessLevel: args.accessLevel, evidence: args.evidence, confirmed: true, recordVersion: args.recordVersion }
+      ? { accessLevel: args.accessLevel, evidence, confirmed: true, recordVersion: args.recordVersion }
       : { reason: "reason" in args ? args.reason : "", confirmed: true, recordVersion: args.recordVersion }
     const result = await backend().rpc<{ status: string; id?: string; managerStatus?: string; recordVersion?: number }>("admin_manager_access_command_v1", {
       p_token: tokenHash(token), p_request: key, p_case: args.caseId, p_operation: operation, p_data: payload,
@@ -138,10 +157,12 @@ export async function managerAccessCommand(request: NextRequest) {
     if (result.status !== "success") return reply(commandMessage(result.status), mapStatus(result.status))
     return reply(
       operation === "verify"
-        ? "Google Manager access is recorded as verified. This is not customer permission, payment or a workflow transition."
+        ? simulated
+          ? simulatedVerifyMessage()
+          : "Google Manager access is recorded as verified. This is not customer permission, payment or a workflow transition."
         : "Google Manager access has been revoked. Managed readiness now requires a new verification.",
       200,
-      { id: result.id, managerStatus: result.managerStatus, recordVersion: result.recordVersion },
+      { id: result.id, managerStatus: result.managerStatus, recordVersion: result.recordVersion, simulated },
     )
   } catch {
     return reply("We couldn’t confirm the change. Reload the case before trying again.", 503)

@@ -145,7 +145,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           {c.transitions.length ? <TransitionForm key={c.version} c={c} /> : <p>Use the submission or closure action to continue.</p>}
         </details>
       </section>}
-      {!closed && <div id="case-authorisation"><AuthorizationPanel caseId={c.id} data={authz} /></div>}
+      {!closed && <div id="case-authorisation"><AuthorizationPanel caseId={c.id} data={authz} businessName={c.business} /></div>}
       <section className="panel" id="case-tasks">
         <h3>Tasks ({openTasks.length} open)</h3>
         {!c.tasks.length && <p>No tasks recorded.</p>}

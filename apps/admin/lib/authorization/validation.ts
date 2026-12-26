@@ -20,7 +20,15 @@ export type CreateRevocationArgs = { caseId: string; authorizationId: string; ex
 export type CreateCaseAccessArgs = { caseId: string; expiresAt: string }
 export type AdminRevokeArgs = { caseId: string; authorizationId: string; reason: string; confirmed: true; recordVersion: number }
 export type AuthorizationArgs = CreateAgreementArgs | RevokeActionArgs | CreateRevocationArgs | CreateCaseAccessArgs | AdminRevokeArgs
-export type ManagerVerifyArgs = { caseId: string; accessLevel: ManagerLevel; evidence: string; confirmed: true; recordVersion: number }
+export type ManagerVerifyArgs = {
+  caseId: string
+  accessLevel: ManagerLevel
+  evidence: string
+  confirmed: true
+  recordVersion: number
+  simulated?: true
+  caseRef?: string
+}
 export type ManagerRevokeArgs = { caseId: string; reason: string; confirmed: true; recordVersion: number }
 export type ManagerArgs = ManagerVerifyArgs | ManagerRevokeArgs
 
@@ -70,11 +78,28 @@ export function managerArgs(operation: ManagerOperation, raw: unknown): ManagerA
   const body = asRecord(raw)
   if (!body || body.operation !== operation || !managerOperations.includes(operation) || !isUuid(body.caseId) || body.confirmed !== true) return null
   if (operation === "verify") {
-    if (!onlyKeys(body, ["operation", "caseId", "accessLevel", "evidence", "confirmed", "recordVersion"])) return null
+    const simulated = body.simulated === true
+    const allowed = simulated
+      ? ["operation", "caseId", "accessLevel", "evidence", "confirmed", "recordVersion", "simulated", "caseRef"]
+      : ["operation", "caseId", "accessLevel", "evidence", "confirmed", "recordVersion"]
+    if (!onlyKeys(body, allowed)) return null
     if (typeof body.accessLevel !== "string" || !managerLevels.includes(body.accessLevel as ManagerLevel)) return null
     if (!Number.isSafeInteger(body.recordVersion) || (body.recordVersion as number) < 0) return null
     const evidence = note(body.evidence, 10, 1000)
-    return evidence ? { caseId: body.caseId, accessLevel: body.accessLevel as ManagerLevel, evidence, confirmed: true, recordVersion: body.recordVersion as number } : null
+    if (!evidence) return null
+    if (simulated) {
+      if (typeof body.caseRef !== "string" || body.caseRef.trim().length < 8) return null
+      return {
+        caseId: body.caseId,
+        accessLevel: body.accessLevel as ManagerLevel,
+        evidence,
+        confirmed: true,
+        recordVersion: body.recordVersion as number,
+        simulated: true,
+        caseRef: body.caseRef.trim(),
+      }
+    }
+    return { caseId: body.caseId, accessLevel: body.accessLevel as ManagerLevel, evidence, confirmed: true, recordVersion: body.recordVersion as number }
   }
   if (!onlyKeys(body, ["operation", "caseId", "reason", "confirmed", "recordVersion"])) return null
   if (!Number.isSafeInteger(body.recordVersion) || (body.recordVersion as number) < 1) return null

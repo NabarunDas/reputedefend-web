@@ -136,4 +136,69 @@ describe("authorization commands", () => {
     }))
     expect(JSON.stringify(mocks.rpc.mock.calls[0][1].p_data)).not.toMatch(/email|caseId/)
   })
+  it("records simulated Manager access only on a designated DEV QA fixture", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockResolvedValue({ status: "success", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", managerStatus: "VERIFIED", recordVersion: 1 })
+    const allowed = await managerPost(req({
+      operation: "verify",
+      caseId,
+      caseRef: "RV-26-QATEST",
+      simulated: true,
+      accessLevel: "MANAGER",
+      evidence: "Fixture rehearsal for Google Manager access.",
+      confirmed: true,
+      recordVersion: 0,
+    }, {}, `${origin}/api/manager-access/command`))
+    const payload = await allowed.json()
+    expect(allowed.status).toBe(200)
+    expect(payload.message).toContain("SIMULATED / DEV QA ONLY")
+    expect(payload.message).toContain("not genuine Google verification")
+    expect(payload.simulated).toBe(true)
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_manager_access_command_v1", expect.objectContaining({
+      p_data: expect.objectContaining({
+        evidence: expect.stringContaining("SIMULATED / DEV QA ONLY — not genuine Google verification."),
+      }),
+    }))
+  })
+  it("refuses simulated Manager access on Meadow, production, or unknown identity", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    const meadow = await managerPost(req({
+      operation: "verify",
+      caseId,
+      caseRef: "RV-26-KVCR8E",
+      simulated: true,
+      accessLevel: "MANAGER",
+      evidence: "Fixture rehearsal for Google Manager access.",
+      confirmed: true,
+      recordVersion: 0,
+    }, {}, `${origin}/api/manager-access/command`))
+    expect(meadow.status).toBe(403)
+    expect(await meadow.text()).toMatch(/Meadow DEV case is preserved/)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+    const unknown = await managerPost(req({
+      operation: "verify",
+      caseId,
+      caseRef: "RV-26-QATEST",
+      simulated: true,
+      accessLevel: "MANAGER",
+      evidence: "Fixture rehearsal for Google Manager access.",
+      confirmed: true,
+      recordVersion: 0,
+    }, {}, `${origin}/api/manager-access/command`))
+    expect(unknown.status).toBe(403)
+    expect(await unknown.text()).toMatch(/not the canonical DEV project/)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    const genuineSimulated = await managerPost(req({
+      operation: "verify",
+      caseId,
+      accessLevel: "MANAGER",
+      evidence: "SIMULATED / DEV QA ONLY — not genuine Google verification. pasted",
+      confirmed: true,
+      recordVersion: 0,
+    }, {}, `${origin}/api/manager-access/command`))
+    expect(genuineSimulated.status).toBe(403)
+    expect(await genuineSimulated.text()).toMatch(/cannot be recorded as genuine/)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
 })

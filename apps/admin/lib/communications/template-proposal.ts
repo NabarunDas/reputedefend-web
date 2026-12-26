@@ -21,8 +21,7 @@ export const evidenceRequestTemplateV2: TemplateProposal = {
   subject: "Supporting information for your enquiry — {case_ref}",
   body: [
     "Hello,",
-    "Thank you for contacting ProfileRelaunch about your Google Business Profile.",
-    "We're reviewing your enquiry, reference {case_ref}. To help us understand the issue and advise you on the next steps, could you please provide the following supporting information?",
+    "Please upload the documents listed below so we can continue case {case_ref}.",
     "{specific_document}",
     "Please upload the requested information using the secure link at the end of this email.",
     "If you're unsure what to provide, you can contact our team through the ProfileRelaunch website.",

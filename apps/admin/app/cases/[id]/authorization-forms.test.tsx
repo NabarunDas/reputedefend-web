@@ -92,4 +92,23 @@ describe("authorization panel", () => {
     expect(screen.getByText(/An open case-access action already exists/)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/dashboard|billing|upload evidence/i)
   })
+  it("offers labelled DEV QA simulation only on the designated fixture", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-QATEST",
+      readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
+    }} />)
+    expect(screen.getByText(/DEV QA ONLY — record simulated Manager access/)).toBeTruthy()
+    expect(screen.getByText(/not genuine Google verification/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Record simulated Manager access" })).toBeTruthy()
+  })
+  it("does not offer simulated Google access on the preserved Meadow case", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-KVCR8E",
+      readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
+    }} />)
+    expect(screen.getByText(/Meadow DEV case is preserved/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Record simulated Manager access" })).toBeNull()
+  })
 })

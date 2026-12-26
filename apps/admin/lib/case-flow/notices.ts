@@ -94,7 +94,7 @@ export const blockerCatalogue = {
     category: "AUTHORITY",
     title: "Permission to act is not complete",
     explanation:
-      "A Managed case needs a verified contact, verified authority over the business, an accepted service agreement, an active case-management permission and verified Google Manager access. At least one is missing.",
+      "At least one Managed authorisation requirement is outstanding. Use the recommended next action for the exact item. A completed quotation, agreement or permission is not Google Manager access.",
     owner: "ADMIN",
   },
   AUTHORISATION_IN_REVIEW: {

@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest"
+import {
+  meadowWordingForbidden,
+  NO_OPERATIVE_TEMPLATE_NOTICE,
+  OPERATIONAL_TEMPLATES,
+  operativeTemplates,
+  renderOperationalTemplate,
+  templateById,
+} from "./operational-templates"
+
+describe("operational templates", () => {
+  it("keeps drafts for owner review and has no operative production wording", () => {
+    expect(OPERATIONAL_TEMPLATES.every(item => item.status === "DRAFT_FOR_OWNER_REVIEW")).toBe(true)
+    expect(operativeTemplates("SERVICE_AGREEMENT")).toEqual([])
+    expect(operativeTemplates("CASE_MANAGEMENT_PERMISSION")).toEqual([])
+    expect(NO_OPERATIVE_TEMPLATE_NOTICE).toMatch(/owner review/)
+    expect(NO_OPERATIVE_TEMPLATE_NOTICE).toMatch(/Meadow DEV wording is never a production template/)
+  })
+
+  it("fills case details without Meadow wording or Google credential requests", () => {
+    const agreement = templateById("oa-managed-service-agreement-v1-draft")
+    const permission = templateById("oa-managed-case-permission-v1-draft")
+    expect(agreement).toBeTruthy()
+    expect(permission).toBeTruthy()
+    const rendered = renderOperationalTemplate(agreement!, {
+      caseRef: "RV-26-QATEST",
+      businessName: "North Harbour Clinic",
+      locationName: "High Street",
+    })
+    expect(rendered.operative).toBe(false)
+    expect(rendered.body).toContain("RV-26-QATEST")
+    expect(rendered.body).toContain("North Harbour Clinic")
+    expect(rendered.body).toContain("High Street")
+    expect(rendered.body).toContain("separate from the paid-service agreement")
+    expect(rendered.body).not.toMatch(/password|OTP|one-time code|recovery code/i)
+    expect(meadowWordingForbidden(rendered.body)).toBe(false)
+    expect(meadowWordingForbidden("DEV E2E – Meadow Test Clinic RV-26-KVCR8E")).toBe(true)
+    const permissionRendered = renderOperationalTemplate(permission!, {
+      caseRef: "RV-26-QATEST",
+      businessName: "North Harbour Clinic",
+      locationName: null,
+    })
+    expect(permissionRendered.body).toContain("does not grant Google access")
+    expect(permissionRendered.scope).not.toContain("High Street")
+  })
+})
